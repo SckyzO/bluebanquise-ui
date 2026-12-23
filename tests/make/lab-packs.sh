@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# `make lab-packs-up` and its companions run lab/packs/packs.sh: the images it builds, from the pinned
+# commit or from a clone (PACKS_DIR), one worktree at a time on the published port, and nothing left
+# behind. Checked with a stand-in docker first in PATH, as tests/make/lab.sh does. No docker is needed.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+. tests/make/wait-for.sh
+# The Makefile exports it: a run under make check must not read the caller's.
+unset PACKS_DIR
+
+here=$(pwd -P)
+hash=$(printf '%s' "$here" | git hash-object --stdin | cut -c1-8)
+commit=dfaa2f15db1d652fd3c0d881b120425c1ef31113
+packs_tag="bluebanquise-ui-lab-packs:$hash"
+node_tag="bluebanquise-ui-lab-packs-node:$hash"
+site_tag="bluebanquise-ui-lab-site:$hash"
+
+dir=$(mktemp -d)
+# The runs' results, in a folder of this check's: make check leaves those of the last real run alone.
+results="dist-lab/packs-make-test-$$"
+export LAB_PACKS_RESULTS="$results"
+pids=()
+cleanup() {
+  for p in "${pids[@]}"; do kill "$p" 2> /dev/null || true; done
+  rm -rf "$dir" "$results"
+}
+trap cleanup EXIT
+
+mkdir "$dir/bin"
+cat > "$dir/bin/docker" << 'EOF'
+#!/usr/bin/env bash
+# The stand-in docker. `ps` answers FAKE_PS, the worktrees whose packs are published, and is not
+# logged. Every other call is logged, with PACKS_PROBES and the images' tags beside it. `up` answers
+# FAKE_UP_STATUS, the runner FAKE_ASK_STATUS and FAKE_REPORT_STATUS, by the program it runs, and `down`
+# FAKE_DOWN_STATUS (0 by default); `ps --status` of compose names FAKE_RUNNING, `packs` by default.
+# FAKE_BLOCK names `up` or `run`: that command blocks until the file FAKE_RELEASE exists, which a
+# `down` that comes after it creates, then logs "<command> returned". A blocked command also ends with the check's files.
+if [ "${1:-}" = ps ]; then
+  printf '%s' "${FAKE_PS:-}"
+  exit 0
+fi
+printf '%s\n' "$*" >> "$FAKE_LOG"
+if [ -n "${LAB_PACKS_RESULTS:-}" ] && [[ " $* " == *" run "* ]] && [ ! -d "$LAB_PACKS_RESULTS" ]; then
+  echo "no results folder when the runner starts" >> "$FAKE_LOG"
+fi
+printf '%s %s %s %s\n' "${LAB_PACKS_IMAGE-unset}" "${LAB_PACKS_NODE_IMAGE-unset}" "${LAB_SITE_IMAGE-unset}" "${PACKS_PROBES-unset}" >> "$FAKE_ENV"
+for arg in "$@"; do
+  case "$arg" in
+    build | exec | rm) exit 0 ;;
+    up | run)
+      if [ "${FAKE_BLOCK:-}" = "$arg" ]; then
+        : > "$FAKE_RELEASE.wanted"
+        until [ -e "$FAKE_RELEASE" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
+        echo "$arg returned" >> "$FAKE_LOG"
+      fi
+      [ "$arg" = up ] && exit "${FAKE_UP_STATUS:-0}"
+      [[ "$*" == *report.ts* ]] && exit "${FAKE_REPORT_STATUS:-0}"
+      exit "${FAKE_ASK_STATUS:-0}"
+      ;;
+    ps)
+      echo "${FAKE_RUNNING-packs}"
+      exit 0
+      ;;
+    logs)
+      echo "the log of ${!#}"
+      exit 0
+      ;;
+    down)
+      if [ -n "${FAKE_RELEASE:-}" ] && [ -e "$FAKE_RELEASE.wanted" ]; then : > "$FAKE_RELEASE"; fi
+      # FAKE_HOLD_DOWN: the down that comes after a blocked command lasts until that file exists.
+      if [ -n "${FAKE_HOLD_DOWN:-}" ] && [ -e "$FAKE_RELEASE.wanted" ] && [ ! -e "$FAKE_HOLD_DOWN" ]; then
+        echo "down waits" >> "$FAKE_LOG"
+        until [ -e "$FAKE_HOLD_DOWN" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
+      fi
+      exit "${FAKE_DOWN_STATUS:-0}"
+      ;;
+  esac
+done
+echo "stand-in docker: unexpected call: $*" >&2
+exit 99
+EOF
+chmod +x "$dir/bin/docker"
+export PATH="$dir/bin:$PATH"
+export FAKE_LOG="$dir/log" FAKE_ENV="$dir/env"
+
+status=0
+fail() {
+  {
+    echo "FAIL: $1"
+    echo "  docker calls:"
+    sed 's/^/  | /' "$FAKE_LOG"
+    echo "  packs.sh said:"
+    sed 's/^/  | /' "$dir/out"
+  } >&2
+  status=1
+}
+# packs <expected status> <argument...>: packs.sh, its calls and its output kept.
+packs() {
+  local expected=$1 code=0
+  shift
+  : > "$FAKE_LOG"
+  : > "$FAKE_ENV"
+  lab/packs/packs.sh "$@" > "$dir/out" 2>&1 || code=$?
+  [ "$code" -eq "$expected" ] || fail "packs.sh $*: exit status $expected expected, got $code"
+}
+expect_calls() { # <what> <line...>
+  [ "$(cat "$FAKE_LOG")" = "$(printf '%s\n' "${@:2}")" ] || fail "$1"
+}
+no_docker() { [ ! -s "$FAKE_LOG" ] || fail "$1: docker was called"; }
+
+build_packs() { echo "build -t $packs_tag --build-context management=$1 lab/packs/image"; }
+pinned=$(build_packs "https://github.com/bluebanquise/bluebanquise.git#$commit:collections/management")
+build_node="build -t $node_tag lab/packs/node"
+
+# 1. The images: the packs' from the pinned commit, the nodes', and the site's when it is asked for.
+packs 0 image
+expect_calls "image: two builds" "$pinned" "$build_node"
+packs 0 image site
+expect_calls "image site: three builds" "$pinned" "$build_node" "build -t $site_tag -f lab/site/Dockerfile ."
+
+# 2. PACKS_DIR: a clone, by an absolute or a relative path.
+clone="$dir/clone"
+mkdir -p "$clone/collections/management"
+: > "$clone/collections/management/galaxy.yml"
+clone=$(cd "$clone" && pwd -P)
+for path in "$clone" "$(realpath --relative-to=. "$clone")"; do
+  PACKS_DIR="$path" packs 0 image
+  expect_calls "PACKS_DIR=$path: the clone's collection is built" "$(build_packs "$clone/collections/management")" "$build_node"
+done
+
+# 3. A PACKS_DIR that is no clone stops before any docker call.
+for cmd in image up; do
+  PACKS_DIR=/nowhere packs 1 "$cmd"
+  grep -qxF "lab-packs: /nowhere/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" "$dir/out" || fail "PACKS_DIR=/nowhere $cmd: no message"
+  no_docker "PACKS_DIR=/nowhere $cmd"
+done
+
+# 4. up: the packs and their nodes only, then the probe daemon let go once the nodes answer.
+up_files="-f lab/packs/compose.yml -f lab/packs/compose.up.yml"
+project="bbui-lab-packs-$hash-up"
+up_calls() { # <what> <compose files>
+  [ "$(sed -n 1p "$FAKE_LOG")" = "compose -p $project $2 up -d --wait --wait-timeout 60 packs c001 c002 g001" ] || fail "$1: the services started"
+  sed -n 2p "$FAKE_LOG" | grep -qE "^compose -p $project $2 exec -T packs bash -c .*/dev/tcp/.*touch /faults/start-probes" || fail "$1: the probe daemon is not let go after the nodes answer"
+  [ "$(wc -l < "$FAKE_LOG")" -eq 2 ] || fail "$1: not two docker calls"
+  [ "$(cut -d' ' -f1-3 "$FAKE_ENV" | sort -u)" = "$packs_tag $node_tag $site_tag" ] || fail "$1: the images are not this worktree's"
+}
+packs 0 up
+up_calls "up" "$up_files"
+for line in "http://127.0.0.1:18180/webui/supervision/" "lab/users/users.yml" \
+  "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'"; do
+  grep -qF "$line" "$dir/out" || fail "up does not print: $line"
+done
+FAKE_PS="$here" packs 0 up
+up_calls "up, this worktree's packs running" "$up_files"
+# With a clone, its probe scripts are mounted, read-only.
+PACKS_DIR="$clone" packs 0 up
+up_calls "up with PACKS_DIR" "$up_files -f lab/packs/compose.clone.yml"
+[ "$(cut -d' ' -f4 "$FAKE_ENV" | sort -u)" = "$clone/collections/management/roles/bluebanquise_supervision/files/probes" ] || fail "up with PACKS_DIR: the probes are not the clone's"
+grep -qxF '      - ${PACKS_PROBES:?}:/usr/lib/bluebanquise/bluebanquise-supervision/probes:ro' lab/packs/compose.clone.yml || fail "compose.clone.yml: the clone's probes are not mounted :ro"
+
+# 5. Another worktree's packs hold the port: up names it and starts nothing.
+FAKE_PS=/elsewhere/bbui-ui packs 1 up
+grep -qxF "lab-packs-up: the real packs of /elsewhere/bbui-ui are running: run make lab-packs-down there first" "$dir/out" || fail "another worktree's packs run: no message naming it"
+no_docker "another worktree's packs run"
+
+# 6. down: nothing of the project is left, a runner included, even when PACKS_DIR is wrong.
+PACKS_DIR=/nowhere packs 0 down
+expect_calls "down" "compose -p $project $up_files --profile runner down --volumes --remove-orphans"
+
+# 7. clean-image leaves the site's image, which lab-image owns.
+packs 0 clean-image
+expect_calls "clean-image" "image rm $packs_tag $node_tag"
+grep -q '^	-lab/packs/packs\.sh clean-image$' Makefile || fail "make clean-lab-packs fails when an image does not exist"
+
+# 8. One place holds the pinned commit.
+named=$(git grep --untracked -l dfaa2f15db1d -- lab Makefile || true)
+[ "$named" = lab/packs/packs.sh ] || fail "the pinned commit is in: $named"
+
+# 9. The published port is the up project's only, on 127.0.0.1.
+grep -q '^ *ports:' lab/packs/compose.yml && fail "compose.yml publishes a port"
+[ "$(grep -A 1 '^ *ports:' lab/packs/compose.up.yml | tr -d ' \n')" = "ports:-127.0.0.1:18180:80" ] || fail "compose.up.yml: not 127.0.0.1:18180:80 alone"
+
+# 10. test: a clean start, since a run killed outright leaves its containers and its faults; both sides
+#     up; the requests; the logs of both sides; the report; then down, whatever happened.
+project="bbui-lab-packs-$hash"
+compose="compose -p $project -f lab/packs/compose.yml"
+down="$compose --profile runner down --volumes --remove-orphans"
+up="$compose up -d --wait --wait-timeout 60"
+ask="$compose run --rm runner node lab/packs/ask.ts"
+running="$compose ps --status running --services packs"
+logs_packs="$compose logs --no-color --no-log-prefix packs"
+logs_site="$compose logs --no-color --no-log-prefix site"
+report="$compose run --rm runner node lab/packs/report.ts dist-lab/packs"
+whole=("$down" "$up" "$ask" "$running" "$logs_packs" "$logs_site" "$report" "$down")
+mkdir -p "$results"
+: > "$results/old.json"
+packs 0 test
+expect_calls "test: the whole run" "${whole[@]}"
+[ ! -e "$results/old.json" ] || fail "test: the results of the last run are still there"
+[ "$(cat "$results/packs.log" "$results/site.log")" = "$(printf 'the log of packs\nthe log of site')" ] || fail "test: the logs are not kept"
+FAKE_REPORT_STATUS=1 packs 1 test
+expect_calls "test, the report fails: down all the same" "${whole[@]}"
+FAKE_ASK_STATUS=1 packs 1 test
+expect_calls "test, a side stops: the report still runs" "${whole[@]}"
+FAKE_UP_STATUS=1 packs 1 test
+expect_calls "test, up fails: no request, the last lines of packs, running or not, and down" "$down" "$up" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$down"
+FAKE_RUNNING='' packs 0 test
+expect_calls "test, the packs stopped: their last lines are shown" "$down" "$up" "$ask" "$running" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$logs_packs" "$logs_site" "$report" "$down"
+FAKE_DOWN_STATUS=1 packs 1 test
+grep -qF "could not tear down $project" "$dir/out" || fail "test, down fails: no message naming $project"
+PACKS_DIR="$clone" packs 0 test
+grep -qF "$compose -f lab/packs/compose.clone.yml up -d --wait" "$FAKE_LOG" || fail "test with PACKS_DIR: the clone's probes are not mounted"
+PACKS_DIR=/nowhere packs 1 test
+no_docker "PACKS_DIR=/nowhere test"
+
+# 11. The results folder is emptied: one that is not under dist-lab/ is refused before anything runs.
+for bad in . lab "$dir" dist-lab dist-lab/ dist-lab/. dist-lab/../lab dist-lab//x; do
+  LAB_PACKS_RESULTS="$bad" packs 1 test
+  grep -qF "lab-packs: LAB_PACKS_RESULTS must be a folder under dist-lab/" "$dir/out" || fail "LAB_PACKS_RESULTS=$bad is not refused"
+  no_docker "LAB_PACKS_RESULTS=$bad"
+done
+
+# 12. TERM while up starts the containers, or while the runner works: not 0, and a down after the
+#     interrupted command has ended, since an up that had created nothing yet goes on (tests/make/lab.sh).
+ended() { ! kill -0 "$run" 2> /dev/null; }
+for step in up run; do
+  : > "$FAKE_LOG"
+  FAKE_BLOCK="$step" FAKE_RELEASE="$dir/$step-released" lab/packs/packs.sh test > "$dir/out" 2>&1 &
+  run=$!
+  pids+=("$run")
+  call=$up
+  [ "$step" = up ] || call=$ask
+  wait_for "$step to start" grep -qxF "$call" "$FAKE_LOG" || exit 1
+  kill -TERM "$run"
+  wait_for "packs.sh to end after TERM during $step" ended || exit 1
+  code=0
+  wait "$run" || code=$?
+  [ "$code" -ne 0 ] || fail "TERM during $step: exits 0"
+  [ "$(tail -n 2 "$FAKE_LOG")" = "$(printf '%s\n' "$step returned" "$down")" ] || fail "TERM during $step: no down after it returned"
+  grep -qF report.ts "$FAKE_LOG" && fail "TERM during $step: the report runs"
+done
+
+# 13. A second Ctrl-C during the teardown does not cut it short. It goes to the whole process group,
+#     docker included: the teardown's docker is in a session of its own.
+: > "$FAKE_LOG"
+FAKE_BLOCK=run FAKE_RELEASE="$dir/twice" FAKE_HOLD_DOWN="$dir/hold-down" setsid lab/packs/packs.sh test > "$dir/out" 2>&1 &
+run=$!
+pids+=("$run")
+wait_for "the runner to start" grep -qxF "$ask" "$FAKE_LOG" || exit 1
+kill -TERM -- "-$run"
+wait_for "the teardown to start" grep -qx "down waits" "$FAKE_LOG" || exit 1
+kill -TERM -- "-$run"
+: > "$dir/hold-down"
+wait_for "packs.sh to end after a second TERM" ended || exit 1
+[ "$(grep -cxF "$down" "$FAKE_LOG")" -eq 3 ] && [ "$(tail -n 1 "$FAKE_LOG")" = "$down" ] || fail "a second TERM during the teardown cuts it short"
+
+# 14. An up that fails says how to remove what it left.
+: > "$FAKE_LOG"
+if FAKE_UP_STATUS=1 lab/packs/packs.sh up > "$dir/out" 2>&1; then fail "a failed up exits 0"; fi
+grep -q "make lab-packs-down removes" "$dir/out" || fail "a failed up does not name make lab-packs-down"
+
+[ "$status" -eq 0 ] && echo "ok: lab/packs/packs.sh builds the pinned commit or a clone, keeps one worktree on the port, and tears a comparison down on every exit"
+exit "$status"

@@ -1,0 +1,4 @@
+#!/bin/bash
+# df -P: the root file system at 42 %, whatever the machine underneath holds.
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/nvme0n1p3 100000 42000 58000 42% /"

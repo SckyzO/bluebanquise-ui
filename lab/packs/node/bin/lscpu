@@ -1,0 +1,4 @@
+#!/bin/bash
+# lscpu: the processor of the group in image/inventory.yml, so that the drift check finds nothing.
+case "$HOSTNAME" in g*) cores=48 ;; *) cores=64 ;; esac
+printf 'Architecture: x86_64\nCPU(s): %s\nThread(s) per core: 1\nCore(s) per socket: %s\nSocket(s): 2\n' $((2 * cores)) "$cores"
