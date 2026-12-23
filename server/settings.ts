@@ -90,7 +90,8 @@ function readSlurmrestd(env: NodeJS.ProcessEnv): SlurmrestdSettings | null {
 
 function parseDatabase(value: string): DatabaseSettings | null {
   // An absolute path to a file: `sqlite://…` would read as a host, and a last slash as a directory.
-  const path = /^sqlite:(\/(?!\/).*[^/])$/.exec(value)?.[1];
+  // No white space at the end: the line break of an env file would become part of the name.
+  const path = /^sqlite:(\/(?!\/).*[^/\s])$/.exec(value)?.[1];
   if (path !== undefined) return { engine: 'sqlite', path };
   let url: URL;
   try {

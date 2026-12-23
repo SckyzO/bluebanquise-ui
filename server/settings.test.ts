@@ -225,6 +225,15 @@ describe('readDatabase', () => {
     expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(new SettingsError(message));
   });
 
+  // As from an env file written on Windows: the file would be created under that name.
+  it.each(['sqlite:/data/bbui.db\r', 'sqlite:/data/bbui.db\n', 'sqlite:/data/\n'])(
+    'refuses %j, which ends with a line break',
+    (value) =>
+      expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(
+        new SettingsError(`BBUI_DATABASE_URL must be ${shape}`)
+      )
+  );
+
   // The parser takes `hunter2` for the host: a message about the database would show it.
   it.each([
     'postgresql://bbui:a@hunter2/b@db:5432/bbui',
