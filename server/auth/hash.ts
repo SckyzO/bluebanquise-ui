@@ -1,4 +1,11 @@
-import { createHash, pbkdf2, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import {
+  createHash,
+  pbkdf2,
+  randomInt,
+  scrypt,
+  timingSafeEqual,
+  type ScryptOptions,
+} from 'node:crypto';
 import { promisify } from 'node:util';
 
 // Werkzeug password hashes, checked the way the BlueBanquise packs check them
@@ -48,6 +55,15 @@ async function derive(method: string, salt: string, password: string): Promise<s
 function parseDecimal(text: string): number {
   if (!/^\d+$/.test(text)) throw new Error('not a decimal integer');
   return Number(text);
+}
+
+const SALT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+/** A Werkzeug hash of `password` for a users file, with Werkzeug's default method. */
+export async function hashPassword(password: string): Promise<string> {
+  const method = 'scrypt:32768:8:1';
+  const salt = Array.from({ length: 16 }, () => SALT_CHARS[randomInt(SALT_CHARS.length)]).join('');
+  return `${method}$${salt}$${await derive(method, salt, password)}`;
 }
 
 /**

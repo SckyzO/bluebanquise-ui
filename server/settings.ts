@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { USERS_DIR } from './auth/users';
 
 export type Address = { host: string; port: number; basePath: string };
@@ -8,7 +9,14 @@ export type ToolSettings = {
   loki: string | null;
   slurmrestd: SlurmrestdSettings | null;
 };
-export type LiveSettings = Address & { mode: 'live'; usersDir: string; tools: ToolSettings };
+export type DatabaseSettings =
+  { engine: 'sqlite'; path: string } | { engine: 'postgresql'; url: string };
+export type LiveSettings = Address & {
+  mode: 'live';
+  usersDir: string;
+  tools: ToolSettings;
+  database: DatabaseSettings;
+};
 export type Settings = (Address & { mode: 'demo' }) | LiveSettings;
 
 export class SettingsError extends Error {}
@@ -80,6 +88,60 @@ function readSlurmrestd(env: NodeJS.ProcessEnv): SlurmrestdSettings | null {
   return { url, version, user, tokenFile };
 }
 
+function parseDatabase(value: string): DatabaseSettings | null {
+  // An absolute path to a file: `sqlite://…` would read as a host, and a last slash as a directory.
+  // No white space at the end: the line break of an env file would become part of the name.
+  const path = /^sqlite:(\/(?!\/).*[^/\s])$/.exec(value)?.[1];
+  if (path !== undefined) return { engine: 'sqlite', path };
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const whole = url.username !== '' && url.hostname !== '' && url.pathname.length > 1;
+  if (!['postgresql:', 'postgres:'].includes(url.protocol) || !whole) return null;
+  return { engine: 'postgresql', url: value };
+}
+
+/** `a@b/c` as a password: the parser takes `b` for the host, and a message would show it. */
+function hasLateAt(url: string): boolean {
+  const { pathname, search, hash } = new URL(url);
+  return (pathname + search + hash).includes('@');
+}
+
+/** The database of live mode. Its URL may hold a password: no message quotes it. */
+export function readDatabase(env: NodeJS.ProcessEnv): DatabaseSettings {
+  const file = env.BBUI_DATABASE_URL_FILE;
+  let value = env.BBUI_DATABASE_URL;
+  if (file) {
+    if (value) {
+      throw new SettingsError('set BBUI_DATABASE_URL or BBUI_DATABASE_URL_FILE, not both');
+    }
+    try {
+      value = readFileSync(file, 'utf8').trim();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+      throw new SettingsError(`cannot read BBUI_DATABASE_URL_FILE (${file}): ${code}`);
+    }
+  } else {
+    value ||= 'sqlite:/var/lib/bluebanquise-ui/bbui.db';
+  }
+  const database = parseDatabase(value);
+  const name = file ? 'BBUI_DATABASE_URL_FILE' : 'BBUI_DATABASE_URL';
+  if (database === null) {
+    throw new SettingsError(
+      `${name} must ${file ? 'hold' : 'be'} sqlite:/<path> or postgresql://<user>@<host>/<database>`
+    );
+  }
+  if (database.engine === 'postgresql' && hasLateAt(database.url)) {
+    throw new SettingsError(
+      `${name} has an "@" after the host: write it as %40, and "/", "?" and "#" as %2F, %3F and %23 in a password`
+    );
+  }
+  return database;
+}
+
 export function readSettings(env: NodeJS.ProcessEnv): Settings {
   const mode = env.BBUI_MODE || 'demo';
   if (mode !== 'demo' && mode !== 'live') {
@@ -103,5 +165,6 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
       loki: env.BBUI_LOKI_API ? readUrl('BBUI_LOKI_API', env.BBUI_LOKI_API) : null,
       slurmrestd: readSlurmrestd(env),
     },
+    database: readDatabase(env),
   };
 }

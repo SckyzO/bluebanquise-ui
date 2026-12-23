@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by the scripts that start the e2e containers (tests/e2e-dev.sh, docker/e2e-image.sh,
-# tests/screens/screens.sh), so that a run that is stopped takes its containers with it: they are
-# the daemon's, and outlive the docker client that started them.
+# docker/db-image.sh, tests/screens/screens.sh, tests/pg.sh), so that a run that is stopped takes its
+# containers with it: they are the daemon's, and outlive the docker client that started them.
 #
 # A script runs its long docker commands through spawn, and calls end_child <removal> first thing in
 # its EXIT trap. SIGKILL runs no trap: the containers therefore carry $E2E_LABEL, and the next run

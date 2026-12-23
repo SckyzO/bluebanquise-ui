@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { UNKNOWN_USER_HASH, verifyPassword } from './hash';
+import { hashPassword, UNKNOWN_USER_HASH, verifyPassword } from './hash';
 
 type Fixture = { password: string; method: string; hash: string };
 
@@ -62,5 +62,21 @@ describe('verifyPassword', () => {
     setTimeout(() => order.push('timer'), 0);
     await done;
     expect(order).toEqual(['timer', 'check']);
+  });
+});
+
+describe('hashPassword', () => {
+  it("writes Werkzeug's scrypt form, with a salt of 16 characters and a key of 64 bytes", async () => {
+    expect(await hashPassword('a')).toMatch(/^scrypt:32768:8:1\$[A-Za-z0-9]{16}\$[0-9a-f]{128}$/);
+  });
+
+  it('salts two hashes of one password apart', async () => {
+    expect(await hashPassword('a')).not.toBe(await hashPassword('a'));
+  });
+
+  it('makes a hash that verifyPassword checks', async () => {
+    const hash = await hashPassword('pässword:$1');
+    expect(await check(hash, 'pässword:$1')).toEqual({ ok: true, lines: [] });
+    expect((await check(hash, 'password:$1')).ok).toBe(false);
   });
 });

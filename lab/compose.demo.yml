@@ -1,7 +1,7 @@
 # make lab-up, on top of compose.yml: what the host reaches, on 127.0.0.1, and the data that outlives
-# the containers. Prometheus, Alertmanager, Loki and Grafana keep theirs in the named volumes below:
-# make lab-down keeps them, make lab-clean drops them. The ports come from lab/lab.sh, which sets
-# the four and refuses 8080, the demo's.
+# the containers. Prometheus, Alertmanager, Loki, Grafana and BBUI keep theirs in the named volumes
+# below: make lab-down keeps them, make lab-clean drops them. The ports come from lab/lab.sh, which
+# sets the four and refuses 8080, the demo's.
 # Prometheus, Alertmanager and the control API have no login and check no Host: a page that points
 # its domain name at 127.0.0.1 reaches them. They listen on 127.0.0.1 only; the data is simulated.
 services:
@@ -24,6 +24,26 @@ services:
       BBUI_EXPLORE_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/explore
       BBUI_ALERTMANAGER_URL: http://127.0.0.1:${LAB_ALERTMANAGER_PORT:?}/
       BBUI_PROMETHEUS_URL: http://127.0.0.1:${LAB_PROMETHEUS_PORT:?}/
+    volumes:
+      - bbui:/var/lib/bluebanquise-ui
+    depends_on:
+      bbui-data:
+        condition: service_completed_successfully
+
+  # Gives BBUI's volume to its uid, then ends. The image has no such directory, so that nobody keeps
+  # a database in the container's own layer, and docker then makes the volume root's.
+  bbui-data:
+    image: ${LAB_BBUI_IMAGE:?}
+    pull_policy: never
+    read_only: true
+    network_mode: none
+    user: '0'
+    entrypoint: [chown, '1000:1000', /var/lib/bluebanquise-ui]
+    mem_limit: 64m
+    volumes:
+      - bbui:/var/lib/bluebanquise-ui
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
   prometheus:
     ports:
@@ -87,3 +107,4 @@ volumes:
   alertmanager: {}
   loki: {}
   grafana: {}
+  bbui: {}

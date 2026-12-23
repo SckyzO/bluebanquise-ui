@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { readAddress, readSettings, SettingsError } from './settings';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { readAddress, readDatabase, readSettings, SettingsError } from './settings';
 
 describe('readSettings', () => {
   it('defaults to 0.0.0.0:8080 under /', () =>
@@ -51,11 +54,12 @@ const defaults = {
     loki: null,
     slurmrestd: null,
   },
+  database: { engine: 'sqlite', path: '/var/lib/bluebanquise-ui/bbui.db' },
 };
 
 describe('readSettings, live mode', () => {
   it('is the demo by default, and reads none of the live settings then', () => {
-    expect(readSettings({ BBUI_PROMETHEUS_API: 'nonsense' })).toEqual({
+    expect(readSettings({ BBUI_PROMETHEUS_API: 'nonsense', BBUI_DATABASE_URL: 'nope' })).toEqual({
       mode: 'demo',
       host: '0.0.0.0',
       port: 8080,
@@ -171,6 +175,105 @@ describe('readSettings, live mode', () => {
       new SettingsError('BBUI_LOKI_API must not carry a login')
     );
   });
+});
+
+const shape = 'sqlite:/<path> or postgresql://<user>@<host>/<database>';
+
+describe('readDatabase', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bbui-settings-'));
+  afterAll(() => rmSync(dir, { recursive: true }));
+  const fileWith = (content: string) => {
+    const path = join(dir, 'url');
+    writeFileSync(path, content);
+    return path;
+  };
+  const sqlite = { engine: 'sqlite', path: '/var/lib/bluebanquise-ui/bbui.db' };
+
+  it('is SQLite in the data directory by default', () => {
+    expect(readDatabase({})).toEqual(sqlite);
+    expect(readDatabase({ BBUI_DATABASE_URL: '', BBUI_DATABASE_URL_FILE: '' })).toEqual(sqlite);
+  });
+
+  it('reads the path of a SQLite file', () =>
+    expect(readDatabase({ BBUI_DATABASE_URL: 'sqlite:/data/x.db' })).toEqual({
+      engine: 'sqlite',
+      path: '/data/x.db',
+    }));
+
+  it.each(['postgresql://bbui:p%40ss@db:5432/bbui?sslmode=verify-full', 'postgres://bbui@db/bbui'])(
+    'keeps the PostgreSQL URL %s as given',
+    (url) => expect(readDatabase({ BBUI_DATABASE_URL: url })).toEqual({ engine: 'postgresql', url })
+  );
+
+  it('is part of the live settings', () =>
+    expect(readSettings({ ...live, BBUI_DATABASE_URL: 'sqlite:/data/x.db' })).toMatchObject({
+      database: { engine: 'sqlite', path: '/data/x.db' },
+    }));
+
+  it.each([
+    'sqlite:x.db',
+    'sqlite:/data/',
+    'sqlite://data/x.db',
+    'sqlite::memory:',
+    'postgresql://db/bbui',
+    'postgresql://bbui@db',
+    'postgresql:///bbui',
+    'mysql://bbui:hunter2@db/bbui',
+    'postgresql://bbui:hunter2@db:port/bbui',
+  ])('refuses %s, without quoting it', (value) => {
+    const message = `BBUI_DATABASE_URL must be ${shape}`;
+    expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(new SettingsError(message));
+  });
+
+  // As from an env file written on Windows: the file would be created under that name.
+  it.each(['sqlite:/data/bbui.db\r', 'sqlite:/data/bbui.db\n', 'sqlite:/data/\n'])(
+    'refuses %j, which ends with a line break',
+    (value) =>
+      expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(
+        new SettingsError(`BBUI_DATABASE_URL must be ${shape}`)
+      )
+  );
+
+  // The parser takes `hunter2` for the host: a message about the database would show it.
+  it.each([
+    'postgresql://bbui:a@hunter2/b@db:5432/bbui',
+    'postgresql://bbui:a@hunter2/b?@db:5432/bbui',
+    'postgresql://bbui:a@hunter2/b#@db:5432/bbui',
+  ])('refuses %s, whose password is not encoded', (value) => {
+    const refused =
+      'has an "@" after the host: write it as %40, and "/", "?" and "#" as %2F, %3F and %23 in a password';
+    expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(
+      new SettingsError(`BBUI_DATABASE_URL ${refused}`)
+    );
+    expect(() => readDatabase({ BBUI_DATABASE_URL_FILE: fileWith(value) })).toThrow(
+      new SettingsError(`BBUI_DATABASE_URL_FILE ${refused}`)
+    );
+  });
+
+  it('reads the URL from a file, without its line feed', () =>
+    expect(
+      readDatabase({ BBUI_DATABASE_URL_FILE: fileWith('postgresql://bbui:s@db/bbui\n') })
+    ).toEqual({ engine: 'postgresql', url: 'postgresql://bbui:s@db/bbui' }));
+
+  it('refuses the URL and the file together', () =>
+    expect(() =>
+      readDatabase({ BBUI_DATABASE_URL: 'sqlite:/x.db', BBUI_DATABASE_URL_FILE: '/run/url' })
+    ).toThrow(new SettingsError('set BBUI_DATABASE_URL or BBUI_DATABASE_URL_FILE, not both')));
+
+  it('names a file that it cannot read', () => {
+    const path = join(dir, 'none');
+    expect(() => readDatabase({ BBUI_DATABASE_URL_FILE: path })).toThrow(
+      new SettingsError(`cannot read BBUI_DATABASE_URL_FILE (${path}): ENOENT`)
+    );
+  });
+
+  it.each(['mysql://bbui:hunter2@db/bbui\n', ''])(
+    'refuses a file that holds %j, without quoting it',
+    (content) =>
+      expect(() => readDatabase({ BBUI_DATABASE_URL_FILE: fileWith(content) })).toThrow(
+        new SettingsError(`BBUI_DATABASE_URL_FILE must hold ${shape}`)
+      )
+  );
 });
 
 describe('readAddress', () => {

@@ -455,6 +455,35 @@ describe('the store determinism lint rule', () => {
     }
   });
 
+  // The modules of src/data/ that load React: the server would take it with them.
+  it.each([
+    "import { useSource } from '../data/source';\nexport const u = useSource;\n",
+    "import { useRangeQuery } from '../data/useRangeQuery';\nexport const u = useRangeQuery;\n",
+    "import { useGpuQuery } from '../data/useGpuQuery';\nexport const u = useGpuQuery;\n",
+  ])('refuses %s in a store module, which takes only types there', async (code) => {
+    for (const filePath of ['src/store/board.ts', 'src/store/contract.ts']) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual(['no-restricted-imports']);
+      expect(found[0].message).toContain('takes only types from');
+    }
+  });
+
+  // no-restricted-imports does not check import(), which would load any of them.
+  it('refuses import() in a store module', async () => {
+    const code = "export const l = () => import('../data/nodeset');\n";
+    for (const filePath of ['src/store/board.ts', 'src/store/contract.ts']) {
+      const found = await restrictions(filePath, code);
+      expect(
+        found.map((m) => m.ruleId),
+        filePath
+      ).toEqual(['no-restricted-syntax']);
+      expect(found[0].message).toContain('src/store/ loads nothing on demand');
+    }
+  });
+
   it('lets a store module import src/data/ and the store', async () => {
     const code =
       "import { fold } from '../data/nodeset';\nimport { planSuffix } from '../data/validate';\nimport type { Identity } from '../data/source';\nimport { PLAN_USER } from './plans';\nexport const all = [fold, planSuffix, PLAN_USER];\nexport type Who = Identity;\n";
