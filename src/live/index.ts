@@ -157,7 +157,10 @@ export function createLiveSource({
     };
     const wire = fromWire(parts, at, REFRESH, rules);
     const known = parts.inventory.data && new Set(parts.inventory.data.map((h) => h.name));
-    const reached = wire.alerts.filter((a) => a.state !== 'pending');
+    const reached = {
+      alerts: wire.alerts.filter((a) => a.state !== 'pending'),
+      failure: parts.alerts.failure,
+    };
     return feed.observe({
       ...wire,
       unreached: unreached(parts.pending, reached, known, at),

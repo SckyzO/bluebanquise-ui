@@ -551,6 +551,63 @@ describe('the alerts that did not reach Alertmanager', () => {
     ]);
   });
 
+  it.each<[string, Answer]>([
+    ['refuses them', () => json({ error: 'Forbidden' }, 403)],
+    ['rejects the question', () => json({ error: 'Bad request' }, 400)],
+    ['has no such path', () => json({ error: 'Not found' }, 404)],
+    ['gives nothing BBUI can read', () => json({ data: [] })],
+  ])('are not known while Alertmanager %s, and start over after', async (_, wrong) => {
+    const { answers, snapshot, snapshots } = opened({
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(NODE_DOWN),
+    });
+    await pass(121 * SECOND);
+    expect(snapshot().unreached).toEqual(LOST);
+    answers[ALERTS] = wrong;
+    await pass(21 * SECOND);
+    snapshots.length = 0;
+    await pass(5 * MINUTE);
+    answers[ALERTS] = () => json([]);
+    await pass(100 * SECOND);
+    for (const s of snapshots) expect(s.unreached).toEqual([]);
+    await pass(40 * SECOND);
+    expect(snapshot().unreached).toEqual(LOST);
+  });
+
+  it('are not known when Alertmanager refused the account from the start', async () => {
+    const { snapshot } = opened({ [ALERTS]: () => json({ error: 'Forbidden' }, 403) });
+    await pass(5 * MINUTE);
+    expect(snapshot().unreached).toEqual([]);
+  });
+
+  it('stay through one answer that BBUI cannot read', async () => {
+    const { answers, snapshot, snapshots } = opened({
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(NODE_DOWN),
+    });
+    await pass(125 * SECOND);
+    snapshots.length = 0;
+    let bad = 1;
+    answers[ALERTS] = () => (bad-- > 0 ? json({ data: [] }) : json([]));
+    await pass(MINUTE);
+    expect(snapshots.some((s) => s.reads.alerts.failure?.kind === 'unreadable')).toBe(true);
+    expect(snapshot().reads.alerts.failure).toBeNull();
+    for (const s of snapshots) expect(s.unreached).toEqual(LOST);
+  });
+
+  it('stay while Alertmanager is down after it answered', async () => {
+    const { answers, snapshot, snapshots } = opened({
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(NODE_DOWN),
+    });
+    await pass(125 * SECOND);
+    answers[ALERTS] = down;
+    snapshots.length = 0;
+    await pass(MINUTE);
+    expect(snapshot().reads.alerts.failure).toMatchObject({ kind: 'down' });
+    for (const s of snapshots) expect(s.unreached).toEqual(LOST);
+  });
+
   it('are one for a name and a host, reached with one of them, silenced or not', async () => {
     const two = firing(
       ['DiskFull', { host: 'c017', mount: '/' }],
