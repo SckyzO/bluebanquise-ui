@@ -221,8 +221,8 @@ export function settingText(ms: number): string;
 
 **Files:**
 - Create: `src/sim/rules.ts`, `src/data/useRules.ts`
-- Modify: `src/data/source.ts`, `src/data/promql.ts`, `src/live/{index,reads,queries}.ts`, `src/sim/index.ts`, `src/sim/serialize/alerts.ts`, and the complete `DataSource` literals of `src/data/{source,useRangeQuery,useGpuQuery}.test.tsx`
-- Test: `src/sim/rules.test.ts`, `src/sim/serialize/alerts.test.ts` (new), `src/data/promql.test.ts`, `src/live/{index,queries}.test.ts`
+- Modify: `src/data/source.ts`, `src/data/promql.ts`, `src/live/{index,reads,queries}.ts`, `src/sim/index.ts`, and the complete `DataSource` literals of `src/data/{source,useRangeQuery,useGpuQuery}.test.tsx`
+- Test: `src/sim/rules.test.ts`, `src/data/promql.test.ts`, `src/live/{index,queries}.test.ts`
 
 **Interfaces, produces:**
 
@@ -280,9 +280,9 @@ expect(coverageQuery(memoryWarning, 'login.a', DEFAULT_ALERT_RULES, 1_800_000)).
   - A matcher value with a quote and a backslash is escaped again in the query.
   - Live, on the fake clock and `fetch` of PR 2b: no request to `rules` until a subscription; then one every 60 s with `type=alert&exclude_alerts=true`; none after the last unsubscribe, and the last answer is kept; none while hidden; a failure keeps the data and sets `failure`.
   - Live, `queryCovered`: one request for two lines with one selector; an empty vector means not covered; one failed request rejects.
-  - Simulator: `rules.get()` is one object for 60 s of world time, then a new one with a new `at`. A firing alert's `activeAt` is its `since` minus its rule's `for`; a pending one's is its `since`.
+  - Simulator: `rules.get()` is one object for 60 s of world time, then a new one with a new `at`.
   - Simulator: `rules.get().data` holds 14 names; every rule but `HostInstanceFlapping` has a condition; memory covers `mg1`, `login1`, `svc1` and `io01`, and neither `c001` nor `g001`: 40 hosts in all; temperature covers `c001`; the demo's `rules` and the live source's pass through the same `fromRules`.
-- [ ] **Step 2: Run them.** `./devctl run pnpm vitest run src/sim/rules.test.ts src/sim/serialize src/data/promql.test.ts src/live`. Expected: FAIL.
+- [ ] **Step 2: Run them.** `./devctl run pnpm vitest run src/sim/rules.test.ts src/data/promql.test.ts src/live`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `coverageQuery` writes matchers with `formatMatchers`, which escapes them. The live read is a `createPoller` started by the first subscriber and stopped by the last.
 - [ ] **Step 4: Run them again.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(data): give the alert rules to the screens`.
@@ -290,27 +290,31 @@ expect(coverageQuery(memoryWarning, 'login.a', DEFAULT_ALERT_RULES, 1_800_000)).
 ### Task A4: The demo's memory alert, and a GPU's own heat
 
 **Files:**
-- Modify: `src/sim/{baseline,metrics}.ts`, the comment on `heat` in `src/sim/world.ts`, `src/data/fixtures/{prom-alerts.json,hosts.ts}`, `docs/monitoring-requirements.md`, `lab/config/rules/prod/SOURCE.md`, `lab/reference/README.md`
-- Test: `src/sim/{alerts,metrics,history,rules,scenarios}.test.ts`, `src/sim/serialize/exporters.test.ts`, `src/data/{transitions,systemStates}.test.ts`, `src/data/normalize/alerts.test.ts`, `src/pages/Host.test.tsx`, `src/pages/host/SystemTiles.test.tsx`, `lab/tests/rules.test.ts`, `lab/tests/slow/memory.test.ts`
+- Modify: `src/sim/{baseline,metrics}.ts`, `src/sim/serialize/alerts.ts`, the comment on `heat` in `src/sim/world.ts`, `src/data/fixtures/{prom-alerts.json,hosts.ts}`, `docs/monitoring-requirements.md`, `docs/superpowers/specs/2026-12-16-lab-design.md`, `lab/config/rules/prod/SOURCE.md`, `lab/reference/README.md`
+- Test: `src/sim/serialize/alerts.test.ts` (new), `src/sim/{alerts,metrics,history,rules,scenarios}.test.ts`, `src/sim/serialize/exporters.test.ts`, `src/data/{transitions,systemStates}.test.ts`, `src/data/normalize/alerts.test.ts`, `src/pages/Host.test.tsx`, `src/pages/host/SystemTiles.test.tsx`, `lab/tests/rules.test.ts`, `lab/tests/slow/memory.test.ts`
 
 - `OUT_OF_MEMORY_USED` becomes 93. The baseline puts it on `mg1`, from `now - 205e3`. The alert is `HostOutOfMemory`, warning, pending since then, and fires at its rule's `for`: `now + 95e3`. Its summary is "Memory available below 10% on mg1".
 - In `hostSample`, the temperature loses `boost`. The GPU samples keep it.
+- `promAlerts` gives a firing alert's `activeAt` as its `since` minus its rule's `for`, and a pending one's as its `since`. It comes here and not in A3: until `NodeMemoryPressure` goes, one alert has no rule.
+- The comments of `metrics.ts` on `OUT_OF_MEMORY_USED` ("under both HostOutOfMemory thresholds") and on `c288` in `hostSample` change with it.
 - Tests that use `c288` for its memory move to `mg1`. Those that use it as any host stay.
 
 - [ ] **Step 1: Write the failing tests**
   - The demo opens with `HostOutOfMemory/mg1/pending`, which fires 95 s later. No alert is on `c288`, whose memory stays under 75 %. The demo keeps 11 alerts in 8 groups.
   - Every alert raised along every scenario, to its end, has a rule of its name and severity in `RULES`.
+  - The `activeAt` of a firing alert and of a pending one, as above.
   - A pending alert fires its rule's `for` after it started: memory and the two GPU alerts. For those, let 5 s and 4 s pass before the Director's next step, which fires them early.
   - Through the GPU scenario, `g042`'s temperature stays under 75 °C and GPU 2 passes 91 °C.
-  - `exporters.test.ts`, over its long quiet run: the conditions met are `HostOutOfMemory mg1` alone, under 10 % and never under 5 %. `HostMemoryWillExhaustIn4Hours` still holds nowhere.
+  - `exporters.test.ts`, over its long quiet run: the conditions met are `HostOutOfMemory mg1` alone, under 10 % and never under 5 %. `HostMemoryWillExhaustIn4Hours` still holds nowhere. Keep the assertion that the host's available memory takes one value: `mg1` stays under 20 %, so a falling trend would fire that rule.
   - Lab: `HostOutOfMemory` is `['mg1 warning']` in both files.
 - Three existing tests assert what this task removes:
   - `scenarios.test.ts`, "heats the host, logs the Xid, and fires GPUXidError", and `metrics.test.ts`, "run hotter on a GPU node with a failing GPU probe": both read the GPU's temperature instead of the host's.
   - `metrics.test.ts`, "are the same to the bit": the digests `hosts` and `scales` change. `gpus`, `clusterPowerW`, `cpuAllocRatio` and `gpuAllocRatio` must not.
 - [ ] **Step 2: Run them.** `./devctl run pnpm vitest run src/sim src/data src/pages/Host.test.tsx src/pages/host`. Expected: FAIL.
-- [ ] **Step 3: Implement**, and correct the three documents:
+- [ ] **Step 3: Implement**, and correct the four documents:
   - `monitoring-requirements.md`: the `NodeMemoryPressure` row becomes `HostOutOfMemory`; "defines no expressions" and the sentence on `c288` go.
   - `SOURCE.md`: the GPU scenario no longer moves `node_hwmon_temp_celsius`, and the `memory.yml` row names `mg1`, warning.
+  - `2026-12-16-lab-design.md`: every sentence that puts `HostOutOfMemory` on `c288`, on both severities, with 3 % available.
   - `lab/reference/README.md`: "Memory and the dead man switch at rest" names `mg1` at 93 %, warning only. The example under "The role's default" needs a critical alert on one host: write it as a case ("when one host is under 5 %"), not as what the lab shows.
 - [ ] **Step 4: Run them again.** Expected: PASS.
 - [ ] **Step 5: Commit** in two: `feat(sim): raise the memory alert on a management node`, `fix(sim): keep a GPU's heat off its host's sensors`.
@@ -379,13 +383,13 @@ export function AboveThreshold({ level }: { level: 'warning' | 'critical' }): Re
 **Files:** modify `README.md`; create `lab/tests/thresholds.test.ts`, `tests/e2e/thresholds.spec.ts`; modify `tests/e2e/axe.spec.ts`.
 
 - [ ] **Step 1: Write the tests**
-  - `lab/tests/thresholds.test.ts`, on the real Prometheus, through the relay: `fromRules` reads every rule, `HostOutOfMemory` gives 90 and 95; the coverage query holds for `mg1` and for `c017` (the production rule covers every host); with the added matcher `job!~"fn_compute_node_exporter"`, it is empty for `c017`. Its cost over 7 days on a loaded Prometheus stays unverified: the lab's starts empty.
+  - `lab/tests/thresholds.test.ts`, on the real Prometheus, through the relay: `fromRules` reads every rule, `HostOutOfMemory` gives 90 and 95; the coverage query holds for `mg1` and for `c017` (the production rule covers every host); with the added matcher `job!~"fn_compute_node_exporter"`, it is empty for `c017`. The lab's Prometheus starts empty: wait for the series with `expect.poll`, as `lab/tests/rules.test.ts` does, and check the empty answer only once the query without that matcher has answered for `c017`. Its cost over 7 days on a loaded Prometheus stays unverified: the lab's starts empty.
   - `thresholds.spec.ts`: `/hosts/mg1/metrics` goes from Pending to Firing, with `page.clock.install()` and `fastForward` as in `phone.spec.ts`: it takes 95 s of the demo's clock, and a test has 30. The axe scan gains that page, dark and light.
 - [ ] **Step 2: Run** `make lab-test`, `make test-e2e`. Expected: PASS.
 - [ ] **Step 3: Update the README:** where the lines come from, the three series BBUI knows, a rule written another way has no line, the hottest sensor.
 - [ ] **Step 4: Commit** `test(lab): read the thresholds of the lab's rules`.
 
-**Before pull request A:** merge the latest `origin/main`; `make check`, `make test-e2e`, `make test-e2e-image`, `make lab-check`, `make lab-test`, `make lab-test-slow`. Compare `mg1` pending and firing, `c101`, and both tiles with the mockup at 2560 × 1440. Base BBUI reads `src/sim` and `lab/`. A final review reads the whole branch.
+**Before pull request A:** merge the latest `origin/main`; `make check`, `make test-e2e`, `make test-e2e-image`, `make lab-check`, `make lab-test`, `make lab-test-slow`. Then `make test-screens`, which **fails, as it should**: it pictures the host pages of `c017`, whose lines change. The pull request lists every picture that differs and explains each one, and says which numbers of the demo move. A difference with no explanation is a fault. Compare `mg1` pending and firing, `c101`, and both tiles with the mockup at 2560 × 1440. Base BBUI reads `src/sim` and `lab/`. A final review reads the whole branch.
 
 ---
 
