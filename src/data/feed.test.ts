@@ -284,6 +284,30 @@ describe('createFeed when an alert changes host', () => {
   });
 });
 
+describe('createFeed, for the machines outside the inventory', () => {
+  const on = (instance: string): Alert => ({
+    ...alert('TargetDown', instance),
+    host: null,
+    labels: { alertname: 'TargetDown', instance },
+  });
+
+  it('notifies the second one that fires while the first still does', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [on('sw1:9116')]));
+    feed.observe(snap(1, [on('sw1:9116'), on('sw2:9116')]));
+    const out = feed.observe(snap(5, [on('sw1:9116'), on('sw2:9116')]));
+    expect(out.notifications.map((n) => [n.title, n.body])).toEqual([
+      ['TargetDown firing', 'sw2:9116 is not answering'],
+    ]);
+  });
+
+  it('writes one Resolved event for those that resolve together', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [on('sw1:9116'), on('sw2:9116')]));
+    expect(feed.observe(snap(3, [])).events.map((e) => e.text)).toEqual(['TargetDown resolved']);
+  });
+});
+
 describe('createFeed events', () => {
   it('writes one Firing event per group, when the group is notified', () => {
     const feed = createFeed(CAPS);

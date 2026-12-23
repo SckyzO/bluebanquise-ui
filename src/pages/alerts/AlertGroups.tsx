@@ -8,7 +8,7 @@ import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import type { Alert } from '../../data/model';
-import { alertKey, type AlertGroup } from './groups';
+import type { AlertGroup } from './groups';
 import { SILENCE_HOURS } from './useAlertActions';
 
 /** Silencing one alert, or every alert of a host: both for `SILENCE_HOURS`. */
@@ -32,7 +32,7 @@ function GroupRows({
     <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
       {alerts.map((a) => (
         <li
-          key={alertKey(a)}
+          key={a.fp}
           data-row=""
           className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ps-12 text-sm"
         >

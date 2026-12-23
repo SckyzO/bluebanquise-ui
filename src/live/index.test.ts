@@ -566,6 +566,17 @@ describe('the alerts that did not reach Alertmanager', () => {
     expect(snapshot().unreached).toEqual([]);
   });
 
+  it('are told apart by their instance when their machines are not in the inventory', async () => {
+    const [first, second] = ['sw1:9116', 'sw2:9116'];
+    const { snapshot } = opened({
+      [PENDING]: () =>
+        json(firing(['TargetDown', { instance: first }], ['TargetDown', { instance: second }])),
+      [ALERTS]: () => json([amAlert('TargetDown', { instance: first })]),
+    });
+    await pass(121 * SECOND);
+    expect(snapshot().unreached).toEqual([{ name: 'TargetDown', host: null }]);
+  });
+
   it('leave out what the site ignores', async () => {
     const { snapshot } = opened(
       { [PENDING]: () => json(NODE_DOWN) },

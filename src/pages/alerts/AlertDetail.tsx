@@ -19,8 +19,8 @@ import { useConfig } from '../../config';
 import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { alertKey } from '../../data/transitions';
 import { alertsFilteredOn } from './filterParams';
-import { alertKey } from './groups';
 import { relatedAlerts, type RelatedLabel } from './related';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
 
@@ -125,12 +125,13 @@ export function AlertDetail({
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
-  // `fp` is gone, the alert is the one with the same name and host as the last one shown.
+  // `fp` is gone, the alert is the one with the key of the last one shown, unless several have it.
   const [lastKey, setLastKey] = useState<string | null>(null);
   const byFp = alerts.find((a) => a.fp === fp);
   if (byFp !== undefined && alertKey(byFp) !== lastKey) setLastKey(alertKey(byFp));
-  const alert =
-    byFp ?? (lastKey === null ? undefined : alerts.find((a) => alertKey(a) === lastKey));
+  const sameKey =
+    byFp !== undefined || lastKey === null ? [] : alerts.filter((a) => alertKey(a) === lastKey);
+  const alert = byFp ?? (sameKey.length === 1 ? sameKey[0] : undefined);
   const renamed = alert !== undefined && alert.fp !== fp ? alert.fp : null;
   useEffect(() => {
     if (renamed !== null) onRename(renamed);

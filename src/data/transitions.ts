@@ -3,10 +3,13 @@
 import type { Alert } from './model';
 
 /**
- * The identity of an alert from one read to the next: its name and its host. `fp` alone does not
- * do: a pending alert's is its label set, and it becomes the Alertmanager fingerprint when it fires.
+ * The identity of an alert from one read to the next: its name and its host, or its `instance` when
+ * it has no host. `fp` alone does not do: a pending alert's is its label set, and it becomes the
+ * Alertmanager fingerprint when it fires. Several alerts can share a key, one per mountpoint, or one
+ * of the host's exporter and one of its BMC's: only `fp` tells the alerts of one read apart.
  */
-export const alertKey = (a: Alert) => `${a.name}|${a.host ?? ''}`;
+export const alertKey = (a: Alert) =>
+  a.host === null ? `${a.name}|instance=${a.labels.instance ?? ''}` : `${a.name}|${a.host}`;
 
 /** Tells whether an alert is one of `alerts`: by its key, or by its `fp` when its host changed. */
 function identified(alerts: Alert[]): (a: Alert) => boolean {

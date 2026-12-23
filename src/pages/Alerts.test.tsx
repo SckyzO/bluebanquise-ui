@@ -478,6 +478,26 @@ function openGroups() {
   for (const b of collapsed()) fireEvent.click(b);
 }
 
+it('draws a row for each alert of one name and one host, and takes away the one that leaves', () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    const twins = ['of-the-host', 'of-the-bmc'].map((fp) => ({ ...alert, fp }));
+    change(() => twins);
+    renderAlerts('operator', source);
+    const rows = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-alert-fp]')].map((r) => r.dataset.alertFp);
+    expect(rows()).toEqual(['of-the-host', 'of-the-bmc']);
+    change(() => twins.slice(1));
+    expect(rows()).toEqual(['of-the-bmc']);
+    expect(error).not.toHaveBeenCalled();
+  } finally {
+    error.mockRestore();
+  }
+});
+
 describe('the filter the / key reaches', () => {
   it('is the alert search', () => {
     renderAlerts();
@@ -565,6 +585,26 @@ describe('the alert detail drawer', () => {
     expect(within(drawer).getByText('Firing')).toBeInTheDocument();
     expect(new URLSearchParams(search()!).get('alert')).toBe('fingerprint-from-alertmanager');
     expect(new URLSearchParams(search()!).get('x')).toBe('1');
+  });
+
+  it('does not guess when two alerts have the name and the host of the one that is gone', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // The host's own exporter and its BMC's can both give the alert.
+    change((all) =>
+      all.flatMap((a) =>
+        a.fp === alert.fp
+          ? [
+              { ...a, fp: 'of-the-host' },
+              { ...a, fp: 'of-the-bmc' },
+            ]
+          : [a]
+      )
+    );
+    expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
+    expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
   });
 
   it('shows the gone state when neither the fingerprint nor the alertname and host are left', () => {

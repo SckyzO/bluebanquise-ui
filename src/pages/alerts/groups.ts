@@ -80,9 +80,3 @@ export function groupAlerts(alerts: Alert[]): AlertGroup[] {
       (a.name < b.name ? -1 : 1)
   );
 }
-
-/**
- * A key for an alert that survives pending turning to firing, which changes its `fp`: the sources
- * make one alert per alertname and host.
- */
-export const alertKey = (a: Alert) => `${a.name}|${a.host ?? ''}`;
