@@ -447,17 +447,34 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(logs).toHaveLength(3);
     });
 
-    it('opens a new connection after its certificate has gone', async () => {
+    it('opens new connections after its certificate has gone', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'bbui-pg-'));
       try {
         const ca = join(dir, 'ca.pem');
         writeFileSync(ca, 'a certificate');
         const db = await open([one], { at: `${url}?sslmode=disable&sslrootcert=${ca}` });
-        await db.query('SELECT 1');
+        // Five queries hold the whole pool, and a sixth waits for a connection.
+        const sleeps = Array<string>(5).fill('SELECT pg_sleep(60)');
+        const answers = Promise.allSettled(
+          [...sleeps, 'SELECT 1 AS one'].map((sql) => db.query(sql))
+        );
+        await vi.waitFor(async () => {
+          const { rows } = await admin.query(
+            "SELECT query FROM pg_stat_activity WHERE datname = $1 AND state = 'active'",
+            [name]
+          );
+          expect(rows).toEqual(sleeps.map((query) => ({ query })));
+        }, 2000);
         rmSync(ca);
-        expect(await terminate()).toBe(1);
-        await vi.waitFor(() => expect(logs).toHaveLength(1), 5000);
-        // One more than the pool holds, so that it opens all it can.
+        expect(await terminate()).toBe(5);
+        const message = 'terminating connection due to administrator command';
+        const cut = { status: 'rejected', reason: expect.objectContaining({ message }) as unknown };
+        // The pool opens the sixth one's connection outside any promise of ours.
+        expect(await answers).toEqual([
+          ...sleeps.map(() => cut),
+          { status: 'fulfilled', value: [{ one: 1 }] },
+        ]);
+        // Six at once make it open the others, each for the query that asks.
         const six = await Promise.all([1, 2, 3, 4, 5, 6].map(() => db.query('SELECT 1 AS one')));
         expect(six).toEqual(Array(6).fill([{ one: 1 }]));
       } finally {

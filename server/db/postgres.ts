@@ -59,8 +59,8 @@ function withoutTls(url: string): string {
 
 /**
  * How to connect, with the TLS files already read. `pg` parses a URL again for each new client, and
- * reads its files each time: in a pool, one that has gone would throw outside any promise and end
- * the process.
+ * reads its files each time: once one has gone, a pool would refuse the query that needs a client,
+ * or, for one that was waiting, throw outside any promise and end the process.
  */
 export function readConnection(url: string): ClientConfig {
   // This client never connects: it gives the settings as `pg` understands them. Its types have `ssl`

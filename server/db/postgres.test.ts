@@ -67,7 +67,9 @@ describe('readConnection', () => {
     ['?ssl=true', true, 'postgres'],
     ['?sslnegotiation=direct', true, 'direct'],
   ])('keeps the meaning of "%s"', (query, ssl, sslNegotiation) => {
-    expect(clientOf(query)).toMatchObject({ ssl, sslNegotiation });
+    const client = clientOf(query);
+    expect(client.ssl).toEqual(ssl);
+    expect(client.sslNegotiation).toBe(sslNegotiation);
   });
 
   it.each([
