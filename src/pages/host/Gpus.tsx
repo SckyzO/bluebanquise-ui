@@ -73,11 +73,14 @@ export function Gpus({
     .filter((part) => part !== '')
     .join(' · ');
   // The panel's body: what failed, nothing before the first answer, the exporter's silence over the
-  // charts that still have a past, or the GPUs.
+  // charts that still have a past or could not be read, or the GPUs.
   const drawn = gpus.length > 0;
   const shown = drawn
     ? GPU_CHARTS
-    : GPU_CHARTS.filter(({ key }) => answers[key].value?.some((g) => g.series.points.length > 0));
+    : GPU_CHARTS.filter(({ key }) => {
+        const { value, error } = answers[key];
+        return value === null ? error !== null : value.some((g) => g.series.points.length > 0);
+      });
   // Three charts a row from 117.5 rem of the section's width (the mockup's 1880 px of content), two
   // from 56 rem, where a chart has room for its axis, one under it.
   const charts = (

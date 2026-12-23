@@ -481,6 +481,22 @@ describe('the GPUs section', () => {
     }
   });
 
+  it('keeps a chart that could not be read while the exporter does not answer, and says why', async () => {
+    const source = bent({ now: () => [] });
+    mount({
+      ...source,
+      queryGpuRange: (q: GpuRangeQuery) =>
+        q.metric === 'gpuSmClock'
+          ? Promise.reject(new Error('Prometheus is down'))
+          : source.queryGpuRange(q),
+    });
+    await screen.findByText(/^No answer from dcgm-exporter on g042/);
+    await waitFor(() => expect(charts.size).toBe(5));
+    const clock = within(card('gpuSmClock'));
+    expect(clock.getByText('Could not read this series')).toBeInTheDocument();
+    expect(clock.getByText('Prometheus is down')).toBeInTheDocument();
+  });
+
   it('draws no chart when neither now nor the range has a GPU', async () => {
     mount(bent({ now: () => [], ...NO_LINES }));
     await screen.findByText(/^No answer from dcgm-exporter on g042/);
