@@ -1,5 +1,4 @@
 import { createContext, useContext } from 'react';
-import type { Mode } from './app/mode';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import { DEFAULT_ALERT_RULES } from './data/hostOf';
 import { parseMatchers, type AlertMatcher } from './data/matchers';
@@ -456,7 +455,10 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
 // index.html), means there is no config file: defaults, no warning. Anything else that
 // goes wrong is reported. Never throws. The defaults are the mode's: a live site stays one, with
 // or without a file that can be read.
-export async function loadConfig(basePath = '/', mode: Mode = 'demo'): Promise<LoadedConfig> {
+export async function loadConfig(
+  basePath = '/',
+  mode: 'demo' | 'live' = 'demo'
+): Promise<LoadedConfig> {
   const base = mode === 'live' ? LIVE_DEFAULTS : DEFAULT_CONFIG;
   const defaults = (warning: string | null): LoadedConfig => ({ config: base, warning });
   let response: Response;
