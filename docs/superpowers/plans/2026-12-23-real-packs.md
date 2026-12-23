@@ -75,7 +75,7 @@ Run on 2026-12-23, thrown away since. These hold unless a task finds otherwise.
 | `Makefile` | line 34 (`.PHONY`), lines 67 to 74 (`test-make`: its description and `tests/make/lab-packs.sh`), four targets after line 167 (`clean-lab-image`, the last lab target) |
 | `vite.config.ts` | line 75, `'lab/packs/**/*.test.ts'` added to the `lab` project |
 | `tests/make/e2e-lock.sh` | line 169, the pattern takes `lab/packs/packs\.sh image`; two `real_run` after `lab-up`'s |
-| `README.md` | the row of `test-make` (line 393), four rows after line 408, a section "The real packs" before "## CI and release" |
+| `README.md` | the row of `test-make` (line 416), four rows after line 431, a section "The real packs" before "## CI and release" |
 | `CLAUDE.md` | the "Lab:" bullet of Commands and the `lab/` bullet of Layout |
 | `lab/reference/README.md` | proposal 5: one sentence saying that the comparison holds an exception for it |
 
@@ -747,7 +747,7 @@ For each difference: is it in the table? If so, write its exception. If not, dec
 
 - [ ] **Step 2: Open the issue of the fixes**
 
-One issue, `Lab: Supervision answers that differ from the real pack`, labels `lab` and `phase 2`, with the first four rows of the table, what each side gives, and "Waits on #260". Its number goes in the `issue` of those exceptions. Then tell the session that holds #262 about `probes.probes.ssh`.
+One issue, `Lab: Supervision answers that differ from the real pack`, labels `lab` and `phase 2`, with the first four rows of the table, what each side gives. Its number goes in the `issue` of those exceptions. Then tell the session that holds #262 about `probes.probes.ssh`.
 
 - [ ] **Step 3: Run it until it passes, twice**
 
@@ -807,7 +807,7 @@ Title: `feat(lab): compare the lab with the real Supervision pack`. Body: "Part 
 
 ## After PR 1
 
-- **PR 1b** (the issue of Task 5) waits for #260 and takes its turn with #122 in `src/sim/`: agree on the files with the coordinating session before it starts. It removes its exceptions, runs `make test-screens`, and shows each change it means.
+- **PR 1b** (the issue of Task 5) takes its turn with #261 and #122 in `src/`: agree on the files with the coordinating session before it starts. #260, which the spec has it wait for, has merged. It removes its exceptions, runs `make test-screens`, and shows each change it means.
 - **PR 2, 3 and 4** each start with their row of "What is unknown" in the spec, then their plan.
 
 ## My calls
