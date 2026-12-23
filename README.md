@@ -346,8 +346,8 @@ It prints `bbui: backup written to <file>`. The path is the container's, so writ
 To restore a backup, as root in the data directory:
 
 ```bash
-docker stop <container>
-cp <backup> restored.db &&
+docker stop <container> &&
+  cp <backup> restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&
   find . -maxdepth 1 \( -name bbui.db -o -name bbui.db-wal -o -name bbui.db-shm \) -exec mv -t "$aside" {} + &&
   mv restored.db bbui.db &&
@@ -355,7 +355,7 @@ cp <backup> restored.db &&
   docker start <container>
 ```
 
-Each step runs only when the one before it worked. After a mistyped name or a full disk, BBUI stays stopped, and the old database is where it was or in `aside.*`. `find` moves `bbui.db-wal` and `bbui.db-shm` too when they are there, since SQLite would replay an old one over the backup.
+Each step runs only when the one before it worked. After a mistyped container name, nothing has moved and BBUI still runs. After a mistyped file name or a full disk, BBUI stays stopped, and the old database is where it was or in `aside.*`. `find` moves `bbui.db-wal` and `bbui.db-shm` too when they are there, since SQLite would replay an old one over the backup.
 
 With PostgreSQL, use `pg_dump` and your site's own restore. `backup` refuses.
 
@@ -374,8 +374,8 @@ With SQLite, BBUI first copies the database beside itself, as `bbui.db.before-<v
 An older image refuses a database that a newer one has migrated. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
 
 ```bash
-docker stop <container>
-cp bbui.db.before-<version> restored.db &&
+docker stop <container> &&
+  cp bbui.db.before-<version> restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&
   find . -maxdepth 1 \( -name bbui.db -o -name bbui.db-wal -o -name bbui.db-shm \) -exec mv -t "$aside" {} + &&
   mv restored.db bbui.db &&
