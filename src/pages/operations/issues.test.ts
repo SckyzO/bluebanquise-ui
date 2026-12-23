@@ -655,6 +655,20 @@ describe('the rack rule', () => {
     ).toEqual([['Rack r00 is down', 'Rack r00 is down', ['r00'], 0, 31]]);
   });
 
+  it('hosts with no rack are no storm, and count outside the rack that names the others', () => {
+    const none = makeHosts(R05, { rack: null });
+    expect(named(itemsOfCase({ hosts: none, alerts: downOn(R05) }))).toEqual([
+      ['Node down', 'Node down', [], 0, 32],
+    ]);
+    expect(named(itemsOfCase({ hosts: dmesgOn(none, R05) }))).toEqual([
+      ['Kernel errors (dmesg)', 'Kernel errors (dmesg)', [], 0, 32],
+    ]);
+    const some = [...rack(R05, 'r05'), ...makeHosts('c[161-163]', { rack: null })];
+    expect(named(itemsOfCase({ hosts: some, alerts: downOn('c[129-163]') }))).toEqual([
+      ['Rack r05 is down', 'Rack r05 is down', ['r05'], 3, 35],
+    ]);
+  });
+
   it('a maintenance item is never named by its rack', () => {
     const hosts = rack(R05, 'r05');
     const maintenance = Object.fromEntries(

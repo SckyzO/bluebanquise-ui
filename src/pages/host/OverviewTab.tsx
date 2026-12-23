@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { InventoryFact } from '../../data/inventoryFacts';
 import type { LogLine, SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { GpuPresence } from './gpus';
@@ -38,6 +39,7 @@ const PLACES = {
  */
 export function OverviewTab({
   input,
+  known,
   logs,
   jobs,
   paused,
@@ -46,6 +48,8 @@ export function OverviewTab({
   todo,
 }: {
   input: HostInput;
+  /** The inventory facts some host has, for the Identity card. */
+  known: ReadonlySet<InventoryFact>;
   /** The host's lines, as the page holds them for the Logs section. */
   logs: LogLine[];
   /** The running jobs on the host, newest start first, as the page holds them for the Jobs section. */
@@ -98,6 +102,7 @@ export function OverviewTab({
           <JournalCard input={input} onLogbook={onLogbook} />
           <IdentityCard
             inventory={detail.inventory}
+            known={known}
             supervision={detail.supervision}
             partitions={detail.host.partitions}
           />

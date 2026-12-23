@@ -184,6 +184,16 @@ describe('factsOf', () => {
     ).toEqual([]);
   });
 
+  it('two nodes with no hardware share none, and one with no rack is in none', () => {
+    const where = (hosts: Host[]) =>
+      ofKind(factsOn('c001', { hosts, alerts: loads(['c001', 'c002']) }), 'where');
+    expect(where(makeHosts('c[001-002]', { rack: null, hw: null }))).toEqual(['Group fn_compute']);
+    expect(where([makeHost('c001', { rack: 'r01' }), makeHost('c002', { hw: null })])).toEqual([
+      'Rack r01: 1 of 1 nodes',
+      'Group fn_compute',
+    ]);
+  });
+
   it('says how far apart the nodes started; nothing on one node, or with no time of their own', () => {
     const snapshot = makeSnapshot({ hosts: makeHosts('c[001-002]') });
     const when = (item: ReturnType<typeof makeItem>) =>

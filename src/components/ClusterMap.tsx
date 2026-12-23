@@ -65,7 +65,8 @@ function HostTip({ name }: { name: string }) {
         ))}
       </span>
       <span className="mt-1 block">
-        {host.group}, rack {host.rack}
+        {host.group}
+        {host.rack !== null && `, rack ${host.rack}`}
       </span>
       <span className="block">
         {canAct ? 'Click to open.' : 'Host pages need the operator level.'}

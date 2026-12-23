@@ -1,6 +1,7 @@
 // What Prometheus and Alertmanager hold: the alerts of the world, and the silences. The world
 // holds only that; the Firing and Resolved events and the notifications are made from what the
 // snapshots show, as the client will make them from the polled data (data/feed.ts).
+import { required } from '../data/inventoryFacts';
 import { powered } from './power';
 import { uuid } from './rng';
 import { supervisionState } from './supervision';
@@ -48,7 +49,7 @@ function derivedAlerts(w: World, now: number): SimAlert[] {
         ...base,
         name: 'NodeDown',
         severity: 'critical',
-        rack: h.inv.rack,
+        rack: required(h.inv.rack, `the rack of ${name}`),
         summary: `${name} is not answering (node_exporter down${bmc})`,
       });
     }

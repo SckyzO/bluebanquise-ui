@@ -239,7 +239,7 @@ function namingRacks(nodes: Node[], rackSize: Map<string, number>, percent: numb
   const inGroup = new Map<string, number>();
   for (const { host } of nodes) {
     // A host with no rack is in none.
-    if (host.rack !== '') inGroup.set(host.rack, (inGroup.get(host.rack) ?? 0) + 1);
+    if (host.rack !== null) inGroup.set(host.rack, (inGroup.get(host.rack) ?? 0) + 1);
   }
   return [...inGroup]
     .filter(([rack, count]) => count * 100 > percent * rackSize.get(rack)!)
@@ -328,7 +328,10 @@ function itemOf(
     rank: first.signal.rank,
     hosts,
     racks,
-    outside: racks.length === 0 ? 0 : nodes.filter((n) => !named.has(n.host.rack)).length,
+    outside:
+      racks.length === 0
+        ? 0
+        : nodes.filter((n) => n.host.rack === null || !named.has(n.host.rack)).length,
     start: first.signal.at,
     startIsFallback: first.signal.atIsFallback,
     signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
@@ -355,7 +358,7 @@ export function itemsOf(
   const rackSize = new Map<string, number>();
   const byCause = new Map<string, Node[]>();
   snapshot.hosts.forEach((host, index) => {
-    rackSize.set(host.rack, (rackSize.get(host.rack) ?? 0) + 1);
+    if (host.rack !== null) rackSize.set(host.rack, (rackSize.get(host.rack) ?? 0) + 1);
     const [first, ...others] = signalsOf(host, r);
     if (first === undefined) return;
     const { maintenance = null, ...raw } = first;

@@ -119,6 +119,23 @@ describe('describeBurst', () => {
     expect(b.label).toBeNull();
   });
 
+  it('hosts with no rack or no hardware share neither', () => {
+    const alerts = many(3, () => ({ rack: undefined }));
+    const none = (over: (i: number) => Partial<Host> = () => ({})) =>
+      hostsOf(
+        alerts.map((a, i) => host(a.host!, { rack: null, hw: null, group: `fn_${i}`, ...over(i) }))
+      );
+    const b = describeBurst(alerts, none());
+    expect(b.title).toBe('3 alerts');
+    expect(b.label).toBeNull();
+    // One host has them, the others do not.
+    const one = describeBurst(
+      alerts,
+      none((i) => (i === 0 ? { rack: 'r1', hw: 'hw_x' } : {}))
+    );
+    expect(one.label).toBeNull();
+  });
+
   it('one alert gives "<name> on <host>"', () => {
     const b = describeBurst([alert(7)], hostsOf([]));
     expect(b.title).toBe('NodeDown on c7');

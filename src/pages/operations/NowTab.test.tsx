@@ -341,6 +341,45 @@ describe('NowTab', () => {
     expect(shown()).toContain('c017');
   });
 
+  describe('with hosts that have no rack', () => {
+    // One cause on every node: one item, which Group by rack splits.
+    const failing = (racks: Record<string, string | null>) => {
+      const hosts = Object.entries(racks).map(([name, rack]) =>
+        makeHost(name, {
+          rack,
+          packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+          failed: ['ssh_check_dmesg_errors'],
+        })
+      );
+      const events = hosts.map((h) =>
+        errorEvent(h.name, NOW - 10 * MINUTE, ['ssh_check_dmesg_errors'])
+      );
+      return fakeSource(makeSnapshot({ hosts, events })).source;
+    };
+    const groupBy = () => screen.getByRole('combobox', { name: 'Group by' });
+    const choices = () =>
+      within(groupBy())
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+
+    it('offers no "Group by rack" when no host has one, and reads ?groupby=rack as cause', () => {
+      renderNow('/operations?groupby=rack', { source: failing({ c001: null, c002: null }) });
+      expect(choices()).toEqual(['Group by cause', 'Group by person']);
+      expect(groupBy()).toHaveValue('cause');
+      expect(shown()).toEqual(['c[001-002]']);
+    });
+
+    it('keeps a node with no rack among others in a last row', () => {
+      renderNow('/operations?groupby=rack', {
+        source: failing({ c001: null, c002: 'r01', c003: 'r02', c004: null }),
+      });
+      expect(choices()).toEqual(['Group by cause', 'Group by person', 'Group by rack']);
+      expect(groupBy()).toHaveValue('rack');
+      expect(shown()).toEqual(['c002', 'c003', 'c[001,004]']);
+      expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+    });
+  });
+
   it('the host-less line links to /alerts, under the table', () => {
     renderNow();
     const link = screen.getByRole('link', { name: 'Alerts' });

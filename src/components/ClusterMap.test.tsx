@@ -136,6 +136,17 @@ describe('ClusterMap', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('says where a host is in the tooltip, without the rack of a host that has none', () => {
+    const { source, tick } = handTicked(createSimulatorSource());
+    renderMap('operator', <ClusterMap layer="fed" />, source);
+    fireEvent.mouseOver(screen.getByRole('button', { name: /^c017,/ }));
+    const tip = () => within(screen.getByRole('tooltip'));
+    expect(tip().getByText('fn_compute, rack r01')).toBeInTheDocument();
+    act(() => tick((s) => ({ ...s, hosts: s.hosts.map((h) => ({ ...h, rack: null })) })));
+    expect(tip().getByText('fn_compute')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent(/rack|null/);
+  });
+
   it('tells a viewer in the tooltip that host pages need the operator level', () => {
     renderMap('viewer', <ClusterMap layer="fed" />);
     fireEvent.mouseOver(screen.getByRole('button', { name: /^c017,/ }));

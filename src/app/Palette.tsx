@@ -203,7 +203,7 @@ export function Palette({
                   // The bare name: cmdk ranks by score, and an exact name scores 1.0, above "<set> probe"
                   // (0.99), so Enter on a typed host opens it whatever the order of the groups.
                   value={h.name}
-                  meta={`${h.rack}, ${h.fed}`}
+                  meta={h.rack === null ? h.fed : `${h.rack}, ${h.fed}`}
                   onSelect={() => go(`/hosts/${h.name}`)}
                 >
                   {h.name}

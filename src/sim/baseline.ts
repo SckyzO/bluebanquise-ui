@@ -1,5 +1,6 @@
 // The state the world starts from: every state and color is visible from the start, as in the
 // mockup (errors, maintenance, drains, a host off, a job a scenario follows).
+import { required } from '../data/inventoryFacts';
 import type { ActionJob, ClusterEvent } from '../data/model';
 import { expand } from '../data/nodeset';
 import type { PlanKind } from '../data/plans';
@@ -320,11 +321,12 @@ export function baseline(w: World, now: number): void {
     reasonAt: now - 41 * MINUTE,
   });
 
+  const bmc = required(host(w, 'c330').inv.bmcIp, 'the BMC address of c330');
   host(w, 'c330').power = { state: 'bmc', detail: 'Redfish timeout after 10 s' };
   latch(
     w,
     'c330',
-    { check_bmc: `Redfish: no answer from c330-bmc (${host(w, 'c330').inv.bmcIp}) after 10 s` },
+    { check_bmc: `Redfish: no answer from c330-bmc (${bmc}) after 10 s` },
     now - 2.2 * HOUR
   );
 

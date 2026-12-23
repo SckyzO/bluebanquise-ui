@@ -473,6 +473,42 @@ describe('the Supervision and Slurm columns', () => {
     expect(cellsOf('Supervision')).toEqual(['Error', 'Unknown', 'Maintenance', 'OK', '—', '—']);
   });
 
+  const bare = (h: Host): Host => ({ ...h, rack: null, hw: null, os: null });
+
+  it('has no Rack column and no Rack filter when no host has a rack', () => {
+    renderHosts(
+      '/hosts',
+      'operator',
+      withHosts((hosts) => hosts.map(bare))
+    );
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Host',
+      'State',
+      'Group',
+      'Supervision',
+      'Power',
+      'Slurm',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Filter Rack' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
+  it('reads "Unknown" for a host with no rack among others, last in both orders, and filters on it', () => {
+    const source = withHosts((hosts) => {
+      const named = (name: string) => hosts.find((h) => h.name === name) as Host;
+      return [bare(named('c001')), named('c040'), named('c002')];
+    });
+    renderHosts('/hosts', 'operator', source);
+    expect(cellsOf('Rack')).toEqual(['Unknown', 'r01', 'r02']);
+    sortOn('Rack');
+    expect(cellsOf('Rack')).toEqual(['r01', 'r02', 'Unknown']);
+    sortOn('Rack');
+    expect(cellsOf('Rack')).toEqual(['r02', 'r01', 'Unknown']);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Rack' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Unknown' }));
+    expect(cellsOf('Host')).toEqual(['c001']);
+  });
+
   it('sorts and filters a stale Slurm read as Unknown, distinct from no Slurm', () => {
     const source = withHosts((hosts) => {
       const pick = (state: Host['slurm']) => hosts.find((h) => h.slurm === state) as Host;

@@ -89,9 +89,9 @@ function open(
   role: Role = 'operator',
   savedFilters: SavedFilter[] = [],
   startOpen = true,
-  guarded = false
+  guarded = false,
+  source: DataSource = createSimulatorSource()
 ) {
-  const source = createSimulatorSource();
   const acts = {
     ...source.act,
     probe: vi.fn(source.act.probe),
@@ -162,6 +162,18 @@ describe('the command palette', () => {
     type('c001');
     fireEvent.click(item('Probe now'));
     expect(opener).toHaveFocus();
+  });
+
+  it('says the rack and the state of a host, and the state alone for one with no rack', () => {
+    const base = createSimulatorSource();
+    const from = base.getSnapshot();
+    const hosts = from.hosts.map((h) => (h.name === 'c002' ? { ...h, rack: null } : h));
+    const snapshot = { ...from, hosts };
+    open('operator', [], true, false, { ...base, getSnapshot: () => snapshot });
+    type('c001');
+    expect(item(/^c001/)).toHaveTextContent('r01, ok');
+    type('c002');
+    expect(item(/^c002/)).toHaveTextContent(/^c002\s*ok$/);
   });
 
   it('lists the saved filters, and opens one on its page', () => {

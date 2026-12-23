@@ -26,11 +26,12 @@ export interface Host {
   name: string;
   /** Function group (`fn_compute`…): the map groups hosts by it. */
   group: string;
-  rack: string;
+  /** null when the inventory does not say, as for `hw` and `os`. */
+  rack: string | null;
   /** Hardware group (`hw_…`). */
-  hw: string;
+  hw: string | null;
   /** OS group (`os_…`). */
-  os: string;
+  os: string | null;
   /** What each pack says, keyed by pack name; a pack with no opinion on the host has no key. */
   packs: Record<string, PackState>;
   /** Federated state of `packs` (rules.fedState). */
@@ -52,18 +53,18 @@ export interface Host {
   partitions: string[];
 }
 
-/** A host as the BlueBanquise inventory describes it. */
+/** A host as the BlueBanquise inventory describes it: null is what it does not say. */
 export interface InventoryHost {
   name: string;
   /** Function, hardware and OS groups (`fn_compute`, `hw_…`, `os_…`). */
   group: string;
-  hw: string;
-  os: string;
-  rack: string;
-  ip: string;
+  hw: string | null;
+  os: string | null;
+  rack: string | null;
+  ip: string | null;
   /** null for a host without InfiniBand. */
   ibIp: string | null;
-  bmcIp: string;
+  bmcIp: string | null;
   /**
    * The GPU names of `hw_specs.gpu`: `[]` for `none`, absent when the inventory does not say.
    */

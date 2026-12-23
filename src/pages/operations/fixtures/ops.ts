@@ -95,7 +95,7 @@ export function makeHost(name: string, over: Partial<Host> = {}): Host {
   return {
     name,
     group: 'fn_compute',
-    rack: '',
+    rack: null,
     hw: 'hw_test',
     os: 'os_test',
     packs: { supervision: 'ok', operation: 'ok', slurm: 'ok' },

@@ -1,5 +1,6 @@
 // The simulated `bluebanquise_supervision_checks`, and the merge the Supervision role makes of it
 // for each host (`templates/hosts.yml.j2` of the pack).
+import { required } from '../data/inventoryFacts';
 import type { InventoryHost } from '../data/model';
 import type { SupervisionHostConfig, SupervisionSetting } from '../data/wire';
 
@@ -150,4 +151,9 @@ export function passOf(merged: ReturnType<typeof mergeChecks>): SimProbe[] {
 
 /** The inventory groups of a host: its function, hardware, OS and rack groups. */
 export const groupsOf = (h: InventoryHost): ReadonlySet<string> =>
-  new Set([h.group, h.hw, h.os, `rack_${h.rack}`]);
+  new Set([
+    h.group,
+    required(h.hw, `the hardware group of ${h.name}`),
+    required(h.os, `the OS group of ${h.name}`),
+    `rack_${required(h.rack, `the rack of ${h.name}`)}`,
+  ]);

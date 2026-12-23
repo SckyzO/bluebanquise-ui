@@ -16,7 +16,7 @@ import { BatchRunner } from '../../components/actions/BatchRunner';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { ConfigContext, DEFAULT_CONFIG, useConfig, type Config } from '../../config';
 import { verdictOf } from '../../data/verdict';
-import type { Snapshot, SlurmJob } from '../../data/model';
+import type { InventoryHost, Snapshot, SlurmJob } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import type { Director } from '../../sim/director';
@@ -200,6 +200,20 @@ describe('HostPageHeader', () => {
     ).toHaveAccessibleDescription(
       'Alertmanager, Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
     );
+  });
+
+  it('leaves out of its description what the inventory does not say', () => {
+    const fixture = hostFixture('c017');
+    const describe = (over: Partial<InventoryHost>) => {
+      const inventory = { ...fixture.detail.inventory, ...over };
+      mountInput({ ...fixture, detail: { ...fixture.detail, inventory } });
+      const text = screen.getByText(/^fn_compute/).textContent;
+      cleanup();
+      return text;
+    };
+    expect(describe({ rack: null })).toBe('fn_compute · os_rocky9 · 10.10.4.17');
+    expect(describe({ os: null, ip: null })).toBe('fn_compute · rack r01');
+    expect(describe({ rack: null, os: null, ip: null })).toBe('fn_compute');
   });
 
   it('is the page header every page has: the name, the inventory, then the verdict, why, the claim and Open in', () => {

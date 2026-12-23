@@ -14,7 +14,7 @@ import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
 import { Alerts } from './Alerts';
-import type { Alert, Snapshot } from '../data/model';
+import type { Alert, Host, Snapshot } from '../data/model';
 import { relatedAlerts } from './alerts/related';
 import { SILENCE_COMMENT } from './alerts/useAlertActions';
 
@@ -540,7 +540,7 @@ describe('the alert detail drawer', () => {
     const host = source.getSnapshot().hosts.find((h) => h.name === alert.host)!;
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
     const drawer = screen.getByRole('dialog');
-    for (const value of [alert.name, host.group, host.hw, host.os]) {
+    for (const value of [alert.name, host.group, host.hw!, host.os!]) {
       expect(within(drawer).getAllByText(value).length).toBeGreaterThan(0);
     }
     for (const label of ['Function group', 'Hardware group', 'OS group']) {
@@ -571,6 +571,40 @@ describe('the alert detail drawer', () => {
     );
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(new URLSearchParams(search()!).get('alert')).toBe(other.fp);
+  });
+
+  describe('on a host the inventory says little of', () => {
+    // The alert `pick` finds, with no rack label of its own: what the drawer says is the host's.
+    const drawerOf = (edit: (h: Host, own: boolean) => Host) => {
+      const base = createSimulatorSource();
+      const { alert } = pick(base);
+      const from = base.getSnapshot();
+      const snapshot: Snapshot = {
+        ...from,
+        alerts: from.alerts.map((a) => ({ ...a, rack: undefined })),
+        hosts: from.hosts.map((h) => edit(h, h.name === alert.host)),
+      };
+      renderAlerts('operator', { ...base, getSnapshot: () => snapshot }, `/?alert=${alert.fp}`);
+      return within(screen.getByRole('dialog'));
+    };
+    const bare = (h: Host): Host => ({ ...h, rack: null, hw: null, os: null });
+    const FACTS = ['rack', 'Hardware group', 'OS group'];
+
+    it('has no row and no related section for a fact no host has', () => {
+      const drawer = drawerOf(bare);
+      for (const label of FACTS) expect(drawer.queryByText(label)).not.toBeInTheDocument();
+      expect(drawer.getByText('Function group')).toBeInTheDocument();
+      expect(drawer.queryByText(/^Same (rack|hardware group)/)).not.toBeInTheDocument();
+      expect(drawer.queryByText(/Unknown|null/)).not.toBeInTheDocument();
+    });
+
+    it('says "Unknown" for a fact other hosts have', () => {
+      const drawer = drawerOf((h, own) => (own ? bare(h) : h));
+      for (const label of FACTS) {
+        expect(drawer.getByText(label).nextElementSibling).toHaveTextContent(/^Unknown$/);
+      }
+      expect(drawer.queryByText(/^Same (rack|hardware group)/)).not.toBeInTheDocument();
+    });
   });
 
   it('Show all opens the alerts that share the label of its section', () => {

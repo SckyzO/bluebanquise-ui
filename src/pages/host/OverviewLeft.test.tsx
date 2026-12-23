@@ -351,6 +351,7 @@ describe('the 2 x 2 block of the Overview', () => {
           <MemoryRouter initialEntries={[`/hosts/${name}`]}>
             <OverviewTab
               input={inputOf(name)}
+              known={new Set(['rack', 'hw', 'os'])}
               logs={[]}
               jobs={[]}
               paused={false}
