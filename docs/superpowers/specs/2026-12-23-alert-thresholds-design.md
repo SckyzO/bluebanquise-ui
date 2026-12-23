@@ -127,7 +127,8 @@ count(
 - The three branches are those of the host's other queries (`src/data/promql.ts`, PR 2b of #131), with the site's own label settings.
 - Over the range, not at this instant: a host that has just gone down keeps the lines its curve was drawn with.
 - Rules with the same selector share one query. It runs when the host, the range or the rules change, not at every refresh.
-- When two rules of one severity cover the host, the line is the one reached first.
+- When two rules of one severity cover the host, the line is the one reached first. The text beside the chart still speaks of any of them that fires.
+- A failed query is asked again at the next read of the rules. A host that had no sample and comes back is asked again too.
 
 **Known limit** (my call): the Temperature chart draws the hottest sensor. A rule may leave a sensor out, as the production one does with two chips. If that sensor is the hottest, the value can turn amber with no alert. The rule beside the chart then shows no state.
 
@@ -145,17 +146,20 @@ On Memory used and Temperature, as in the mockup:
 | Covered, nothing wrong | `HostPhysicalComponentTooHot` fires after 15 min above |
 | Pending | **Pending** `HostOutOfMemory`, warning, fires in 2 min |
 | Firing | **Firing** `HostOutOfMemory`, warning, for 3 min |
-| Firing, back under the threshold, with a hold | **Firing** `HostOutOfMemory`, warning: back under the threshold, held for 10 min |
+| Held by `keep_firing_for` | **Firing** `HostOutOfMemory`, warning: back under the threshold, ends in 8 min |
 | Silenced or inhibited | The same as firing, with the alert's own state as the badge |
-| No rule covers this host | No alert rule covers this host |
+| No line to draw on this host | No alert threshold to draw for this host |
 | The rules never answered | Thresholds unknown: Prometheus did not give its rules |
 | The rules answered, the alerts did not | `HostOutOfMemory` fires after 5 min above, alert state unknown |
 
-- **The state is the alert's**, matched on name, severity and host, from the alerts BBUI already has. BBUI never decides by itself that an alert should fire. With several, the worst severity that fires is shown, then the worst pending.
+- **The state is Prometheus's own**, from `GET /api/v1/alerts`, which gives the pending and the firing alerts with the time each became active. BBUI already reads this route, and keeps only the pending ones today. Alertmanager says whether the alert is silenced or inhibited. Reading "firing" from Alertmanager alone would leave a hole: for some seconds, or for good when Prometheus cannot reach it, an alert is no longer pending and not there yet, and the text would say that all is well.
+- BBUI never decides by itself that an alert should fire. With several, the worst severity that fires is shown, then the worst pending. When a rule gives one alert per sensor, the oldest counts.
+- **"For 3 min"** counts from the end of the rule's `for`.
 - **"Fires in"** is the pending alert's start plus `for`. Past that time, the text says "fires at the next evaluation" (my call).
-- **"Held"** needs a firing alert, a `keep_firing_for` above 0 and a newest sample, unrounded, that no longer meets the condition. "10 min" is the rule's setting, not a countdown: Prometheus does not say when the condition ended.
+- **"Held"** is when Prometheus gives the alert a `keepFiringSince`, the time its condition ended. "Ends in" is that time plus `keep_firing_for`. Past it, the text says "ends at the next evaluation" (my call).
 - **Without `for`**, "fires at once above" replaces "fires after …".
-- **"Alert state unknown"** (my call) shows when Alertmanager or Prometheus's alerts never answered, or their last answer is stale by the rule of #131 (three periods). An alert already read as firing or pending keeps its text; only "nothing wrong" is not said without proof.
+- **"Alert state unknown"** (my call) shows when Prometheus's alerts never answered, or their last answer is stale by the rule of #131 (three periods). A silent Alertmanager does not hide a state, only whether it is silenced. An alert already read as firing or pending keeps its text; only "nothing wrong" is not said without proof.
+- **While the card says "No sample"**, there is no text.
 - **On pause** (my call), the text freezes with the chart and the value. An alert that starts after the pause would otherwise sit beside an older value, and read as held.
 - **With no answer yet**, the text is empty rather than wrong.
 - **An answer that has gone old** keeps its lines. The banner of a silent Prometheus already says so.
@@ -188,7 +192,7 @@ The Memory and Temperature tiles draw both lines and write "warning 90 %, critic
 - **Order** (my call): firing first, the worst severity first, then by name. Rule and Now sort.
 - **Chips:** All, Firing now, Critical, Warning, Info, each with its count of rows. **Search** on the name and the expression, kept in the address (`q`), as the link from a chart uses it.
 - **Now** links to the Alerts tab filtered on that name.
-- **Without fresh alerts**, by the same rule as on a chart, a row with no known alert reads "Unknown", not "Quiet", and the "Firing now" chip has no count (my call).
+- **Without fresh alerts from Prometheus**, by the same rule as on a chart, a row with no known alert reads "Unknown", not "Quiet", and the "Firing now" chip has no count (my call).
 - **An alert the site ignores** (`alerts.ignore`, PR 2b of #131) reads "Ignored by BBUI" (my call). Its dead man's switch always fires, so "Quiet" would be false.
 - **A rule Prometheus cannot evaluate** shows "Error" in Now, with Prometheus's message (my call): a broken rule that reads "Quiet" would be a false all-clear.
 - **Above the table:** "Read from Prometheus 20 seconds ago" and a note that explains the two delays.
@@ -235,7 +239,7 @@ I first meant to start A after PR 2a. PR 2b edits the same three files of the ho
 |---|---|
 | The rules never answered | No line, no colour, "Thresholds unknown: …"; an error state in the Rules tab |
 | They answered, then stopped | The last rules, with their age in the Rules tab |
-| Alertmanager or Prometheus's alerts did not answer | The lines stay; "alert state unknown" on the charts, "Unknown" in the Rules tab |
+| Prometheus's alerts did not answer | The lines stay; "alert state unknown" on the charts, "Unknown" in the Rules tab |
 | The coverage query failed | As when the rules never answered, for that chart alone |
 | A rule in a form BBUI does not read | No line; the whole expression in the Rules tab |
 | The host has no sample in the range | The chart's own empty state, no text about rules |
@@ -249,7 +253,7 @@ I first meant to start A after PR 2a. PR 2b edits the same three files of the ho
 
 - **Unit, `fromRules` and the simple form:** the production files, read from `lab/config/rules/prod/`. `HostOutOfMemory` gives 90 and 95 on Memory, `HostPhysicalComponentTooHot` 75 and 85 on Temperature, and no other rule draws a line. Then a brace or an operator inside a quoted matcher, `and`, `bool`, `1e2`, a reversed comparison, a missing `keepFiringFor`.
 - **Unit, coverage:** the query's whole text, with matchers that need escaping; one query for two severities.
-- **Unit, the host page:** each row of section 3's table; 90.4 % shows "90 %" without amber; the hold on the unrounded value; two severities at once; the alerts silent while the rules answer; an alert that starts during a pause; a compute node of the demo has no line on Memory and two on Temperature.
+- **Unit, the host page:** each row of section 3's table; 90.4 % shows "90 %" without amber; the hold, from `keepFiringSince`; two severities at once; the alerts silent while the rules answer; an alert that Prometheus fires and Alertmanager does not have yet; an alert that starts during a pause; a compute node of the demo has no line on Memory and two on Temperature.
 - **Unit, tiles:** both lines, the tooltip's text, no text without a rule.
 - **Unit, Rules tab:** one row for two severities, different `for`, a complex expression, an error, an ignored alert, silent alerts, no rule against no answer, the filters in the address, a viewer.
 - **Simulator:** `g042` stays under the warning line through the GPU scenario; every alert it raises has a rule, along every scenario; the memory alert on `mg1` alone, pending then firing; the demo's counts.
