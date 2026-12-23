@@ -314,7 +314,8 @@ max(
 | No answer since the page opened | "No data yet" on the tile; the pages say which source they wait for |
 | A pack's summary is a 404 | "Not installed on this site": no banner, and its columns and pages are absent |
 | 403 | "Your account cannot read <source>." Never an outage |
-| 401 | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
+| 401 from BBUI | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
+| 401 from a pack or the federator | They answer it to a good login too, while `users.yml` is broken. `/api/v1/me` decides: a 401 there is the row above, anything else is a failed read, and the pack is asked again once `/me` accepts the login |
 | Loki or slurmrestd not configured | Logs is absent and Loki's tile says "Not configured"; slurmrestd has no tile, so the jobs card says it |
 
 ```
@@ -327,9 +328,11 @@ max(
 ```
 
 - One banner for all, with the oldest failure's age. It goes away on the first good answer.
+- **Between one failure and two**, nothing changes on screen: the tile keeps its state until the banner shows. A refusal or a wrong question shows at once.
+- **After a failure**, a read comes again after 30 s when its period is longer: the host list would otherwise be missing for 10 minutes.
 - **Gray follows the packs' own rule**, 3 × the `refresh` that the summary gives, counted from `as_of`. A site that probes every 30 minutes turns gray after 90, while the banner has been there since the first minute.
 - **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
-- **Notifications:** a source that comes back does not replay what it already announced. The rule that tells a new alert, by name and host (`src/data/transitions.ts`), does not change.
+- **Notifications** start with the first answer of Alertmanager: what fires then was there before. A source that comes back does not replay what it already announced. The rule that tells a new alert, by name and host (`src/data/transitions.ts`), does not change.
 
 ### 10. Not connected yet
 
