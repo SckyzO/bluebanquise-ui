@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest';
+import { compare, parseSeries } from './compare.ts';
+import type { Seen } from './seen.ts';
+
+const seen = (body: unknown, more: Partial<Seen> = {}): Seen => ({
+  case: 'healthy/host',
+  part: 'answer',
+  host: 'c001',
+  status: 200,
+  headers: {},
+  body,
+  ...more,
+});
+/** `path real | lab` of each difference. */
+const diff = (real: Partial<Seen>, lab: Partial<Seen>) =>
+  compare(seen(undefined, real), seen(undefined, lab)).map((d) => `${d.path} ${d.real} | ${d.lab}`);
+
+describe('compare', () => {
+  it('finds nothing between two hosts in the same situation', () => {
+    expect(
+      diff(
+        {
+          host: 'c001',
+          body: { summary: { host: 'c001', state: 'ok', last_probe: '2026-12-23T04:14:49+00:00' } },
+        },
+        {
+          host: 'c017',
+          body: { summary: { host: 'c017', state: 'ok', last_probe: '2026-12-23T04:20:01+00:00' } },
+        }
+      )
+    ).toEqual([]);
+  });
+  it('tells null, missing and empty apart', () => {
+    expect(diff({ body: { args: null } }, { body: { args: '' } })).toEqual([
+      'body.args null | empty string',
+    ]);
+    expect(diff({ body: {} }, { body: { args: null } })).toEqual(['body.args missing | null']);
+  });
+  it('tells a number from the same number as text', () => {
+    expect(diff({ body: { args: 85 } }, { body: { args: '85' } })).toEqual([
+      'body.args number | string',
+    ]);
+  });
+  it('compares the format of a time, not the time', () => {
+    expect(
+      diff(
+        { body: { finished: '2026-12-23T04:14:49+00:00' } },
+        { body: { finished: '2026-12-23T04:14:48.380Z' } }
+      )
+    ).toEqual(['body.finished ISO time with an offset | ISO time with Z']);
+  });
+  it('compares what the case controls by value', () => {
+    expect(
+      diff({ body: { latched: true, exit_code: 2 } }, { body: { latched: false, exit_code: 1 } })
+    ).toEqual(['body.exit_code 2 | 1', 'body.latched true | false']);
+  });
+  it('gives an object missing on one side as one difference', () => {
+    expect(
+      diff(
+        { body: { probes: { probes: {} } } },
+        { body: { probes: { probes: { ssh: { error: false, stdout: '' } } } } }
+      )
+    ).toEqual(['body.probes.probes.ssh missing | object']);
+  });
+  it('reads a message without its host, job and time, and keeps its other numbers', () => {
+    const error = (host: string, time: string, max: number) => ({
+      host,
+      body: { error: `${host} is already in maintenance (since ${time}, by jdoe), at most ${max}` },
+    });
+    expect(
+      diff(
+        error('c001', '2026-12-23T04:14:55+00:00', 1000),
+        error('c017', '2026-12-23T04:20:50+00:00', 1000)
+      )
+    ).toEqual([]);
+    expect(
+      diff(
+        error('c001', '2026-12-23T04:14:55+00:00', 1000),
+        error('c001', '2026-12-23T04:14:55+00:00', 500)
+      )
+    ).toHaveLength(1);
+  });
+  it('looks only at the host of the case in a list and in a map of hosts', () => {
+    const list = (host: string, others: string[]) => ({
+      host,
+      body: {
+        counts: { ok: others.length },
+        hosts: [host, ...others].map((h) => ({ host: h, latched: h !== host })),
+      },
+    });
+    expect(diff(list('c001', ['c002']), list('c017', ['c001', 'c002', 'c003']))).toEqual([]);
+    const map = (host: string, state: string) => ({
+      host,
+      body: { hosts: { [host]: { state }, io07: { state: 'error' } } },
+    });
+    expect(diff(map('c001', 'ok'), map('c017', 'error'))).toEqual([
+      'body.hosts.<host>.state "ok" | "error"',
+    ]);
+  });
+  it('compares Allow as a set, Location by its path, and not the text of a page', () => {
+    expect(
+      diff({ headers: { allow: 'POST, OPTIONS' } }, { headers: { allow: 'OPTIONS, POST' } })
+    ).toEqual([]);
+    expect(
+      diff(
+        { headers: { location: 'http://packs/webui/supervision/' } },
+        { headers: { location: 'http://apache/webui/supervision/' } }
+      )
+    ).toEqual([]);
+    const page = (text: string) => ({
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+      body: text,
+    });
+    expect(diff(page('<p>a</p>'), page('<p>b</p>'))).toEqual([]);
+  });
+  it('compares the status, the other headers and the series by value', () => {
+    expect(diff({ status: 200 }, { status: 405 })).toEqual(['status 200 | 405']);
+    expect(
+      diff(
+        { headers: { 'content-type': 'text/html' } },
+        { headers: { 'content-type': 'application/json' } }
+      )
+    ).toEqual(['headers.content-type "text/html" | "application/json"']);
+    const series = (value: string) => ({
+      part: 'series' as const,
+      body: { 'x_latched{host="<host>"}': value },
+    });
+    expect(diff(series('1'), series('0'))).toEqual(['body.x_latched{host="<host>"} "1" | "0"']);
+  });
+  it('walks maintenance when it is an object', () => {
+    const m = (since: string) => ({
+      body: { maintenance: { active: true, since, by: 'jdoe', reason: 'why' } },
+    });
+    expect(diff(m('2026-12-23T04:14:55+00:00'), m('2026-12-23T05:00:00+00:00'))).toEqual([]);
+  });
+  it('gives an event more on one side', () => {
+    const events = (...kinds: string[]) => ({
+      part: 'events' as const,
+      status: undefined,
+      body: kinds.map((kind) => ({ kind })),
+    });
+    expect(diff(events('Error'), events('Error', 'Action'))).toEqual(['body.1 missing | object']);
+  });
+});
+
+it('reads the series of one host', () => {
+  const text = [
+    '# HELP x_probe_ok h',
+    'x_probe_ok{host="c001",probe="ssh"} 1',
+    'x_probe_ok{host="c0010",probe="ssh"} 0',
+    'x_last_probe{host="c001"} 1797999289',
+  ].join('\n');
+  expect(parseSeries(text, 'c001')).toEqual({
+    'x_probe_ok{host="<host>",probe="ssh"}': '1',
+    'x_last_probe{host="<host>"}': 'number',
+  });
+});
