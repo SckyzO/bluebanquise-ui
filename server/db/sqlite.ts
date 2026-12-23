@@ -1,0 +1,156 @@
+import { existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { backup, DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { oneLine } from '../oneLine';
+import { DbError, type Database, type Row, type Value } from './database';
+import { migrate, type OpenOptions, type Session } from './migrations';
+
+const LOCK_WAIT_MS = 5000;
+const WAL_RETRY_MS = 50;
+/** Once BBUI serves, a wait for a lock blocks every request. */
+const BUSY_TIMEOUT_MS = 1000;
+const COPIES_KEPT = 3;
+/** The whole database in one step: in several, each write by another connection starts it again. */
+const ALL_PAGES = 2 ** 31 - 1;
+
+// SQLite's primary result codes: https://www.sqlite.org/rescode.html
+const SQLITE_BUSY = 5;
+const SQLITE_READONLY = 8;
+const SQLITE_CANTOPEN = 14;
+
+const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  applied_at INTEGER NOT NULL,
+  app_version TEXT NOT NULL
+) STRICT`;
+
+/** The primary result code of an error of SQLite, null for any other error. */
+function resultCode(error: unknown): number | null {
+  const { errcode } = error as { errcode?: number };
+  return errcode === undefined ? null : errcode & 0xff;
+}
+
+/** An error of SQLite with what to do about it. Any other error stays as it is. */
+function explain(error: unknown, path: string): unknown {
+  const code = resultCode(error);
+  if (code === null) return error;
+  const uid = process.getuid?.();
+  let advice = '';
+  if (code === SQLITE_CANTOPEN) {
+    advice = `. Mount a directory that uid ${uid} can write at ${dirname(path)}, or set BBUI_DATABASE_URL`;
+  } else if (code === SQLITE_READONLY) {
+    advice = `. The file and its directory must belong to uid ${uid}`;
+  } else if (code === SQLITE_BUSY) {
+    advice = '. Another BBUI may be migrating it';
+  }
+  return new DbError(`cannot open ${path}: ${(error as Error).message}${advice}`);
+}
+
+function select(db: DatabaseSync, sql: string, params: Value[] = []): Row[] {
+  // node:sqlite binds `$1` by its name, not by its place in a list.
+  const named = Object.fromEntries(params.map((value, index) => [`$${index + 1}`, value]));
+  return db.prepare(sql).all(named) as Row[];
+}
+
+/** Unlike the other statements, this one does not wait for a lock by itself. */
+async function switchToWal(db: DatabaseSync, waitMs: number): Promise<void> {
+  const deadline = performance.now() + waitMs;
+  for (;;) {
+    try {
+      db.exec('PRAGMA journal_mode = WAL');
+      return;
+    } catch (error) {
+      if (resultCode(error) !== SQLITE_BUSY || performance.now() >= deadline) throw error;
+    }
+    await sleep(WAL_RETRY_MS);
+  }
+}
+
+/** Copies the last committed state of the database. A file named `to` is always whole. */
+async function copyDatabase(path: string, to: string): Promise<void> {
+  const partial = `${to}.partial`;
+  // SQLite refuses to write over what a killed copy left.
+  rmSync(partial, { force: true });
+  // A second connection: the one that holds a write transaction cannot be copied from.
+  const source = new DatabaseSync(path, { readOnly: true });
+  try {
+    await backup(source, partial, { rate: ALL_PAGES });
+    renameSync(partial, to);
+  } catch (error) {
+    rmSync(partial, { force: true });
+    throw error;
+  } finally {
+    source.close();
+  }
+}
+
+const copyName = (path: string, appVersion: string) => `${basename(path)}.before-${appVersion}`;
+
+/** Removes the oldest copies. `latest` stays, even if the clock was set back. */
+function removeOldCopies(path: string, latest: string): void {
+  const dir = dirname(path);
+  const others = readdirSync(dir)
+    .filter((name) => name.startsWith(copyName(path, '')) && name !== latest)
+    // What a killed copy left, and SQLite's files beside a copy somebody opened, are not copies.
+    .filter((name) => !/(\.partial|-wal|-shm|-journal)$/.test(name))
+    .map((name) => ({ name, time: statSync(join(dir, name)).mtimeMs }))
+    // By version when the clock is too coarse to tell two copies apart.
+    .sort((a, b) => b.time - a.time || b.name.localeCompare(a.name, 'en', { numeric: true }));
+  for (const { name } of others.slice(COPIES_KEPT - 1)) rmSync(join(dir, name));
+}
+
+function createSession(db: DatabaseSync, path: string, appVersion: string): Session {
+  return {
+    run: async (sql) => db.exec(sql),
+    query: async (sql, params) => select(db, sql, params),
+    copy: async () => {
+      const name = copyName(path, appVersion);
+      try {
+        await copyDatabase(path, join(dirname(path), name));
+        removeOldCopies(path, name);
+      } catch (error) {
+        throw new DbError(`cannot copy ${path} to ${name}: ${oneLine(error)}`);
+      }
+      return name;
+    },
+    goBack: (newerVersion) => {
+      const name = copyName(path, newerVersion);
+      return existsSync(join(dirname(path), name)) ? `restore ${name}` : '';
+    },
+  };
+}
+
+async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Promise<Database> {
+  await switchToWal(db, options.lockWaitMs ?? LOCK_WAIT_MS);
+  db.exec('BEGIN IMMEDIATE');
+  db.exec(MIGRATIONS_TABLE);
+  const opened = await migrate(createSession(db, path, options.appVersion), options);
+  // Nothing reads it. It is a real write at every start, the only way to see that the file is
+  // read-only: the statements above pass on one that is up to date.
+  db.exec(`PRAGMA user_version = ${opened.schema}`);
+  db.exec('COMMIT');
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  return {
+    engine: 'sqlite',
+    opened,
+    query: async (sql, params) => select(db, sql, params),
+    close: async () => db.close(),
+  };
+}
+
+/** Opens the database, creates it when there is none, and migrates it after a copy. */
+export async function openSqlite(path: string, options: OpenOptions): Promise<Database> {
+  let db: DatabaseSync | null = null;
+  try {
+    // Nobody is served yet: waiting for the lock may block the process.
+    db = new DatabaseSync(path, { timeout: options.lockWaitMs ?? LOCK_WAIT_MS });
+    return await prepare(db, path, options);
+  } catch (error) {
+    // SQLite has already rolled back after some errors, a full disk among them.
+    if (db?.isTransaction) db.exec('ROLLBACK');
+    db?.close();
+    throw explain(error, path);
+  }
+}
