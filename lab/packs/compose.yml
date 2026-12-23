@@ -4,6 +4,12 @@
 #
 # Both sides have a host named mg1, hence two networks. Only the runner is on both, and it never asks
 # for mg1: it asks for packs, apache and site.
+#
+# mem_limit of each service: twice its highest memory.peak, rounded up to 64 MiB, as in
+# lab/compose.yml. Measured on 2026-12-23 (docker exec <container> cat /sys/fs/cgroup/memory.peak
+# every second) over two runs of make lab-packs: the packs 143 MiB, a node 35 MiB, the site 121 MiB,
+# Apache 29 MiB, the runner 65 MiB. The packs' limit is set by a login burst instead, 217 MiB under
+# 200 logins, 8 at a time, and the site's is the one of lab/compose.yml, for the same reason.
 services:
   # The packs' daemons and their Apache, as on a management host.
   packs:
@@ -35,7 +41,7 @@ services:
     pull_policy: never
     hostname: c001
     init: true
-    mem_limit: 64m
+    mem_limit: 128m
     networks: [real]
     volumes:
       - faults:/faults:ro
@@ -97,7 +103,7 @@ services:
     # Built by make build-image, never pulled.
     pull_policy: never
     profiles: [runner]
-    mem_limit: 256m
+    mem_limit: 192m
     user: '${LAB_UID:?}:${LAB_GID:?}'
     networks: [real, lab]
     working_dir: /workspace

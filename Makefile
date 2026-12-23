@@ -64,7 +64,7 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test tears its lab down, that a stopped e2e run leaves no container behind, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container behind, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
