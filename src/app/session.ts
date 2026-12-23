@@ -1,3 +1,5 @@
+import type { LoginState } from '../live/http';
+import type { Hidden } from './hidden';
 import type { Role } from './role';
 
 /** Who is logged in on a live site, and their level. */
@@ -10,6 +12,13 @@ export type Session = {
   refused(): boolean;
   /** Calls `listener` after each change; gives back the unsubscribe function. */
   subscribe(listener: () => void): () => void;
+  /** A read of BBUI's own got a 401: that is the last word. */
+  refuse(): void;
+  /**
+   * Asks `/me` now, once for all who ask together, and takes its answer as the minute's. 'unknown'
+   * when it gives neither a login nor a 401.
+   */
+  check(): Promise<LoginState>;
 };
 
 export const SESSION_PERIOD_MS = 60_000;
@@ -61,18 +70,21 @@ async function ask(url: string, fetch: typeof globalThis.fetch, timeoutMs: numbe
 }
 
 /**
- * Asks `/api/v1/me`, then again every minute. Resolves with the first answer, and rejects with
- * `LoginRefused` when that is a refusal. A refusal, first or later, is the last request.
+ * Asks `/api/v1/me`, then again a minute after each answer. Resolves with the first one, and
+ * rejects with `LoginRefused` when that is a refusal. A refusal, first or later, is the last
+ * request. Once open, a hidden tab waits: it asks when it shows again, if its minute has passed.
  */
 export async function openSession({
   basePath,
   fetch,
   onFailure,
+  hidden,
 }: {
   basePath: string;
   fetch: typeof globalThis.fetch;
   /** Called at each try that fails before the first answer. */
   onFailure(): void;
+  hidden: Hidden;
 }): Promise<Session> {
   const url = `${basePath}api/v1/me`;
   // What the console was last told: an outage is one line there, not one per try.
@@ -106,22 +118,51 @@ export async function openSession({
   const tell = () => {
     for (const listener of listeners) listener();
   };
-  const follow = async () => {
-    for (;;) {
-      await sleep(SESSION_PERIOD_MS);
-      const next = await read(TIMEOUT_MS);
-      if (next instanceof LoginRefused) {
-        refused = true;
-        tell();
-        return;
-      }
-      // The last answer stays: a server that restarts logs nobody out.
-      if (next === null || (next.user === me.user && next.role === me.role)) continue;
+  let minute: ReturnType<typeof setTimeout>;
+  // Whether a minute has passed that the hidden tab did not ask after.
+  let due = false;
+  const wait = () => {
+    minute = setTimeout(() => {
+      if (hidden.now()) due = true;
+      else void askNow();
+    }, SESSION_PERIOD_MS);
+  };
+  const unwatch = hidden.subscribe(() => {
+    if (due && !hidden.now()) void askNow();
+  });
+  const refuse = () => {
+    if (refused) return;
+    refused = true;
+    clearTimeout(minute);
+    unwatch();
+    tell();
+  };
+
+  let asking: Promise<LoginState> | null = null;
+  const settle = (next: Me | LoginRefused | null): LoginState => {
+    asking = null;
+    if (next instanceof LoginRefused) refuse();
+    // A read may have been refused while this one was on its way: its answer comes too late.
+    if (refused || next instanceof LoginRefused) return 'refused';
+    wait();
+    // The last answer stays: a server that restarts logs nobody out.
+    if (next === null) return 'unknown';
+    if (next.user !== me.user || next.role !== me.role) {
       me = next;
       tell();
     }
+    return 'accepted';
   };
-  void follow();
+  const askNow = (): Promise<LoginState> => {
+    if (asking === null) {
+      clearTimeout(minute);
+      due = false;
+      asking = read(TIMEOUT_MS).then(settle);
+    }
+    return asking;
+  };
+
+  wait();
   return {
     get: () => me,
     refused: () => refused,
@@ -129,5 +170,7 @@ export async function openSession({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    refuse,
+    check: () => (refused ? Promise.resolve('refused') : askNow()),
   };
 }

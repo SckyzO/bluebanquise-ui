@@ -1,0 +1,216 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoginRefused } from '../app/session';
+import { NO_PART } from '../data/normalize/parts';
+import { browserClock } from './clock';
+import { ReadError, REFUSED_WAIT_MS } from './http';
+import { createPoller, RETRY_MS } from './poller';
+
+const START = Date.parse('2026-12-23T10:00:00Z');
+const PERIOD = 10_000;
+const LONG = 600_000;
+
+type Read = (signal: AbortSignal) => Promise<string>;
+const down = (message = 'does not answer', waitMs?: number) =>
+  Promise.reject(new ReadError('down', message, waitMs));
+/** A read that takes `ms`, and fails as soon as its signal aborts. */
+const slow =
+  (ms: number): Read =>
+  (signal) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve('slow'), ms);
+      signal.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(signal.reason as Error);
+      });
+    });
+
+function setup(first: Read, periodMs = PERIOD) {
+  const read = vi.fn(first);
+  const changed = vi.fn();
+  return { read, changed, poller: createPoller({ read, periodMs, clock: browserClock, changed }) };
+}
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('createPoller', () => {
+  it('reads nothing before it starts, then at once and every period', async () => {
+    const { poller, read, changed } = setup(() => Promise.resolve('a'));
+    poller.refresh();
+    await pass(PERIOD);
+    expect(read).not.toHaveBeenCalled();
+    expect(poller.part()).toBe(NO_PART);
+
+    poller.start();
+    poller.start();
+    await pass(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(poller.part()).toEqual({ data: 'a', at: START + PERIOD, failure: null });
+    await pass(PERIOD - 1);
+    expect(read).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(poller.part().at).toBe(START + 2 * PERIOD);
+  });
+
+  it('never doubles a slow read, and waits a period after its end', async () => {
+    const { poller, read } = setup(slow(3 * PERIOD));
+    poller.start();
+    await pass(PERIOD);
+    poller.refresh();
+    await pass(2 * PERIOD);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(poller.part().data).toBe('slow');
+    await pass(PERIOD - 1);
+    expect(read).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts the failures in a row from the first, and keeps the last answer', async () => {
+    const { poller, read, changed } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => down('one'));
+    await pass(PERIOD);
+    const since = START + PERIOD;
+    expect(poller.part()).toEqual({
+      data: 'a',
+      at: START,
+      failure: { kind: 'down', message: 'one', since, count: 1 },
+    });
+    read.mockImplementation(() => Promise.reject(new ReadError('rejected', 'two')));
+    await pass(PERIOD);
+    expect(poller.part().failure).toEqual({ kind: 'rejected', message: 'two', since, count: 2 });
+    expect(changed).toHaveBeenCalledTimes(3);
+
+    read.mockImplementation(() => Promise.resolve('b'));
+    await pass(PERIOD);
+    expect(poller.part()).toEqual({ data: 'b', at: START + 3 * PERIOD, failure: null });
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ since: START + 4 * PERIOD, count: 1 });
+  });
+
+  it('asks again 30 s after a failure when its period is longer, and a period after an answer', async () => {
+    const { poller, read } = setup(() => down(), LONG);
+    poller.start();
+    await pass(RETRY_MS - 1);
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockImplementation(() => Promise.resolve('a'));
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(2);
+    await pass(LONG - 1);
+    expect(read).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks again a period after a failure when that is less than 30 s', async () => {
+    const { poller, read } = setup(() => down());
+    poller.start();
+    await pass(PERIOD);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['the wait of the failure', PERIOD, REFUSED_WAIT_MS],
+    ['the whole period when it is longer', 2 * LONG, 2 * LONG],
+  ])('leaves a costly read alone for %s, refresh and restart included', async (_, period, wait) => {
+    const { poller, read } = setup(() => down('no', REFUSED_WAIT_MS), period);
+    poller.start();
+    await pass(wait / 2);
+    poller.refresh();
+    poller.stop();
+    poller.start();
+    await pass(wait / 2 - 1);
+    poller.refresh();
+    expect(read).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads at once on refresh, and counts the period again from there', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(PERIOD / 2);
+    poller.refresh();
+    await pass(PERIOD - 1);
+    expect(read).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops during a read with no failure, keeps its part, and reads at once when it restarts', async () => {
+    const { poller, read, changed } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(slow(5_000));
+    await pass(PERIOD);
+    const kept = poller.part();
+    poller.stop();
+    expect(read.mock.calls[1]![0].aborted).toBe(true);
+    await pass(10 * PERIOD);
+    expect(poller.part()).toBe(kept);
+    expect(kept).toEqual({ data: 'a', at: START, failure: null });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+    poller.start();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes nothing from a read that ends after a stop, not even beside the next one', async () => {
+    const ends: ((answer: string) => void)[] = [];
+    const { poller, changed } = setup(() => new Promise((resolve) => ends.push(resolve)));
+    poller.start();
+    poller.stop();
+    poller.start();
+    ends[0]!('old');
+    await pass(0);
+    expect(poller.part()).toBe(NO_PART);
+    expect(vi.getTimerCount()).toBe(0);
+    ends[1]!('new');
+    await pass(0);
+    expect(poller.part().data).toBe('new');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops for good when the login is refused, with no failure', async () => {
+    const { poller, read, changed } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    const kept = poller.part();
+    read.mockImplementation(() => Promise.reject(new LoginRefused('no')));
+    await pass(PERIOD);
+    poller.refresh();
+    poller.stop();
+    poller.start();
+    await pass(LONG);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(poller.part()).toBe(kept);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a fault of its own code in the console, and goes on', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fault = new TypeError('x is undefined');
+    const { poller, read } = setup(() => Promise.reject(fault));
+    poller.start();
+    await pass(0);
+    expect(error).toHaveBeenCalledWith(fault);
+    expect(poller.part().failure).toMatchObject({
+      kind: 'unreadable',
+      message: 'answered something BBUI cannot read',
+    });
+    await pass(PERIOD);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});

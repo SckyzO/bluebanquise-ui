@@ -1,0 +1,267 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoginRefused } from '../app/session';
+import { browserClock } from './clock';
+import { createHttp, READ_TIMEOUT_MS, REFUSED_WAIT_MS, type LoginState } from './http';
+
+const ALERTS = '/webui/bbui/relay/prometheus/api/v1/alerts';
+const HOSTS = '/webui/cluster/api/hosts';
+const DATE = 'Wed, 23 Dec 2026 10:00:00 GMT';
+const UNREADABLE = 'answered something BBUI cannot read';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { Date: DATE } });
+const isList = (body: unknown): body is string[] => Array.isArray(body);
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+/** An answer that comes after `ms`; like the browser's, it fails as soon as its signal aborts. */
+const slow = (ms: number, response: () => Response) => (signal: AbortSignal) =>
+  new Promise<Response>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(response()), ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason as Error);
+    });
+  });
+
+/** Headers at once, and a body that never ends. */
+const endless = (signal: AbortSignal) =>
+  new Response(
+    new ReadableStream({
+      start(out) {
+        signal.addEventListener('abort', () => out.error(signal.reason));
+      },
+    })
+  );
+
+type Answer = (signal: AbortSignal) => Response | Promise<Response>;
+
+function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webui/bbui/') {
+  const signals: AbortSignal[] = [];
+  const fetch = vi.fn((_url: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    return Promise.resolve(answer(init.signal!));
+  });
+  const heard = vi.fn();
+  const refuse = vi.fn();
+  const check = vi.fn(() => Promise.resolve(login));
+  const http = createHttp({
+    fetch: fetch as typeof fetch & typeof globalThis.fetch,
+    clock: browserClock,
+    basePath,
+    heard,
+    login: { refuse, check },
+  });
+  const read = (url: string, signal = new AbortController().signal) =>
+    http.json(url, isList, signal);
+  return { read, fetch, signals, heard, refuse, check };
+}
+
+/** What a read rejects with, or what it gives. */
+const outcome = (read: Promise<unknown>) => read.catch((error: unknown) => error);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('an answer', () => {
+  it('is its body, once it has passed its check', async () => {
+    const { read, fetch } = setup(() => json(['a']));
+    await expect(read(ALERTS)).resolves.toEqual(['a']);
+    expect(fetch.mock.calls[0]![0]).toBe(ALERTS);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    [403, 'refused'],
+    [404, 'absent'],
+    [400, 'rejected'],
+    [422, 'rejected'],
+    [429, 'down'],
+    [500, 'down'],
+    [502, 'down'],
+    [504, 'down'],
+  ])('of status %i is a failure of kind %s, with the message of its body', async (status, kind) => {
+    const { read } = setup(() => json({ error: 'Prometheus does not answer' }, status));
+    await expect(read(ALERTS)).rejects.toMatchObject({
+      name: 'ReadError',
+      kind,
+      message: 'Prometheus does not answer',
+      waitMs: undefined,
+    });
+  });
+
+  it.each<[string, () => Response]>([
+    ['a page', () => new Response('<h1>Bad gateway</h1>', { status: 502 })],
+    ['nothing', () => new Response(null, { status: 502 })],
+    ['no error', () => json({ status: 'error' }, 502)],
+    ['an empty error', () => json({ error: '' }, 502)],
+    ['an error that is not a text', () => json({ error: { code: 7 } }, 502)],
+    ['a text', () => json('bad matcher', 502)],
+    ['null', () => json(null, 502)],
+  ])('of status 502 with %s gives its status as the message', async (_, answer) => {
+    const { read } = setup(answer);
+    await expect(read(ALERTS)).rejects.toMatchObject({
+      kind: 'down',
+      message: 'answered HTTP 502',
+    });
+  });
+
+  it.each<[string, () => Response]>([
+    ['another shape', () => json({ status: 'success' })],
+    ['a page', () => new Response('<!doctype html>')],
+    ['nothing', () => new Response(null, { status: 204 })],
+  ])('with %s is unreadable', async (_, answer) => {
+    const { read } = setup(answer);
+    await expect(read(ALERTS)).rejects.toMatchObject({ kind: 'unreadable', message: UNREADABLE });
+  });
+
+  it('that never comes, for want of a network, is a failure of kind down', async () => {
+    const { read } = setup(() => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(read(ALERTS)).rejects.toMatchObject({ kind: 'down', message: 'does not answer' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('the time limit', () => {
+  it('lets an answer of 34 s pass, and gives up at 35 s', async () => {
+    const passes = setup(slow(34_000, () => json(['a'])));
+    const read = outcome(passes.read(ALERTS));
+    await pass(34_000);
+    expect(await read).toEqual(['a']);
+
+    const late = setup(slow(READ_TIMEOUT_MS, () => json(['a'])));
+    const given = outcome(late.read(ALERTS));
+    await pass(READ_TIMEOUT_MS);
+    expect(await given).toMatchObject({ kind: 'down', message: 'took more than 35 seconds' });
+    expect(late.signals[0]!.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([200, 502])('covers the body too, at status %i', async (status) => {
+    const { read } = setup((signal) => new Response(endless(signal).body, { status }));
+    const settled = vi.fn();
+    const given = outcome(read(ALERTS));
+    void given.then(settled);
+    await pass(READ_TIMEOUT_MS - 1);
+    expect(settled).not.toHaveBeenCalled();
+    await pass(1);
+    expect(await given).toMatchObject({ kind: 'down', message: 'took more than 35 seconds' });
+  });
+
+  it('starts after the login is checked', async () => {
+    const { read, check } = setup(slow(34_000, () => json(['a'])));
+    check.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve('accepted'), 50_000))
+    );
+    const given = outcome(read(HOSTS));
+    await pass(84_000);
+    expect(await given).toEqual(['a']);
+  });
+});
+
+describe('a request its caller stops', () => {
+  it.each<[string, Answer]>([
+    ['before the headers', slow(10_000, () => json(['a']))],
+    ['during the body', endless],
+  ])('%s ends with the reason of the caller, and leaves nothing running', async (_, answer) => {
+    const { read, signals } = setup(answer);
+    const caller = new AbortController();
+    const given = outcome(read(ALERTS, caller.signal));
+    await pass(1_000);
+    const left = new Error('left');
+    caller.abort(left);
+    expect(await given).toBe(left);
+    expect(signals[0]!.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('while the login is checked never goes out', async () => {
+    const { read, fetch, check } = setup(() => json(['a']));
+    let say = (_: LoginState) => {};
+    check.mockImplementation(() => new Promise((resolve) => (say = resolve)));
+    const caller = new AbortController();
+    const given = outcome(read(HOSTS, caller.signal));
+    const left = new Error('left');
+    caller.abort(left);
+    say('accepted');
+    expect(await given).toBe(left);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('before it starts asks nothing, not even the login', async () => {
+    const { read, fetch, check } = setup(() => json(['a']));
+    await expect(read(HOSTS, AbortSignal.abort(new Error('left')))).rejects.toThrow('left');
+    expect(check).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the login', () => {
+  it('is refused for good by a 401 of BBUI, which nothing asks after', async () => {
+    const { read, fetch, refuse, check } = setup(() => json({ error: 'Log in' }, 401));
+    await expect(read(ALERTS)).rejects.toBeInstanceOf(LoginRefused);
+    expect(refuse).toHaveBeenCalledTimes(1);
+    expect(check).not.toHaveBeenCalled();
+    // Another request would open the browser's login window again.
+    await expect(read(ALERTS)).rejects.toBeInstanceOf(LoginRefused);
+    await expect(read(HOSTS)).rejects.toBeInstanceOf(LoginRefused);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('is checked before a pack is asked, and not before BBUI is', async () => {
+    const { read, fetch, check } = setup(() => json(['a']));
+    await read(ALERTS);
+    expect(check).not.toHaveBeenCalled();
+    await read(HOSTS);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[1]!);
+  });
+
+  it('keeps a pack from being asked when it is refused', async () => {
+    const { read, fetch } = setup(() => json(['a']), 'refused');
+    await expect(read(HOSTS)).rejects.toBeInstanceOf(LoginRefused);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pack from being asked when BBUI cannot check it', async () => {
+    const { read, fetch } = setup(() => json(['a']), 'unknown');
+    await expect(read(HOSTS)).rejects.toMatchObject({
+      kind: 'down',
+      message: 'was not asked: BBUI cannot check logins at the moment',
+      waitMs: undefined,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('that a pack refuses all the same is a failure to leave alone for 10 minutes', async () => {
+    const { read, refuse } = setup(() => json({ error: 'Log in' }, 401));
+    await expect(read(HOSTS)).rejects.toMatchObject({
+      kind: 'down',
+      message: 'refused a login that BBUI accepts',
+      waitMs: REFUSED_WAIT_MS,
+    });
+    expect(refuse).not.toHaveBeenCalled();
+  });
+
+  it('tells a pack from BBUI when BBUI is served at the root', async () => {
+    const { read, check, refuse, heard } = setup(() => json({}, 401), 'accepted', '/');
+    await expect(read(HOSTS)).rejects.toMatchObject({ kind: 'down' });
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(heard).not.toHaveBeenCalled();
+    expect(refuse).not.toHaveBeenCalled();
+    await expect(read('/relay/prometheus/api/v1/alerts')).rejects.toBeInstanceOf(LoginRefused);
+  });
+});
+
+describe('the time of the server', () => {
+  it('is read on every answer of BBUI, a failure included, and on none of a pack', async () => {
+    const { read, heard } = setup(() => json({ error: 'x' }, 502));
+    await outcome(read(HOSTS));
+    expect(heard).not.toHaveBeenCalled();
+    await outcome(read(ALERTS));
+    expect(heard.mock.calls).toEqual([[DATE]]);
+  });
+});

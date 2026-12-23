@@ -56,6 +56,8 @@ function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    refuse: () => {},
+    check: () => Promise.resolve('accepted'),
   };
   const opened = router(path);
   render(
@@ -131,7 +133,13 @@ describe('the Shell and the store', () => {
       can: { ...CAN_NOTHING, store },
       store: { ...real.store, reportFirstSeen },
     };
-    const session: Session = { get: () => JDOE, refused: () => false, subscribe: () => () => {} };
+    const session: Session = {
+      get: () => JDOE,
+      refused: () => false,
+      subscribe: () => () => {},
+      refuse: () => {},
+      check: () => Promise.resolve('accepted'),
+    };
     render(
       <DataSourceProvider source={source}>
         <DirectorProvider director={withDirector ? real.director : null}>

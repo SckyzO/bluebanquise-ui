@@ -108,6 +108,24 @@ describe('a live site that starts', () => {
     expect(fetch).toHaveBeenCalledTimes(asked);
   });
 
+  it('asks who is logged in again only while the tab shows', async () => {
+    let visibility = 'hidden';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      await startLive('/', vi.fn());
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
+  });
+
   it('suggests a reload when its module cannot be loaded, and never shows the demo', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const gone = new TypeError('Failed to fetch dynamically imported module');

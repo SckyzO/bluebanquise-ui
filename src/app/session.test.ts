@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Hidden } from './hidden';
 import { LoginRefused, openSession, SESSION_PERIOD_MS } from './session';
 
 const json = (body: unknown, status = 200) =>
@@ -26,6 +27,25 @@ function server(...answers: Answer[]) {
   return fetch as typeof fetch & typeof globalThis.fetch;
 }
 
+const SHOWN: Hidden = { now: () => false, subscribe: () => () => {} };
+/** A tab the test hides and shows. */
+function tab() {
+  let isHidden = false;
+  const listeners = new Set<() => void>();
+  const hidden: Hidden = {
+    now: () => isHidden,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const hide = (next: boolean) => {
+    isHidden = next;
+    for (const listener of listeners) listener();
+  };
+  return { hidden, hide, listeners };
+}
+
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 let warn: ReturnType<typeof vi.spyOn>;
 
@@ -43,7 +63,7 @@ describe('openSession', () => {
     const fetch = server(bad, bad, akim);
     const onFailure = vi.fn();
     const opened = vi.fn();
-    void openSession({ basePath: '/webui/bbui/', fetch, onFailure }).then(opened);
+    void openSession({ basePath: '/webui/bbui/', fetch, onFailure, hidden: SHOWN }).then(opened);
     await pass(0);
     expect(fetch.mock.calls[0]![0]).toBe('/webui/bbui/api/v1/me');
     expect(onFailure).toHaveBeenCalledTimes(1);
@@ -62,7 +82,7 @@ describe('openSession', () => {
 
   it('tells its listeners of a role changed on the next minute, and of nothing else', async () => {
     const fetch = server(akim, akim, () => json({ user: 'akim', role: 'operator' }));
-    const session = await openSession({ basePath: '/', fetch, onFailure: vi.fn() });
+    const session = await openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden: SHOWN });
     const first = session.get();
     const heard = vi.fn();
     const left = vi.fn();
@@ -82,7 +102,7 @@ describe('openSession', () => {
   it('keeps the last answer when a later read fails, and asks again a minute later', async () => {
     const fetch = server(akim, bad, () => json({ user: 'akim', role: 'admin' }));
     const onFailure = vi.fn();
-    const session = await openSession({ basePath: '/', fetch, onFailure });
+    const session = await openSession({ basePath: '/', fetch, onFailure, hidden: SHOWN });
     await pass(SESSION_PERIOD_MS);
     expect(session.get()).toEqual({ user: 'akim', role: 'viewer' });
     expect(onFailure).not.toHaveBeenCalled();
@@ -101,7 +121,7 @@ describe('openSession', () => {
   ])('takes %s for a failure', async (_, answer) => {
     const fetch = server(answer, akim);
     const onFailure = vi.fn();
-    const opening = openSession({ basePath: '/', fetch, onFailure });
+    const opening = openSession({ basePath: '/', fetch, onFailure, hidden: SHOWN });
     await pass(5_000);
     expect(onFailure).toHaveBeenCalledTimes(1);
     expect((await opening).get().user).toBe('akim');
@@ -110,7 +130,7 @@ describe('openSession', () => {
   it('asks nothing more once the first login is refused', async () => {
     const fetch = server(bad, refused);
     const onFailure = vi.fn();
-    const opening = openSession({ basePath: '/', fetch, onFailure });
+    const opening = openSession({ basePath: '/', fetch, onFailure, hidden: SHOWN });
     const outcome = expect(opening).rejects.toBeInstanceOf(LoginRefused);
     await pass(5_000);
     await outcome;
@@ -123,7 +143,7 @@ describe('openSession', () => {
 
   it('says that a later login is refused, keeps who it was, and asks nothing more', async () => {
     const fetch = server(akim, bad, refused);
-    const session = await openSession({ basePath: '/', fetch, onFailure: vi.fn() });
+    const session = await openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden: SHOWN });
     const me = session.get();
     const heard = vi.fn();
     session.subscribe(heard);
@@ -144,7 +164,7 @@ describe('openSession', () => {
   it('gives a request up after 10 s, 60 s once logged in, and never has two at once', async () => {
     const fetch = server(hang, akim, hang, () => json({ user: 'akim', role: 'admin' }));
     const onFailure = vi.fn();
-    const opening = openSession({ basePath: '/', fetch, onFailure });
+    const opening = openSession({ basePath: '/', fetch, onFailure, hidden: SHOWN });
     await pass(9_999);
     expect(onFailure).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -166,7 +186,7 @@ describe('openSession', () => {
   it('warns in the console once per change of what is wrong', async () => {
     const lost = () => Promise.reject(new TypeError('Failed to fetch'));
     const fetch = server(bad, bad, bad, lost, lost, akim, bad, bad);
-    void openSession({ basePath: '/', fetch, onFailure: vi.fn() });
+    void openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden: SHOWN });
     await pass(10_000);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toContain('HTTP 502');
@@ -176,5 +196,147 @@ describe('openSession', () => {
     await pass(5_000 + 2 * SESSION_PERIOD_MS);
     // The answer in between ended the first outage: this is a new one.
     expect(warn).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('check', () => {
+  const opened = (fetch: ReturnType<typeof server>, hidden = SHOWN) =>
+    openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden });
+
+  it("asks /me at once, and its answer is the session's", async () => {
+    const fetch = server(akim, () => json({ user: 'akim', role: 'operator' }));
+    const session = await opened(fetch);
+    const heard = vi.fn();
+    session.subscribe(heard);
+    expect(await session.check()).toBe('accepted');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(session.get().role).toBe('operator');
+    expect(heard).toHaveBeenCalledTimes(1);
+    // The next minute counts from this answer.
+    await pass(SESSION_PERIOD_MS - 1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('shares one request with those who ask together and with the minute', async () => {
+    let say = (_: Response) => {};
+    const fetch = server(akim, () => new Promise((resolve) => (say = resolve)));
+    const session = await opened(fetch);
+    await pass(SESSION_PERIOD_MS);
+    const both = Promise.all([session.check(), session.check()]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    say(akim());
+    expect(await both).toEqual(['accepted', 'accepted']);
+    void session.check();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it.each<[string, Answer]>([
+    ['a 503', () => json({ error: 'BBUI cannot check logins' }, 503)],
+    ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a page', () => new Response('<!doctype html>')],
+  ])("says 'unknown' for %s, and keeps the login", async (_, answer) => {
+    const session = await opened(server(akim, answer));
+    expect(await session.check()).toBe('unknown');
+    expect(session.refused()).toBe(false);
+    expect(session.get().user).toBe('akim');
+  });
+
+  it("says 'refused' at a 401, tells the listeners, and never asks again", async () => {
+    const fetch = server(akim, refused);
+    const session = await opened(fetch);
+    const heard = vi.fn();
+    session.subscribe(heard);
+    expect(await session.check()).toBe('refused');
+    expect(session.refused()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(await session.check()).toBe('refused');
+    await pass(10 * SESSION_PERIOD_MS);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a request 60 s: the browser's login window may be open", async () => {
+    const session = await opened(server(akim, hang));
+    const said = vi.fn();
+    void session.check().then(said);
+    await pass(59_999);
+    expect(said).not.toHaveBeenCalled();
+    await pass(1);
+    expect(said).toHaveBeenCalledWith('unknown');
+  });
+
+  it('asks in a hidden tab too', async () => {
+    const { hidden, hide } = tab();
+    const fetch = server(akim);
+    const session = await opened(fetch, hidden);
+    hide(true);
+    expect(await session.check()).toBe('accepted');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('refuse', () => {
+  it('is the last word, said once, even over a request in flight', async () => {
+    let say = (_: Response) => {};
+    const fetch = server(akim, () => new Promise((resolve) => (say = resolve)));
+    const { hidden, listeners } = tab();
+    const session = await openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden });
+    const me = session.get();
+    const heard = vi.fn();
+    session.subscribe(heard);
+    const asked = session.check();
+    session.refuse();
+    session.refuse();
+    expect(session.refused()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    say(json({ user: 'akim', role: 'admin' }));
+    expect(await asked).toBe('refused');
+    expect(session.get()).toBe(me);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('ends the minutes', async () => {
+    const fetch = server(akim);
+    const session = await openSession({
+      basePath: '/',
+      fetch,
+      onFailure: vi.fn(),
+      hidden: SHOWN,
+    });
+    session.refuse();
+    await pass(10 * SESSION_PERIOD_MS);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a hidden tab', () => {
+  it('asks nothing for ten minutes, and once when it shows', async () => {
+    const { hidden, hide } = tab();
+    const fetch = server(akim);
+    await openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden });
+    hide(true);
+    await pass(10 * SESSION_PERIOD_MS);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    hide(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(SESSION_PERIOD_MS - 1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('that shows again within the minute waits for its end', async () => {
+    const { hidden, hide } = tab();
+    const fetch = server(akim);
+    await openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden });
+    hide(true);
+    await pass(SESSION_PERIOD_MS / 2);
+    hide(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await pass(SESSION_PERIOD_MS / 2);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
