@@ -72,7 +72,8 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
       stderr: output ?? '',
     };
   };
-  const checks = h.checks.probes.filter(({ id }) => id !== 'drift');
+  // The SSH gate and the drift check have a field of their own.
+  const checks = h.checks.probes.filter(({ id }) => id !== 'ssh' && id !== 'drift');
   const drift = h.checks.probes.find(({ id }) => id === 'drift');
   const driftOutput = h.sup.failed.drift;
   return {

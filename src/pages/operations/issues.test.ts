@@ -426,7 +426,6 @@ describe('signals', () => {
       hosts: [
         makeHost('c001', { latched: true, failed: ['ssh', 'ssh_check_dmesg_errors', 'drift'] }),
         makeHost('c002', { latched: true }),
-        // The simulator's seeds write the event in lower case.
         makeHost('c003', { latched: true }),
         makeHost('c004', { latched: true }),
       ],
@@ -434,7 +433,7 @@ describe('signals', () => {
         errorEvent('c001', NOW - HOUR, ['ssh', 'ssh_check_dmesg_errors', 'drift']),
         errorEvent('c002', NOW - 2 * HOUR, ['ssh_check_mce_errors']),
         errorEvent('c002', NOW - HOUR, ['check_bmc', 'ssh_check_dmesg_errors']),
-        { ...errorEvent('c003', NOW - HOUR, []), text: 'failed: ssh_check_disk_smart' },
+        errorEvent('c003', NOW - HOUR, ['ssh_check_disk_smart']),
       ],
     });
     expect(byNode(items).map((i) => [fold(i.hosts), i.title, i.start])).toEqual([
@@ -451,7 +450,7 @@ describe('signals', () => {
     // was latched already).
     const c145 = makeHost('c145', { latched: true, failed: ['check_bmc', 'ssh_check_services'] });
     const events = [
-      { ...errorEvent('c145', NOW - 41 * MINUTE, []), text: 'failed: ssh_check_services' },
+      errorEvent('c145', NOW - 41 * MINUTE, ['ssh_check_services']),
       errorEvent('c145', NOW - 3 * HOUR, ['ssh_check_dmesg_errors']),
     ];
     const { snapshot, items } = run({ hosts: [c145], events });

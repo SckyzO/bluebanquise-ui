@@ -90,9 +90,10 @@ export function fromSupervisionGroups(wire: SupervisionGroups): ProbeGroup[] {
 
 /**
  * The Supervision part of a host page, from `GET /webui/supervision/api/hosts/<host>`. `config`
- * fixes the checks, their order and their arguments; the pack answers the last pass of each (the
- * drift check apart, which has a field of its own). A check the last pass did not run has not
- * answered: its result is unknown.
+ * fixes the checks, their order and their arguments; the pack answers the last pass of each. The
+ * SSH gate and the drift check have a field of their own, and the gate's is a boolean, with no
+ * output: a failed one takes the words the pack writes on the probes it then skips. A check the last
+ * pass did not run has not answered: its result is unknown.
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,
@@ -112,15 +113,17 @@ export function fromSupervisionHost(
       const label = checkLabel(id);
       if (pass === null) return { id, label, args, ok: null, output: '' };
       const found =
-        id === 'drift'
-          ? pass.drift && {
-              error: pass.drift.error,
-              output: [...pass.drift.findings, pass.drift.stderr].filter(Boolean).join('\n'),
-            }
-          : pass.probes[id] && {
-              error: pass.probes[id].error,
-              output: pass.probes[id].stderr || pass.probes[id].stdout,
-            };
+        id === 'ssh'
+          ? pass.ssh !== null && { error: !pass.ssh, output: 'SSH connection to the host failed' }
+          : id === 'drift'
+            ? pass.drift && {
+                error: pass.drift.error,
+                output: [...pass.drift.findings, pass.drift.stderr].filter(Boolean).join('\n'),
+              }
+            : pass.probes[id] && {
+                error: pass.probes[id].error,
+                output: pass.probes[id].stderr || pass.probes[id].stdout,
+              };
       return found
         ? { id, label, args, ok: !found.error, output: found.error ? found.output : '' }
         : { id, label, args, ok: null, output: '' };
