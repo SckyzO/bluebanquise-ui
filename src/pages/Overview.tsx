@@ -29,7 +29,7 @@ function Activity() {
 
 export function Overview() {
   const { clusterName } = useConfig();
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const hostCount = useSnapshot(selectHostCount);
   // The pause belongs to this page: the range is the only thing that carries to another.
   const [paused, setPaused] = useState(false);
@@ -54,9 +54,9 @@ export function Overview() {
         {/* From xl the left column sets the row height and this one fills it, scrolling inside its cards. */}
         <div className="relative">
           <div className="flex flex-col gap-6 xl:absolute xl:inset-0">
-            <FiringAlerts fill={!canAct} />
+            <FiringAlerts fill={!canRead} />
             {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
-            {canAct && (
+            {canRead && (
               <Card padding="none" className="flex min-h-0 flex-1 flex-col">
                 <Card.Header>
                   <h2 className="text-base font-semibold">Activity</h2>
@@ -71,7 +71,7 @@ export function Overview() {
           </div>
         </div>
       </div>
-      {canAct && <RecentActions />}
+      {canRead && <RecentActions />}
     </div>
   );
 }

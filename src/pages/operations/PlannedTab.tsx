@@ -56,13 +56,13 @@ export function PlannedTab() {
   const plans = useSnapshot(selectPlans);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const { canAct } = useRole();
+  const { canWrite } = useRole();
 
   // The time of the slot that opened the plan dialog. A role that cannot write closes it and sends
   // nothing. Set while rendering, so the dialog does not come back with the role, as the page does
   // for its own dialogs.
   const [slot, setSlot] = useState<number | null>(null);
-  if (slot !== null && !canAct) setSlot(null);
+  if (slot !== null && !canWrite) setSlot(null);
   // A timed slot opens the dialog at its time, an all-day one on its day at the dialog's own hour.
   const openSlot = (start: Date, { allDay }: { allDay: boolean }) =>
     setSlot(allDay ? atDefaultHour(start, timeZone) : fromCalendarDate(start, timeZone));
@@ -163,8 +163,8 @@ export function PlannedTab() {
           onDateChange={changeDate}
           today={today}
           onEventClick={(e) => change('plan', e.id)}
-          // A viewer's grid offers no slot: no cursor, nothing to click.
-          onSlotClick={canAct ? openSlot : undefined}
+          // The grid of who cannot plan offers no slot: no cursor, nothing to click.
+          onSlotClick={canWrite ? openSlot : undefined}
           // The app writes its times in 24 hours, as en-GB does.
           locale="en-GB"
           labels={{ empty: (period) => `Nothing planned this ${period}` }}
@@ -177,7 +177,7 @@ export function PlannedTab() {
         onOpen={(id) => change('plan', id)}
       />
       {plan !== null && <PlanPanel id={plan} onClose={() => change('plan', null)} />}
-      {slot !== null && canAct && (
+      {slot !== null && canWrite && (
         <PlanDialog at={slot} onClose={() => setSlot(null)} returnFocus={grid} />
       )}
     </div>

@@ -1,8 +1,9 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, useState, type ComponentProps, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { USER, useRole } from '../../app/role';
+import { allows, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { needOf } from '../../components/actions/guards';
 import {
   NodeActionDialogs,
   type NodeActionRequest,
@@ -10,7 +11,7 @@ import {
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
-import { useSnapshot, useSource } from '../../data/source';
+import { useSnapshot, useSource, type Can } from '../../data/source';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
@@ -58,6 +59,12 @@ export type DialogRequest =
 
 const selectNow = (s: Snapshot) => s.now;
 
+/** What the source must do for what a dialog sends. */
+function needOfRequest(request: DialogRequest): keyof Can {
+  if (request.kind === 'item') return needOf(request.item.key);
+  return request.kind === 'run' ? 'actions' : 'store';
+}
+
 /** The steps back to production the run would send now: those not done. */
 const stepsLeft = (steps: ProductionStep[]): RunStepId[] =>
   steps.flatMap((s) => (s.id === 'record' || s.state === 'done' ? [] : [s.id]));
@@ -82,9 +89,6 @@ function runText(left: RunStepId[]): string {
 /** The run's reason goes to Supervision and to the journal: the shorter limit holds. */
 const RUN_REASON_MAX = Math.min(SUPERVISION_MAX, STORE_TEXT_MAX);
 
-/** Slurm's drain takes a shorter reason, with no leading "-": it holds when Drain is a step. */
-const DRAIN_REASON_MAX = drainReasonMax(USER);
-
 /**
  * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
  * go in the same commit: the claim line, once the claim has ended and the host has nothing left to
@@ -99,8 +103,8 @@ function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
 /**
  * The page's one open dialog, whoever asked for it. The actions on the host go through the shared
  * dialogs, `NodeActionDialogs`, prefilled with `prefill`; the Confirm of Take out of production
- * starts the page's take-out run. It renders nothing while the role
- * cannot act, and a role that loses the right while it is open closes it: nothing is sent. The run's
+ * starts the page's take-out run. It renders nothing while the role or the source cannot do what it
+ * sends, and a role that loses the right while it is open closes it: nothing is sent. The run's
  * dialog always asks a reason, from the record step, reads `steps` and `record` as they are now,
  * and closes once no step is left; `onRun` starts the page's run with the reason given.
  */
@@ -125,7 +129,8 @@ export function HostActionDialogs({
   onClose: () => void;
   onRun: (kind: 'back' | 'takeOut', reason: string) => void;
 }) {
-  const { canAct } = useRole();
+  const role = useRole();
+  const { user } = role;
   const { store } = useSource();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
@@ -147,13 +152,15 @@ export function HostActionDialogs({
   const stale =
     (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
     (request?.kind === 'item' && request.item.key === 'takeOut' && production !== 'in') ||
-    (request?.kind === 'takeOver' && (claim === null || claim.by === USER || claim.by !== holder));
+    (request?.kind === 'takeOver' && (claim === null || claim.by === user || claim.by !== holder));
+
+  const refused = request !== null && !allows(role, needOfRequest(request));
 
   useEffect(() => {
-    if ((!canAct || stale) && request !== null) onClose();
-  }, [canAct, stale, request, onClose]);
+    if ((refused || stale) && request !== null) onClose();
+  }, [refused, stale, request, onClose]);
 
-  if (!canAct || request === null || stale) return null;
+  if (refused || request === null || stale) return null;
 
   if (request.kind === 'item') {
     return (
@@ -195,7 +202,7 @@ export function HostActionDialogs({
       <ReasonDialog
         title={`Back to production: ${name}`}
         text={runText(left)}
-        max={drains ? Math.min(RUN_REASON_MAX, DRAIN_REASON_MAX) : RUN_REASON_MAX}
+        max={drains ? Math.min(RUN_REASON_MAX, drainReasonMax(user)) : RUN_REASON_MAX}
         noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         initialValue={record?.text}
@@ -231,7 +238,7 @@ export function HostActionDialogs({
       onClose={onClose}
       onConfirm={() => {
         onClose();
-        storeWrite(`You are on ${name}`, () => store.claim([name], USER, true));
+        storeWrite(`You are on ${name}`, () => store.claim([name], user, true));
       }}
     />
   );

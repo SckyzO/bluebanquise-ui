@@ -1,7 +1,7 @@
 import { Button, Input, Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import {
@@ -49,6 +49,7 @@ export function LogbookDialog({
 }) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const [values, setValues] = useState({ ...EMPTY, text: initialText ?? '' });
   const first = useRef<HTMLInputElement>(null);
   // When the opener went with the write (step 1's buttons, once the entry ticks it) and nothing
@@ -70,7 +71,7 @@ export function LogbookDialog({
       ticket: optional(values.ticket),
     };
     if (
-      storeWrite(`Logbook entry added to ${host}`, () => store.addLogbookEntry(host, entry, USER))
+      storeWrite(`Logbook entry added to ${host}`, () => store.addLogbookEntry(host, entry, user))
     ) {
       onAdded?.();
       onClose();

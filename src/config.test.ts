@@ -175,6 +175,57 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('alerts', () => {
+    it('hostDown is alertname="NodeDown" by default, on a live site too', async () => {
+      const nodeDown = [{ name: 'alertname', op: '=', value: 'NodeDown' }];
+      expect(DEFAULT_CONFIG.alerts.hostDown).toEqual(nodeDown);
+      expect(LIVE_DEFAULTS.alerts.hostDown).toEqual(nodeDown);
+      respond(JSON.stringify({ alerts: null }));
+      expect(await loadConfig()).toEqual({ config: DEFAULT_CONFIG, warning: null });
+    });
+
+    it('reads the matchers of hostDown', () => {
+      const { config, warning } = validateConfig({
+        alerts: { hostDown: 'alertname=~"HostInstanceDown|DemoHostDown", job=~".+_node_exporter"' },
+      });
+      expect(config.alerts.hostDown).toEqual([
+        { name: 'alertname', op: '=~', value: 'HostInstanceDown|DemoHostDown' },
+        { name: 'job', op: '=~', value: '.+_node_exporter' },
+      ]);
+      expect(warning).toBeNull();
+    });
+
+    it.each([
+      ['a name alone', 'nope'],
+      ['the empty string', ''],
+      ['a regex that does not compile', 'alertname=~"("'],
+      ['a list', [{ name: 'alertname', op: '=', value: 'NodeDown' }]],
+    ])(
+      'a hostDown that is %s gives the default and a warning naming the key',
+      (_name, hostDown) => {
+        const { config, warning } = validateConfig({ alerts: { hostDown } });
+        expect(config.alerts).toEqual(DEFAULT_CONFIG.alerts);
+        expect(warning).toBe(
+          'config.json has invalid values (alerts.hostDown must be Prometheus matchers, such as alertname="NodeDown"): the defaults are used for them.'
+        );
+      }
+    );
+
+    it('an alerts value that is not an object gives the defaults and a warning', () => {
+      const { config, warning } = validateConfig({ alerts: 'alertname="NodeDown"' });
+      expect(config.alerts).toEqual(DEFAULT_CONFIG.alerts);
+      expect(warning).toMatch(/alerts must be an object/);
+    });
+
+    it('warns on an unknown key under alerts, and keeps the known value', () => {
+      const { config, warning } = validateConfig({
+        alerts: { hostdown: 'alertname="X"', hostDown: 'alertname="Y"' },
+      });
+      expect(config.alerts.hostDown).toEqual([{ name: 'alertname', op: '=', value: 'Y' }]);
+      expect(warning).toBe('config.json has unknown keys (alerts.hostdown): they are ignored.');
+    });
+  });
+
   describe('operations', () => {
     it('defaults to 5, 75, 30, 120 and 120', () => {
       expect(DEFAULT_OPERATIONS).toEqual({

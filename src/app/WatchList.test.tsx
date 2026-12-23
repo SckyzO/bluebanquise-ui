@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { AppLink } from './AppLink';
-import { RoleContext, type Role } from './role';
+import { RoleContext, roleValue, type Role } from './role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { WatchList } from './WatchList';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -15,10 +16,10 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderList(role: Role, { compact = false } = {}) {
+function renderList(role: Role, { compact = false, can = CAN_ALL } = {}) {
   return render(
-    <DataSourceProvider source={createSimulatorSource()}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+    <DataSourceProvider source={{ ...createSimulatorSource(), can }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
         <MemoryRouter>
           <LinkProvider component={AppLink}>
             <Routes>
@@ -80,6 +81,13 @@ describe('WatchList', () => {
     expect(first.getAttribute('href')).toMatch(/^\/hosts\/[a-z]+\d+$/);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     fireEvent.click(first);
+    expect(screen.getByText('Host page')).toBeInTheDocument();
+  });
+
+  it('links each host to its page for an operator on a source that only reads', () => {
+    renderList('operator', { can: CAN_NOTHING });
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    fireEvent.click(screen.getAllByRole('link', { name: /Error/ })[0]!);
     expect(screen.getByText('Host page')).toBeInTheDocument();
   });
 

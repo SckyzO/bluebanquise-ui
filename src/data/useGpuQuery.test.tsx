@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import type { Director } from '../sim/director';
+import { CAN_ALL } from './fixtures/can';
 import type { GpuSeries, HostGpu, Snapshot } from './model';
 import type { GpuRangeQuery } from './range';
 import { DataSourceProvider, type DataSource } from './source';
@@ -46,6 +47,7 @@ function fakeSource(
   const queryGpuRange = vi.fn(answers.range ?? oneGpu);
   const queryGpus = vi.fn(answers.now ?? (() => Promise.resolve([GPU0])));
   const source: DataSource = {
+    can: CAN_ALL,
     subscribe: () => () => {},
     getSnapshot: () => ({ now }) as unknown as Snapshot,
     hostDetail: () => null,

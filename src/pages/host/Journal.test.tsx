@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { JournalLine } from '../../data/hostJournal';
-import { DataSourceProvider, type DataSource } from '../../data/source';
+import { DataSourceProvider, type Can } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { JournalAdd } from './JournalAdd';
 import { JournalLines } from './JournalLines';
@@ -17,13 +18,13 @@ afterEach(() => vi.clearAllMocks());
 const NOW = Date.UTC(2026, 11, 11, 12, 0, 0);
 const HOUR = 3_600_000;
 
-function renderAdd() {
-  const source = createSimulatorSource();
+function renderAdd(can: Can = CAN_ALL) {
+  const source = { ...createSimulatorSource(), can };
   const addNote = vi.spyOn(source.store, 'addNote');
   const onLogbook = vi.fn();
   render(
-    <DataSourceProvider source={source as DataSource}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+    <DataSourceProvider source={source}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
         <JournalAdd host="c017" onLogbook={onLogbook} />
       </RoleContext>
     </DataSourceProvider>
@@ -47,6 +48,12 @@ describe('JournalAdd', () => {
     expect(source.hostDetail('c017')!.store.notes[0]).toMatchObject({ text: 'swapped the fan' });
     expect(noteField()).toHaveValue('');
     expect(noteField()).toHaveFocus();
+  });
+
+  it('has no field on a source without a store', () => {
+    renderAdd(CAN_NOTHING);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('refuses a note validateNote refuses', () => {

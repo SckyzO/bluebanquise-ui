@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES, type TimeZonePref } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { planReasonMax } from '../../data/validate';
 import { createSimulatorSource } from '../../sim';
@@ -71,7 +72,13 @@ function spiedSource(world: World = createWorld(NOW)) {
 }
 
 /** The providers of the page: the source, the role, the Times zone, a router at `url`. */
-function providers(source: DataSource, role: Role, url = '/', times: TimeZonePref = 'utc') {
+function providers(
+  source: DataSource,
+  role: Role,
+  url = '/',
+  times: TimeZonePref = 'utc',
+  user = 'jdoe'
+) {
   const preferences = {
     preferences: { ...DEFAULT_PREFERENCES, times },
     setPreference: () => {},
@@ -81,7 +88,7 @@ function providers(source: DataSource, role: Role, url = '/', times: TimeZonePre
   return function Providers({ children }: { children: ReactNode }) {
     return (
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user, role }, CAN_ALL, () => {})}>
           <PreferencesContext value={preferences}>
             <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
           </PreferencesContext>
@@ -91,15 +98,15 @@ function providers(source: DataSource, role: Role, url = '/', times: TimeZonePre
   };
 }
 
-/** The dialog alone, opened at `at`, for jdoe, an operator. */
+/** The dialog alone, opened at `at`, for `user`, an operator. */
 function renderDialog(
   at: number | null,
-  { world = createWorld(NOW), times = 'utc' as TimeZonePref } = {}
+  { world = createWorld(NOW), times = 'utc' as TimeZonePref, user = 'jdoe' } = {}
 ) {
   const spied = spiedSource(world);
   const onClose = vi.fn();
   const view = render(createElement(PlanDialog, { at, onClose }), {
-    wrapper: providers(spied.source, 'operator', '/', times),
+    wrapper: providers(spied.source, 'operator', '/', times, user),
   });
   return { ...spied, onClose, ...view };
 }
@@ -422,7 +429,7 @@ describe('PlanDialog', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
             <MemoryRouter initialEntries={['/operations?tab=planned']}>
               <PlannedTab />
               <button onClick={() => set('viewer')}>Be a viewer</button>
@@ -462,6 +469,16 @@ describe('PlanDialog', () => {
     // The store drains it now.
     const made = source.getSnapshot().board.plans.find((p) => p.reason === 'Fan swap');
     expect(made?.drainAt).toBe(NOW);
+  });
+
+  it("plans as the session's user, who intervenes by default", () => {
+    const { plan } = renderDialog(null, { user: 'alice' });
+    expect(field('Who intervenes')).toHaveValue('alice');
+    type('Nodes', 'c[065-068]');
+    expect(within(dialog()).getByText(`0/${planReasonMax('alice')}`)).toBeInTheDocument();
+    type(/^Reason/, 'BIOS 2.4');
+    fireEvent.click(submit());
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ assignee: 'alice' }), 'alice');
   });
 
   it('checks the reason and who intervenes as the store does', () => {

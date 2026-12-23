@@ -2,8 +2,9 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../app/role';
-import { DataSourceProvider, type DataSource } from '../data/source';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { useRunAction } from './useRunAction';
 
@@ -21,7 +22,7 @@ function spied(record?: DataSource['store']['recordAction']) {
   const source = { ...real, store: { ...real.store, recordAction } } as DataSource;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         {children}
       </RoleContext>
     </DataSourceProvider>
@@ -71,7 +72,7 @@ describe('useRunAction', () => {
     let role: Role = 'operator';
     const wrapper = ({ children }: { children: ReactNode }) => (
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
           {children}
         </RoleContext>
       </DataSourceProvider>
@@ -89,6 +90,25 @@ describe('useRunAction', () => {
     expect(send).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each(['actions', 'silences'] as const)('for %s, sends only where the source can', (needs) => {
+    const sent = (can: Can) => {
+      const source = { ...createSimulatorSource(), can };
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <DataSourceProvider source={source}>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
+            {children}
+          </RoleContext>
+        </DataSourceProvider>
+      );
+      const { result } = renderHook(() => useRunAction(needs), { wrapper });
+      const send = vi.fn(() => '4f2a1c');
+      act(() => void result.current('Do it', { name: 'Do it', hosts: ['c001'], reason: '', send }));
+      return send.mock.calls.length;
+    };
+    expect(sent({ ...CAN_NOTHING, [needs]: true })).toBe(1);
+    expect(sent({ ...CAN_ALL, [needs]: false })).toBe(0);
   });
 
   it('toasts nothing when `said` gives null: the screen shows the result itself', () => {

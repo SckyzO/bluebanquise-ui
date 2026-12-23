@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import type { Snapshot } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -10,7 +11,7 @@ import { SourceTiles } from './SourceTiles';
 function mount(source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         <MemoryRouter>
           <SourceTiles />
         </MemoryRouter>

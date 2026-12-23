@@ -78,7 +78,7 @@ docker run -p 8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-
 
 In the demo, an admin can change these values in Settings. The five tabs edit one draft: nothing is applied until Save, and while the draft differs from what is applied the page header shows "Unsaved changes" beside Discard and Save, and a dot marks each tab that holds a change. Switching tabs keeps the draft and asks nothing. Leaving the page or the browser, or switching the role, with unsaved changes asks first. Those overrides sit on top of the deployed `/config.json`, in that browser only: after you change `BBUI_CLUSTER_NAME` and restart, a browser that still holds an override for the name keeps showing the override. "Back to the deployed config" asks first, then clears them; the data sources stay. "Download config.json" writes the values in use, and waits while a draft is open. The image does not read an edited file back, so copy the values of the other keys into the `BBUI_*` variables above and restart the container, which renders `/config.json` again at start. The `kpis` are the exception: the downloaded `config.json` is already a valid template, and you can mount it as one (see Tile expressions below). Two catches. A literal `${BBUI_...}` in an expression would be substituted. And the downloaded file holds `clusterName`, `links`, `slurm` and `hosts` as plain values, not as `${BBUI_...}`, so once you mount it the `BBUI_*` variables no longer apply to them: edit those back to `${BBUI_...}` in the template if you still want them. The same goes for `nodeMapStyle`: the file holds the preset as a plain value, so a mounted download ignores `BBUI_NODE_MAP_PRESET`.
 
-Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm`, `hosts`, `operations`, `customLinks` or `nodeMapStyle` shows the banner too, and is ignored, except under `customLinks`, where the entry is left out whole.
+Values must not contain `"` or `\`. They are substituted into JSON as they are: a `"` makes `config.json` invalid, and the app then falls back to the defaults and shows a warning banner. The same banner appears for a value that is not an http(s) URL; only that field falls back. An unknown `slurm.partitionsLayout`, or a `slurm.partitionsCardsMax` that is not a positive integer, shows the banner too and falls back to the default for that key. An unknown key under `kpis`, `links`, `slurm`, `hosts`, `alerts`, `operations`, `customLinks` or `nodeMapStyle` shows the banner too, and is ignored, except under `customLinks`, where the entry is left out whole.
 
 ### Node map style
 
@@ -131,6 +131,29 @@ docker run --read-only --tmpfs /tmp -p 8080:8080 \
 ```
 
 Your template replaces the whole file, so copy the other keys from `docker/config.json.template` into it. The demo answers the default expressions only; Settings shows them for an admin, and "Download config.json" writes them.
+
+### The alert that says a host is down
+
+`config.json` also takes an `alerts` object with one key, `hostDown`: the Prometheus matchers of the alert that means "this host is down". On the Operations page, that alert names the issue of its node before a failed check does, as "Node down", or "Rack r05 is down" for most of a rack, and the Silence dialog says whether it still notifies. Set it when your rules name that alert otherwise.
+
+| Key        | Default                |
+| ---------- | ---------------------- |
+| `hostDown` | `alertname="NodeDown"` |
+
+The value is what goes between the braces of a PromQL selector: one or more matchers, separated by commas, which must all hold. The operators are `=`, `!=`, `=~` and `!~`. As in Prometheus, a regex must match the whole label, and a label the alert does not have reads as empty. Values go in double quotes, where `\\` is a backslash, `\"` a quote and `\n` a line feed. Text that does not parse, or a regex that does not compile, shows the warning banner, and the default applies.
+
+The browser's regex engine reads the pattern, not Prometheus' own. A form it does not know is refused with the banner, even if Prometheus takes it: POSIX classes such as `[[:alpha:]]`, `\A` and `\z`, a leading `(?i)`, or a backslash before a character that needs none, as in `node\-down`.
+
+There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own template, mounted as for `kpis` above, with each quote written as `\"` and each backslash as `\\`. Settings has no field for it, but "Download config.json" writes the value in use. With two matchers, for two alert names and the node exporters only:
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "alerts": { "hostDown": "alertname=~\"HostInstanceDown|DemoHostDown\", job=~\".+_node_exporter\"" }
+}
+```
 
 ### Operations thresholds
 

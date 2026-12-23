@@ -48,8 +48,8 @@ const selectHosts = (s: Snapshot) => s.hosts;
 
 /** The Journal tab: what was done through BBUI, searchable. Operators only, as the store answers. */
 export function JournalTab() {
-  const { canAct } = useRole();
-  if (!canAct) {
+  const { canRead } = useRole();
+  if (!canRead) {
     return (
       <EmptyState
         icon={Lock}

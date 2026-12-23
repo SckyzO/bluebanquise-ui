@@ -6,7 +6,10 @@ import type { Silence } from '../../data/model';
 const matcherText = (m: Silence['matchers'][number]) =>
   `${m.name}${m.isRegex ? (m.isEqual ? '=~' : '!~') : m.isEqual ? '=' : '!='}"${m.value}"`;
 
-/** The silences Alertmanager keeps, expired ones left out. `onExpire` is null for a viewer. */
+/**
+ * The silences Alertmanager keeps, expired ones left out. `onExpire` is null where the user cannot
+ * silence.
+ */
 export function Silences({
   silences,
   now,

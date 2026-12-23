@@ -17,6 +17,7 @@ import { NodeMenus } from '../../components/actions/NodeMenus';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { TimeRangeControls } from '../../components/TimeRangeControls';
 import { useConfig } from '../../config';
+import type { InventoryHost } from '../../data/model';
 import { holdsClaim } from '../../data/production';
 import type { Verdict } from '../../data/verdict';
 import { ClaimLine } from './ClaimLine';
@@ -34,6 +35,12 @@ const VERDICT_ICONS = {
 
 const iconKey = ({ state, intent }: Verdict) =>
   state === 'out' && intent === 'danger' ? 'danger' : state;
+
+/** "fn_compute · os_rocky9 · rack r01 · 10.10.4.17", without what the inventory does not say. */
+const inventoryLine = ({ group, os, rack, ip }: InventoryHost) =>
+  [group, os, rack === null ? null : `rack ${rack}`, ip]
+    .filter((part) => part !== null)
+    .join(' · ');
 
 /**
  * Something to be on, for the claim line: a state the Actions menu counts, or an alert that
@@ -75,7 +82,7 @@ export function HostPageHeader({
     <PageHeader
       as="h1"
       title={host.name}
-      description={`${h.group} · ${h.os} · rack ${h.rack} · ${h.ip}`}
+      description={inventoryLine(h)}
       // The meta runs long (the verdict, why, the claim, Open in): a line of its own under the
       // controls, Open in at its end, under them.
       metaPosition="below"

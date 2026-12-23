@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert, Host } from '../../data/model';
-import { relatedAlerts } from './related';
+import { carriesLabel, relatedAlerts } from './related';
 
 const alert = (n: number, over: Partial<Alert> = {}): Alert => ({
   fp: `fp${n}`,
@@ -10,6 +10,7 @@ const alert = (n: number, over: Partial<Alert> = {}): Alert => ({
   summary: 's',
   since: 1000 + n,
   state: 'firing',
+  labels: { alertname: 'NodeDown' },
   ...over,
 });
 
@@ -196,6 +197,21 @@ describe('relatedAlerts', () => {
     const twin = alert(2, { host: 'a', name: 'N' });
     const out = relatedAlerts(self, [self, twin, ...f.alerts], hostsOf([...hosts, ...f.hosts]));
     expect(out[0]?.alerts.map((a) => a.fp)).toEqual(['fp2']);
+  });
+
+  it('two hosts with no rack and no hardware share neither', () => {
+    const f = filler();
+    const hosts = [
+      host('a', { rack: null, hw: null, group: 'fn_a' }),
+      host('b', { rack: null, hw: null, group: 'fn_b' }),
+    ];
+    const self = alert(1, { host: 'a', name: 'N' });
+    const other = alert(2, { host: 'b', name: 'X' });
+    const all = hostsOf([...hosts, ...f.hosts]);
+    expect(relatedAlerts(self, [self, other, ...f.alerts], all)).toEqual([]);
+    // Nor does a label filter find them.
+    expect(carriesLabel(self, 'hw', 'null', all)).toBe(false);
+    expect(carriesLabel(self, 'rack', 'null', all)).toBe(false);
   });
 
   it('takes the rack from the alert before its host', () => {

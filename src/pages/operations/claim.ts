@@ -1,7 +1,7 @@
 // Claims, from Now's rows and from the issue panel: who else holds a set of nodes, and Take it and
 // Take over… through the store's role gate (`useStoreWrite`).
 import { useCallback } from 'react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { Board } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -36,6 +36,7 @@ export function othersOn(hosts: readonly string[], board: Board): OtherHolder[] 
 export function useClaim(): (hosts: string[], takeOver: boolean) => string[] | null {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   return useCallback(
     (hosts, takeOver) => {
       let taken: string[] = [];
@@ -45,8 +46,8 @@ export function useClaim(): (hosts: string[], takeOver: boolean) => string[] | n
           ? { warning: `Already taken: ${fold(hosts)}` }
           : `You are on ${fold(result)}`;
       };
-      return storeWrite(done, () => store.claim(hosts, USER, takeOver)) ? taken : null;
+      return storeWrite(done, () => store.claim(hosts, user, takeOver)) ? taken : null;
     },
-    [store, storeWrite]
+    [store, storeWrite, user]
   );
 }

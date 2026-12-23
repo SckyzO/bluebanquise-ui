@@ -51,7 +51,7 @@ const Grid = memo(NodeGrid);
 // says more than the marks, and changes when they do not.
 function HostTip({ name }: { name: string }) {
   const snapshot = useSnapshot(wholeSnapshot);
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const host = snapshot.hosts.find((h) => h.name === name);
   if (host === undefined) return null;
   return (
@@ -65,17 +65,18 @@ function HostTip({ name }: { name: string }) {
         ))}
       </span>
       <span className="mt-1 block">
-        {host.group}, rack {host.rack}
+        {host.group}
+        {host.rack !== null && `, rack ${host.rack}`}
       </span>
       <span className="block">
-        {canAct ? 'Click to open.' : 'Host pages need the operator level.'}
+        {canRead ? 'Click to open.' : 'Host pages need the operator level.'}
       </span>
     </>
   );
 }
 
 export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const navigate = useNavigate();
   const { style } = useNodeMapStyle();
 
@@ -108,14 +109,14 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
   const onNodeSelect = useCallback(
     ({ id: name }: NodeGridNode) => {
       if (onHostClick) onHostClick(name);
-      else if (canAct) void navigate(`/hosts/${name}`);
+      else if (canRead) void navigate(`/hosts/${name}`);
       else
         toast.warning('Operator level needed', {
           description:
             'Viewers see the overview and the map. Host pages need the operator level, as in the BlueBanquise packs.',
         });
     },
-    [onHostClick, canAct, navigate]
+    [onHostClick, canRead, navigate]
   );
 
   return (

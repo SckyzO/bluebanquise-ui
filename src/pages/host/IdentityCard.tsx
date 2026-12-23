@@ -1,6 +1,7 @@
 import { DescriptionList, SectionCard } from '@sckyzo/cosmos-react';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFacts';
 import type { HostDetail, InventoryHost } from '../../data/model';
 import { findingsOf } from './findings';
 import { SectionLink } from './SectionLink';
@@ -26,19 +27,34 @@ function Drift({ supervision }: { supervision: HostDetail['supervision'] }): Rea
 /** What the inventory says of the host, and whether the last drift check agrees. Folded to start with. */
 export function IdentityCard({
   inventory,
+  known,
   supervision,
   partitions,
 }: {
   inventory: InventoryHost;
+  /** The facts some host has: this one's are "Unknown" where it lacks them. */
+  known: ReadonlySet<InventoryFact>;
   supervision: HostDetail['supervision'];
   /** The Slurm partitions of the node; empty when it is not a Slurm node. */
   partitions: string[];
 }) {
+  const { ip, ibIp, bmcIp } = inventory;
+  const rack = factText(inventory, 'rack', known);
+  // What the card shows, for whoever has not opened it.
+  const desc = [
+    'groups',
+    (ip !== null || ibIp !== null) && 'addresses',
+    bmcIp !== null && 'BMC',
+    rack !== null && 'rack',
+    'drift',
+  ]
+    .filter((part) => part !== false)
+    .join(', ');
   return (
     <SectionCard
       as="h2"
       title="Identity"
-      desc="groups, addresses, BMC, rack, drift"
+      desc={desc}
       icon={SECTION_ICONS.inventory}
       size="sm"
       collapsible
@@ -47,23 +63,27 @@ export function IdentityCard({
       <DescriptionList compact>
         <DescriptionList.Item label="Groups">
           <ul aria-label="Groups" className="font-mono text-xs">
-            {[inventory.group, inventory.hw, inventory.os].map((g) => (
+            {groupTexts(inventory, known).map((g) => (
               <li key={g}>{g}</li>
             ))}
           </ul>
         </DescriptionList.Item>
-        <DescriptionList.Item label="Address" mono>
-          {inventory.ip}
-        </DescriptionList.Item>
-        {inventory.ibIp !== null && (
-          <DescriptionList.Item label="InfiniBand" mono>
-            {inventory.ibIp}
+        {ip !== null && (
+          <DescriptionList.Item label="Address" mono>
+            {ip}
           </DescriptionList.Item>
         )}
-        <DescriptionList.Item label="BMC" mono>
-          {`${inventory.name}-bmc, ${inventory.bmcIp}`}
-        </DescriptionList.Item>
-        <DescriptionList.Item label="Rack">{inventory.rack}</DescriptionList.Item>
+        {ibIp !== null && (
+          <DescriptionList.Item label="InfiniBand" mono>
+            {ibIp}
+          </DescriptionList.Item>
+        )}
+        {bmcIp !== null && (
+          <DescriptionList.Item label="BMC" mono>
+            {`${inventory.name}-bmc, ${bmcIp}`}
+          </DescriptionList.Item>
+        )}
+        {rack !== null && <DescriptionList.Item label="Rack">{rack}</DescriptionList.Item>}
         {partitions.length > 0 && (
           <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
         )}

@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import {
   formatPickerDay,
   formatWhen,
@@ -23,6 +23,7 @@ import {
   timeOf,
   useTimeZone,
 } from '../../app/time';
+import { useConfig } from '../../config';
 import type { Alert, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
@@ -122,6 +123,8 @@ interface Made {
   hosts: string[];
   alertname: string | null;
   comment: string;
+  /** Who sent it. */
+  by: string;
   sentAt: number;
   endsAt: number;
   /** Sent until the maintenance ends; `linked`, the store took the link. */
@@ -151,7 +154,7 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
     <>
       <Modal.Header
         title={title}
-        description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${USER}`}
+        description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${made.by}`}
         onClose={onClose}
       />
       <ScrollRegion label={title}>
@@ -193,8 +196,8 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
             Journal:{' '}
             <strong className="font-semibold">
               {made.alertname === null
-                ? `${USER} silenced every alert of ${fold(made.hosts)}`
-                : `${USER} silenced ${made.alertname} on ${fold(made.hosts)}`}
+                ? `${made.by} silenced every alert of ${fold(made.hosts)}`
+                : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`}
             </strong>
             , {`"${made.comment}"`}
           </p>
@@ -246,6 +249,7 @@ export function SilenceDialog({
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
   const now = useSnapshot(selectNow);
+  const { hostDown } = useConfig().alerts;
   const timeZone = useTimeZone();
   const commentField = useRef<HTMLInputElement>(null);
   const impactId = useId();
@@ -283,6 +287,7 @@ export function SilenceDialog({
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
+  const { user } = useRole();
 
   // When the opener went away with the action, the page heading takes the focus, as ActionDialog's.
   useEffect(() => focusIfLost, []);
@@ -307,7 +312,12 @@ export function SilenceDialog({
     (!asksCount || typed.trim() === String(hosts.length)) &&
     (choice === UNTIL ? untilRefused === null : choice === CUSTOM ? customError === null : true);
   const title = titleOf(scopeName, hosts);
-  const lines = impactOf('silence', hosts, { hosts: inventory, jobs, alerts, silences }, scopeName);
+  const lines = impactOf(
+    'silence',
+    hosts,
+    { hosts: inventory, jobs, alerts, silences },
+    scopeName === null ? null : { alertname: scopeName, hostDown }
+  );
   const where = hosts.length === 1 ? 'this node' : 'these nodes';
 
   const edited = () => setRefused(null);
@@ -354,6 +364,7 @@ export function SilenceDialog({
       hosts,
       alertname: scopeName,
       comment: text,
+      by: sent.by,
       sentAt: at,
       endsAt,
       until,
@@ -495,7 +506,7 @@ export function SilenceDialog({
                   }}
                 />
                 <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
-                  Alertmanager keeps it, signed {USER}.
+                  Alertmanager keeps it, signed {user}.
                 </p>
               </div>
               {asksCount && (

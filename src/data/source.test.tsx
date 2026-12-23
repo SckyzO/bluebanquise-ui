@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { CAN_ALL } from './fixtures/can';
 import type { Snapshot } from './model';
 import { DataSourceProvider, useSnapshot, type DataSource } from './source';
 
@@ -17,6 +18,7 @@ function fakeSource(first: Snapshot) {
   const listeners = new Set<() => void>();
   let snapshot = first;
   const source: DataSource = {
+    can: CAN_ALL,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

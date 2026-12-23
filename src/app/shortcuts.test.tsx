@@ -7,7 +7,8 @@ import { createSimulatorSource } from '../sim';
 import { DirectorHost } from './DirectorHost';
 import { DirectorProvider } from './directorContext';
 import { PreferencesProvider } from './PreferencesProvider';
-import { RoleContext, type Role } from './role';
+import { RoleContext, roleValue, type Role } from './role';
+import { CAN_ALL } from '../data/fixtures/can';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { useGlobalShortcuts } from './shortcuts';
 
@@ -33,7 +34,7 @@ function show(
 ) {
   const source = createSimulatorSource();
   const page = (
-    <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+    <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
       <PreferencesProvider>
         <MemoryRouter initialEntries={['/']}>
           <Keys />

@@ -6,7 +6,8 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { hostFixture } from '../../data/fixtures/hosts';
@@ -190,7 +191,7 @@ describe('JournalPage', () => {
     };
     render(
       <WithSource>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <MemoryRouter>
             <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
           </MemoryRouter>
@@ -263,12 +264,32 @@ describe('JournalPage', () => {
 describe('InventoryTab', () => {
   it('shows the Inventory and Drift panels, and no logbook', () => {
     const { detail } = hostFixture('c211');
-    render(<InventoryTab detail={detail} />);
+    render(<InventoryTab detail={detail} known={new Set(['rack', 'hw', 'os'])} />);
     const inventory = screen.getByRole('region', { name: 'Inventory' });
     const drift = screen.getByRole('region', { name: 'Drift' });
     expect(
       inventory.compareDocumentPosition(drift) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Logbook' })).toBeNull();
+  });
+
+  it('shows no row for what no host has, and "Unknown" for what other hosts have', () => {
+    const { detail } = hostFixture('c211');
+    const nothing = { rack: null, hw: null, os: null, ip: null, ibIp: null, bmcIp: null };
+    const bare = { ...detail, inventory: { ...detail.inventory, ...nothing } };
+    const rows = () => {
+      const panel = screen.getByRole('region', { name: 'Inventory' });
+      expect(panel).not.toHaveTextContent(/null/);
+      return within(panel)
+        .getAllByRole('term')
+        .map((t) => [t.textContent, t.nextElementSibling?.textContent]);
+    };
+    const { rerender } = render(<InventoryTab detail={bare} known={new Set()} />);
+    expect(rows()).toEqual([['Groups', 'fn_compute']]);
+    rerender(<InventoryTab detail={bare} known={new Set(['rack', 'hw', 'os'])} />);
+    expect(rows()).toEqual([
+      ['Groups', 'fn_compute, Unknown hardware, Unknown OS'],
+      ['Rack', 'Unknown'],
+    ]);
   });
 });

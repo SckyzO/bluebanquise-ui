@@ -3,9 +3,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
-import { DataSourceProvider, type DataSource } from '../data/source';
+import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { createWorld } from '../sim/world';
 import { Operations } from './Operations';
@@ -15,11 +16,11 @@ import { nowWrapper } from './operations/fixtures/source';
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
 
-function renderPage(role: Role, config: Config = DEFAULT_CONFIG) {
+function renderPage(role: Role, config: Config = DEFAULT_CONFIG, can: Can = CAN_ALL) {
   render(
     <ConfigContext value={{ config, warning: null }}>
-      <DataSourceProvider source={createSimulatorSource()}>
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <DataSourceProvider source={{ ...createSimulatorSource(), can }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
           <MemoryRouter>
             <Operations />
           </MemoryRouter>
@@ -53,6 +54,16 @@ describe('Operations', () => {
       expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
     }
   });
+
+  it.each<Role>(['viewer', 'operator'])(
+    'has no Plan a maintenance and no Add a note for a %s on a source without a store',
+    (role) => {
+      renderPage(role, DEFAULT_CONFIG, CAN_NOTHING);
+      expect(screen.getByRole('heading', { level: 1, name: /Operations/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull();
+    }
+  );
 
   it('Plan a maintenance comes first, a secondary button with its icon', () => {
     renderPage('operator');
@@ -93,7 +104,7 @@ describe('Operations', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
             <MemoryRouter>
               <Operations />
               <button onClick={() => set('viewer')}>Be a viewer</button>
@@ -128,7 +139,7 @@ describe('Operations', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
             <MemoryRouter>
               <Operations />
               <button onClick={() => set('viewer')}>Be a viewer</button>

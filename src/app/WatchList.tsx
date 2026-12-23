@@ -25,7 +25,7 @@ const selectHosts = (s: Snapshot) => s.hosts;
  */
 export function WatchList({ compact = false }: { compact?: boolean }) {
   const hosts = useSnapshot(selectHosts);
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const watched = useMemo(() => watchList(hosts), [hosts]);
   const total = useMemo(() => hosts.filter((h) => NEEDS_A_LOOK.has(h.fed)).length, [hosts]);
   if (watched.length === 0) return null;
@@ -40,9 +40,9 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
             icon={icon}
             label={h.name}
             badge={compact ? <span className="sr-only">{label}</span> : label}
-            href={canAct ? `/hosts/${h.name}` : undefined}
+            href={canRead ? `/hosts/${h.name}` : undefined}
             onClick={
-              canAct
+              canRead
                 ? undefined
                 : () =>
                     toast.warning('Operator level needed', {

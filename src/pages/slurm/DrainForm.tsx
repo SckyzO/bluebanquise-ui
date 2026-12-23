@@ -1,7 +1,7 @@
 import { Button, Input, Textarea } from '@sckyzo/cosmos-react';
 import { CirclePause, CirclePlay } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { DIRECT_ASKS, REASON_ASKS, requestOf } from '../../components/actionAsks';
 import { Panel } from '../../components/Panel';
 import { useRunAction } from '../../components/useRunAction';
@@ -12,7 +12,6 @@ import { useSnapshot } from '../../data/source';
 import { acceptSlurmNode } from './nodeForm';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const MAX = drainReasonMax(USER);
 
 /**
  * Drain or resume a node set. Each field says what is wrong with it once it holds something, and
@@ -22,12 +21,14 @@ const MAX = drainReasonMax(USER);
 export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: string) => void }) {
   const hosts = useSnapshot(selectHosts);
   const run = useRunAction();
+  const { user } = useRole();
+  const max = drainReasonMax(user);
   const [reason, setReason] = useState('');
   const nodesField = useRef<HTMLInputElement>(null);
   const accept = useMemo(() => acceptSlurmNode(new Map(hosts.map((h) => [h.name, h]))), [hosts]);
   const parsed = useMemo(() => parseNodeset(nodes, accept), [nodes, accept]);
   const set = 'hosts' in parsed ? parsed.hosts : null;
-  const reasonError = validateReason(reason, MAX, { noLeadingDash: true });
+  const reasonError = validateReason(reason, max, { noLeadingDash: true });
 
   const nodesError = nodes.trim() === '' || 'hosts' in parsed ? undefined : parsed.error;
   const shownReasonError = reason.trim() === '' ? undefined : (reasonError ?? undefined);
@@ -60,10 +61,10 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
           label="Reason"
           labelTrailing={
             <span className="font-mono text-xs text-(--color-text-secondary)">
-              {[...reason.trim()].length}/{MAX}
+              {[...reason.trim()].length}/{max}
             </span>
           }
-          description={`Drain only. One line, not starting with "-". Slurm stores it as "[${USER}] <reason>".`}
+          description={`Drain only. One line, not starting with "-". Slurm stores it as "[${user}] <reason>".`}
           placeholder="disk swap"
           rows={2}
           value={reason}
@@ -77,7 +78,9 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             disabled={set === null || reasonError !== null}
             onClick={() => {
               if (set === null || reasonError !== null) return;
-              if (run(`Drain ${fold(set)}`, requestOf(REASON_ASKS.drain, set, reason.trim()))) {
+              if (
+                run(`Drain ${fold(set)}`, requestOf(REASON_ASKS.drain, set, user, reason.trim()))
+              ) {
                 setReason('');
                 // The Drain button disables itself with the reason, and the focus would fall to
                 // the page: it goes to the field of the next drain.
@@ -93,7 +96,7 @@ export function DrainForm({ nodes, onNodes }: { nodes: string; onNodes: (nodes: 
             disabled={set === null}
             onClick={() => {
               if (set === null) return;
-              run(`Resume ${fold(set)}`, requestOf(DIRECT_ASKS.resume, set));
+              run(`Resume ${fold(set)}`, requestOf(DIRECT_ASKS.resume, set, user));
             }}
           >
             Resume

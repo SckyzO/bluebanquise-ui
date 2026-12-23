@@ -26,12 +26,12 @@ import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from '
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import type { Host, Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
 import { MenuLabel } from '../MenuLabel';
 import { OperatorButton } from '../OperatorButton';
 import { NO_NODE_CHECKED } from './guards';
-import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
+import { handleCount, menuItems, servesGroups, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
 // Each item has the icon of its action in the menus and the Back to production card.
@@ -66,6 +66,15 @@ const GROUP_LABELS: Record<MenuGroup, string> = {
   slurm: 'Slurm',
   inventory: 'Inventory',
 };
+
+const POWER_GROUPS: MenuGroup[] = ['power', 'boot'];
+const ACTION_GROUPS: MenuGroup[] = [
+  'production',
+  'alertmanager',
+  'supervision',
+  'slurm',
+  'inventory',
+];
 
 const POWER_TOOLTIP =
   'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.';
@@ -178,8 +187,9 @@ function MenuGroups({
  * dialog: it changes nothing, and reads "Probing…" while a probe job holds one of the nodes. A
  * viewer gets it disabled with why, as every item. Any other item goes to `onOpen` with the trigger
  * of its menu, where its dialog gives the focus back. With no host, as the issue panel's nodes are
- * all unchecked, the three are disabled and say why. Probe now is the host page's primary action;
- * the issue panel, whose claim button is, asks for it `secondary`.
+ * all unchecked, the three are disabled and say why. A control the source cannot serve is absent, as
+ * is a menu with none of its items. Probe now is the host page's primary action; the issue panel,
+ * whose claim button is, asks for it `secondary`.
  */
 export function NodeMenus({
   hosts,
@@ -194,6 +204,7 @@ export function NodeMenus({
   probeVariant?: 'primary' | 'secondary';
 }) {
   const { role } = useRole();
+  const { can } = useSource();
   const sources = useSnapshot(selectSources);
   const silences = useSnapshot(selectSilences);
   const send = useNodeAction();
@@ -222,7 +233,7 @@ export function NodeMenus({
     if (probing) focusIfLost();
   }, [probing]);
 
-  const items = menuItems(hosts, { role, sources, running, silences });
+  const items = menuItems(hosts, { role, can, sources, running, silences });
   const n = handleCount(items);
   const total = hosts.length;
   const none = total === 0;
@@ -233,6 +244,7 @@ export function NodeMenus({
     <>
       {/* Probe now changes nothing, yet a viewer cannot send it: disabled with why, as every item. */}
       <OperatorButton
+        needs="actions"
         variant={probeVariant}
         icon={RefreshCw}
         loading={probing}
@@ -246,65 +258,69 @@ export function NodeMenus({
       >
         {probing ? 'Probing…' : menuLabel('probe')}
       </OperatorButton>
-      <Menu>
-        <TriggerTooltip none={none} content={POWER_TOOLTIP}>
-          <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
-            Power
-          </Menu.Trigger>
-        </TriggerTooltip>
-        {/* The width of the Actions menu: each description holds on one line. */}
-        <Menu.Content
-          aria-label="Power actions"
-          width="w-[27rem]"
-          className="max-w-[calc(100vw-1rem)]"
-        >
-          <MenuGroups
-            items={items}
-            groups={['power', 'boot']}
-            total={total}
-            onPick={(item) => onOpen(item, powerTrigger)}
-          />
-        </Menu.Content>
-      </Menu>
-      <Menu>
-        <TriggerTooltip
-          none={none}
-          content={
-            (one
-              ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
-              : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`) + toHandle
-          }
-        >
-          <Menu.Trigger
-            ref={actionsTrigger}
-            variant="secondary"
-            icon={Ellipsis}
-            disabled={none}
-            aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
+      {servesGroups(POWER_GROUPS, can) && (
+        <Menu>
+          <TriggerTooltip none={none} content={POWER_TOOLTIP}>
+            <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
+              Power
+            </Menu.Trigger>
+          </TriggerTooltip>
+          {/* The width of the Actions menu: each description holds on one line. */}
+          <Menu.Content
+            aria-label="Power actions"
+            width="w-[27rem]"
+            className="max-w-[calc(100vw-1rem)]"
           >
-            Actions{' '}
-            {/* The mockup's filled counter. The space keeps it a word apart: "Actions 2". */}
-            {n > 0 && (
-              <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
-                {n}
-              </Badge>
-            )}
-          </Menu.Trigger>
-        </TriggerTooltip>
-        {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
-        <Menu.Content
-          aria-label="Host actions"
-          width="w-[27rem]"
-          className="max-w-[calc(100vw-1rem)]"
-        >
-          <MenuGroups
-            items={items}
-            groups={['production', 'alertmanager', 'supervision', 'slurm', 'inventory']}
-            total={total}
-            onPick={(item) => onOpen(item, actionsTrigger)}
-          />
-        </Menu.Content>
-      </Menu>
+            <MenuGroups
+              items={items}
+              groups={POWER_GROUPS}
+              total={total}
+              onPick={(item) => onOpen(item, powerTrigger)}
+            />
+          </Menu.Content>
+        </Menu>
+      )}
+      {servesGroups(ACTION_GROUPS, can) && (
+        <Menu>
+          <TriggerTooltip
+            none={none}
+            content={
+              (one
+                ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
+                : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`) + toHandle
+            }
+          >
+            <Menu.Trigger
+              ref={actionsTrigger}
+              variant="secondary"
+              icon={Ellipsis}
+              disabled={none}
+              aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
+            >
+              Actions{' '}
+              {/* The mockup's filled counter. The space keeps it a word apart: "Actions 2". */}
+              {n > 0 && (
+                <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
+                  {n}
+                </Badge>
+              )}
+            </Menu.Trigger>
+          </TriggerTooltip>
+          {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
+          <Menu.Content
+            aria-label="Host actions"
+            width="w-[27rem]"
+            className="max-w-[calc(100vw-1rem)]"
+          >
+            <MenuGroups
+              items={items}
+              groups={ACTION_GROUPS}
+              total={total}
+              onPick={(item) => onOpen(item, actionsTrigger)}
+            />
+          </Menu.Content>
+        </Menu>
+      )}
     </>
   );
 }

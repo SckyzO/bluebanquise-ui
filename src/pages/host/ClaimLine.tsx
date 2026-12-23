@@ -1,6 +1,6 @@
 import { Avatar, Button, Tooltip } from '@sckyzo/cosmos-react';
 import { ArrowRightLeft, Check, Hand } from 'lucide-react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostClaim, Snapshot } from '../../data/model';
@@ -11,10 +11,10 @@ const selectNow = (s: Snapshot) => s.now;
 
 /**
  * "I'm on it", under the header's meta: who handles the host. It shows only while `active`: the
- * host has something to handle, or the store holds a claim on it. With no claim, the button takes
- * it; on the user's own claim, "I'm done" releases it; on someone else's, "Take over" asks the
- * page's confirmation first (`onTakeOver`). It is one button whatever the claim, its tooltip
- * included, so the focus stays on it when the claim changes under it.
+ * host has something to handle, or the store holds a claim on it; never without a store. With no
+ * claim, the button takes it; on the user's own claim, "I'm done" releases it; on someone else's,
+ * "Take over" asks the page's confirmation first (`onTakeOver`). It is one button whatever the
+ * claim, its tooltip included, so the focus stays on it when the claim changes under it.
  */
 export function ClaimLine({
   host,
@@ -27,20 +27,21 @@ export function ClaimLine({
   active: boolean;
   onTakeOver(): void;
 }) {
-  const { store } = useSource();
+  const { store, can } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  if (!active) return null;
+  if (!active || !can.store) return null;
 
-  const mine = claim?.by === USER;
+  const mine = claim?.by === user;
   const button =
     claim === null
       ? {
           label: "I'm on it",
           icon: Hand,
           tooltip: 'Tells the team you handle this host. Kept by BBUI.',
-          press: () => storeWrite(`You are on ${host}`, () => store.claim([host], USER, true)),
+          press: () => storeWrite(`You are on ${host}`, () => store.claim([host], user, true)),
         }
       : mine
         ? {
@@ -48,7 +49,7 @@ export function ClaimLine({
             icon: Check,
             tooltip: 'Tells the team you no longer handle this host.',
             press: () =>
-              storeWrite(`You are no longer on ${host}`, () => store.release([host], USER)),
+              storeWrite(`You are no longer on ${host}`, () => store.release([host], user)),
           }
         : {
             label: 'Take over',

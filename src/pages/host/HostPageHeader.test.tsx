@@ -11,12 +11,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { ConfigContext, DEFAULT_CONFIG, useConfig, type Config } from '../../config';
 import { verdictOf } from '../../data/verdict';
-import type { Snapshot, SlurmJob } from '../../data/model';
+import type { InventoryHost, Snapshot, SlurmJob } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import type { Director } from '../../sim/director';
@@ -99,7 +100,7 @@ function mount(
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
     return (
-      <RoleContext value={{ user: 'jdoe', role: r, setRole: setR, canAct: r !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: r }, source.can, setR)}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         <button onClick={() => setR('operator')}>Become operator</button>
         <button onClick={() => setR('admin')}>Become admin</button>
@@ -135,7 +136,7 @@ function mountInput(input: HostInput, jobs: SlurmJob[] = []) {
   render(
     <DataSourceProvider source={{ ...real, getSnapshot: () => snapshot }}>
       <MemoryRouter>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <BatchRunner>
             <HostPageHeader
               input={input}
@@ -200,6 +201,20 @@ describe('HostPageHeader', () => {
     ).toHaveAccessibleDescription(
       'Alertmanager, Supervision, Slurm and inventory actions on this host. 2 to handle: their items carry a dot.'
     );
+  });
+
+  it('leaves out of its description what the inventory does not say', () => {
+    const fixture = hostFixture('c017');
+    const describe = (over: Partial<InventoryHost>) => {
+      const inventory = { ...fixture.detail.inventory, ...over };
+      mountInput({ ...fixture, detail: { ...fixture.detail, inventory } });
+      const text = screen.getByText(/^fn_compute/).textContent;
+      cleanup();
+      return text;
+    };
+    expect(describe({ rack: null })).toBe('fn_compute · os_rocky9 · 10.10.4.17');
+    expect(describe({ os: null, ip: null })).toBe('fn_compute · rack r01');
+    expect(describe({ rack: null, os: null, ip: null })).toBe('fn_compute');
   });
 
   it('is the page header every page has: the name, the inventory, then the verdict, why, the claim and Open in', () => {
@@ -418,6 +433,28 @@ describe('HostPageHeader', () => {
     expect(menu.getAllByRole('separator')).toHaveLength(3);
   });
 
+  it('on a source that only reads, the header has no claim, no Probe now and no menu', () => {
+    mount('c017', { source: { ...createSimulatorSource(), can: CAN_NOTHING } });
+    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+    for (const name of ["I'm on it", 'Take over', 'Probe now', 'Power', /^Actions/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+  });
+
+  it('on a source that can only silence, Silence… opens its dialog and is sent', () => {
+    const real = createSimulatorSource();
+    const silence = vi.fn(real.act.silence);
+    const can = { ...CAN_NOTHING, silences: true };
+    mount('c017', { source: { ...real, can, act: { ...real.act, silence } } });
+    fireEvent.click(openActions().getByRole('menuitem', { name: /^Silence…/ }));
+    const dialog = within(screen.getByRole('dialog', { name: /^Silence/ }));
+    fireEvent.change(dialog.getByRole('textbox', { name: /^(Reason|Comment)/ }), {
+      target: { value: 'cooling' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Create silence' }));
+    expect(silence).toHaveBeenCalledOnce();
+  });
+
   it('the Production group shows on a Slurm node in production only', () => {
     mount('c001');
     const group = within(openActions().getByRole('group', { name: 'Production' }));
@@ -458,7 +495,7 @@ describe('HostPageHeader', () => {
     render(
       <DataSourceProvider source={source}>
         <MemoryRouter>
-          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
             <BatchRunner>
               <HostPageHeader
                 input={input}

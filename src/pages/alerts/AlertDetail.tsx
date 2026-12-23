@@ -16,6 +16,7 @@ import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
+import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { alertsFilteredOn } from './filterParams';
@@ -35,18 +36,28 @@ const SECTION_TITLES: Record<RelatedLabel, string> = {
   name: 'Same alert on other hosts',
 };
 
-function Labels({ alert, host }: { alert: Alert; host: Host | undefined }) {
+function Labels({
+  alert,
+  host,
+  known,
+}: {
+  alert: Alert;
+  host: Host | undefined;
+  known: ReadonlySet<InventoryFact>;
+}) {
+  const fact = (name: InventoryFact) =>
+    (host === undefined ? null : factText(host, name, known)) ?? undefined;
   // The labels Alertmanager holds, then the inventory facts of the host: two lists, as they are two things.
   const labels: [string, string | undefined][] = [
     ['alertname', alert.name],
     ['severity', alert.severity],
     ['host', alert.host ?? undefined],
-    ['rack', alert.rack ?? host?.rack],
+    ['rack', alert.rack ?? fact('rack')],
   ];
   const facts: [string, string | undefined][] = [
     ['Function group', host?.group],
-    ['Hardware group', host?.hw],
-    ['OS group', host?.os],
+    ['Hardware group', fact('hw')],
+    ['OS group', fact('os')],
     [
       'Partitions',
       host === undefined || host.partitions.length === 0 ? undefined : host.partitions.join(', '),
@@ -87,9 +98,9 @@ function Gone({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * One alert in a drawer: what it says, its labels, the actions (operator only), the links and the
- * alerts that share a label with it. An alert that no longer exists, or that resolves while the
- * drawer is open, gives a drawer that says so with a Close button.
+ * One alert in a drawer: what it says, its labels, the silences and the host's page for an
+ * operator, the links and the alerts that share a label with it. An alert that no longer exists, or
+ * that resolves while the drawer is open, gives a drawer that says so with a Close button.
  */
 export function AlertDetail({
   fp,
@@ -108,10 +119,11 @@ export function AlertDetail({
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
-  const { canAct } = useRole();
+  const { canRead, canSilence } = useRole();
   const actions = useAlertActions();
   const timeZone = useTimeZone();
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
+  const known = useMemo(() => knownFacts(hosts), [hosts]);
   // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
   // `fp` is gone, the alert is the one with the same name and host as the last one shown.
   const [lastKey, setLastKey] = useState<string | null>(null);
@@ -164,10 +176,10 @@ export function AlertDetail({
             </p>
           </div>
 
-          <Labels alert={alert} host={host} />
+          <Labels alert={alert} host={host} known={known} />
 
           <div className="flex flex-wrap items-center gap-2">
-            {canAct && (
+            {canSilence && (
               <>
                 <Button
                   size="sm"
@@ -190,7 +202,7 @@ export function AlertDetail({
                 )}
               </>
             )}
-            {canAct && alert.host !== null && (
+            {canRead && alert.host !== null && (
               <Link href={`/hosts/${alert.host}`} variant="underline" className="text-sm">
                 {alert.host}
               </Link>

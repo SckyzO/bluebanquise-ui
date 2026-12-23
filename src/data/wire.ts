@@ -582,8 +582,9 @@ export interface BbuiThread {
 // ─── One read of every source ────────────────────────────────────────────────────
 
 /**
- * What one refresh reads from every source: the input of normalize.fromWire. The board of BBUI's
- * store is read apart, behind its ETag, so a source keeps the same board while the store answers 304.
+ * What one refresh reads when every source answers, as the simulator does: `partsOf`
+ * (normalize/parts.ts) makes it the input of `fromWire`, one part per read. The board of BBUI's store
+ * is read apart, behind its ETag, so a source keeps the same board while the store answers 304.
  */
 export interface WireBundle {
   /** `GET /webui/<pack>/api/summary` of every pack that answered. */

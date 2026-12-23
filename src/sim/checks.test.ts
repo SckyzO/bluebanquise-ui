@@ -165,6 +165,12 @@ describe('the simulated site', () => {
     expect(INVENTORY.filter((h) => groupsOf(h).has('rack_r00'))).toHaveLength(40);
   });
 
+  it('refuses a host with no rack, hardware or OS, naming it', () => {
+    for (const fact of ['rack', 'hw', 'os'] as const) {
+      expect(() => groupsOf({ ...hostNamed('c017'), [fact]: null })).toThrow(/of c017/);
+    }
+  });
+
   it('compute and GPU nodes have 10 checks, a storage host 7, a login host 6, a management or service host 5', () => {
     const checks = (name: string) => passOf(merged(name)).length;
     expect(['c001', 'g001', 'io01', 'login1', 'mg1', 'svc1'].map(checks)).toEqual([

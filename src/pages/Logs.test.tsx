@@ -6,7 +6,8 @@ import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
-import { RoleContext } from '../app/role';
+import { RoleContext, roleValue } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, type LogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
@@ -102,7 +103,7 @@ function mountLogs(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <MemoryRouter initialEntries={[url]}>
             <Logs />
             <Where />

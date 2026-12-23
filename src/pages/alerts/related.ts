@@ -9,8 +9,8 @@ type Hosts = ReadonlyMap<string, Host>;
 
 const hostOf = (a: Alert, hosts: Hosts) => (a.host === null ? undefined : hosts.get(a.host));
 
-/** The rack of an alert: its own, else its host's. */
-const rackOf = (a: Alert, hosts: Hosts) => a.rack ?? hostOf(a, hosts)?.rack;
+/** The rack of an alert: its own, else its host's, null when neither says. */
+const rackOf = (a: Alert, hosts: Hosts) => a.rack ?? hostOf(a, hosts)?.rack ?? null;
 
 /** Whether `alert` carries `value` for `label`, derived the same way for the related sections and the filters. */
 export function carriesLabel(alert: Alert, label: HostLabel, value: string, hosts: Hosts): boolean {
@@ -52,11 +52,11 @@ export function relatedAlerts(alert: Alert, alerts: Alert[], hosts: Hosts): Rela
   // narrows what the section shows.
   const add = (
     label: RelatedLabel,
-    value: string | undefined,
+    value: string | null,
     carries: (a: Alert) => boolean,
     listed: (a: Alert) => boolean = carries
   ) => {
-    if (value === undefined || noisy(carries)) return;
+    if (value === null || noisy(carries)) return;
     const found = alerts
       .filter((a) => a.fp !== alert.fp && listed(a))
       .sort((a, b) => b.since - a.since);
@@ -74,11 +74,12 @@ export function relatedAlerts(alert: Alert, alerts: Alert[], hosts: Hosts): Rela
   };
 
   const own = hostOf(alert, hosts);
-  const share = (label: HostLabel, value: string | undefined) =>
-    add(label, value, (a) => value !== undefined && carriesLabel(a, label, value, hosts));
+  // A fact the host lacks is null, which nothing shares.
+  const share = (label: HostLabel, value: string | null) =>
+    add(label, value, (a) => value !== null && carriesLabel(a, label, value, hosts));
   share('rack', rackOf(alert, hosts));
-  share('group', own?.group);
-  share('hw', own?.hw);
+  share('group', own?.group ?? null);
+  share('hw', own?.hw ?? null);
   for (const p of own?.partitions ?? []) share('partition', p);
   add(
     'name',

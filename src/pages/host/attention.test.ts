@@ -70,6 +70,7 @@ describe('attentionRows', () => {
       summary: 's',
       since: 1000 * i,
       state: 'firing',
+      labels: { alertname: `A${i}` },
     });
     input.alerts = [
       alert(1, 'info'),
@@ -180,6 +181,7 @@ describe('attentionText', () => {
     summary: 's',
     since: 1,
     state: 'firing',
+    labels: { alertname: 'NodeDown' },
   };
 
   it("says each row's title as one line of text, the absolute times kept and the relative ones left out", () => {

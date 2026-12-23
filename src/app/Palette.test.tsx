@@ -22,7 +22,8 @@ import { useRouteFocus } from './routeFocus';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { PreferencesContext } from './preferencesContext';
 import type { SavedFilter } from './savedFilters';
-import { RoleContext, type Role } from './role';
+import { RoleContext, roleValue, type Role } from './role';
+import { CAN_NOTHING } from '../data/fixtures/can';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -89,9 +90,9 @@ function open(
   role: Role = 'operator',
   savedFilters: SavedFilter[] = [],
   startOpen = true,
-  guarded = false
+  guarded = false,
+  source: DataSource = createSimulatorSource()
 ) {
-  const source = createSimulatorSource();
   const acts = {
     ...source.act,
     probe: vi.fn(source.act.probe),
@@ -112,7 +113,7 @@ function open(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, spied.can, () => {})}>
           {guarded ? (
             // `useBlocker` needs a data router.
             <RouterProvider
@@ -162,6 +163,18 @@ describe('the command palette', () => {
     type('c001');
     fireEvent.click(item('Probe now'));
     expect(opener).toHaveFocus();
+  });
+
+  it('says the rack and the state of a host, and the state alone for one with no rack', () => {
+    const base = createSimulatorSource();
+    const from = base.getSnapshot();
+    const hosts = from.hosts.map((h) => (h.name === 'c002' ? { ...h, rack: null } : h));
+    const snapshot = { ...from, hosts };
+    open('operator', [], true, false, { ...base, getSnapshot: () => snapshot });
+    type('c001');
+    expect(item(/^c001/)).toHaveTextContent('r01, ok');
+    type('c002');
+    expect(item(/^c002/)).toHaveTextContent(/^c002\s*ok$/);
   });
 
   it('lists the saved filters, and opens one on its page', () => {
@@ -519,5 +532,18 @@ describe('the command palette', () => {
     type('c[001-004]');
     expect(screen.queryByRole('option', { name: 'Probe now' })).toBeNull();
     expect(screen.queryByRole('option', { name: /c001/ })).toBeNull();
+  });
+
+  it('lists the hosts and the node sets for an operator, and no action, on a source that only reads', () => {
+    open('operator', [], true, false, { ...createSimulatorSource(), can: CAN_NOTHING });
+    type('c[001-004]');
+    expect(item(/^Show these hosts/)).toBeInTheDocument();
+    for (const name of [/^Probe now/, /^Drain/, /^Start maintenance/, /^Power reset/]) {
+      expect(screen.queryByRole('option', { name })).toBeNull();
+    }
+    type('c001');
+    expect(screen.queryByRole('option', { name: /^Probe now/ })).toBeNull();
+    fireEvent.click(item(/^c001/));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

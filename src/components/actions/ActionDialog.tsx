@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
+import { useRole } from '../../app/role';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
@@ -298,7 +299,8 @@ function ActionForm({
   }, [start.retry, reasonField]);
 
   const order = useMemo(() => new Map(inventory.map((h, i) => [h.name, i])), [inventory]);
-  const rule = reasonRuleOf(key);
+  const { user } = useRole();
+  const rule = reasonRuleOf(key, user);
   const error = validateReason(reason, rule.max, { noLeadingDash: rule.noLeadingDash });
   const asksCount = needsTypedCount(key, hosts.length);
   const countOk = typed.trim() === String(hosts.length);
@@ -361,7 +363,7 @@ function ActionForm({
               }}
             />
             <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
-              {reasonHint(key)}
+              {reasonHint(key, user)}
             </p>
           </div>
           {lines.length > 0 && <ImpactList id={impactId} lines={lines} />}

@@ -2,7 +2,9 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import type { Can } from '../data/source';
 import { useStoreWrite } from './useStoreWrite';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -14,11 +16,9 @@ afterEach(() => vi.clearAllMocks());
 
 // The role the test gives, changed by rendering again with another one.
 const asRole =
-  (role: Role) =>
+  (role: Role, can: Can = CAN_ALL) =>
   ({ children }: { children: ReactNode }) => (
-    <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
-      {children}
-    </RoleContext>
+    <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>{children}</RoleContext>
   );
 
 describe('useStoreWrite', () => {
@@ -108,5 +108,16 @@ describe('useStoreWrite', () => {
     expect(write).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('writes where the source has a store, whatever else it cannot do, and nowhere else', () => {
+    const wrote = (can: Can) => {
+      const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator', can) });
+      const write = vi.fn(() => 'n-1');
+      act(() => void result.current('Note added to c017', write));
+      return write.mock.calls.length;
+    };
+    expect(wrote({ ...CAN_NOTHING, store: true })).toBe(1);
+    expect(wrote({ ...CAN_ALL, store: false })).toBe(0);
   });
 });

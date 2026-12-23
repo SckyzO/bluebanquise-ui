@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { makeReturn } from './fixtures/back';
 import {
   HOUR,
@@ -88,7 +88,13 @@ describe('handoverOf', () => {
 
   it('the seeded world, for jdoe: 7 new issues, 2 returned, 1 note, no maintenance started', () => {
     const { snapshot, board, details } = seededOps();
-    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    const items = itemsOf(
+      snapshot,
+      board,
+      details,
+      DEFAULT_OPERATIONS,
+      DEFAULT_CONFIG.alerts.hostDown
+    );
     // mlefevre's End maintenance on c122 is no maintenance started; jdoe's own note on io11 is not
     // news to jdoe, and mlefevre's on c098 is older than the visit.
     expect(handoverOf(items, board, snapshot)).toEqual({

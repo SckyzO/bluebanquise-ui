@@ -109,8 +109,8 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const saveButton = useRef<HTMLButtonElement>(null);
   const hosts = useSnapshot(selectHosts);
   const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
-  const { canAct } = useRole();
-  const noGroup = page === 'hosts' && !canAct;
+  const { canRead } = useRole();
+  const noGroup = page === 'hosts' && !canRead;
   const applied = noGroup ? withParams(params, ['group'], new URLSearchParams()) : params;
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (

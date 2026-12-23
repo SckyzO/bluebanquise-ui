@@ -13,6 +13,7 @@ function alertFields(labels: Record<string, string>, annotations: Record<string,
     host: labels.host ?? null,
     ...(labels.rack !== undefined && { rack: labels.rack }),
     summary: annotations.summary ?? '',
+    labels,
   };
 }
 

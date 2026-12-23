@@ -1,10 +1,11 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { formatWhen } from '../../app/time';
 import type { HostClaim } from '../../data/model';
-import { DataSourceProvider, type DataSource } from '../../data/source';
+import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { ClaimLine } from './ClaimLine';
 
@@ -25,18 +26,22 @@ const DEMO =
  */
 function renderLine(
   claim: { by: string; minutesAgo: number } | null,
-  { active = true }: { active?: boolean } = {}
+  {
+    active = true,
+    user = 'jdoe',
+    can = CAN_ALL,
+  }: { active?: boolean; user?: string; can?: Can } = {}
 ) {
   const real = createSimulatorSource();
   const now = real.getSnapshot().now;
   const store = { ...real.store, claim: vi.fn(), release: vi.fn() };
-  const source = { ...real, store } as DataSource;
+  const source = { ...real, can, store } as DataSource;
   const held: HostClaim | null =
     claim === null ? null : { by: claim.by, since: now - claim.minutesAgo * MIN };
   const onTakeOver = vi.fn();
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
         <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
       </RoleContext>
     </DataSourceProvider>
@@ -56,6 +61,16 @@ describe('ClaimLine', () => {
     fireEvent.click(button);
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledWith('You are on c017');
+  });
+
+  it("claims as the session's user, whose claim is yours", () => {
+    const { store } = renderLine(null, { user: 'alice' });
+    fireEvent.click(screen.getByRole('button', { name: "I'm on it" }));
+    expect(store.claim).toHaveBeenCalledWith(['c017'], 'alice', true);
+    cleanup();
+
+    renderLine({ by: 'alice', minutesAgo: 20 }, { user: 'alice' });
+    expect(screen.getByText(/^You are on it since/)).toBeInTheDocument();
   });
 
   it(`your claim: your initials, "You are on it since HH:MM", "I'm done"`, () => {
@@ -97,6 +112,12 @@ describe('ClaimLine', () => {
     renderLine({ by: 'mlefevre', minutesAgo: 20 }, { active: false });
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText(/is on it/)).toBeNull();
+    expect(screen.queryByText('Demo')).toBeNull();
+  });
+
+  it('shows nothing on a source without a store, which has no claim', () => {
+    renderLine(null, { can: CAN_NOTHING });
+    expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('Demo')).toBeNull();
   });
 });

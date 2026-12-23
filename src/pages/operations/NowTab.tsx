@@ -3,11 +3,12 @@
 // address, so a link opens the same view. Take it and Take over… claim nodes in the store, through
 // `useStoreWrite`'s role gate.
 import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { othersOn, useClaim } from './claim';
@@ -39,14 +40,16 @@ const NOTHING =
   'No node is in error, drained, down or in maintenance, and no alert fires on a host.';
 
 const selectNow = (s: Snapshot) => s.now;
+const selectHosts = (s: Snapshot) => s.hosts;
 
 /** The Now tab, on the data the page read for it. */
 export function NowTab({ ops }: { ops: NowData }) {
-  const { canAct } = useRole();
   // Operators and admins read the free text; a viewer, states and names.
-  const canRead = canAct;
+  const { canRead, canWrite } = useRole();
   const claim = useClaim();
   const now = useSnapshot(selectNow);
+  const nodes = useSnapshot(selectHosts);
+  const known = useMemo(() => knownFacts(nodes), [nodes]);
   const timeZone = useTimeZone();
   const [params, setParams] = useSearchParams();
   const filters = nowParams(params);
@@ -66,7 +69,10 @@ export function NowTab({ ops }: { ops: NowData }) {
       { replace: true }
     );
   const setWho = (who: string) => change({ who: who === 'all' ? null : who });
-  const setGroup = (groupby: string) => change({ groupby: groupby === 'cause' ? null : groupby });
+  // With no rack in the inventory, a link to Group by rack splits no row: it is the default.
+  const groupOptions = GROUP_OPTIONS.filter((o) => o.value !== 'rack' || known.has('rack'));
+  const groupby = groupOptions.find((o) => o.value === filters.groupby)?.value ?? 'cause';
+  const setGroup = (value: string) => change({ groupby: value === 'cause' ? null : value });
 
   const rows = filterRows(stages.rows, filters, canRead);
   // Each choice counts what it would show, under the stage and the search.
@@ -82,7 +88,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   // sends nothing. Set while rendering, as the page does for its note dialog.
   const [asked, setAsked] = useState<string[] | null>(null);
   const holders = asked === null ? [] : othersOn(asked, board);
-  if (asked !== null && (!canAct || holders.length === 0)) setAsked(null);
+  if (asked !== null && (!canWrite || holders.length === 0)) setAsked(null);
 
   // A claim that went through takes its button with it, as the row changes: the focus goes to the
   // row that holds the first node taken, while the filters show it, else to the page's heading
@@ -141,8 +147,8 @@ export function NowTab({ ops }: { ops: NowData }) {
         {/* A menu at every width: the grouping is a view, not a filter as important as who. */}
         <Select
           aria-label="Group by"
-          options={GROUP_OPTIONS}
-          value={filters.groupby}
+          options={groupOptions}
+          value={groupby}
           onChange={(e) => setGroup(e.target.value)}
           fullWidth={false}
         />
@@ -156,7 +162,7 @@ export function NowTab({ ops }: { ops: NowData }) {
       </div>
       <ItemsTable
         rows={rows}
-        canAct={canAct}
+        canWrite={canWrite}
         canRead={canRead}
         onTake={(hosts) => take(hosts, false)}
         onTakeOver={(row) => setAsked(row.hosts)}
@@ -184,7 +190,7 @@ export function NowTab({ ops }: { ops: NowData }) {
           a host: <Link href="/alerts">Alerts</Link>
         </p>
       )}
-      {asked !== null && holders.length > 0 && canAct && (
+      {asked !== null && holders.length > 0 && canWrite && (
         <TakeOverDialog
           hosts={asked}
           holders={holders}

@@ -7,9 +7,10 @@ import { vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../../app/preferences';
 import { PreferencesContext } from '../../../app/preferencesContext';
-import { RoleContext, type Role } from '../../../app/role';
+import { RoleContext, roleValue, type Role } from '../../../app/role';
+import { CAN_ALL } from '../../../data/fixtures/can';
 import type { ActionJob, Snapshot } from '../../../data/model';
-import { DataSourceProvider, type Actions, type DataSource } from '../../../data/source';
+import { DataSourceProvider, type Actions, type Can, type DataSource } from '../../../data/source';
 import { createSimulatorSource } from '../../../sim';
 import { createWorld } from '../../../sim/world';
 import { BatchRunner } from '../BatchRunner';
@@ -98,9 +99,10 @@ function Location() {
 
 /**
  * The seeded simulator at `SENT_AT`, its packs stubbed, its clock still: the snapshot changes only
- * when the test publishes jobs. `recordAction` is spied on; `wrap` gives the providers for `role`.
+ * when the test publishes jobs. `recordAction` is spied on; `wrap` gives the providers for `user` in
+ * `role`. The source serves what `can` says.
  */
-export function dialogSource(packs: Actions = stubAct()) {
+export function dialogSource(packs: Actions = stubAct(), can: Can = CAN_ALL) {
   const real = createSimulatorSource(createWorld(SENT_AT));
   const recordAction = vi.spyOn(real.store, 'recordAction');
   let jobs: ActionJob[] = [];
@@ -108,6 +110,7 @@ export function dialogSource(packs: Actions = stubAct()) {
   const listeners = new Set<() => void>();
   const source: DataSource = {
     ...real,
+    can,
     act: packs,
     subscribe(listener) {
       listeners.add(listener);
@@ -128,13 +131,13 @@ export function dialogSource(packs: Actions = stubAct()) {
       snapshot = null;
       for (const listener of listeners) listener();
     },
-    wrap(ui: ReactNode, role: Role = 'operator') {
+    wrap(ui: ReactNode, role: Role = 'operator', user = 'jdoe') {
       return createElement(
         DataSourceProvider,
         { source },
         createElement(
           RoleContext,
-          { value: { user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' } },
+          { value: roleValue({ user, role }, can, () => {}) },
           createElement(
             PreferencesContext,
             { value: UTC },

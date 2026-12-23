@@ -10,6 +10,7 @@ const alert = (name: string, severity: Alert['severity'], since: number): Alert 
   summary: name,
   since,
   state: 'firing',
+  labels: { alertname: name },
 });
 
 describe('firingAlerts', () => {

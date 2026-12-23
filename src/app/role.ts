@@ -1,23 +1,48 @@
 import { createContext, useContext, useEffect } from 'react';
-import type { StoreRole } from '../data/source';
-
-// The demo user: who the pack audit trails name for every action.
-export const USER = 'jdoe';
+import type { Can, StoreRole } from '../data/source';
+import type { Me } from './session';
 
 export type Role = StoreRole;
 
-type RoleContextValue = {
-  /** Who is logged in: `USER` in the demo, the login on a live site. */
+export type RoleValue = {
+  /** Who is logged in: the demo's own user, the login on a live site. */
   user: string;
   role: Role;
   /** null on a live site, where the role is not the reader's to switch. */
   setRole: ((role: Role) => void) | null;
+  /** The operator level: the hosts' details, the logs, the jobs, the free text. */
+  canRead: boolean;
+  /** The operator level, on a source that acts on the packs. */
   canAct: boolean;
+  /** The operator level, on a source that silences in Alertmanager. */
+  canSilence: boolean;
+  /** The operator level, on a source that has BBUI's store. */
+  canWrite: boolean;
 };
 
-export const RoleContext = createContext<RoleContextValue | null>(null);
+/** What `who` may do on a source that can do `can`. */
+export function roleValue(who: Me, can: Can, setRole: RoleValue['setRole']): RoleValue {
+  const { user, role } = who;
+  const canRead = role !== 'viewer';
+  return {
+    user,
+    role,
+    setRole,
+    canRead,
+    canAct: canRead && can.actions,
+    canSilence: canRead && can.silences,
+    canWrite: canRead && can.store,
+  };
+}
 
-export function useRole(): RoleContextValue {
+const FIELDS = { actions: 'canAct', silences: 'canSilence', store: 'canWrite' } as const;
+
+/** Whether the role and the source allow what `needs` names. */
+export const allows = (role: RoleValue, needs: keyof Can): boolean => role[FIELDS[needs]];
+
+export const RoleContext = createContext<RoleValue | null>(null);
+
+export function useRole(): RoleValue {
   const value = useContext(RoleContext);
   if (!value) throw new Error('useRole must be used inside a RoleProvider');
   return value;

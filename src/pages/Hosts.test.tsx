@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import type { Host, ProbeGroup, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
@@ -30,7 +31,7 @@ function renderHosts(
 ) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/hosts" element={<Hosts />} />
@@ -353,11 +354,23 @@ describe('the tabs and the group filter', () => {
     }
   );
 
+  it('gives an operator the links, the tabs and the group filter on a source that only reads', async () => {
+    const held = heldGroups();
+    renderHosts('/hosts?group=rack_g03', 'operator', { ...held.source, can: CAN_NOTHING });
+    await held.answer();
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    expect(groupTag()).toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(16);
+    expect(within(bodyRows()[0]!).getByRole('link').getAttribute('href')).toMatch(
+      /^\/hosts\/g\d+$/
+    );
+  });
+
   it('follows a role that changes while the page is open', async () => {
     const held = heldGroups();
     const page = (role: Role) => (
       <DataSourceProvider source={held.source}>
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
           <MemoryRouter initialEntries={['/hosts?group=rack_g03']}>
             <Hosts />
           </MemoryRouter>
@@ -471,6 +484,42 @@ describe('the Supervision and Slurm columns', () => {
     renderHosts('/hosts', 'operator', source);
     sortOn('Supervision');
     expect(cellsOf('Supervision')).toEqual(['Error', 'Unknown', 'Maintenance', 'OK', '—', '—']);
+  });
+
+  const bare = (h: Host): Host => ({ ...h, rack: null, hw: null, os: null });
+
+  it('has no Rack column and no Rack filter when no host has a rack', () => {
+    renderHosts(
+      '/hosts',
+      'operator',
+      withHosts((hosts) => hosts.map(bare))
+    );
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Host',
+      'State',
+      'Group',
+      'Supervision',
+      'Power',
+      'Slurm',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Filter Rack' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
+  it('reads "Unknown" for a host with no rack among others, last in both orders, and filters on it', () => {
+    const source = withHosts((hosts) => {
+      const named = (name: string) => hosts.find((h) => h.name === name) as Host;
+      return [bare(named('c001')), named('c040'), named('c002')];
+    });
+    renderHosts('/hosts', 'operator', source);
+    expect(cellsOf('Rack')).toEqual(['Unknown', 'r01', 'r02']);
+    sortOn('Rack');
+    expect(cellsOf('Rack')).toEqual(['r01', 'r02', 'Unknown']);
+    sortOn('Rack');
+    expect(cellsOf('Rack')).toEqual(['r02', 'r01', 'Unknown']);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Rack' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Unknown' }));
+    expect(cellsOf('Host')).toEqual(['c001']);
   });
 
   it('sorts and filters a stale Slurm read as Unknown, distinct from no Slurm', () => {

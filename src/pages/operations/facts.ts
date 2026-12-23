@@ -38,18 +38,19 @@ const named = (word: string, names: string[]) =>
 function whereOf(nodes: readonly Host[], snapshot: Snapshot): Fact[] {
   const facts: Fact[] = [];
   // In the order the nodes meet them; a host with no rack is in none.
-  const racks = new Set(nodes.map((h) => h.rack).filter((rack) => rack !== ''));
+  const racks = new Set(nodes.map((h) => h.rack).filter((rack) => rack !== null));
   if (racks.size > 0) {
-    const inRacks = (h: Host) => racks.has(h.rack);
+    const inRacks = (h: Host) => h.rack !== null && racks.has(h.rack);
     const of = snapshot.hosts.filter(inRacks).length;
     const text = `${named('Rack', [...racks])}: ${nodes.filter(inRacks).length} of ${of} nodes`;
     facts.push({ kind: 'where', text });
   }
   const first = nodes.at(0);
   if (first === undefined) return facts;
-  const groups = (['group', 'hw'] as const)
-    .filter((key) => first[key] !== '' && nodes.every((h) => h[key] === first[key]))
-    .map((key) => first[key]);
+  const groups = (['group', 'hw'] as const).flatMap((key) => {
+    const name = first[key];
+    return name !== null && nodes.every((h) => h[key] === name) ? [name] : [];
+  });
   if (groups.length > 0) facts.push({ kind: 'where', text: named('Group', groups) });
   return facts;
 }
@@ -119,9 +120,13 @@ function elsewhereOf(
   canRead: boolean
 ): Fact[] {
   const mine = new Set(item.hosts);
+  const isDown = (i: Item) => [...i.signals.values()].some((s) => s.hostDown);
+  const down = isDown(item);
   const others = items.filter(
-    // A node is in one item at most: the item that holds one of this one's nodes is this one.
-    (other) => other.cause === item.cause && !other.hosts.some((h) => mine.has(h))
+    // A node is in one item at most: the item that holds one of this one's nodes is this one. An
+    // alert of the same name can say that a host is down on one and something else on the other.
+    (other) =>
+      other.cause === item.cause && isDown(other) === down && !other.hosts.some((h) => mine.has(h))
   );
   return others.map((other): Fact => {
     // The cause's own label, which its nodes share, never the other item's title: a rack may name

@@ -1,6 +1,5 @@
 // What the action dialog and its result say of an action: its title, its system, the limits of its
 // reason and where the reason goes, the nodes it leaves out, and its journal line. Pure.
-import { USER } from '../../app/role';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -79,15 +78,15 @@ export interface ReasonRule {
   danger: boolean;
 }
 
-/** The reason's limits and the danger of `key`, from its ask: Take out has the drain's. */
-export function reasonRuleOf(key: DialogKey): ReasonRule {
+/** The reason's limits for `user` and the danger of `key`, from its ask: Take out has the drain's. */
+export function reasonRuleOf(key: DialogKey, user: string): ReasonRule {
   if (key === 'takeOut') {
     const { max, noLeadingDash, danger } = TAKE_OUT_ASK;
-    return { max, noLeadingDash, danger };
+    return { max: max(user), noLeadingDash, danger };
   }
   if (key in REASON_ASKS) {
     const { max, noLeadingDash, danger } = REASON_ASKS[key as ReasonKey];
-    return { max, noLeadingDash, danger };
+    return { max: max(user), noLeadingDash, danger };
   }
   // Power off and reset kill the jobs: the host page asks them as a danger.
   if (key in CONFIRM_ASKS) {
@@ -127,13 +126,13 @@ export const systemsOf = (key: DialogKey): string[] =>
   SYSTEMS[key].map((system) => SYSTEM_NAMES[system]);
 
 /** Under the reason: where it goes. Take out drains first, so Slurm shows it too. */
-export function reasonHint(key: DialogKey): string {
+export function reasonHint(key: DialogKey, user: string): string {
   if (key === 'drain' || key === 'takeOut')
-    return `Slurm shows it as the drain reason: [${USER}] …`;
+    return `Slurm shows it as the drain reason: [${user}] …`;
   if (key === 'maintStart' || key === 'maintStop') {
     return 'Supervision keeps it with the maintenance.';
   }
-  return `Kept in the BBUI journal, signed ${USER}.`;
+  return `Kept in the BBUI journal, signed ${user}.`;
 }
 
 /**

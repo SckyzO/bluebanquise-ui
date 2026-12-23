@@ -41,7 +41,7 @@ export type PageAccess = 'open' | 'locked' | 'absent';
 export function usePageAccess(): (to: string) => PageAccess {
   const missing = useContext(MissingContext);
   const tools = useContext(ToolsContext);
-  const { role, canAct } = useRole();
+  const { role, canRead } = useRole();
   return (to) => {
     if (to === '/settings') {
       if (missing.includes('settings')) return 'absent';
@@ -49,6 +49,6 @@ export function usePageAccess(): (to: string) => PageAccess {
     }
     const page = PAGES.find((p) => p.to === to);
     if (page?.tool !== undefined && !tools.has(page.tool)) return 'absent';
-    return page?.operatorOnly === true && !canAct ? 'locked' : 'open';
+    return page?.operatorOnly === true && !canRead ? 'locked' : 'open';
   };
 }

@@ -2,7 +2,8 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, renderHook } from '@testing-library/react';
 import { useCallback, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { formatWhen } from '../../app/time';
 import type { Snapshot } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
@@ -68,19 +69,26 @@ function useRunOn(name: string) {
  * `strict` mounts it under StrictMode, which runs its effects twice at mount. A StrictMode inside
  * the wrapper would not: Testing Library has to put it around everything.
  */
-function mount(source: DataSource, name: string, { strict = false } = {}) {
+function mount(source: DataSource, name: string, { strict = false, user = 'jdoe' } = {}) {
+  let who = user;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: who, role: 'operator' }, CAN_ALL, () => {})}>
         {children}
       </RoleContext>
     </DataSourceProvider>
   );
-  return renderHook(({ host }) => useRunOn(host), {
+  const view = renderHook(({ host }) => useRunOn(host), {
     wrapper,
     initialProps: { host: name },
     reactStrictMode: strict,
   });
+  /** The session is another user's from here on. */
+  const become = (next: string) => {
+    who = next;
+    view.rerender({ host: name });
+  };
+  return { ...view, become };
 }
 
 /** Plays the cluster `ms` further, a tick at a time. */
@@ -196,6 +204,24 @@ describe('useStepRun', () => {
     );
   });
 
+  it(
+    "a run's later entries are signed by who started it",
+    () => {
+      const { real, source, recordAction } = spied();
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
+      const { result, become } = mount(source, 'c211', { user: 'alice' });
+      act(() => result.current.start('back', 'DIMM B2 replaced'));
+      become('bob');
+      play(5_000);
+      play(35_000);
+      expect(recordAction.mock.calls.map(([entry, by]) => [entry.action, by])).toEqual([
+        ['End maintenance', 'alice'],
+        ['Resume', 'alice'],
+      ]);
+    },
+    RUN_TIMEOUT
+  );
+
   it('a take-out writes one entry, "Take out of production"', () => {
     const { source, recordAction } = spied();
     const { result } = mount(source, 'c001');
@@ -238,6 +264,16 @@ describe('useStepRun', () => {
     expect(toast.error).not.toHaveBeenCalled();
     play(10_000);
     expect(acts.maintStart).not.toHaveBeenCalled();
+  });
+
+  it("a run's later steps are signed by who started it", () => {
+    const { source, acts } = spied();
+    const { result, become } = mount(source, 'c001', { user: 'alice' });
+    act(() => result.current.start('takeOut', 'disk swap'));
+    become('bob');
+    play(1_000);
+    expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'alice');
+    expect(acts.maintStart).toHaveBeenCalledWith(['c001'], 'disk swap', 'alice');
   });
 
   it('takes c001 out of production: Start maintenance goes on the drain job, not on Slurm', () => {

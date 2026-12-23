@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { drainReasonMax } from '../../data/validate';
 import { ActionDialog, WARNING_LINE_TONE } from './ActionDialog';
 import type { ActionItem } from './actionText';
 import { dialogSource, itemOf, jobOf, names } from './fixtures/dialog';
@@ -20,7 +21,11 @@ const PREFILL = 'HostHighTemperature in rack r10, ';
 
 function mount(
   item: ActionItem = itemOf('drain', ['c301', 'c302', 'c303', 'c304']),
-  { prefill = PREFILL, onConfirm }: { prefill?: string; onConfirm?: (reason: string) => void } = {}
+  {
+    prefill = PREFILL,
+    onConfirm,
+    user = 'jdoe',
+  }: { prefill?: string; onConfirm?: (reason: string) => void; user?: string } = {}
 ) {
   const harness = dialogSource();
   const onClose = vi.fn();
@@ -32,7 +37,9 @@ function mount(
         prefill={prefill}
         onClose={onClose}
         onConfirm={onConfirm}
-      />
+      />,
+      'operator',
+      user
     )
   );
   return { ...harness, onClose };
@@ -68,6 +75,16 @@ describe('ActionDialog', () => {
     expect(field).toHaveAccessibleDescription('Slurm shows it as the drain reason: [jdoe] …');
     // The prefill is a reason already: Confirm reads like the title, and is the danger one.
     expect(button('Drain 4 nodes')).toBeEnabled();
+  });
+
+  it("says the session's user in the drain reason and counts their name in its length", () => {
+    mount(itemOf('drain', ['c301']), { prefill: '', user: 'alice' });
+    expect(reason()).toHaveAccessibleDescription('Slurm shows it as the drain reason: [alice] …');
+    const max = drainReasonMax('alice');
+    fireEvent.change(reason(), { target: { value: 'x'.repeat(max) } });
+    expect(button('Drain c301')).toBeEnabled();
+    fireEvent.change(reason(), { target: { value: 'x'.repeat(max + 1) } });
+    expect(button('Drain c301')).toBeDisabled();
   });
 
   it('lists the left-out nodes with their word', () => {

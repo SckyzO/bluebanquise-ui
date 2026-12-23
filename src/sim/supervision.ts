@@ -1,6 +1,7 @@
 // Supervision: the probe loop, the Error events it latches, on_fail, maintenance, and the actions of
 // its API (acknowledge, maintenance, probe). Behaviour of bluebanquise-supervision-probe and
 // lib/common.py of the pack.
+import { required } from '../data/inventoryFacts';
 import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
@@ -69,7 +70,8 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
     } else if (viaSsh.has(probe) && sshDown) {
       failed[probe] = 'Skipped: SSH connection to the host failed';
     } else if (probe === 'check_bmc' && h.power.state === 'bmc') {
-      failed[probe] = `Redfish: no answer from ${name}-bmc (${h.inv.bmcIp}) after 10 s`;
+      const address = required(h.inv.bmcIp, `the BMC address of ${name}`);
+      failed[probe] = `Redfish: no answer from ${name}-bmc (${address}) after 10 s`;
     } else if (h.faults[probe] !== undefined) {
       failed[probe] = h.faults[probe];
     } else if (probe === 'ssh_check_gpu_nvidia') {

@@ -47,7 +47,7 @@ function nextPlan(
  * as many rows as the tile says, and Planned counts the plans its tab's badge counts.
  */
 export function OperationsTiles() {
-  const { canAct: canRead } = useRole();
+  const { canRead } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const timeZone = useTimeZone();
   const ops = useOperations('today', 'cause');

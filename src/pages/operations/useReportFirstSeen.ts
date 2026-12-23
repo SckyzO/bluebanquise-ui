@@ -18,17 +18,17 @@ const selectReport = (s: Snapshot) =>
 /**
  * Sends the whole key set when it changes, on every revision of the board and at least every ten
  * minutes, so a key shown for long is never a day past its last report; and when the identity
- * changes. Only a role that can act sends (D7): the keys carry Slurm reasons, and phase 2's store
- * answers a viewer 403, as the simulated one drops a viewer's report. The switch back to an
- * operator sends at once.
+ * changes. Only a role that can write sends (D7), on a source with a store: the keys carry Slurm
+ * reasons, and phase 2's store answers a viewer 403, as the simulated one drops a viewer's report.
+ * The switch back to an operator sends at once.
  */
 export function useReportFirstSeen(): void {
   const source = useSource();
-  const { canAct } = useRole();
+  const { canWrite } = useRole();
   const report = useSnapshot(selectReport);
   useEffect(() => {
-    if (!canAct) return;
+    if (!canWrite) return;
     const snapshot = source.getSnapshot();
     source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
-  }, [source, report, canAct]);
+  }, [source, report, canWrite]);
 }

@@ -1,6 +1,6 @@
 import { Button, Input, Select } from '@sckyzo/cosmos-react';
 import { useRef, useState, type FormEvent } from 'react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import { validateNote } from '../../data/validate';
@@ -21,11 +21,12 @@ const FIELD: Record<Kind, { name: string; placeholder: string }> = {
 /**
  * The Journal's add field: a kind, a line of text and Add. A note is written here, checked as a
  * reason is. A logbook entry opens its dialog with the text, which the field keeps until the
- * store has the entry: Cancel leaves it as it was.
+ * store has the entry: Cancel leaves it as it was. Nothing without a store.
  */
 export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenLogbook }) {
-  const { store } = useSource();
+  const { store, can } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const [kind, setKind] = useState<Kind>('note');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -41,12 +42,13 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
     const refused = validateNote(text);
     setError(refused ?? undefined);
     if (refused !== null) return;
-    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), USER))) {
+    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), user))) {
       setText('');
       field.current?.focus();
     }
   };
 
+  if (!can.store) return null;
   return (
     <form onSubmit={add} className="flex items-start gap-2">
       <Select

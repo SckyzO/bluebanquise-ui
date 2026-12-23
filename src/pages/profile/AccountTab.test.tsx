@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { AccountTab } from './AccountTab';
 
 const show = (role: Role, setRole: ((role: Role) => void) | null) =>
   render(
-    <RoleContext value={{ user: 'akim', role, setRole, canAct: role !== 'viewer' }}>
+    <RoleContext value={roleValue({ user: 'akim', role }, CAN_ALL, setRole)}>
       <AccountTab />
     </RoleContext>
   );

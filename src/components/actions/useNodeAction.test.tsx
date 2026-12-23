@@ -2,15 +2,17 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { ActionJob } from '../../data/model';
 import { inMaintenance } from '../../data/production';
-import { DataSourceProvider, type Actions, type DataSource } from '../../data/source';
+import { DataSourceProvider, type Actions, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { askOf } from '../actionAsks';
 import { BatchRunner } from './BatchRunner';
 import { dialogSource, jobOf } from './fixtures/dialog';
+import { BATCH_GAP_MS } from './guards';
 import {
   NOT_SENT_ROLE,
   useBatches,
@@ -47,18 +49,27 @@ const stubAct = (): Actions => ({
  * `useNodeAction` as a screen finds it, for `role`: the source, the role and the batches of the
  * Shell. `act` replaces the simulator's packs when given; the store's recordAction is spied on.
  */
-function mount(role: Role, { act: packs, source }: { act?: Actions; source?: DataSource } = {}) {
+function mount(
+  role: Role,
+  {
+    act: packs,
+    source,
+    user = 'jdoe',
+    can,
+  }: { act?: Actions; source?: DataSource; user?: string; can?: Can } = {}
+) {
+  let who = user;
   const real = source ?? createSimulatorSource();
   const recordAction = vi.spyOn(real.store, 'recordAction');
-  const used = packs === undefined ? real : ({ ...real, act: packs } as DataSource);
+  const used: DataSource = { ...real, act: packs ?? real.act, can: can ?? real.can };
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={used}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: who, role }, used.can, () => {})}>
         <BatchRunner>{children}</BatchRunner>
       </RoleContext>
     </DataSourceProvider>
   );
-  const { result } = renderHook(() => useNodeAction(), { wrapper });
+  const { result, rerender } = renderHook(() => useNodeAction(), { wrapper });
   const send = (...args: Parameters<typeof result.current>): SentAction | null => {
     let sent: SentAction | null = null;
     act(() => {
@@ -66,7 +77,12 @@ function mount(role: Role, { act: packs, source }: { act?: Actions; source?: Dat
     });
     return sent;
   };
-  return { send, recordAction, source: used };
+  /** The session is another user's from here on. */
+  const become = (next: string) => {
+    who = next;
+    rerender();
+  };
+  return { send, recordAction, source: used, become };
 }
 
 describe('useNodeAction', () => {
@@ -107,6 +123,27 @@ describe('useNodeAction', () => {
     expect(packs.drain).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledWith('Operator role needed.');
+  });
+
+  it('a source that can only silence silences, and sends nothing to a pack', () => {
+    const packs = stubAct();
+    const { send } = mount('operator', { act: packs, can: { ...CAN_NOTHING, silences: true } });
+    const silence = { alertname: null, endsAt: Date.UTC(2026, 11, 17, 12) };
+    expect(send('silence', ['c301'], 'cooling', { silence })).not.toBeNull();
+    expect(packs.silence).toHaveBeenCalledOnce();
+    expect(send('drain', ['c301'], 'cooling')).toBeNull();
+    expect(send('probe', ['c301'], '')).toBeNull();
+    expect(packs.drain).not.toHaveBeenCalled();
+    expect(packs.probe).not.toHaveBeenCalled();
+  });
+
+  it('a source with packs and no Alertmanager sends to the packs, and silences nothing', () => {
+    const packs = stubAct();
+    const { send } = mount('operator', { act: packs, can: { ...CAN_NOTHING, actions: true } });
+    const silence = { alertname: null, endsAt: Date.UTC(2026, 11, 17, 12) };
+    expect(send('silence', ['c301'], 'cooling', { silence })).toBeNull();
+    expect(packs.silence).not.toHaveBeenCalled();
+    expect(send('drain', ['c301'], 'cooling')).not.toBeNull();
   });
 
   it('Next boot on 20 nodes is one call', () => {
@@ -187,6 +224,42 @@ describe('useNodeAction', () => {
     const sent = send('powerReset', names(9), 'cooling');
     expect(packs.power).toHaveBeenCalledExactlyOnceWith(names(8), 'reset', 'jdoe');
     expect(sent?.batches?.map((b) => b.hosts)).toEqual([names(8), ['c009']]);
+  });
+
+  it("an action names the user in the pack's audit line and in the journal", () => {
+    const { send, recordAction, source } = mount('operator', { user: 'alice' });
+    const sent = send('maintStart', ['c001'], 'cooling');
+    expect(sent?.by).toBe('alice');
+    expect(source.getSnapshot().events.find((e) => e.kind === 'AUDIT')).toMatchObject({
+      host: 'c001',
+      user: 'alice',
+    });
+    expect(recordAction).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c001'], action: 'Start maintenance', text: 'cooling' },
+      'alice'
+    );
+  });
+
+  it('Silence is sent as the user', () => {
+    const packs = stubAct();
+    const { send } = mount('operator', { act: packs, user: 'alice' });
+    const endsAt = Date.UTC(2026, 11, 17, 15, 20);
+    send('silence', ['c301'], 'cooling', { silence: { alertname: null, endsAt } });
+    expect(packs.silence).toHaveBeenCalledExactlyOnceWith(
+      { hosts: ['c301'], endsAt, comment: 'cooling' },
+      'alice'
+    );
+  });
+
+  it('a batch sent later is signed by who started the action', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const packs = stubAct();
+    const { send, become } = mount('admin', { act: packs, user: 'alice' });
+    send('powerReset', names(9), 'cooling');
+    become('bob');
+    act(() => void vi.advanceTimersByTime(BATCH_GAP_MS));
+    expect(packs.power).toHaveBeenLastCalledWith(['c009'], 'reset', 'alice');
   });
 
   it('Silence sends its matchers, its end and the comment, with no job and no toast', () => {
@@ -306,7 +379,7 @@ describe('take-outs', () => {
    * and leaves the runner; `setRole` changes the role. `now` reads the action as the runner holds
    * it.
    */
-  function mountChain(role: Role = 'operator') {
+  function mountChain(role: Role = 'operator', user = 'jdoe') {
     const harness = dialogSource();
     const seen: { send?: SendNodeAction; batches?: Batches } = {};
     function Screen() {
@@ -321,8 +394,9 @@ describe('take-outs', () => {
     }
     let open = true;
     let current = role;
-    const { rerender } = render(harness.wrap(<Screen />, current));
-    const show = () => rerender(harness.wrap(open ? <Screen /> : <Reader />, current));
+    let who = user;
+    const { rerender } = render(harness.wrap(<Screen />, current, who));
+    const show = () => rerender(harness.wrap(open ? <Screen /> : <Reader />, current, who));
     return {
       ...harness,
       send(...args: Parameters<SendNodeAction>) {
@@ -338,6 +412,10 @@ describe('take-outs', () => {
       },
       setRole(next: Role) {
         current = next;
+        show();
+      },
+      become(next: string) {
+        who = next;
         show();
       },
       publishNow: (jobs: ActionJob[]) => act(() => harness.publish(jobs)),
@@ -423,10 +501,14 @@ describe('take-outs', () => {
   });
 
   it('a role lost between the drain and maintenance: maintenance is not sent, and the journal says so', () => {
-    const { send, close, setRole, publishNow, packs, recordAction, now } = mountChain();
+    const { become, send, close, setRole, publishNow, packs, recordAction, now } = mountChain(
+      'operator',
+      'alice'
+    );
     send('takeOut', FOUR, 'cooling');
     close();
     setRole('viewer');
+    become('bob');
     publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
     expect(packs.maintStart).not.toHaveBeenCalled();
     expect(now('j-drain-1')!.maintenance).toEqual({ job: null, refused: NOT_SENT_ROLE });
@@ -434,7 +516,7 @@ describe('take-outs', () => {
     expect(recordAction).toHaveBeenCalledTimes(2);
     expect(recordAction).toHaveBeenLastCalledWith(
       { hosts: TAKEN, action: 'Start maintenance not sent', text: 'the role changed' },
-      'jdoe'
+      'alice'
     );
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       'Start maintenance c[301,303-304]: not sent',
@@ -445,12 +527,16 @@ describe('take-outs', () => {
   });
 
   it('a maintenance the pack refuses is not sent, and the journal and a toast say why', () => {
-    const { send, close, publishNow, packs, recordAction, now } = mountChain();
+    const { become, send, close, publishNow, packs, recordAction, now } = mountChain(
+      'operator',
+      'alice'
+    );
     vi.mocked(packs.maintStart).mockImplementation(() => {
       throw new Error('Already in a running job, wait for its end: c303');
     });
     send('takeOut', FOUR, 'cooling');
     close();
+    become('bob');
     publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
     expect(now('j-drain-1')!.maintenance).toEqual({
       job: null,
@@ -462,7 +548,7 @@ describe('take-outs', () => {
         action: 'Start maintenance not sent',
         text: 'Already in a running job, wait for its end: c303',
       },
-      'jdoe'
+      'alice'
     );
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       'Start maintenance c[301,303-304]: refused',
@@ -470,6 +556,14 @@ describe('take-outs', () => {
         description: 'Already in a running job, wait for its end: c303',
       }
     );
+  });
+
+  it("a take-out's maintenance is signed by who took the nodes out", () => {
+    const { packs, send, publishNow, become } = mountChain('operator', 'alice');
+    send('takeOut', FOUR, 'cooling');
+    become('bob');
+    publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
+    expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(TAKEN, 'cooling', 'alice');
   });
 
   it('a viewer sends no take-out', () => {

@@ -3,6 +3,7 @@
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
 import type { Alert, ClusterEvent, Host, HostDetail, ProbeResult, Snapshot } from './model';
+import type { PackId } from './normalize/parts';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -23,8 +24,6 @@ export type ProductionInput = { detail: Pick<HostDetail, 'host'>; sources: Snaps
 /** What a rule reads of a host's whole detail, with the time of each pack's data. */
 export type HostDetailInput = Pick<HostInput, 'detail' | 'sources'>;
 
-export type Pack = 'supervision' | 'operation' | 'slurm';
-
 export type Production =
   | { state: 'in' }
   | { state: 'out'; toHandle: number }
@@ -35,7 +34,7 @@ export type Production =
  * refresh periods), or it never answered and has no summary, so no key on the host and a tile with
  * asOf 0. A Slurm that never answered is stale on every host: nothing tells its nodes apart.
  */
-export function isStale({ detail, sources }: ProductionInput, pack: Pack): boolean {
+export function isStale({ detail, sources }: ProductionInput, pack: PackId): boolean {
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
@@ -119,7 +118,7 @@ export function leftProductionAt(input: HostInput): number | null {
  * Supervision has no read time of its own, else the time of the pack's data; null when it never
  * answered.
  */
-export function dataAt({ detail, sources }: HostDetailInput, pack: Pack): number | null {
+export function dataAt({ detail, sources }: HostDetailInput, pack: PackId): number | null {
   return pack === 'supervision' ? detail.supervision.lastProbe : sources[pack].asOf || null;
 }
 
@@ -130,7 +129,7 @@ export function dataAt({ detail, sources }: HostDetailInput, pack: Pack): number
  * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".
  */
 export function noFreshData(
-  pack: Pack,
+  pack: PackId,
   since: number | null,
   when: (t: number) => string,
   form: 'sentence' | 'title' = 'sentence'

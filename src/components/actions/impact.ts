@@ -3,6 +3,7 @@
 // line, folded as a node set. A check reads "Kernel errors (dmesg)", plain text.
 import { checkLabel, checkShort } from '../../data/checks';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
+import { alertNameOf, matches, type AlertMatcher } from '../../data/matchers';
 import type { Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { joinNames } from '../../data/production';
@@ -67,9 +68,20 @@ function inSet(hosts: string[], s: Pick<Snapshot, 'hosts'>) {
   return s.hosts.filter((h) => wanted.has(h.name));
 }
 
-// The alert a firing NodeDown stands for: it inhibits the others of its host, and a silence of
-// another alert leaves it notifying.
-const NODE_DOWN = 'NodeDown';
+/** The one alert name a silence mutes, and the matchers of the alert that says a host is down. */
+export interface SilenceScope {
+  alertname: string;
+  hostDown: readonly AlertMatcher[];
+}
+
+/**
+ * The scope is the host-down alert, which inhibits the others of its host. Only its name is known
+ * here, so the matchers on the name alone say it; with none on the name, no scope is.
+ */
+function isHostDown({ alertname, hostDown }: SilenceScope): boolean {
+  const byName = hostDown.filter((m) => m.name === 'alertname');
+  return byName.length > 0 && matches(byName, { alertname });
+}
 
 /**
  * What a silence on `hosts` mutes now: the alerts firing there, of the one name `scope` or of every
@@ -78,7 +90,7 @@ const NODE_DOWN = 'NodeDown';
 function silenceLines(
   hosts: string[],
   s: Pick<Snapshot, 'alerts'>,
-  scope: string | null
+  scope: SilenceScope | null
 ): ImpactLine[] {
   const wanted = new Set(hosts);
   const firing = s.alerts.filter(
@@ -86,7 +98,7 @@ function silenceLines(
       a.state === 'firing' &&
       a.host !== null &&
       wanted.has(a.host) &&
-      (scope === null || a.name === scope)
+      (scope === null || a.name === scope.alertname)
   ).length;
   const where = said(hosts, 'this node', 'these nodes');
   const first =
@@ -94,14 +106,14 @@ function silenceLines(
       ? `Mutes ${count(firing, 'firing alert')} now.`
       : scope === null
         ? `No alert fires on ${where} now: the silence mutes them once they do.`
-        : `${scope} does not fire on ${where} now: the silence mutes it once it does.`;
+        : `${scope.alertname} does not fire on ${where} now: the silence mutes it once it does.`;
   if (scope === null) return [line(first)];
   return [
     line(first),
     line(
-      scope === NODE_DOWN
+      isHostDown(scope)
         ? `The other alerts on ${where} still notify.`
-        : `${NODE_DOWN} and the other alerts on ${where} still notify.`
+        : `${alertNameOf(scope.hostDown) ?? 'The host-down alert'} and the other alerts on ${where} still notify.`
     ),
   ];
 }
@@ -146,13 +158,13 @@ function expireLines(
 
 /**
  * What `key` does to `hosts`, one line each; empty for an action with nothing to say. `scope` is a
- * silence's: the one alert name it mutes, or null for every alert of the nodes.
+ * silence's: the one alert it mutes, or null for every alert of the nodes.
  */
 export function impactOf(
   key: NodeActionKey,
   hosts: string[],
   s: Pick<Snapshot, 'hosts' | 'jobs' | 'alerts' | 'silences'>,
-  scope: string | null = null
+  scope: SilenceScope | null = null
 ): ImpactLine[] {
   const nodes = inSet(hosts, s);
   switch (key) {

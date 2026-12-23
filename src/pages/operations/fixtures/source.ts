@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../../app/preferences';
 import { PreferencesContext } from '../../../app/preferencesContext';
-import { RoleContext, type Role } from '../../../app/role';
+import { RoleContext, roleValue, type Role } from '../../../app/role';
+import { CAN_ALL } from '../../../data/fixtures/can';
 import type { Snapshot } from '../../../data/model';
 import { DataSourceProvider, type DataSource } from '../../../data/source';
 import { DEFAULT_APPEARANCE } from '../../../app/appearance';
@@ -20,6 +21,7 @@ export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = 
   const reportFirstSeen = vi.fn<DataSource['store']['reportFirstSeen']>();
   const hostDetail = vi.fn<DataSource['hostDetail']>(details);
   const source = {
+    can: CAN_ALL,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -50,14 +52,14 @@ const UTC = {
  * The providers of a Now component: the source, the role, times in UTC, a router for links, at
  * `url`.
  */
-export function nowWrapper(source: DataSource, role: Role = 'operator', url = '/') {
+export function nowWrapper(source: DataSource, role: Role = 'operator', url = '/', user = 'jdoe') {
   return function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       DataSourceProvider,
       { source },
       createElement(
         RoleContext,
-        { value: { user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' } },
+        { value: roleValue({ user, role }, source.can, () => {}) },
         createElement(
           PreferencesContext,
           { value: UTC },

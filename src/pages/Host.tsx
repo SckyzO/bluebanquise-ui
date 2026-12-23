@@ -11,7 +11,7 @@ import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { useNodeAction } from '../components/actions/useNodeAction';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
-import { useHostDetail, useSnapshot } from '../data/source';
+import { useHostDetail, useSnapshot, useSource } from '../data/source';
 import { useGpuNow } from '../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
 import { verdictOf } from '../data/verdict';
@@ -74,6 +74,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const timeZone = useTimeZone();
   const { hosts } = useConfig();
   const { role } = useRole();
+  const { can } = useSource();
 
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the section, and the next line and the card read it.
@@ -106,7 +107,9 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     }
     // The card shows a button only while its action applies, as the menu does:
     // host/buttonItems.test.tsx checks that each state that shows a button gives its item.
-    const item = menuItems([detail.host], { role, sources, silences }).find((i) => i.key === kind);
+    const item = menuItems([detail.host], { role, can, sources, silences }).find(
+      (i) => i.key === kind
+    );
     if (item !== undefined && item.disabled === null) openItem(item, returnFocus);
   };
   const openLogbook: OpenLogbook = useCallback(

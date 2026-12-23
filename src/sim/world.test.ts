@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromWire } from '../data/normalize';
-import { INVENTORY } from './inventory';
+import { readWire } from '../data/fixtures/snapshot';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { after, advance, createWorld, tick, type World } from './world';
@@ -17,7 +16,7 @@ function run(w: World, ticks: number): number {
   return now;
 }
 
-const snapshot = (w: World, now: number) => fromWire(serialize(w, now), INVENTORY, now, 1);
+const snapshot = (w: World, now: number) => readWire(serialize(w, now), now);
 const host = (w: World, now: number, name: string) =>
   snapshot(w, now).hosts.find((h) => h.name === name)!;
 const summary = (w: World, now: number, pack: string) =>

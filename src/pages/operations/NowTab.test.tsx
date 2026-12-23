@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
@@ -297,7 +298,7 @@ describe('NowTab', () => {
     function Harness() {
       const [role, set] = useState<Role>('operator');
       return (
-        <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
           <Operations />
           <button onClick={() => set('viewer')}>Be a viewer</button>
           <button onClick={() => set('operator')}>Be an operator</button>
@@ -326,6 +327,13 @@ describe('NowTab', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('on a source without a store, an operator reads the reasons and has no Action column', () => {
+    renderNow('/operations', { source: { ...seededSource(), can: CAN_NOTHING } });
+    expect(rowOf('c098')).toHaveTextContent(/IB link flapping/);
+    expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
+    expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
+  });
+
   it('a stale Slurm shows its notice, and no drain row', () => {
     // The Slurm worker stuck 10 minutes ago: the packs' data says so, through the normalizer.
     const world = createWorld(NOW);
@@ -339,6 +347,45 @@ describe('NowTab', () => {
     // c098 is in the list as drained: Slurm says nothing fresh about it.
     expect(shown()).not.toContain('c098');
     expect(shown()).toContain('c017');
+  });
+
+  describe('with hosts that have no rack', () => {
+    // One cause on every node: one item, which Group by rack splits.
+    const failing = (racks: Record<string, string | null>) => {
+      const hosts = Object.entries(racks).map(([name, rack]) =>
+        makeHost(name, {
+          rack,
+          packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+          failed: ['ssh_check_dmesg_errors'],
+        })
+      );
+      const events = hosts.map((h) =>
+        errorEvent(h.name, NOW - 10 * MINUTE, ['ssh_check_dmesg_errors'])
+      );
+      return fakeSource(makeSnapshot({ hosts, events })).source;
+    };
+    const groupBy = () => screen.getByRole('combobox', { name: 'Group by' });
+    const choices = () =>
+      within(groupBy())
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+
+    it('offers no "Group by rack" when no host has one, and reads ?groupby=rack as cause', () => {
+      renderNow('/operations?groupby=rack', { source: failing({ c001: null, c002: null }) });
+      expect(choices()).toEqual(['Group by cause', 'Group by person']);
+      expect(groupBy()).toHaveValue('cause');
+      expect(shown()).toEqual(['c[001-002]']);
+    });
+
+    it('keeps a node with no rack among others in a last row', () => {
+      renderNow('/operations?groupby=rack', {
+        source: failing({ c001: null, c002: 'r01', c003: 'r02', c004: null }),
+      });
+      expect(choices()).toEqual(['Group by cause', 'Group by person', 'Group by rack']);
+      expect(groupBy()).toHaveValue('rack');
+      expect(shown()).toEqual(['c002', 'c003', 'c[001,004]']);
+      expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+    });
   });
 
   it('the host-less line links to /alerts, under the table', () => {

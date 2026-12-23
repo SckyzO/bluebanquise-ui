@@ -41,6 +41,7 @@ function hash(text: string): string {
 
 export function describeBurst(alerts: Alert[], hosts: ReadonlyMap<string, Host>): Burst {
   const hostOf = (a: Alert) => (a.host === null ? undefined : hosts.get(a.host));
+  // null for a host the inventory knows with no rack, undefined for an alert with no known host.
   const rackOf = (a: Alert) => a.rack ?? hostOf(a)?.rack;
 
   const critical = alerts.filter((a) => a.severity === 'critical').length;
@@ -58,14 +59,15 @@ export function describeBurst(alerts: Alert[], hosts: ReadonlyMap<string, Host>)
     return { title, body, worst, tag, label: null };
   }
 
-  // A value counts only when every alert has it: an alert with no known host breaks the sharing.
+  // A value counts only when every alert has it: an alert with no known host, or whose host lacks
+  // the fact, breaks the sharing.
   const perAlert = alerts.map((a) => {
     const h = hostOf(a);
     const rack = rackOf(a);
     return {
-      rack: rack === undefined ? [] : [rack],
+      rack: rack === undefined || rack === null ? [] : [rack],
       group: h === undefined ? [] : [h.group],
-      hw: h === undefined ? [] : [h.hw],
+      hw: h === undefined || h.hw === null ? [] : [h.hw],
       partition: h?.partitions ?? [],
     };
   });
@@ -89,9 +91,10 @@ export function describeBurst(alerts: Alert[], hosts: ReadonlyMap<string, Host>)
     }
   }
 
-  const racks = new Set(alerts.map(rackOf).filter((r): r is string => r !== undefined));
+  // "on N racks" is false once a host is known to be on none.
+  const racks = new Set(alerts.map(rackOf).filter((r) => r !== undefined));
   const title =
-    racks.size > 0
+    racks.size > 0 && !racks.has(null)
       ? `${alerts.length} alerts on ${plural(racks.size, 'rack')}`
       : `${alerts.length} alerts`;
   return { title, body, worst, tag, label: null };

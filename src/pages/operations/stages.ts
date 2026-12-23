@@ -502,16 +502,17 @@ function byPerson(row: Row): string[][] {
   return parts;
 }
 
-/** A row's nodes by rack, in the order its nodes meet them. */
+/** A row's nodes by rack, in the order its nodes meet them; the nodes with no rack last. */
 function byRack(row: Row, r: Reads): string[][] {
   const racks = new Map<string, string[]>();
+  const none: string[] = [];
   for (const name of row.hosts) {
-    const rack = r.hosts.get(name)?.rack ?? '';
-    const hosts = racks.get(rack);
-    if (hosts === undefined) racks.set(rack, [name]);
-    else hosts.push(name);
+    const rack = r.hosts.get(name)?.rack ?? null;
+    const hosts = rack === null ? none : racks.get(rack);
+    if (hosts !== undefined) hosts.push(name);
+    else if (rack !== null) racks.set(rack, [name]);
   }
-  return [...racks.values()];
+  return none.length === 0 ? [...racks.values()] : [...racks.values(), none];
 }
 
 /**

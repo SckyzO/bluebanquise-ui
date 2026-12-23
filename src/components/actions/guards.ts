@@ -1,12 +1,18 @@
 // The guards of an action on many nodes, fixed by the maintainer and not settings: the typed count,
 // the admin rule and the power batches. Pure: the dialog, the menus and the sender all read them.
-import type { StoreRole } from '../../data/source';
+import type { Can, StoreRole } from '../../data/source';
 import type { NodeActionKey } from '../actionAsks';
 
 /** A node action, or Probe now: every key a screen sends or shows. */
 type AnyKey = NodeActionKey | 'probe';
 /** The power changes: they go in batches, and on more than one node they are the admin's. */
 export type PowerChangeKey = 'powerOn' | 'powerOff' | 'powerReset';
+
+/** What a source must do to serve `key`: Alertmanager's silences, BBUI's store, or the packs. */
+export function needOf(key: AnyKey): keyof Can {
+  if (key === 'silence' || key === 'expireSilence') return 'silences';
+  return key === 'note' ? 'store' : 'actions';
+}
 
 /** Above this many nodes, the dialog asks the count typed before it sends. */
 export const TYPED_COUNT_ABOVE = 16;

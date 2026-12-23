@@ -8,13 +8,14 @@ import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
 import { Alerts } from './Alerts';
-import type { Alert, Snapshot } from '../data/model';
+import type { Alert, Host, Snapshot } from '../data/model';
 import { relatedAlerts } from './alerts/related';
 import { SILENCE_COMMENT } from './alerts/useAlertActions';
 
@@ -52,7 +53,8 @@ function renderAlerts(
   source: DataSource = createSimulatorSource(),
   url: string | string[] = '/',
   times: 'local' | 'utc' = 'local',
-  director?: Director
+  director?: Director,
+  user = 'jdoe'
 ) {
   const silence = vi.fn(source.act.silence);
   const expireSilence = vi.fn(source.act.expireSilence);
@@ -73,7 +75,7 @@ function renderAlerts(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user, role }, spied.can, () => {})}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
             <LinkProvider component={AppLink}>
               <Alerts />
@@ -154,6 +156,26 @@ describe('the alerts page', () => {
       target: { value: 'zz-no-such-host' },
     });
     expect(screen.getByText('No alert matches')).toBeInTheDocument();
+  });
+
+  it("silences as the session's user, and journals it", () => {
+    const { silence, recordAction, alerts } = renderAlerts(
+      'operator',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'alice'
+    );
+    const target = alerts.find((a) => a.state === 'firing')!;
+    for (const b of collapsed()) fireEvent.click(b);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Silence 2 h: ${target.name} on ${target.host ?? 'all hosts'}`,
+      })
+    );
+    expect(silence).toHaveBeenCalledWith(expect.anything(), 'alice');
+    expect(recordAction).toHaveBeenCalledWith(expect.anything(), 'alice');
   });
 
   it('silences an alert for 2 h as jdoe and says so', () => {
@@ -387,6 +409,19 @@ describe('the alerts page', () => {
     expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
   });
 
+  it('gives an operator no Silence and no Expire on a source that cannot silence', () => {
+    const source = createSimulatorSource();
+    silenceFor2h(
+      source,
+      source.getSnapshot().alerts.find((a) => a.state === 'firing')!
+    );
+    renderAlerts('operator', { ...source, can: CAN_NOTHING });
+    for (const b of collapsed()) fireEvent.click(b);
+    expect(screen.getByRole('region', { name: 'Silences' })).toHaveTextContent('checking');
+    expect(screen.queryByRole('button', { name: /^Silence / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
+  });
+
   it('links to Alertmanager with a toast naming the URL', () => {
     const source = createSimulatorSource();
     renderAlerts('operator', source, '/', 'local', source.director);
@@ -540,7 +575,7 @@ describe('the alert detail drawer', () => {
     const host = source.getSnapshot().hosts.find((h) => h.name === alert.host)!;
     renderAlerts('operator', source, `/?alert=${alert.fp}`);
     const drawer = screen.getByRole('dialog');
-    for (const value of [alert.name, host.group, host.hw, host.os]) {
+    for (const value of [alert.name, host.group, host.hw!, host.os!]) {
       expect(within(drawer).getAllByText(value).length).toBeGreaterThan(0);
     }
     for (const label of ['Function group', 'Hardware group', 'OS group']) {
@@ -571,6 +606,40 @@ describe('the alert detail drawer', () => {
     );
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(new URLSearchParams(search()!).get('alert')).toBe(other.fp);
+  });
+
+  describe('on a host the inventory says little of', () => {
+    // The alert `pick` finds, with no rack label of its own: what the drawer says is the host's.
+    const drawerOf = (edit: (h: Host, own: boolean) => Host) => {
+      const base = createSimulatorSource();
+      const { alert } = pick(base);
+      const from = base.getSnapshot();
+      const snapshot: Snapshot = {
+        ...from,
+        alerts: from.alerts.map((a) => ({ ...a, rack: undefined })),
+        hosts: from.hosts.map((h) => edit(h, h.name === alert.host)),
+      };
+      renderAlerts('operator', { ...base, getSnapshot: () => snapshot }, `/?alert=${alert.fp}`);
+      return within(screen.getByRole('dialog'));
+    };
+    const bare = (h: Host): Host => ({ ...h, rack: null, hw: null, os: null });
+    const FACTS = ['rack', 'Hardware group', 'OS group'];
+
+    it('has no row and no related section for a fact no host has', () => {
+      const drawer = drawerOf(bare);
+      for (const label of FACTS) expect(drawer.queryByText(label)).not.toBeInTheDocument();
+      expect(drawer.getByText('Function group')).toBeInTheDocument();
+      expect(drawer.queryByText(/^Same (rack|hardware group)/)).not.toBeInTheDocument();
+      expect(drawer.queryByText(/Unknown|null/)).not.toBeInTheDocument();
+    });
+
+    it('says "Unknown" for a fact other hosts have', () => {
+      const drawer = drawerOf((h, own) => (own ? bare(h) : h));
+      for (const label of FACTS) {
+        expect(drawer.getByText(label).nextElementSibling).toHaveTextContent(/^Unknown$/);
+      }
+      expect(drawer.queryByText(/^Same (rack|hardware group)/)).not.toBeInTheDocument();
+    });
   });
 
   it('Show all opens the alerts that share the label of its section', () => {
@@ -610,6 +679,15 @@ describe('the alert detail drawer', () => {
     expect(within(drawer).getByRole('button', { name: /Alertmanager/ })).toBeInTheDocument();
   });
 
+  it('gives an operator the host link and no silence on a source that cannot silence', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', { ...source, can: CAN_NOTHING }, `/?alert=${alert.fp}`);
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByRole('link', { name: alert.host! })).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: /^Silence/ })).not.toBeInTheDocument();
+  });
+
   it('silences from the drawer with the same call as the row', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
@@ -635,7 +713,7 @@ describe('the alert detail drawer', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
             <MemoryRouter initialEntries={[`/?alert=${alert.fp}`]}>
               <Alerts />
               <button onClick={() => set('viewer')}>Be a viewer</button>
@@ -913,6 +991,22 @@ describe('the alert list keys', () => {
     expect(silence).not.toHaveBeenCalled();
   });
 
+  it('s does nothing for an operator on a source that cannot silence', () => {
+    const { silence } = renderAlerts('operator', { ...createSimulatorSource(), can: CAN_NOTHING });
+    press('j');
+    press('s');
+    press('S', { shiftKey: true });
+    expect(silence).not.toHaveBeenCalled();
+  });
+
+  it('s silences for an operator on a source that can do only that', () => {
+    const can = { ...CAN_NOTHING, silences: true };
+    const { silence } = renderAlerts('operator', { ...createSimulatorSource(), can });
+    press('j');
+    press('s');
+    expect(silence).toHaveBeenCalledOnce();
+  });
+
   it("x folds and unfolds the focused row's group", () => {
     renderAlerts();
     press('j');
@@ -982,6 +1076,7 @@ describe('the alert list keys', () => {
       summary: `${name} on ${host}`,
       since: 0,
       state: 'firing',
+      labels: { alertname: name },
     });
     const { source, change } = controllable(base);
     change(() => [make('a1', 'Alpha', 'h1'), make('a2', 'Alpha', 'h2'), make('b1', 'Beta', 'h3')]);
@@ -1009,8 +1104,14 @@ describe('the alert list keys', () => {
       summary: `Alpha on ${host}`,
       since: 0,
       state: 'firing',
+      labels: { alertname: 'Alpha' },
     });
-    const beta: Alert = { ...alpha('b1', 'h3'), name: 'Beta', summary: 'Beta on h3' };
+    const beta: Alert = {
+      ...alpha('b1', 'h3'),
+      name: 'Beta',
+      summary: 'Beta on h3',
+      labels: { alertname: 'Beta' },
+    };
 
     it('does not pull the focus back into the list after it was left for the page', async () => {
       const { source, change } = controllable(createSimulatorSource());

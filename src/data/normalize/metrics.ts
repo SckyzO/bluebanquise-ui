@@ -1,6 +1,7 @@
 // Prometheus range queries → time series.
 import type { Series, Snapshot } from '../model';
-import type { ClusterMetricsWire, PromQueryRangeResponse } from '../wire';
+import type { PromQueryRangeResponse } from '../wire';
+import type { Part, WireParts } from './parts';
 
 /**
  * The series of one result, times in ms. A sample is a string, so `NaN` and `+Inf` come as values:
@@ -21,23 +22,37 @@ export function fromPromRange(r: PromQueryRangeResponse): Series[] {
   return r.data.result.map(({ metric, values }) => seriesOf(metric.__name__ ?? '', values));
 }
 
-// The queries of the screens each select one series: a result with none (an unknown host) is an
-// empty series.
-const single = (r: PromQueryRangeResponse): Series =>
-  fromPromRange(r)[0] ?? { name: '', points: [] };
+// A query that found nothing (a cluster with no GPU) or never answered: always this one series.
+const NO_SERIES: Series = { name: '', points: [] };
 
-// The same answer gives the same series object, so a screen that reads the series does not see a
-// change when nothing was added.
-const normalized = new WeakMap<ClusterMetricsWire, Snapshot['metrics']>();
+// The same answers give the same series, and the same pair of them, so a screen that reads them
+// does not see a change when nothing was added. The pairs are kept by their two series.
+const normalized = new WeakMap<PromQueryRangeResponse, Series>();
+const pairs = new WeakMap<Series, WeakMap<Series, Snapshot['metrics']>>();
 
-export function fromClusterMetrics(wire: ClusterMetricsWire): Snapshot['metrics'] {
-  let metrics = normalized.get(wire);
+// The queries of the screens each select one series.
+function single({ data }: Part<PromQueryRangeResponse>): Series {
+  if (data === null) return NO_SERIES;
+  let series = normalized.get(data);
+  if (series === undefined) {
+    series = fromPromRange(data)[0] ?? NO_SERIES;
+    normalized.set(data, series);
+  }
+  return series;
+}
+
+export function fromClusterMetrics(parts: WireParts['metrics']): Snapshot['metrics'] {
+  const cpuAllocRatio = single(parts.cpuAllocRatio);
+  const gpuAllocRatio = single(parts.gpuAllocRatio);
+  let byGpu = pairs.get(cpuAllocRatio);
+  if (byGpu === undefined) {
+    byGpu = new WeakMap();
+    pairs.set(cpuAllocRatio, byGpu);
+  }
+  let metrics = byGpu.get(gpuAllocRatio);
   if (metrics === undefined) {
-    metrics = {
-      cpuAllocRatio: single(wire.cpuAllocRatio),
-      gpuAllocRatio: single(wire.gpuAllocRatio),
-    };
-    normalized.set(wire, metrics);
+    metrics = { cpuAllocRatio, gpuAllocRatio };
+    byGpu.set(gpuAllocRatio, metrics);
   }
   return metrics;
 }

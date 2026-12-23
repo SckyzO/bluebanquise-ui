@@ -15,7 +15,7 @@ import {
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
@@ -89,6 +89,7 @@ export function PlanDialog({
 }) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const hosts = useSnapshot(selectHosts);
   const running = useSnapshot(selectRunning);
   const plans = useSnapshot(selectPlans);
@@ -104,7 +105,7 @@ export function PlanDialog({
   const [reason, setReason] = useState('');
   const [when, setWhen] = useState(() => openingWhen(at, now, timeZone));
   const [lead, setLead] = useState(DEFAULT_LEAD_H);
-  const [assignee, setAssignee] = useState(USER);
+  const [assignee, setAssignee] = useState(user);
 
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const parsed = useMemo(
@@ -133,7 +134,7 @@ export function PlanDialog({
     const conflict = planConflict(plans, { kind, hosts: set, drainAt, endsAt }, isSlurm, now);
     if (conflict !== null) nodesError = conflictError(conflict, plans, now, timeZone);
   }
-  const reasonMax = planReasonMax(USER);
+  const reasonMax = planReasonMax(user);
   const reasonError = validateReason(reason, reasonMax, { noLeadingDash: true });
   const whoError = assigneeError(assignee);
   const drainsAt = drainFrom(drainAt, now);
@@ -186,7 +187,7 @@ export function PlanDialog({
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (input === null) return;
-    if (storeWrite(`Planned: ${fold(input.hosts)}`, () => store.plan(input, USER))) onClose();
+    if (storeWrite(`Planned: ${fold(input.hosts)}`, () => store.plan(input, user))) onClose();
   };
 
   const today = pickerDay(now, timeZone);

@@ -33,7 +33,7 @@ export function Alerts() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
-  const { canAct } = useRole();
+  const { canSilence } = useRole();
   const actions = useAlertActions();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -126,10 +126,10 @@ export function Alerts() {
           now={now}
           total={shown.length}
           onOpen={open}
-          silence={canAct ? { alert: actions.silence, host: actions.silenceHost } : null}
+          silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
         />
         <div className="flex flex-col gap-6">
-          <Silences silences={silences} now={now} onExpire={canAct ? actions.expire : null} />
+          <Silences silences={silences} now={now} onExpire={canSilence ? actions.expire : null} />
           <Routing />
         </div>
       </div>

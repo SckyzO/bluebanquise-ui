@@ -54,7 +54,7 @@ describe('a host', () => {
       group: 'fn_compute',
       groups: groups('c017'),
       network_interfaces: [
-        { interface: 'eno1', ip4: ip, network: 'net-admin' },
+        { interface: 'eno1', ip4: ip!, network: 'net-admin' },
         { interface: 'ib0', ip4: ibIp!, network: 'net-ib' },
       ],
     };
