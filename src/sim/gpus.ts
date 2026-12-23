@@ -1,5 +1,5 @@
-// The GPUs of the simulated GPU nodes. Constants only, so that `metrics.ts`, the exporters and the
-// inventory share them without an import cycle.
+// The GPUs of the simulated GPU nodes. Imports nothing, so that `metrics.ts`, the exporters and the
+// inventory share it without an import cycle.
 
 /** The model of every GPU, as dcgm-exporter's `modelName` label writes it. */
 export const GPU_MODEL = 'NVIDIA H100 80GB HBM3';
