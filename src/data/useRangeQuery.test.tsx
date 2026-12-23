@@ -470,3 +470,79 @@ describe('useRangeQuery, when an answer is slow', () => {
     expect(result.current).toMatchObject({ series: null, error: null });
   });
 });
+
+describe('useRangeQuery in a hidden tab', () => {
+  let state: DocumentVisibilityState;
+  const show = (next: DocumentVisibilityState) =>
+    act(async () => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const LIVE = { rangeMs: 30 * 60_000, paused: false };
+
+  beforeEach(() => {
+    state = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks nothing, then once at once when it shows, up to that time', async () => {
+    const { source, queryRange, advance } = fakeSource(ok);
+    const { result } = render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    queryRange.mockClear();
+    advance(600_000);
+    await pass(600_000);
+    expect(queryRange).not.toHaveBeenCalled();
+    // The last answer stays.
+    expect(result.current).toMatchObject({ end: 10_000_000, error: null });
+    await show('visible');
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_600_000]);
+    expect(result.current.end).toBe(10_600_000);
+    await pass(4_999);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(queryRange).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up the question in flight, and asks it again when it shows', async () => {
+    const { source, queryRange } = fakeSource(() => new Promise(() => {}));
+    const { result } = render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    expect(queryRange.mock.calls[0]![0].signal!.aborted).toBe(true);
+    await show('visible');
+    expect(queryRange).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('that opens hidden asks when it shows, and nothing once it is left', async () => {
+    const { source, queryRange } = fakeSource(ok);
+    state = 'hidden';
+    const { unmount } = render(source, LIVE);
+    await pass(60_000);
+    expect(queryRange).not.toHaveBeenCalled();
+    await show('visible');
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    unmount();
+    await show('hidden');
+    await show('visible');
+    await pass(60_000);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a paused chart as it is', async () => {
+    const { source, queryRange } = fakeSource(ok);
+    render(source, { ...LIVE, paused: true });
+    await pass(0);
+    await show('hidden');
+    await show('visible');
+    await pass(60_000);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+  });
+});

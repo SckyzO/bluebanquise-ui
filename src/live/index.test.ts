@@ -399,6 +399,15 @@ describe('a hidden tab', () => {
     expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
   });
 
+  it('tells the time as soon as it shows: the charts are asked up to it', async () => {
+    const { hide, snapshot } = opened();
+    await pass(SECOND);
+    hide(true);
+    sleep(2 * HOUR);
+    hide(false);
+    expect(snapshot().now).toBe(Date.now());
+  });
+
   it('that opens hidden reads the rest when it shows', async () => {
     const site = liveSite();
     site.hide(true);

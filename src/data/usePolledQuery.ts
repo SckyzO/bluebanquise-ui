@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRun } from '../app/directorContext';
+import { hiddenTab } from '../app/hidden';
 import { LoginRefused } from '../app/session';
 import { stepFor } from './range';
 import { useSource } from './source';
@@ -37,7 +38,8 @@ type Answer<T> = AtRun & {
  * max(5 s, step), the time a point takes to appear, or every `refreshMs` when it is given, and
  * again when the Director starts a new run. While a question waits for its answer it is not asked
  * again; another question does not wait for it, and gives it up through the `signal` of `ask`, as
- * does a component that goes away.
+ * does a component that goes away. A hidden tab asks nothing: it gives up the question in flight,
+ * and asks at once when it shows again.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the current question is answered:
  * a failure after that keeps the last value, with its window. `start` and `end` are where the
@@ -119,13 +121,29 @@ export function usePolledQuery<T>(
         }
       );
     };
-    const giveUp = () => asking?.abort();
-    poll();
-    if (paused) return giveUp;
-    const timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
-    return () => {
-      giveUp();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
       clearInterval(timer);
+      asking?.abort();
+      asking = null;
+    };
+    if (paused) {
+      poll();
+      return stop;
+    }
+    const start = () => {
+      if (hiddenTab.now()) return;
+      poll();
+      timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
+    };
+    start();
+    const unwatch = hiddenTab.subscribe(() => {
+      stop();
+      start();
+    });
+    return () => {
+      unwatch();
+      stop();
     };
   }, [source, question, run, rangeMs, paused, freezeAt, refreshMs]);
 

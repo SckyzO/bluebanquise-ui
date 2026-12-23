@@ -217,6 +217,9 @@ export function createLiveSource({
     lastTick = clock.now();
     for (const poller of whileShown) poller.start();
     for (const poller of always) poller.refresh();
+    // The charts are asked now too, up to the time of the snapshot, which can be of a minute ago,
+    // or of before a sleep.
+    if (sincePublished() >= TICK_MS) publish();
   }
 
   function start() {
