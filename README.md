@@ -520,7 +520,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - The Cosmos components the issue panel and its thread work around are in [docs/cosmos-ports.md](docs/cosmos-ports.md): `CommentComposer` (no limit, no error, no single-line mode), a non-modal `Drawer` that still traps Tab and has no size past `lg` for the panel's 45rem, and `DataTable` with no handle on a row.
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
 - `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs section say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
-- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.18.0 closed.
+- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.18.1 closed.
 
 ## Documentation
 

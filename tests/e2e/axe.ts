@@ -2,7 +2,7 @@
 import { expect, type Page } from '@playwright/test';
 import axe from 'axe-core';
 
-// A fault of Cosmos 0.18.0, not of the app: docs/cosmos-ports.md, "Still open", its bullet on the
+// A fault of Cosmos 0.18.1, not of the app: docs/cosmos-ports.md, "Still open", its bullet on the
 // hidden `Tooltip`. It is left out for its rule on its element only.
 const KNOWN = [{ rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' }];
 

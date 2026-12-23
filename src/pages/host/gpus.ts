@@ -1,7 +1,7 @@
 import type { GpuMetric } from '../../data/range';
 import type { GpuSeries, HostGpu, ProbeConfig } from '../../data/model';
 
-/** The Cosmos chart palette, by GPU index (cosmos-charts 0.18.0 `core/colors.ts`). */
+/** The Cosmos chart palette, by GPU index (cosmos-charts 0.18.1 `core/colors.ts`). */
 export const GPU_COLORS: readonly string[] = [
   'var(--color-brand-500, #465fff)',
   'var(--color-chart-2, #06b6d4)',
