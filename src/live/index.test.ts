@@ -492,7 +492,12 @@ describe('a source that fails', () => {
     expect(after.sources.prometheus).toMatchObject({
       state: 'unknown',
       asOf: sources.prometheus.asOf,
-      failure: { kind: 'down', message: 'The tool does not answer', since: START + 15 * SECOND },
+      // The time of its tile: the banner says the same.
+      failure: {
+        kind: 'down',
+        message: 'The tool does not answer',
+        since: sources.prometheus.asOf,
+      },
     });
     expect(after.sources.prometheus.failure!.count).toBeGreaterThanOrEqual(2);
     expect(after.alerts).toBe(before);

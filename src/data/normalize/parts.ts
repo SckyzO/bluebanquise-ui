@@ -1,6 +1,6 @@
 // One part per read of a source: its last answer, the time of that answer, and the failure since.
 // The reads of a site answer, fail and come late each on their own.
-import type { InventoryHost, PackId, ReadFailure } from '../model';
+import type { FailureKind, InventoryHost, PackId, ReadFailure } from '../model';
 import type { ClusterMetricsWire, SummaryV1, WireBundle } from '../wire';
 
 /**
@@ -11,6 +11,9 @@ export type Part<T> =
   | { data: T; at: number; failure: ReadFailure | null }
   | { data: null; at: null; failure: ReadFailure | null };
 
+/** No answer, or one that makes no sense. The other kinds are answers: the tool is there. */
+export const isSilence = (kind: FailureKind) => kind === 'down' || kind === 'unreadable';
+
 /**
  * Whether a failure counts. One read that gets no answer, or one that makes no sense, may be an
  * accident: `down` and `unreadable` count from the second in a row, the other kinds at once. A
@@ -18,7 +21,7 @@ export type Part<T> =
  */
 export function holds(failure: ReadFailure | null): failure is ReadFailure {
   if (failure === null) return false;
-  return failure.count > 1 || (failure.kind !== 'down' && failure.kind !== 'unreadable');
+  return failure.count > 1 || !isSilence(failure.kind);
 }
 
 /** What `fromWire` reads. The summaries are one read per pack, the cluster series one per query. */

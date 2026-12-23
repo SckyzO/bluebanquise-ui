@@ -85,21 +85,25 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it('counts the failures in a row from the first, and keeps the last answer', async () => {
+  it('counts the failures in a row, since the last answer, which it keeps', async () => {
     const { poller, read, changed } = setup(() => Promise.resolve('a'));
     poller.start();
     await pass(0);
     read.mockImplementation(() => down('one'));
     await pass(PERIOD);
-    const since = START + PERIOD;
     expect(poller.part()).toEqual({
       data: 'a',
       at: START,
-      failure: { kind: 'down', message: 'one', since, count: 1 },
+      failure: { kind: 'down', message: 'one', since: START, count: 1 },
     });
-    read.mockImplementation(() => Promise.reject(new ReadError('rejected', 'two')));
+    read.mockImplementation(() => Promise.reject(new ReadError('unreadable', 'two')));
     await pass(PERIOD);
-    expect(poller.part().failure).toEqual({ kind: 'rejected', message: 'two', since, count: 2 });
+    expect(poller.part().failure).toEqual({
+      kind: 'unreadable',
+      message: 'two',
+      since: START,
+      count: 2,
+    });
     expect(changed).toHaveBeenCalledTimes(3);
 
     read.mockImplementation(() => Promise.resolve('b'));
@@ -107,7 +111,67 @@ describe('createPoller', () => {
     expect(poller.part()).toEqual({ data: 'b', at: START + 3 * PERIOD, failure: null });
     read.mockImplementation(() => down());
     await pass(PERIOD);
-    expect(poller.part().failure).toMatchObject({ since: START + 4 * PERIOD, count: 1 });
+    expect(poller.part().failure).toMatchObject({ since: START + 3 * PERIOD, count: 1 });
+  });
+
+  it('starts a new row when a tool that answered goes silent, or the reverse', async () => {
+    const { poller, read } = setup(() => Promise.reject(new ReadError('refused', 'no')));
+    poller.start();
+    await pass(LONG);
+    expect(poller.part().failure!.count).toBeGreaterThan(50);
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    const silent = START + LONG + PERIOD;
+    expect(poller.part().failure).toMatchObject({ kind: 'down', since: silent, count: 1 });
+    read.mockImplementation(() => Promise.reject(new ReadError('rejected', 'wrong')));
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ since: silent + PERIOD, count: 1 });
+    read.mockImplementation(() => Promise.reject(new ReadError('absent', 'nothing')));
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ since: silent + PERIOD, count: 2 });
+  });
+
+  it('dates a silence from its question when the last answer is long before it', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'), LONG);
+    const late: Read = () =>
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new ReadError('down', 'late')), 30_000);
+      });
+    read.mockImplementationOnce(late);
+    // No answer yet: since the first question.
+    poller.start();
+    await pass(30_000);
+    expect(poller.part().failure).toMatchObject({ since: START });
+    await pass(RETRY_MS);
+    expect(poller.part().failure).toBeNull();
+    // The next question leaves ten minutes after the answer.
+    read.mockImplementation(late);
+    await pass(LONG + 30_000);
+    expect(poller.part().failure).toMatchObject({ since: START + 30_000 + RETRY_MS + LONG });
+  });
+
+  it('dates a silence right when a clock is corrected while the question is out', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    read.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new ReadError('down', 'late')), 30_000);
+        })
+    );
+    poller.start();
+    siteNow = () => Date.now() + 3_600_000;
+    await pass(30_000);
+    expect(poller.part().failure).toMatchObject({ since: START + 3_600_000 });
+  });
+
+  it('never dates a silence in the future, though the time went back since the answer', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    siteNow = () => Date.now() - 3_600_000;
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ since: START + PERIOD - 3_600_000 });
   });
 
   it("dates its answers and failures by the site's time, whose corrections move no wait", async () => {
@@ -118,7 +182,7 @@ describe('createPoller', () => {
     expect(poller.part().at).toBe(START + 300_000);
     read.mockImplementation(() => down('no', REFUSED_WAIT_MS));
     await pass(PERIOD);
-    expect(poller.part().failure?.since).toBe(START + PERIOD + 300_000);
+    expect(poller.part().failure?.since).toBe(START + 300_000);
     // An answer of BBUI corrects the site's time by an hour while the read is left alone.
     siteNow = () => Date.now() + 3_900_000;
     poller.refresh();

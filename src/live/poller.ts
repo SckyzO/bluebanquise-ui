@@ -1,6 +1,6 @@
 // One read of the live source, repeated: its last answer, the time of it, its failure.
 import { LoginRefused } from '../app/session';
-import { NO_PART, type Part } from '../data/normalize/parts';
+import { isSilence, NO_PART, type Part } from '../data/normalize/parts';
 import type { Clock } from './clock';
 import { ReadError } from './http';
 
@@ -17,6 +17,11 @@ export type Poller<T> = {
 
 /** How long after a failure a read is tried again, when its period is longer. */
 export const RETRY_MS = 30_000;
+/**
+ * A question that leaves later than that after the last answer says nothing of the time between:
+ * nobody asked. The 5 s are for the timers that come late.
+ */
+const NEXT_MS = RETRY_MS + 5_000;
 
 /**
  * Repeats `read`, one period after the end of the one before, so never two at once. It ends for
@@ -52,15 +57,31 @@ export function createPoller<T>({
     cancelNext = clock.after(ms, () => void run());
   };
 
+  /**
+   * Since when a source gives nothing, at its first failure: its last answer, which is the time of
+   * its tile, or else the question, `leftAt` on the browser's clock. The host list is read every
+   * ten minutes, and most reads stop while a tab is hidden or a machine sleeps.
+   */
+  function silentSince(leftAt: number): number {
+    // Both clocks can be set, or corrected, while the question is out.
+    const left = now() - Math.max(0, clock.now() - leftAt);
+    const { at } = part;
+    return at !== null && left >= at && left - at <= NEXT_MS ? at : left;
+  }
+
   /** Notes the failure, and gives the time before the next read. */
-  function fail(error: unknown): number {
+  function fail(error: unknown, leftAt: number): number {
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
     const { kind, message, waitMs } =
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
-    const { since, count } = part.failure ?? { since: now(), count: 0 };
+    // A tool that refused for an hour and goes silent has been silent for one read.
+    const { since, count } =
+      part.failure !== null && isSilence(part.failure.kind) === isSilence(kind)
+        ? part.failure
+        : { since: silentSince(leftAt), count: 0 };
     // One that no second try will confirm soon counts for two: it shows at once (`holds`).
     const tries = waitMs === undefined ? 1 : 2;
     part = { ...part, failure: { kind, message, since, count: count + tries } };
@@ -74,6 +95,7 @@ export function createPoller<T>({
     reading = mine;
     hold = { since: 0, ms: 0 };
     let waitMs = periodMs;
+    const leftAt = clock.now();
     try {
       const data = await read(mine.signal);
       if (mine.signal.aborted) return;
@@ -84,7 +106,7 @@ export function createPoller<T>({
         state = 'over';
         return;
       }
-      waitMs = fail(error);
+      waitMs = fail(error, leftAt);
     }
     reading = null;
     readAfter(waitMs);

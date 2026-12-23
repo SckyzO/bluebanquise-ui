@@ -27,9 +27,12 @@ export type FailureKind =
 export type ReadFailure = {
   kind: FailureKind;
   message: string;
-  /** The first of the failures in a row, in ms. */
+  /** Since when it gives no data, in ms: its last answer, or the first question that failed. */
   since: number;
-  /** How many in a row: one followed by a long wait counts for two (live/poller.ts). */
+  /**
+   * How many in a row, silences and refusals apart. One followed by a long wait counts for two
+   * (live/poller.ts).
+   */
   count: number;
 };
 
