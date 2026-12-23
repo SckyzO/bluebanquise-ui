@@ -4,7 +4,8 @@ import { LineAreaChart, Sparkline } from '@sckyzo/cosmos-charts';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
-import { RoleContext } from '../app/role';
+import { RoleContext, roleValue } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { handTicked } from '../test-ticks';
@@ -23,7 +24,7 @@ it('draws no chart again on a tick that brings no new point', async () => {
   const { source, tick } = handTicked(createSimulatorSource());
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         <MemoryRouter>
           <Overview />
         </MemoryRouter>

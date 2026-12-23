@@ -52,31 +52,31 @@ describe('actionText', () => {
   });
 
   it("each action's limit, dash rule and danger, Take out with the drain's", () => {
-    expect(reasonRuleOf('drain')).toEqual({
+    expect(reasonRuleOf('drain', 'jdoe')).toEqual({
       max: drainReasonMax('jdoe'),
       noLeadingDash: true,
       danger: true,
     });
-    expect(reasonRuleOf('takeOut')).toEqual(reasonRuleOf('drain'));
-    expect(reasonRuleOf('ack')).toEqual({
+    expect(reasonRuleOf('takeOut', 'jdoe')).toEqual(reasonRuleOf('drain', 'jdoe'));
+    expect(reasonRuleOf('ack', 'jdoe')).toEqual({
       max: SUPERVISION_MAX,
       noLeadingDash: false,
       danger: false,
     });
-    expect(reasonRuleOf('powerOff')).toEqual({
+    expect(reasonRuleOf('powerOff', 'jdoe')).toEqual({
       max: STORE_TEXT_MAX,
       noLeadingDash: false,
       danger: true,
     });
-    expect(reasonRuleOf('powerReset').danger).toBe(true);
-    expect(reasonRuleOf('resume')).toEqual({
+    expect(reasonRuleOf('powerReset', 'jdoe').danger).toBe(true);
+    expect(reasonRuleOf('resume', 'jdoe')).toEqual({
       max: STORE_TEXT_MAX,
       noLeadingDash: false,
       danger: false,
     });
-    expect(reasonRuleOf('bootPxe').danger).toBe(false);
+    expect(reasonRuleOf('bootPxe', 'jdoe').danger).toBe(false);
     // Alertmanager takes no reason to expire: the journal keeps it.
-    expect(reasonRuleOf('expireSilence')).toEqual({
+    expect(reasonRuleOf('expireSilence', 'jdoe')).toEqual({
       max: STORE_TEXT_MAX,
       noLeadingDash: false,
       danger: false,
@@ -92,13 +92,13 @@ describe('actionText', () => {
   });
 
   it('says where the reason goes', () => {
-    expect(reasonHint('drain')).toBe('Slurm shows it as the drain reason: [jdoe] …');
-    expect(reasonHint('takeOut')).toBe('Slurm shows it as the drain reason: [jdoe] …');
-    expect(reasonHint('maintStart')).toBe('Supervision keeps it with the maintenance.');
-    expect(reasonHint('maintStop')).toBe('Supervision keeps it with the maintenance.');
-    expect(reasonHint('ack')).toBe('Kept in the BBUI journal, signed jdoe.');
-    expect(reasonHint('powerOn')).toBe('Kept in the BBUI journal, signed jdoe.');
-    expect(reasonHint('expireSilence')).toBe('Kept in the BBUI journal, signed jdoe.');
+    expect(reasonHint('drain', 'jdoe')).toBe('Slurm shows it as the drain reason: [jdoe] …');
+    expect(reasonHint('takeOut', 'jdoe')).toBe('Slurm shows it as the drain reason: [jdoe] …');
+    expect(reasonHint('maintStart', 'jdoe')).toBe('Supervision keeps it with the maintenance.');
+    expect(reasonHint('maintStop', 'jdoe')).toBe('Supervision keeps it with the maintenance.');
+    expect(reasonHint('ack', 'jdoe')).toBe('Kept in the BBUI journal, signed jdoe.');
+    expect(reasonHint('powerOn', 'jdoe')).toBe('Kept in the BBUI journal, signed jdoe.');
+    expect(reasonHint('expireSilence', 'jdoe')).toBe('Kept in the BBUI journal, signed jdoe.');
   });
 
   it('names the left-out nodes by their word, folded past 16', () => {

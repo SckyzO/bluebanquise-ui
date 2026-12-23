@@ -1,4 +1,3 @@
-import { USER } from '../app/role';
 import { EXPIRE_SILENCE, SILENCE, TAKE_OUT_OF_PRODUCTION, actionName } from '../data/actionNames';
 import { fold } from '../data/nodeset';
 import type { ActionRequest } from '../data/runAction';
@@ -22,10 +21,11 @@ export interface ReasonAsk {
   description: string;
   /** The sentence on more than one node, when the one-node sentence names its node. */
   descriptionMany?: string;
-  max: number;
+  /** The reason's limit for `user`: Slurm keeps a drain's reason under its author's name. */
+  max(user: string): number;
   noLeadingDash: boolean;
   danger: boolean;
-  send(act: Actions, hosts: string[], text: string): string;
+  send(act: Actions, hosts: string[], user: string, text: string): string;
 }
 
 /** An action that asks for a confirmation in a dialog. */
@@ -37,7 +37,7 @@ export interface ConfirmAsk {
   descriptionMany?: string;
   /** The reason's limit: the pack takes none, the journal keeps it. */
   max: number;
-  send(act: Actions, hosts: string[]): string;
+  send(act: Actions, hosts: string[], user: string): string;
 }
 
 /**
@@ -53,7 +53,7 @@ export interface DirectAsk {
   item?: string;
   /** The reason's limit: the pack takes none, the journal keeps it. Probe now asks none. */
   max?: number;
-  send(act: Actions, hosts: string[]): string;
+  send(act: Actions, hosts: string[], user: string): string;
 }
 
 export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
@@ -63,36 +63,36 @@ export const REASON_ASKS: Record<ReasonKey, ReasonAsk> = {
       'Clears the latched error. If the problem is still there, the next pass writes a new one.',
     descriptionMany:
       'Clears their latched errors. Where a problem is still there, the next pass writes a new one.',
-    max: SUPERVISION_MAX,
+    max: () => SUPERVISION_MAX,
     noLeadingDash: false,
     danger: false,
-    send: (act, hosts, text) => act.ack(hosts, text, USER),
+    send: (act, hosts, user, text) => act.ack(hosts, text, user),
   },
   maintStart: {
     name: actionName('supervision', 'maintenance start'),
     description: 'The probe loop skips this host: no event and no action until it ends.',
     descriptionMany: 'The probe loop skips these nodes: no event and no action until it ends.',
-    max: SUPERVISION_MAX,
+    max: () => SUPERVISION_MAX,
     noLeadingDash: false,
     danger: false,
-    send: (act, hosts, text) => act.maintStart(hosts, text, USER),
+    send: (act, hosts, user, text) => act.maintStart(hosts, text, user),
   },
   maintStop: {
     name: actionName('supervision', 'maintenance stop'),
     description: 'The probe loop takes the host back: events and actions start again.',
     descriptionMany: 'The probe loop takes these nodes back: events and actions start again.',
-    max: SUPERVISION_MAX,
+    max: () => SUPERVISION_MAX,
     noLeadingDash: false,
     danger: false,
-    send: (act, hosts, text) => act.maintStop(hosts, text, USER),
+    send: (act, hosts, user, text) => act.maintStop(hosts, text, user),
   },
   drain: {
     name: actionName('slurm', 'drain'),
     description: 'Running jobs finish, no new job starts.',
-    max: drainReasonMax(USER),
+    max: drainReasonMax,
     noLeadingDash: true,
     danger: true,
-    send: (act, hosts, text) => act.drain(hosts, text, USER),
+    send: (act, hosts, user, text) => act.drain(hosts, text, user),
   },
 };
 
@@ -155,7 +155,7 @@ const confirmAsk = (action: 'off' | 'reset', name: string): ConfirmAsk => ({
   description: 'Running jobs on it are killed. Asks first.',
   descriptionMany: 'Running jobs on them are killed. Asks first.',
   max: STORE_TEXT_MAX,
-  send: (act, hosts) => act.power(hosts, action, USER),
+  send: (act, hosts, user) => act.power(hosts, action, user),
 });
 
 export const CONFIRM_ASKS: Record<ConfirmKey, ConfirmAsk> = {
@@ -166,21 +166,21 @@ export const CONFIRM_ASKS: Record<ConfirmKey, ConfirmAsk> = {
 export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
   probe: {
     name: actionName('supervision', 'probe'),
-    send: (act, hosts) => act.probe(hosts, USER),
+    send: (act, hosts, user) => act.probe(hosts, user),
   },
   resume: {
     name: actionName('slurm', 'resume'),
     description: 'The node takes jobs again.',
     descriptionMany: 'These nodes take jobs again.',
     max: STORE_TEXT_MAX,
-    send: (act, hosts) => act.resume(hosts, USER),
+    send: (act, hosts, user) => act.resume(hosts, user),
   },
   powerOn: {
     name: actionName('operation', 'power on'),
     description: 'Powers the node on through its BMC.',
     descriptionMany: 'Powers these nodes on through their BMCs.',
     max: STORE_TEXT_MAX,
-    send: (act, hosts) => act.power(hosts, 'on', USER),
+    send: (act, hosts, user) => act.power(hosts, 'on', user),
   },
   bootPxe: {
     name: actionName('operation', 'boot pxe'),
@@ -188,21 +188,21 @@ export const DIRECT_ASKS: Record<DirectKey, DirectAsk> = {
     descriptionMany: 'Reinstalls these nodes at their next boot.',
     item: 'Network (PXE)',
     max: STORE_TEXT_MAX,
-    send: (act, hosts) => act.power(hosts, 'pxe', USER),
+    send: (act, hosts, user) => act.power(hosts, 'pxe', user),
   },
   bootDisk: {
     name: actionName('operation', 'boot disk'),
     description: 'Boots the installed system.',
     item: 'Disk',
     max: STORE_TEXT_MAX,
-    send: (act, hosts) => act.power(hosts, 'disk', USER),
+    send: (act, hosts, user) => act.power(hosts, 'disk', user),
   },
   bootBios: {
     name: actionName('operation', 'boot bios'),
     description: 'Stops in the firmware setup at the next boot.',
     item: 'BIOS setup',
     max: STORE_TEXT_MAX,
-    send: (act, hosts) => act.power(hosts, 'bios', USER),
+    send: (act, hosts, user) => act.power(hosts, 'bios', user),
   },
 };
 
@@ -235,15 +235,16 @@ export function askOf(key: ReasonKey | ConfirmKey | DirectKey): ReasonAsk | Conf
 }
 
 /**
- * What `useRunAction` sends for an ask on `hosts`. `reason` is what the user typed: the journal
- * keeps it whatever the ask, and only an ask with a reason field sends it to its pack too.
+ * What `useRunAction` sends for an ask on `hosts`, as `user`. `reason` is what the user typed: the
+ * journal keeps it whatever the ask, and only an ask with a reason field sends it to its pack too.
  */
 export function requestOf(
   ask: ReasonAsk | ConfirmAsk | DirectAsk,
   hosts: string[],
+  user: string,
   reason = ''
 ): ActionRequest {
-  return { name: ask.name, hosts, reason, send: (act) => ask.send(act, hosts, reason) };
+  return { name: ask.name, hosts, reason, send: (act) => ask.send(act, hosts, user, reason) };
 }
 
 /** The title of a toast: "Drain c[001-004]". */

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fromWire } from '../data/normalize';
+import { readWire } from '../data/fixtures/snapshot';
 import { createSimulatorSource } from './index';
-import { INVENTORY } from './inventory';
 import { expireSilence, silence } from './alerts';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
@@ -9,7 +8,7 @@ import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-const read = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
+const read = (w: World) => readWire(serialize(w, w.now), w.now);
 const alertsOf = (w: World) => read(w).alerts;
 const find = (w: World, name: string, hostName: string | null) =>
   alertsOf(w).find((a) => a.name === name && a.host === hostName);

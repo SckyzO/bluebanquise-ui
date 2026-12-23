@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { fromWire } from '../data/normalize';
+import { readWire } from '../data/fixtures/snapshot';
 import { expand } from '../data/nodeset';
 import type { PowerAction } from '../data/model';
 import { powerPackState } from '../data/rules';
-import { INVENTORY } from './inventory';
 import { bootSequence, consoleOf, power } from './operation';
 import { serialize } from './serialize';
 import { consoleWire } from './serialize/console';
@@ -12,7 +11,7 @@ import { resume } from './slurm-actions';
 import { advance, createWorld, freezeOperation, host, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-const snapshot = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
+const snapshot = (w: World) => readWire(serialize(w, w.now), w.now);
 const hostOf = (w: World, name: string) => snapshot(w).hosts.find((h) => h.name === name)!;
 const last = (w: World, name: string) => consoleOf(w, name).at(-1)!.text;
 

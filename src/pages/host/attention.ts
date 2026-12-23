@@ -1,6 +1,7 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import { checkShort } from '../../data/checks';
 import type { Alert, ProbeResult } from '../../data/model';
+import type { PackId } from '../../data/normalize/parts';
 import { SEVERITY_RANK } from '../../data/systemStates';
 import {
   dataAt,
@@ -10,13 +11,12 @@ import {
   noFreshData,
   slurmReasonParts,
   type HostInput,
-  type Pack,
 } from './production';
 
 const ALERT_ROWS = 3;
 
 export type AttentionRow =
-  | { kind: 'stale'; pack: Pack; since: number | null }
+  | { kind: 'stale'; pack: PackId; since: number | null }
   | { kind: 'latched'; checks: ProbeResult[]; at: number | null; output: string | null }
   | { kind: 'failing'; checks: ProbeResult[]; output: string }
   | { kind: 'drained'; by: string | null; reason: string; at: number | null }
@@ -30,7 +30,7 @@ export function attentionRows(input: HostInput): AttentionRow[] {
   const { detail, alerts, events } = input;
   const { host, supervision } = detail;
   const rows: AttentionRow[] = [];
-  const stale = (pack: Pack) => isStale(input, pack);
+  const stale = (pack: PackId) => isStale(input, pack);
 
   // A stale pack's row replaces every row that pack would give.
   for (const pack of ['supervision', 'operation', 'slurm'] as const) {

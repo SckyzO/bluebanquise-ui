@@ -9,6 +9,7 @@ import { badgeLabel } from '../../components/badgeLabel';
 import { POWER_LABEL, slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { ToggleChip } from '../../components/ToggleChip';
+import { factText, knownFacts } from '../../data/inventoryFacts';
 import type { Host } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { PackState } from '../../data/wire';
@@ -63,7 +64,7 @@ export function HostsTab({
   error: string | null;
   onRetry: () => void;
 }) {
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const [params, setParams] = useSearchParams();
 
   const counts = useMemo(() => {
@@ -75,8 +76,11 @@ export function HostsTab({
     return byState;
   }, [hosts]);
 
-  const columns = useMemo<ColumnDef<Host>[]>(
-    () => [
+  const columns = useMemo<ColumnDef<Host>[]>(() => {
+    const known = knownFacts(hosts);
+    // Never empty: the column shows only when some host has a rack.
+    const rackText = (h: Host) => factText(h, 'rack', known) ?? '';
+    return [
       {
         key: 'name',
         label: 'Host',
@@ -102,16 +106,21 @@ export function HostsTab({
         filterValue: (h) => h.group,
         filterOptions: distinct(hosts, (h) => h.group),
       },
-      {
-        key: 'rack',
-        label: 'Rack',
-        render: (h) => <span className="font-mono">{h.rack}</span>,
-        sortable: true,
-        sortValue: (h) => h.rack,
-        filterable: true,
-        filterValue: (h) => h.rack,
-        filterOptions: distinct(hosts, (h) => h.rack),
-      },
+      ...(known.has('rack')
+        ? [
+            {
+              key: 'rack',
+              label: 'Rack',
+              render: (h) => <span className="font-mono">{rackText(h)}</span>,
+              sortable: true,
+              // The bare rack: the table puts a null last in both orders.
+              sortValue: (h) => h.rack,
+              filterable: true,
+              filterValue: rackText,
+              filterOptions: distinct(hosts, rackText),
+            } satisfies ColumnDef<Host>,
+          ]
+        : []),
       {
         key: 'supervision',
         label: 'Supervision',
@@ -150,9 +159,8 @@ export function HostsTab({
         filterValue: (h) => badgeLabel('slurm', slurmCellState(h)),
         filterOptions: SLURM_ORDER.map((state) => badgeLabel('slurm', state)),
       },
-    ],
-    [hosts]
-  );
+    ];
+  }, [hosts]);
 
   const search = params.get('q') ?? '';
   const setSearch = (q: string) =>
@@ -209,7 +217,7 @@ export function HostsTab({
           rows={shown ?? []}
           columns={columns}
           rowKey={(h) => h.name}
-          rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
+          rowHref={canRead ? (h) => `/hosts/${h.name}` : undefined}
           searchValue={search}
           onSearchChange={setSearch}
           pageSize={50}

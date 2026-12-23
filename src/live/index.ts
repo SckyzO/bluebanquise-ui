@@ -72,6 +72,7 @@ const emptySnapshot = (now: number): Snapshot => ({
 export function createLiveSource(): DataSource {
   const snapshot = emptySnapshot(Date.now());
   return {
+    can: { actions: false, silences: false, store: false },
     subscribe: () => () => {},
     getSnapshot: () => snapshot,
     hostDetail: () => null,

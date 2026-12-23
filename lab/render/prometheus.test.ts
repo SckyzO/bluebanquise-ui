@@ -106,6 +106,11 @@ describe('renderPrometheus', () => {
     ]);
   });
 
+  it('refuses a host with no rack, naming it', () => {
+    const hosts = INVENTORY.map((h) => (h.name === 'c017' ? { ...h, rack: null } : h));
+    expect(() => renderPrometheus(ref, { ...inv, hosts })).toThrow(/the rack of c017/);
+  });
+
   it('refuses what the inventory or the render cannot serve, naming the variable', () => {
     const groups = {
       ...ref.prometheus.prometheus_exporters_groups_to_scrape,

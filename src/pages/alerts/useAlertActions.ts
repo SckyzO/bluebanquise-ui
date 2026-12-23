@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useMemo } from 'react';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import { warnNotJournaled } from '../../components/useRunAction';
 import { EXPIRE_SILENCE, SILENCE } from '../../data/actionNames';
 import type { Alert, Silence } from '../../data/model';
@@ -12,19 +12,20 @@ export const SILENCE_HOURS = 2;
 /** The comment of a one-click silence: Alertmanager requires one, and the page asks none. */
 export const SILENCE_COMMENT = 'silenced from BlueBanquise UI';
 
-// Says in a toast what the source did, or why it refused; a role that cannot act sends nothing.
-// `describe` words what the action gave back: the silence's id.
+// Says in a toast what the source did, or why it refused; sends nothing where the user cannot
+// silence. `describe` words what the action gave back: the silence's id.
 function attempt(
-  canAct: boolean,
+  canSilence: boolean,
+  user: string,
   env: ReturnType<typeof runEnvOf>,
   title: string,
   request: ActionRequest,
   describe: (id: string) => string
 ): void {
-  if (!canAct) return;
+  if (!canSilence) return;
   let result: ReturnType<typeof runAction>;
   try {
-    result = runAction(env, request, USER);
+    result = runAction(env, request, user);
   } catch (e) {
     if (!(e instanceof Error)) throw e;
     toast.error(`${title}: refused`, { description: e.message });
@@ -40,7 +41,7 @@ function attempt(
  */
 export function useAlertActions() {
   const source = useSource();
-  const { canAct } = useRole();
+  const { user, canSilence } = useRole();
   return useMemo(() => {
     const env = runEnvOf(source);
     // SILENCE_HOURS from the snapshot's now, read when the silence is sent.
@@ -48,7 +49,8 @@ export function useAlertActions() {
     return {
       silence: (a: Alert) =>
         attempt(
-          canAct,
+          canSilence,
+          user,
           env,
           `Silence ${a.name}`,
           {
@@ -64,14 +66,15 @@ export function useAlertActions() {
                   endsAt: endsAt(),
                   comment: SILENCE_COMMENT,
                 },
-                USER
+                user
               ),
           },
           (id) => `${a.host ?? 'All hosts'} for ${SILENCE_HOURS} h, silence ${id}`
         ),
       silenceHost: (host: string) =>
         attempt(
-          canAct,
+          canSilence,
+          user,
           env,
           `Silence ${host}`,
           {
@@ -79,13 +82,14 @@ export function useAlertActions() {
             hosts: [host],
             reason: '',
             send: (act) =>
-              act.silence({ hosts: [host], endsAt: endsAt(), comment: SILENCE_COMMENT }, USER),
+              act.silence({ hosts: [host], endsAt: endsAt(), comment: SILENCE_COMMENT }, user),
           },
           (id) => `Every alert of ${host} for ${SILENCE_HOURS} h, silence ${id}`
         ),
       expire: (s: Silence) =>
         attempt(
-          canAct,
+          canSilence,
+          user,
           env,
           `Expire silence ${s.id}`,
           {
@@ -106,5 +110,5 @@ export function useAlertActions() {
           () => 'The silence ends now'
         ),
     };
-  }, [source, canAct]);
+  }, [source, user, canSilence]);
 }

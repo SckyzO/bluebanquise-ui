@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
 import { PreferencesProvider } from '../app/PreferencesProvider';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
 import type { SavedFilter } from '../app/savedFilters';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -46,7 +47,7 @@ function show(url: string, role: Role = 'operator') {
   const source = createSimulatorSource();
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
         <PreferencesProvider>
           <MemoryRouter initialEntries={[url]}>
             <LinkProvider component={AppLink}>

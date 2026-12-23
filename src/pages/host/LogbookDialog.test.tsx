@@ -1,7 +1,8 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { LogbookDialog } from './LogbookDialog';
@@ -24,7 +25,7 @@ function renderDialog(
   const onClose = vi.fn();
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         <LogbookDialog host="c017" onClose={onClose} {...extra} />
       </RoleContext>
     </DataSourceProvider>

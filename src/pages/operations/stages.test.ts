@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import type { HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
@@ -36,7 +36,7 @@ const SCENARIO_TIMEOUT = 20_000;
 function seeded(over: Partial<StagesInput> = {}): StagesInput {
   const { snapshot, board, details } = seededOps();
   return stagesInput({
-    items: itemsOf(snapshot, board, details, DEFAULT_OPERATIONS),
+    items: itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, DEFAULT_CONFIG.alerts.hostDown),
     board,
     snapshot,
     details,
@@ -808,6 +808,26 @@ describe('group by', () => {
     expect(freeHosts(free)).toEqual(free.hosts);
   });
 
+  it('by rack, the nodes with no rack stay together in one last row', () => {
+    const racks: Record<string, string | null> = { c001: null, c002: 'r02', c003: null };
+    const input = (rackOf: (name: string) => string | null) =>
+      stagesInput({
+        // c004 left the inventory since.
+        back: [makeBack({ hosts: ['c001', 'c002', 'c003', 'c004'] })],
+        snapshot: makeSnapshot({
+          hosts: Object.keys(racks).map((name) => makeHost(name, { rack: rackOf(name) })),
+        }),
+        groupby: 'rack',
+      });
+    expect(stagesOf(input((name) => racks[name])).rows.map((r) => r.hosts)).toEqual([
+      ['c002'],
+      ['c001', 'c003', 'c004'],
+    ]);
+    // No host has a rack: the row is whole, as by cause.
+    const none = input(() => null);
+    expect(stagesOf(none).rows).toEqual(stagesOf({ ...none, groupby: 'cause' }).rows);
+  });
+
   it('a row with one person or one rack stays as it is', () => {
     const input = stagesInput({
       items: [makeItem({ hosts: ['c001', 'c002'] }), makeItem({ hosts: ['c003', 'c004'] })],
@@ -838,7 +858,13 @@ describe('the GPU scenario', () => {
       const play = playScenario('gpu');
       const g042 = () => {
         const { snapshot, board, details } = play.ops();
-        const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+        const items = itemsOf(
+          snapshot,
+          board,
+          details,
+          DEFAULT_OPERATIONS,
+          DEFAULT_CONFIG.alerts.hostDown
+        );
         const { rows } = stagesOf(stagesInput({ items, board, snapshot, details }));
         return rows.find((r) => r.hosts.includes('g042'));
       };

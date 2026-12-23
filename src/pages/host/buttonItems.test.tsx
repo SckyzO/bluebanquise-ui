@@ -9,6 +9,7 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { menuItems } from '../../components/actions/menuItems';
+import { CAN_ALL } from '../../data/fixtures/can';
 import type { Host, SlurmState } from '../../data/model';
 import { slurmPackState } from '../../data/rules';
 import { DataSourceProvider, type DataSource } from '../../data/source';
@@ -166,6 +167,7 @@ describe("the card's buttons", () => {
     for (const [state, input] of STATES) {
       const items = menuItems([input.detail.host], {
         role: 'operator',
+        can: CAN_ALL,
         sources: input.sources,
         silences: [],
       });

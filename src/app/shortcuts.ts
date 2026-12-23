@@ -16,7 +16,8 @@ const GO: { key: string; to: string }[] = [
 export type ShortcutItem = {
   keys: string | string[];
   label: string;
-  operator?: true;
+  /** It silences: listed only where the user can. */
+  silences?: true;
   /** The page it goes to: listed only where that page opens. */
   to?: string;
 };
@@ -46,8 +47,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: 'j', label: 'Next alert' },
       { keys: 'k', label: 'Previous alert' },
       { keys: 'enter', label: 'Open the focused alert' },
-      { keys: 's', label: 'Silence the focused alert for 2 h', operator: true },
-      { keys: 'shift+s', label: 'Silence its host for 2 h', operator: true },
+      { keys: 's', label: 'Silence the focused alert for 2 h', silences: true },
+      { keys: 'shift+s', label: 'Silence its host for 2 h', silences: true },
       { keys: 'x', label: 'Fold or unfold its group' },
     ],
   },

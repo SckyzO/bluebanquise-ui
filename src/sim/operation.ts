@@ -1,6 +1,7 @@
 // Operation: the power and boot actions of the pack (bluebanquise-operation-api, which runs
 // `bluebanquise-power --json --parallel 16` through its worker), and the conman console of each
 // host.
+import { required } from '../data/inventoryFacts';
 import { fromConsole } from '../data/normalize/console';
 import { POWER_ACTIONS, type ConsoleLine, type PowerAction } from '../data/model';
 import { audit, refuseIfBusy, startJob } from './jobs';
@@ -49,7 +50,7 @@ export function consoleOf(w: World, name: string): ConsoleLine[] {
 }
 
 function bootLines(h: SimHost, reason: 'on' | 'reset'): string[] {
-  const { hw } = h.inv;
+  const hw = required(h.inv.hw, `the hardware group of ${h.inv.name}`);
   const vendor = hw.includes('dell')
     ? `Dell Inc. PowerEdge ${hw.split('_').pop()!.toUpperCase()}`
     : 'Supermicro AS-2125HS-TNR';

@@ -16,9 +16,11 @@ import {
   fromSupervisionGroups,
   fromSupervisionHost,
   fromWire,
+  type Refresh,
 } from '../data/normalize';
 import { fromAmAlerts, fromPromAlerts } from '../data/normalize/alerts';
 import { fromPackJobs } from '../data/normalize/jobs';
+import { partsOf } from '../data/normalize/parts';
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
 import { expireSilence, silence } from './alerts';
@@ -41,6 +43,12 @@ import { advance, createWorld, type SimLog, type World } from './world';
 // The board's windows (Back today, since the last visit) slide with the clock: with no write, it is
 // read again once a minute.
 const BOARD_EVERY_MS = 60_000;
+// The tools are read at every tick.
+const REFRESH: Refresh = {
+  alertmanager: TICK_MS / 1000,
+  prometheus: TICK_MS / 1000,
+  loki: TICK_MS / 1000,
+};
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
@@ -77,7 +85,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   }
   const snapshotOf = (w: World): Snapshot =>
     feed.observe({
-      ...fromWire(serialize(w, w.now), INVENTORY, w.now, TICK_MS / 1000),
+      ...fromWire(partsOf(serialize(w, w.now), INVENTORY, w.now), w.now, REFRESH),
       board: boardFor(w),
     });
   let snapshot = snapshotOf(world);
@@ -294,6 +302,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   const source: SimulatorSource = {
     director,
+    can: { actions: true, silences: true, store: true },
     subscribe(listener) {
       listeners.add(listener);
       if (interval === undefined) start();

@@ -8,17 +8,24 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { useSource } from '../data/source';
 import {
   LoginRefusedContext,
   RoleContext,
   RoleGuardContext,
-  USER,
+  roleValue,
   useRole,
   type Role,
 } from './role';
 import type { Session } from './session';
 
-/** Who is logged in and their role: the session's on a live site, the demo's own without one. */
+// The demo's user: who the pack audit trails name for what is done in it.
+const DEMO_USER = 'jdoe';
+
+/**
+ * Who is logged in and their role: from the session on a live site, the demo's own without one. Then
+ * what the role and the source allow together.
+ */
 export function RoleProvider({
   session = null,
   children,
@@ -31,12 +38,10 @@ export function RoleProvider({
 }
 
 function SessionRole({ session, children }: { session: Session; children: ReactNode }) {
-  const { user, role } = useSyncExternalStore(session.subscribe, session.get);
+  const { can } = useSource();
+  const me = useSyncExternalStore(session.subscribe, session.get);
   const refused = useSyncExternalStore(session.subscribe, session.refused);
-  const value = useMemo(
-    () => ({ user, role, setRole: null, canAct: role !== 'viewer' }),
-    [user, role]
-  );
+  const value = useMemo(() => roleValue(me, can, null), [me, can]);
   return (
     <RoleContext value={value}>
       <LoginRefusedContext value={refused}>{children}</LoginRefusedContext>
@@ -46,6 +51,7 @@ function SessionRole({ session, children }: { session: Session; children: ReactN
 
 // The role is demo state: it lives in memory only and starts as operator on every load.
 function DemoRole({ children }: { children: ReactNode }) {
+  const { can } = useSource();
   const [role, setRoleNow] = useState<Role>('operator');
   const [pending, setPending] = useState<Role | null>(null);
   // Whether the page guard holds unsaved changes. A ref: it only matters when a switch is asked.
@@ -68,9 +74,10 @@ function DemoRole({ children }: { children: ReactNode }) {
     setPending(null);
   }, [pending]);
   const cancel = useCallback(() => setPending(null), []);
+  // `setRole` is set here, not passed: it reads a ref, which the hooks' lint lets no render hand over.
   const value = useMemo(
-    () => ({ user: USER, role, setRole, canAct: role !== 'viewer' }),
-    [role, setRole]
+    () => ({ ...roleValue({ user: DEMO_USER, role }, can, null), setRole }),
+    [role, can, setRole]
   );
   const guard = useMemo(
     () => ({ setDirty, pending, proceed, cancel }),
@@ -85,8 +92,8 @@ function DemoRole({ children }: { children: ReactNode }) {
 
 // It locks a whole page. A block inside a page is left out for a viewer by the page itself.
 export function RequireOperator({ children, what }: { children: ReactNode; what: string }) {
-  const { canAct, setRole } = useRole();
-  if (canAct) return children;
+  const { canRead, setRole } = useRole();
+  if (canRead) return children;
   return (
     <EmptyState
       icon={Lock}

@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { JournalEntry, JournalThread } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -10,7 +11,7 @@ import { useThread } from './useThread';
 function withSource(source: DataSource, role: Role = 'operator') {
   return ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         {children}
       </RoleContext>
     </DataSourceProvider>
@@ -64,6 +65,13 @@ describe('useThread', () => {
     });
     expect(result.current).toBeNull();
     expect(queryThread).not.toHaveBeenCalled();
+  });
+
+  it('asks for an operator on a source that only reads', async () => {
+    const { result } = renderHook(() => useThread(['c017'], 0), {
+      wrapper: withSource({ ...createSimulatorSource(), can: CAN_NOTHING }),
+    });
+    await waitFor(() => expect(result.current).not.toBeNull());
   });
 
   it('drops an answer to the nodes it asked for before, and reads nothing for the new ones until theirs comes', async () => {

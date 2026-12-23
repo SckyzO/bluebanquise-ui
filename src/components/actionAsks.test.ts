@@ -53,18 +53,18 @@ describe('actionAsks', () => {
 
   it('each ask sends its pack call as jdoe', () => {
     const act = stub();
-    REASON_ASKS.maintStop.send(act, ['c017'], 'done');
+    REASON_ASKS.maintStop.send(act, ['c017'], 'jdoe', 'done');
     expect(act.maintStop).toHaveBeenCalledWith(['c017'], 'done', 'jdoe');
-    DIRECT_ASKS.bootBios.send(act, ['c017']);
+    DIRECT_ASKS.bootBios.send(act, ['c017'], 'jdoe');
     expect(act.power).toHaveBeenCalledWith(['c017'], 'bios', 'jdoe');
-    CONFIRM_ASKS.powerOff.send(act, ['c017']);
+    CONFIRM_ASKS.powerOff.send(act, ['c017'], 'jdoe');
     expect(act.power).toHaveBeenCalledWith(['c017'], 'off', 'jdoe');
-    DIRECT_ASKS.probe.send(act, ['c017']);
+    DIRECT_ASKS.probe.send(act, ['c017'], 'jdoe');
     expect(act.probe).toHaveBeenCalledWith(['c017'], 'jdoe');
   });
 
   it('the drain reason is limited for jdoe', () => {
-    expect(REASON_ASKS.drain.max).toBe(drainReasonMax('jdoe'));
+    expect(REASON_ASKS.drain.max('jdoe')).toBe(drainReasonMax('jdoe'));
   });
 
   it('the note ask writes to the store: one line of 1000 characters', () => {
@@ -135,7 +135,7 @@ describe('actionAsks', () => {
 
   it("the take-out ask: the drain's limit, danger, Take out", () => {
     expect(TAKE_OUT_ASK.name).toBe('Take out of production');
-    expect(TAKE_OUT_ASK.max).toBe(drainReasonMax('jdoe'));
+    expect(TAKE_OUT_ASK.max('jdoe')).toBe(drainReasonMax('jdoe'));
     expect(TAKE_OUT_ASK.noLeadingDash).toBe(true);
     expect(TAKE_OUT_ASK.danger).toBe(true);
     expect(TAKE_OUT_ASK.confirm).toBe('Take out');
@@ -153,19 +153,19 @@ describe('actionAsks', () => {
 
   it('requestOf keeps the reason of every ask, for the journal', () => {
     const act = stub();
-    const resume = requestOf(DIRECT_ASKS.resume, ['c017'], 'fan replaced');
+    const resume = requestOf(DIRECT_ASKS.resume, ['c017'], 'jdoe', 'fan replaced');
     expect(resume).toMatchObject({ name: 'Resume', hosts: ['c017'], reason: 'fan replaced' });
     resume.send(act);
     expect(act.resume).toHaveBeenCalledWith(['c017'], 'jdoe');
-    expect(requestOf(CONFIRM_ASKS.powerReset, ['c017'], 'hung')).toMatchObject({
+    expect(requestOf(CONFIRM_ASKS.powerReset, ['c017'], 'jdoe', 'hung')).toMatchObject({
       name: 'Power reset',
       reason: 'hung',
     });
-    const drain = requestOf(REASON_ASKS.drain, ['c017'], 'fan');
+    const drain = requestOf(REASON_ASKS.drain, ['c017'], 'jdoe', 'fan');
     expect(drain.reason).toBe('fan');
     drain.send(act);
     expect(act.drain).toHaveBeenCalledWith(['c017'], 'fan', 'jdoe');
     // A caller that asks none sends ''.
-    expect(requestOf(DIRECT_ASKS.probe, ['c017']).reason).toBe('');
+    expect(requestOf(DIRECT_ASKS.probe, ['c017'], 'jdoe').reason).toBe('');
   });
 });

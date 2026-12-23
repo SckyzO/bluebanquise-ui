@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Mode } from './app/mode';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
+import { parseMatchers, type AlertMatcher } from './data/matchers';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -82,6 +83,8 @@ export type Config = {
     verdictColor: VerdictColor;
   };
   kpis: Record<KpiKey, string>;
+  // Which alert says that a host is down. Text in config.json, parsed here.
+  alerts: { hostDown: AlertMatcher[] };
   operations: OperationsConfig;
   nodeMapStyle: NodeMapStyle;
 };
@@ -102,6 +105,7 @@ export const DEFAULT_CONFIG: Config = {
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
   hosts: { verdictColor: 'risk' },
   kpis: DEFAULT_KPI_EXPRESSIONS,
+  alerts: { hostDown: [{ name: 'alertname', op: '=', value: 'NodeDown' }] },
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
@@ -282,6 +286,20 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     }
   }
 
+  const rawAlerts = parsed.alerts ?? {};
+  if (!isRecord(rawAlerts)) {
+    problems.push('alerts must be an object');
+  }
+  const alerts = { ...base.alerts };
+  if (isRecord(rawAlerts) && rawAlerts.hostDown !== undefined) {
+    const { hostDown } = rawAlerts;
+    const matchers = typeof hostDown === 'string' ? parseMatchers(hostDown) : null;
+    if (matchers !== null) alerts.hostDown = matchers;
+    else {
+      problems.push('alerts.hostDown must be Prometheus matchers, such as alertname="NodeDown"');
+    }
+  }
+
   const rawOperations = parsed.operations ?? {};
   if (!isRecord(rawOperations)) {
     problems.push('operations must be an object');
@@ -314,13 +332,14 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the five objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the six objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
     ['slurm', rawSlurm, slurm],
     ['hosts', rawHosts, hosts],
     ['kpis', rawKpis, kpis],
+    ['alerts', rawAlerts, alerts],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>
     isRecord(raw) && isRecord(known)
@@ -362,7 +381,17 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
   ].filter((sentence) => sentence !== null);
   const warning = sentences.length ? sentences.join(' ') : null;
   return {
-    config: { clusterName, links, customLinks, slurm, hosts, kpis, operations, nodeMapStyle },
+    config: {
+      clusterName,
+      links,
+      customLinks,
+      slurm,
+      hosts,
+      kpis,
+      alerts,
+      operations,
+      nodeMapStyle,
+    },
     warning,
   };
 }

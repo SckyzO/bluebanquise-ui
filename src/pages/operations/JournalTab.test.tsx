@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { expand } from '../../data/nodeset';
 import type { JournalEntry, JournalPage, JournalQuery } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { nowWrapper } from './fixtures/source';
 import { JournalTab } from './JournalTab';
 
 function Where() {
@@ -23,7 +25,7 @@ function renderTab(
   prepare?.(source);
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         <MemoryRouter initialEntries={[url]}>
           <JournalTab />
           <Where />
@@ -143,6 +145,12 @@ describe('JournalTab', () => {
     expect(where()).toBe('?kind=notes');
   });
 
+  it('an operator reads the journal on a source that only reads', async () => {
+    const source = { ...createSimulatorSource(), can: CAN_NOTHING };
+    render(<JournalTab />, { wrapper: nowWrapper(source, 'operator', '/operations') });
+    expect(await screen.findByText(/Hung on an NFS mount/)).toBeInTheDocument();
+  });
+
   it('a viewer sees the lock and no query is sent', () => {
     const { queryJournal } = renderTab('/operations', 'viewer');
     expect(
@@ -253,7 +261,7 @@ describe('JournalTab', () => {
     const source = { ...real, queryJournal } as DataSource;
     render(
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <MemoryRouter>
             <JournalTab />
           </MemoryRouter>

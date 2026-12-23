@@ -97,9 +97,8 @@ const ROW = '[data-alert-fp]';
 /**
  * The alerts by alertname, each group foldable. The first one starts open, and stays the one open
  * by default when the counts reorder the groups; a choice of the user (open or folded) is kept for
- * the group while it exists. `silence` is null for a role that
- * cannot act: the rows then have no silence button. A click on a row calls `onOpen` with its
- * fingerprint.
+ * the group while it exists. `silence` is null where the user cannot silence: the rows then have no
+ * silence button. A click on a row calls `onOpen` with its fingerprint.
  */
 export function AlertGroups({
   groups,

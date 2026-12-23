@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, LIVE_DEFAULTS } from '../config';
+import { CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider } from '../data/source';
 import { createLiveSource } from '../live';
 import { createSimulatorSource } from '../sim';
@@ -116,6 +117,34 @@ describe('the Shell and the store', () => {
       </DataSourceProvider>
     );
     expect(report).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['reports them with no Director, for an operator on a source with a store', false, true, true],
+    ['reports nothing on a source without a store, with a Director', true, false, false],
+    ['reports nothing on a source without a store, with none', false, false, false],
+  ])('%s', (_, withDirector, store, reported) => {
+    const real = createSimulatorSource();
+    const reportFirstSeen = vi.fn();
+    const source = {
+      ...real,
+      can: { ...CAN_NOTHING, store },
+      store: { ...real.store, reportFirstSeen },
+    };
+    const session: Session = { get: () => JDOE, refused: () => false, subscribe: () => () => {} };
+    render(
+      <DataSourceProvider source={source}>
+        <DirectorProvider director={withDirector ? real.director : null}>
+          <App
+            router={router('/profile')}
+            loaded={{ config: DEFAULT_CONFIG, warning: null }}
+            session={session}
+          />
+        </DirectorProvider>
+      </DataSourceProvider>
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
+    expect(reportFirstSeen.mock.calls.length > 0).toBe(reported);
   });
 
   // The live store throws at any write: an effect that did would take the page down.

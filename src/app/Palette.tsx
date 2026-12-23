@@ -20,7 +20,7 @@ import { NodeActionDialogs, type NodeActionRequest } from '../components/actions
 import { useNodeAction } from '../components/actions/useNodeAction';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
-import { useSnapshot } from '../data/source';
+import { useSnapshot, useSource } from '../data/source';
 import { parseNodeset } from '../data/validate';
 import { focusPageHeading } from './focus';
 import { keepsFocus } from './routeFocus';
@@ -47,8 +47,8 @@ const SET_ACTIONS: { key: NodeActionKey; icon: LucideIcon; words: string }[] = [
  * The command palette: the pages, the hosts that match what is typed, and, for a node set, the
  * actions an operator can run on it. They are the node menus' items, so the palette bypasses no
  * guard: an item that acts on none of the nodes, or that the role may not send, is disabled with
- * why, and an enabled one opens the shared action dialog. A viewer gets the pages that open for
- * them and nothing else.
+ * why, and an enabled one opens the shared action dialog. An action the source cannot serve is
+ * absent. A viewer gets the pages that open for them and nothing else.
  */
 export function Palette({
   open,
@@ -62,7 +62,8 @@ export function Palette({
   const hosts = useSnapshot(selectHosts);
   const sources = useSnapshot(selectSources);
   const silences = useSnapshot(selectSilences);
-  const { role, canAct } = useRole();
+  const { role, canRead, canAct } = useRole();
+  const { can } = useSource();
   const access = usePageAccess();
   const { preferences } = usePreferences();
   const send = useNodeAction();
@@ -84,8 +85,8 @@ export function Palette({
   const showProfile = 'profile'.includes(text);
   const showShortcuts = 'keyboard shortcuts help keys ?'.includes(text);
   const matching =
-    !canAct || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
-  const parsed = canAct
+    !canRead || text === '' ? [] : hosts.filter((h) => h.name.includes(text)).slice(0, HOST_LIMIT);
+  const parsed = canRead
     ? parseNodeset(query, (name) => (byName.has(name) ? null : `Not in the inventory: ${name}`))
     : { error: '' };
   // A filter of a page that does not open here, or not for this role, is left out.
@@ -97,7 +98,7 @@ export function Palette({
       ? []
       : menuItems(
           set.map((name) => byName.get(name)!),
-          { role, sources, silences }
+          { role, can, sources, silences }
         );
   // One node gets the host page's menu: Drain only while it is not drained or down, Start
   // maintenance only while it is not in maintenance.
@@ -186,7 +187,7 @@ export function Palette({
         hotkey={HOTKEY}
       >
         <CommandPalette.Input
-          placeholder={canAct ? 'Go to a page or host, or type a node set' : 'Go to a page'}
+          placeholder={canRead ? 'Go to a page or host, or type a node set' : 'Go to a page'}
           value={query}
           onValueChange={setQuery}
           onClose={close}
@@ -203,7 +204,7 @@ export function Palette({
                   // The bare name: cmdk ranks by score, and an exact name scores 1.0, above "<set> probe"
                   // (0.99), so Enter on a typed host opens it whatever the order of the groups.
                   value={h.name}
-                  meta={`${h.rack}, ${h.fed}`}
+                  meta={h.rack === null ? h.fed : `${h.rack}, ${h.fed}`}
                   onSelect={() => go(`/hosts/${h.name}`)}
                 >
                   {h.name}
@@ -230,16 +231,18 @@ export function Palette({
               >
                 Show these hosts
               </CommandPalette.Item>
-              <CommandPalette.Item
-                icon={RefreshCw}
-                value={valueOf('probe')}
-                onSelect={() => {
-                  close();
-                  send('probe', set, '');
-                }}
-              >
-                {menuLabel('probe')}
-              </CommandPalette.Item>
+              {canAct && (
+                <CommandPalette.Item
+                  icon={RefreshCw}
+                  value={valueOf('probe')}
+                  onSelect={() => {
+                    close();
+                    send('probe', set, '');
+                  }}
+                >
+                  {menuLabel('probe')}
+                </CommandPalette.Item>
+              )}
               {usable.map(setItem)}
             </CommandPalette.Group>
           )}

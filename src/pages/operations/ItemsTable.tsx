@@ -19,7 +19,7 @@ import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig, type OperationsConfig } from '../../config';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
 import { nodeCount } from './planned';
 import { ROW_NODES } from './rowFocus';
@@ -292,12 +292,12 @@ const whoName = (row: Row) => row.who.holders[0]?.user ?? row.who.startedBy ?? '
 
 function Action({
   row,
-  canAct,
+  canWrite,
   onTake,
   onTakeOver,
 }: {
   row: Row;
-  canAct: boolean;
+  canWrite: boolean;
   onTake(hosts: string[]): void;
   onTakeOver(row: Row): void;
 }) {
@@ -305,9 +305,9 @@ function Action({
   const label = ACTION_LABELS[row.action];
   // The nodes name the button among the others of the table.
   const name = `${label} ${fold(row.hosts)}`;
-  if (!canAct) {
+  if (!canWrite) {
     return (
-      <OperatorButton size="sm" variant="secondary" aria-label={name}>
+      <OperatorButton needs="store" size="sm" variant="secondary" aria-label={name}>
         {label}
       </OperatorButton>
     );
@@ -344,13 +344,13 @@ function Action({
  * The rows, 25 a page, each column sortable; with no sort, the default order of `stagesOf`. Take
  * it hands over the nodes nobody holds, Take over… the row, for its dialog; Finish opens the host
  * page. A click, or Enter, on a row hands it to `onOpen`, for its panel; a click on its action does
- * not. `canRead` false shows no free text, `canAct` false disables the actions. With no row, the
- * empty state says why: the filters are the caller's, so `DataTable` cannot tell nothing to show
- * from everything filtered out.
+ * not. `canRead` false shows no free text, `canWrite` false disables the actions; a source without a
+ * store has no Action column. With no row, the empty state says why: the filters are the caller's, so
+ * `DataTable` cannot tell nothing to show from everything filtered out.
  */
 export function ItemsTable({
   rows,
-  canAct,
+  canWrite,
   canRead,
   onTake,
   onTakeOver,
@@ -360,7 +360,7 @@ export function ItemsTable({
   emptyAction,
 }: {
   rows: Row[];
-  canAct: boolean;
+  canWrite: boolean;
   canRead: boolean;
   onTake(hosts: string[]): void;
   onTakeOver(row: Row): void;
@@ -372,6 +372,7 @@ export function ItemsTable({
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { operations: config } = useConfig();
+  const { can } = useSource();
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
       {
@@ -435,9 +436,13 @@ export function ItemsTable({
       // The node set: a node is in one row at most, and a cause carries reasons.
       rowKey={(row) => fold(row.hosts)}
       onRowClick={onOpen}
-      renderRowAction={(row) => (
-        <Action row={row} canAct={canAct} onTake={onTake} onTakeOver={onTakeOver} />
-      )}
+      renderRowAction={
+        can.store
+          ? (row) => (
+              <Action row={row} canWrite={canWrite} onTake={onTake} onTakeOver={onTakeOver} />
+            )
+          : undefined
+      }
       pageSize={PAGE_SIZE}
       density="compact"
       mobileLayout="cards"

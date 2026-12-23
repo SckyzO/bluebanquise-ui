@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import type { Director } from '../sim/director';
+import { CAN_ALL } from './fixtures/can';
 import type { Series, Snapshot } from './model';
 import type { RangeQuery } from './range';
 import { DataSourceProvider, type DataSource } from './source';
@@ -18,6 +19,7 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
   let now = 10_000_000;
   const queryRange = vi.fn(answer);
   const source: DataSource = {
+    can: CAN_ALL,
     subscribe: () => () => {},
     getSnapshot: () => ({ now }) as unknown as Snapshot,
     hostDetail: () => null,

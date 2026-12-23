@@ -143,7 +143,19 @@ export interface StoreActions {
   linkSilence(silenceId: string, hosts: string[]): void;
 }
 
+/** What a source does beyond reading. A control it cannot serve is absent, whatever the role. */
+export interface Can {
+  /** The actions on the packs. */
+  actions: boolean;
+  /** Alertmanager's silences. */
+  silences: boolean;
+  /** BBUI's own store: claims, notes, plans. */
+  store: boolean;
+}
+
 export interface DataSource {
+  /** Fixed for the life of the source. */
+  readonly can: Can;
   /** Calls `listener` after each change of the snapshot; gives back the unsubscribe function. */
   subscribe(listener: () => void): () => void;
   /** The current snapshot: the same object until the next change, a new one after it. */

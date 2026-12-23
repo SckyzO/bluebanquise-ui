@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesProvider } from '../app/PreferencesProvider';
 import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_NOTHING } from '../data/fixtures/can';
 import { nodeGridStateClass } from '@sckyzo/cosmos-react';
 import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
@@ -32,7 +33,7 @@ afterEach(() => {
 function renderMap(role: Role, map: ReactNode, source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         <MemoryRouter>
           <Routes>
             <Route path="/" element={map} />
@@ -100,6 +101,18 @@ describe('ClusterMap', () => {
     expect(screen.getByText('Host page')).toBeInTheDocument();
   });
 
+  it('opens host pages for an operator on a source that only reads', () => {
+    renderMap('operator', <ClusterMap layer="fed" />, {
+      ...createSimulatorSource(),
+      can: CAN_NOTHING,
+    });
+    const c017 = screen.getByRole('button', { name: /^c017,/ });
+    fireEvent.mouseOver(c017);
+    expect(within(screen.getByRole('tooltip')).getByText(/Click to open/)).toBeInTheDocument();
+    fireEvent.click(c017);
+    expect(screen.getByText('Host page')).toBeInTheDocument();
+  });
+
   it('shows a toast, and no page, when a viewer clicks a cell', () => {
     renderMap('viewer', <ClusterMap layer="fed" />);
     fireEvent.click(screen.getByRole('button', { name: /^c017,/ }));
@@ -134,6 +147,17 @@ describe('ClusterMap', () => {
     expect(within(screen.getByRole('tooltip')).getByText('mg1')).toBeInTheDocument();
     fireEvent.mouseLeave(screen.getByRole('button', { name: /^mg1,/ }));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('says where a host is in the tooltip, without the rack of a host that has none', () => {
+    const { source, tick } = handTicked(createSimulatorSource());
+    renderMap('operator', <ClusterMap layer="fed" />, source);
+    fireEvent.mouseOver(screen.getByRole('button', { name: /^c017,/ }));
+    const tip = () => within(screen.getByRole('tooltip'));
+    expect(tip().getByText('fn_compute, rack r01')).toBeInTheDocument();
+    act(() => tick((s) => ({ ...s, hosts: s.hosts.map((h) => ({ ...h, rack: null })) })));
+    expect(tip().getByText('fn_compute')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent(/rack|null/);
   });
 
   it('tells a viewer in the tooltip that host pages need the operator level', () => {

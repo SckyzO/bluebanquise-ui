@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '../../config';
+import { parseMatchers } from '../../data/matchers';
 import type { Alert, Host, Silence, SlurmJob } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import type { NodeActionKey } from '../actionAsks';
-import { impactOf } from './impact';
+import { impactOf, type SilenceScope } from './impact';
 
 function node(name: string, over: Partial<Host> = {}): Host {
   return {
@@ -217,6 +219,10 @@ describe('impactOf', () => {
   });
 
   describe('the silence lines', () => {
+    const only = (alertname: string, hostDown?: string): SilenceScope => ({
+      alertname,
+      hostDown: hostDown === undefined ? DEFAULT_CONFIG.alerts.hostDown : parseMatchers(hostDown)!,
+    });
     const alert = (name: string, host: string | null, over: Partial<Alert> = {}): Alert => ({
       fp: `${name}-${host}`,
       name,
@@ -226,6 +232,7 @@ describe('impactOf', () => {
       since: 0,
       state: 'firing',
       silencedBy: [],
+      labels: { alertname: name, ...(host !== null && { host }) },
       ...over,
     });
     const silence = (id: string, hosts: string, alertname?: string): Silence => ({
@@ -253,16 +260,16 @@ describe('impactOf', () => {
     const s = { ...snapshot, alerts };
 
     it('Silence: the firing alerts it mutes, and what still notifies for one alert name', () => {
-      expect(impactOf('silence', four, s, 'HostHighTemperature')).toEqual([
+      expect(impactOf('silence', four, s, only('HostHighTemperature'))).toEqual([
         info('Mutes 4 firing alerts now.'),
         info('NodeDown and the other alerts on these nodes still notify.'),
       ]);
-      expect(impactOf('silence', ['c001'], s, 'HostHighTemperature')).toEqual([
+      expect(impactOf('silence', ['c001'], s, only('HostHighTemperature'))).toEqual([
         info('Mutes 1 firing alert now.'),
         info('NodeDown and the other alerts on this node still notify.'),
       ]);
       // NodeDown is the scope: the other alerts still notify.
-      expect(impactOf('silence', four, s, 'NodeDown')).toEqual([
+      expect(impactOf('silence', four, s, only('NodeDown'))).toEqual([
         info('Mutes 1 firing alert now.'),
         info('The other alerts on these nodes still notify.'),
       ]);
@@ -272,10 +279,35 @@ describe('impactOf', () => {
       expect(impactOf('silence', ['c303'], s, null)).toEqual([
         info('No alert fires on this node now: the silence mutes them once they do.'),
       ]);
-      expect(impactOf('silence', ['c303', 'c304'], s, 'NodeDown')).toEqual([
+      expect(impactOf('silence', ['c303', 'c304'], s, only('NodeDown'))).toEqual([
         info('NodeDown does not fire on these nodes now: the silence mutes it once it does.'),
         info('The other alerts on these nodes still notify.'),
       ]);
+    });
+
+    // The second sentence, on c001: what a silence of `alertname` leaves notifying.
+    const still = (alertname: string, hostDown: string) =>
+      impactOf('silence', ['c001'], s, only(alertname, hostDown))[1].text;
+
+    it('Silence: names the host-down alert of the configuration', () => {
+      const one = 'alertname="HostInstanceDown", job=~".+_node"';
+      expect(still('HostHighTemperature', one)).toBe(
+        'HostInstanceDown and the other alerts on this node still notify.'
+      );
+      // Its other labels are not known here: the name alone says it is the one.
+      expect(still('HostInstanceDown', one)).toBe('The other alerts on this node still notify.');
+      expect(still('NodeDown', one)).toBe(
+        'HostInstanceDown and the other alerts on this node still notify.'
+      );
+    });
+
+    it('Silence: says "The host-down alert" when the matchers hold several names, or none', () => {
+      const several = 'alertname=~"HostInstanceDown|DemoHostDown"';
+      const other = 'The host-down alert and the other alerts on this node still notify.';
+      expect(still('HostHighTemperature', several)).toBe(other);
+      expect(still('DemoHostDown', several)).toBe('The other alerts on this node still notify.');
+      // No matcher on the name: no name says that it is the host-down alert.
+      expect(still('HostInstanceDown', 'job="node"')).toBe(other);
     });
 
     it('Expire silence: the alerts that no other silence still holds notify again', () => {

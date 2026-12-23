@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router';
 import { Console } from '../../components/Console';
-import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
+import { knownFacts } from '../../data/inventoryFacts';
+import type { ActionJob, LogLine, SlurmJob, Snapshot } from '../../data/model';
+import { useSnapshot } from '../../data/source';
 import { Gpus } from './Gpus';
 import type { GpuPresence } from './gpus';
 import type { OpenLogbook } from './HostActionDialogs';
@@ -14,6 +16,8 @@ import { OverviewTab } from './OverviewTab';
 import { Probes } from './Probes';
 import type { HostInput } from './production';
 import type { HostSection } from './sections';
+
+const selectHosts = (s: Snapshot) => s.hosts;
 
 /** What the host page's layout gives its section: the data it holds once, for every section. */
 export type HostOutlet = {
@@ -40,6 +44,8 @@ export type HostOutlet = {
 export function SectionPage() {
   const { section, input, logs, jobs, actions, paused, gpus, onLogbook, todo } =
     useOutletContext<HostOutlet>();
+  const hosts = useSnapshot(selectHosts);
+  const known = useMemo(() => knownFacts(hosts), [hosts]);
   const { detail, now } = input;
   const { name } = detail.host;
   switch (section) {
@@ -47,6 +53,7 @@ export function SectionPage() {
       return (
         <OverviewTab
           input={input}
+          known={known}
           logs={logs}
           jobs={jobs}
           paused={paused}
@@ -78,6 +85,6 @@ export function SectionPage() {
     case 'console':
       return <Console host={name} lines={detail.console} />;
     case 'inventory':
-      return <InventoryTab detail={detail} />;
+      return <InventoryTab detail={detail} known={known} />;
   }
 }

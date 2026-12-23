@@ -1,4 +1,5 @@
 import { groupsOf } from '../../../src/sim/checks';
+import { required } from '../../../src/data/inventoryFacts';
 import type { InventoryHost } from '../../../src/data/model';
 import type { Proposed } from '../proposed';
 import type { Route } from './router';
@@ -17,8 +18,9 @@ export type FederatorHost = {
 
 const sortedGroups = (inv: InventoryHost): string[] => [...groupsOf(inv)].sort();
 
-function interfacesOf({ ip, ibIp }: InventoryHost): FederatorHost['network_interfaces'] {
-  const admin = { interface: 'eno1', ip4: ip, network: 'net-admin' };
+function interfacesOf({ name, ip, ibIp }: InventoryHost): FederatorHost['network_interfaces'] {
+  const ip4 = required(ip, `the address of ${name}`);
+  const admin = { interface: 'eno1', ip4, network: 'net-admin' };
   return ibIp === null ? [admin] : [admin, { interface: 'ib0', ip4: ibIp, network: 'net-ib' }];
 }
 

@@ -7,7 +7,8 @@ import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { hostRoute } from '../app/hostRoute';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
-import { RoleContext } from '../app/role';
+import { RoleContext, roleValue } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
 import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { ConfigContext, DEFAULT_CONFIG } from '../config';
@@ -49,7 +50,7 @@ function mount(url: string, source: DataSource, { routeFocus = false } = {}) {
             setAppearance: () => {},
           }}
         >
-          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
             <BatchRunner>
               <MemoryRouter initialEntries={[url]}>
                 <LinkProvider component={AppLink}>

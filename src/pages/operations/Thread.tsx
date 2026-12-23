@@ -3,7 +3,7 @@
 // node of the item, checked or not. Operators only: it holds notes and reasons.
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';
 import { useRef, useState } from 'react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { eventLabel } from '../../data/journalKinds';
@@ -44,9 +44,9 @@ function journalHref(hosts: readonly string[]): string {
 }
 
 /**
- * The thread of `hosts` since `since` (0 for no bound), and its composer. A comment is one line:
- * its line breaks fold into spaces. A text the store refuses, past 1000 characters, stays in the
- * field, and the toast says why.
+ * The thread of `hosts` since `since` (0 for no bound), and its composer where the user can write. A
+ * comment is one line: its line breaks fold into spaces. A text the store refuses, past 1000
+ * characters, stays in the field, and the toast says why.
  */
 export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
   const thread = useThread(hosts, since);
@@ -54,6 +54,7 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
   const timeZone = useTimeZone();
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user, canWrite } = useRole();
   const [text, setText] = useState('');
   const set = fold(hosts);
 
@@ -63,7 +64,7 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
   // Cosmos gives the text trimmed.
   const add = (typed: string) => {
     const note = typed.replace(/\s*[\r\n]+\s*/g, ' ');
-    if (storeWrite(`Note added to ${set}`, () => store.addNote(hosts, note, USER))) setText('');
+    if (storeWrite(`Note added to ${set}`, () => store.addNote(hosts, note, user))) setText('');
     else refused.current = true;
   };
   const change = (next: string) => {
@@ -86,14 +87,16 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
         }
         emptyDescription={thread?.error ?? undefined}
         composer={
-          <CommentComposer
-            value={text}
-            onChange={change}
-            onSubmit={add}
-            rows={1}
-            label="Add a comment"
-            labels={{ placeholder: `Add a comment… (signed ${USER})` }}
-          />
+          canWrite ? (
+            <CommentComposer
+              value={text}
+              onChange={change}
+              onSubmit={add}
+              rows={1}
+              label="Add a comment"
+              labels={{ placeholder: `Add a comment… (signed ${user})` }}
+            />
+          ) : undefined
         }
       >
         {thread?.entries.map((entry) => (

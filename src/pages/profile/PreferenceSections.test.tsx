@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
 
@@ -28,7 +29,7 @@ describe('the preference sections', () => {
 
   it('Keyboard has no Most used list', () => {
     render(
-      <RoleContext value={{ user: 'jdoe', role: 'admin', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'admin' }, CAN_ALL, () => {})}>
         <PreferencesProvider>
           <KeyboardSection id="keyboard" title="Keyboard" />
         </PreferencesProvider>

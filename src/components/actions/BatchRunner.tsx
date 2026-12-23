@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import type { ActionJob, Snapshot } from '../../data/model';
 import type { ActionRequest } from '../../data/runAction';
 import { useSnapshot, useSource } from '../../data/source';
@@ -64,7 +64,7 @@ type Step = { job: string } | { refused: string | null };
 export function BatchRunner({ children }: { children: ReactNode }) {
   const source = useSource();
   const run = useRunAction();
-  const { role } = useRole();
+  const { user, role } = useRole();
   // The role as of now, for a step sent long after the render that started its action.
   const roleNow = useRef(role);
   useEffect(() => {
@@ -100,9 +100,9 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   // Writes that these hosts of an action were never sent, and why: its entry, written with its first
   // call, named them.
   const recordNotSent = useCallback(
-    (name: string, hosts: string[], why: string) => {
+    (name: string, hosts: string[], why: string, by: string) => {
       try {
-        source.store.recordAction({ hosts, action: notSentName(name), text: why }, USER);
+        source.store.recordAction({ hosts, action: notSentName(name), text: why }, by);
       } catch (e) {
         if (!(e instanceof Error)) throw e;
         warnNotJournaled(e.message);
@@ -125,7 +125,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       // The one entry of the action: every host, and in how many batches.
       const first = run(
         title(0),
-        { ...requestOf(ask, batches[0]!, reason), hosts, batches: count },
+        { ...requestOf(ask, batches[0]!, user, reason), hosts, batches: count },
         onRefused
       );
       if (first === null) return null;
@@ -135,7 +135,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         key,
         hosts,
         reason,
-        by: USER,
+        by: user,
         sentAt: at,
         jobs: [first],
         batches: batches.map((batch, i) => ({
@@ -165,7 +165,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       const leaveUnsent = (from: number, to: number, refused: string, why: string) => {
         update((batch, i) => (i >= from && i < to ? { ...batch, refused } : batch));
         const unsent = batches.slice(from, to).flat();
-        recordNotSent(ask.name, unsent, why);
+        recordNotSent(ask.name, unsent, why, user);
         return unsent;
       };
 
@@ -176,7 +176,12 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       const send = (i: number) => {
         // The admin rule counts every node of the action, not this batch's: a last batch of one
         // node is still part of a power change on many.
-        const step = sendStep(key, hosts.length, title(i), requestOf(ask, batches[i]!, reason));
+        const step = sendStep(
+          key,
+          hosts.length,
+          title(i),
+          requestOf(ask, batches[i]!, user, reason)
+        );
         if ('job' in step) {
           const sentAt = source.getSnapshot().now;
           update((batch, j) => (j === i ? { ...batch, sentAt, job: step.job } : batch), step.job);
@@ -202,7 +207,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       if (count > 1) later(1);
       return action;
     },
-    [run, source, sendStep, recordNotSent]
+    [run, source, user, sendStep, recordNotSent]
   );
 
   // The take-outs whose drain job has not ended yet, by the drain's id: a ref, so that each is
@@ -222,12 +227,9 @@ export function BatchRunner({ children }: { children: ReactNode }) {
     (takeOut: SentAction, hosts: string[]) => {
       const ask = REASON_ASKS.maintStart;
       const title = actionToast(ask.name, hosts);
-      const step = sendStep(
-        'maintStart',
-        hosts.length,
-        title,
-        requestOf(ask, hosts, takeOut.reason)
-      );
+      // Signed by who took the nodes out, whoever the session's user is once the drain ends.
+      const request = requestOf(ask, hosts, takeOut.by, takeOut.reason);
+      const step = sendStep('maintStart', hosts.length, title, request);
       const job = 'job' in step ? step.job : null;
       const refused = 'job' in step ? null : (step.refused ?? NOT_SENT_ROLE);
       setSent((all) => {
@@ -241,10 +243,10 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       });
       if ('job' in step) return;
       if (step.refused === null) {
-        recordNotSent(ask.name, hosts, ROLE_CHANGED);
+        recordNotSent(ask.name, hosts, ROLE_CHANGED, takeOut.by);
         toastRoleLost(ask.name, hosts);
       } else {
-        recordNotSent(ask.name, hosts, step.refused);
+        recordNotSent(ask.name, hosts, step.refused, takeOut.by);
         toast.error(`${title}: refused`, { description: step.refused });
       }
     },

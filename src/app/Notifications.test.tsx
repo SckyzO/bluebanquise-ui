@@ -4,14 +4,15 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '../data/model';
-import { DataSourceProvider, type DataSource } from '../data/source';
+import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { DirectorProvider } from './directorContext';
 import { Notifications } from './Notifications';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { DEFAULT_APPEARANCE } from './appearance';
 import { PreferencesContext } from './preferencesContext';
-import { RoleContext, type Role } from './role';
+import { RoleContext, roleValue, type Role } from './role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -41,12 +42,18 @@ const note = (n: number, tone: Notification['tone'] = 'err'): Notification => ({
 });
 
 // The simulator's snapshot, with the notifications of the test, which it can add to.
-function bell(initial: Notification[], role: Role = 'operator', times: 'local' | 'utc' = 'local') {
+function bell(
+  initial: Notification[],
+  role: Role = 'operator',
+  times: 'local' | 'utc' = 'local',
+  can: Can = CAN_ALL
+) {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
   let snapshot = { ...base.getSnapshot(), notifications: initial };
   const source: DataSource = {
     ...base,
+    can,
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -63,7 +70,7 @@ function bell(initial: Notification[], role: Role = 'operator', times: 'local' |
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
           <MemoryRouter>
             <Notifications />
           </MemoryRouter>
@@ -104,6 +111,12 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.queryByText(/UTC/)).not.toBeInTheDocument();
     expect(screen.getByText(/^\d\d:00:07$/)).toBeInTheDocument();
+  });
+
+  it('tells an operator what is not an alert too, on a source that only reads', () => {
+    bell([{ ...note(1), kind: 'job', title: 'Drain c001' }], 'operator', 'local', CAN_NOTHING);
+    fireEvent.click(trigger());
+    expect(screen.getByText('Drain c001')).toBeInTheDocument();
   });
 
   it('counts again what arrives after the panel was read, and toasts it once', () => {
@@ -179,7 +192,7 @@ describe('the notifications bell', () => {
     render(
       <DataSourceProvider source={source}>
         <DirectorProvider director={director}>
-          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
             <MemoryRouter>
               <Notifications />
             </MemoryRouter>

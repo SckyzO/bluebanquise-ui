@@ -6,8 +6,10 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { ClusterEvent, HostDetail, InventoryHost } from '../../data/model';
+import type { InventoryFact } from '../../data/inventoryFacts';
 import type { HostInput } from '../../data/production';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
@@ -43,7 +45,7 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
       }}
     >
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           {children}
         </RoleContext>
       </DataSourceProvider>
@@ -60,11 +62,20 @@ function supervisionWith(probes: HostDetail['supervision']['probes']): HostDetai
 const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, output: '' } as const;
 
 const PARTITIONS = ['gpu', 'debug'];
+const ALL_FACTS: ReadonlySet<InventoryFact> = new Set(['rack', 'hw', 'os']);
 const identity = (
   inventory: InventoryHost,
   supervision: HostDetail['supervision'],
-  partitions: string[] = PARTITIONS
-) => <IdentityCard inventory={inventory} supervision={supervision} partitions={partitions} />;
+  partitions: string[] = PARTITIONS,
+  known: ReadonlySet<InventoryFact> = ALL_FACTS
+) => (
+  <IdentityCard
+    inventory={inventory}
+    known={known}
+    supervision={supervision}
+    partitions={partitions}
+  />
+);
 const open = () =>
   fireEvent.click(
     within(screen.getByRole('region', { name: 'Identity' })).getByRole('button', { name: /Toggle/ })
@@ -94,9 +105,9 @@ describe('IdentityCard', () => {
         .map((li) => li.textContent)
     ).toEqual([inventory.group, inventory.hw, inventory.os]);
     expect(groups).toHaveClass('font-mono');
-    expect(screen.getByText(inventory.ip)).toBeInTheDocument();
+    expect(screen.getByText(inventory.ip!)).toBeInTheDocument();
     expect(screen.getByText(`c017-bmc, ${inventory.bmcIp}`)).toBeInTheDocument();
-    expect(screen.getByText(inventory.rack)).toBeInTheDocument();
+    expect(screen.getByText(inventory.rack!)).toBeInTheDocument();
   });
 
   it('pairs each label with its value, partitions joined by ", "', () => {
@@ -118,11 +129,46 @@ describe('IdentityCard', () => {
       expect(dd?.tagName, label).toBe('DD');
       return dd as HTMLElement;
     };
-    expect(value('Address')).toHaveTextContent(inventory.ip);
+    expect(value('Address')).toHaveTextContent(inventory.ip!);
     expect(value('InfiniBand')).toHaveTextContent('10.20.0.17');
     expect(value('BMC')).toHaveTextContent(`c017-bmc, ${inventory.bmcIp}`);
-    expect(value('Rack')).toHaveTextContent(inventory.rack);
+    expect(value('Rack')).toHaveTextContent(inventory.rack!);
     expect(value('Partitions')).toHaveTextContent(PARTITIONS.join(', '));
+  });
+
+  describe('on a host the inventory says little of', () => {
+    const nothing = { rack: null, hw: null, os: null, ip: null, ibIp: null, bmcIp: null };
+    const card = (over: Partial<InventoryHost>, known: ReadonlySet<InventoryFact>) => {
+      const { inventory, supervision } = detailOf('c017');
+      render(identity({ ...inventory, ...over }, supervision, [], known));
+      open();
+      const region = screen.getByRole('region', { name: 'Identity' });
+      expect(region).not.toHaveTextContent(/null/);
+      return within(region);
+    };
+    const terms = () => screen.getAllByRole('term').map((t) => t.textContent);
+    const groups = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+
+    it('has the function group and the drift only, and says so, when no host has more', () => {
+      const region = card(nothing, new Set());
+      expect(region.getByText('groups, drift')).toBeInTheDocument();
+      expect(terms()).toEqual(['Groups', 'Drift']);
+      expect(groups()).toEqual(['fn_compute']);
+    });
+
+    it('says "Unknown" for what other hosts have, and drops the addresses it lacks', () => {
+      const region = card(nothing, ALL_FACTS);
+      expect(region.getByText('groups, rack, drift')).toBeInTheDocument();
+      expect(terms()).toEqual(['Groups', 'Rack', 'Drift']);
+      expect(region.getByText('Unknown')).toBeInTheDocument();
+      expect(groups()).toEqual(['fn_compute', 'Unknown hardware', 'Unknown OS']);
+    });
+
+    it('names the addresses and the BMC apart', () => {
+      const region = card({ bmcIp: null }, ALL_FACTS);
+      expect(region.getByText('groups, addresses, rack, drift')).toBeInTheDocument();
+      expect(terms()).not.toContain('BMC');
+    });
   });
 
   it('drops the Partitions row when the node has none', () => {
@@ -263,6 +309,7 @@ describe('the right column', () => {
       <InUtc now={Date.now()}>
         <IdentityCard
           inventory={detail.inventory}
+          known={ALL_FACTS}
           supervision={detail.supervision}
           partitions={detail.host.partitions}
         />

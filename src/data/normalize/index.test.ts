@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import type { InventoryHost } from '../model';
-import type { PromQueryRangeResponse, SummaryV1, WireBundle } from '../wire';
-import { fromWire } from './index';
+import amAlerts from '../fixtures/am-alerts.json';
+import lokiQueryRange from '../fixtures/loki-query-range.json';
+import promAlerts from '../fixtures/prom-alerts.json';
+import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
+import type { InventoryHost, Snapshot } from '../model';
+import type {
+  AmAlertV2,
+  LokiQueryResponse,
+  PromAlertsResponse,
+  PromQueryRangeResponse,
+  SlurmrestdJobs,
+  SummaryV1,
+  WireBundle,
+} from '../wire';
+import { fromWire, type Refresh } from './index';
+import { NO_PART, partsOf, type ReadFailure, type WireParts } from './parts';
 
 describe('fromWire', () => {
   const T = 1_794_746_790;
@@ -111,7 +124,10 @@ describe('fromWire', () => {
     packJobs: { supervision: [], operation: [], slurm: [] },
   };
   const inventory = ['a', 'b', 'c', 'd'].map(inventoryHost);
-  const snapshot = fromWire(wire, inventory, T * 1000, 1);
+  const NOW = T * 1000;
+  const REFRESH: Refresh = { alertmanager: 1, prometheus: 1, loki: 1 };
+  const read = (bundle: WireBundle) => fromWire(partsOf(bundle, inventory, NOW), NOW, REFRESH);
+  const snapshot = read(wire);
   const at = (name: string) => snapshot.hosts.find((h) => h.name === name)!;
 
   it('keeps the failed checks of a host', () => {
@@ -177,12 +193,12 @@ describe('fromWire', () => {
   });
 
   it('gives unknown tiles for a pack that did not answer', () => {
-    const empty = fromWire({ ...wire, summaries: [] }, inventory, T * 1000, 1);
+    const empty = read({ ...wire, summaries: [] });
     expect(empty.sources.operation).toMatchObject({ state: 'unknown', version: null });
   });
 
   it('reads the cluster metrics, an empty series for a query that found nothing', () => {
-    const { metrics } = fromWire(wire, inventory, T * 1000, 1);
+    const { metrics } = read(wire);
     expect(metrics.cpuAllocRatio).toEqual({
       name: 'cluster:slurm_cpus_alloc:ratio',
       points: [{ t: T * 1000, v: 0.5 }],
@@ -196,12 +212,7 @@ describe('fromWire', () => {
       [T, 'NaN'],
       [T + 5, 'NaN'],
     ]);
-    const { metrics } = fromWire(
-      { ...wire, metrics: { ...wire.metrics, gpuAllocRatio: nan } },
-      inventory,
-      T * 1000,
-      1
-    );
+    const { metrics } = read({ ...wire, metrics: { ...wire.metrics, gpuAllocRatio: nan } });
     expect(metrics.gpuAllocRatio.points).toEqual([]);
   });
 
@@ -210,12 +221,273 @@ describe('fromWire', () => {
       status: 'success',
       data: { resultType: 'matrix', result: [{ metric: {}, values: [[T, '0.5']] }] },
     };
-    const { metrics } = fromWire(
-      { ...wire, metrics: { ...wire.metrics, gpuAllocRatio: bare } },
-      inventory,
-      T * 1000,
-      1
-    );
+    const { metrics } = read({ ...wire, metrics: { ...wire.metrics, gpuAllocRatio: bare } });
     expect(metrics.gpuAllocRatio).toEqual({ name: '', points: [{ t: T * 1000, v: 0.5 }] });
+  });
+
+  describe('when a read is missing, late or failed', () => {
+    const AUDIT =
+      'AUDIT user="jdoe" pack="operation" action="power" hosts="b" result="ok" job="" message="off"';
+    // Every read with something to show. The tools: 2 firing alerts, 1 silenced, 1 pending, 4 lines.
+    const whole = (): WireParts =>
+      partsOf(
+        {
+          ...wire,
+          alerts: amAlerts as AmAlertV2[],
+          silences: [
+            {
+              id: 's-1',
+              matchers: [{ name: 'host', value: 'svc4', isRegex: false }],
+              annotations: {},
+              createdBy: 'jdoe',
+              comment: 'clock',
+              startsAt: '2026-11-15T09:30:00.000Z',
+              endsAt: '2026-11-15T13:30:00.000Z',
+              updatedAt: '2026-11-15T09:30:00.000Z',
+              status: { state: 'active' },
+            },
+          ],
+          pending: promAlerts as PromAlertsResponse,
+          logs: lokiQueryRange as unknown as LokiQueryResponse,
+          audit: {
+            status: 'success',
+            data: {
+              resultType: 'streams',
+              result: [
+                {
+                  stream: { unit: 'bluebanquise-operation-api' },
+                  values: [[`${T}000000000`, AUDIT]],
+                },
+              ],
+            },
+          },
+          supervisionEvents: {
+            a: {
+              events: [
+                { number: 7, kind: 'Error', time: '2026-11-15T09:26:00Z', message: 'failed: ssh' },
+              ],
+            },
+          },
+          packJobs: {
+            supervision: [
+              {
+                job: 'p-1',
+                action: 'probe',
+                host: 'a',
+                by: 'jdoe',
+                state: 'running',
+                message: 'Probe running',
+                started: T,
+                ended: null,
+              },
+            ],
+            operation: [],
+            slurm: [],
+          },
+          jobs: slurmrestdJobs as SlurmrestdJobs,
+        },
+        inventory,
+        NOW
+      );
+    const snap = (parts: Partial<WireParts>, now = NOW) =>
+      fromWire({ ...whole(), ...parts }, now, REFRESH);
+    const failure: ReadFailure = { kind: 'down', message: 'x', since: NOW - 30_000, count: 3 };
+    const LATE = NOW - 40_000;
+
+    it('says how much each tool gave, when it was read and how often it is', () => {
+      const { sources } = fromWire(whole(), NOW + 500, {
+        alertmanager: 10,
+        prometheus: 15,
+        loki: 30,
+      });
+      const tile = { state: 'ok', version: null, asOf: NOW };
+      expect(sources.alertmanager).toEqual({ ...tile, text: '2 firing', refresh: 10 });
+      expect(sources.prometheus).toEqual({ ...tile, text: '1 pending', refresh: 15 });
+      expect(sources.loki).toEqual({ ...tile, text: '4 lines', refresh: 30 });
+    });
+
+    it.each([
+      'alerts',
+      'silences',
+      'pending',
+      'logs',
+      'audit',
+      'jobs',
+      'supervisionHosts',
+      'slurmHosts',
+      'supervisionEvents',
+      'packJobs',
+      'inventory',
+    ] as const)('gives a snapshot without %s', (key) => {
+      expect(() => snap({ [key]: NO_PART })).not.toThrow();
+    });
+
+    // The reads with no tile, each with what the snapshot holds of it.
+    const UNTILED = {
+      audit: (s) => s.events.filter((e) => e.kind === 'AUDIT').map((e) => e.text),
+      supervisionEvents: (s) => s.events.filter((e) => e.kind !== 'AUDIT').map((e) => e.text),
+      packJobs: (s) => s.actions.map((a) => a.id),
+      jobs: (s) => [...s.jobs.running, ...s.jobs.pending].map((j) => j.id),
+    } satisfies Record<string, (s: Omit<Snapshot, 'board'>) => unknown[]>;
+    const GIVEN = {
+      audit: ['power: off'],
+      supervisionEvents: ['failed: ssh'],
+      packJobs: ['p-1'],
+      jobs: [48107, 48121, 48055],
+    };
+    const untiled = (s: Omit<Snapshot, 'board'>) =>
+      Object.fromEntries(Object.entries(UNTILED).map(([key, held]) => [key, held(s)]));
+
+    it('holds what the audit, the events and the jobs answered', () => {
+      expect(untiled(snap({}))).toEqual(GIVEN);
+    });
+
+    it.each(['audit', 'supervisionEvents', 'packJobs', 'jobs'] as const)(
+      'loses what %s would give when it never answered, and nothing else',
+      (key) => {
+        expect(untiled(snap({ [key]: NO_PART }))).toEqual({ ...GIVEN, [key]: [] });
+      }
+    );
+
+    it('gives empty lists before the first answer of any source', () => {
+      const nothing: WireParts = {
+        inventory: NO_PART,
+        summaries: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
+        supervisionHosts: NO_PART,
+        slurmHosts: NO_PART,
+        alerts: NO_PART,
+        silences: NO_PART,
+        pending: NO_PART,
+        logs: NO_PART,
+        metrics: { cpuAllocRatio: NO_PART, gpuAllocRatio: NO_PART },
+        audit: NO_PART,
+        supervisionEvents: NO_PART,
+        packJobs: NO_PART,
+        jobs: NO_PART,
+      };
+      const { sources, ...rest } = fromWire(nothing, NOW, REFRESH);
+      expect(rest).toEqual({
+        now: NOW,
+        hosts: [],
+        alerts: [],
+        silences: [],
+        logs: [],
+        jobs: { running: [], pending: [] },
+        events: [],
+        actions: [],
+        metrics: {
+          cpuAllocRatio: { name: '', points: [] },
+          gpuAllocRatio: { name: '', points: [] },
+        },
+        notifications: [],
+      });
+      expect(Object.values(sources)).toHaveLength(6);
+      for (const tile of Object.values(sources)) {
+        expect(tile).toMatchObject({ state: 'unknown', asOf: 0, text: '', version: null });
+      }
+    });
+
+    it.each([
+      ['alertmanager', 'alerts'],
+      ['prometheus', 'pending'],
+      ['loki', 'logs'],
+    ] as const)('%s has no age and no count when it never answered', (tool, key) => {
+      const { sources } = snap({ [key]: NO_PART });
+      expect(sources[tool]).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+      const others = { ...sources, [tool]: null };
+      expect(others).toEqual({ ...snap({}).sources, [tool]: null });
+    });
+
+    it.each([
+      ['alertmanager', 'alerts', '2 firing'],
+      ['prometheus', 'pending', '1 pending'],
+      ['loki', 'logs', '4 lines'],
+    ] as const)('keeps the last data of %s, with its own time', (tool, key, text) => {
+      const late = snap({ [key]: { ...whole()[key], at: LATE, failure } });
+      const fresh = snap({});
+      expect(late.alerts).toEqual(fresh.alerts);
+      expect(late.alerts).toHaveLength(4);
+      expect(late.logs).toEqual(fresh.logs);
+      expect(late.logs).toHaveLength(4);
+      expect(late.sources[tool]).toMatchObject({ state: 'unknown', asOf: LATE, text });
+    });
+
+    it.each(['alerts', 'silences'] as const)(
+      'Alertmanager is as old as its %s when they are the older read',
+      (key) => {
+        const { sources } = snap({ [key]: { ...whole()[key], at: LATE } });
+        expect(sources.alertmanager).toMatchObject({ state: 'ok', asOf: LATE, text: '2 firing' });
+      }
+    );
+
+    it('Alertmanager is unknown when its silences fail or never came', () => {
+      const failed = snap({ silences: { ...whole().silences, failure } });
+      expect(failed.sources.alertmanager).toMatchObject({ state: 'unknown', asOf: NOW });
+      expect(failed.silences).toHaveLength(1);
+      const never = snap({ silences: NO_PART });
+      expect(never.sources.alertmanager).toMatchObject({ state: 'unknown', asOf: 0 });
+      expect(never.alerts).toHaveLength(4);
+    });
+
+    it('a pack without a summary leaves no opinion on any host', () => {
+      const s = snap({ summaries: { ...whole().summaries, slurm: NO_PART } });
+      expect(s.hosts).toHaveLength(4);
+      expect(s.hosts.every((h) => !('slurm' in h.packs) && h.slurm === null)).toBe(true);
+      expect(s.sources.slurm).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+      // Its list of nodes is another read: what it says stays.
+      expect(s.hosts[0].partitions).toEqual(['cpu', 'debug']);
+    });
+
+    it('a pack that stopped answering has an unknown tile, as old as its data', () => {
+      const { summaries } = whole();
+      const slurm = { ...summaries.slurm, at: NOW + 20_000, failure };
+      const s = snap({ summaries: { ...summaries, slurm } }, NOW + 25_000);
+      expect(s.sources.slurm).toEqual({
+        state: 'unknown',
+        text: 'slurm text',
+        version: '1.0.0',
+        asOf: NOW,
+        refresh: 30,
+      });
+      expect(s.sources.operation.state).toBe('ok');
+    });
+
+    it('the hosts of a pack that stopped answering turn unknown after 3 refresh periods', () => {
+      const { summaries } = whole();
+      const parts = { summaries: { ...summaries, slurm: { ...summaries.slurm, failure } } };
+      expect(snap(parts, NOW + 90_000).hosts[1].packs.slurm).toBe('error');
+      expect(snap(parts, NOW + 90_001).hosts[1].packs.slurm).toBe('unknown');
+    });
+
+    it('a list of hosts that never came takes its own fields only', () => {
+      const [a, , c] = snap({ supervisionHosts: NO_PART }).hosts;
+      expect(a).toMatchObject({ failed: [], packs: { supervision: 'ok' } });
+      expect(c).toMatchObject({ latched: false, packs: { supervision: 'maintenance' } });
+      expect(snap({ slurmHosts: NO_PART }).hosts[0]).toMatchObject({
+        slurm: 'mix',
+        slurmReason: '',
+        slurmReasonAt: null,
+        partitions: [],
+      });
+    });
+
+    it('a series that never came is empty, and the other one stays', () => {
+      const { cpuAllocRatio } = whole().metrics;
+      const { metrics } = snap({ metrics: { cpuAllocRatio, gpuAllocRatio: NO_PART } });
+      expect(metrics.cpuAllocRatio.points).toHaveLength(1);
+      expect(metrics.gpuAllocRatio).toEqual({ name: '', points: [] });
+    });
+
+    it('unchanged answers give the same series, missing, late or failed', () => {
+      const { cpuAllocRatio, gpuAllocRatio } = whole().metrics;
+      const first = snap({ metrics: { cpuAllocRatio, gpuAllocRatio: NO_PART } }).metrics;
+      const again = snap({
+        metrics: { cpuAllocRatio: { ...cpuAllocRatio, at: LATE, failure }, gpuAllocRatio: NO_PART },
+      }).metrics;
+      expect(again).toBe(first);
+      const next = snap({ metrics: { cpuAllocRatio, gpuAllocRatio } }).metrics;
+      expect(next).not.toBe(first);
+      expect(next.cpuAllocRatio).toBe(first.cpuAllocRatio);
+    });
   });
 });

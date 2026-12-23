@@ -1,4 +1,5 @@
 import type { Group } from '../../src/sim/inventory';
+import { required } from '../../src/data/inventoryFacts';
 import type { InventoryHost } from '../../src/data/model';
 import { bmcName } from '../../src/sim/serialize/exporters';
 import { RenderError, type Reference } from './reference';
@@ -9,7 +10,7 @@ export type TargetGroup = { targets: string[]; labels: Record<string, string> };
 const INVENTORY_LABELS: Record<string, (h: InventoryHost) => string> = {
   host: (h) => h.name,
   fn: (h) => h.group,
-  rack: (h) => h.rack,
+  rack: (h) => required(h.rack, `the rack of ${h.name}`),
 };
 
 const fileSd = (job: string) => [{ files: [`/etc/prometheus/targets/${job}/*.yml`] }];

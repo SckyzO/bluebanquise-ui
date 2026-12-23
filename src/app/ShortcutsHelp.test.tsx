@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { createSimulatorSource } from '../sim';
 import { DirectorProvider } from './directorContext';
-import { RoleContext } from './role';
+import { RoleContext, roleValue } from './role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { ShortcutsHelp } from './ShortcutsHelp';
 
 describe('ShortcutsHelp', () => {
   it('the help draws s, ⇧ S and PgDn', () => {
     render(
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         <DirectorProvider director={createSimulatorSource().director}>
           <ShortcutsHelp open onOpenChange={() => {}} />
         </DirectorProvider>
@@ -22,6 +23,21 @@ describe('ShortcutsHelp', () => {
     expect(caps).toContain('→ PgDn ← PgUp Esc');
   });
 
+  it.each([
+    ['on a source that cannot silence, leaves out the silence keys alone', CAN_NOTHING, 0],
+    ['on a source that can only silence, lists them', { ...CAN_NOTHING, silences: true }, 1],
+  ])('%s', (_, can, count) => {
+    render(
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
+        <ShortcutsHelp open onOpenChange={() => {}} />
+      </RoleContext>
+    );
+    expect(screen.queryAllByText('Silence the focused alert for 2 h')).toHaveLength(count);
+    expect(screen.queryAllByText('Silence its host for 2 h')).toHaveLength(count);
+    expect(screen.getByText('Open the focused alert')).toBeInTheDocument();
+    expect(screen.getByText('Go to Slurm')).toBeInTheDocument();
+  });
+
   it('gives the focus to the page heading when it closes and nothing had the focus', () => {
     // Open from the first render, with the focus on <body>: Cosmos has nothing to give it back to.
     // (Its return to an opener is checked in the browser, focus.spec.ts: jsdom ignores `inert`,
@@ -29,7 +45,7 @@ describe('ShortcutsHelp', () => {
     function Page() {
       const [open, setOpen] = useState(true);
       return (
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <main>
             <h1>Alerts</h1>
           </main>
