@@ -1,6 +1,6 @@
 # Monitoring requirements
 
-This lists what a cluster must run for BBUI to get every piece of data it shows once real sources replace the simulator (phase 2, see the README). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
+This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager and Prometheus today, and the rest once real sources replace the simulator everywhere (phase 2, see the README). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
 
 "To confirm" marks something the repository does not settle, or that I could not check against the exporter's documentation.
 
@@ -44,7 +44,7 @@ The cluster-wide expressions (`cpuAllocated`, `gpuAllocated`, `clusterPower`) ca
 
 The node_exporter collectors of the Required table are on by default. `systemd`, used by the optional rows, is off by default. `textfile` is on by default but does nothing until `--collector.textfile.directory` is set.
 
-The Overview asks for the last 30 seconds to get the value above a chart (`CURRENT_RANGE_MS` in `src/data/useRangeQuery.ts`). A scrape interval above 30 seconds can leave a tile empty: to confirm in phase 2. slurm_exporter documents 30 s as its recommended scrape interval (`docs/configuration.md`).
+The Overview asks for the last 30 seconds to get the value above a chart (`CURRENT_RANGE_MS` in `src/data/useRangeQuery.ts`). The lab scrapes slurm_exporter every 30 s, and its tiles have their numbers. A longer interval is still to confirm. slurm_exporter documents 30 s as its recommended scrape interval (`docs/configuration.md`).
 
 ## Optional, per hardware
 
@@ -157,7 +157,7 @@ The simulator defines no expressions, only the alerts. The "Metric needed" colum
 | `LustreOSTSpaceLow`     | warning  | `host`           | An OST space metric: exporter to confirm                                                           | The demo text is "scratch-OST0016 is 91% full"                                                            | None                                                                                                             |
 | `SlurmNodesDrainedLong` | info     | none             | `slurm_node_drain_since_timestamp_seconds`, or `slurm_nodes_drain`                                 | Cluster-wide: the demo text is "2 nodes drained for more than 24 h"                                       | None: no production rule of that name                                                                            |
 
-The lab's names come from its rules: the production rules copied from my alerts repository (`lab/config/rules/prod/`), the reference's `bluebanquise` group, and the lab's own `Demo…` alerts with short delays. A site with other names sets `alerts.hostDown`, so BBUI reads its host-down alert in place of `NodeDown`. The lab spec, section 8, proposes the same for the BMC-down alert, `NodeBMCUnreachable`.
+The lab's names come from its rules: the production rules copied from my alerts repository (`lab/config/rules/prod/`), the reference's `bluebanquise` group, and the lab's own `Demo…` alerts with short delays. A site with other names sets `alerts.hostDown`, so BBUI reads its host-down alert in place of `NodeDown`; the lab's own is in `lab/config/bbui/config.json.template`, with the Slurm alerts that `alerts.clusterWide` lists. The lab spec, section 8, proposes the same for the BMC-down alert, `NodeBMCUnreachable`.
 
 HostOutOfMemory (warning and critical) fires on c288 alone ~5 min after Prometheus starts (OUT_OF_MEMORY_USED 97 %, constant); HostMemoryWillExhaustIn4Hours never goes pending.
 

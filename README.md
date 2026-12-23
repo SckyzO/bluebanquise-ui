@@ -4,7 +4,7 @@ One pane over a BlueBanquise cluster. It puts what the packs know (Supervision, 
 
 It does not replace Grafana, Alertmanager or Loki. It shows what matters now and links to those tools, host prefilled, for the deep dive.
 
-This is a proof of concept. By default it is a demo: it runs on a simulated 488-host cluster, in the browser, and reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator. That has started: [live mode](#live-mode) puts the UI on a real site, behind the site's login, but its pages do not read the site's data yet.
+This is a proof of concept. By default it is a demo: it runs on a simulated 488-host cluster, in the browser, and reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator. That has started: [live mode](#live-mode) puts the UI on a real site, behind the site's login, and shows its alerts and its metrics. The other pages do not read the site's data yet.
 
 Screens, as the demo has them:
 
@@ -221,11 +221,20 @@ There is no `BBUI_*` variable for them. Set them in your own template, mounted a
 
 ## Live mode
 
-With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It is the first part of [phase 2](#phase-2), and no page shows the site's data yet. What a site gets today:
+With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It is the first part of [phase 2](#phase-2): the pages read Alertmanager, Prometheus and the federator's list of hosts, and not yet the packs, Loki or slurmrestd. What a site gets today:
 
 - **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change.
 - **A relay** to Alertmanager, Prometheus, Loki and slurmrestd, read only.
-- **The UI**, with the name and the role of whoever is logged in. Overview, Operations, Hosts, Slurm, Alerts and Logs say "Not connected yet" and name what they wait for. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
+- **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. BBUI notifies of an alert that fires while a page is open.
+- **Overview**: the firing alerts, the CPU allocated, GPU allocated and Cluster power tiles, the Cluster power chart, and the state of Alertmanager and Prometheus.
+- **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
+- **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
+
+A live site is read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, and the list of hosts every 10 minutes. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
+
+The list of hosts comes from the BlueBanquise federator, at `/webui/cluster/api/hosts` on the address BBUI is served from. Until it answers, any name that an alert gives counts as a host, and a host's page has no GPUs.
+
+BBUI finds a site's hosts, alerts and metrics by their names, so check these settings of `config.json` against yours: [which host an alert is about](#which-host-an-alert-is-about), and [the expressions of the tiles](#tile-expressions). What a site must run is in [docs/monitoring-requirements.md](docs/monitoring-requirements.md).
 
 A live site never loads the simulator, so it has no Director. Settings is not there yet, and the settings that a demo saved in the same browser are ignored: the deployed ones apply. A site with no Loki set up has no Logs page.
 
@@ -256,9 +265,13 @@ And in the https virtual host of Apache:
 RedirectMatch "^/webui/bbui$" "/webui/bbui/"
 ProxyPass "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
+<Location "/webui/bbui/relay/">
+    AddOutputFilterByType DEFLATE application/json
+</Location>
 ```
 
 - `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, and give every tool an address the container can reach, Alertmanager and Prometheus included.
+- The `<Location>` compresses the tools' answers, which BBUI passes on as they come: it compresses its own files alone. It needs `mod_deflate` and `mod_filter`. On the lab's 488 hosts, the list of the 256 GPUs goes from 84 kB to 5 kB, and the alerts of Prometheus from 9 kB to 1.4 kB. It matters on a slow link, since an answer has 30 seconds to arrive whole.
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
 - `users.yml` holds the password hashes and the token file opens slurmrestd, so not everyone on the host may read them. Give the token file mode 0640 and a dedicated group, and pass its number to `--group-add` (990 here). The packs read `users.yml` too: leave its owner and mode as they are, and repeat the option with the number of the group that can read it.
 - The container runs as uid 1000, which may be somebody's account on the host. Do not make the files belong to it: that person could read them.
@@ -304,7 +317,7 @@ A connection that stalls is cut after two to four minutes, in the demo too.
 
 ### The relay
 
-The browser gets the tools' data through BBUI, under `relay/<tool>/` in the base path; no page uses it yet. BBUI passes on these paths only. Anything else is a 404, and only GET is allowed:
+The browser gets the tools' data through BBUI, under `relay/<tool>/` in the base path. The pages use those of Alertmanager and Prometheus, and not yet the others. BBUI passes on these paths only. Anything else is a 404, and only GET is allowed:
 
 | Tool           | Paths                                                        | Level    |
 | -------------- | ------------------------------------------------------------ | -------- |
@@ -392,7 +405,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - A viewer gets the summaries only.
 - A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in the style editor (Settings, Node map, or Profile, Node map), and two states drawn the same cannot be saved.
 
-Roles (in the demo, switched in the user menu; on a live site, the level in `users.yml`). On a live site the table applies once the pages are connected, and BBUI cannot send any action there yet:
+Roles (in the demo, switched in the user menu; on a live site, the level in `users.yml`). On a live site the table applies to the pages that are connected, and BBUI cannot send any action there yet:
 
 | Role     | Can                                                                                                                                                                                                                                                                                                                                             |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -442,7 +455,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make check`           | Under the machine lock: `make install` when `node_modules` is behind `pnpm-lock.yaml`, then lint, format-check, typecheck, test, test-make, build and test-build                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `make lab-render`      | Renders `lab/reference/` and the simulated site's inventory into `lab/.render/` (Prometheus, Alertmanager, Alloy and compose files), in the dev image on the installed dependencies, so `make build-image install` comes first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `make lab-check`       | Loads the render in promtool and amtool, at the versions the lab runs and at the oldest ones it must still load in (Prometheus 2.55.1, Alertmanager 0.28.1), then checks the render's `config.alloy` with `alloy validate` and `lab/config/loki.yml` with `loki -verify-config`, at the versions the lab runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `make lab-test`        | The lab tests: the site's packs and BBUI through Apache, with Prometheus, Alertmanager and Alloy running on the rendered configuration and Loki on `lab/config/loki.yml`, then BBUI's pages in a browser, on a compose project of their own that publishes no port. Takes the machine lock, and tears the project down on every exit. About two minutes                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `make lab-test`        | The lab tests: the site's packs and BBUI through Apache, with Prometheus, Alertmanager and Alloy running on the rendered configuration and Loki on `lab/config/loki.yml`, then BBUI's pages in a browser, the last test while Prometheus stops and starts again, on a compose project of their own that publishes no port. Takes the machine lock, and tears the project down on every exit. About three minutes                                                                                                                                                                                                                                                                                                                                                                          |
 | `make lab-test-slow`   | The slow lab tests: the scenarios that wait for the rules' real `for` delays and for `group_wait` (a dead BMC, the world and the chain agreeing, the rack chain, the per-host inhibition), a few minutes each, run like `make lab-test`. Takes the machine lock too                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `make lab-up`          | The lab, once its health answers; it prints the URLs. The ports and their variables are in [The lab](#the-lab). One per machine: a second worktree's `make lab-up` is refused until `make lab-down` runs in the first. Running it again reloads a configuration rendered again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `make lab-down`        | Stops the lab. The data of Prometheus, Alertmanager, Loki and Grafana stays in their volumes for the next `make lab-up`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -460,7 +473,7 @@ make dev         # Vite dev server on http://localhost:5173
 
 ## The lab
 
-The lab is a simulated BlueBanquise site: the packs, the federator, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. BBUI runs there in [live mode](#live-mode), from the runtime image, so its pages say "Not connected yet"; for the screens, use `make run`. The lab is for building phase 2 against real tools and the packs' wire formats. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
+The lab is a simulated BlueBanquise site: the packs, the federator, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. BBUI runs there in [live mode](#live-mode), from the runtime image, and shows the lab's alerts and metrics; for every screen, use `make run`. The lab is for building phase 2 against real tools and the packs' wire formats. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
 
 ```bash
 make lab-up      # start it, and print the URLs
@@ -507,7 +520,7 @@ make lab-scenario S=gpu AUTO=1 # autoplay
 make lab-logs                  # follow the site's log
 ```
 
-Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link opens its page in BBUI, which says "Not connected yet" for now.
+Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for a pack or Loki.
 
 ### Today's packs
 
@@ -538,7 +551,7 @@ Changes reach `main` through pull requests, and I merge them once CI is green.
 
 ## Phase 2
 
-[Live mode](#live-mode) has the login and the relay. The pages come next, source by source, as [the sources spec](docs/superpowers/specs/2026-12-22-real-sources-design.md) lays out, and BBUI's own store after that. The plan, first written in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
+[Live mode](#live-mode) has the login, the relay, and the pages that read Alertmanager and Prometheus. The packs, Loki and slurmrestd come next, source by source, as [the sources spec](docs/superpowers/specs/2026-12-22-real-sources-design.md) lays out, and BBUI's own store after that. The plan, first written in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
 
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
@@ -557,7 +570,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 ## Known limitations
 
-- Simulated data only, and no login in the demo. A [live site](#live-mode) has the login and no data yet. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
+- Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and the data of the site. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
 - Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - A power change on more than 8 nodes goes in batches from the browser, so its tab must stay open and in front: a browser slows the timers of a hidden tab (Chrome, once it has been hidden five minutes, to about one a minute), and the batches go late. Closing the tab stops the batches not sent yet, and the journal entry, written with the first batch, still names every host.
