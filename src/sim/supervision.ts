@@ -31,7 +31,7 @@ export function supervisionState(h: SimHost): PackState {
 // ─── The probe pass ──────────────────────────────────────────────────────────────
 
 // The output of ssh_check_gpu_nvidia when the kernel log of `h` holds an Xid; null when it does not.
-// The log is new while the host boots.
+// The log is new while the host boots; once it is up, the kernel reports a GPU still lost again.
 function xidErrors(h: SimHost, now: number): string | null {
   const lines = h.xid.flatMap((xid, g) => (xid === 0 ? [] : [xidLine(g, xid)]));
   return lines.length === 0 || now < h.upAt
