@@ -333,7 +333,7 @@ max(
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-- One banner for all, with the age of the source that has been quiet the longest. The age counts from its last answer, or from its first question that failed when it never answered or had not been asked for more than 35 s, as the host list. The banner goes away on the first good answer.
+- One banner for all, with the age of the source that has been quiet the longest. The age counts from its last answer, or from its first question that failed when it never answered or had not been asked for more than 35 s, as the host list. After more than three minutes without a question (a hidden tab, a machine asleep), the age starts again from the return, and the banner of a failure that already counted stays. The banner goes away on the first good answer.
 - **An error shows as one at a glance**: an amber triangle comes before each "Could not refresh" line, and the source's tile has an amber badge with the same triangle where "OK" sits, "No answer" for a source that is silent and "Error" for one that answers something else than its data.
 - **Between one failure and two**, nothing changes on screen: the tile keeps its state until the banner shows. A refusal, a wrong question, or a failure followed by a long wait shows at once.
 - **After a failure**, a read comes again after 30 s when its period is longer: the host list would otherwise be missing for 10 minutes.
