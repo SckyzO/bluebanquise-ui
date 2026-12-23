@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CUSTOM_LINKS_MAX, DEFAULT_CONFIG, validateConfig } from '../config';
+import { CUSTOM_LINKS_MAX, DEFAULT_CONFIG, LIVE_DEFAULTS, validateConfig } from '../config';
 import {
   applyOverrides,
   clearOverrides,
@@ -73,6 +73,31 @@ describe('config overrides', () => {
     const text = configFile(config);
     expect(JSON.parse(text).slurm.partitionsCardsMax).toBe('6');
     expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
+  });
+
+  describe('over a configuration whose links are not set', () => {
+    it('a link that is not set stays so, whatever is wrong in the overrides', () => {
+      expect(applyOverrides(LIVE_DEFAULTS, {})).toEqual(LIVE_DEFAULTS);
+      const links = {
+        grafana: 'javascript:alert(1)',
+        explore: '',
+        prometheus: 'https://p.example',
+      };
+      const merged = applyOverrides(LIVE_DEFAULTS, { clusterName: '', links });
+      expect(merged).toEqual({
+        ...LIVE_DEFAULTS,
+        links: { ...LIVE_DEFAULTS.links, prometheus: 'https://p.example' },
+      });
+    });
+
+    it('configFile writes a link that is not set as the template does, and round-trips', () => {
+      const written = JSON.parse(configFile(LIVE_DEFAULTS));
+      expect(written.links.grafana).toBe('');
+      expect(validateConfig(written, LIVE_DEFAULTS)).toEqual({
+        config: LIVE_DEFAULTS,
+        warning: null,
+      });
+    });
   });
 
   it('saves, loads and clears the overrides', () => {

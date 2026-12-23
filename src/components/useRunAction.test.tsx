@@ -21,7 +21,7 @@ function spied(record?: DataSource['store']['recordAction']) {
   const source = { ...real, store: { ...real.store, recordAction } } as DataSource;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         {children}
       </RoleContext>
     </DataSourceProvider>
@@ -71,7 +71,7 @@ describe('useRunAction', () => {
     let role: Role = 'operator';
     const wrapper = ({ children }: { children: ReactNode }) => (
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           {children}
         </RoleContext>
       </DataSourceProvider>

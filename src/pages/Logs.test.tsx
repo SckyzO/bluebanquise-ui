@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext } from '../app/role';
@@ -11,6 +12,7 @@ import { compileLogQuery, type LogQuery } from '../data/logQuery';
 import type { LogLine, Snapshot } from '../data/model';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import type { Director } from '../sim/director';
 import { Logs } from './Logs';
 import { toLogQL } from './logql';
 
@@ -58,6 +60,7 @@ function controlled(initial: Snapshot['logs'] = []) {
   };
   return {
     source,
+    director: real.director,
     feed: (more: LogLine[]) =>
       act(() => {
         held = [...held, ...more];
@@ -82,8 +85,14 @@ function Where() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
 
-function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local', url = '/') {
-  return render(
+// With a Director, the page is the demo's.
+function mountLogs(
+  source: DataSource,
+  times: 'local' | 'utc' = 'local',
+  url = '/',
+  director?: Director
+) {
+  const page = (
     <DataSourceProvider source={source}>
       <PreferencesContext
         value={{
@@ -93,7 +102,7 @@ function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local', url = '
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter initialEntries={[url]}>
             <Logs />
             <Where />
@@ -102,13 +111,14 @@ function mountLogs(source: DataSource, times: 'local' | 'utc' = 'local', url = '
       </PreferencesContext>
     </DataSourceProvider>
   );
+  return render(director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page);
 }
 
 const loadingLines = () => screen.queryByText('Loading lines…');
 
 // Mounts the page and waits for its first query to answer.
-async function renderLogs(source: DataSource, times: 'local' | 'utc' = 'local', url = '/') {
-  const view = mountLogs(source, times, url);
+async function renderLogs(...args: Parameters<typeof mountLogs>) {
+  const view = mountLogs(...args);
   await waitFor(() => expect(loadingLines()).not.toBeInTheDocument());
   return view;
 }
@@ -458,8 +468,8 @@ describe('the logs page', () => {
   });
 
   it('names the Explore URL, with the LogQL in it, in a toast', async () => {
-    const { source } = controlled();
-    await renderLogs(source);
+    const { source, director } = controlled();
+    await renderLogs(source, 'local', '/', director);
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: /Open in Explore/ }));
     const [title, options] = vi.mocked(toast).mock.calls[0]!;

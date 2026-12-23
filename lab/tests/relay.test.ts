@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { call, HTTP, PASSWORDS, query } from './lab';
+
+// BBUI in live mode behind Apache: its login, the levels of its relay, and the tools behind it.
+
+const BBUI = `${HTTP}/webui/bbui/`;
+const akim = { user: 'akim', password: PASSWORDS.akim };
+const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
+
+const range = (expr: string, unit: string) => {
+  const now = Date.now();
+  // Loki's nanoseconds are written from the milliseconds, never computed as numbers past 2^53.
+  const [start, end] = [now - 60_000, now].map((ms) =>
+    unit === 'ns' ? `${ms}000000` : `${Math.floor(ms / 1000)}`
+  );
+  return `query=${encodeURIComponent(expr)}&start=${start}&end=${end}`;
+};
+
+/** The five paths a viewer reads, then the three that need the operator level. */
+const viewerPaths = () => [
+  'alertmanager/api/v2/alerts',
+  'alertmanager/api/v2/silences',
+  'prometheus/api/v1/query?query=up',
+  `prometheus/api/v1/query_range?${range('up', 's')}&step=15`,
+  'prometheus/api/v1/alerts',
+];
+const operatorPaths = () => [
+  `loki/loki/api/v1/query_range?${range('{job="syslog"}', 'ns')}`,
+  'loki/loki/api/v1/label/app/values',
+  'slurmrestd/jobs',
+];
+
+describe('BBUI behind Apache', () => {
+  it.each(['', 'api/v1/me', 'relay/prometheus/api/v1/query?query=up'])(
+    'answers "%s" with 401 and the realm without a login',
+    async (path) => {
+      const res = await call(`${BBUI}${path}`);
+      expect(res.status).toBe(401);
+      expect(res.headers.get('www-authenticate')).toBe('Basic realm="BlueBanquise"');
+    }
+  );
+
+  it('sends its address without the last slash to the page', async () => {
+    const res = await call(`${HTTP}/webui/bbui`, akim);
+    expect([res.status, res.url]).toEqual([200, BBUI]);
+  });
+
+  it('says who is logged in', async () => {
+    const res = await call(`${BBUI}api/v1/me`, akim);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ user: 'akim', role: 'viewer' });
+  });
+
+  it('gives a viewer Alertmanager and Prometheus, and refuses it Loki and the jobs', async () => {
+    for (const path of viewerPaths()) {
+      expect((await call(`${BBUI}relay/${path}`, akim)).status, path).toBe(200);
+    }
+    for (const path of operatorPaths()) {
+      expect((await call(`${BBUI}relay/${path}`, akim)).status, path).toBe(403);
+    }
+  });
+
+  it('gives an operator every path', async () => {
+    for (const path of [...viewerPaths(), ...operatorPaths()]) {
+      expect((await call(`${BBUI}relay/${path}`, jdoe)).status, path).toBe(200);
+    }
+  });
+
+  it('gives as many series as Prometheus asked directly', async () => {
+    const res = await call(`${BBUI}relay/prometheus/api/v1/query?query=up`, akim);
+    const { data } = (await res.json()) as { data: { result: unknown[] } };
+    expect(data.result.length).toBeGreaterThan(0);
+    expect(data.result).toHaveLength((await query('up')).length);
+  });
+
+  it('gives the jobs of slurmrestd', async () => {
+    const res = await call(`${BBUI}relay/slurmrestd/jobs`, jdoe);
+    const { jobs } = (await res.json()) as { jobs: unknown };
+    expect(Array.isArray(jobs)).toBe(true);
+  });
+
+  it('answers a path off its list with 404', async () => {
+    const res = await call(`${BBUI}relay/prometheus/api/v1/rules`, jdoe);
+    expect(res.status).toBe(404);
+  });
+
+  // The server's own are outside its base path, so Apache does not publish them.
+  it.each(['metrics', 'readyz'])('has the page at "%s", behind the login', async (path) => {
+    expect((await call(`${BBUI}${path}`)).status).toBe(401);
+    const res = await call(`${BBUI}${path}`, akim);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/^text\/html/);
+    expect(await res.text()).toContain('<meta name="bbui-mode" content="live"');
+  });
+});

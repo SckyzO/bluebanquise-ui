@@ -69,7 +69,7 @@ function Harness({ site, role }: { site: NodeMapStyle; role: Role }) {
     ])
   )[0];
   return (
-    <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+    <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
       <ConfigContext
         value={{ config: { ...DEFAULT_CONFIG, nodeMapStyle: current }, warning: null }}
       >

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Mode } from './app/mode';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
@@ -64,12 +65,13 @@ export const isCustomLinkName = (name: string): boolean => {
 
 export type Config = {
   clusterName: string;
+  // Null: not set. Whatever would lead there is absent.
   links: {
-    grafana: string;
-    explore: string;
-    alertmanager: string;
-    prometheus: string;
-    thanos: string;
+    grafana: string | null;
+    explore: string | null;
+    alertmanager: string | null;
+    prometheus: string | null;
+    thanos: string | null;
   };
   customLinks: CustomLink[];
   slurm: {
@@ -104,6 +106,14 @@ export const DEFAULT_CONFIG: Config = {
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
 
+// A live site gets none of the demo's names and machines: a link to a machine it does not have
+// would be worse than no link.
+export const LIVE_DEFAULTS: Config = {
+  ...DEFAULT_CONFIG,
+  clusterName: 'Cluster',
+  links: { grafana: null, explore: null, alertmanager: null, prometheus: null, thanos: null },
+};
+
 export const ConfigContext = createContext<LoadedConfig>({
   config: DEFAULT_CONFIG,
   warning: null,
@@ -112,8 +122,6 @@ export const ConfigContext = createContext<LoadedConfig>({
 export const useConfig = (): Config => useContext(ConfigContext).config;
 
 export const useConfigWarning = (): string | null => useContext(ConfigContext).warning;
-
-const defaults = (warning: string | null): LoadedConfig => ({ config: DEFAULT_CONFIG, warning });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -154,13 +162,19 @@ export const toExpression = (value: unknown): string | null => {
   return trimmed !== '' && trimmed.length <= KPI_EXPRESSION_MAX_LENGTH ? trimmed : null;
 };
 
-// Keeps every valid field and falls back to the default of each invalid one.
-export function validateConfig(parsed: unknown): LoadedConfig {
-  if (!isRecord(parsed)) return defaults('config.json is not a JSON object: using the defaults.');
+// The image's template writes a variable that is not set as an empty string: for the keys it
+// holds, that is no value rather than a wrong one.
+const isSet = (value: unknown): boolean => value !== undefined && value !== '';
+
+// Keeps every valid field and falls back to the one of `base` for each invalid one.
+export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): LoadedConfig {
+  if (!isRecord(parsed)) {
+    return { config: base, warning: 'config.json is not a JSON object: using the defaults.' };
+  }
   const problems: string[] = [];
 
-  let clusterName = DEFAULT_CONFIG.clusterName;
-  if (parsed.clusterName !== undefined) {
+  let clusterName = base.clusterName;
+  if (isSet(parsed.clusterName)) {
     if (typeof parsed.clusterName === 'string' && parsed.clusterName.trim() !== '') {
       clusterName = parsed.clusterName;
     } else {
@@ -172,11 +186,11 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   if (!isRecord(rawLinks)) {
     problems.push('links must be an object');
   }
-  const links = { ...DEFAULT_CONFIG.links };
+  const links = { ...base.links };
   if (isRecord(rawLinks)) {
     for (const key of Object.keys(links) as (keyof Config['links'])[]) {
       const candidate = rawLinks[key];
-      if (candidate === undefined) continue;
+      if (!isSet(candidate)) continue;
       if (isHttpUrl(candidate)) links[key] = candidate;
       else problems.push(`links.${key} must be an http(s) URL`);
     }
@@ -226,14 +240,14 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   if (!isRecord(rawSlurm)) {
     problems.push('slurm must be an object');
   }
-  const slurm = { ...DEFAULT_CONFIG.slurm };
+  const slurm = { ...base.slurm };
   if (isRecord(rawSlurm)) {
-    if (rawSlurm.partitionsLayout !== undefined) {
+    if (isSet(rawSlurm.partitionsLayout)) {
       if (isLayoutSetting(rawSlurm.partitionsLayout))
         slurm.partitionsLayout = rawSlurm.partitionsLayout;
       else problems.push('slurm.partitionsLayout must be auto, cards or table');
     }
-    if (rawSlurm.partitionsCardsMax !== undefined) {
+    if (isSet(rawSlurm.partitionsCardsMax)) {
       const max = toPositiveInt(rawSlurm.partitionsCardsMax);
       if (max !== null) slurm.partitionsCardsMax = max;
       else problems.push('slurm.partitionsCardsMax must be a positive integer');
@@ -244,8 +258,8 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   if (!isRecord(rawHosts)) {
     problems.push('hosts must be an object');
   }
-  const hosts = { ...DEFAULT_CONFIG.hosts };
-  if (isRecord(rawHosts) && rawHosts.verdictColor !== undefined) {
+  const hosts = { ...base.hosts };
+  if (isRecord(rawHosts) && isSet(rawHosts.verdictColor)) {
     if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
     else problems.push('hosts.verdictColor must be risk, amber or worst');
   }
@@ -254,7 +268,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   if (!isRecord(rawKpis)) {
     problems.push('kpis must be an object');
   }
-  const kpis = { ...DEFAULT_KPI_EXPRESSIONS };
+  const kpis = { ...base.kpis };
   if (isRecord(rawKpis)) {
     for (const key of Object.keys(kpis) as KpiKey[]) {
       if (rawKpis[key] === undefined) continue;
@@ -272,7 +286,7 @@ export function validateConfig(parsed: unknown): LoadedConfig {
   if (!isRecord(rawOperations)) {
     problems.push('operations must be an object');
   }
-  const operations = { ...DEFAULT_OPERATIONS };
+  const operations = { ...base.operations };
   if (isRecord(rawOperations)) {
     for (const key of Object.keys(operations) as (keyof OperationsConfig)[]) {
       if (rawOperations[key] === undefined) continue;
@@ -283,17 +297,19 @@ export function validateConfig(parsed: unknown): LoadedConfig {
     }
     if (operations.ageAmberMin >= operations.ageRedMin) {
       problems.push('operations.ageAmberMin must be below operations.ageRedMin');
-      operations.ageAmberMin = DEFAULT_OPERATIONS.ageAmberMin;
-      operations.ageRedMin = DEFAULT_OPERATIONS.ageRedMin;
+      operations.ageAmberMin = base.operations.ageAmberMin;
+      operations.ageRedMin = base.operations.ageRedMin;
     }
   }
 
   // `nodeMapStyle` is checked by its own module. Its unknown layers and states come back in its
   // problems; the keys of the object itself are reported with the unknown keys below.
   const rawStyle = parsed.nodeMapStyle;
-  let nodeMapStyle = DEFAULT_CONFIG.nodeMapStyle;
+  let nodeMapStyle = base.nodeMapStyle;
   if (rawStyle !== undefined) {
-    const checked = validateNodeMapStyle(rawStyle);
+    const checked = validateNodeMapStyle(
+      isRecord(rawStyle) && !isSet(rawStyle.preset) ? { ...rawStyle, preset: undefined } : rawStyle
+    );
     nodeMapStyle = checked.style;
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
@@ -353,8 +369,11 @@ export function validateConfig(parsed: unknown): LoadedConfig {
 
 // A 404, or a page that is not JSON (the Vite dev server answers unknown paths with
 // index.html), means there is no config file: defaults, no warning. Anything else that
-// goes wrong is reported. Never throws.
-export async function loadConfig(basePath = '/'): Promise<LoadedConfig> {
+// goes wrong is reported. Never throws. The defaults are the mode's: a live site stays one, with
+// or without a file that can be read.
+export async function loadConfig(basePath = '/', mode: Mode = 'demo'): Promise<LoadedConfig> {
+  const base = mode === 'live' ? LIVE_DEFAULTS : DEFAULT_CONFIG;
+  const defaults = (warning: string | null): LoadedConfig => ({ config: base, warning });
   let response: Response;
   try {
     response = await fetch(`${basePath}config.json`);
@@ -373,5 +392,5 @@ export async function loadConfig(basePath = '/'): Promise<LoadedConfig> {
   } catch {
     return defaults('config.json is not valid JSON: using the defaults.');
   }
-  return validateConfig(parsed);
+  return validateConfig(parsed, base);
 }

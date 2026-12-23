@@ -347,7 +347,7 @@ describe('the 2 x 2 block of the Overview', () => {
     queryGpus.mockClear();
     rtlRender(
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter initialEntries={[`/hosts/${name}`]}>
             <OverviewTab
               input={inputOf(name)}

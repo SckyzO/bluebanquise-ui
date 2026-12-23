@@ -16,6 +16,7 @@ import { readSlurmrestdLogin, type SlurmrestdLogin } from './http/slurmrestd';
 import { createJournalPrinter } from './journal';
 import { createLogFollower } from './logs';
 import { auditMessage, createSyslogSender, hostMessage, parseSyslogAddress } from './syslog';
+import { createProposed } from './proposed';
 import { SITE_PORTS, SiteError, siteAnswers, startSite } from './site';
 import { createWorldRef } from './world';
 
@@ -63,6 +64,7 @@ async function serve(): Promise<number> {
   const alertmanager = required('LAB_ALERTMANAGER_URL');
   const loki = required('LAB_LOKI_URL');
   const alloy = required('LAB_ALLOY_URL');
+  const bbui = required('LAB_BBUI_URL');
   const prodRules = required('LAB_PROD_RULES')
     .split(',')
     .map((name) => name.trim())
@@ -95,15 +97,17 @@ async function serve(): Promise<number> {
     publish();
   };
   const links = readLinks(process.env);
+  const proposed = createProposed(process.env.LAB_PROPOSED !== '0');
   // Read before any listener starts: a missing file stops the site here, not at the first request.
   const page = readPage(fileURLToPath(new URL('./control/', import.meta.url)));
   const director = createLabDirector({ ref, now: Date.now, afterWrite });
   const control = createControlHandler({
     world,
     director,
+    proposed,
     notifications: createNotifications(),
     health: () =>
-      checkHealth({ world, now: Date.now, prometheus, alertmanager, loki, alloy, prodRules }),
+      checkHealth({ world, now: Date.now, prometheus, alertmanager, loki, alloy, bbui, prodRules }),
     stepAlert: (alert) => readStepAlert({ prometheus, now: Date.now }, alert),
     links,
     page,
@@ -115,6 +119,7 @@ async function serve(): Promise<number> {
     world,
     users,
     slurmrestd,
+    proposed,
     control,
     host: '0.0.0.0',
     ports: SITE_PORTS,
@@ -123,11 +128,11 @@ async function serve(): Promise<number> {
   });
   const clock = startClock(world, publish, log);
   rearm = clock.rearm;
-  const { supervision, operation, slurm, slurmrestd: rest } = site.ports;
+  const { federator, supervision, operation, slurm, slurmrestd: rest } = site.ports;
   const { node, dcgm, ipmi, slurmExporter, supervisionExporter } = site.ports;
   const exporters = `${node}, ${dcgm}, ${ipmi}, ${slurmExporter} and ${supervisionExporter}`;
   log(
-    `Supervision on ${supervision}, Operation on ${operation}, Slurm on ${slurm}, slurmrestd on ${rest}, exporters on ${exporters}, control on ${site.ports.control}, ${users().size} WebUI user(s)`
+    `the federator on ${federator}, Supervision on ${supervision}, Operation on ${operation}, Slurm on ${slurm}, slurmrestd on ${rest}, exporters on ${exporters}, control on ${site.ports.control}, ${users().size} WebUI user(s)`
   );
   await stopped;
   clock.stop();

@@ -24,7 +24,7 @@ function RoleButtons() {
       <p data-testid="role">{role}</p>
       <p data-testid="where">{pathname + search}</p>
       {(['viewer', 'operator', 'admin'] as const).map((r) => (
-        <button key={r} type="button" onClick={() => setRole(r)}>
+        <button key={r} type="button" onClick={() => setRole!(r)}>
           become {r}
         </button>
       ))}
@@ -104,7 +104,7 @@ function Pending() {
 function Switch() {
   const { setRole } = useRole();
   return (
-    <button type="button" onClick={() => setRole('viewer')}>
+    <button type="button" onClick={() => setRole!('viewer')}>
       become viewer
     </button>
   );

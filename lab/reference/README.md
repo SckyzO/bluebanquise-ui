@@ -1,12 +1,12 @@
 # The reference monitoring configuration
 
-This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache and Grafana also mount files of their own from `lab/config/`. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
+This folder holds the monitoring configuration the lab runs. It is written as BlueBanquise inventory variables, so the monitoring rewrite of the collection can take it as it is. `make lab-render` turns these four files, the simulator's inventory and the lab's own rules (`lab/config/rules/prod/`, `lab/config/demo.yml`) into `lab/.render/`. What the four files cover, the lab's containers take from the render only. Loki, Apache, BBUI and Grafana also mount files of their own from `lab/config/`. The design is in the lab spec, `docs/superpowers/specs/2026-12-16-lab-design.md`, section 9.
 
 The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`, and the table below, give each variable one of these statuses. In `loki.yml`, every variable is the loki role's except `loki_group_label`, which is proposed.
 
 - **Exists:** the `prometheus` or `loki` role has the variable today.
 - **Planned:** the rewrite of the `prometheus` role plans it.
-- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, and proposal 6 adds two routes to it, not variables.
+- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, proposal 6 adds two routes to it, and proposal 7 adds a field to an answer of the federator: none of the three is a variable.
 - **Lab:** only the lab uses it, and it is not proposed.
 
 ## The files
@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does. Proposal 7 adds one field to the federator's list of hosts, and lets a viewer read the groups of every host.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -317,6 +317,43 @@ I rendered the template with these additions (ansible-core 2.21) from the simula
 **The simulator and the lab already do it.** `supervisionConfig` and `supervisionGroups` in `src/sim/serialize/supervision.ts` answer both routes, with `mergeChecks` (`src/sim/checks.ts`) as the role's merge, and the lab serves them behind Apache (`lab/tests/config.test.ts`).
 
 **What changes for a site,** even one that never calls the routes: operators can read `on_fail` (above), and `hosts.yml` grows, from 243 kB to 899 kB for the 488 hosts of the simulated site, since every host repeats where its settings come from. `check_bmc` reads that file each time it runs: on my machine one read goes from 0.21 s to 0.92 s with `safe_load`, and takes 0.13 s with the loader change, less than today. The daemons and the CLI, which already load it that way, go from 0.03 s to 0.13 s. The first run of the new role rewrites the file and restarts the services, as any change to it does.
+
+### 7. The host list gives each host's groups (a federator PR)
+
+**What the federator does today.** `GET /webui/cluster/api/hosts` (viewer) gives each host with its function group only. The other groups of a host are in `GET /webui/cluster/api/hosts/<host>` (operator), one request per host.
+
+**The change.** One field, `groups`, on each host of the list:
+
+```json
+{
+  "hosts": [
+    {
+      "host": "c017",
+      "group": "fn_compute",
+      "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"]
+    }
+  ]
+}
+```
+
+It is one line in `get_hosts` (`collections/management/roles/bluebanquise_federator/files/bluebanquise-federator`):
+
+```python
+# today
+answer.append({'host': hostname, 'group': hosts[hostname]['group']})
+# proposed
+answer.append({'host': hostname, 'group': hosts[hostname]['group'], 'groups': hosts[hostname]['groups']})
+```
+
+The role's template does not change: `hosts.yml` already holds the groups of each host, sorted, for the host page.
+
+**Why.** BBUI reads the rack, the hardware and the OS of a host from its `rack_`, `hw_` and `os_` groups, for its columns, its filters and "Group by rack". With today's list it would need one request per host, and the operator level. Without the field, BBUI works and leaves those parts out.
+
+**It widens what a viewer sees.** Today a viewer gets the function group of each host, and reading its other groups needs the operator level. With the field, every viewer can read the names of all the inventory groups of every host, a site's own groups included, not only the three kinds BBUI uses. The network interfaces stay at the operator level. That is for the BlueBanquise developers to accept.
+
+**The lab already does it.** `lab/site/http/federator.ts` plays both routes, with `groupsOf` (`src/sim/checks.ts`) for the groups. With `LAB_PROPOSED=0` at the start of the site, or `{"on": false}` posted to `/lab/api/proposed` while it runs, the field is left out and the two routes of proposal 6 are a 404, as on today's packs.
+
+**What changes for a site.** The answer is longer, and nothing it holds today changes: a client that does not know the field ignores it.
 
 ## What only the lab uses
 

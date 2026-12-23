@@ -57,7 +57,7 @@ export function nowWrapper(source: DataSource, role: Role = 'operator', url = '/
       { source },
       createElement(
         RoleContext,
-        { value: { role, setRole: () => {}, canAct: role !== 'viewer' } },
+        { value: { user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' } },
         createElement(
           PreferencesContext,
           { value: UTC },

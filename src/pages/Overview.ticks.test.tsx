@@ -23,7 +23,7 @@ it('draws no chart again on a tick that brings no new point', async () => {
   const { source, tick } = handTicked(createSimulatorSource());
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <MemoryRouter>
           <Overview />
         </MemoryRouter>

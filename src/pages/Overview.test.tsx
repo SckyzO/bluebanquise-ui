@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, type Role } from '../app/role';
-import { ConfigContext, DEFAULT_CONFIG, type KpiKey } from '../config';
+import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, type Config, type KpiKey } from '../config';
 import type { Series, Snapshot } from '../data/model';
 import { KPI_METRIC } from '../data/kpiMetric';
 import { DataSourceProvider, type DataSource } from '../data/source';
@@ -32,7 +32,7 @@ function Landed() {
 function renderOverview(role: Role = 'operator', source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <Routes>
             <Route path="/" element={<Overview />} />
@@ -53,17 +53,19 @@ function renderTiles({
   source = createSimulatorSource(),
   director = true,
   kpis = {},
+  links = DEFAULT_CONFIG.links,
 }: {
   url?: string;
   source?: Simulator;
   director?: boolean;
   kpis?: Partial<Record<KpiKey, string>>;
+  links?: Config['links'];
 } = {}) {
-  const config = { ...DEFAULT_CONFIG, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
+  const config = { ...DEFAULT_CONFIG, links, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
   const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter initialEntries={[url]}>
             <Overview />
           </MemoryRouter>
@@ -133,7 +135,7 @@ function renderSwitchable(initial: Role) {
       switchRole = set;
     }, [set]);
     return (
-      <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <Overview />
         </MemoryRouter>
@@ -382,7 +384,7 @@ describe('Overview', () => {
   });
 
   it('links the tiles of the tools to them, and only those', () => {
-    renderOverview();
+    renderTiles();
     const tile = (name: string) =>
       within(screen.getByRole('list', { name: 'Data sources' }))
         .getAllByRole('listitem')
@@ -397,6 +399,15 @@ describe('Overview', () => {
     });
     fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Explore' }));
     expect(vi.mocked(toast).mock.lastCall?.[1]?.description).toContain('http://mg1:3000/explore?');
+  });
+
+  it('leaves out of the tiles a tool whose link is not set', () => {
+    renderTiles({ links: { ...LIVE_DEFAULTS.links, prometheus: 'https://p.example' } });
+    const tiles = within(screen.getByRole('list', { name: 'Data sources' }));
+    expect(tiles.getAllByRole('listitem')).toHaveLength(6);
+    expect(tiles.getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
+    expect(tiles.queryByRole('button', { name: 'Alertmanager' })).toBeNull();
+    expect(tiles.queryByRole('button', { name: 'Open in Explore' })).toBeNull();
   });
 
   it('gives a viewer no Explore link: the logs are operator-level, the other tools stay', () => {

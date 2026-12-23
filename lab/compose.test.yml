@@ -1,5 +1,6 @@
-# make lab-test, on top of compose.yml: the runner of the lab tests, on the lab's network. It is
-# run by lab/lab.sh once the lab is up, never by `up` (profile runner).
+# make lab-test, on top of compose.yml: the runner of the lab tests and the one of the browser tests,
+# on the lab's network. lab/lab.sh runs them one after the other once the lab is up, never `up`
+# (profile runner). Nothing is published on the host.
 services:
   # The tools' data in memory, so that nothing outlives the run.
   prometheus:
@@ -21,10 +22,10 @@ services:
     working_dir: /workspace
     # The worktree with its node_modules. .git is read-only, as in the Makefile: code running here
     # could otherwise write .git/hooks or .git/config, which git runs on the host.
-    volumes:
+    volumes: &worktree
       - ${LAB_WORKTREE}:/workspace
       - ${LAB_WORKTREE}/.git:/workspace/.git:ro
-    environment:
+    environment: &lab
       HOME: /home/node
       LAB_HTTP: http://apache
       LAB_SITE: mg1
@@ -33,3 +34,19 @@ services:
       LAB_CONTROL: http://site:8081
       LAB_LOKI: http://loki:3100
     command: [pnpm, vitest, run, --config, lab/tests/vitest.config.ts]
+
+  # The tests in a browser: Playwright, from the image the pinned @playwright/test comes with, as
+  # `make test-e2e` runs it (docker-compose.yml). One browser at a time (playwright.config.ts).
+  browser:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    profiles: [runner]
+    # Not measured, unlike the other limits.
+    mem_limit: 1g
+    user: '${LAB_UID}:${LAB_GID}'
+    working_dir: /workspace
+    volumes: *worktree
+    environment:
+      <<: *lab
+      HOME: /tmp
+      LAB_BBUI: http://apache/webui/bbui/
+    command: [node_modules/.bin/playwright, test, --config, lab/tests/playwright.config.ts]

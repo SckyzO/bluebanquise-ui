@@ -49,7 +49,7 @@ function mount(url: string, source: DataSource, { routeFocus = false } = {}) {
             setAppearance: () => {},
           }}
         >
-          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
             <BatchRunner>
               <MemoryRouter initialEntries={[url]}>
                 <LinkProvider component={AppLink}>

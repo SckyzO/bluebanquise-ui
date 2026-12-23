@@ -24,25 +24,17 @@ FROM node:26-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f
 LABEL org.opencontainers.image.source=https://github.com/SckyzO/bluebanquise-ui \
       org.opencontainers.image.url=https://github.com/SckyzO/bluebanquise-ui \
       org.opencontainers.image.title=bluebanquise-ui \
-      org.opencontainers.image.description="One pane over a BlueBanquise cluster, on a simulated cluster" \
+      org.opencontainers.image.description="One pane over a BlueBanquise cluster: a demo on a simulated cluster, or a live site" \
       org.opencontainers.image.licenses=MIT
 
 # The runtime needs `node` only.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
 
-# The server renders /config.json from these in memory: the root filesystem can stay read-only.
+# The server renders /config.json in memory: the root filesystem can stay read-only. The defaults of
+# its BBUI_* variables are the demo's, so the server holds them (server/http/configJson.ts): set
+# here, they would reach a live site too.
 # BBUI_LISTEN is not here: it defaults to 0.0.0.0:8080, and `make run` maps that port itself.
-ENV BBUI_CLUSTER_NAME=atlas \
-    BBUI_GRAFANA_URL=http://mg1:3000/d/bb-node/node \
-    BBUI_EXPLORE_URL=http://mg1:3000/explore \
-    BBUI_ALERTMANAGER_URL=http://mg1:9093 \
-    BBUI_PROMETHEUS_URL=http://mg1:9090 \
-    BBUI_THANOS_URL=http://mg1:10902 \
-    BBUI_SLURM_PARTITIONS_LAYOUT=auto \
-    BBUI_SLURM_PARTITIONS_CARDS_MAX=4 \
-    BBUI_HOST_VERDICT_COLOR=risk \
-    BBUI_NODE_MAP_PRESET=bluebanquise \
-    BBUI_BASE_PATH=/
+ENV BBUI_BASE_PATH=/
 
 COPY --from=build --chown=root:root /app/dist /app/dist
 COPY --from=build --chown=root:root /app/dist-server /app/dist-server

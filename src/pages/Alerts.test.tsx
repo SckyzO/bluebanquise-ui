@@ -5,12 +5,14 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
+import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, type Role } from '../app/role';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import type { Director } from '../sim/director';
 import { Alerts } from './Alerts';
 import type { Alert, Snapshot } from '../data/model';
 import { relatedAlerts } from './alerts/related';
@@ -44,11 +46,13 @@ function Back() {
   return <button onClick={() => void navigate(-1)}>Back in history</button>;
 }
 
+// With a Director, the page is the demo's.
 function renderAlerts(
   role: Role = 'operator',
   source: DataSource = createSimulatorSource(),
   url: string | string[] = '/',
-  times: 'local' | 'utc' = 'local'
+  times: 'local' | 'utc' = 'local',
+  director?: Director
 ) {
   const silence = vi.fn(source.act.silence);
   const expireSilence = vi.fn(source.act.expireSilence);
@@ -59,7 +63,7 @@ function renderAlerts(
     store: { ...source.store, recordAction },
   } as DataSource;
   const entries = Array.isArray(url) ? url : [url];
-  render(
+  const page = (
     <DataSourceProvider source={spied}>
       <PreferencesContext
         value={{
@@ -69,7 +73,7 @@ function renderAlerts(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
             <LinkProvider component={AppLink}>
               <Alerts />
@@ -82,6 +86,7 @@ function renderAlerts(
       </PreferencesContext>
     </DataSourceProvider>
   );
+  render(director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page);
   return { silence, expireSilence, recordAction, alerts: spied.getSnapshot().alerts };
 }
 
@@ -383,7 +388,8 @@ describe('the alerts page', () => {
   });
 
   it('links to Alertmanager with a toast naming the URL', () => {
-    renderAlerts();
+    const source = createSimulatorSource();
+    renderAlerts('operator', source, '/', 'local', source.director);
     fireEvent.click(screen.getByRole('button', { name: /Alertmanager/ }));
     expect(toast).toHaveBeenCalledWith(
       'Alertmanager',
@@ -629,7 +635,7 @@ describe('the alert detail drawer', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
             <MemoryRouter initialEntries={[`/?alert=${alert.fp}`]}>
               <Alerts />
               <button onClick={() => set('viewer')}>Be a viewer</button>

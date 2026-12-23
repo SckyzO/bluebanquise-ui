@@ -9,7 +9,7 @@ import { ShortcutsHelp } from './ShortcutsHelp';
 describe('ShortcutsHelp', () => {
   it('the help draws s, ⇧ S and PgDn', () => {
     render(
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <DirectorProvider director={createSimulatorSource().director}>
           <ShortcutsHelp open onOpenChange={() => {}} />
         </DirectorProvider>
@@ -29,7 +29,7 @@ describe('ShortcutsHelp', () => {
     function Page() {
       const [open, setOpen] = useState(true);
       return (
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <main>
             <h1>Alerts</h1>
           </main>

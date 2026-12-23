@@ -9,6 +9,7 @@ import { LAB_AUTOPLAY_MS } from '../director';
 import type { HealthReport } from '../health';
 import type { Links } from '../links';
 import type { Notifications } from '../notifications';
+import type { Proposed } from '../proposed';
 import type { StepAlertState } from '../step-alert';
 import { parseJson, readBody, send, sendJson } from './body';
 import { guard } from './pack';
@@ -24,6 +25,8 @@ export type ControlDeps = {
   /** The world, read once by each request as it starts: a reset renews it. */
   world(): World;
   director: Director;
+  /** Whether the site answers with what BBUI proposes upstream; a reset leaves it as it is. */
+  proposed: Proposed;
   notifications: Notifications;
   health(): Promise<HealthReport>;
   /** The live state of a step's alert, read from Prometheus; it never throws. */
@@ -54,7 +57,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 type Handler = (body: unknown) => Reply | Promise<Reply>;
 
 export function createControlHandler(deps: ControlDeps): RequestListener {
-  const { director, notifications } = deps;
+  const { director, notifications, proposed } = deps;
 
   function state(): Reply {
     const w = deps.world();
@@ -105,6 +108,7 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
         alert: alert === undefined ? null : await deps.stepAlert(alert),
       });
     },
+    proposed: () => ok({ on: proposed.on() }),
     links: () => ok(deps.links),
     health: async () => {
       const report = await deps.health();
@@ -159,6 +163,12 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       director.freezeOperation(on);
       return state();
     },
+    proposed(body) {
+      const on = onOf(body);
+      if (typeof on !== 'boolean') return on;
+      proposed.set(on);
+      return ok({ on });
+    },
     reset() {
       director.reset();
       return state();
@@ -207,17 +217,18 @@ export function createControlHandler(deps: ControlDeps): RequestListener {
       return;
     }
     const name = full.startsWith(PREFIX) ? full.slice(PREFIX.length) : null;
-    const read = name !== null && Object.hasOwn(READS, name);
-    const write = name !== null && Object.hasOwn(WRITES, name);
-    if (name === null || (!read && !write)) {
+    const allow: string[] = [];
+    if (name !== null && Object.hasOwn(READS, name)) allow.push('GET');
+    if (name !== null && Object.hasOwn(WRITES, name)) allow.push('POST');
+    if (name === null || allow.length === 0) {
       sendJson(res, refuse(404, 'Not found'));
       return;
     }
-    if (method !== (read ? 'GET' : 'POST')) {
-      sendJson(res, refuse(405, 'Method not allowed'), { Allow: read ? 'GET' : 'POST' });
+    if (!allow.includes(method)) {
+      sendJson(res, refuse(405, 'Method not allowed'), { Allow: allow.join(', ') });
       return;
     }
-    if (read) {
+    if (method === 'GET') {
       sendJson(res, await READS[name](undefined));
       return;
     }

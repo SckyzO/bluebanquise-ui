@@ -1,6 +1,6 @@
 # The lab: a simulated BlueBanquise site for phase 2
 
-Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. Corrected on 2026-12-21 where the L4 brainstorm settled the control page (section 10), and where Grafana, Prometheus's rules API and the README differ, while planning L4, and on 2026-12-21 where #205 shares the predicate with Slurm. Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: `bbui` and the federator in the lab (section 1), and the settings of section 8. The maintainer's answers of 2026-12-18 (10 to 13) and of 2026-12-21 (14 to 17), at the end, are folded in.
+Status: approved by the maintainer (2026-12-17). Corrected on 2026-12-18 where the packs' code differs, while planning L1, and where the lab's own topology and Prometheus 3 differ, while planning L2. Corrected on 2026-12-20 where the loki role, Alloy and Loki answer what was unverified, while planning L3. Corrected on 2026-12-21 where the L4 brainstorm settled the control page (section 10), and where Grafana, Prometheus's rules API and the README differ, while planning L4, and on 2026-12-21 where #205 shares the predicate with Slurm. Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: `bbui` and the federator in the lab (section 1), and the settings of section 8; and the same day where the first pull request of that spec built BBUI into the lab (sections 1 to 3 and 9 to 12, "Files", "Delivery"). The maintainer's answers of 2026-12-18 (10 to 13) and of 2026-12-21 (14 to 17), at the end, are folded in.
 
 The lab is a docker compose that plays a BlueBanquise site. One Node container, "the site", runs the existing simulator (`src/sim`) on the real clock and answers as the packs, the exporters and rsyslog would. Next to it run a real Prometheus, Alertmanager, Loki with Alloy, Apache, and BBUI in live mode. Phase 2 is built and tested against it.
 
@@ -43,7 +43,7 @@ The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choic
    - the packs behind Apache, with Basic logins from `users.yml` and `users.d`;
    - 488 hosts with their exporters;
    - a real Prometheus, Alertmanager, Loki and Alloy;
-   - BBUI in live mode, once live mode exists.
+   - BBUI in live mode.
 2. **The data travels the real path, in the real formats.** BBUI reads the lab exactly as it reads a site.
 3. **The simulator is reused, not rewritten** (maintainer): one world, the same seed, the same scenarios as the browser demo.
 4. **One Prometheus target per host and per exporter** (maintainer). A dead host stops answering, and `up` really drops.
@@ -136,7 +136,7 @@ What I checked on 2026-12-16, by source:
   - The local single-binary example is a filesystem store with a `tsdb` index, schema `v13`, `auth_enabled: false`. `max_global_streams_per_user` is 5000 by default (configuration reference). Loki 3 adds a `service_name` label at ingestion, copied from the first label of `discover_service_name` a stream has: `app` here.
 - **Apache 2.4** (`mod_proxy`, `mod_proxy_wstunnel`): since 2.4.47, `mod_proxy_http` handles the WebSocket upgrade itself, and `mod_proxy_wstunnel` is deprecated. When the first argument of `ProxyPass` ends with `/`, the second must too. `ProxyPreserveHost` is `Off` by default. Whether `Authorization` reaches the backend unchanged is not on those pages: unverified, and the logins test proves it.
 - **Grafana provisioning** (documentation): data sources go in `provisioning/datasources`, with `apiVersion: 1` and a list of `name`, `type`, `access`, `url`, `uid` and `jsonData`. Alertmanager takes `jsonData.implementation`. The exact `type` strings are not on that page: unverified.
-- **The images**, checked on Docker Hub and on the projects' latest releases on 2026-12-16. Every one is pinned by digest, as the repository pins its Node image:
+- **The images**, checked on Docker Hub and on the projects' latest releases on 2026-12-16. Every one of the table is pinned by digest, as the repository pins its Node image. The Playwright image of the browser tests, `mcr.microsoft.com/playwright:v1.64.1-noble`, is pinned by its tag only, as `make test-e2e` has it (corrected while building live mode):
 
   | Image | Tag | Index digest |
   |---|---|---|
@@ -200,7 +200,7 @@ browser ───────────────> apache (httpd 2.4.72)
                           ├─ /webui/supervision/ ─> site mg1:8091 ┐
                           ├─ /webui/operation/   ─> site mg1:8092 │ the packs: Basic logins
                           ├─ /webui/slurm/       ─> site mg1:8095 │ from users.yml + users.d
-                          ├─ /webui/cluster/     ─> site mg1:8090 ┘ (with the sources spec)
+                          ├─ /webui/cluster/     ─> site mg1:8090 ┘
                           ├─ /webui/bbui/        ─> bbui:8099       BBUI in live mode
                           └─ /lab/               ─> site:8081       control page and API
 
@@ -214,15 +214,15 @@ site (Node: src/sim on the real clock; DNS names mg1 and the 488 hosts)
   └─ syslog, RFC 5424 over TCP ──> alloy:1514 ──push──> loki:3100
 
 prometheus (v3.17.0) ──alerts──> alertmanager (v0.35.1) ──webhook──> site:8081/lab/api/alertmanager
-bbui ──> apache (packs, as its users) ; prometheus, alertmanager, loki (relay)
+bbui ──> prometheus, alertmanager, loki, slurmrestd (relay)
 grafana (demo profile, 127.0.0.1:18300) ──> prometheus, alertmanager, loki
 users files: lab/users/ mounted read-only at /etc/bluebanquise/webui in site and bbui
 ```
 
 - **One bridge network per compose project.** The site carries network aliases: `mg1`, `mg2` and every host of the inventory, 488 names, generated by the render (my call). BMC names need no DNS: the IPMI exporter gets them as a parameter.
-- **Published ports** exist in the demo profile only, all on `127.0.0.1`: 18080 for Apache (BBUI, the packs and `/lab/`), 18300 for Grafana, 19090 for Prometheus and 19093 for Alertmanager. The variables `LAB_HTTP_PORT`, `LAB_GRAFANA_PORT`, `LAB_PROMETHEUS_PORT` and `LAB_ALERTMANAGER_PORT` move them. 8080 is never used. The test profile publishes nothing: the test runner joins the network.
+- **Published ports** exist in the demo profile only, all on `127.0.0.1`: 18080 for Apache (BBUI, the packs and `/lab/`), 18300 for Grafana, 19090 for Prometheus and 19093 for Alertmanager. The variables `LAB_HTTP_PORT`, `LAB_GRAFANA_PORT`, `LAB_PROMETHEUS_PORT` and `LAB_ALERTMANAGER_PORT` move them. 8080 is never used. The test profile publishes nothing: the two test runners join the network.
 - **Loki is not behind Apache.** BBUI reads it server-side through the relay, and Grafana reads it directly. If the sources spec makes the browser tail Loki through Apache instead, that path needs `ProxyPass … upgrade=websocket`, which `httpd` 2.4.72 supports through `mod_proxy_http`.
-- **BBUI and the federator (mg1:8090) join the lab with the first pull request of the sources spec**, which describes both in its section 12. Until then, Apache serves the packs and `/lab/`.
+- **BBUI and the federator (mg1:8090) joined the lab with the first pull request of the sources spec**, which describes both in its section 12.
 
 ### 2. The site container
 
@@ -256,14 +256,14 @@ Beyond that predicate, the browser's behavior does not change.
   - a build stage on the repository's pinned `node:26-bookworm-slim` runs `pnpm install --frozen-lockfile`, then the lab build;
   - a runtime stage on the same base, without npm, runs as `node`, with a read-only root filesystem.
 
-  `make lab-up` and `make lab-test` build it, and it is never published (my call).
-- `make check` lints, typechecks and unit-tests `lab/` with the rest. `make lab-check` builds the image.
+  `make lab-up` and `make lab-test` build it, and it is never published (my call). They build BBUI's runtime image too, from the repository's `Dockerfile`, under a tag of the worktree's own (corrected while building live mode).
+- `make check` lints, typechecks and unit-tests `lab/` with the rest. `make lab-check` builds both images.
 
 **The HTTP layer** is Node's own `http`, as in S1. One process listens on the ports of section 1.
 
 ### 3. The packs
 
-**Routes.** The lab serves the routes whose wire is already in `src/data/wire.ts`, and the writes behind the UI's `act`. A route the sources spec needs later comes with its wire type, in the sources PR that reads it. The federator's `GET /api/hosts`, the inventory, comes first that way.
+**Routes.** The lab serves the routes whose wire is already in `src/data/wire.ts`, and the writes behind the UI's `act`. A route the sources spec needs later comes with its wire type, in the sources PR that reads it. The federator's `GET api/hosts`, the inventory, and `api/hosts/<host>` came first that way, on `mg1:8090`.
 
 | Pack | Where | Routes (relative to `/webui/<pack>/`) | From |
 |---|---|---|---|
@@ -276,7 +276,7 @@ Beyond that predicate, the browser's behavior does not change.
 - `GET` on a pack's root, after the login, gives a short HTML page of the lab's own: it says that the lab plays the API and not the web pages, lists a few addresses to try and links back to the control page. The real pack serves its web page there. Every other unknown path keeps the JSON 404.
 - `api/summary` is open to viewers; every other route needs `operator`, as the READMEs say.
 - A probe, power, boot, drain or resume answers `202 {"job": "<id>", "url": "api/jobs/<id>", "message": …}`, then the job follows the world's timers. Supervision's acknowledge and maintenance answer at once, `200 {"message": …}` or `409 {"error": …}`, as the pack's code does.
-- How BBUI authenticates to slurmrestd (JWT) is the sources spec's question. Until then the lab checks the header pair slurmrestd's JWT login uses (`X-SLURM-USER-NAME`, `X-SLURM-USER-TOKEN`) against a token in `lab/users/` (my call; the header names are unverified).
+- BBUI logs in to slurmrestd with the header pair of its JWT login, `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN` (the sources spec, section 2). The lab checks it against `lab/users/slurmrestd.yml`: the user is `bbui-reader`, since `slurm` reads as the privileged account. BBUI reads the token from `lab/users/slurmrestd.token`, and a unit test checks that the two files agree (corrected while building live mode).
 
 **Logins, by the rules of `webui_auth.py`.** The site uses `server/auth/`, the module the store spec places in S3 (its section 3). It lands with the lab's first PR instead, so the simulated packs and BBUI share one implementation (section 13).
 
@@ -519,7 +519,7 @@ The sources spec has decided these settings (its sections 5, 6 and 8) and adds `
 
 ### 9. The reference configuration
 
-**Written as inventory variables** (my call, from the brainstorm). It lives in `lab/reference/inventory/group_vars/all/`, in `prometheus.yml`, `prometheus_alerts.yml`, `alertmanager.yml` and `loki.yml`. The render reads them, with the simulator's inventory for the groups, hosts, racks and BMC names, and writes `lab/.render/`. What these four files cover, the containers take from the render only. Loki, Apache and Grafana also mount files of their own from `lab/config/`: `loki.yml`, `apache/` and Grafana's data sources.
+**Written as inventory variables** (my call, from the brainstorm). It lives in `lab/reference/inventory/group_vars/all/`, in `prometheus.yml`, `prometheus_alerts.yml`, `alertmanager.yml` and `loki.yml`. The render reads them, with the simulator's inventory for the groups, hosts, racks and BMC names, and writes `lab/.render/`. What these four files cover, the containers take from the render only. Loki, Apache, BBUI and Grafana also mount files of their own from `lab/config/`: `loki.yml`, `apache/`, `bbui/` and Grafana's data sources.
 
 | Lab file (rendered) | Inventory variable today | Planned or proposed successor | Status |
 |---|---|---|---|
@@ -567,7 +567,9 @@ The sources spec has decided these settings (its sections 5, 6 and 8) and adds `
 | `POST /lab/api/scenario/autoplay` | `{ "on": true }` | Autoplay, one step every 45 s |
 | `POST /lab/api/operation/freeze` | `{ "on": true }` | The Operation worker reads nothing, and its data ages |
 | `POST /lab/api/reset` | `{}` | A new world from the seed. The tools keep their data: Prometheus history, Loki lines, silences, BBUI's store |
-| `GET /lab/api/health` | | 200, or 503 with each failing part: the site ticking (lag below 2 s), Prometheus ready with every target scraped once (c212 is off at the baseline, so its targets stay down) and every rule healthy, Alertmanager ready, Loki ready with a line received in the last minute, Alloy ready, BBUI's `/readyz` once it exists, and the prod rules loaded |
+| `GET /lab/api/health` | | 200, or 503 with each failing part: the site ticking (lag below 2 s), Prometheus ready with every target scraped once (c212 is off at the baseline, so its targets stay down) and every rule healthy, Alertmanager ready, Loki ready with a line received in the last minute, Alloy ready, BBUI's `/readyz` at 200, and the prod rules loaded |
+| `GET /lab/api/proposed` | | `{ "on": true }` when the site answers with what BBUI proposes upstream: the federator's `groups` and Supervision's two configuration routes |
+| `POST /lab/api/proposed` | `{ "on": false }` | Switches it, off for today's packs. `LAB_PROPOSED=0` sets it off at the site's start, and a reset leaves it as it is |
 | `GET /lab/api/expected` | | The world's view by the lab's predicate (section 2): hosts that do not answer, mute BMCs, Supervision errors |
 | `GET /lab/api/notifications` | | The last 100 notifications Alertmanager sent, newest first |
 | `POST /lab/api/alertmanager` | Alertmanager's webhook body | 200. The lab's receiver |
@@ -582,7 +584,7 @@ The sources spec has decided these settings (its sections 5, 6 and 8) and adds `
 
 - **The lab's health,** one light per part and a word for the whole, and the world clock with its lag.
 - **The scenario's title and where it is:** "Step 3 of 8". Until a first step has run, a line under it says that the cluster is not all green: some hosts are already in error or in maintenance.
-- **The step last run,** in a card: its label; its view as a link into BBUI, which has no Director to follow in live mode (my call), and which answers 404 until BBUI joins the lab (section "Delivery"): until then the alert's state and the tools show the step; what must appear; and, when the step names an alert, that alert's state, read by the site from Prometheus: pending with the rule's `for` and the seconds left, with a bar of the time gone, then firing, and how many of its hosts when it names several.
+- **The step last run,** in a card: its label; its view as a link into BBUI, which has no Director to follow in live mode (my call), and whose pages say "Not connected yet" until BBUI reads their source: until then the alert's state and the tools show the step; what must appear; and, when the step names an alert, that alert's state, read by the site from Prometheus: pending with the rule's `for` and the seconds left, with a bar of the time gone, then firing, and how many of its hosts when it names several.
 - **Next step,** the largest button, then the label of the step that comes after it.
 - **Autoplay** (one step every 45 s) and **Back to the start** (the same scenario selected again).
 - **The last notification** Alertmanager sent.
@@ -596,15 +598,15 @@ BBUI itself gains nothing.
 
 | | Test (`make lab-test`) | Demo (`make lab-up`) |
 |---|---|---|
-| Services | site, apache, prometheus, alertmanager, loki, alloy, bbui (once it exists), the test runner | The same, with grafana and without the runner |
+| Services | site, apache, prometheus, alertmanager, loki, alloy, bbui, the two test runners (Vitest, then Playwright for the pages in a browser) | The same, with grafana and without the runners |
 | Ports | None | `127.0.0.1` only (section 1) |
 | Data | `tmpfs` | Named volumes: `lab-down` keeps them, `lab-clean` drops them |
 | Ready | Health 200 within 60 s on a workstation | The same |
 
-- **Compose files.** `lab/compose.yml` is the base, with no ports. `lab/compose.test.yml` adds `tmpfs`; `lab/compose.demo.yml` adds the ports, the named volumes (`prometheus`, `alertmanager`, `loki`, `grafana`) and Grafana. Only the demo loads that file, so Grafana needs no compose profile (corrected while planning L4). `make` picks the files (my call).
+- **Compose files.** `lab/compose.yml` is the base, with no ports. `lab/compose.test.yml` adds `tmpfs` and the two runners; `lab/compose.demo.yml` adds the ports, the named volumes (`prometheus`, `alertmanager`, `loki`, `grafana`) and Grafana. Only the demo loads that file, so Grafana needs no compose profile (corrected while planning L4). `make` picks the files (my call).
 - **Grafana** (demo only) provisions three data sources from `lab/config/grafana/provisioning/datasources/lab.yml` (Grafana's provisioning and Alertmanager data source pages, checked 2026-12-21): `type: prometheus`, `type: loki`, and `type: alertmanager` with `jsonData.implementation: prometheus` and `handleGrafanaManagedAlerts: false`, each with `access: proxy`, a fixed `uid` and the tool's address on the lab's network. Prometheus is the default.
 - **Grafana opens without a login** (my call): anonymous access with the `Editor` role, which Explore needs, and the login form off. It publishes on `127.0.0.1` only, as the control page, and it sends no usage report and checks no update, as the lab runs offline.
-- **Fast to start** (maintainer: the lab runs locally and often). The images are pinned and pulled once. The site's image rebuilds only when its sources change, through the build cache. The test profile has no Grafana and starts on empty `tmpfs`. A 15-second scrape puts every target up on its first pass.
+- **Fast to start** (maintainer: the lab runs locally and often). The images are pinned and pulled once. The site's image and BBUI's rebuild only when their sources change, through the build cache. The test profile has no Grafana and starts on empty `tmpfs`. A 15-second scrape puts every target up on its first pass.
 - **Memory limits** on every service keep a runaway one from taking the workstation. The builder sets them after measuring with `docker stats` (my call).
 
 ### 12. Make targets and the lock
@@ -612,12 +614,13 @@ BBUI itself gains nothing.
 | Target | Does |
 |---|---|
 | `lab-render` | Reference variables and simulator inventory to `lab/.render/`: targets, network aliases, `prometheus.yml`, rules, `alertmanager.yml`, `config.alloy`. It runs in the dev image |
-| `lab-check` | `lab-render`, the site image, `promtool check config` and `check rules`, `amtool check-config`, `alloy validate`, `loki -verify-config`, each in its pinned image, and the floor versions of section 9 |
-| `lab-up` | `lab-render`, the images, `compose up` with the demo profile, then waits for `/lab/api/health` and prints the URLs. In L1, before the render and the health page exist, the demo file publishes Apache only and `lab-up` waits on the compose healthchecks |
+| `lab-check` | `lab-render`, the images, `promtool check config` and `check rules`, `amtool check-config`, `alloy validate`, `loki -verify-config`, each in its pinned image, and the floor versions of section 9 |
+| `lab-up` | `lab-render`, the images, `compose up` with the demo profile, then restarts BBUI, which reads its template once, waits for `/lab/api/health` and prints the URLs. In L1, before the render and the health page exist, the demo file publishes Apache only and `lab-up` waits on the compose healthchecks |
 | `lab-down` | Stops the lab, volumes kept |
 | `lab-clean` | Stops it, drops the volumes and `lab/.render/` |
-| `lab-test` | The test profile under its own project name, the quick tests from a runner container on the network, then down whatever the result. Exit code of the tests. About two minutes |
+| `lab-test` | The test profile under its own project name, the quick tests from a runner container on the network, then those in a browser from a second one, even when the first failed, then down whatever the result. Exit code of the first that failed. About two minutes |
 | `lab-test-slow` | The same with the slow tests: the scenarios that wait for the rules' real `for` and `group_wait` (maintainer, answer 13) |
+| `clean-lab-image` | Removes this worktree's two images, the site's and BBUI's |
 | `lab-scenario S=gpu\|rack\|plan [AUTO=1]` | Selects the scenario unless it is the one selected, then runs its next step, or turns autoplay on, through the control API. It prints the step and what must appear. It runs in the site's container, so the host needs no HTTP client |
 | `lab-reset` | `POST /lab/api/reset`, from the site's container |
 | `lab-logs` | Follows the site's log from its last 100 lines: audit lines, errors |
@@ -632,7 +635,7 @@ BBUI itself gains nothing.
 
 ### 13. What this spec changes elsewhere
 
-1. **The store spec.** `server/auth/` (users files, hashes, levels, 401, 403 and 415, audit line format) lands with the lab's first PR as shared code, used first by the simulated packs, then by BBUI's server from S3. Section "Delivery" says what S3 keeps.
+1. **The store spec.** `server/auth/` (users files, hashes, levels, 401, 403 and 415, audit line format) lands with the lab's first PR as shared code, used first by the simulated packs, then by BBUI's live mode, which the sources spec builds before S3 (corrected while building live mode). Section "Delivery" says what S3 keeps.
 2. **`docs/monitoring-requirements.md`** gains, with L5:
    - the label convention;
    - `DCGM_FI_DEV_GPU_TEMP_CELSIUS` in dcgm-exporter 4.10;
@@ -712,9 +715,10 @@ BBUI itself gains nothing.
 - **The sources spec:** its normalizers read the lab's real answers:
   - alert hosts from `host`, from `node` and from the `instance` fallback;
   - Loki read with the settings of section 8;
-  - host charts.
+  - host charts;
+  - 401 in live mode, and the relay by level (corrected while building live mode).
 - **The store spec** (its "Tests"):
-  - 401 in live mode, and a note that survives a restart (S3, S4);
+  - a note that survives a restart (S4);
   - the worker drains through the Slurm pack as `bbui`, with its audit line (S5);
   - the rack scenario's 32 alert occurrences recorded in the alert history (S7);
   - BBUI's summary contract (S8).
@@ -732,10 +736,10 @@ BBUI itself gains nothing.
 | `lab/config/demo.yml`, `lab/config/apache/`, `lab/config/loki.yml`, `lab/config/grafana/`, `lab/config/bbui/config.json.template` | Lab-only configuration |
 | `lab/users/users.yml`, `lab/users/users.d/` | The lab's accounts |
 | `lab/config/rules/prod/*.yml`, `lab/config/rules/prod/SOURCE.md` | The copied prod rules, their repository, commit and authorization |
-| `lab/tests/` | The lab tests, run from the runner container |
+| `lab/tests/` | The lab tests, run from the runner container, and `lab/tests/browser/`, run from the Playwright one |
 | `src/sim/drive.ts`, `src/sim/serialize/exporters.ts` | The catch-up, the exporter views |
 | `src/sim/scenarios.ts` | Each step's `expect` (section 10) |
-| `server/auth/` | The packs' login rules, shared with S3 |
+| `server/auth/` | The packs' login rules, shared with BBUI's live mode |
 | `.gitignore`, `.dockerignore`, `eslint.config.js` | `lab/.render/` and `dist-lab/` |
 | `Makefile` | The `lab-*` targets and the lock |
 | `docs/monitoring-requirements.md`, `README.md` | Section 13 and the section below |
@@ -766,16 +770,15 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 | L5 | `docs(lab): propose the reference monitoring configuration` | `lab/reference/README.md` with the mapping table and the proposals; `docs/monitoring-requirements.md` | L2, L3 |
 
 - L4 and L5 can be built alongside each other.
-- **BBUI joins the lab** in the first PR that gives BBUI a live mode, from the sources spec or S3, whichever lands first. That PR adds the `bbui` service, its `config.json` template with the settings of section 8, and its readiness in the health check.
+- **BBUI joins the lab** in the first PR that gives BBUI a live mode, which is the first of the sources spec. That PR adds the `bbui` service, its `config.json` template and its readiness in the health check. The template holds the name and the links; each setting of section 8 joins it with the pull request that reads it, since the UI warns about a key it does not know (corrected while building live mode).
 - S2 does not touch the lab and can land at any time.
-- **What this changes in S3** (my call). The Basic-login code arrives with L1 as shared code in `server/auth/`: users files, Werkzeug hashes, levels, the 401, 403 and 415 answers, and the audit line format, with their tests and fixtures. S3 no longer builds them. It uses them in BBUI's server:
-  - `BBUI_MODE=live`, with `identify` guarding pages and API under the base path;
+- **What this changes in S3** (my call). The Basic-login code arrives with L1 as shared code in `server/auth/`: users files, Werkzeug hashes, levels, the 401, 403 and 415 answers, and the audit line format, with their tests and fixtures. S3 no longer builds them. The first pull request of the sources spec uses them in BBUI's server, so S3 does not build these either (corrected while building live mode):
+  - `BBUI_MODE=live`, with the login guarding pages and API under the base path;
   - the 5-minute login cache, emptied when a users file changes;
   - `/me` and the user menu;
-  - BBUI's own audit lines (`pack="bbui"`, no free text) through the shared format;
-  - the database, migrations, `/status`, `hash-password` on the shared hashing, and `backup`.
+  - BBUI's own audit lines (`pack="bbui"`) through the shared format, for refused writes.
 
-  S3's login tests reuse L1's cases and add only the cache and BBUI's routes.
+  S3 keeps `last_visit` in `/me`, the database, the migrations, `/status`, `hash-password` on the shared hashing, and `backup`.
 
 ## Left to the builder
 
@@ -783,7 +786,7 @@ The lab comes after S1 and S2 of the store spec, and before the sources spec and
 - Network aliases, or `extra_hosts`, if about 500 aliases misbehave. Test 1 decides.
 - The exact values of the exporter views, within section 4.
 - The control page's look, within the mockup.
-- The lab tests' runner: Vitest in the Node environment or Playwright's request, one of them.
+- The lab tests' runner: Vitest in the Node environment. Playwright runs the tests that need a browser (settled while building live mode).
 - The memory limits, after measuring.
 - Keeping the floor-version check of `lab-check` if it costs more than a minute.
 - The copy of messages not fixed above.
@@ -815,13 +818,13 @@ From the brainstorm, kept: the lab lives in this repository under `lab/` with `m
 21. Ports 18080, 18300, 19090 and 19093, on `127.0.0.1`, demo only.
 22. The profiles are compose override files picked by `make`. Every service has a memory limit, set after measuring.
 23. One demo lab per machine. `lab-test` uses its own project. `lab-test`, `lab-test-slow`, `test-e2e` and `test-e2e-image` share the lock `/tmp/bbui-e2e.lock`.
-24. The Basic-login code (users files, hashes, levels, audit lines) moves into L1 as shared code in `server/auth/`, used by the simulated packs and, from S3, by BBUI's server. S3 keeps its wiring (section "Delivery").
+24. The Basic-login code (users files, hashes, levels, audit lines) moves into L1 as shared code in `server/auth/`, used by the simulated packs and by BBUI's live mode, which the sources spec builds before S3 (section "Delivery") (corrected while building live mode).
 25. The site's image is built locally, never published, and kept out of `pnpm build`.
 26. Prometheus keeps 2 days and Loki 7 days in the demo. The test profile uses `tmpfs`.
 27. `lab-check` also checks the reference files with `promtool` 2.55 and `amtool` 0.28.
 28. No Grafana dashboards, data sources only.
 29. Before S4, the Director's store writes stay in the world. From S4, they go to BBUI's API as `jdoe`.
-30. The slurmrestd stand-in checks the JWT header pair against a lab token until the sources spec decides.
+30. The slurmrestd stand-in checks the JWT header pair against a lab token. The sources spec has settled on that pair (corrected while building live mode).
 31. The page's settings are folded under its main column, and Back to the start selects the same scenario again.
 32. The time left on a pending alert comes from Prometheus's rules API, the only one that gives the rule's `for`.
 33. `GET /lab/api/links` gives the published URLs, which the demo's compose file sets on the site.

@@ -1,0 +1,67 @@
+import { createHash } from 'node:crypto';
+import { UNKNOWN_USER_HASH } from './hash';
+
+// A page load sends a dozen requests at once, and each check of a password takes about 80 ms and
+// 32 MiB: checks that pass are remembered for a while, and those that run together are shared.
+
+export const LOGIN_TTL_MS = 300_000;
+
+type LoginCacheDeps = {
+  verify(hash: string, password: string): Promise<boolean>;
+  now(): number;
+  /** Changes when the users do: everything known until then is forgotten. */
+  version(): number;
+};
+
+/** What a login is known by, so that no password stays in memory as it was typed. */
+function keyOf(hash: string, password: string, user: string): string {
+  return createHash('sha256')
+    .update(JSON.stringify([user, password, hash]))
+    .digest('hex');
+}
+
+/** A `verify` that remembers the logins that pass, for `LOGIN_TTL_MS`. */
+export function createLoginCache(deps: LoginCacheDeps): {
+  verify(hash: string, password: string, user: string): Promise<boolean>;
+} {
+  /** When each login that passed stops being remembered. */
+  const passed = new Map<string, number>();
+  const running = new Map<string, Promise<boolean>>();
+  let version = deps.version();
+
+  function remember(key: string): void {
+    const now = deps.now();
+    for (const [other, until] of passed) if (until <= now) passed.delete(other);
+    passed.set(key, now + LOGIN_TTL_MS);
+  }
+
+  return {
+    async verify(hash, password, user) {
+      const began = deps.version();
+      if (began !== version) {
+        passed.clear();
+        running.clear(); // those who wait still get their answer, nobody new joins them
+        version = began;
+      }
+      const key = keyOf(hash, password, user);
+      const until = passed.get(key);
+      if (until !== undefined && deps.now() < until) return true;
+      const shared = running.get(key);
+      if (shared) return shared;
+
+      const check = deps.verify(hash, password);
+      running.set(key, check);
+      try {
+        const ok = await check;
+        // The password of UNKNOWN_USER_HASH is public and passes for any name that does not exist.
+        // Remembered, its second try would answer at once and tell which names exist, and anyone
+        // could fill the map.
+        if (ok && hash !== UNKNOWN_USER_HASH && deps.version() === began) remember(key);
+        return ok;
+      } finally {
+        // After a change of the users, the key may already belong to a newer check.
+        if (running.get(key) === check) running.delete(key);
+      }
+    },
+  };
+}

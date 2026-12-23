@@ -1,10 +1,9 @@
 import { useShortcut } from '@sckyzo/cosmos-react';
 import { useNavigate } from 'react-router';
-import { PAGES } from './pages';
+import { PAGES, usePageAccess } from './pages';
 import { usePreferences } from './preferencesContext';
-import { useRole } from './role';
 
-/** Page shortcuts: `g`, then the key. Operator-only pages follow `PAGES`, as the palette does. */
+/** Page shortcuts: `g`, then the key, for the pages that open (`usePageAccess`), as the palette does. */
 const GO: { key: string; to: string }[] = [
   { key: 'o', to: '/' },
   { key: 'a', to: '/alerts' },
@@ -18,6 +17,8 @@ export type ShortcutItem = {
   keys: string | string[];
   label: string;
   operator?: true;
+  /** The page it goes to: listed only where that page opens. */
+  to?: string;
 };
 export type ShortcutGroup = { title: string; items: ShortcutItem[] };
 
@@ -33,14 +34,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Go to a page',
-    items: GO.map(({ key, to }) => {
-      const page = PAGES.find((p) => p.to === to);
-      return {
-        keys: ['g', key],
-        label: `Go to ${page?.label ?? to}`,
-        ...(page?.operatorOnly ? { operator: true as const } : {}),
-      };
-    }),
+    items: GO.map(({ key, to }) => ({
+      keys: ['g', key],
+      label: `Go to ${PAGES.find((p) => p.to === to)?.label ?? to}`,
+      to,
+    })),
   },
   {
     title: 'Alert list',
@@ -75,16 +73,15 @@ export function filterInput(): HTMLElement | null {
   return marked instanceof HTMLInputElement ? marked : marked.querySelector('input');
 }
 
-/** `g`, then the key of the page: not for an operator page when the role cannot act. */
+/** `g`, then the key of the page: only for a page that opens here, for this role. */
 function useGoTo(to: string): void {
   const navigate = useNavigate();
-  const { canAct } = useRole();
+  const access = usePageAccess();
   const { single } = usePreferences().preferences.keyboard;
   const key = GO.find((go) => go.to === to)?.key;
-  const operatorOnly = PAGES.find((p) => p.to === to)?.operatorOnly === true;
   // No key, no shortcut: an empty sequence never matches.
   useShortcut(key === undefined ? [] : ['g', key], () => void navigate(to), {
-    enabled: single && (!operatorOnly || canAct),
+    enabled: single && access(to) === 'open',
   });
 }
 

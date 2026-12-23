@@ -9,6 +9,8 @@ import { Profile } from '../pages/Profile';
 import { Settings } from '../pages/Settings';
 import { Slurm } from '../pages/Slurm';
 import { hostRoute } from './hostRoute';
+import { Needs } from './notConnected';
+import { OnSite } from './OnSite';
 import { RequireOperator } from './RoleProvider';
 import { Shell } from './Shell';
 
@@ -21,15 +23,49 @@ export const routes: RouteObject[] = [
   {
     element: <Shell />,
     children: [
-      { index: true, element: <Overview />, handle: titled('Overview') },
-      { path: 'operations', element: <Operations />, handle: titled('Operations') },
-      { path: 'hosts', element: <Hosts />, handle: titled('Hosts') },
-      { path: 'alerts', element: <Alerts />, handle: titled('Alerts') },
+      {
+        index: true,
+        element: (
+          <Needs part="supervision" heading="Overview">
+            <Overview />
+          </Needs>
+        ),
+        handle: titled('Overview'),
+      },
+      {
+        path: 'operations',
+        element: (
+          <Needs part="supervision" heading="Operations">
+            <Operations />
+          </Needs>
+        ),
+        handle: titled('Operations'),
+      },
+      {
+        path: 'hosts',
+        element: (
+          <Needs part="supervision" heading="Hosts">
+            <Hosts />
+          </Needs>
+        ),
+        handle: titled('Hosts'),
+      },
+      {
+        path: 'alerts',
+        element: (
+          <Needs part="alertmanager" heading="Alerts">
+            <Alerts />
+          </Needs>
+        ),
+        handle: titled('Alerts'),
+      },
       {
         path: 'slurm',
         element: (
           <RequireOperator what="Slurm pages">
-            <Slurm />
+            <Needs part="slurm" heading="Slurm">
+              <Slurm />
+            </Needs>
           </RequireOperator>
         ),
         handle: titled('Slurm'),
@@ -37,15 +73,27 @@ export const routes: RouteObject[] = [
       {
         path: 'logs',
         element: (
-          <RequireOperator what="Logs">
-            <Logs />
-          </RequireOperator>
+          <OnSite to="/logs">
+            <RequireOperator what="Logs">
+              <Needs part="loki" heading="Logs">
+                <Logs />
+              </Needs>
+            </RequireOperator>
+          </OnSite>
         ),
         handle: titled('Logs'),
       },
       hostRoute,
       { path: 'profile', element: <Profile />, handle: titled('Profile') },
-      { path: 'settings', element: <Settings />, handle: titled('Settings') },
+      {
+        path: 'settings',
+        element: (
+          <OnSite to="/settings">
+            <Settings />
+          </OnSite>
+        ),
+        handle: titled('Settings'),
+      },
       { path: '*', element: <NotFound />, handle: titled('Not found') },
     ],
   },

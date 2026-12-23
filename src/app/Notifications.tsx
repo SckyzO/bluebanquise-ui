@@ -1,11 +1,12 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
 import { useSnapshot } from '../data/source';
 import { useRun } from './directorContext';
 import { useRole } from './role';
+import { MissingContext } from './site';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
@@ -26,6 +27,7 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
   const { canAct } = useRole();
+  const noAlerts = useContext(MissingContext).includes('alertmanager');
   const timeZone = useTimeZone();
   const notifications = useMemo(
     () => (canAct ? all : all.filter((n) => n.kind === 'alert')),
@@ -90,9 +92,14 @@ export function Notifications() {
         />
         <NotificationsPanel.List>
           {notifications.length === 0 ? (
+            // With no Alertmanager to read, an empty bell must not read as "all is well".
             <NotificationsPanel.Empty
-              title="No notification"
-              subtitle="Alerts and finished jobs show up here."
+              title={noAlerts ? 'Not connected yet' : 'No notification'}
+              subtitle={
+                noAlerts
+                  ? 'Alerts need Alertmanager. They come with a next version.'
+                  : 'Alerts and finished jobs show up here.'
+              }
             />
           ) : (
             notifications.map((n) => (

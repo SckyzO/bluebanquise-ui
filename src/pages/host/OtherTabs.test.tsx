@@ -1,4 +1,3 @@
-import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -16,12 +15,7 @@ import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';
 import { JournalPage } from './JournalPage';
 
-vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
-  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
-}));
-
-afterEach(() => vi.clearAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 const source = createSimulatorSource();
 const WithSource = ({ children }: { children: ReactNode }) => (
@@ -129,10 +123,10 @@ describe('HostLogs', () => {
   });
 
   it('opens Explore on the LogQL of the host, in the panes parameter', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     render(<HostLogs host="c017" logs={lines} />);
     fireEvent.click(screen.getByRole('button', { name: /Explore/ }));
-    const [, options] = vi.mocked(toast).mock.calls[0]!;
-    const url = new URL(String(options!.description).replace('Would open ', ''));
+    const url = new URL(String(open.mock.calls[0]![0]));
     const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
       string,
       { queries: { expr: string }[] }
@@ -196,7 +190,7 @@ describe('JournalPage', () => {
     };
     render(
       <WithSource>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter>
             <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
           </MemoryRouter>

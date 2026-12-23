@@ -1,14 +1,15 @@
-import { Button, IconButton, Tooltip, toast } from '@sckyzo/cosmos-react';
+import { Button, IconButton, Tooltip } from '@sckyzo/cosmos-react';
 import { ExternalLink, type LucideIcon } from 'lucide-react';
+import { useOpenLink } from '../app/openLink';
 
 /** `data-*` attributes, passed on to the button: a list can mark its rows' actions with them. */
 type DataAttributes = { [name: `data-${string}`]: string | undefined };
 
 /**
- * A deep link: the POC opens nothing, it shows where the tool would open. A ghost button with the
- * icon last by default; `secondary` draws it as the buttons beside it, the icon first. With an
- * `icon`, an outline icon-only button named `aria-label`, or else `label`, with a tooltip that
- * says `tooltip`, or else that name: Cosmos's `IconButton` draws no tooltip of its own.
+ * A deep link to a tool, or nothing when its `url` is null: the site has not set that link. A ghost
+ * button with the icon last by default; `secondary` draws it as the buttons beside it, the icon
+ * first. With an `icon`, an outline icon-only button named `aria-label`, or else `label`, with a
+ * tooltip that says `tooltip`, or else that name: Cosmos's `IconButton` draws no tooltip of its own.
  */
 export function ExternalLinkButton({
   label,
@@ -20,7 +21,7 @@ export function ExternalLinkButton({
   ...data
 }: {
   label: string;
-  url: string;
+  url: string | null;
   /** A name for the button when the page holds several with the same label. */
   'aria-label'?: string;
 } & (
@@ -38,7 +39,9 @@ export function ExternalLinkButton({
     }
 ) &
   DataAttributes) {
-  const open = () => toast(label, { description: `Would open ${url}` });
+  const openLink = useOpenLink();
+  if (url === null) return null;
+  const open = () => openLink(label, url);
   if (Icon) {
     const name = ariaLabel ?? label;
     return (

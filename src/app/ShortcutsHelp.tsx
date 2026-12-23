@@ -2,6 +2,7 @@ import { HelpOverlay } from '@sckyzo/cosmos-react';
 import { useEffect } from 'react';
 import { focusIfLost } from './focus';
 import { useDirector } from './directorContext';
+import { usePageAccess } from './pages';
 import { useRole } from './role';
 import { PRESENTER_GROUP, SHORTCUT_GROUPS } from './shortcuts';
 
@@ -14,6 +15,7 @@ export function ShortcutsHelp({
   onOpenChange: (open: boolean) => void;
 }) {
   const { canAct } = useRole();
+  const access = usePageAccess();
   // The presenter keys exist only where the simulator's Director does.
   const groups = useDirector() === null ? SHORTCUT_GROUPS : [...SHORTCUT_GROUPS, PRESENTER_GROUP];
   // Cosmos gives the focus back to what opened the help. When nothing had it (the help opened
@@ -28,9 +30,12 @@ export function ShortcutsHelp({
     >
       {groups.map(({ title, items }) => (
         <HelpOverlay.Section key={title} title={title}>
-          {/* A viewer sees only the keys that do something for them. */}
+          {/* Only the keys that do something here, for this role. */}
           {items
-            .filter((item) => canAct || item.operator !== true)
+            .filter(
+              ({ to, operator }) =>
+                (to === undefined || access(to) === 'open') && (canAct || operator !== true)
+            )
             .map(({ keys, label }, i) => (
               <HelpOverlay.Shortcut key={`${label}-${i}`} keys={keys} description={label} />
             ))}

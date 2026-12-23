@@ -2,9 +2,8 @@ import { Badge, Button, EmptyState, Input } from '@sckyzo/cosmos-react';
 import { Bookmark } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { operatorOnly } from '../../app/pages';
+import { usePageAccess } from '../../app/pages';
 import { usePreferences } from '../../app/preferencesContext';
-import { useRole } from '../../app/role';
 import {
   FILTER_PAGE_LABELS,
   FILTER_PATHS,
@@ -24,14 +23,19 @@ const RENAME_ERRORS = {
 
 /**
  * Every saved filter of Alerts, Hosts and Logs, with Open, Rename and Delete. A filter of a page the role
- * cannot open stays in the list, so that it can still be deleted; its Open is disabled.
+ * cannot open, or the site does not have, stays in the list, so that it can still be deleted; its
+ * Open is disabled.
  */
 export function SavedFiltersSection(identity: SectionIdentity) {
   const { preferences, setPreference } = usePreferences();
-  const { canAct } = useRole();
+  const access = usePageAccess();
   const navigate = useNavigate();
   const { savedFilters } = preferences;
-  const locked = (page: FilterPage) => !canAct && operatorOnly(FILTER_PATHS[page]);
+  // Why a filter of the page cannot be opened, or null.
+  const closed = (page: FilterPage) =>
+    ({ open: null, locked: 'Needs the operator level', absent: 'Not on this site' })[
+      access(FILTER_PATHS[page])
+    ];
   // Deleting a row takes away the button that has the focus: it goes to the next row, else the
   // previous one, else the text that says nothing is saved.
   const list = useRef<HTMLUListElement>(null);
@@ -123,16 +127,14 @@ export function SavedFiltersSection(identity: SectionIdentity) {
               ) : (
                 <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
               )}
-              {locked(f.page) && (
-                <span className="text-xs text-(--color-text-secondary)">
-                  Needs the operator level
-                </span>
+              {closed(f.page) !== null && (
+                <span className="text-xs text-(--color-text-secondary)">{closed(f.page)}</span>
               )}
               <Button
                 variant="secondary"
                 size="sm"
                 aria-label={`Open ${f.name}`}
-                disabled={locked(f.page)}
+                disabled={closed(f.page) !== null}
                 onClick={() => void navigate(filterUrl(f))}
               >
                 Open

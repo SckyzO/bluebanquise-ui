@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { Host } from '../pages/Host';
 import { SectionPage } from '../pages/host/SectionPage';
 import { sectionTitle } from '../pages/host/sections';
+import { Needs } from './notConnected';
 import { RequireOperator } from './RoleProvider';
 import type { RouteHandle } from './routes';
 
@@ -16,7 +17,9 @@ export const hostRoute: RouteObject = {
   path: 'hosts/:name',
   element: (
     <RequireOperator what="Host pages">
-      <Host />
+      <Needs part="supervision" heading="Host">
+        <Host />
+      </Needs>
     </RequireOperator>
   ),
   children: [

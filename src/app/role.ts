@@ -6,7 +6,14 @@ export const USER = 'jdoe';
 
 export type Role = StoreRole;
 
-type RoleContextValue = { role: Role; setRole: (role: Role) => void; canAct: boolean };
+type RoleContextValue = {
+  /** Who is logged in: `USER` in the demo, the login on a live site. */
+  user: string;
+  role: Role;
+  /** null on a live site, where the role is not the reader's to switch. */
+  setRole: ((role: Role) => void) | null;
+  canAct: boolean;
+};
 
 export const RoleContext = createContext<RoleContextValue | null>(null);
 
@@ -15,6 +22,9 @@ export function useRole(): RoleContextValue {
   if (!value) throw new Error('useRole must be used inside a RoleProvider');
   return value;
 }
+
+/** Whether a live site no longer accepts the login; never in the demo, which has none. */
+export const LoginRefusedContext = createContext(false);
 
 type RoleGuardValue = {
   setDirty: (dirty: boolean) => void;

@@ -33,7 +33,7 @@ function show(
 ) {
   const source = createSimulatorSource();
   const page = (
-    <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+    <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
       <PreferencesProvider>
         <MemoryRouter initialEntries={['/']}>
           <Keys />

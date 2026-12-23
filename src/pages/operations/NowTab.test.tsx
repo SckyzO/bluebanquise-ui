@@ -297,7 +297,7 @@ describe('NowTab', () => {
     function Harness() {
       const [role, set] = useState<Role>('operator');
       return (
-        <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
           <Operations />
           <button onClick={() => set('viewer')}>Be a viewer</button>
           <button onClick={() => set('operator')}>Be an operator</button>

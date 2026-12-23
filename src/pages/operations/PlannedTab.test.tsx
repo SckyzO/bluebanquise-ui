@@ -601,7 +601,7 @@ describe('PlannedTab', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
             <MemoryRouter initialEntries={[`/operations?tab=planned&plan=${id}`]}>
               <PlannedTab />
               <button onClick={() => set('viewer')}>Be a viewer</button>

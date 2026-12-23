@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ConfigOverridesProvider } from '../../app/ConfigOverridesProvider';
-import { DEFAULT_CONFIG } from '../../config';
+import { DEFAULT_CONFIG, LIVE_DEFAULTS } from '../../config';
 import { CUSTOM_LINKS, draftFromStyle, styleFromDraft, useConfigDraft } from './useConfigDraft';
 
 beforeEach(() => localStorage.clear());
@@ -30,6 +30,27 @@ describe('useConfigDraft', () => {
     expect(result.current.dirty).toBe(true);
     expect(localStorage.getItem('bbui.config')).toBeNull();
     expect(localStorage.getItem('bbui.sources')).toBeNull();
+  });
+
+  it('shows a link that is not set as an empty field, and never saves an empty link', () => {
+    const { result } = renderHook(() => useConfigDraft(), {
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(ConfigOverridesProvider, {
+          loaded: { config: LIVE_DEFAULTS, warning: null },
+          children,
+        }),
+    });
+    expect(result.current.draft['links.grafana']).toBe('');
+    act(() => result.current.set('links.grafana', ' '));
+    expect(result.current.errors['links.grafana']).toBe('Enter an http or https URL');
+    act(() => result.current.set('links.grafana', ''));
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it('refuses an empty link in the demo', () => {
+    const { result } = draft();
+    act(() => result.current.set('links.grafana', ''));
+    expect(result.current.errors['links.grafana']).toBe('Enter an http or https URL');
   });
 
   it('typing the applied value back leaves the draft clean', () => {

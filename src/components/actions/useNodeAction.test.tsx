@@ -53,7 +53,7 @@ function mount(role: Role, { act: packs, source }: { act?: Actions; source?: Dat
   const used = packs === undefined ? real : ({ ...real, act: packs } as DataSource);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={used}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <BatchRunner>{children}</BatchRunner>
       </RoleContext>
     </DataSourceProvider>

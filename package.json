@@ -15,7 +15,7 @@
     "build": "vite build && vite build --config vite.server.config.ts",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p lab && tsc --noEmit -p lab/site/control",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p lab && tsc --noEmit -p lab/site/control && tsc --noEmit -p lab/tests/browser",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

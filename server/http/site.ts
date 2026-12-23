@@ -38,19 +38,33 @@ export function makeAsset(body: Buffer, type: string): Asset {
   };
 }
 
-const META = /(<meta name="bbui-base-path" content=")[^"]*(")/;
+/** What the server tells the page through the meta tags of index.html. */
+type Page = {
+  basePath: string;
+  mode: 'demo' | 'live';
+  /** The optional tools the site has. */
+  tools: readonly ('loki' | 'slurmrestd')[];
+};
 
-function rewriteIndex(html: string, basePath: string): string {
-  if (!META.test(html)) {
+/** Writes a value of the server's own, never a request's: it is not escaped. */
+function setMeta(html: string, name: string, content: string): string {
+  const meta = new RegExp(`(<meta name="${name}" content=")[^"]*(")`);
+  if (!meta.test(html)) {
     throw new SiteError(
-      'dist/index.html has no <meta name="bbui-base-path">: was it built from this repository?'
+      `dist/index.html has no <meta name="${name}">: was it built from this repository?`
     );
   }
-  if (!/(?:src|href)="\.\/assets\//.test(html)) {
+  return html.replace(meta, (_, open: string, close: string) => `${open}${content}${close}`);
+}
+
+function rewriteIndex(html: string, { basePath, mode, tools }: Page): string {
+  let page = setMeta(html, 'bbui-base-path', basePath);
+  page = setMeta(page, 'bbui-mode', mode);
+  page = setMeta(page, 'bbui-tools', tools.join(' '));
+  if (!/(?:src|href)="\.\/assets\//.test(page)) {
     throw new SiteError('dist/index.html has no ./assets/ reference: build it with base "./"');
   }
-  return html
-    .replace(META, (_, open: string, close: string) => `${open}${basePath}${close}`)
+  return page
     .replaceAll('src="./assets/', `src="${basePath}assets/`)
     .replaceAll('href="./assets/', `href="${basePath}assets/`);
 }
@@ -65,8 +79,8 @@ function walk(root: string, rel: string, into: Map<string, Asset>): void {
   }
 }
 
-// The built app, read once. index.html is kept apart: it is rewritten for the base path.
-export function loadSite(distDir: string, basePath: string): Site {
+// The built app, read once. index.html is kept apart: it is rewritten for the page's settings.
+export function loadSite(distDir: string, page: Page): Site {
   const indexPath = join(distDir, 'index.html');
   let html: string;
   try {
@@ -75,7 +89,7 @@ export function loadSite(distDir: string, basePath: string): Site {
     const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
     throw new SiteError(`cannot read ${indexPath}: ${code}`);
   }
-  const index = makeAsset(Buffer.from(rewriteIndex(html, basePath)), contentType('index.html'));
+  const index = makeAsset(Buffer.from(rewriteIndex(html, page)), contentType('index.html'));
   const files = new Map<string, Asset>();
   walk(distDir, '', files);
   return { files, index };
