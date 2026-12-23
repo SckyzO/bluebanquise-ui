@@ -1,8 +1,9 @@
 // The one place that writes PromQL. A site names a host in one of several labels, so a query for one
 // host is a union with a branch for each of them.
 import { hostBranches, type HostRules } from './hostOf';
-import { formatMatchers } from './matchers';
+import { formatMatchers, type AlertMatcher } from './matchers';
 import type { GpuMetric, HostMetric } from './range';
+import type { RuleLine } from './thresholds';
 import type { GpuNowQuery } from './wire';
 
 /** The series behind each chart of a host page. */
@@ -37,12 +38,14 @@ const GPU_NOW_SERIES: Record<GpuNowQuery, { name: string; scale: string; counter
   energy: { name: 'DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL', scale: ' / 3.6e6', counter: true },
 };
 
-/** A selector for each label that can name the host, joined by `or`. */
-const union = (name: string, host: string, rules: HostRules) =>
+/** A selector for each label that can name the host, all with the matchers `own` first. */
+const selectors = (name: string, host: string, rules: HostRules, own: AlertMatcher[] = []) =>
   hostBranches(host, rules)
-    .map(({ matchers }) => matchers.map((matcher) => formatMatchers([matcher])).join(','))
-    .map((selector) => `${name}{${selector}}`)
-    .join(' or ');
+    .map(({ matchers }) => [...own, ...matchers].map((m) => formatMatchers([m])).join(','))
+    .map((selector) => `${name}{${selector}}`);
+
+const union = (name: string, host: string, rules: HostRules) =>
+  selectors(name, host, rules).join(' or ');
 
 /** One series whatever the labels: the highest, so a host with several sensors shows its hottest. */
 export const hostQuery = (metric: HostMetric, host: string, rules: HostRules): string =>
@@ -76,6 +79,22 @@ export function gpuNowQuery(
  * changed, or with an `hpc_job` for each job: the reader keeps one for each host and `gpu`.
  */
 export const GPU_INVENTORY = `last_over_time(${GPU_SERIES.gpuTemperature.name}[7d])`;
+
+/**
+ * How many series of the host the selector of a rule had over `rangeMs`: no result for none. Over
+ * the range and not now, so a host that has just gone down keeps the lines of its curve.
+ */
+export function coverageQuery(
+  { series, matchers }: RuleLine,
+  host: string,
+  rules: HostRules,
+  rangeMs: number
+): string {
+  const seen = selectors(series, host, rules, matchers).map(
+    (selector) => `present_over_time(${selector}[${rangeMs / 1000}s])`
+  );
+  return `count(${seen.join(' or ')})`;
+}
 
 /** Every series of a host, for a link to Prometheus. */
 export const hostSeriesQuery = (host: string, rules: HostRules): string => union('', host, rules);

@@ -29,6 +29,7 @@ import {
   QUERY,
   RANGE,
   refuse,
+  RULES,
   SILENCES,
   together,
   type Answer,
@@ -1074,6 +1075,182 @@ describe('who listens', () => {
     // With the first answer, then with the others.
     expect(heard).toHaveBeenCalledTimes(2);
     expect(snapshot().now).toBe(START + HOUR + 3 * SECOND);
+  });
+});
+
+describe('the alert rules', () => {
+  /** A site whose rules someone reads, and nothing else. */
+  function rulesOpened(site = liveSite()) {
+    const heard = vi.fn();
+    return {
+      ...site,
+      heard,
+      leave: site.source.rules.subscribe(heard),
+      get: site.source.rules.get,
+    };
+  }
+
+  it('are not read for the snapshot', async () => {
+    const { asked, source } = opened();
+    await pass(HOUR);
+    expect(times(asked, RULES)).toBe(0);
+    expect(source.rules.get()).toEqual({ data: null, at: null, failure: null });
+  });
+
+  it('are read once a minute while someone listens, and the last answer is kept', async () => {
+    const { asked, urls, source, heard, leave, get } = rulesOpened();
+    const leaveOther = source.rules.subscribe(() => {});
+    await pass(0);
+    expect(urls()).toEqual([`${RULES}?type=alert&exclude_alerts=true`]);
+    expect(heard).toHaveBeenCalledTimes(1);
+    const first = get();
+    expect(first).toMatchObject({ at: START, failure: null });
+    expect(first.data!.map((r) => r.name)).toContain('HostOutOfMemory');
+    await pass(59 * SECOND);
+    expect(get()).toBe(first);
+    await pass(SECOND);
+    expect(times(asked, RULES)).toBe(2);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(get()).not.toBe(first);
+    expect(get().at).toBe(START + MINUTE);
+
+    leave();
+    await pass(MINUTE);
+    expect(times(asked, RULES)).toBe(3);
+    expect(heard).toHaveBeenCalledTimes(2);
+    leaveOther();
+    const kept = get();
+    await pass(HOUR);
+    expect(times(asked, RULES)).toBe(3);
+    expect(get()).toBe(kept);
+    expect(vi.getTimerCount()).toBe(0);
+    source.rules.subscribe(() => {});
+    expect(get()).toBe(kept);
+    await pass(0);
+    expect(times(asked, RULES)).toBe(4);
+  });
+
+  it('start no other read, and make no snapshot', async () => {
+    const { asked, source, hide } = rulesOpened();
+    const snapshot = source.getSnapshot();
+    await pass(10 * SECOND);
+    hide(true);
+    hide(false);
+    await pass(10 * SECOND);
+    expect(counts(asked)).toEqual([0, 0, 0, 0, 0]);
+    expect(source.getSnapshot()).toBe(snapshot);
+  });
+
+  it('go on when the snapshot has nobody left, whose reads stop, and the other way round', async () => {
+    const { asked, source, leave, snapshots } = opened();
+    const leaveRules = source.rules.subscribe(() => {});
+    await pass(SECOND);
+    leave();
+    await pass(SECOND);
+    asked.length = 0;
+    snapshots.length = 0;
+    await pass(MINUTE);
+    expect(asked).toEqual([RULES]);
+    expect(snapshots).toEqual([]);
+    source.subscribe(() => {});
+    leaveRules();
+    await pass(SECOND);
+    expect(counts(asked)).toEqual([1, 1, 1, 1, 1]);
+    asked.length = 0;
+    await pass(5 * MINUTE);
+    expect(times(asked, RULES)).toBe(0);
+    expect(times(asked, ALERTS)).toBe(30);
+  });
+
+  it('are read once when who listens leaves and comes back, as StrictMode does', async () => {
+    const { asked, source, leave } = rulesOpened();
+    leave();
+    source.rules.subscribe(() => {});
+    await pass(5 * SECOND);
+    expect(times(asked, RULES)).toBe(1);
+  });
+
+  it('are not read while the tab is hidden, and are when it shows if someone still listens', async () => {
+    const { asked, hide, leave, source } = rulesOpened();
+    await pass(SECOND);
+    asked.length = 0;
+    hide(true);
+    source.rules.subscribe(() => {})();
+    await pass(10 * MINUTE);
+    expect(asked).toEqual([]);
+    hide(false);
+    await pass(0);
+    expect(asked).toEqual([RULES]);
+    hide(true);
+    leave();
+    hide(false);
+    await pass(10 * MINUTE);
+    expect(asked).toEqual([RULES]);
+  });
+
+  it('are read at once after the machine slept', async () => {
+    const { asked } = rulesOpened();
+    await pass(5 * SECOND);
+    asked.length = 0;
+    sleep(2 * HOUR);
+    await pass(SECOND);
+    expect(asked).toEqual([RULES]);
+  });
+
+  it('keep their data when a read fails, and say so', async () => {
+    const { answers, heard, get } = rulesOpened();
+    await pass(0);
+    const { data } = get();
+    answers[RULES] = down;
+    await pass(MINUTE);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(get()).toMatchObject({
+      at: START,
+      failure: { kind: 'down', message: 'The tool does not answer' },
+    });
+    expect(get().data).toBe(data);
+  });
+
+  it.each([
+    [{ status: 'success', data: {} }],
+    [
+      {
+        status: 'success',
+        data: { groups: [{ rules: [{ type: 'alerting', name: 'NodeDown' }] }] },
+      },
+    ],
+  ])('that cannot be read are a failure of this read alone: %j', async (body) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { source, snapshot } = opened({ [RULES]: () => json(body) });
+    source.rules.subscribe(() => {});
+    await pass(SECOND);
+    expect(source.rules.get()).toMatchObject({
+      data: null,
+      failure: {
+        kind: 'unreadable',
+        message: 'Prometheus answered something BBUI cannot read.',
+      },
+    });
+    expect(snapshot().sources.prometheus).toMatchObject({ state: 'ok', failure: null });
+  });
+
+  it('end with the login, for good', async () => {
+    const { answers, asked, source, session, get, hide, watchedTab } = rulesOpened();
+    source.subscribe(() => {});
+    await pass(SECOND);
+    const kept = get();
+    answers[RULES] = refuse;
+    await pass(MINUTE);
+    expect(session.refused()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(watchedTab()).toBe(false);
+    asked.length = 0;
+    source.rules.subscribe(() => {});
+    hide(true);
+    hide(false);
+    await pass(HOUR);
+    expect(asked).toEqual([]);
+    expect(get()).toBe(kept);
   });
 });
 

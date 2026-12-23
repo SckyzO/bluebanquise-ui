@@ -1,10 +1,10 @@
-// The questions a page asks Prometheus: the charts of the cluster, of a host and of its GPUs, and
-// the GPUs table.
+// The questions a page asks Prometheus: the charts of the cluster, of a host and of its GPUs, the
+// GPUs table, and the hosts a rule covers.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
 import type { HostGpu } from '../data/model';
 import { fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
-import { gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import { coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import type { Abandonable, DataSource } from '../data/source';
 import {
@@ -54,7 +54,7 @@ export function createQueries({
   signal: AbortSignal;
   /** False once the inventory has answered without this host. */
   hasHost(name: string): boolean;
-}): Pick<DataSource, 'queryRange' | 'queryGpuRange' | 'queryGpus'> {
+}): Pick<DataSource, 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
   const api = `${basePath}relay/prometheus/api/v1/`;
   const gate = createGate(AT_ONCE);
 
@@ -136,6 +136,21 @@ export function createQueries({
       const [first] = answers;
       if (read.length === 0 && first?.status === 'rejected') throw first.reason;
       return gpusOf(Object.fromEntries(read) as Partial<GpuNowWire>);
+    },
+    async queryCovered({ host, lines, rangeMs, end }) {
+      known(host);
+      const time = String(end / 1000);
+      // The two severities of a rule share their selector, and the question.
+      const bySelector = new Map(lines.map((line) => [line.selector, line]));
+      const covered = await Promise.all(
+        [...bySelector].map(async ([selector, line]) => {
+          const query = coverageQuery(line, host, rules, rangeMs);
+          const answer = await ask(`query?${new URLSearchParams({ query, time })}`, isVector);
+          // `count` of nothing is no result, not a zero.
+          return answer.data.result.length > 0 ? [selector] : [];
+        })
+      );
+      return new Set(covered.flat());
     },
   };
 }

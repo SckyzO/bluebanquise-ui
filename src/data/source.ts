@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { LogQuery } from './logQuery';
 import type {
+  AlertRule,
   GpuSeries,
   HostDetail,
   HostGpu,
@@ -22,9 +23,11 @@ import type {
   Series,
   Snapshot,
 } from './model';
+import type { Part } from './normalize/parts';
 import type { PlanInput } from './plans';
 import type { GpuRangeQuery, RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
+import type { RuleLine } from './thresholds';
 import type { BbuiLogbookPost } from './wire';
 
 /** What a user may do in BBUI: a viewer reads states and names, an operator acts, an admin configures. */
@@ -202,6 +205,25 @@ export interface DataSource {
    * all of them reject. Rejects an unknown host.
    */
   queryGpus(q: { host: string; start: number; end: number } & Abandonable): Promise<HostGpu[]>;
+  /**
+   * Prometheus' `GET /api/v1/rules`: its alert rules. They are read while someone subscribes, and
+   * the last answer is kept. `get` gives the same object until the next answer or failure.
+   */
+  readonly rules: {
+    subscribe(listener: () => void): () => void;
+    get(): Part<AlertRule[]>;
+  };
+  /**
+   * The selectors, among those of `lines`, that have a sample of the host over
+   * `(end - rangeMs, end]`: one `GET /api/v1/query` for each. Rejects an unknown host, and when one
+   * of them fails.
+   */
+  queryCovered(q: {
+    host: string;
+    lines: RuleLine[];
+    rangeMs: number;
+    end: number;
+  }): Promise<ReadonlySet<string>>;
   /**
    * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
    * who reads no free text (phase 2: 403).

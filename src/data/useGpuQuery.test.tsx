@@ -5,6 +5,7 @@ import { DirectorProvider } from '../app/directorContext';
 import type { Director } from '../sim/director';
 import { CAN_ALL } from './fixtures/can';
 import type { GpuSeries, HostGpu, Snapshot } from './model';
+import { NO_PART } from './normalize/parts';
 import type { GpuRangeQuery } from './range';
 import { DataSourceProvider, type DataSource } from './source';
 import { useGpuNow, useGpuRange } from './useGpuQuery';
@@ -58,6 +59,8 @@ function fakeSource(
     queryRange: unused,
     queryGpuRange,
     queryGpus,
+    rules: { subscribe: () => () => {}, get: () => NO_PART },
+    queryCovered: () => Promise.resolve(new Set()),
     act: {
       ack: unused,
       maintStart: unused,

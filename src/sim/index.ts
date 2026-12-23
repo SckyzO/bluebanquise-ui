@@ -13,6 +13,7 @@ import {
   fromGpuNow,
   fromGpuRange,
   fromPromRange,
+  fromRules,
   fromSupervisionConfig,
   fromSupervisionGroups,
   fromSupervisionHost,
@@ -34,6 +35,7 @@ import { rangeMatrix } from './serialize/metrics';
 import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { consoleOf, power } from './operation';
 import { queryLines, tailLines } from './query';
+import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
 import { catchUp, pumpDelay, TICK_MS } from './drive';
 import { drain, resume } from './slurm-actions';
@@ -44,6 +46,8 @@ import { advance, createWorld, type SimLog, type World } from './world';
 // The board's windows (Back today, since the last visit) slide with the clock: with no write, it is
 // read again once a minute.
 const BOARD_EVERY_MS = 60_000;
+// The alert rules are read once a minute, as on a live site.
+const RULES_EVERY_MS = 60_000;
 // The tools are read at every tick.
 const REFRESH: Refresh = {
   alertmanager: TICK_MS / 1000,
@@ -91,6 +95,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       board: boardFor(w),
     });
   let snapshot = snapshotOf(world);
+  // The rules never change here: only the time of their answer does.
+  const alertRules = fromRules(rulesAnswer());
+  const rulesReadAt = (at: number) => ({ data: alertRules, at, failure: null });
+  let rulesPart = rulesReadAt(snapshot.now);
   // The probe configuration of each host asked for. It never changes in a world, and reading it
   // scans every host for each of its groups: a Reset cluster empties it.
   const configs = new Map<string, ProbeConfig>();
@@ -308,17 +316,19 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
   });
 
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    if (interval === undefined) start();
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size + tails.size === 0) stop();
+    };
+  }
+
   const source: SimulatorSource = {
     director,
     can: { actions: true, silences: true, store: true, routing: true },
-    subscribe(listener) {
-      listeners.add(listener);
-      if (interval === undefined) start();
-      return () => {
-        listeners.delete(listener);
-        if (listeners.size + tails.size === 0) stop();
-      };
-    },
+    subscribe,
     getSnapshot: () => snapshot,
     hostDetail(name) {
       const inventory = BY_NAME.get(name);
@@ -352,6 +362,15 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     queryGpus: (q) => new Promise((resolve) => resolve(fromGpuNow(gpuNow(world, q)))),
     // An unknown host rejects, as Prometheus would answer an error, rather than throwing here.
     queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
+    rules: {
+      // Told with the snapshot, as a listener of its own: the same one can listen to both.
+      subscribe: (listener) => subscribe(() => listener()),
+      get() {
+        if (snapshot.now - rulesPart.at >= RULES_EVERY_MS) rulesPart = rulesReadAt(snapshot.now);
+        return rulesPart;
+      },
+    },
+    queryCovered: (q) => new Promise((resolve) => resolve(coveredSelectors(world, q))),
     // The store answers a viewer 403: the journal holds free text. Its refusal rejects.
     queryJournal: (q) =>
       new Promise((resolve) => resolve(fromBbuiJournal(simStore(world, identity).journal(q)))),

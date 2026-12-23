@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALERT_RULES, hostOf, type HostRules } from './hostOf';
 import { matches, parseMatchers } from './matchers';
-import { GPU_INVENTORY, gpuNowQuery, gpuQuery, hostQuery, hostSeriesQuery } from './promql';
+import {
+  coverageQuery,
+  GPU_INVENTORY,
+  gpuNowQuery,
+  gpuQuery,
+  hostQuery,
+  hostSeriesQuery,
+} from './promql';
 import type { GpuMetric, HostMetric } from './range';
+import { lineOf } from './thresholds';
 import type { GpuNowQuery } from './wire';
 
 const hostOnly: HostRules = { labels: ['host'], bmcName: '{host}-bmc' };
@@ -88,6 +96,46 @@ describe('gpuNowQuery', () => {
     ['energy', `increase((${by} (DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL${g042}))[21600s:]) / 3.6e6`],
   ] as [GpuNowQuery, string][])('asks %s with the labels the table reads', (q, asked) => {
     expect(gpuNowQuery(q, 'g042', noLabel, 6 * 3_600_000)).toBe(asked);
+  });
+});
+
+describe('coverageQuery', () => {
+  const lineFrom = (measure: string) =>
+    lineOf({
+      name: 'HostOutOfMemory',
+      severity: 'warning',
+      query: `${measure} < 10`,
+      forMs: 300_000,
+      keepFiringMs: 0,
+      error: null,
+      condition: { measure, op: '<', value: 10 },
+    })!;
+  const AVAILABLE = 'instance:node_memory_available:percent';
+
+  it("asks for a sample over the range, by the rule's matchers and each label of the host", () => {
+    const line = lineFrom(`${AVAILABLE}{job!~"fn_(compute|gpu)_node_exporter"}`);
+    expect(coverageQuery(line, 'login.a', DEFAULT_ALERT_RULES, 1_800_000)).toBe(
+      'count(present_over_time(instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter",host="login.a"}[1800s])' +
+        ' or present_over_time(instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter",host="",node="login.a"}[1800s])' +
+        ' or present_over_time(instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter",host="",node="",instance=~"login\\\\.a(-bmc)?(:[0-9]+)?"}[1800s]))'
+    );
+  });
+
+  it.each([AVAILABLE, `${AVAILABLE}{}`])(
+    'has the host alone for %s, with no matcher',
+    (measure) => {
+      expect(coverageQuery(lineFrom(measure), 'mg1', hostOnly, 60_000)).toBe(
+        `count(present_over_time(${AVAILABLE}{host="mg1"}[60s]) or present_over_time(${AVAILABLE}{host="",instance=~"mg1(-bmc)?(:[0-9]+)?"}[60s]))`
+      );
+    }
+  );
+
+  it('escapes again a quote and a backslash of the rule', () => {
+    const line = lineFrom(String.raw`${AVAILABLE}{dc="a\"b\\c"}`);
+    expect(line.matchers).toEqual([{ name: 'dc', op: '=', value: String.raw`a"b\c` }]);
+    expect(coverageQuery(line, 'mg1', noLabel, 60_000)).toBe(
+      String.raw`count(present_over_time(${AVAILABLE}{dc="a\"b\\c",instance=~"mg1(-bmc)?(:[0-9]+)?"}[60s]))`
+    );
   });
 });
 

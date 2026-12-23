@@ -10,6 +10,7 @@ import {
   fromFederator,
   fromGpuInventory,
   fromRuleAlerts,
+  fromRules,
   fromWire,
   type Refresh,
 } from '../data/normalize';
@@ -87,10 +88,15 @@ const PUBLISH_MS = 5_000;
 /** Ticks further apart than this: the machine slept, or the browser held the page still. */
 const ASLEEP_MS = 30_000;
 
+/** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
+function tell(listeners: ReadonlySet<() => void>) {
+  for (const listener of [...listeners]) if (listeners.has(listener)) listener();
+}
+
 /**
  * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
- * tab is hidden: the notifications come from there. A refused login ends everything, until the page
- * loads anew.
+ * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
+ * are read for them alone. A refused login ends everything, until the page loads anew.
  */
 export function createLiveSource({
   basePath,
@@ -138,6 +144,19 @@ export function createLiveSource({
   const gpus = poll(reads.gpus);
   const always = [alerts, silences];
   const whileShown = [hosts, prometheusAlerts, gpus];
+  // Apart from the snapshot: the pages that do not show the rules do not pay for them.
+  const rulesListeners = new Set<() => void>();
+  const alertRules = createPoller({
+    read: async (signal) => {
+      const { name, url, check } = reads.alertRules;
+      return fromRules(await http.json(name, url, check, signal));
+    },
+    periodMs: reads.alertRules.periodMs,
+    clock,
+    now,
+    changed: () => tell(rulesListeners),
+  });
+  const pollers: Poller<unknown>[] = [...always, ...whileShown, alertRules];
 
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
@@ -178,8 +197,7 @@ export function createLiveSource({
     changed = false;
     published = clock.now();
     snapshot = share(snapshot, build());
-    // On a copy: one that leaves and comes back meanwhile would be called without end.
-    for (const listener of [...listeners]) if (listeners.has(listener)) listener();
+    tell(listeners);
   }
 
   // Either way: the browser's clock can be set back.
@@ -198,20 +216,37 @@ export function createLiveSource({
   function stop() {
     halt?.();
     halt = null;
-    for (const poller of [...always, ...whileShown]) poller.stop();
+    for (const poller of pollers) poller.stop();
+  }
+
+  /** The reads that someone waits for, as the tab is now. */
+  function wanted(): Poller<unknown>[] {
+    const shown = !hidden.now();
+    return [
+      ...(listeners.size > 0 ? always : []),
+      ...(listeners.size > 0 && shown ? whileShown : []),
+      ...(rulesListeners.size > 0 && shown ? [alertRules] : []),
+    ];
+  }
+
+  function stopUnwanted() {
+    const kept = wanted();
+    for (const poller of pollers) if (!kept.includes(poller)) poller.stop();
   }
 
   function tick() {
     // Here and not when the last listener leaves: React lets go of a source and takes it again at
     // once, and the reads would start twice.
-    if (listeners.size === 0) {
+    if (listeners.size + rulesListeners.size === 0) {
       stop();
       return;
     }
+    stopUnwanted();
     const at = clock.now();
     const slept = Math.abs(at - lastTick) > ASLEEP_MS;
     lastTick = at;
-    if (slept) for (const poller of [...always, ...whileShown]) poller.refresh();
+    if (slept) for (const poller of pollers) poller.refresh();
+    if (listeners.size === 0) return;
     const since = sincePublished();
     // The next tick would be too late.
     const due = since > PUBLISH_MS - TICK_MS;
@@ -219,30 +254,30 @@ export function createLiveSource({
   }
 
   function tabChanged() {
-    if (hidden.now()) {
-      for (const poller of whileShown) poller.stop();
-      return;
-    }
+    stopUnwanted();
+    if (hidden.now()) return;
     // Everything is read now: the next tick has no sleep to make up for.
     lastTick = clock.now();
-    for (const poller of whileShown) poller.start();
+    for (const poller of wanted()) poller.start();
     for (const poller of always) poller.refresh();
     // The charts are asked now too, up to the time of the snapshot, which can be of a minute ago,
     // or of before a sleep.
-    if (sincePublished() >= TICK_MS) publish();
+    if (listeners.size > 0 && sincePublished() >= TICK_MS) publish();
   }
 
+  /** For a new listener. What already runs goes on. */
   function start() {
-    if (halt !== null || over.signal.aborted) return;
-    lastTick = clock.now();
-    const stopTicks = clock.every(TICK_MS, tick);
-    const unwatch = hidden.subscribe(tabChanged);
-    halt = () => {
-      stopTicks();
-      unwatch();
-    };
-    for (const poller of always) poller.start();
-    if (!hidden.now()) for (const poller of whileShown) poller.start();
+    if (over.signal.aborted) return;
+    if (halt === null) {
+      lastTick = clock.now();
+      const stopTicks = clock.every(TICK_MS, tick);
+      const unwatch = hidden.subscribe(tabChanged);
+      halt = () => {
+        stopTicks();
+        unwatch();
+      };
+    }
+    for (const poller of wanted()) poller.start();
   }
 
   const refused = () => {
@@ -270,6 +305,14 @@ export function createLiveSource({
     queryLogs: notConnected,
     tailLogs: () => () => {},
     ...createQueries({ http, basePath, config, signal: over.signal, hasHost }),
+    rules: {
+      subscribe(listener) {
+        rulesListeners.add(listener);
+        start();
+        return () => rulesListeners.delete(listener);
+      },
+      get: alertRules.part,
+    },
     queryJournal: notConnected,
     queryThread: notConnected,
     queryProbeGroups: notConnected,
