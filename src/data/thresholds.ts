@@ -119,6 +119,24 @@ function badgeOf(alert: RuleAlert, alerts: Alert[]): Badge {
   return states.includes('inhibited') ? 'Inhibited' : 'Firing';
 }
 
+type Said = { alert: RuleAlert; rule: AlertRule };
+
+const heldUntil = ({ alert, rule }: Said) =>
+  alert.keepFiringSince === null ? null : alert.keepFiringSince + rule.keepFiringMs;
+
+/**
+ * Which of two alerts in the same state is said: a rule can give one per sensor. One that is still
+ * over before one that is held, then the oldest. Of the held ones, the last to end: until then the
+ * rule still fires on the host.
+ */
+function bySensor(a: Said, b: Said): number {
+  const [endA, endB] = [heldUntil(a), heldUntil(b)];
+  if (endA !== null && endB !== null) return endB - endA;
+  if (endA !== null) return 1;
+  if (endB !== null) return -1;
+  return a.alert.activeAt - b.alert.activeAt;
+}
+
 const MINUTE_MS = 60_000;
 
 /** "in 2 min", rounded up, or "at the next evaluation" once the time has come. */
@@ -127,12 +145,12 @@ function dueText(at: number, now: number): string {
   return `in ${settingText(Math.ceil((at - now) / MINUTE_MS) * MINUTE_MS)}`;
 }
 
-function alertText(alert: RuleAlert, { forMs, keepFiringMs }: AlertRule, now: number): string {
-  const firesAt = alert.activeAt + forMs;
+function alertText({ alert, rule }: Said, now: number): string {
+  const firesAt = alert.activeAt + rule.forMs;
+  const endsAt = heldUntil({ alert, rule });
   if (alert.state === 'pending') return `, ${alert.severity}, fires ${dueText(firesAt, now)}`;
-  if (alert.keepFiringSince !== null) {
-    const ends = dueText(alert.keepFiringSince + keepFiringMs, now);
-    return `, ${alert.severity}: back under the threshold, ends ${ends}`;
+  if (endsAt !== null) {
+    return `, ${alert.severity}: back under the threshold, ends ${dueText(endsAt, now)}`;
   }
   return `, ${alert.severity}, for ${durationText(firesAt, now)}`;
 }
@@ -168,17 +186,16 @@ export function ruleNote({
       (a, b) =>
         BADGE_ORDER[a.badge] - BADGE_ORDER[b.badge] ||
         SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
-        a.alert.activeAt - b.alert.activeAt
+        bySensor(a, b)
     );
   if (first !== undefined) {
-    const { alert, rule, badge } = first;
-    return { badge, rule: rule.name, text: alertText(alert, rule, now) };
+    return { badge: first.badge, rule: first.rule.name, text: alertText(first, now) };
   }
 
-  const { name, forMs } = line.rule;
+  const { name, forMs, error } = line.rule;
   const fires = forMs === 0 ? 'at once' : `after ${settingText(forMs)}`;
-  // An alert BBUI cannot read may be there: do not say that all is well.
-  const unknown = alertsKnown ? '' : ', alert state unknown';
+  // No alert proves nothing when BBUI cannot read them, or Prometheus cannot evaluate the rule.
+  const unknown = alertsKnown && error === null ? '' : ', alert state unknown';
   return { badge: null, rule: name, text: ` fires ${fires} above${unknown}` };
 }
 

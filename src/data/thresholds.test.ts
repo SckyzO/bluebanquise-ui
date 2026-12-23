@@ -243,6 +243,18 @@ describe('ruleNote', () => {
       });
     });
 
+    it('does not say that all is well for a rule Prometheus cannot evaluate', () => {
+      const broken = covered(line(`${AVAILABLE} < 10`, { health: 'err', lastError: '' }));
+      expect(note({ thresholds: broken }).text).toBe(
+        ' fires after 5 min above, alert state unknown'
+      );
+      expect(note({ thresholds: broken, alertsKnown: false }).text).toBe(
+        ' fires after 5 min above, alert state unknown'
+      );
+      const ruleAlerts = [active(8 * MINUTE)];
+      expect(note({ thresholds: broken, ruleAlerts }).text).toBe(', warning, for 3 min');
+    });
+
     it('is about the warning line, or the critical one alone', () => {
       const other = line(`${AVAILABLE} < 5`, { ...CRITICAL, name: 'Other', duration: 60 });
       expect(note({ thresholds: covered(other, warning) }).rule).toBe('HostOutOfMemory');
@@ -330,6 +342,25 @@ describe('ruleNote', () => {
     it('counts the oldest of several alerts of one rule', () => {
       const ruleAlerts = [active(6 * MINUTE), active(8 * MINUTE), active(7 * MINUTE)];
       expect(note({ ruleAlerts })).toEqual(three);
+    });
+  });
+
+  describe('with one alert per sensor', () => {
+    const held = (activeMin: number, sinceMin: number) =>
+      active(activeMin * MINUTE, { keepFiringSince: NOW - sinceMin * MINUTE });
+
+    it('is not back under the threshold while a sensor is still over', () => {
+      const ruleAlerts = [held(30, 2), active(8 * MINUTE), active(7 * MINUTE)];
+      const text = ', warning, for 3 min';
+      expect(note({ ruleAlerts }).text).toBe(text);
+      expect(note({ ruleAlerts: [...ruleAlerts].reverse() }).text).toBe(text);
+    });
+
+    it('ends with the last one held', () => {
+      const ruleAlerts = [held(30, 6), held(20, 2), held(25, 4)];
+      const text = ', warning: back under the threshold, ends in 8 min';
+      expect(note({ ruleAlerts }).text).toBe(text);
+      expect(note({ ruleAlerts: [...ruleAlerts].reverse() }).text).toBe(text);
     });
   });
 
