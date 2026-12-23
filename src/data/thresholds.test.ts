@@ -255,6 +255,26 @@ describe('ruleNote', () => {
       expect(note({ thresholds: broken, ruleAlerts }).text).toBe(', warning, for 3 min');
     });
 
+    it('nor for a rule in error beside the one the text is about', () => {
+      const broken = line(`${AVAILABLE} < 5`, { ...CRITICAL, health: 'err' });
+      expect(note({ thresholds: covered(warning, broken) }).text).toBe(
+        ' fires after 5 min above, alert state unknown'
+      );
+    });
+
+    it('uses the `for` of the rule that covers the host, among two of one name', () => {
+      const storage = line(`${AVAILABLE}{job="storage"} < 10`, { duration: 600 });
+      const login = line(`${AVAILABLE}{job="login"} < 10`, { duration: 60 });
+      const on = (selector: string) =>
+        thresholdsOf([storage, login], 'memory', new Set([selector]));
+      expect(note({ thresholds: on(storage.selector) }).text).toBe(' fires after 10 min above');
+      expect(note({ thresholds: on(login.selector) }).text).toBe(' fires after 1 min above');
+      const ruleAlerts = [active(8 * MINUTE)];
+      expect(note({ thresholds: on(login.selector), ruleAlerts }).text).toBe(
+        ', warning, for 7 min'
+      );
+    });
+
     it('is about the warning line, or the critical one alone', () => {
       const other = line(`${AVAILABLE} < 5`, { ...CRITICAL, name: 'Other', duration: 60 });
       expect(note({ thresholds: covered(other, warning) }).rule).toBe('HostOutOfMemory');
@@ -294,6 +314,10 @@ describe('ruleNote', () => {
       });
     });
 
+    it('has no more time left than the `for`, when the clock of the browser is behind', () => {
+      expect(note({ ruleAlerts: [pending(-2 * SECOND)] }).text).toBe(', warning, fires in 5 min');
+    });
+
     it('writes the hours of a long time left', () => {
       const long = covered(line(`${AVAILABLE} < 10`, { duration: 7200 }));
       const { text } = note({ thresholds: long, ruleAlerts: [pending(1790 * SECOND)] });
@@ -328,6 +352,11 @@ describe('ruleNote', () => {
     ])('held, back under the threshold for %i min', (minutes, text) => {
       const ruleAlerts = [active(30 * MINUTE, { keepFiringSince: NOW - minutes * MINUTE })];
       expect(note({ ruleAlerts })).toEqual({ badge: 'Firing', rule: 'HostOutOfMemory', text });
+    });
+
+    it('is held no longer than the setting, when the clock of the browser is behind', () => {
+      const ruleAlerts = [active(30 * MINUTE, { keepFiringSince: NOW + 2 * SECOND })];
+      expect(note({ ruleAlerts }).text).toBe(', warning: back under the threshold, ends in 10 min');
     });
 
     it('speaks of a rule whose line is not the one drawn', () => {

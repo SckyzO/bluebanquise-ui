@@ -83,7 +83,10 @@ export function thresholdsOf(
   return { warning: lowest('warning'), critical: lowest('critical'), covering };
 }
 
-/** Compares the whole unit shown, as the page writes it: "90 %" is not above "warning 90 %". */
+/**
+ * Compares the whole unit shown, as the page writes it: under a rule with `>`, "90 %" is not over
+ * "warning 90 %". Under an inclusive one, it is.
+ */
 export function levelOf(t: Thresholds, value: number | undefined): 'warning' | 'critical' | null {
   if (value === undefined) return null;
   const shown = Number(value.toFixed(0));
@@ -139,20 +142,24 @@ function bySensor(a: Said, b: Said): number {
 
 const MINUTE_MS = 60_000;
 
-/** "in 2 min", rounded up, or "at the next evaluation" once the time has come. */
-function dueText(at: number, now: number): string {
-  if (at <= now) return 'at the next evaluation';
-  return `in ${settingText(Math.ceil((at - now) / MINUTE_MS) * MINUTE_MS)}`;
+/**
+ * When a delay that started at `since` ends: "in 2 min", rounded up, or "at the next evaluation"
+ * once it is over. Never more than the delay: the browser's clock can be behind Prometheus's.
+ */
+function dueText(since: number, delayMs: number, now: number): string {
+  const left = Math.min(since + delayMs - now, delayMs);
+  if (left <= 0) return 'at the next evaluation';
+  return `in ${settingText(Math.ceil(left / MINUTE_MS) * MINUTE_MS)}`;
 }
 
 function alertText({ alert, rule }: Said, now: number): string {
-  const firesAt = alert.activeAt + rule.forMs;
-  const endsAt = heldUntil({ alert, rule });
-  if (alert.state === 'pending') return `, ${alert.severity}, fires ${dueText(firesAt, now)}`;
-  if (endsAt !== null) {
-    return `, ${alert.severity}: back under the threshold, ends ${dueText(endsAt, now)}`;
+  const { severity, state, activeAt, keepFiringSince } = alert;
+  if (state === 'pending') return `, ${severity}, fires ${dueText(activeAt, rule.forMs, now)}`;
+  if (keepFiringSince !== null) {
+    const ends = dueText(keepFiringSince, rule.keepFiringMs, now);
+    return `, ${severity}: back under the threshold, ends ${ends}`;
   }
-  return `, ${alert.severity}, for ${durationText(firesAt, now)}`;
+  return `, ${severity}, for ${durationText(activeAt + rule.forMs, now)}`;
 }
 
 /** What the page writes beside a chart: `<badge> <rule><text>`. */
@@ -176,6 +183,8 @@ export function ruleNote({
     return { badge: null, rule: null, text: 'No alert threshold to draw for this host' };
   }
 
+  // Paired by name and severity. When two rules that share both cover the host, their alerts cannot
+  // be told apart: the text can then use the delays of the other one.
   const [first] = thresholds.covering
     .flatMap(({ rule, severity }) =>
       ruleAlerts
@@ -192,10 +201,11 @@ export function ruleNote({
     return { badge: first.badge, rule: first.rule.name, text: alertText(first, now) };
   }
 
-  const { name, forMs, error } = line.rule;
+  const { name, forMs } = line.rule;
   const fires = forMs === 0 ? 'at once' : `after ${settingText(forMs)}`;
-  // No alert proves nothing when BBUI cannot read them, or Prometheus cannot evaluate the rule.
-  const unknown = alertsKnown && error === null ? '' : ', alert state unknown';
+  // No alert proves nothing when BBUI cannot read them, or Prometheus cannot evaluate a rule.
+  const proven = alertsKnown && thresholds.covering.every(({ rule }) => rule.error === null);
+  const unknown = proven ? '' : ', alert state unknown';
   return { badge: null, rule: name, text: ` fires ${fires} above${unknown}` };
 }
 
@@ -208,7 +218,10 @@ export function ruleAlertsKnown({ now, sources }: Pick<Snapshot, 'now' | 'source
   return asOf > 0 && refresh !== null && !isStale(asOf, refresh, now);
 }
 
-/** A rule's own setting, exact: "15 s", "5 min", "1 h 30 min". */
+/**
+ * A rule's own setting, exact: "15 s", "5 min", "1 h 30 min". Empty for 0, which each caller says in
+ * its own words ("at once", "No").
+ */
 export function settingText(ms: number): string {
   const seconds = ms / 1000;
   const parts: [number, string][] = [
