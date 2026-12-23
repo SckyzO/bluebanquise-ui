@@ -347,17 +347,26 @@ To restore a backup, as root in the data directory:
 
 ```bash
 docker stop <container>
+cp <backup> restored.db
 mv bbui.db bbui.db-wal bbui.db-shm "$(mktemp -d aside.XXXXXX)"
-cp <backup> bbui.db
+mv restored.db bbui.db
 chown 1000:1000 bbui.db
 docker start <container>
 ```
+
+If `cp` fails, on a mistyped name for instance, stop there: nothing has moved yet, and going on would start BBUI on a new, empty database.
 
 Move all three files: SQLite would replay an old `bbui.db-wal` over the backup. After a clean stop the last two are often gone, and `mv` says so: that is fine.
 
 With PostgreSQL, use `pg_dump` and your site's own restore. `backup` refuses.
 
 #### Upgrades
+
+`make image` gives the new image the name of the old one. Keep the old one under another name before you build, to be able to go back:
+
+```bash
+docker tag bluebanquise-ui:latest bluebanquise-ui:previous
+```
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
@@ -367,13 +376,14 @@ An older image refuses a database that a newer one has migrated. To go back, put
 
 ```bash
 docker stop <container>
+cp bbui.db.before-<version> restored.db
 mv bbui.db bbui.db-wal bbui.db-shm "$(mktemp -d aside.XXXXXX)"
-cp bbui.db.before-<version> bbui.db
+mv restored.db bbui.db
 chown 1000:1000 bbui.db
 docker rm <container>
 ```
 
-Then give the `docker run` of [Starting it](#starting-it) again, with the tag of the previous image. Do not `docker start` the old container: it runs the newer image, which would migrate the copy again.
+Here too, stop if `cp` fails. Then give the `docker run` of [Starting it](#starting-it) again, with `bluebanquise-ui:previous` in place of `bluebanquise-ui:latest`. Do not `docker start` the old container: it runs the newer image, which would migrate the copy again.
 
 With PostgreSQL, BBUI makes no copy. Run `pg_dump` before an upgrade.
 
@@ -473,7 +483,7 @@ Container-first: the host needs `docker`, `make` and `git`. Nothing else is inst
 
 One more tool, `flock` (util-linux, which Linux has): the heavy runs of one machine take turns under one lock. `make check`, the image builds (`make build-image`, `make image`, `make lab-image`, and the builds that `make run`, `make test-e2e-image` and the lab targets start with) and the test runs (`make test-e2e`, `make test-e2e-image`, `make test-pg`, `make test-screens`, `make lab-test`, `make lab-test-slow` and `make lab-packs`) take it themselves, and a second one waits for the first, printing a line to say so. What keeps running does not hold it: the server of `make run`, `make lab-up`, `make lab-packs-up` and `make dev`. `lab-down`, `lab-clean`, `lab-scenario`, `lab-reset`, `lab-logs`, `clean-lab-image`, `lab-packs-down` and `clean-lab-packs` do not take it. Run these targets as they are: inside an outer `flock` on the same file, a run would wait on itself, so it stops at once and says why. Other heavy work on the same machine can take its turn too, with `flock /tmp/bbui-e2e.lock <command>`. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
-Playwright starts one browser per two cores, 8 at most (`tests/workers.ts`): on a 32-core machine its default, 16, takes most of 16 GB of memory. A `make test-e2e`, `make test-e2e-image` or `make test-screens` that is stopped (Ctrl-C, `kill`) removes its containers before it gives the lock back. One killed with `kill -9` cannot: the next run that takes the lock removes what it left, and says so.
+Playwright starts one browser per two cores, 8 at most (`tests/workers.ts`): on a 32-core machine its default, 16, takes most of 16 GB of memory. A `make test-e2e`, `make test-e2e-image`, `make test-pg` or `make test-screens` that is stopped (Ctrl-C, `kill`) removes its containers before it gives the lock back. One killed with `kill -9` cannot: the next run that takes the lock removes what it left, and says so.
 
 `make install` installs exactly what `pnpm-lock.yaml` records (`pnpm install --frozen-lockfile`): it never rewrites the lockfile. After a merge that changes the lockfile, `make check` runs it first, since `node_modules` no longer matches. To change a dependency, `./devctl run pnpm up <package>@<version>` (or `pnpm add`) updates `package.json` and `pnpm-lock.yaml` together: commit both.
 
@@ -525,7 +535,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make test-e2e`        | Playwright against the dev server (compose network, no host port needed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `make image`           | Runtime image `bluebanquise-ui:latest`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `make run`             | Run that image read-only on http://localhost:8080                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `make test-e2e-image`  | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `make test-e2e-image`  | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner. Then it checks the image in live mode with a database, SQLite and PostgreSQL                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `make test-screens`    | Proves that a change leaves every page as it was: pictures the pages on `SCREENS_BASE` (`origin/main` by default) and on the working tree, and fails on any pixel that differs. See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## The lab
@@ -660,7 +670,7 @@ The limits of the comparison's containers add up to 1.5 GiB. The packs' containe
 
 ## CI and release
 
-- `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, three jobs: `make build-image install check`, `make image`, and `make build-image install test-e2e-image`.
+- `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, four jobs: `make build-image install check`, `make image`, `make build-image install test-e2e-image`, and `make build-image install test-pg`.
 - `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/sckyzo/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`. While the UI runs on the simulator, `latest` follows every tag, pre-releases included; once real sources replace the simulator, it will follow final releases only.
 
 Changes reach `main` through pull requests, and I merge them once CI is green.
