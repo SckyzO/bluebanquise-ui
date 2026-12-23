@@ -12,7 +12,10 @@ export const FILTER_LABELS: readonly HostLabel[] = ['rack', 'group', 'hw', 'part
 export interface AlertFilter {
   severities: ReadonlySet<Alert['severity']>;
   state: StateFilter;
-  /** Matched, case-insensitively, in the alert name, the host and the summary. */
+  /**
+   * Matched, case-insensitively, in the alert name, the host and the summary, and in the label
+   * values of an alert with no host: they alone say what it is about.
+   */
   query: string;
   /** Only the alerts of this rack, function group, hardware group or Slurm partition; absent is no filter. */
   rack?: string;
@@ -20,6 +23,9 @@ export interface AlertFilter {
   hw?: string;
   partition?: string;
 }
+
+const textOf = ({ name, host, summary, labels }: Alert) =>
+  [name, ...(host === null ? Object.values(labels) : [host]), summary].join(' ').toLowerCase();
 
 export function filterAlerts(
   alerts: Alert[],
@@ -36,7 +42,7 @@ export function filterAlerts(
         const value = filter[l];
         return value === undefined || carriesLabel(a, l, value, hosts);
       }) &&
-      (q === '' || `${a.name} ${a.host ?? ''} ${a.summary}`.toLowerCase().includes(q))
+      (q === '' || textOf(a).includes(q))
   );
 }
 
@@ -80,9 +86,3 @@ export function groupAlerts(alerts: Alert[]): AlertGroup[] {
       (a.name < b.name ? -1 : 1)
   );
 }
-
-/**
- * A key for an alert that survives pending turning to firing, which changes its `fp`: the sources
- * make one alert per alertname and host.
- */
-export const alertKey = (a: Alert) => `${a.name}|${a.host ?? ''}`;

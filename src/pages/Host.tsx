@@ -1,5 +1,3 @@
-import { EmptyState, Link } from '@sckyzo/cosmos-react';
-import { CircleHelp } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
 import { focusHeading } from '../app/focus';
@@ -32,16 +30,19 @@ import { SectionLinks } from './host/SectionLinks';
 import { SystemTiles } from './host/SystemTiles';
 import { redirectOf, sectionOf, sectionPath, type HostSection } from './host/sections';
 import type { HostOutlet } from './host/SectionPage';
+import { UnknownHost } from './host/UnknownHost';
 import { useStepRun } from './host/useStepRun';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
+const selectReads = (s: Snapshot) => s.reads;
 const selectSilences = (s: Snapshot) => s.silences;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
+  const reads = useSnapshot(selectReads);
   const silences = useSnapshot(selectSilences);
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
@@ -70,7 +71,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         total: gpuNow.value?.length ?? detail.inventory.gpus?.length ?? 0,
       }
     : null;
-  const input = { detail, alerts, events, sources, now };
+  const input = { detail, alerts, events, sources, reads, now };
   const timeZone = useTimeZone();
   const { hosts } = useConfig();
   const { role } = useRole();
@@ -283,16 +284,7 @@ export function Host() {
   // An old `?tab=` link, or a section that does not exist, replaces its entry with the right one.
   const target = redirectOf(name, rest, params);
   if (target !== null) return <Navigate replace to={{ ...target, hash }} />;
-  if (detail === null) {
-    return (
-      <EmptyState
-        icon={CircleHelp}
-        title={`No host named ${name}`}
-        description="It is not in the inventory."
-        action={<Link href="/">Back to the overview</Link>}
-      />
-    );
-  }
+  if (detail === null) return <UnknownHost name={name} />;
   // A key per host: the pause, the open dialog, the focus request and the run of one host do not
   // carry to the next. Its run ends with its page, after the step in flight.
   return <HostPage key={name} detail={detail} section={sectionOf(rest) ?? 'overview'} />;

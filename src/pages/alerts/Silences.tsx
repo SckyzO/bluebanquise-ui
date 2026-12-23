@@ -1,33 +1,43 @@
 import { Badge, Button, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
 import { VolumeX } from 'lucide-react';
 import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
 import type { Silence } from '../../data/model';
+import { useSource } from '../../data/source';
 
 const matcherText = (m: Silence['matchers'][number]) =>
   `${m.name}${m.isRegex ? (m.isEqual ? '=~' : '!~') : m.isEqual ? '=' : '!='}"${m.value}"`;
 
 /**
  * The silences Alertmanager keeps, expired ones left out. `onExpire` is null where the user cannot
- * silence.
+ * silence. `refreshError` is why the list is old, null when it is not.
  */
 export function Silences({
   silences,
   now,
+  refreshError,
   onExpire,
 }: {
   silences: Silence[];
   now: number;
+  refreshError: string | null;
   onExpire: ((s: Silence) => void) | null;
 }) {
+  const { can } = useSource();
   const kept = silences.filter((s) => s.state !== 'expired');
   return (
     <Panel title="Silences" action={<Badge>{kept.length}</Badge>} flush>
+      <RefreshError error={refreshError} className="px-4 py-2" />
       {kept.length === 0 ? (
         <EmptyState
           compact
           icon={VolumeX}
           title="No active silence"
-          description="Silence an alert or its host from the list, and it shows here until it ends."
+          description={
+            can.silences
+              ? 'Silence an alert or its host from the list, and it shows here until it ends.'
+              : 'A silence set in Alertmanager shows here until it ends.'
+          }
         />
       ) : (
         <ul className="divide-y divide-(--color-border)">

@@ -1,12 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRun } from '../app/directorContext';
+import { hiddenTab } from '../app/hidden';
+import { LoginRefused } from '../app/session';
 import { stepFor } from './range';
 import { useSource } from './source';
 
 /** The shortest wait between two queries: the demo samples every 5 s. */
 export const MIN_REFRESH_MS = 5000;
 
-/** What the hook returns. Times are in ms. */
+/**
+ * What the hook returns. Times are in ms. An `error` beside a `value` is a refresh that failed: the
+ * value is the last answer, and the times are its own. A refused login is no `error`: the banner
+ * over the page says it, once for all the queries.
+ */
 export type PolledAnswer<T> = {
   value: T | null;
   error: string | null;
@@ -15,28 +21,30 @@ export type PolledAnswer<T> = {
   since: number | null;
 };
 
-type Answer<T> = {
+/** A time kept for one run of the demo: a new run (a Director reset) is another world's. */
+type AtRun = { run: number; end: number };
+
+type Answer<T> = AtRun & {
   key: string;
   value: T | null;
   error: string | null;
   start: number;
-  end: number;
   /** What the caller's `since` gave when this was answered. */
   since: number | null;
 };
 
-/** A time kept for one run of the demo: a new run (a Director reset) is another world's. */
-type AtRun = { run: number; at: number };
-
 /**
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
  * max(5 s, step), the time a point takes to appear, or every `refreshMs` when it is given, and
- * again when the Director starts a new run.
+ * again when the Director starts a new run. While a question waits for its answer it is not asked
+ * again; another question does not wait for it, and gives it up through the `signal` of `ask`, as
+ * does a component that goes away. A hidden tab asks nothing: it gives up the question in flight,
+ * and asks at once when it shows again.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
- * paused is drawn up to the same instant. `value` is null until the answer to the current
- * question arrives, and after a failure; `start` and `end` are where the window began and ended,
- * and `since` is taken with the answer: the caller's `since`, called with the value (null after a
- * failure), where the Director says measured history began.
+ * paused is drawn up to the same instant. `value` is null until the current question is answered:
+ * a failure after that keeps the last value, with its window. `start` and `end` are where the
+ * window began and ended, and `since` is taken with the answer: the caller's `since`, called with
+ * the value (null after a failure), where the Director says measured history began.
  * `pausedEnd` is where to freeze instead, for a query that must end where another one did (the
  * headline of a chart, at the end of the chart); null leaves it to the query itself.
  *
@@ -49,7 +57,7 @@ export function usePolledQuery<T>(
   rangeMs: number,
   paused: boolean,
   pausedEnd: number | null,
-  ask: (q: { start: number; end: number; stepMs: number }) => Promise<T>,
+  ask: (q: { start: number; end: number; stepMs: number; signal: AbortSignal }) => Promise<T>,
   since: (value: T | null) => number | null,
   refreshMs?: number
 ): PolledAnswer<T> {
@@ -61,8 +69,8 @@ export function usePolledQuery<T>(
   const question = `${key}/${rangeMs}/${run}`;
   const [answer, setAnswer] = useState<Answer<T> | null>(null);
   const frozenEnd = useRef<AtRun | null>(null);
-  // The end of the last answer that was shown: where a pause freezes.
-  const shownEnd = useRef<AtRun | null>(null);
+  // The answer on screen: a pause freezes at its end, and a failure keeps its value.
+  const shown = useRef<Answer<T> | null>(null);
   // The caller's latest closures, set before any effect of the same commit runs: a new host or
   // metric is asked with its own.
   const latest = useRef({ ask, since });
@@ -71,53 +79,71 @@ export function usePolledQuery<T>(
   });
 
   useEffect(() => {
-    let current = true;
+    /** The question in flight. */
+    let asking: AbortController | null = null;
     const stepMs = stepFor(rangeMs);
+    const show = (next: Answer<T>) => {
+      shown.current = next;
+      setAnswer(next);
+    };
     const poll = () => {
+      if (asking !== null) return;
+      const mine = new AbortController();
+      asking = mine;
       const now = source.getSnapshot().now;
       // A freeze or an answer of an older run belongs to another world.
-      const own = (kept: AtRun | null) => (kept?.run === run ? kept.at : null);
+      const own = (kept: AtRun | null) => (kept?.run === run ? kept.end : null);
       let end = now;
       if (paused) {
-        frozenEnd.current = { run, at: own(frozenEnd.current) ?? own(shownEnd.current) ?? now };
-        end = freezeAt ?? frozenEnd.current.at;
+        frozenEnd.current = { run, end: own(frozenEnd.current) ?? own(shown.current) ?? now };
+        end = freezeAt ?? frozenEnd.current.end;
       } else frozenEnd.current = null;
       const start = end - rangeMs;
       // The pair of the question asked: `since` answers for the same host and metric as `ask`.
       const { ask, since } = latest.current;
-      ask({ start, end, stepMs }).then(
+      ask({ start, end, stepMs, signal: mine.signal }).then(
         (value) => {
-          if (!current) return;
-          shownEnd.current = { run, at: end };
-          setAnswer({
-            key: question,
-            value,
-            error: null,
-            start,
-            end,
-            since: since(value),
-          });
+          if (mine.signal.aborted) return;
+          asking = null;
+          show({ key: question, run, value, error: null, start, end, since: since(value) });
         },
         (e: unknown) => {
-          if (!current) return;
-          shownEnd.current = { run, at: end };
-          setAnswer({
-            key: question,
-            value: null,
-            error: e instanceof Error ? e.message : String(e),
-            start,
-            end,
-            since: since(null),
-          });
+          if (mine.signal.aborted) return;
+          asking = null;
+          const error =
+            e instanceof LoginRefused ? null : e instanceof Error ? e.message : String(e);
+          const last = shown.current;
+          show(
+            last?.key === question && last.value !== null
+              ? { ...last, error }
+              : { key: question, run, value: null, error, start, end, since: since(null) }
+          );
         }
       );
     };
-    poll();
-    if (paused) return () => void (current = false);
-    const timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
-    return () => {
-      current = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
       clearInterval(timer);
+      asking?.abort();
+      asking = null;
+    };
+    if (paused) {
+      poll();
+      return stop;
+    }
+    const start = () => {
+      if (hiddenTab.now()) return;
+      poll();
+      timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
+    };
+    start();
+    const unwatch = hiddenTab.subscribe(() => {
+      stop();
+      start();
+    });
+    return () => {
+      unwatch();
+      stop();
     };
   }, [source, question, run, rangeMs, paused, freezeAt, refreshMs]);
 

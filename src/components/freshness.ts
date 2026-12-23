@@ -5,7 +5,7 @@ import { isStale } from '../data/rules';
 export type Freshness = 'ok' | 'stale' | 'none';
 
 export function freshness(tile: SourceTile, now: number): Freshness {
-  if (tile.asOf === 0) return 'none';
+  if (tile.asOf === 0 || tile.refresh === null) return 'none';
   return isStale(tile.asOf, tile.refresh, now) ? 'stale' : 'ok';
 }
 
@@ -15,8 +15,12 @@ function every(refresh: number): string {
   return minutes === 1 ? 'minute' : `${minutes} minutes`;
 }
 
-/** What a pack's info mark says: its refresh period, and its version when it gives one. */
-export function refreshNote(tile: SourceTile, pack: string): string {
+/**
+ * What a pack's info mark says: its refresh period, and its version when it gives one. null when the
+ * pack never answered: neither is known.
+ */
+export function refreshNote(tile: SourceTile, pack: string): string | null {
+  if (tile.refresh === null) return null;
   const version = tile.version !== null ? ` ${pack} pack ${tile.version}.` : '';
   return `Refreshes every ${every(tile.refresh)}.${version}`;
 }

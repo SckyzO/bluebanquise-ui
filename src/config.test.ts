@@ -224,6 +224,49 @@ describe('loadConfig', () => {
       expect(config.alerts.hostDown).toEqual([{ name: 'alertname', op: '=', value: 'Y' }]);
       expect(warning).toBe('config.json has unknown keys (alerts.hostdown): they are ignored.');
     });
+
+    it('ignores no alert and takes none for the whole cluster by default, on a live site too', () => {
+      expect(DEFAULT_CONFIG.alerts).toMatchObject({ ignore: null, clusterWide: [] });
+      expect(LIVE_DEFAULTS.alerts).toEqual(DEFAULT_CONFIG.alerts);
+    });
+
+    it('reads the matchers of ignore and the names of clusterWide', () => {
+      const clusterWide = ['SlurmJobsPendingHigh', 'SlurmNoGPUsAvailable'];
+      const { config, warning } = validateConfig({
+        alerts: { ignore: 'alertname="Watchdog", severity!="critical"', clusterWide },
+      });
+      expect(config.alerts).toEqual({
+        ...DEFAULT_CONFIG.alerts,
+        ignore: [
+          { name: 'alertname', op: '=', value: 'Watchdog' },
+          { name: 'severity', op: '!=', value: 'critical' },
+        ],
+        clusterWide,
+      });
+      expect(warning).toBeNull();
+    });
+
+    it.each([['nope'], [''], ['alertname=~"("'], [null], [['Watchdog']]])(
+      'an ignore that is %j gives the default and a warning naming the key',
+      (ignore) => {
+        const { config, warning } = validateConfig({ alerts: { ignore } });
+        expect(config.alerts).toEqual(DEFAULT_CONFIG.alerts);
+        expect(warning).toBe(
+          'config.json has invalid values (alerts.ignore must be Prometheus matchers, such as alertname="Watchdog"): the defaults are used for them.'
+        );
+      }
+    );
+
+    it.each([['SlurmJobsPendingHigh'], [['']], [['A', 1]], [null], [{}]])(
+      'a clusterWide that is %j gives the default and a warning naming the key',
+      (clusterWide) => {
+        const { config, warning } = validateConfig({ alerts: { clusterWide } });
+        expect(config.alerts).toEqual(DEFAULT_CONFIG.alerts);
+        expect(warning).toBe(
+          'config.json has invalid values (alerts.clusterWide must be a list of alert names): the defaults are used for them.'
+        );
+      }
+    );
   });
 
   describe('operations', () => {
@@ -312,7 +355,7 @@ describe('loadConfig', () => {
 
   describe('hosts', () => {
     it('defaults to risk, with no warning when the section is absent', async () => {
-      expect(DEFAULT_CONFIG.hosts).toEqual({ verdictColor: 'risk' });
+      expect(DEFAULT_CONFIG.hosts.verdictColor).toBe('risk');
       respond(JSON.stringify({ clusterName: 'hpc' }));
       expect((await loadConfig()).warning).toBeNull();
     });
@@ -320,14 +363,14 @@ describe('loadConfig', () => {
     it.each(['amber', 'worst'])('reads the verdict colour %s', async (value) => {
       respond(JSON.stringify({ hosts: { verdictColor: value } }));
       const { config, warning } = await loadConfig();
-      expect(config.hosts).toEqual({ verdictColor: value });
+      expect(config.hosts).toEqual({ ...DEFAULT_CONFIG.hosts, verdictColor: value });
       expect(warning).toBeNull();
     });
 
     it('a colour that is not one of the three keeps risk, warns, and keeps the rest of the file', async () => {
       respond(JSON.stringify({ clusterName: 'hpc', hosts: { verdictColor: 'red' } }));
       const { config, warning } = await loadConfig();
-      expect(config.hosts).toEqual({ verdictColor: 'risk' });
+      expect(config.hosts).toEqual(DEFAULT_CONFIG.hosts);
       expect(config.clusterName).toBe('hpc');
       expect(warning).toMatch(/hosts\.verdictColor must be risk, amber or worst/);
     });
@@ -338,6 +381,49 @@ describe('loadConfig', () => {
       expect(config.hosts.verdictColor).toBe('worst');
       expect(warning).toBe('config.json has unknown keys (hosts.colour): they are ignored.');
     });
+
+    it('finds the host in host, then node, and its BMC at <host>-bmc by default, on a live site too', () => {
+      const names = { labels: ['host', 'node'], bmcName: '{host}-bmc' };
+      expect(DEFAULT_CONFIG.hosts).toEqual({ verdictColor: 'risk', ...names });
+      expect(LIVE_DEFAULTS.hosts).toEqual(DEFAULT_CONFIG.hosts);
+    });
+
+    it('reads the labels and the name of a BMC', () => {
+      const hosts = { labels: ['nodename'], bmcName: 'bmc-{host}' };
+      const { config, warning } = validateConfig({ hosts });
+      expect(config.hosts).toEqual({ verdictColor: 'risk', ...hosts });
+      expect(warning).toBeNull();
+      // With no label, `instance` alone names the host.
+      const none = validateConfig({ hosts: { labels: [] } });
+      expect(none.config.hosts.labels).toEqual([]);
+      expect(none.warning).toBeNull();
+    });
+
+    it.each([
+      ['a string', 'host'],
+      ['null', null],
+      ['a list with a number', ['host', 1]],
+      ['a list with an empty name', ['host', '']],
+      ['a list with a name no label has', ['host name']],
+    ])('labels that are %s give the default and a warning naming the key', (_name, labels) => {
+      const { config, warning } = validateConfig({ hosts: { labels, bmcName: '{host}-ipmi' } });
+      expect(config.hosts.labels).toEqual(['host', 'node']);
+      expect(config.hosts.bmcName).toBe('{host}-ipmi');
+      expect(warning).toBe(
+        'config.json has invalid values (hosts.labels must be a list of label names, such as ["host", "node"]): the defaults are used for them.'
+      );
+    });
+
+    it.each(['', 'bmc', '{host}-{host}', '{Host}-bmc', '{host}-bmc:9290', 'bmc:{host}', 5, null])(
+      'a bmcName that is %j gives the default and a warning naming the key',
+      (bmcName) => {
+        const { config, warning } = validateConfig({ hosts: { bmcName } });
+        expect(config.hosts).toEqual(DEFAULT_CONFIG.hosts);
+        expect(warning).toBe(
+          'config.json has invalid values (hosts.bmcName must hold {host} once and no colon, such as {host}-bmc): the defaults are used for them.'
+        );
+      }
+    );
   });
 
   describe('unknown keys', () => {

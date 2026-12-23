@@ -1,10 +1,13 @@
 # make lab-test, on top of compose.yml: the runner of the lab tests and the one of the browser tests,
 # on the lab's network. lab/lab.sh runs them one after the other once the lab is up, never `up`
-# (profile runner). Nothing is published on the host.
+# (profile runner), then the second one again for the outage test. Nothing is published on the host.
 services:
-  # The tools' data in memory, so that nothing outlives the run.
+  # The tools' data in memory, so that nothing outlives the run. Prometheus takes the render's
+  # variant for the tests: the same but for two targets with no `host` label.
   prometheus:
     tmpfs: [/prometheus:mode=1777]
+    volumes:
+      - ./.render/prometheus-tests:/etc/prometheus:ro
   alertmanager:
     tmpfs: [/alertmanager:mode=1777]
   loki:

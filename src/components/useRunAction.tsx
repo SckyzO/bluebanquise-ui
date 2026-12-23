@@ -2,7 +2,7 @@ import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { allows, useRole } from '../app/role';
 import { runAction, runEnvOf, type ActionRequest } from '../data/runAction';
-import { useSource, type Can } from '../data/source';
+import { useSource, type Need } from '../data/source';
 import { JobId } from './JobId';
 
 /** The action went through, but its journal entry did not: the screen says so after its own toast. */
@@ -29,7 +29,7 @@ const jobStarted = (id: string) => (
  * when nothing went.
  */
 export function useRunAction(
-  needs: Exclude<keyof Can, 'store'> = 'actions'
+  needs: Exclude<Need, 'store'> = 'actions'
 ): (
   title: string,
   request: ActionRequest,

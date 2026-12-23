@@ -14,19 +14,23 @@ import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
+import { NoDataYet } from '../../components/NoDataYet';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { alertTitle } from './alertTitle';
 import { alertsFilteredOn } from './filterParams';
-import { alertKey } from './groups';
 import { relatedAlerts, type RelatedLabel } from './related';
+import { unanswered } from './unanswered';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
+const selectUnreached = (s: Snapshot) => s.unreached;
 
 const SECTION_TITLES: Record<RelatedLabel, string> = {
   rack: 'Same rack',
@@ -50,10 +54,16 @@ function Labels({
   // The labels Alertmanager holds, then the inventory facts of the host: two lists, as they are two things.
   const labels: [string, string | undefined][] = [
     ['alertname', alert.name],
-    ['severity', alert.severity],
-    ['host', alert.host ?? undefined],
+    ['severity', alert.labels.severity],
+    ['host', (host === undefined ? null : alert.host) ?? alert.labels.host],
     ['rack', alert.rack ?? fact('rack')],
   ];
+  // With no host of the host list to say what it is about, every label it has.
+  if (host === undefined) {
+    const given = new Set(labels.map(([name]) => name));
+    const others = Object.entries(alert.labels).filter(([name]) => !given.has(name));
+    labels.push(...others.sort(([a], [b]) => (a < b ? -1 : 1)));
+  }
   const facts: [string, string | undefined][] = [
     ['Function group', host?.group],
     ['Hardware group', fact('hw')],
@@ -84,12 +94,12 @@ function Labels({
 }
 
 // The focus lands on Close: what had it (a related alert) went away with the alert.
-function Gone({ onClose }: { onClose: () => void }) {
+function Gone({ why, onClose }: { why: string; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
   return (
     <div className="flex flex-col items-start gap-4">
-      <p>This alert is no longer active</p>
+      <p>{why}</p>
       <Button ref={close} variant="secondary" onClick={onClose}>
         Close
       </Button>
@@ -98,9 +108,20 @@ function Gone({ onClose }: { onClose: () => void }) {
 }
 
 /**
+ * Whether two alerts are one, pending then firing or the reverse: Alertmanager has the labels of
+ * Prometheus and its external ones. Two alerts of one name and one host differ by a label.
+ */
+function isSameAlert(a: Alert, b: Alert): boolean {
+  const within = (some: Alert, all: Alert) =>
+    Object.entries(some.labels).every(([name, value]) => all.labels[name] === value);
+  return a.name === b.name && (within(a, b) || within(b, a));
+}
+
+/**
  * One alert in a drawer: what it says, its labels, the silences and the host's page for an
  * operator, the links and the alerts that share a label with it. An alert that no longer exists, or
- * that resolves while the drawer is open, gives a drawer that says so with a Close button.
+ * that resolves while the drawer is open, gives a drawer that says so with a Close button, and so
+ * does one that fires without reaching Alertmanager.
  */
 export function AlertDetail({
   fp,
@@ -118,19 +139,24 @@ export function AlertDetail({
   const alerts = useSnapshot(selectAlerts);
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
-  const { links } = useConfig();
+  const reads = useSnapshot(selectReads);
+  const unreached = useSnapshot(selectUnreached);
+  const { links, hosts: rules } = useConfig();
   const { canRead, canSilence } = useRole();
   const actions = useAlertActions();
   const timeZone = useTimeZone();
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
-  // `fp` is gone, the alert is the one with the same name and host as the last one shown.
-  const [lastKey, setLastKey] = useState<string | null>(null);
+  // `fp` is gone, the alert is the one it became, unless several can be it. What another address
+  // showed says nothing of this one.
+  const [last, setLast] = useState<Alert | null>(null);
   const byFp = alerts.find((a) => a.fp === fp);
-  if (byFp !== undefined && alertKey(byFp) !== lastKey) setLastKey(alertKey(byFp));
-  const alert =
-    byFp ?? (lastKey === null ? undefined : alerts.find((a) => alertKey(a) === lastKey));
+  if (byFp !== undefined && byFp !== last) setLast(byFp);
+  const seen = last?.fp === fp ? last : null;
+  const successors =
+    byFp !== undefined || seen === null ? [] : alerts.filter((a) => isSameAlert(a, seen));
+  const alert = byFp ?? (successors.length === 1 ? successors[0] : undefined);
   const renamed = alert !== undefined && alert.fp !== fp ? alert.fp : null;
   useEffect(() => {
     if (renamed !== null) onRename(renamed);
@@ -141,11 +167,25 @@ export function AlertDetail({
   );
 
   if (alert === undefined) {
+    // An alert that was never shown may still come with the answers.
+    const waiting = seen === null ? unanswered({ state: 'all' }, reads, 0) : null;
+    const lost = unreached.some((a) => a.name === seen?.name && a.host === seen.host);
     return (
       <Drawer open onClose={onClose} ariaLabel="Alert">
         <Drawer.Header title="Alert" onClose={onClose} />
         <Drawer.Body>
-          <Gone onClose={onClose} />
+          {waiting === null ? (
+            <Gone
+              why={
+                lost
+                  ? 'This alert fires in Prometheus and has not reached Alertmanager'
+                  : 'This alert is no longer active'
+              }
+              onClose={onClose}
+            />
+          ) : (
+            <NoDataYet waiting={waiting} />
+          )}
         </Drawer.Body>
       </Drawer>
     );
@@ -154,7 +194,7 @@ export function AlertDetail({
   const host = alert.host === null ? undefined : byName.get(alert.host);
   return (
     <Drawer open onClose={onClose}>
-      <Drawer.Header title={`${alert.name} on ${alert.host ?? 'all hosts'}`} onClose={onClose} />
+      <Drawer.Header title={alertTitle(alert, rules)} onClose={onClose} />
       <Drawer.Body>
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
@@ -202,14 +242,14 @@ export function AlertDetail({
                 )}
               </>
             )}
-            {canRead && alert.host !== null && (
-              <Link href={`/hosts/${alert.host}`} variant="underline" className="text-sm">
-                {alert.host}
+            {canRead && host !== undefined && (
+              <Link href={`/hosts/${host.name}`} variant="underline" className="text-sm">
+                {host.name}
               </Link>
             )}
             <ExternalLinkButton
               label="Alertmanager"
-              url={alertmanagerAlertUrl(links, alert.name, alert.host)}
+              url={alertmanagerAlertUrl(links, alert, rules)}
             />
           </div>
 
@@ -232,9 +272,7 @@ export function AlertDetail({
                       onClick={() => onOpen(a.fp)}
                       className="focus-visible:focus-indicator flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded px-2 py-1 text-start text-sm hover:bg-(--color-bg-elevated)"
                     >
-                      <span className="sr-only">
-                        {a.name} on {a.host ?? 'all hosts'}:{' '}
-                      </span>
+                      <span className="sr-only">{alertTitle(a, rules)}: </span>
                       <span className="font-mono">{a.host ?? '—'}</span>
                       <span className="min-w-0 flex-1 truncate">{a.name}</span>
                       <span className="text-xs text-(--color-text-secondary)">

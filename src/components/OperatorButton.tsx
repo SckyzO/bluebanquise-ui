@@ -3,7 +3,7 @@
 import { Button, Tooltip, type ButtonProps } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
 import { allows, useRole } from '../app/role';
-import { useSource, type Can } from '../data/source';
+import { useSource, type Need } from '../data/source';
 import { OPERATOR_NEEDED } from './actions/guards';
 
 /**
@@ -16,7 +16,7 @@ export function OperatorButton({
   why = null,
   tooltip,
   ...props
-}: ButtonProps & { needs: keyof Can; why?: string | null; tooltip?: ReactNode }) {
+}: ButtonProps & { needs: Need; why?: string | null; tooltip?: ReactNode }) {
   const role = useRole();
   const { can } = useSource();
   if (!can[needs]) return null;

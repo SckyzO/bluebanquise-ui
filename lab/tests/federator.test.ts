@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { FederatorHosts } from '../site/http/federator';
+import type { FederatorHosts } from '../../src/data/wire';
 import { call, control, HTTP, PASSWORDS } from './lab';
 
 // The federator behind Apache, and the switch that makes the site answer as today's packs do,

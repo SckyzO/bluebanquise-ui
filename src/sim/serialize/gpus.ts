@@ -1,5 +1,6 @@
 // The GPUs of a host as Prometheus answers dcgm-exporter's queries: a matrix for each chart
 // (GET /api/v1/query_range) and instant vectors for the table (GET /api/v1/query).
+import { GPU_SERIES } from '../../data/promql';
 import { stepFor, type GpuMetric, type GpuRangeQuery } from '../../data/range';
 import type {
   GpuNowQuery,
@@ -13,18 +14,9 @@ import { gpuSeries, gpuTotals, SAMPLE_MS } from '../metrics';
 import { hostRuns } from '../power';
 import { host, type World } from '../world';
 
-/** The PromQL of each chart. An expression carries no `__name__` in the answer. */
-export const GPU_QUERIES: Record<GpuMetric, string> = {
-  gpuTemperature: 'DCGM_FI_DEV_GPU_TEMP_CELSIUS',
-  gpuMemoryTemperature: 'DCGM_FI_DEV_MEMORY_TEMP_CELSIUS',
-  gpuUtilization: 'DCGM_FI_DEV_GPU_UTIL_RATIO * 100',
-  gpuMemoryUsed: 'DCGM_FI_DEV_FB_USED_BYTES',
-  gpuPowerW: 'DCGM_FI_DEV_BOARD_POWER_WATTS',
-  gpuSmClock: 'DCGM_FI_DEV_SM_CLOCK_HERTZ / 1e6',
-};
-
-// The rings keep a ratio and Hz: the queries scale them.
-const SCALE: Partial<Record<GpuMetric, number>> = { gpuUtilization: 100, gpuSmClock: 1e-6 };
+// The rings keep a ratio and Hz: what the scale of a query does to them.
+const FACTORS = { '': 1, ' * 100': 100, ' / 1e6': 1e-6 };
+const factorOf = (metric: GpuMetric): number => FACTORS[GPU_SERIES[metric].scale];
 
 const GAUGE_WINDOW_MS = 5000;
 
@@ -44,20 +36,21 @@ const gpusOf = (w: World, name: string): number[] =>
 
 /** A range query on a GPU series, answered as one series per GPU of the host. */
 export function gpuRangeMatrix(w: World, q: GpuRangeQuery): PromQueryRangeResponse {
-  const scale = SCALE[q.metric] ?? 1;
-  const bare = /^\w+$/.test(GPU_QUERIES[q.metric]);
+  const { name, scale } = GPU_SERIES[q.metric];
+  const factor = factorOf(q.metric);
   return {
     status: 'success',
     data: {
       resultType: 'matrix',
       result: gpusOf(w, q.host).map((gpu) => ({
         metric: {
-          ...(bare ? { __name__: GPU_QUERIES[q.metric] } : {}),
+          // A scaled series is an expression, whose answer carries no name.
+          ...(scale === '' ? { __name__: name } : {}),
           ...labelsOf(q.host, gpu),
         },
         values: gpuRangeSeries(w, q, gpu).map(([t, v]): [number, string] => [
           t / 1000,
-          text(v * scale),
+          text(v * factor),
         ]),
       })),
     },
@@ -106,7 +99,7 @@ export function gpuNow(w: World, q: { host: string; start: number; end: number }
           { metric, host: q.host, start: q.end - GAUGE_WINDOW_MS, end: q.end, stepMs: SAMPLE_MS },
           gpu
         ).at(-1);
-        return last === undefined ? [] : [{ gpu, at: last[0], v: last[1] * (SCALE[metric] ?? 1) }];
+        return last === undefined ? [] : [{ gpu, at: last[0], v: last[1] * factorOf(metric) }];
       })
     );
   const sum = (metric: GpuMetric, gpu: number) =>

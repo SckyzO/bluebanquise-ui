@@ -1,16 +1,33 @@
 // Alertmanager and Prometheus alerts.
+import { hostOf, type AlertRules } from '../hostOf';
+import { matches } from '../matchers';
 import type { Alert, Silence } from '../model';
 import type { AmAlertV2, AmSilenceV2, PromAlertsResponse } from '../wire';
 
 const SEVERITIES: readonly Alert['severity'][] = ['critical', 'warning', 'info'];
 
+/** The names of the inventory's hosts, or null while it has not answered. */
+type Known = ReadonlySet<string> | null;
+
+/** An alert the site ignores is nowhere: no list, no count, no notification. */
+const isKept =
+  ({ ignore }: AlertRules) =>
+  ({ labels }: { labels: Record<string, string> }) =>
+    ignore === null || !matches(ignore, labels);
+
 // The fields read from labels and annotations, the same in Alertmanager and Prometheus. A missing
-// or unknown `severity` label reads as warning, so such an alert is never shown as info.
-function alertFields(labels: Record<string, string>, annotations: Record<string, string>) {
+// or unknown `severity` label reads as warning, so such an alert is never shown as info. An alert
+// about the whole cluster has no host, though its labels can name the machine that measures.
+function alertFields(
+  labels: Record<string, string>,
+  annotations: Record<string, string>,
+  rules: AlertRules,
+  known: Known
+) {
   return {
     name: labels.alertname,
     severity: SEVERITIES.find((s) => s === labels.severity) ?? 'warning',
-    host: labels.host ?? null,
+    host: rules.clusterWide.includes(labels.alertname) ? null : hostOf(labels, rules, known),
     ...(labels.rack !== undefined && { rack: labels.rack }),
     summary: annotations.summary ?? '',
     labels,
@@ -28,10 +45,10 @@ function amState({ state, silencedBy, inhibitedBy }: AmAlertV2['status']): Alert
 }
 
 /** Alerts of `GET /api/v2/alerts`: firing, silenced or inhibited. */
-export function fromAmAlerts(a: AmAlertV2[]): Alert[] {
-  return a.map((alert) => ({
+export function fromAmAlerts(a: AmAlertV2[], rules: AlertRules, known: Known): Alert[] {
+  return a.filter(isKept(rules)).map((alert) => ({
     fp: alert.fingerprint,
-    ...alertFields(alert.labels, alert.annotations),
+    ...alertFields(alert.labels, alert.annotations, rules, known),
     since: Date.parse(alert.startsAt),
     state: amState(alert.status),
     silencedBy: alert.status.silencedBy,
@@ -45,22 +62,35 @@ const labelSetId = (labels: Record<string, string>) =>
     .map((label) => `${label}=${labels[label]}`)
     .join(',');
 
+function promAlerts(
+  r: PromAlertsResponse,
+  state: 'pending' | 'firing',
+  rules: AlertRules,
+  known: Known
+): Alert[] {
+  return r.data.alerts
+    .filter((alert) => alert.state === state)
+    .filter(isKept(rules))
+    .map((alert) => ({
+      fp: labelSetId(alert.labels),
+      ...alertFields(alert.labels, alert.annotations, rules, known),
+      since: Date.parse(alert.activeAt),
+      state,
+      // Prometheus knows no silence.
+      silencedBy: [],
+    }));
+}
+
 /**
  * The pending alerts of `GET /api/v1/alerts`; firing ones come from Alertmanager. A pending alert
  * has no Alertmanager fingerprint yet: its id is its sorted label set.
  */
-export function fromPromAlerts(r: PromAlertsResponse): Alert[] {
-  return r.data.alerts
-    .filter((alert) => alert.state === 'pending')
-    .map((alert) => ({
-      fp: labelSetId(alert.labels),
-      ...alertFields(alert.labels, alert.annotations),
-      since: Date.parse(alert.activeAt),
-      state: 'pending',
-      // Alertmanager does not have it yet: no silence holds it.
-      silencedBy: [],
-    }));
-}
+export const fromPromAlerts = (r: PromAlertsResponse, rules: AlertRules, known: Known): Alert[] =>
+  promAlerts(r, 'pending', rules, known);
+
+/** The firing ones, with the same id: what Alertmanager should hold too. */
+export const fromPromFiring = (r: PromAlertsResponse, rules: AlertRules, known: Known): Alert[] =>
+  promAlerts(r, 'firing', rules, known);
 
 /** The silences of `GET /api/v2/silences`. */
 export function fromSilences(s: AmSilenceV2[]): Silence[] {

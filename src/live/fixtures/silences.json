@@ -1,0 +1,21 @@
+[
+  {
+    "id": "ded556b8-b270-4fa9-822d-906853180853",
+    "status": {
+      "state": "active"
+    },
+    "updatedAt": "2026-12-23T06:05:39.070Z",
+    "comment": "DIMM swap",
+    "createdBy": "jdoe",
+    "endsAt": "2026-12-23T06:15:39.047Z",
+    "matchers": [
+      {
+        "isEqual": true,
+        "isRegex": false,
+        "name": "host",
+        "value": "c017"
+      }
+    ],
+    "startsAt": "2026-12-23T06:05:39.070Z"
+  }
+]

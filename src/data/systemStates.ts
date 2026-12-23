@@ -182,8 +182,19 @@ function powerState(input: HostInput, when: (t: number) => string): SystemState 
   };
 }
 
-function alertsState({ alerts, sources, now }: HostInput): SystemState {
-  const at = sources.alertmanager.asOf || null;
+function alertsState({ alerts, reads, now }: HostInput): SystemState {
+  const at = reads.alerts.asOf;
+  // Said before the list is read: it can hold the pending alerts, which Prometheus gives.
+  if (at === null) {
+    return {
+      intent: 'neutral',
+      value: 'Unknown',
+      reason: 'No data yet from Alertmanager',
+      detail: null,
+      at,
+      mark: 'unknown',
+    };
+  }
   const of = (state: Alert['state']) => alerts.filter((a) => a.state === state);
   const [firing, silenced, inhibited, pending] = [
     of('firing'),

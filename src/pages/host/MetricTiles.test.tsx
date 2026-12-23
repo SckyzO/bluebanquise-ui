@@ -32,11 +32,14 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
 
 const VALUES: Record<string, number> = { cpu: 1e6, memory: 90, temperature: 80, powerW: 500 };
 
+/** `noValue`: the question of the value has never answered. */
+const failure = vi.hoisted(() => ({ message: null as string | null, noValue: false }));
+
 vi.mock('../../data/useRangeQuery', () => ({
   CURRENT_RANGE_MS: 60_000,
-  useRangeQuery: (key: string) => ({
-    series: { points: [{ t: 0, v: VALUES[key] }] },
-    error: null,
+  useRangeQuery: (key: string, _host: string, rangeMs: number) => ({
+    series: failure.noValue && rangeMs === 60_000 ? null : { points: [{ t: 0, v: VALUES[key] }] },
+    error: failure.noValue && rangeMs !== 60_000 ? null : failure.message,
     start: 0,
     since: null,
     end: 1,
@@ -96,5 +99,41 @@ describe('MetricTiles threshold lines', () => {
     expect(scales.get('Memory used')).toEqual({ min: 0, max: 100 });
     expect(scales.get('Temperature')).toEqual({ min: 20, max: 90 });
     expect(scales.get('Load (1 min)')).toEqual({});
+  });
+});
+
+describe('MetricTiles, when a refresh fails', () => {
+  it('keeps each value and its line, and says so', () => {
+    failure.message = 'Prometheus does not answer.';
+    try {
+      render(
+        <MemoryRouter initialEntries={['/hosts/c001']}>
+          <MetricTiles host="c001" paused={false} />
+        </MemoryRouter>
+      );
+      expect(screen.getAllByText('Could not refresh: Prometheus does not answer.')).toHaveLength(4);
+      expect(screen.getByText('90 %')).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Memory used, /)).toBeInTheDocument();
+      // The threshold of the tile stays beside it.
+      expect(screen.getByText('warn above 85 %')).toBeInTheDocument();
+      expect(screen.queryByText('Could not read this series')).toBeNull();
+    } finally {
+      failure.message = null;
+    }
+  });
+
+  it('says why a tile has no value when that question alone fails', () => {
+    Object.assign(failure, { message: 'Prometheus does not answer.', noValue: true });
+    try {
+      render(
+        <MemoryRouter initialEntries={['/hosts/c001']}>
+          <MetricTiles host="c001" paused={false} />
+        </MemoryRouter>
+      );
+      expect(screen.getAllByText('—')).toHaveLength(4);
+      expect(screen.getAllByText('Prometheus does not answer.')).toHaveLength(4);
+    } finally {
+      Object.assign(failure, { message: null, noValue: false });
+    }
   });
 });

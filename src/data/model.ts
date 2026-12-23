@@ -10,13 +10,51 @@ export type PowerState = 'on' | 'off' | 'bmc' | 'unknown';
 /** Slurm node state; `drain` is drained or draining. */
 export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
 
+export type PackId = 'supervision' | 'operation' | 'slurm';
+
+export type FailureKind =
+  /** No connection, a 5xx, a timeout. */
+  | 'down'
+  /** 400 or 422: the question is wrong, not the tool. */
+  | 'rejected'
+  /** 403. */
+  | 'refused'
+  /** 404. */
+  | 'absent'
+  /** Not JSON, or not the shape expected. */
+  | 'unreadable';
+
+export type ReadFailure = {
+  kind: FailureKind;
+  message: string;
+  /** Since when it gives no data, in ms: its last answer, or the first question that failed. */
+  since: number;
+  /**
+   * How many in a row, silences and refusals apart. One followed by a long wait counts for two
+   * (live/poller.ts).
+   */
+  count: number;
+};
+
+/** The reads whose silence a screen or the feed has to tell from an empty answer. */
+export type ReadId = 'inventory' | 'alerts' | 'silences' | 'pending' | 'jobs' | 'packJobs';
+
+/**
+ * `asOf` is the time of the last answer, null until the first. `failure` is there from the first
+ * failure in a row: `holds` (normalize/parts.ts) says whether it counts yet.
+ */
+export type ReadState = { asOf: number | null; failure: ReadFailure | null };
+
 /** One source tile: see `Snapshot.sources`. */
 export type SourceTile = {
   state: PackState;
   text: string;
   version: string | null;
   asOf: number;
-  refresh: number;
+  /** null for a pack that never answered: its summary gives it. */
+  refresh: number | null;
+  /** The failure that makes the tile unknown, null when there is none. */
+  failure: ReadFailure | null;
 };
 
 export type SourceId =
@@ -66,7 +104,8 @@ export interface InventoryHost {
   ibIp: string | null;
   bmcIp: string | null;
   /**
-   * The GPU names of `hw_specs.gpu`: `[]` for `none`, absent when the inventory does not say.
+   * The GPU names of `hw_specs.gpu`, or on a live site the model of each GPU that Prometheus saw
+   * in 7 days: `[]` for none, absent when the inventory does not say.
    */
   gpus?: string[];
 }
@@ -467,12 +506,18 @@ export interface ActionJob {
 export interface Snapshot {
   now: number;
   hosts: Host[];
+  /** What the inventory says of each of these hosts, in the same order. */
+  inventory: readonly InventoryHost[];
   /**
-   * One tile per source: its state, the time of its data, and its refresh period in seconds, as
-   * rules.isStale takes it. `version` is null when the source does not give it.
+   * One tile per source: its state, the time of its data (0 when it never answered), and its
+   * refresh period in seconds, as rules.isStale takes it. `version` is null when the source does
+   * not give it.
    */
   sources: Record<SourceId, SourceTile>;
+  reads: Record<ReadId, ReadState>;
   alerts: Alert[];
+  /** Firing in Prometheus for more than 2 minutes, and unknown to Alertmanager. */
+  unreached: { name: string; host: string | null }[];
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];
   logs: LogLine[];

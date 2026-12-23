@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GpuNowQuery, GpuNowWire, PromQueryRangeResponse, PromQueryResponse } from '../wire';
-import { fromGpuNow, fromGpuRange } from './gpus';
+import { DEFAULT_ALERT_RULES } from '../hostOf';
+import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 
 const range = (
   results: { gpu?: string; values: [number, string][] }[]
@@ -139,5 +140,93 @@ describe('fromGpuNow', () => {
 
   it('gives no GPU for empty answers', () => {
     expect(fromGpuNow(wire({}))).toEqual([]);
+  });
+
+  // The increases of a table's range still hold the card that was there before.
+  it.each([
+    ['before', [0, 1]],
+    ['after', [1, 0]],
+  ])('keeps to the card that is there now when the old one comes %s it', (_, order) => {
+    const now = { gpu: '0', modelName: 'NVIDIA H200', pci_bus_id: '00000000:41:00.0' };
+    const old = { ...now, modelName: 'NVIDIA H100' };
+    const both = (value: string, oldValue: string) => {
+      const rows = [
+        { ...old, value: oldValue },
+        { ...now, value },
+      ];
+      return vector(order.map((i) => rows[i]!));
+    };
+    const got = fromGpuNow(
+      wire({
+        temperature: vector([{ ...now, value: '50' }]),
+        pcieReplays: both('0', '7'),
+        energy: both('0.1', '3'),
+      })
+    );
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({
+      model: 'NVIDIA H200',
+      temperature: 50,
+      pcieReplays: 0,
+      energyKWh: 0.1,
+    });
+  });
+
+  it('gives no number of a card to another one', () => {
+    const now = { gpu: '0', modelName: 'NVIDIA H200', pci_bus_id: '00000000:41:00.0' };
+    const got = fromGpuNow(
+      wire({
+        temperature: vector([{ ...now, value: '50' }]),
+        energy: vector([{ ...now, modelName: 'NVIDIA H100', value: '3' }]),
+      })
+    );
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ model: 'NVIDIA H200', energyKWh: null });
+  });
+});
+
+describe('fromGpuInventory', () => {
+  const answer = (...series: Record<string, string>[]): PromQueryResponse => ({
+    status: 'success',
+    data: {
+      resultType: 'vector',
+      result: series.map((metric) => ({ metric, value: [1000, '50'] })),
+    },
+  });
+  const gpusOf = (known: string[] | null, ...series: Record<string, string>[]) =>
+    Object.fromEntries(
+      fromGpuInventory(answer(...series), DEFAULT_ALERT_RULES, known && new Set(known))
+    );
+
+  it('gives the models of each host in the order of its gpu labels', () => {
+    expect(
+      gpusOf(
+        ['g001', 'g042'],
+        { host: 'g042', gpu: '10', modelName: 'C' },
+        { host: 'g042', gpu: '2', modelName: 'B' },
+        { instance: 'g001:9400', gpu: '0', modelName: 'A' },
+        { host: 'g042', gpu: '0', modelName: 'A' },
+        { host: 'g042', modelName: 'no index' },
+        { host: 'gone', gpu: '0', modelName: 'A' }
+      )
+    ).toEqual({ g042: ['A', 'B', 'C'], g001: ['A'] });
+  });
+
+  it('counts a GPU once, whatever its series: one per Slurm job of the week', () => {
+    const gpu = { host: 'g042', gpu: '0', modelName: 'A' };
+    expect(
+      gpusOf(
+        ['g042'],
+        { ...gpu, hpc_job: '4711' },
+        { ...gpu, hpc_job: '4712' },
+        { ...gpu, gpu: '1' }
+      )
+    ).toEqual({ g042: ['A', 'A'] });
+  });
+
+  it('trusts the labels while the inventory has not answered', () => {
+    expect(gpusOf(null, { instance: 'g042:9400', gpu: '0', modelName: 'A' })).toEqual({
+      g042: ['A'],
+    });
   });
 });

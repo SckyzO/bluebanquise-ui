@@ -37,7 +37,6 @@ import { CustomizerContext } from './customizerContext';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
 import { useLinkIcon } from './linkIcons';
-import { LoginBanner } from './LoginBanner';
 import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
@@ -45,6 +44,7 @@ import { useOpenLink } from './openLink';
 import { PAGES, usePageAccess } from './pages';
 import { useRouteFocus } from './routeFocus';
 import { ShortcutsHelp } from './ShortcutsHelp';
+import { SourceBanner } from './SourceBanner';
 import { useGlobalShortcuts } from './shortcuts';
 import { THEMES } from './themes';
 import { usePreferences } from './preferencesContext';
@@ -266,8 +266,8 @@ export function Shell() {
         }
       >
         <PageContainer width="full">
-          <LoginBanner />
           <ConfigBanner />
+          <SourceBanner />
           <CustomizerContext value={customizer}>
             <Outlet />
           </CustomizerContext>

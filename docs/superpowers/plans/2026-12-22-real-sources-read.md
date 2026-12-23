@@ -20,6 +20,8 @@
 - `src/data/promql.ts` is the one place that writes PromQL.
 - The new site settings are read from a mounted `config.json` template only (my call): matchers hold double quotes, and a `BBUI_*` variable is written into the JSON as it is. `docker/config.json.template` does not change.
 - `src/live/` reads the clock and the timers through its `Clock`, so its tests use a fake one.
+- PR 2b keeps `HOST_SERIES` exported from `src/data/promql.ts` and leaves the relay's `api/v1/rules` closed: #122 reads the first and opens the second.
+- PR 2b does not touch `server/`.
 
 ## Review Focus
 
@@ -28,6 +30,8 @@
 3. **A host whose name starts like another, or holds a dot** (`c1` and `c17`, `login.a`). A chart never shows the other host's series. Test: Task 2b.3.
 4. **A laptop that slept for two hours.** On waking, each read runs once, the ages are right, and one grouped notification covers what fired meanwhile. Test: Task 2b.4.
 5. **A chart query that Prometheus refuses** (422, a mistake in a site's `kpis` expression). The tile says it, with Prometheus' own words, and no banner says that Prometheus is down. Test: Task 2b.5.
+6. **The page opens while forty alerts fire.** No toast, no sound, no system notification, no "Firing" event for any of them: they were there before. Test: Task 2b.0.
+7. **`users.yml` breaks while a page is open.** The packs answer 401 to a good login. The page keeps its data, asks again by itself once the file is repaired, and does not open the browser's login window every 30 seconds meanwhile. Test: Task 2b.1.
 
 ---
 
@@ -237,9 +241,82 @@ A file with several uses is read use by use. The table gives its main one.
 | `src/app/SourceBanner.tsx`, `src/data/outages.ts` | The banner, and what it says |
 | `src/pages/host/ChartsOnly.tsx` | A host's charts until PR 3 brings the rest, which removes it |
 
+**Settled before the build (2026-12-23),** from the comments on #261 and a reading of the code. The tasks below hold the result.
+
+| Point | Settled as | Task |
+|---|---|---|
+| The first answer of Alertmanager would notify every alert already firing | The feed and the browser's notifier (`useAlertNotifier`, which has the same fault) start with the first answer of the alerts, not with the first snapshot. The jobs start with theirs | 2b.0 |
+| An alert changes host when the inventory answers: `prometheus` is a host until BBUI knows it is none | The same fingerprint is the same alert, whatever its host. Otherwise the change reads as one alert resolved and another fired | 2b.0 |
+| Two reads, one tile; reads with no tile | `Snapshot.reads` says of each read when it answered and how it failed. "No data" is decided there, never on a tile's `asOf` | 2b.0 |
+| One failed read makes a tile `unknown` at once | A read that is `down` or `unreadable` once changes nothing on screen. At the second failure in a row the tile turns `unknown` and the banner shows, together | 2b.0 |
+| `fromSummaries` trusts the pack a body names | It files a summary under the pack it was asked from. The check of the body comes with the read, in PR 3 | 2b.0 |
+| "Refreshes every 0 s." | A pack that never answered has `refresh: null`, and no info mark | 2b.0 |
+| `Part` twice, `Part<T>` with data and no time, `PackId` in `normalize/` | `SitePart`; a union of the two valid shapes; `PackId` in `model.ts` | 2b.0 |
+| A failed read of a 10-minute period would wait 10 minutes, so one bad answer at the opening leaves the page without hosts | After a failure, the next read comes after 30 s, or after the period when it is shorter | 2b.1 |
+| A 401 of the packs while `users.yml` is broken | BBUI's own 401 is the last word. A pack is asked only once `/api/v1/me` has accepted the login: after a pack's 401 it is too late, the browser has forgotten the login for BBUI too | 2b.1 |
+| `/me` in a hidden tab | It stops with the other reads, and is asked at once when the tab shows again | 2b.1 |
+| The login banner beside the source banner | One component draws both, and the login's sentence replaces the other. `Session.refused()` is its one source, so no read has the failure `signed-out` and the kind goes | 2b.0, 2b.5 |
+| `prometheusUrl` and `alertmanagerUrl` select on `host` or `instance` alone | They follow the host rules | 2b.3 |
+| `config.json` is loaded after the source is made | `startLive` gets the configuration | 2b.4 |
+| The CPU and GPU ratios of `Snapshot.metrics` | Not read here. Only the Slurm page shows them, and it comes with PR 3. The Overview's tiles ask `queryRange` | 2b.4 |
+| The relay's 30 s include the reader's download | The site's Apache compresses the relay's answers: in the README's example and in the lab, with a test. No change to the server, whose threads the password checks need | 2b.6 |
+
+Left to later issues: `NO_SERIES`, which hides Slurm's GPU tile, with the Slurm page (#262); two host-down alerts on one node, with Operations (#262); the uid of Loki's data source in the Explore links, with the logs (#263).
+
+### Task 2b.0: What a snapshot says of its reads
+
+**Files:**
+- Modify: `src/data/model.ts`, `src/data/{feed,transitions,production}.ts`, `src/data/normalize/{parts,index,summaries}.ts`, `src/data/fixtures/snapshot.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/app/{site,startLive,started,notConnected}.ts*`, `src/app/notify/useAlertNotifier.ts`, `src/components/freshness.ts`, `src/pages/overview/SourceTiles.tsx`, `src/pages/host/attention.ts`, `src/pages/operations/fixtures/ops.ts`
+- Test: `src/data/{feed,transitions}.test.ts`, `src/data/normalize/*.test.ts`, `src/app/notify/useAlertNotifier.test.tsx`, `src/pages/overview/SourceTiles.test.tsx`
+
+**Interfaces — produces:**
+
+```ts
+// model.ts
+export type PackId = 'supervision' | 'operation' | 'slurm';       // moved from normalize/parts.ts
+export type FailureKind = 'down' | 'rejected' | 'refused' | 'absent' | 'unreadable'; // moved; no 'signed-out'
+export type ReadFailure = { kind: FailureKind; message: string; since: number; count: number }; // moved
+/** The reads whose silence a screen or the feed has to tell from an empty answer. */
+export type ReadId = 'inventory' | 'alerts' | 'silences' | 'pending' | 'jobs' | 'packJobs';
+/** `asOf` is the time of the last answer, null until the first. */
+export type ReadState = { asOf: number | null; failure: ReadFailure | null };
+Snapshot.reads: Record<ReadId, ReadState>;
+SourceTile.refresh: number | null;        // null for a pack that never answered
+SourceTile.failure: ReadFailure | null;
+
+// normalize/parts.ts
+export type Part<T> =
+  | { data: T; at: number; failure: ReadFailure | null }
+  | { data: null; at: null; failure: ReadFailure | null };
+/** `down` and `unreadable` count from the second in a row; the other kinds at once. */
+export function holds(failure: ReadFailure | null): failure is ReadFailure;
+
+// normalize/summaries.ts
+export function fromSummaries(parts: Record<PackId, Part<SummaryV1>>, now: number): Map<string, Record<string, PackState>>;
+```
+
+- A tile is `unknown` when one of its reads never answered or has a failure that `holds`. A single `down` keeps the state, the text and the age it had.
+- A tool's `asOf` is the oldest of the reads that answered, 0 when none did. Its `failure` is the one that holds, the oldest `since` when two do.
+- `createFeed` starts comparing the alerts at the first snapshot whose `reads.alerts.asOf` is not null: that one gives no event and no notification. The jobs do the same with `reads.packJobs`. The two do not wait for each other.
+- `alertTransitions`: an alert whose fingerprint was firing before has not fired, and one whose fingerprint is still present has not resolved, whatever their hosts. A group of the feed keeps the fingerprints beside the keys, so a host that changes during the group wait loses nothing.
+- `useAlertNotifier` fills `seen` from the first snapshot whose alerts answered. A window opened before it does not exist.
+- The simulator gives every read, so the demo changes nowhere. The empty snapshot written by hand in `src/live/index.ts` becomes `fromWire` on `NO_PART` everywhere.
+
+- [ ] **Step 1: Write the failing tests:**
+  - feed: a first snapshot where the alerts never answered, then five firing alerts: no event, no notification; a sixth alert then gives one of each. The same for a failed job that is there in the first answer of the jobs. Jobs that answer 30 s after the alerts are not announced either;
+  - feed: an alert on `prometheus` whose host becomes null with the same fingerprint: nothing. The same during the group wait: one notification, not none;
+  - notifier: with the sound on, the same first snapshot, then five firing alerts: no sound and no system notification; a sixth gives one;
+  - tiles: alerts answered and silences never: `asOf` is the alerts', the state `unknown`; one `down` on a tool that answered: state, text and age unchanged; two: `unknown`, with the failure; one `refused`: `unknown` at once;
+  - a summary asked from Slurm that says `pack: "operation"` changes no Operation state;
+  - a pack that never answered has no info mark on its tile.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `make check`, then `make test-screens`. Expected: PASS, no pixel differs.
+- [ ] **Step 5: Commit** in two: `refactor(data): say of each read when it answered`, `fix(data): start the notifications with the first answer`.
+
 ### Task 2b.1: One request, one poller
 
-**Files:** create `src/live/{http,clock,poller}.ts` and their tests.
+**Files:** create `src/live/{http,clock,poller}.ts` and their tests; modify `src/app/session.ts` and its test.
 
 **Interfaces — produces:**
 
@@ -251,24 +328,44 @@ export const browserClock: Clock;
 export function createServerClock(clock: Clock): { now(): number; heard(date: string | null): void };
 
 // http.ts
-export class ReadError extends Error { constructor(readonly kind: FailureKind, message: string) }
+/** `waitMs`: the least time before the read may be tried again, when trying costs the reader something. */
+export class ReadError extends Error { constructor(readonly kind: FailureKind, message: string, readonly waitMs?: number) }
+export const REFUSED_WAIT_MS = 600_000;
+export type LoginState = 'accepted' | 'refused' | 'unknown';
 export const READ_TIMEOUT_MS = 35_000; // the relay gives its own answer at 30 s
 export type Http = { json<T>(url: string, check: (body: unknown) => body is T, signal: AbortSignal): Promise<T> };
-export function createHttp(deps: { fetch: typeof fetch; clock: Clock; heard(date: string | null): void; signedOut(): void }): Http;
+export function createHttp(deps: {
+  fetch: typeof fetch; clock: Clock; basePath: string; heard(date: string | null): void;
+  login: { refuse(): void; check(): Promise<LoginState> };
+}): Http;
 
 // poller.ts
 export type Poller<T> = { part(): Part<T>; start(): void; stop(): void; refresh(): void };
 export function createPoller<T>(deps: {
   read(signal: AbortSignal): Promise<T>; periodMs: number; clock: Clock; changed(): void;
 }): Poller<T>;
+export const RETRY_MS = 30_000;
+
+// app/session.ts: Session gains
+/** A read of BBUI's own got a 401: that is the last word. */
+refuse(): void;
+/** Asks `/me` now, once for all who ask together. 'unknown' when it gives neither a login nor a 401. */
+check(): Promise<LoginState>;
+// openSession gains `hidden: { now(): boolean; subscribe(listener: () => void): () => void }`
 ```
 
-- `kind` by answer: 401 `signed-out`, 403 `refused`, 404 `absent`, 400 and 422 `rejected`, every other status, a time limit and a network error `down`, a body that fails its check `unreadable` with "answered something BBUI cannot read". The message is the body's `error` when it has one: the relay's sentence, or Prometheus' own.
-- The next read starts one period after the last one **ended**. `refresh()` during a read does nothing more.
+- `kind` by answer: 403 `refused`, 404 `absent`, 400 and 422 `rejected`, every other status, a time limit and a network error `down`, a body that fails its check `unreadable` with "answered something BBUI cannot read". The message is the body's `error` when it has one: the relay's sentence, or Prometheus' own.
+- **A 401 from BBUI** (a URL under `basePath`) is the last word: `login.refuse()`, and the request rejects with `LoginRefused` of `src/app/session.ts`. While `users.yml` is broken, BBUI answers 503 to a login it cannot check, not 401. (An account of a broken `users.d` file does get a 401, as from the packs.)
+- **Every request to a pack or the federator asks `login.check()` first**, and goes out only when it says `accepted`. `refused` rejects with `LoginRefused`. `unknown` is `down`, with "was not asked: BBUI cannot check logins at the moment", and the pack gets no request. The order matters: when a pack refuses a good login and the reader closes the browser's window, the browser forgets the login for the whole realm. The next request to BBUI then has none and gets a 401, so `/me` could no longer tell (measured in Chromium and Firefox by closing the window). An accepted login stays in BBUI's cache for 5 minutes, so `/me` costs little.
+- **A pack may still answer 401** to a login that `/me` has just accepted: the file broke in between, or was repaired by a `chmod`, which the packs do not see. The read is `down`, with "refused a login that BBUI accepts", and the next one waits for the whole period, 10 minutes at least: each try opens the browser's login window. `ReadError` carries that wait, and `refresh()` does not shorten it.
+- Only an answer of BBUI, under `basePath`, sets the clock: `heard` is not called for the packs'.
+- The next read starts one period after the last one **ended**, or `RETRY_MS` after a failure when the period is longer, or the failure's `waitMs` when it has one longer than the period. `refresh()` during a read does nothing more.
 - `stop()` aborts the read in flight, which is not a failure, and keeps the part.
-- After a `signed-out`, nothing reads again until the page loads anew.
+- After a `LoginRefused`, the poller stops, keeps its part and counts no failure. Nothing reads again until the page loads anew.
+- **A hidden tab does not ask `/me`** by itself: the session waits, and asks at once when the tab shows again if its minute has passed. `check()` asks whether the tab is hidden or not.
 
-- [ ] **Step 1: Write the failing tests**, on a fake clock and a fake `fetch`: each kind above; an answer after 34 s passes and one after 35 s is `down`; a slow read is never doubled over three periods; two failures count 2 and keep the first `since`; a success clears the failure; `stop()` during a read leaves no failure; a clock 5 min late gives the server's time, one 1.5 s late its own; a `Date` header that does not parse changes nothing.
+- [ ] **Step 1: Write the failing tests**, on a fake clock and a fake `fetch`: each kind above; an answer after 34 s passes and one after 35 s is `down`; a slow read is never doubled over three periods; two failures count 2 and keep the first `since`; a success clears the failure; `stop()` during a read leaves no failure; a clock 5 min late gives the server's time, one 1.5 s late its own; a `Date` header that does not parse changes nothing; a period of 10 min asks again 30 s after a failure and 10 min after an answer.
+  The logins: a 401 of the relay stops everything with no request to `/me`; `/me` is asked before the federator, and the federator gets nothing while `/me` is at 503, then its read once `/me` gives 200; with `/me` at 401 everything stops and the federator gets nothing; two packs asked together ask `/me` once; a 401 of the federator after an accepted `/me` is `down`, and neither the period nor `refresh()` asks again before 10 minutes; the session asks nothing during ten hidden minutes, and once when the tab shows.
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run them again.** Expected: PASS.
@@ -278,7 +375,7 @@ export function createPoller<T>(deps: {
 
 **Files:**
 - Create: `src/data/hostOf.ts`, `src/data/normalize/federator.ts`
-- Modify: `src/data/wire.ts` (`FederatorHosts`, moved from `lab/site/http/federator.ts`), `src/data/normalize/{index,alerts}.ts`, `src/config.ts`, `src/sim/index.ts`, `README.md`
+- Modify: `src/data/wire.ts` (`FederatorHosts`, moved from `lab/site/http/federator.ts`, which imports it), `lab/site/http/federator.ts`, `lab/site/http/federator.test.ts` and `lab/tests/federator.test.ts` (their import), `src/data/normalize/{index,alerts}.ts`, `src/config.ts`, `src/sim/index.ts`, `README.md`
 - Test: `src/data/hostOf.test.ts`, `src/data/normalize/{federator,alerts}.test.ts`, `src/config.test.ts`
 
 **Interfaces — produces:**
@@ -294,6 +391,10 @@ export type AlertRules = HostRules & Pick<Config['alerts'], 'ignore' | 'clusterW
 export const DEFAULT_ALERT_RULES: AlertRules;
 /** `known` is the inventory's names, or null while it has not answered. */
 export function hostOf(labels: Record<string, string>, rules: HostRules, known: ReadonlySet<string> | null): string | null;
+/** The label that says which host it is about, as `hostOf` picks it: 'node', 'instance'. null for none. */
+export function hostLabelOf(labels: Record<string, string>, rules: HostRules): string | null;
+/** Every value of `instance` a host can have, as a PromQL regex: `c017(-bmc)?(:[0-9]+)?`. */
+export function instancePattern(host: string, rules: HostRules): string;
 
 // normalize
 export function fromFederator(answer: FederatorHosts): InventoryHost[];
@@ -301,6 +402,8 @@ export function fromAmAlerts(a: AmAlertV2[], rules: AlertRules, known: ReadonlyS
 export function fromPromAlerts(r: PromAlertsResponse, rules: AlertRules, known: ReadonlySet<string> | null): Alert[];
 // fromWire(parts, now, refresh, rules = DEFAULT_ALERT_RULES)
 ```
+
+In `src/sim/index.ts`, `runTo` calls `fromAmAlerts` and `fromPromAlerts` itself: it passes the same rules and the names of the inventory, or a replay would read the hosts otherwise than the live run.
 
 `hosts.labels` and `alerts.clusterWide` take a list of strings; `hosts.bmcName` must hold `{host}` once.
 
@@ -328,7 +431,7 @@ it('trusts the labels while the inventory has not answered', () => {
 });
 ```
 
-And: a host named `x-bmc` that the inventory has is itself; an alert of `clusterWide` has no host whatever its labels; an ignored one is in no list, firing or pending; the rack of an alert comes from its label, else from its host; `fromFederator` gives `rack_r01` as `r01`, the first `hw_` and `os_`, null for the three without `groups`, `gpus` absent, the group `none` as it is; the demo's snapshot is unchanged with the default rules.
+And: a host named `x-bmc` that the inventory has is itself; an alert of `clusterWide` has no host whatever its labels; an ignored one is in no list, firing or pending; the rack of an alert comes from its label alone (the screens already look up the host's); `fromFederator` gives `rack_r01` as `r01`, the first `hw_` and `os_`, null for the three without `groups`, `gpus` absent, the group `none` as it is; the demo's snapshot is unchanged with the default rules.
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement**, and document the four settings in the README.
@@ -339,8 +442,8 @@ And: a host named `x-bmc` that the inventory has is itself; an alert of `cluster
 
 **Files:**
 - Create: `src/data/promql.ts`
-- Modify: `src/sim/serialize/{metrics,gpus}.ts` (their names come from here), `docs/monitoring-requirements.md`
-- Test: `src/data/promql.test.ts`
+- Modify: `src/sim/serialize/{metrics,gpus}.ts` (their names come from here), `src/app/links.ts` and its callers in `src/pages/host/HostPageHeader.tsx` and `src/pages/alerts/AlertDetail.tsx`, `docs/monitoring-requirements.md`
+- Test: `src/data/promql.test.ts`, `src/app/links.test.ts`
 
 **Interfaces — produces:**
 
@@ -352,23 +455,37 @@ export function gpuQuery(metric: GpuMetric, host: string, rules: HostRules): str
 export function gpuNowQuery(q: GpuNowQuery, host: string, rules: HostRules, rangeMs: number): string;
 /** The GPUs seen in 7 days, for every host: one series per GPU, with its labels. */
 export const GPU_INVENTORY = 'last_over_time(DCGM_FI_DEV_GPU_TEMP_CELSIUS[7d])';
+/** Every series of a host, for a link to Prometheus. */
+export function hostSeriesQuery(host: string, rules: HostRules): string;
+
+// app/links.ts
+export function prometheusUrl(links: Config['links'], host: string, rules: HostRules): string | null;
+/** `alerts` are the host's. */
+export function alertmanagerHostUrl(links: Config['links'], host: string, alerts: readonly Alert[], rules: HostRules): string | null;
+export function alertmanagerAlertUrl(links: Config['links'], alert: Pick<Alert, 'name' | 'labels' | 'host'>, rules: HostRules): string | null;
 ```
+
+- `hostSeriesQuery` is the union of section 5 without a metric's name: `{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}`.
+- **Alertmanager's filter has no "or".** The link of one alert filters on its name and on the very label that names its host, with its value as it is. The link of a host filters on the label its alerts are named by, with `=` for a label of `hosts.labels` and `=~` with `instancePattern` for `instance`. With no alert, it is the first of `hosts.labels`. When its alerts do not all use the same one, the link opens the whole list: a filter would hide some of them without a word.
+- An alert with no host links on its name alone.
 
 - [ ] **Step 1: Write the failing tests**, with whole strings:
 
 ```ts
 expect(hostQuery('cpu', 'c017', DEFAULT_ALERT_RULES)).toBe(
-  'max(node_load1{host="c017"} or node_load1{node="c017"} or node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"})'
+  'max(node_load1{host="c017"} or node_load1{host="",node="c017"} or node_load1{host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"})'
 );
 expect(hostQuery('cpu', 'login.a', DEFAULT_ALERT_RULES)).toContain('{host="login.a"}');
 expect(hostQuery('cpu', 'login.a', DEFAULT_ALERT_RULES)).toContain('instance=~"login\\\\.a(-bmc)?(:[0-9]+)?"');
 expect(gpuQuery('gpuUtilization', 'g042', { labels: ['host'], bmcName: 'bmc-{host}' })).toBe(
-  'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
+  'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{host="",instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
 );
 expect(gpuNowQuery('energy', 'g042', { labels: ['host'], bmcName: '{host}-bmc' }, 1_800_000)).toBe(
-  'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
+  'increase((max by (gpu, modelName, pci_bus_id) (DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"} or DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}))[1800s:]) / 3.6e6'
 );
 ```
+
+And for the links: an alert that has `node="c017"` and `instance="mg1:9341"` links on `alertname` and `node`; a host whose alerts all come from `instance` links on `instance=~`; a host with one alert by `host` and one by `instance` links on the whole list; the demo's links keep the text they have today, but Prometheus'.
 
 When `bmcName` starts with `{host}`, the instance pattern is the short form; otherwise both names are listed. The ten `GpuNowQuery` names and their scales are the ones the comment of `GpuNowWire` lists. The table's queries keep `modelName` and `pci_bus_id`, which `fromGpuNow` reads; the spec's `max by (gpu)` is for the charts.
 
@@ -381,7 +498,7 @@ When `bmcName` starts with `{host}`, the instance pattern is the short form; oth
 
 **Files:**
 - Create: `src/live/{reads,queries}.ts`
-- Modify: `src/live/index.ts`, `src/app/startLive.ts`, `src/data/model.ts`, `src/data/source.ts`, `src/data/normalize/index.ts`, `src/data/{useRangeQuery,range}.ts`, `src/sim/index.ts`
+- Modify: `src/live/index.ts`, `src/app/{start.tsx,startLive.ts}`, `src/data/model.ts`, `src/data/source.ts`, `src/data/normalize/index.ts`, `src/data/{useRangeQuery,range}.ts`, `src/sim/index.ts`
 - Test: `src/live/{index,queries}.test.ts`
 
 **Interfaces — produces:**
@@ -392,9 +509,10 @@ export function createLiveSource(deps: {
   hidden: { now(): boolean; subscribe(listener: () => void): () => void };
 }): DataSource;
 
+// app/start.tsx: the live starter gets the configuration once it is loaded
+startLive(basePath: string, config: Promise<Config>, onFailure: () => void): Promise<Started>;
+
 // model.ts
-SourceTile.failure: ReadFailure | null;
-Snapshot.inventory: { asOf: number; failure: ReadFailure | null };
 /** Firing in Prometheus for more than 2 minutes, and unknown to Alertmanager. */
 Snapshot.unreached: { name: string; host: string | null }[];
 ```
@@ -406,7 +524,6 @@ What it reads in this pull request:
 | Hosts | `/webui/cluster/api/hosts` | 10 min |
 | Alerts, silences | `relay/alertmanager/api/v2/alerts`, `…/silences` | 10 s |
 | Prometheus alerts | `relay/prometheus/api/v1/alerts` | 15 s |
-| CPU and GPU ratios, 30 min | `relay/prometheus/api/v1/query_range` with `config.kpis` | 30 s |
 | The GPUs of the site | `relay/prometheus/api/v1/query` with `GPU_INVENTORY` | 10 min |
 
 - The cluster charts ask the site's `kpis` expressions. A read uses `config` once, when the page loads.
@@ -414,10 +531,14 @@ What it reads in this pull request:
 - A host's GPUs come from `GPU_INVENTORY` as `InventoryHost.gpus`, the model names in the order of `gpu`. Until that read answers, `gpus` is absent, which the page already reads as "the inventory does not say".
 - `queryLogs`, `tailLogs`, `queryJournal`, `queryThread` and `queryProbeGroups` still reject: no page that asks them is connected.
 - The feed (`createFeed`) and the time of the first sight of an unreached alert are kept in the source, as the simulator keeps its feed. The demo's `unreached` is empty.
+- **An alert is looked for among the unreached only while Prometheus' alerts are fresh**, less than three periods old. When they are not (a hidden tab, a laptop that slept, Prometheus down), the list is empty and the two minutes start over. Otherwise an alert that has resolved since, gone from Alertmanager but still in Prometheus' old answer, would show as lost. Alertmanager may be as old as it likes: that is the case this line is for.
+- What kept the login from answering may have broken `config.json` too: `start.tsx` still asks for it again, and the source is made with the second answer.
 
 - [ ] **Step 1: Write the failing tests** on a fake clock, with answers taken from the lab once and kept as fixtures in `src/live/fixtures/`:
   - the URLs and periods of the table, over 11 minutes;
   - ten answers in the same second give one new snapshot, and 5 s without any give one with a new `now`;
+  - the first answer of Alertmanager holds five firing alerts: no notification; then the inventory answers and one of them loses its host: still none;
+  - a hidden tab for ten minutes, during which an alert resolves in Alertmanager: `unreached` is empty when it shows again, before and after Prometheus answers;
   - hidden: only Alertmanager reads; shown again: each read runs once, at once;
   - a sleep of two hours (the clock jumps): each read runs once, the tiles are stale until they answer, and five alerts of one name that fired meanwhile make one notification, not five;
   - Prometheus down for 40 s: `sources.prometheus.failure` has `count: 2` or more, the charts' data stays, Alertmanager's tile is `ok`;
@@ -434,10 +555,11 @@ What it reads in this pull request:
 
 **Files:**
 - Create: `src/data/outages.ts`, `src/app/SourceBanner.tsx`, `src/pages/host/ChartsOnly.tsx`
+- Delete: `src/app/LoginBanner.tsx`, whose sentence moves to `SourceBanner`
 - Modify: `src/app/{Shell,startLive,routes,hostRoute}.tsx`, `src/pages/{Overview,Alerts,Host}.tsx`, `src/pages/overview/{Kpis,PowerChart,FiringAlerts,SourceTiles}.tsx`, `src/pages/alerts/{AlertDetail,Silences}.tsx`, `src/pages/host/{Metrics,MetricTiles,GpuChartCard}.tsx`, `src/data/usePolledQuery.ts`
 - Test: beside each, and `src/data/outages.test.ts`
 
-**Interfaces — produces:** `outagesOf(s: Pick<Snapshot, 'now' | 'sources' | 'inventory'>): { names: string[]; since: number } | null`: the sources whose failure is `down` or `unreadable` with `count >= 2`, and the oldest `since`. `signedOut(s): boolean`: a source has the failure `signed-out`. `usePolledQuery` keeps the last value beside an error.
+**Interfaces — produces:** `outagesOf(s: Pick<Snapshot, 'now' | 'sources' | 'reads'>): { names: string[]; since: number } | null`: the sources whose failure is `down` or `unreadable` and `holds`, and the oldest `since`. `usePolledQuery` keeps the last value beside an error, for the same question only: another host or another range starts empty.
 
 | Page | What changes |
 |---|---|
@@ -445,13 +567,15 @@ What it reads in this pull request:
 | Overview | "Hosts OK", the Operations tiles, the map: `Needs` supervision. Activity: `Needs` loki. Recent actions: `Needs` operation. The other tiles, the power chart, the firing alerts and the source tiles are live. "CPU allocated" has no "0 running, 0 pending jobs" while slurmrestd is missing |
 | Alerts | No Routing card (`can.silences` false leaves no button). Above the list: "3 alerts fire in Prometheus and have not reached Alertmanager", then their names. An alert with no host shows all its labels in its drawer |
 | A host | `ChartsOnly`: the name, the range controls, `Metrics`, `Gpus` when it has any, and one `Needs` for the packs. It reads the inventory, not `hostDetail`. A host that is not in it: today's "No host named …", but only once the inventory has answered |
-| Tiles | Never answered: "No data yet". `failure.kind` `refused`: "Your account cannot read Prometheus." |
+| Tiles | Never answered: "No data yet". A source BBUI has no code for: "Not connected yet". `failure.kind` `refused`: "Your account cannot read Prometheus." |
+| The alerts | Whether they answered is `reads.alerts.asOf`, never the tile: Alertmanager's tile also waits for the silences. The Silences card reads `reads.silences` the same way, and "N pending" is left out while `reads.pending` has no answer |
 | Charts | A failed refresh keeps the curve and says "Could not refresh", with the tool's message |
 
 The Routing card is absent where the source cannot tell the routing: `DataSource.can` gains `routing: boolean`, true in the demo.
 
 - [ ] **Step 1: Write the failing tests:**
-  - `outagesOf`: one failure is no outage; two are; `rejected`, `refused` and `absent` never are; two sources give the older `since`; the wording for 1 second, 40 seconds, 1 minute, 2 minutes, 1 hour, and for one, two and three names. After a 401: the sentence about the login, no other banner, and no request in the next minute.
+  - `outagesOf`: one failure is no outage; two are; `rejected`, `refused` and `absent` never are; two sources give the older `since`; the wording for 1 second, 40 seconds, 1 minute, 2 minutes, 1 hour, and for one, two and three names. One `down` changes nothing on the page, tile included; the second brings the banner and the tile's `unknown` in the same snapshot. After a login refused: the sentence about the login, no other banner, and no request in the next minute.
+  - **The alerts answered, the silences never:** the "Firing alerts" tile has its number, the list its alerts, and the Silences card says "No data yet", not "No silence".
   - **With Alertmanager never answered:** the "Firing alerts" tile says "No data", the card and the Alerts page say "No data yet", and no element of Overview or Alerts reads "0 firing", "No alert is firing" or "No alert matches".
   - A 422 on `clusterPower`: the tile shows Prometheus' sentence, and there is no banner.
   - A chart with a value, then an error: the curve stays, with "Could not refresh".
@@ -466,18 +590,23 @@ The Routing card is absent where the source cannot tell the routing: `DataSource
 
 **Files:**
 - Create: `lab/tests/browser/{alerts,outage}.spec.ts`, `lab/tests/labels.test.ts`
-- Modify: `lab/render/{render,prometheus}.ts` and their tests, `lab/compose.test.yml`, `lab/lab.sh`, `tests/make/lab.sh`, `lab/config/bbui/config.json.template`, `README.md`
+- Modify: `lab/render/{render,prometheus}.ts` and their tests, `lab/compose.test.yml`, `lab/lab.sh`, `tests/make/lab.sh`, `lab/config/bbui/config.json.template`, `lab/config/apache/{httpd,lab}.conf`, `lab/tests/playwright.config.ts`, `lab/tests/browser/live-mode.spec.ts` (Alerts and Overview no longer say "Not connected yet"), `README.md`
+- #272 also edits the README, and #132 `lab/compose.test.yml` and the README: small edits in place, nothing reordered.
 
 - **The template** gains `alerts.hostDown` (`alertname=~"HostInstanceDown|DemoHostDown", job=~".+_node_exporter"`) and `alerts.clusterWide` (`SlurmJobsPendingHigh`, `SlurmSchedulerCycleSlow`, `SlurmSchedulerDBDQueueHigh`, `SlurmNoGPUsAvailable`, `SlurmJobFailureRateHigh`, `SlurmPartitionNodesDown`). Only `SlurmNodeCritical` and `SlurmNodeWarning` name a node.
 - **The tests variant:** the render also writes `prometheus-tests/`, equal to `prometheus/` but for the node target of `c020` and the BMC target of `c200`, which have no `host` label. No lab test reads those two: `rack.test.ts` needs the label on every BMC of r05 (c129 to c160), and `bmc.test.ts` reads c330. `make lab-check` runs promtool on this copy too. `compose.test.yml` mounts it on `/etc/prometheus`. The count stays 1044 targets.
-- **The outage:** the runner cannot reach docker, so `lab.sh` and the test speak through files in `test-results/lab-outage/`, emptied first. `lab.sh` starts the browser on `outage.spec.ts` in the background. The test writes `ready` once the page shows data. `lab.sh` waits for it (60 s at most), runs `stop prometheus`, and writes `stopped`. The test sees the banner and the data kept, writes `seen`; `lab.sh` runs `start prometheus`; the test sees the banner go. If the test ends early, `lab.sh` stops waiting and returns its status. While it waits, it keeps the browser's pid in `child`, so that a signal still tears the lab down.
-- **It runs last, and alone:** the ordinary browser run leaves `outage.spec.ts` out. `/prometheus` is a tmpfs in the tests, so the restart loses every series and every alert: after it, the test expects the banner gone and a new value on the CPU tile, not the old curve.
+- **Compression:** the README's Apache example and the lab's Apache compress `application/json` under `/webui/bbui/relay/` (`AddOutputFilterByType DEFLATE application/json` in a `<Location>`, with `mod_deflate` and `mod_filter`, which the lab's `httpd.conf` has to load), and nothing else: BBUI compresses its own files, and the packs' configuration is theirs. The relay's 30 s then have several times less to carry: measure it on a real answer before writing a number. BBUI's server does not change.
+- **The outage:** the runner cannot reach docker, so `lab.sh` and the test speak through files in `test-results/lab-outage/`, emptied first. `lab.sh` starts the browser on `outage.spec.ts` in the background. The test writes `ready` once the page shows data. `lab.sh` waits for it (120 s at most), runs `stop prometheus`, and writes `stopped`. The test sees the banner and the data kept, writes `seen`; `lab.sh` runs `start prometheus`; the test sees the banner go. If the test ends early, `lab.sh` stops waiting and returns its status. While it waits, it keeps the browser's pid in `child`, so that a signal still tears the lab down.
+- **`stop` and `start` do not go through `spawn`**, which would write over the browser's pid in `child`: a signal that comes during them is handled when they end. When `ready` has not come after 120 s and the test still runs, `lab.sh` says so, tears down and exits 1.
+- **It has its own limits:** 4 minutes for the test, since it takes two failures 15 s apart, then a scrape of slurm_exporter (30 s), where the CPU tile comes from. It has its own `outputDir`, since Playwright empties its own at each start and would drop the traces of the first run, and the markers are in another folder.
+- **In `tests/make/lab.sh`**, the fake docker answers `stop` and `start`, tells the outage run from the ordinary one, and writes the markers in a folder of its own: `make check` must not empty the one of a real run.
+- **It runs last, and alone:** it is a second Playwright project, chosen by name, since `testIgnore` would also drop a file given on the command line. `/prometheus` is a tmpfs in the tests, so the restart loses every series and every alert: after it, the test expects the banner gone and a new value on the CPU tile, not the old curve.
 
-- [ ] **Step 1: Write the failing checks** in `tests/make/lab.sh`: the order `run browser`, `stop prometheus`, `start prometheus`, the teardown when the test fails before `ready`, the teardown on a TERM while `lab.sh` waits for a marker, and the exit status.
+- [ ] **Step 1: Write the failing checks** in `tests/make/lab.sh`: the order `run browser`, `stop prometheus`, `start prometheus`, the teardown when the test fails before `ready`, the error when `ready` never comes, the teardown on a TERM while `lab.sh` waits for a marker, and the exit status.
 - [ ] **Step 2: Write the lab tests.**
-  - `labels.test.ts`: `hostQuery` for load, memory, temperature and power on `c017`, on `c020` (load) and `c200` (power), sent through the relay as jdoe: one series each, with a value; `gpuNowQuery` on `g042`: four GPUs with `modelName`; `GPU_INVENTORY`: 256 series; the hosts of `fromFederator` and of Prometheus' `up{host!=""}` are the same 488.
+  - `labels.test.ts`: `hostQuery` for load, memory, temperature and power on `c017`, on `c020` (load) and `c200` (power), sent through the relay as jdoe: one series each, with a value; `gpuNowQuery` on `g042`: four GPUs with `modelName`; `GPU_INVENTORY`: 256 series; the hosts of `fromFederator` and of Prometheus' `up{host!=""}` are the same 488. The relay's `api/v1/alerts` through Apache comes back compressed and parses; with `Accept-Encoding: identity`, as it is (Node's `fetch` asks for gzip by itself). `/api/v1/me` is never compressed.
   - `alerts.spec.ts`: the test posts, with `amPost`, an alert with `host="c017"`, one with `node="c018"` and `instance="mg1:9341"`, one with only `instance="c019-bmc"`, and `SlurmJobsPendingHigh` with `instance="mg1:9341"`. The Alerts page shows c017, c018, c019 and no host, each within 15 s. As akim, the Overview draws the CPU, GPU and power tiles with a number. `/hosts/c017` has four charts with a curve, `/hosts/g042` its GPUs.
-  - `outage.spec.ts`, as above.
+  - `outage.spec.ts`, as above. It also checks that no "Firing" notification comes with the page's first answer, nor when Prometheus comes back.
 - [ ] **Step 3: Run** `make lab-check`, then `make lab-test`. Expected: the new tests fail before the template and the render change, and pass after.
 - [ ] **Step 4: Implement** the render, the template and `lab.sh`.
 - [ ] **Step 5: Run them again.** Expected: PASS.
@@ -493,7 +622,7 @@ Each gets its own plan when the pull request before it merges. What each plan ha
 
 | PR | To settle in its plan |
 |---|---|
-| 3, the packs | `HostDetail` in parts and `watchHosts`; what reads `alerts.bmcDown`, or its removal; the hourly retry of an absent route; `slurm.timeZone`; Settings read only |
+| 3, the packs | The CPU and GPU ratios of `Snapshot.metrics`, and `NO_SERIES`, which must not hide the GPU tile when nothing answered; the check that a summary's `pack` is the one asked; `HostDetail` in parts and `watchHosts`; what reads `alerts.bmcDown`, or its removal; the hourly retry of an absent route; `slurm.timeZone`; Settings read only |
 | 4, Loki and slurmrestd | The builder of LogQL and the long name lists split at 6000 bytes (nothing before it writes a long URL); `Snapshot.logs` removed; following by polling; the removal of `notConnected.tsx` |
 | 5, the packs' actions | `act` as promises in both modes; the entries of `Snapshot.actions` for acknowledge and maintenance; #154 |
 | 6, the silences | The relay's two writes and their audit line; the three silences and their reading as one; #153 |

@@ -1,4 +1,4 @@
-import { Button, Card, StaleBadge, TooltipHelp } from '@sckyzo/cosmos-react';
+import { Badge, Button, Card, StaleBadge, TooltipHelp } from '@sckyzo/cosmos-react';
 import {
   Bell,
   ChevronRight,
@@ -7,41 +7,80 @@ import {
   Power,
   ScrollText,
   ShieldCheck,
+  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
+import { useContext } from 'react';
 import { useNavigate } from 'react-router';
 import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { useRole } from '../../app/role';
+import { MissingContext } from '../../app/site';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
-import type { Snapshot, SourceId } from '../../data/model';
+import { durationWords } from '../../data/age';
+import type { ReadFailure, ReadState, Snapshot, SourceId, SourceTile } from '../../data/model';
+import { refusalText } from '../../data/noData';
+import { holds } from '../../data/normalize/parts';
 import { useSnapshot } from '../../data/source';
+import { SOURCE_NAMES } from '../../data/sourceNames';
 import { useConfig } from '../../config';
 import { toLogQL } from '../logql';
 import { freshness, refreshNote } from '../../components/freshness';
 
 // A pack gives its own refresh period and version; a tool only answers.
-const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] = [
-  { id: 'supervision', label: 'Supervision', icon: ShieldCheck, pack: true },
-  { id: 'operation', label: 'Operation', icon: Power, pack: true },
-  { id: 'slurm', label: 'Slurm', icon: Cpu, pack: true },
-  { id: 'alertmanager', label: 'Alertmanager', icon: Bell },
-  { id: 'prometheus', label: 'Prometheus', icon: Flame },
-  { id: 'loki', label: 'Loki', icon: ScrollText },
-];
+const LOOKS: Record<SourceId, { icon: LucideIcon; pack?: true }> = {
+  supervision: { icon: ShieldCheck, pack: true },
+  operation: { icon: Power, pack: true },
+  slurm: { icon: Cpu, pack: true },
+  alertmanager: { icon: Bell },
+  prometheus: { icon: Flame },
+  loki: { icon: ScrollText },
+};
+
+const NOT_CONNECTED = { never: 'Not connected yet' };
+
+/**
+ * What a source says, or why it says nothing. One that no longer gives it keeps its last text, with
+ * its age. `counted` is the read the text comes from: the tile of a tool with two reads holds the
+ * failure and the age of the worse one, which may be the other.
+ */
+function textOf(tile: SourceTile, counted: ReadState, label: string, now: number): string {
+  const { text } = tile;
+  const { asOf, failure } = counted;
+  const refusal = refusalText(failure, label) ?? refusalText(tile.failure, label);
+  if (refusal !== null) return refusal;
+  if (!holds(failure)) return text;
+  if (asOf === null || text === '') {
+    // Its badge says "No data yet", unless its other read has answered.
+    return failure.kind === 'down' && tile.asOf === 0 ? '' : failure.message;
+  }
+  const last = `${text}, ${durationWords(asOf, now)} ago`;
+  // The tile cuts its text after two lines: a long sentence comes last.
+  return failure.kind === 'down' ? `Does not answer. ${last}` : `${last}. ${failure.message}`;
+}
+
+/** The failure that `textOf` tells of: a refusal first, then that of the read the text comes from. */
+function failureOf(tile: SourceTile, counted: ReadState): ReadFailure | null {
+  const failures = [counted.failure, tile.failure].filter(holds);
+  const refusal = failures.find((f) => f.kind === 'refused' || f.kind === 'rejected');
+  return refusal ?? failures[0] ?? null;
+}
 
 const selectSources = (s: Snapshot) => s.sources;
+const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
 const selectNow = (s: Snapshot) => s.now;
 
 export function SourceTiles() {
   const sources = useSnapshot(selectSources);
+  const alertsRead = useSnapshot(selectAlertsRead);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { links } = useConfig();
   const { canRead } = useRole();
+  const missing: readonly string[] = useContext(MissingContext);
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
   // Slurm is an operator page: a viewer gets no button there, the footer stays empty. The
@@ -63,43 +102,61 @@ export function SourceTiles() {
       aria-label="Data sources"
       className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
     >
-      {SOURCES.map(({ id, label, icon: Icon, pack }) => {
+      {SOURCE_NAMES.map(({ id, name: label }) => {
+        const { icon: Icon, pack } = LOOKS[id];
         const source = sources[id];
-        const fresh = freshness(source, now);
+        const connected = !missing.includes(id);
+        const fresh = connected ? freshness(source, now) : 'none';
+        // The text of Alertmanager counts its alerts, not its silences.
+        const counted = id === 'alertmanager' ? alertsRead : source;
+        const failure = connected ? failureOf(source, counted) : null;
+        const text = connected ? textOf(source, counted, label, now) : '';
         const tool = tools[id];
         const page = pages[id];
+        const note = pack ? refreshNote(source, label) : null;
         return (
           <li key={id}>
             <Card padding="sm" className="flex h-full flex-col">
-              <div data-source-title="" className="flex items-center gap-2 text-sm font-semibold">
+              {/* "No answer" is longer than "OK": in a narrow tile it goes under the name, whole. */}
+              <div
+                data-source-title=""
+                className={`flex items-center gap-2 text-sm font-semibold ${failure !== null ? 'flex-wrap' : ''}`}
+              >
                 <Icon aria-hidden className="size-4 text-(--color-text-secondary)" />
                 {label}
-                {pack && (
+                {note !== null && (
                   <TooltipHelp
                     icon="info"
-                    text={refreshNote(source, label)}
+                    text={note}
                     labels={{ info: `About ${label} refresh` }}
                   />
                 )}
-                {/* Data that stopped coming in, or never did, is no state of the source: no badge. */}
-                {fresh === 'ok' && (
+                {/* Data that stopped coming in, or never did, is no state of the source: no badge,
+                    unless its reads fail. */}
+                {(failure !== null || fresh === 'ok') && (
                   <span className="ms-auto">
-                    <StateBadge state={source.state} />
+                    {failure !== null ? (
+                      <Badge intent="warning" icon={TriangleAlert}>
+                        {failure.kind === 'down' ? 'No answer' : 'Error'}
+                      </Badge>
+                    ) : (
+                      <StateBadge state={source.state} />
+                    )}
                   </span>
                 )}
               </div>
               <div className="mt-1">
                 <StaleBadge
-                  since={source.asOf === 0 ? null : source.asOf}
-                  staleAfter={3 * source.refresh * 1000}
+                  since={!connected || source.asOf === 0 ? null : source.asOf}
+                  staleAfter={3 * (source.refresh ?? 0) * 1000}
                   now={now}
                   timeZone={timeZone}
                   tooltip
-                  labels={STALE_LABELS}
+                  labels={connected ? STALE_LABELS : NOT_CONNECTED}
                 />
               </div>
-              <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={source.text}>
-                {source.text}
+              <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={text}>
+                {text}
               </p>
               {/* The footer keeps the height of a small button even when empty, so the row stays
                   aligned: `box-content` puts the padding on top of Cosmos's control height. */}

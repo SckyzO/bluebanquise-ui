@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import amAlerts from '../fixtures/am-alerts.json';
 import promAlerts from '../fixtures/prom-alerts.json';
+import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { AmAlertV2, PromAlertsResponse } from '../wire';
-import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
+import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromSilences } from './alerts';
 import type { AmSilenceV2 } from '../wire';
 
 const alerts = amAlerts as AmAlertV2[];
@@ -10,7 +11,7 @@ const prometheus = promAlerts as PromAlertsResponse;
 
 describe('fromAmAlerts', () => {
   it('a suppressed alert is silenced, and names the silences that hold it', () => {
-    const [clockSkew] = fromAmAlerts(alerts);
+    const [clockSkew] = fromAmAlerts(alerts, DEFAULT_ALERT_RULES, null);
     expect(clockSkew).toEqual({
       fp: '8d3a1f0c2b7e4a96',
       name: 'NodeClockSkew',
@@ -22,11 +23,11 @@ describe('fromAmAlerts', () => {
       silencedBy: ['3f6e8a52-1c4d-4b7a-9e0f-2a5b6c7d8e9f'],
       labels: alerts[0].labels,
     });
-    expect(fromAmAlerts(alerts)[1].silencedBy).toEqual([]);
+    expect(fromAmAlerts(alerts, DEFAULT_ALERT_RULES, null)[1].silencedBy).toEqual([]);
   });
 
   it('an active alert is firing and keeps its rack label', () => {
-    const nodeDown = fromAmAlerts(alerts)[1];
+    const nodeDown = fromAmAlerts(alerts, DEFAULT_ALERT_RULES, null)[1];
     expect(nodeDown.state).toBe('firing');
     expect(nodeDown.severity).toBe('critical');
     expect(nodeDown.host).toBe('c129');
@@ -35,7 +36,7 @@ describe('fromAmAlerts', () => {
 
   it('an unprocessed alert is firing, and an alert without a host label has no host', () => {
     // Alertmanager never holds a pending alert: unprocessed is a firing one not grouped yet.
-    const drained = fromAmAlerts(alerts)[2];
+    const drained = fromAmAlerts(alerts, DEFAULT_ALERT_RULES, null)[2];
     expect(drained.state).toBe('firing');
     expect(drained.host).toBeNull();
     expect(drained.severity).toBe('info');
@@ -52,7 +53,7 @@ describe('fromAmAlerts', () => {
         mutedBy: [],
       },
     };
-    expect(fromAmAlerts([inhibited])[0].state).toBe('inhibited');
+    expect(fromAmAlerts([inhibited], DEFAULT_ALERT_RULES, null)[0].state).toBe('inhibited');
   });
 
   it('a silence wins over an inhibition', () => {
@@ -65,7 +66,7 @@ describe('fromAmAlerts', () => {
         mutedBy: [],
       },
     };
-    expect(fromAmAlerts([both])[0].state).toBe('silenced');
+    expect(fromAmAlerts([both], DEFAULT_ALERT_RULES, null)[0].state).toBe('silenced');
   });
 
   it('an alert muted by a time interval is silenced', () => {
@@ -73,7 +74,7 @@ describe('fromAmAlerts', () => {
       ...alerts[1],
       status: { state: 'suppressed', silencedBy: [], inhibitedBy: [], mutedBy: ['ops'] },
     };
-    expect(fromAmAlerts([muted])[0].state).toBe('silenced');
+    expect(fromAmAlerts([muted], DEFAULT_ALERT_RULES, null)[0].state).toBe('silenced');
   });
 
   it('a missing or unknown severity reads as warning', () => {
@@ -85,16 +86,24 @@ describe('fromAmAlerts', () => {
       ...alerts[1],
       labels: { alertname: 'Custom', severity: 'page' },
     };
-    expect(fromAmAlerts([noSeverity, oddSeverity]).map((a) => a.severity)).toEqual([
-      'warning',
-      'warning',
-    ]);
+    expect(
+      fromAmAlerts([noSeverity, oddSeverity], DEFAULT_ALERT_RULES, null).map((a) => a.severity)
+    ).toEqual(['warning', 'warning']);
   });
+});
+
+it('fromPromFiring gives the firing alerts only, by the same rules', () => {
+  const read = (rules: AlertRules) =>
+    fromPromFiring(prometheus, rules, null).map((a) => [a.name, a.host, a.state]);
+  expect(read(DEFAULT_ALERT_RULES)).toEqual([['NodeDown', 'c129', 'firing']]);
+  expect(read({ ...DEFAULT_ALERT_RULES, clusterWide: ['NodeDown'] })).toEqual([
+    ['NodeDown', null, 'firing'],
+  ]);
 });
 
 describe('fromPromAlerts', () => {
   it('keeps only the pending alerts: firing ones come from Alertmanager', () => {
-    const pending = fromPromAlerts(prometheus);
+    const pending = fromPromAlerts(prometheus, DEFAULT_ALERT_RULES, null);
     expect(pending).toHaveLength(1);
     expect(pending[0]).toEqual({
       fp: 'alertname=NodeMemoryPressure,host=c288,severity=warning',
@@ -108,6 +117,66 @@ describe('fromPromAlerts', () => {
       silencedBy: [],
       labels: { alertname: 'NodeMemoryPressure', host: 'c288', severity: 'warning' },
     });
+  });
+});
+
+describe('the rules of the site', () => {
+  const am = (labels: Record<string, string>): AmAlertV2 => ({ ...alerts[1], labels });
+  const pendingOf = (...labels: Record<string, string>[]): PromAlertsResponse => ({
+    status: 'success',
+    data: {
+      alerts: labels.map((l) => ({ ...prometheus.data.alerts[0], state: 'pending', labels: l })),
+    },
+  });
+  const known = new Set(['c017', 'mg1']);
+  const slurmNode = { alertname: 'SlurmNodeCritical', node: 'c017', instance: 'mg1:9341' };
+  const queue = { alertname: 'SlurmJobsPendingHigh', instance: 'mg1:9341' };
+  const watchdog = { alertname: 'Watchdog', instance: 'prometheus:9090' };
+
+  it('finds the host in the labels, firing or pending, and keeps every label', () => {
+    for (const [alert] of [
+      fromAmAlerts([am(slurmNode)], DEFAULT_ALERT_RULES, known),
+      fromPromAlerts(pendingOf(slurmNode), DEFAULT_ALERT_RULES, known),
+    ]) {
+      expect(alert.host).toBe('c017');
+      expect(alert.labels).toEqual(slurmNode);
+    }
+  });
+
+  it('gives no host to an alert about a machine the inventory does not have', () => {
+    expect(fromAmAlerts([am(watchdog)], DEFAULT_ALERT_RULES, known)[0].host).toBeNull();
+  });
+
+  it('gives no host to an alert about the whole cluster, whatever its labels', () => {
+    const rules: AlertRules = { ...DEFAULT_ALERT_RULES, clusterWide: ['SlurmJobsPendingHigh'] };
+    const named = { ...queue, host: 'mg1', node: 'mg1' };
+    const list = [queue, named, { ...queue, alertname: 'Other' }];
+    const hosts = [null, null, 'mg1'];
+    expect(fromAmAlerts(list.map(am), rules, known).map((a) => a.host)).toEqual(hosts);
+    expect(fromPromAlerts(pendingOf(...list), rules, known).map((a) => a.host)).toEqual(hosts);
+    // Not in the list, it is about the machine that measures.
+    expect(fromAmAlerts([am(queue)], DEFAULT_ALERT_RULES, known)[0].host).toBe('mg1');
+  });
+
+  it('leaves an ignored alert out, firing or pending: every matcher must hold', () => {
+    const rules: AlertRules = {
+      ...DEFAULT_ALERT_RULES,
+      ignore: [
+        { name: 'alertname', op: '=~', value: 'Watch.+' },
+        { name: 'instance', op: '=', value: 'prometheus:9090' },
+      ],
+    };
+    const list = [watchdog, { ...watchdog, instance: 'mg1:9090' }, queue];
+    const kept = list.slice(1);
+    expect(fromAmAlerts(list.map(am), rules, known).map((a) => a.labels)).toEqual(kept);
+    expect(fromPromAlerts(pendingOf(...list), rules, known).map((a) => a.labels)).toEqual(kept);
+  });
+
+  it('reads the rack from its label alone, whatever the host', () => {
+    const list = [am({ ...slurmNode, rack: 'r01' }), am(slurmNode)];
+    const [racked, bare] = fromAmAlerts(list, DEFAULT_ALERT_RULES, known);
+    expect(racked.rack).toBe('r01');
+    expect('rack' in bare).toBe(false);
   });
 });
 

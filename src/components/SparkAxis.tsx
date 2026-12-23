@@ -5,8 +5,9 @@ const DAY_MS = 86_400_000;
 
 /**
  * The time axis of a sparkline, which has none: how far back its first point goes, and now. A
- * paused chart is not at "now": `pausedAt`, the instant it froze at, takes its place. Hidden from
- * screen readers, as the sparkline's own label says the window.
+ * chart that is paused, or could not be refreshed, is not at "now": `pausedAt`, the instant it
+ * stopped at, takes its place. Hidden from screen readers, as the sparkline's own label says the
+ * window.
  */
 export function SparkAxis({
   points,

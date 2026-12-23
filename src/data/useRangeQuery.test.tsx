@@ -6,7 +6,7 @@ import type { Director } from '../sim/director';
 import { CAN_ALL } from './fixtures/can';
 import type { Series, Snapshot } from './model';
 import type { RangeQuery } from './range';
-import { DataSourceProvider, type DataSource } from './source';
+import { DataSourceProvider, type Abandonable, type DataSource } from './source';
 import { useRangeQuery } from './useRangeQuery';
 
 const HOUR = 3_600_000;
@@ -15,7 +15,7 @@ const unused = (): never => {
 };
 
 // A source whose world clock the test moves by hand, and that records each range query.
-function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
+function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>) {
   let now = 10_000_000;
   const queryRange = vi.fn(answer);
   const source: DataSource = {
@@ -68,9 +68,12 @@ function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
 
 const ok = (q: RangeQuery) => Promise.resolve({ name: q.metric, points: [{ t: q.end, v: 1 }] });
 
+/** `host` is another host than the one `render` was given. */
+type Props = { rangeMs: number; paused: boolean; pausedEnd?: number | null; host?: string };
+
 function render(
   source: DataSource,
-  initial: { rangeMs: number; paused: boolean; pausedEnd?: number | null },
+  initial: Props,
   host: string | undefined = undefined,
   director: Pick<Director, 'runStart' | 'subscribe' | 'measuredSince'> | null = null
 ) {
@@ -84,10 +87,10 @@ function render(
     </DataSourceProvider>
   );
   return renderHook(
-    (p: { rangeMs: number; paused: boolean; pausedEnd?: number | null }) =>
+    (p: Props) =>
       useRangeQuery(
         host === undefined ? 'clusterPowerW' : 'cpu',
-        host,
+        p.host ?? host,
         p.rangeMs,
         p.paused,
         p.pausedEnd
@@ -111,6 +114,7 @@ describe('useRangeQuery', () => {
       start: 10_000_000 - 6 * HOUR,
       end: 10_000_000,
       stepMs: 60_000,
+      signal: expect.any(AbortSignal) as AbortSignal,
     });
     expect(result.current.series?.points).toEqual([{ t: 10_000_000, v: 1 }]);
     expect(result.current.error).toBeNull();
@@ -283,5 +287,262 @@ describe('useRangeQuery', () => {
     rerender({ rangeMs: HOUR, paused: true });
     await act(async () => {});
     expect(result.current.since).toBe(5000);
+  });
+});
+
+/** A Director whose run and whose start of measured history the test moves. */
+function fakeDirector() {
+  const at = { run: 1, since: 5000 };
+  const listeners = new Set<() => void>();
+  return {
+    at,
+    director: {
+      measuredSince: () => at.since,
+      runStart: () => at.run,
+      subscribe: (l: () => void) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    },
+    newRun: () =>
+      act(async () => {
+        at.run += 1;
+        for (const l of listeners) l();
+      }),
+  };
+}
+
+describe('useRangeQuery, when a refresh fails', () => {
+  const down = () => Promise.reject(new Error('Prometheus does not answer.'));
+  const LIVE = { rangeMs: 30 * 60_000, paused: false };
+
+  /** One answer at 10 000 000, then a failed refresh 5 s later. */
+  async function failedRefresh(initial: Props = LIVE, host = 'c017') {
+    let answer: (q: RangeQuery) => Promise<Series> = ok;
+    const site = fakeSource((q) => answer(q));
+    const demo = fakeDirector();
+    const view = render(site.source, initial, host, demo.director);
+    await act(async () => {});
+    const tick = async () => {
+      site.advance(5000);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    };
+    answer = down;
+    demo.at.since = 9000;
+    const { series } = view.result.current;
+    await tick();
+    return {
+      ...site,
+      ...view,
+      demo,
+      series,
+      tick,
+      answers: (next: typeof answer) => (answer = next),
+    };
+  }
+
+  it('keeps the series and its window beside the error, until an answer comes', async () => {
+    const { result, series, tick, answers } = await failedRefresh();
+    const kept = { start: 10_000_000 - 30 * 60_000, end: 10_000_000, since: 5000 };
+    expect(result.current).toEqual({ ...kept, series, error: 'Prometheus does not answer.' });
+    // The same object: a chart has nothing to draw again.
+    expect(result.current.series).toBe(series);
+    await tick();
+    expect(result.current).toEqual({ ...kept, series, error: 'Prometheus does not answer.' });
+    answers(ok);
+    await tick();
+    expect(result.current).toMatchObject({ error: null, end: 10_015_000, since: 9000 });
+    expect(result.current.series!.points).toEqual([{ t: 10_015_000, v: 1 }]);
+  });
+
+  it.each<[string, Props]>([
+    ['host', { ...LIVE, host: 'c018' }],
+    ['range', { ...LIVE, rangeMs: HOUR }],
+  ])('keeps nothing for another %s', async (_, props) => {
+    const { result, rerender } = await failedRefresh();
+    rerender(props);
+    expect(result.current).toMatchObject({ series: null, error: null, end: null });
+    await act(async () => {});
+    expect(result.current).toMatchObject({ series: null, error: 'Prometheus does not answer.' });
+  });
+
+  it('keeps nothing of the run before', async () => {
+    const { result, demo } = await failedRefresh();
+    await demo.newRun();
+    expect(result.current).toMatchObject({ series: null, error: 'Prometheus does not answer.' });
+  });
+
+  it('freezes on the series on screen, whether the question of the pause is answered or not', async () => {
+    const { result, rerender, queryRange, series, answers } = await failedRefresh();
+    queryRange.mockClear();
+    rerender({ ...LIVE, paused: true });
+    await act(async () => {});
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_000_000]);
+    expect(result.current).toMatchObject({ end: 10_000_000, error: 'Prometheus does not answer.' });
+    expect(result.current.series).toBe(series);
+    rerender(LIVE);
+    answers(ok);
+    rerender({ ...LIVE, paused: true });
+    await act(async () => {});
+    expect(result.current).toMatchObject({ end: 10_000_000, error: null });
+  });
+});
+
+describe('useRangeQuery, when an answer is slow', () => {
+  /** A source that answers a question when the test says so. */
+  function slowSource() {
+    const waiting: { q: RangeQuery; answer: () => void }[] = [];
+    const site = fakeSource(
+      (q) => new Promise((resolve) => waiting.push({ q, answer: () => void ok(q).then(resolve) }))
+    );
+    return { ...site, waiting };
+  }
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it('asks nothing more while a question waits, then goes on at the next tick', async () => {
+    const { source, queryRange, waiting } = slowSource();
+    render(source, { rangeMs: 30 * 60_000, paused: false });
+    await pass(20_000);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    waiting[0]!.answer();
+    await pass(5000);
+    expect(queryRange).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on after a failure too', async () => {
+    const { source, queryRange } = fakeSource(() => Promise.reject(new Error('down')));
+    render(source, { rangeMs: 30 * 60_000, paused: false });
+    await pass(10_000);
+    expect(queryRange).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks a new question at once, without waiting for the old one', async () => {
+    const { source, queryRange, waiting } = slowSource();
+    const { rerender, result } = render(source, { rangeMs: 30 * 60_000, paused: false }, 'c017');
+    await pass(0);
+    rerender({ rangeMs: 30 * 60_000, paused: false, host: 'c018' });
+    await pass(0);
+    expect(queryRange.mock.calls.map(([q]) => q.host)).toEqual(['c017', 'c018']);
+    // The old one's answer is nothing to the new one, which still waits.
+    waiting[0]!.answer();
+    await pass(5000);
+    expect(queryRange).toHaveBeenCalledTimes(2);
+    expect(result.current.series).toBeNull();
+    waiting[1]!.answer();
+    await pass(0);
+    expect(result.current.series).not.toBeNull();
+  });
+
+  it('gives up the question that nobody waits for any more', async () => {
+    const { source, queryRange, waiting } = slowSource();
+    const live = { rangeMs: 30 * 60_000, paused: false };
+    const { rerender, unmount } = render(source, live, 'c017');
+    const given = () => queryRange.mock.calls.map(([q]) => q.signal!.aborted);
+    await pass(0);
+    expect(given()).toEqual([false]);
+    rerender({ ...live, host: 'c018' });
+    await pass(0);
+    expect(given()).toEqual([true, false]);
+    waiting[1]!.answer();
+    await pass(5000);
+    unmount();
+    // The second had its answer; the third was still asked.
+    expect(given()).toEqual([true, false, true]);
+  });
+
+  it('says nothing of a question it gave up', async () => {
+    const { source } = fakeSource(
+      ({ signal }) =>
+        new Promise((_, reject) => {
+          signal!.addEventListener('abort', () => reject(signal!.reason as Error));
+        })
+    );
+    const live = { rangeMs: 30 * 60_000, paused: false };
+    const { rerender, result } = render(source, live, 'c017');
+    await pass(0);
+    rerender({ ...live, host: 'c018' });
+    await pass(0);
+    expect(result.current).toMatchObject({ series: null, error: null });
+  });
+});
+
+describe('useRangeQuery in a hidden tab', () => {
+  let state: DocumentVisibilityState;
+  const show = (next: DocumentVisibilityState) =>
+    act(async () => {
+      state = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const LIVE = { rangeMs: 30 * 60_000, paused: false };
+
+  beforeEach(() => {
+    state = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks nothing, then once at once when it shows, up to that time', async () => {
+    const { source, queryRange, advance } = fakeSource(ok);
+    const { result } = render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    queryRange.mockClear();
+    advance(600_000);
+    await pass(600_000);
+    expect(queryRange).not.toHaveBeenCalled();
+    // The last answer stays.
+    expect(result.current).toMatchObject({ end: 10_000_000, error: null });
+    await show('visible');
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_600_000]);
+    expect(result.current.end).toBe(10_600_000);
+    await pass(4_999);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(queryRange).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up the question in flight, and asks it again when it shows', async () => {
+    const { source, queryRange } = fakeSource(() => new Promise(() => {}));
+    const { result } = render(source, LIVE);
+    await pass(0);
+    await show('hidden');
+    expect(queryRange.mock.calls[0]![0].signal!.aborted).toBe(true);
+    await show('visible');
+    expect(queryRange).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('that opens hidden asks when it shows, and nothing once it is left', async () => {
+    const { source, queryRange } = fakeSource(ok);
+    state = 'hidden';
+    const { unmount } = render(source, LIVE);
+    await pass(60_000);
+    expect(queryRange).not.toHaveBeenCalled();
+    await show('visible');
+    expect(queryRange).toHaveBeenCalledTimes(1);
+    unmount();
+    await show('hidden');
+    await show('visible');
+    await pass(60_000);
+    expect(queryRange).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a paused chart as it is', async () => {
+    const { source, queryRange } = fakeSource(ok);
+    render(source, { ...LIVE, paused: true });
+    await pass(0);
+    await show('hidden');
+    await show('visible');
+    await pass(60_000);
+    expect(queryRange).toHaveBeenCalledTimes(1);
   });
 });

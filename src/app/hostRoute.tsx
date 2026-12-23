@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { Host } from '../pages/Host';
+import { ChartsOnly } from '../pages/host/ChartsOnly';
 import { SectionPage } from '../pages/host/SectionPage';
 import { sectionTitle } from '../pages/host/sections';
 import { Needs } from './notConnected';
@@ -17,7 +18,7 @@ export const hostRoute: RouteObject = {
   path: 'hosts/:name',
   element: (
     <RequireOperator what="Host pages">
-      <Needs part="supervision" heading="Host">
+      <Needs part="supervision" instead={<ChartsOnly />}>
         <Host />
       </Needs>
     </RequireOperator>

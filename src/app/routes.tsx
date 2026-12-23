@@ -25,11 +25,7 @@ export const routes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: (
-          <Needs part="supervision" heading="Overview">
-            <Overview />
-          </Needs>
-        ),
+        element: <Overview />,
         handle: titled('Overview'),
       },
       {
@@ -52,11 +48,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'alerts',
-        element: (
-          <Needs part="alertmanager" heading="Alerts">
-            <Alerts />
-          </Needs>
-        ),
+        element: <Alerts />,
         handle: titled('Alerts'),
       },
       {

@@ -99,14 +99,14 @@ describe('render: refusals', () => {
 });
 
 describe('render: the files', () => {
-  it('writes the Alloy config among 28 files', () => {
+  it('writes the Alloy config among 53 files', () => {
     expect(out.has('alloy/config.alloy')).toBe(true);
-    expect(out.size).toBe(28);
+    expect(out.size).toBe(53);
   });
 
   it('starts each generated file with the header, and every YAML file parses', () => {
     const verbatim = (p: string) =>
-      p.startsWith('prometheus/rules/prod/') || p.endsWith('demo.yml');
+      /^prometheus(-tests)?\/rules\/prod\//.test(p) || p.endsWith('demo.yml');
     expect(out.has('prometheus/prometheus.yml')).toBe(true);
     expect(out.has('alertmanager/alertmanager.yml')).toBe(true);
     expect(out.has('prometheus/targets/fn_gpu_dcgm_exporter/bb_targets.yml')).toBe(true);
@@ -118,6 +118,45 @@ describe('render: the files', () => {
       expect(() => parse(text), path).not.toThrow();
       if (!verbatim(path)) expect(text.startsWith(`${HEADER}\n`), path).toBe(true);
     }
+  });
+});
+
+describe('render: the variant of the lab tests', () => {
+  const NODE = 'targets/fn_compute_node_exporter/bb_targets.yml';
+  const BMC = 'targets/ipmi_hw_supermicro_as2125/bb_targets.yml';
+  const pathsOf = (dir: string) =>
+    [...out.keys()].filter((p) => p.startsWith(`${dir}/`)).map((p) => p.slice(dir.length + 1));
+  const targetsOf = (dir: string): { targets: string[]; labels: Record<string, string> }[] =>
+    pathsOf(dir)
+      .filter((p) => p.startsWith('targets/'))
+      .flatMap((p) => doc(`${dir}/${p}`));
+
+  it('has the files of prometheus/, the same but for two', () => {
+    const paths = pathsOf('prometheus');
+    expect(pathsOf('prometheus-tests')).toEqual(paths);
+    const other = paths.filter(
+      (p) => out.get(`prometheus-tests/${p}`) !== out.get(`prometheus/${p}`)
+    );
+    expect(other).toEqual([NODE, BMC]);
+  });
+
+  it('has the same 1044 targets, c020 and the BMC of c200 without their host label', () => {
+    const [plain, tests] = [targetsOf('prometheus'), targetsOf('prometheus-tests')];
+    expect(tests).toHaveLength(1044);
+    const changed = plain.flatMap((group, i) =>
+      JSON.stringify(group) === JSON.stringify(tests[i]) ? [] : [[group, tests[i]]]
+    );
+    const labels = { fn: 'fn_compute', cluster: 'atlas' };
+    expect(changed).toEqual([
+      [
+        { targets: ['c020:9100'], labels: { host: 'c020', rack: 'r01', ...labels } },
+        { targets: ['c020:9100'], labels: { rack: 'r01', ...labels } },
+      ],
+      [
+        { targets: ['c200-bmc'], labels: { host: 'c200', rack: 'r07', ...labels } },
+        { targets: ['c200-bmc'], labels: { rack: 'r07', ...labels } },
+      ],
+    ]);
   });
 });
 

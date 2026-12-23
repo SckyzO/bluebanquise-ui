@@ -2,8 +2,7 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
-import type { Alert, ClusterEvent, Host, HostDetail, ProbeResult, Snapshot } from './model';
-import type { PackId } from './normalize/parts';
+import type { Alert, ClusterEvent, Host, HostDetail, PackId, ProbeResult, Snapshot } from './model';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -11,6 +10,8 @@ export interface HostInput {
   alerts: Alert[];
   events: ClusterEvent[];
   sources: Snapshot['sources'];
+  /** Whether the alerts answered, and when: the tile of Alertmanager waits for its silences too. */
+  reads: Pick<Snapshot['reads'], 'alerts'>;
   /** The snapshot's time, ms: how old a record is reads against it, never the wall clock. */
   now: number;
 }
@@ -294,8 +295,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 }
 
 /**
- * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre". The host
- * page's steps and Now's holders both read it.
+ * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre".
  */
 export function joinNames(names: string[]): string {
   return names.length < 2

@@ -1,0 +1,171 @@
+// The whole chain, from the answers of a live site to the page.
+import { act, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DataSourceProvider, type DataSource } from '../data/source';
+import error422 from '../live/fixtures/error-422.json';
+import {
+  ALERTS,
+  down,
+  HOSTS,
+  json,
+  liveSite,
+  PENDING,
+  RANGE,
+  refuse,
+  SILENCES,
+  type Answer,
+} from '../live/fixtures/site';
+import { PowerChart } from '../pages/overview/PowerChart';
+import { SourceTiles } from '../pages/overview/SourceTiles';
+import { useTile } from '../pages/overview/useTile';
+import { createSimulatorSource } from '../sim';
+import { RoleProvider } from './RoleProvider';
+import type { Session } from './session';
+import { SourceBanner } from './SourceBanner';
+
+const SECOND = 1000;
+const pass = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function Power() {
+  return <PowerChart tile={useTile('clusterPower', false, 1 / 1000)} />;
+}
+
+function mount(source: DataSource, session: Session | null) {
+  render(
+    <DataSourceProvider source={source}>
+      <RoleProvider session={session}>
+        <MemoryRouter>
+          <div data-testid="banner">
+            <SourceBanner />
+          </div>
+          <SourceTiles />
+          <Power />
+        </MemoryRouter>
+      </RoleProvider>
+    </DataSourceProvider>
+  );
+}
+
+/** A live site on screen, with `first` among its first answers. */
+async function opened(first: Record<string, Answer> = {}) {
+  const site = liveSite();
+  Object.assign(site.answers, { [RANGE]: () => json(error422, 422) }, first);
+  mount(site.source, site.session);
+  await pass(SECOND);
+  return site;
+}
+
+const banner = () => screen.getByTestId('banner');
+const tile = (name: string) =>
+  within(screen.getByRole('list', { name: 'Data sources' }))
+    .getAllByRole('listitem')
+    .find((li) => li.textContent?.startsWith(name))!;
+
+describe('the banner of the sources', () => {
+  it('takes no place while the sources answer', async () => {
+    await opened();
+    expect(banner()).toBeEmptyDOMElement();
+  });
+
+  it('takes no place in the demo', async () => {
+    mount(createSimulatorSource(), null);
+    await pass(5 * SECOND);
+    expect(banner()).toBeEmptyDOMElement();
+  });
+
+  it('comes with the second failure, together with the unknown of the tile, and not before', async () => {
+    const { answers } = await opened();
+    expect(tile('Prometheus')).toHaveTextContent('2 pending');
+    expect(tile('Prometheus')).toHaveTextContent('OK');
+    answers[PENDING] = down;
+    // Its first failure is 15 s after its first answer.
+    await pass(16 * SECOND);
+    expect(banner()).toBeEmptyDOMElement();
+    expect(tile('Prometheus')).toHaveTextContent(/OK.*2 pending/);
+    const unknown = () => !tile('Prometheus').textContent!.includes('OK');
+    for (let s = 0; s < 20; s++) {
+      await pass(SECOND);
+      expect(unknown()).toBe(banner().childElementCount > 0);
+    }
+    expect(banner()).toHaveTextContent(
+      /^Prometheus has not answered for \d\d seconds\. Showing its last data\.$/
+    );
+    expect(tile('Prometheus')).toHaveTextContent('2 pending');
+    answers[PENDING] = () => json({ status: 'success', data: { alerts: [] } });
+    await pass(16 * SECOND);
+    expect(banner()).toBeEmptyDOMElement();
+  });
+
+  it('is one for several, as old as the first, and promises no data that never came', async () => {
+    await opened({ [HOSTS]: down, [ALERTS]: down, [SILENCES]: down });
+    // The host list is read again 30 s after its failure.
+    await pass(39 * SECOND);
+    expect(banner()).toHaveTextContent(
+      /^The cluster's host list and Alertmanager have not answered for (39|40) seconds\.$/
+    );
+    expect(within(tile('Alertmanager')).getByText('No data yet')).toBeInTheDocument();
+  });
+
+  it('does not call silent a source whose answers cannot be read, as its tile says', async () => {
+    const { answers } = await opened();
+    answers[PENDING] = () => new Response('<!doctype html><title>Sign in</title>');
+    await pass(40 * SECOND);
+    expect(banner()).toHaveTextContent(
+      /^Prometheus has given no answer BBUI can read for \d\d seconds\. Showing its last data\.$/
+    );
+    expect(tile('Prometheus')).toHaveTextContent(
+      /2 pending, \d\d seconds ago\. Prometheus answered something BBUI cannot read\./
+    );
+  });
+
+  it('says that the host list refuses a good login, and not that it is silent', async () => {
+    await opened({ [HOSTS]: refuse });
+    expect(banner()).toHaveTextContent(
+      /^The cluster's host list refused a login that BBUI accepts\. No data for 1 second\.$/
+    );
+    expect(within(banner()).getByRole('alert')).toHaveTextContent(/BBUI accepts\.$/);
+  });
+
+  it('announces what is quiet once, not each second of it', async () => {
+    await opened({ [PENDING]: down });
+    await pass(20 * SECOND);
+    const said = within(banner()).getByRole('alert');
+    expect(said).toHaveTextContent(/^Prometheus has not answered$/);
+    await pass(10 * SECOND);
+    expect(within(banner()).getByRole('alert')).toBe(said);
+    expect(said).toHaveTextContent(/^Prometheus has not answered$/);
+  });
+
+  it('says that the login is refused and nothing else, and the site is asked nothing more', async () => {
+    const { answers, asked } = await opened({ [PENDING]: down });
+    await pass(20 * SECOND);
+    expect(banner()).toHaveTextContent(/^Prometheus has not answered/);
+    answers[ALERTS] = refuse;
+    await pass(11 * SECOND);
+    const LOGIN = /^Your login is no longer accepted\. Reload the page to sign in again\.$/;
+    expect(banner()).toHaveTextContent(LOGIN);
+    asked.length = 0;
+    await pass(60 * SECOND);
+    expect(asked).toEqual([]);
+    expect(banner()).toHaveTextContent(LOGIN);
+    expect(banner().childElementCount).toBe(1);
+  });
+
+  it('is absent for a wrong expression, whose sentence is on its own chart', async () => {
+    await opened();
+    await pass(30 * SECOND);
+    expect(screen.getByText(error422.error)).toBeInTheDocument();
+    expect(banner()).toBeEmptyDOMElement();
+  });
+});

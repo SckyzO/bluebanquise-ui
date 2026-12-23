@@ -1,0 +1,92 @@
+// Test helper: a page of the app on a live site, from the answers of its tools to the screen.
+import { act, render } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { vi } from 'vitest';
+import { App } from '../../app/App';
+import type { Role } from '../../app/role';
+import { routes } from '../../app/routes';
+import { MissingContext, type SitePart } from '../../app/site';
+import { LIVE_DEFAULTS } from '../../config';
+import { DataSourceProvider } from '../../data/source';
+import type { PromQueryRangeResponse } from '../../data/wire';
+import {
+  ALERTS,
+  down,
+  HOSTS,
+  json,
+  liveSite,
+  PENDING,
+  QUERY,
+  RANGE,
+  SILENCES,
+  type Answer,
+} from '../../live/fixtures/site';
+
+/** What a live site has no code to read yet. */
+export const NOT_READ: readonly SitePart[] = [
+  'supervision',
+  'operation',
+  'slurm',
+  'loki',
+  'slurmrestd',
+  'settings',
+];
+
+export const SECOND = 1000;
+export const pass = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+/** One series of `value`, with a point at each step asked. */
+export const flat =
+  (value: number): Answer =>
+  (query) => {
+    const [start, end, step] = ['start', 'end', 'step'].map((name) => Number(query.get(name)));
+    const values: [number, string][] = [];
+    for (let t = start!; t <= end!; t += step!) values.push([t, String(value)]);
+    const body: PromQueryRangeResponse = {
+      status: 'success',
+      data: { resultType: 'matrix', result: [{ metric: {}, values }] },
+    };
+    return json(body);
+  };
+
+/** Watts for the power of the cluster, a ratio for the rest. */
+const figures: Answer = (query, signal) =>
+  flat(query.get('query')!.includes('watts') ? 532_000 : 0.5)(query, signal);
+
+/** What a source gives an account it does not let in. */
+export const forbidden: Answer = () => json({ error: 'Forbidden' }, 403);
+/** What a source that is not where BBUI asks gives: no such path, or the page of something else. */
+export const notFound: Answer = () => json({}, 404);
+export const webPage: Answer = () => new Response('<!doctype html><title>Sign in</title>');
+
+export const ALERTMANAGER_DOWN = { [ALERTS]: down, [SILENCES]: down };
+export const PROMETHEUS_DOWN = { [PENDING]: down, [QUERY]: down, [RANGE]: down };
+export const ALL_DOWN = { [HOSTS]: down, ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOWN };
+
+/** The page at `path`, one second after it opened, with `first` among its first answers. */
+export async function openLive(
+  path: string,
+  first: Record<string, Answer> = {},
+  role: Role = 'operator'
+) {
+  const site = liveSite();
+  Object.assign(site.answers, { [RANGE]: figures }, first);
+  const me = { user: 'jdoe', role };
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <DataSourceProvider source={site.source}>
+      <MissingContext value={NOT_READ}>
+        <App
+          router={router}
+          loaded={{ config: LIVE_DEFAULTS, warning: null }}
+          session={{ ...site.session, get: () => me }}
+        />
+      </MissingContext>
+    </DataSourceProvider>
+  );
+  await pass(SECOND);
+  return { ...site, router };
+}

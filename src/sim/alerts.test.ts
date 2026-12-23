@@ -217,7 +217,8 @@ describe('silence', () => {
     const states = Object.fromEntries(
       alertsOf(w)
         .filter((a) => a.name === fires.name)
-        .map((a) => [a.host, a.state])
+        // By label: two of them are no host of the inventory.
+        .map((a) => [a.labels.host, a.state])
     );
     expect(states).toEqual({
       c301: 'silenced',

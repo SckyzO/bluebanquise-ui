@@ -125,3 +125,21 @@ export function renderPrometheus(
     targets,
   };
 }
+
+/**
+ * The node target of a host and the BMC target of another that have no `host` label in the lab
+ * tests, as on a site of today: only `instance` names them. No other lab test reads these two.
+ */
+const NO_HOST_LABEL = ['c020:9100', 'c200-bmc'];
+
+/** The targets of `renderPrometheus` for the lab tests. */
+export function testTargets(
+  targets: ReadonlyMap<string, TargetGroup[]>
+): Map<string, TargetGroup[]> {
+  const withoutHost = (group: TargetGroup): TargetGroup => {
+    if (!group.targets.some((target) => NO_HOST_LABEL.includes(target))) return group;
+    const labels = Object.entries(group.labels).filter(([name]) => name !== 'host');
+    return { ...group, labels: Object.fromEntries(labels) };
+  };
+  return new Map([...targets].map(([job, groups]) => [job, groups.map(withoutHost)]));
+}

@@ -11,7 +11,7 @@ import {
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
-import { useSnapshot, useSource, type Can } from '../../data/source';
+import { useSnapshot, useSource, type Need } from '../../data/source';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
@@ -60,7 +60,7 @@ export type DialogRequest =
 const selectNow = (s: Snapshot) => s.now;
 
 /** What the source must do for what a dialog sends. */
-function needOfRequest(request: DialogRequest): keyof Can {
+function needOfRequest(request: DialogRequest): Need {
   if (request.kind === 'item') return needOf(request.item.key);
   return request.kind === 'run' ? 'actions' : 'store';
 }
