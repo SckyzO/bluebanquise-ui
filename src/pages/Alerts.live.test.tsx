@@ -13,6 +13,7 @@ import {
 } from '../live/fixtures/site';
 import {
   ALERTMANAGER_DOWN,
+  forbidden,
   notFound,
   openLive,
   pass,
@@ -69,7 +70,6 @@ describe('the alerts page of a live site', () => {
   });
 
   it('says that the account cannot read Alertmanager when it is refused', async () => {
-    const forbidden = () => json({ error: 'Forbidden' }, 403);
     await openLive('/alerts', { [ALERTS]: forbidden, [SILENCES]: forbidden });
     for (const name of ['Alerts', 'Silences']) {
       expect(card(name).getByText('Your account cannot read Alertmanager.')).toBeVisible();
@@ -102,6 +102,29 @@ describe('the alerts page of a live site', () => {
     await pass(11 * SECOND);
     expect(bad).toBe(1);
     expect(main().textContent).toBe(before);
+  });
+
+  it.each([
+    ['answers 404', notFound, 'Alertmanager answered HTTP 404.'],
+    ['refuses the account', forbidden, 'Your account cannot read Alertmanager.'],
+  ])('says that its lists are old once Alertmanager %s', async (_, answer, sentence) => {
+    const { answers } = await openLive('/alerts');
+    const SAID = `Could not refresh: ${sentence}`;
+    expect(main()).not.toHaveTextContent(/Could not refresh/);
+    Object.assign(answers, { [ALERTS]: answer });
+    await pass(11 * SECOND);
+    expect(card('Alerts').getByText(SAID)).toBeVisible();
+    expect(card('Alerts').getByText('DemoHostDown')).toBeVisible();
+    expect(card('Silences').queryByText(SAID)).toBeNull();
+    // Prometheus gives the pending ones.
+    state('Pending');
+    expect(card('Alerts').queryByText(SAID)).toBeNull();
+    state('All');
+    Object.assign(answers, { [SILENCES]: answer });
+    await pass(11 * SECOND);
+    expect(card('Silences').getByText(SAID)).toBeVisible();
+    expect(card('Silences').getByText('host="c017"')).toBeVisible();
+    expect(screen.queryByText(/has not answered/)).toBeNull();
   });
 
   it('has its alerts while the silences have not answered', async () => {
@@ -184,7 +207,6 @@ describe('the alerts that have not reached Alertmanager', () => {
   };
 
   it('are not claimed while Alertmanager refuses the account', async () => {
-    const forbidden = () => json({ error: 'Forbidden' }, 403);
     await openLive('/alerts', {
       [ALERTS]: forbidden,
       [PENDING]: () => json(firing(['NodeDown', { host: 'c017' }])),

@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import { BellOff, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { Alert, Snapshot } from '../../data/model';
 import { NoDataYet } from '../../components/NoDataYet';
+import { RefreshError } from '../../components/RefreshError';
 import { ScrollRegion } from '../../components/ScrollRegion';
+import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { firingAlerts } from './stats';
 
@@ -40,6 +42,7 @@ export function FiringAlerts({ fill = false }: { fill?: boolean }) {
         </div>
       </Card.Header>
       <Card.Body className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+        <RefreshError error={readRefreshError(read, 'Alertmanager')} className="mb-2" />
         {read.asOf === null ? (
           <NoDataYet waiting={{ read, source: 'Alertmanager' }} />
         ) : firing.length === 0 ? (

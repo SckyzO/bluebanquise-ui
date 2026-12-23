@@ -19,6 +19,7 @@ import {
   ALERTMANAGER_DOWN,
   ALL_DOWN,
   flat,
+  forbidden,
   notFound,
   openLive,
   pass,
@@ -133,6 +134,35 @@ describe('the overview of a live site', () => {
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(sentence);
     expect(screen.queryByText(/No answer yet from Alertmanager/)).toBeNull();
+  });
+
+  it.each([
+    ['answers 404', notFound, 'Alertmanager answered HTTP 404.'],
+    ['refuses the account', forbidden, 'Your account cannot read Alertmanager.'],
+  ])('says that the alerts are old once Alertmanager %s', async (_, answer, sentence) => {
+    const { answers } = await openLive('/');
+    const SAID = `Could not refresh: ${sentence}`;
+    expect(document.body).not.toHaveTextContent(/Could not refresh/);
+    answers[ALERTS] = answer;
+    await pass(11 * SECOND);
+    expect(tile('Firing alerts')).toHaveTextContent(new RegExp(`^Firing alerts3.*${SAID}`));
+    // The tile, and the list that keeps its alerts.
+    expect(screen.getAllByText(SAID)).toHaveLength(2);
+    const list = within(main()).getByRole('list', { name: 'Firing alerts' });
+    expect(list).toHaveTextContent('c212');
+    expect(list.parentElement).toHaveTextContent(SAID);
+    expect(screen.queryByText(/has not answered/)).toBeNull();
+    answers[ALERTS] = () => json([]);
+    await pass(31 * SECOND);
+    expect(document.body).not.toHaveTextContent(/Could not refresh/);
+  });
+
+  it('leaves an outage of Alertmanager to the banner', async () => {
+    const { answers } = await openLive('/');
+    Object.assign(answers, ALERTMANAGER_DOWN);
+    await pass(40 * SECOND);
+    expect(screen.getByText(/has not answered/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Could not refresh/);
   });
 
   it('counts no pending alert while only Alertmanager answers', async () => {

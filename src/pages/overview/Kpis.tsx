@@ -6,6 +6,7 @@ import { Needs } from '../../app/notConnected';
 import { MissingContext } from '../../app/site';
 import type { KpiKey } from '../../config';
 import { noDataText } from '../../data/noData';
+import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
 import { RefreshError } from '../../components/RefreshError';
@@ -90,9 +91,12 @@ function AlertsKpi() {
       intent={critical > 0 ? 'danger' : firing.length > 0 ? 'warning' : 'neutral'}
       // Prometheus gives the pending ones.
       sub={
-        reads.pending.asOf === null
-          ? silenced
-          : `${countAlerts(alerts, 'pending')} pending, ${silenced}`
+        <>
+          {reads.pending.asOf === null
+            ? silenced
+            : `${countAlerts(alerts, 'pending')} pending, ${silenced}`}
+          <RefreshError error={readRefreshError(reads.alerts, 'Alertmanager')} />
+        </>
       }
       chart={
         <KpiVisual>

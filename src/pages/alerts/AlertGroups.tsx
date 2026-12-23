@@ -6,6 +6,7 @@ import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { focusHeading } from '../../app/focus';
 import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import type { Alert, Host } from '../../data/model';
@@ -105,6 +106,7 @@ const ROW = '[data-alert-fp]';
  * the host list, links to its page. `pendingOnly` while
  * Alertmanager has not answered: the alerts are the pending ones of Prometheus, and nobody has said
  * how many fire. `pendingUnknown` while Prometheus has not, and the pending ones belong in the list.
+ * `refreshError` is why the alerts of Alertmanager are old, null when they are not.
  */
 export function AlertGroups({
   groups,
@@ -113,6 +115,7 @@ export function AlertGroups({
   total,
   pendingOnly,
   pendingUnknown,
+  refreshError,
   silence,
   onOpen,
 }: {
@@ -122,6 +125,7 @@ export function AlertGroups({
   total: number;
   pendingOnly: boolean;
   pendingUnknown: boolean;
+  refreshError: string | null;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
@@ -237,6 +241,7 @@ export function AlertGroups({
         sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname${pendingUnknown ? '. The pending ones are not known.' : ''}`}
         flush
       >
+        <RefreshError error={refreshError} className="px-4 py-2" />
         {groups.length === 0 ? (
           <EmptyState
             compact

@@ -15,7 +15,7 @@ export type Outage = {
 };
 
 /** A refusal or a wrong question is an answer: the tool is there. */
-const isQuiet = (failure: ReadFailure | null): failure is ReadFailure =>
+export const isQuiet = (failure: ReadFailure | null): failure is ReadFailure =>
   holds(failure) && (failure.kind === 'down' || failure.kind === 'unreadable');
 
 /** The failures of a source read by these, and whether they all answered once. */
