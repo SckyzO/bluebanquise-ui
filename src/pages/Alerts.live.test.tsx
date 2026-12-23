@@ -127,6 +127,33 @@ describe('the alerts page of a live site', () => {
     expect(screen.queryByText(/has not answered/)).toBeNull();
   });
 
+  it.each([
+    ['answers 404', notFound, 'Prometheus answered HTTP 404.'],
+    ['refuses the account', forbidden, 'Your account cannot read Prometheus.'],
+  ])('says that the pending ones are old once Prometheus %s', async (_, answer, sentence) => {
+    const { answers } = await openLive('/alerts');
+    const SAID = `Could not refresh: ${sentence}`;
+    answers[PENDING] = answer;
+    await pass(16 * SECOND);
+    // Under All too, while Alertmanager answers.
+    expect(card('Alerts').getByText(SAID)).toBeVisible();
+    state('Pending');
+    expect(card('Alerts').getByText(SAID)).toBeVisible();
+    expect(card('Alerts').getByText('IpmiExporterDown')).toBeVisible();
+    state('Firing');
+    expect(card('Alerts').queryByText(SAID)).toBeNull();
+    // Both refuse: the one that gives most of the list is named under All.
+    answers[ALERTS] = forbidden;
+    await pass(11 * SECOND);
+    state('All');
+    expect(
+      card('Alerts').getByText('Could not refresh: Your account cannot read Alertmanager.')
+    ).toBeVisible();
+    expect(card('Alerts').queryByText(SAID)).toBeNull();
+    state('Pending');
+    expect(card('Alerts').getByText(SAID)).toBeVisible();
+  });
+
   it('has its alerts while the silences have not answered', async () => {
     await openLive('/alerts', { [SILENCES]: down });
     expect(card('Alerts').getByText('DemoHostDown')).toBeVisible();

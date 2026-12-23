@@ -117,6 +117,15 @@ export function Alerts() {
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
   const waiting = unanswered(filter, reads, shown.length);
+  // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
+  // others.
+  const pendingError =
+    filter.state === 'pending' || filter.state === 'all'
+      ? readRefreshError(reads.pending, 'Prometheus')
+      : null;
+  const refreshError =
+    (filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')) ??
+    pendingError;
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -141,10 +150,7 @@ export function Alerts() {
             total={shown.length}
             pendingOnly={reads.alerts.asOf === null}
             pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
-            refreshError={
-              // Prometheus gives the pending ones.
-              filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')
-            }
+            refreshError={refreshError}
             onOpen={open}
             silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
           />
