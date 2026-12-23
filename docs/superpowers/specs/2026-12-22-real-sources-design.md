@@ -312,12 +312,14 @@ max(
 | Failure | What the reader sees |
 |---|---|
 | Two failed reads in a row | A banner at the top of every page. The data stays, and the source's tile says how old it is: "Does not answer. 1 pending, 2 minutes ago" |
-| Two answers in a row that BBUI cannot read | The same banner, which then says "Alertmanager has given no answer BBUI can read for 40 seconds." The tile says what came in place of the data |
+| One failure after which the source is left alone for long: a pack or the federator refuses a good login, or does not answer within 35 s | The same banner, at once. Of a host list that refuses, it says "The cluster's host list refused a login that BBUI accepts. No new data for 2 minutes. Showing its last data." |
+| Two answers in a row that BBUI cannot read | The same banner, which then says "Alertmanager has given no answer BBUI can read for 40 seconds." The tile gives its last text and its age, then what came in place of the data: "3 firing, 2 minutes ago. Alertmanager answered something BBUI cannot read." |
 | Three refresh periods without a new answer | The tile says "Stale". A pack's hosts turn gray |
 | No answer since the page opened | "No data yet" on the tile; the pages say which source they wait for |
 | A pack's summary is a 404 | "Not installed on this site": no banner, and its columns and pages are absent |
 | 403 | "Your account cannot read <source>." Never an outage |
 | Alertmanager starts to answer 403, 404 or 400 | No banner. The alerts and the silences stay, under "Could not refresh: Alertmanager answered HTTP 404." |
+| Prometheus starts to answer one of these | No banner. The Alerts page says the same of Prometheus, under Pending, and under All when it has nothing to say of Alertmanager |
 | 401 from BBUI | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
 | 401 from a pack or the federator | They answer it to a good login too, while `users.yml` is broken. So `/api/v1/me` is asked before each of their reads, and they are asked only when it accepts the login. If one refuses it all the same, the read has failed, and is tried again after 10 minutes at least, since each try opens the login window |
 | Loki or slurmrestd not configured | Logs is absent and Loki's tile says "Not configured"; slurmrestd has no tile, so the jobs card says it |
@@ -331,11 +333,11 @@ max(
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-- One banner for all, with the oldest failure's age. It goes away on the first good answer.
-- **Between one failure and two**, nothing changes on screen: the tile keeps its state until the banner shows. A refusal or a wrong question shows at once.
+- One banner for all, with the age of the source that has been quiet the longest. The age counts from its last answer, or from its first question when it never answered. The banner goes away on the first good answer.
+- **Between one failure and two**, nothing changes on screen: the tile keeps its state until the banner shows. A refusal, a wrong question, or a failure followed by a long wait shows at once.
 - **After a failure**, a read comes again after 30 s when its period is longer: the host list would otherwise be missing for 10 minutes.
 - **Gray follows the packs' own rule**, 3 × the `refresh` that the summary gives, counted from `as_of`. A site that probes every 30 minutes turns gray after 90, while the banner has been there since the first minute.
-- **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
+- **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. When only its value cannot be read, the card says why beside the curve, and does not say "now". A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
 - **A value with no sample now** does not hide its past. A host that has just died keeps its curves, with "—" and the time of the last point drawn: "last point 08:50:00 UTC". The CPU and GPU tiles say "No sample now", and the GPU tile is absent only when its range has no sample either.
 - **An open alert** that fires and does not reach Alertmanager is not over: its drawer says "This alert fires in Prometheus and has not reached Alertmanager".
 - **Notifications** start with the first answer of Alertmanager: what fires then was there before. A source that comes back does not replay what it already announced. A new alert is told by its name and host (`src/data/transitions.ts`), and the same fingerprint is the same alert even when its host changes, as it does when the host list arrives after the alerts.
