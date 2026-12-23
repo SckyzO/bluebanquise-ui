@@ -3,6 +3,7 @@
 import type { PowerState, SlurmState, SourceTile } from '../model';
 import { isStale } from '../rules';
 import type { PackState, SummaryV1 } from '../wire';
+import type { Part } from './parts';
 
 /**
  * The state of every host in every pack, keyed by host then by pack name. Data older than 3 ×
@@ -54,16 +55,17 @@ export function slurmOf(text: string): SlurmState {
   return 'idle';
 }
 
-export function packTile(summary: SummaryV1 | undefined): SourceTile {
-  // A pack that did not answer: gray, and old at once.
-  if (summary === undefined) {
-    return { state: 'unknown', text: 'no answer', version: null, asOf: 0, refresh: 0 };
-  }
+/**
+ * The tile of a pack. Its age is the one of the pack's data, never the time of the read, which is
+ * later and would make old data look fresh.
+ */
+export function packTile({ data, failure }: Part<SummaryV1>): SourceTile {
+  if (data === null) return { state: 'unknown', text: '', version: null, asOf: 0, refresh: 0 };
   return {
-    state: summary.cluster.state,
-    text: summary.cluster.text,
-    version: summary.version,
-    asOf: summary.as_of * 1000,
-    refresh: summary.refresh,
+    state: failure === null ? data.cluster.state : 'unknown',
+    text: data.cluster.text,
+    version: data.version,
+    asOf: data.as_of * 1000,
+    refresh: data.refresh,
   };
 }

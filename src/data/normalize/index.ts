@@ -1,8 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
-import type { InventoryHost, SourceTile, Snapshot } from '../model';
+import type { SourceTile, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
-import type { WireBundle } from '../wire';
 import { fromAmAlerts, fromPromAlerts, fromSilences } from './alerts';
 import { fromAudit } from './audit';
 import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
@@ -10,6 +9,7 @@ import { fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
+import type { Part, WireParts } from './parts';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
@@ -35,30 +35,51 @@ export {
 };
 
 /**
- * Everything the screens read, from one read of every source, but the board: the source reads it
- * apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change.
- * `inventory` gives the hosts, their group and rack; `poll` is the seconds between two reads of
- * Alertmanager, Prometheus and Loki, which give no refresh period of their own.
+ * The seconds between two reads of each tool. A pack gives its refresh period in its summary, a
+ * tool gives none.
  */
-export function fromWire(
-  wire: WireBundle,
-  inventory: readonly InventoryHost[],
-  now: number,
-  poll: number
-): Omit<Snapshot, 'board'> {
-  const states = fromSummaries(wire.summaries, now);
-  const summary = (pack: string) => wire.summaries.find((s) => s.pack === pack);
-  const operation = summary('operation');
-  const slurm = summary('slurm');
-  const slurmNodes = fromSlurmHosts(wire.slurmHosts);
-  const latched = new Set(wire.supervisionHosts.hosts.filter((h) => h.latched).map((h) => h.host));
-  const failed = new Map(wire.supervisionHosts.hosts.map((h) => [h.host, h.failed]));
+export type Refresh = Record<'alertmanager' | 'prometheus' | 'loki', number>;
 
-  const hosts = inventory.map((h) => {
+/** The last answer of a read, normalized, or `missing` when it never answered. */
+function read<T, R>({ data }: Part<T>, normalize: (data: T) => R, missing: NoInfer<R>): R {
+  return data === null ? missing : normalize(data);
+}
+
+/**
+ * The tile of a tool, from the reads it answers: as old as the oldest of them, and unknown as soon
+ * as one failed or never answered.
+ */
+function toolTile(reads: Part<unknown>[], text: string, refresh: number): SourceTile {
+  return {
+    state: reads.every((r) => r.data !== null && r.failure === null) ? 'ok' : 'unknown',
+    text,
+    version: null,
+    asOf: Math.min(...reads.map((r) => r.at ?? 0)),
+    refresh,
+  };
+}
+
+/**
+ * Everything the screens read, from the last answer of every read, but the board: the source reads
+ * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
+ * read that never answered gives an empty list and an unknown tile with no age, never a zero.
+ */
+export function fromWire(parts: WireParts, now: number, refresh: Refresh): Omit<Snapshot, 'board'> {
+  const { supervision, operation, slurm } = parts.summaries;
+  const states = fromSummaries(
+    [supervision, operation, slurm].flatMap(({ data }) => data ?? []),
+    now
+  );
+  const slurmNodes = read(parts.slurmHosts, fromSlurmHosts, new Map());
+  const probed = parts.supervisionHosts.data?.hosts ?? [];
+  const latched = new Set(probed.filter((h) => h.latched).map((h) => h.host));
+  const failed = new Map(probed.map((h) => [h.host, h.failed]));
+
+  const hosts = (parts.inventory.data ?? []).map((h) => {
     const packs = states.get(h.name) ?? {};
     const values = Object.values(packs);
     const fed = fedState(values);
-    const slurmText = slurm?.hosts[h.name]?.text;
+    const slurmText = slurm.data?.hosts[h.name]?.text;
     return {
       name: h.name,
       group: h.group,
@@ -70,7 +91,7 @@ export function fromWire(
       hiddenError: hasHiddenError(fed, values, latched.has(h.name)),
       latched: latched.has(h.name),
       failed: failed.get(h.name) ?? [],
-      power: powerOf(operation?.hosts[h.name]?.text),
+      power: powerOf(operation.data?.hosts[h.name]?.text),
       slurm: slurmText === undefined ? null : slurmOf(slurmText),
       slurmReason: slurmNodes.get(h.name)?.reason ?? '',
       slurmReasonAt: slurmNodes.get(h.name)?.reasonAt ?? null,
@@ -78,36 +99,41 @@ export function fromWire(
     };
   });
 
-  const am = fromAmAlerts(wire.alerts);
-  const pending = fromPromAlerts(wire.pending);
-  const logs = fromLoki(wire.logs);
-  const tool = (text: string): SourceTile => ({
-    state: 'ok',
-    text,
-    version: null,
-    asOf: now,
-    refresh: poll,
-  });
+  const am = read(parts.alerts, fromAmAlerts, []);
+  const pending = read(parts.pending, fromPromAlerts, []);
+  const logs = read(parts.logs, fromLoki, []);
+  // A tool that never answered has no count: zero would read as an answer.
+  const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);
+  const firing = am.filter((a) => a.state === 'firing').length;
   return {
     now,
     hosts,
     sources: {
-      supervision: packTile(summary('supervision')),
+      supervision: packTile(supervision),
       operation: packTile(operation),
       slurm: packTile(slurm),
-      alertmanager: tool(`${am.filter((a) => a.state === 'firing').length} firing`),
-      prometheus: tool(`${pending.length} pending`),
-      loki: tool(`${logs.length} lines`),
+      alertmanager: toolTile(
+        [parts.alerts, parts.silences],
+        count(parts.alerts, `${firing} firing`),
+        refresh.alertmanager
+      ),
+      prometheus: toolTile(
+        [parts.pending],
+        count(parts.pending, `${pending.length} pending`),
+        refresh.prometheus
+      ),
+      loki: toolTile([parts.logs], count(parts.logs, `${logs.length} lines`), refresh.loki),
     },
     alerts: [...am, ...pending],
-    silences: fromSilences(wire.silences),
+    silences: read(parts.silences, fromSilences, []),
     logs,
-    jobs: fromSlurmrestd(wire.jobs),
-    events: [...fromSupervisionEvents(wire.supervisionEvents), ...fromAudit(wire.audit)].sort(
-      byNewest
-    ),
-    actions: fromPackJobs(wire.packJobs),
-    metrics: fromClusterMetrics(wire.metrics),
+    jobs: read(parts.jobs, fromSlurmrestd, { running: [], pending: [] }),
+    events: [
+      ...read(parts.supervisionEvents, fromSupervisionEvents, []),
+      ...read(parts.audit, fromAudit, []),
+    ].sort(byNewest),
+    actions: read(parts.packJobs, fromPackJobs, []),
+    metrics: fromClusterMetrics(parts.metrics),
     // Client-side: the feed adds them (data/feed.ts).
     notifications: [],
   };

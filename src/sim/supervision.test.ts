@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromWire } from '../data/normalize';
-import { INVENTORY } from './inventory';
+import { readWire } from '../data/fixtures/snapshot';
 import { gpuSample } from './metrics';
 import { serialize } from './serialize';
 import { ack, maintStart, maintStop, probe, probePass } from './supervision';
@@ -11,7 +10,7 @@ const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 // A job id as request_probe of the pack writes it: uuid.uuid4, lower case, 8-4-4-4-12.
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-const snapshot = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
+const snapshot = (w: World) => readWire(serialize(w, w.now), w.now);
 const kinds = (w: World, name: string) =>
   w.events
     .filter((e) => e.host === name)

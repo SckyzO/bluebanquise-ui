@@ -1,12 +1,11 @@
 // Test helper: the hosts the data and host page tests read, taken from the seeded simulator and
 // bent where a case needs it: through the world and the wire formats, never by patching the model.
 import type { Snapshot } from '../model';
-import { fromWire } from '../normalize';
 import { createSimulatorSource } from '../../sim';
-import { INVENTORY } from '../../sim/inventory';
 import { serialize } from '../../sim/serialize';
 import { createWorld } from '../../sim/world';
 import type { HostInput } from '../production';
+import { readWire } from './snapshot';
 
 export type FixtureName =
   | 'c017'
@@ -74,7 +73,7 @@ export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): Ho
     // The pack did not answer: no summary, so no key for it on the host.
     const wire = serialize(world, world.now);
     wire.summaries = wire.summaries.filter((s) => s.pack !== silent);
-    snap = fromWire(wire, INVENTORY, world.now, 1);
+    snap = readWire(wire, world.now);
   }
   const detail = source.hostDetail(host)!;
   return {

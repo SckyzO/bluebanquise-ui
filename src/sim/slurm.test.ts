@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromWire } from '../data/normalize';
-import { INVENTORY } from './inventory';
+import { readWire } from '../data/fixtures/snapshot';
 import { serialize } from './serialize';
 import { slurmSummary } from './serialize/slurm';
 import { drainAndRequeue, endJob, spawnJob, slurmState } from './slurm';
@@ -12,7 +11,7 @@ import { advance, createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-const snapshot = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1);
+const snapshot = (w: World) => readWire(serialize(w, w.now), w.now);
 const slurmText = (w: World, name: string) => slurmSummary(w, w.now).hosts[name].text;
 const slurmNodes = (w: World) => w.hosts.filter((h) => h.slurm !== null);
 const utilisation = (w: World) => {

@@ -3,14 +3,14 @@ import { silence } from '../sim/alerts';
 import { INVENTORY } from '../sim/inventory';
 import { serialize } from '../sim/serialize';
 import { createWorld, type World } from '../sim/world';
+import { readWire } from './fixtures/snapshot';
 import type { Silence } from './model';
-import { fromWire } from './normalize';
 import { hostMatcher, hostsOf, silencesOn } from './silences';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const HOUR = 3600e3;
 
-const silencesOf = (w: World) => fromWire(serialize(w, w.now), INVENTORY, w.now, 1).silences;
+const silencesOf = (w: World) => readWire(serialize(w, w.now), w.now).silences;
 
 const made = (matchers: Silence['matchers'], state: Silence['state'] = 'active'): Silence => ({
   id: 's-1',
