@@ -270,6 +270,11 @@ describe('fromRuleAlerts', () => {
     ]);
   });
 
+  it('gives nothing for an alert of a state it does not know, before it reads the labels', () => {
+    const unknown = { state: 'resolved' } as unknown as Wire;
+    expect(read(unknown, {} as Wire)).toEqual([]);
+  });
+
   it('gives no end of the condition to an alert that is not held', () => {
     expect(read(wire())[0]!.keepFiringSince).toBeNull();
     // Go's zero time: no time at all.

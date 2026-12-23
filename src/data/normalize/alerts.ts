@@ -105,10 +105,14 @@ export function fromRuleAlerts(
   known: Known
 ): RuleAlert[] {
   return r.data.alerts
+    .flatMap((alert) =>
+      alert.state === 'pending' || alert.state === 'firing'
+        ? [{ ...alert, state: alert.state }]
+        : []
+    )
     .filter(isKept(rules))
-    .flatMap((alert) => {
+    .map((alert) => {
       const { state, labels, annotations } = alert;
-      if (state === 'inactive') return [];
       const { name, severity, host } = alertFields(labels, annotations, rules, known);
       // NaN when there is none, and negative for the zero time of Go: neither is a time.
       const ended = Date.parse(alert.keepFiringSince ?? '');
@@ -120,7 +124,7 @@ export function fromRuleAlerts(
         activeAt: Date.parse(alert.activeAt),
         keepFiringSince: ended > 0 ? ended : null,
       };
-      return [{ id: labelSetId(labels), found }];
+      return { id: labelSetId(labels), found };
     })
     .sort((a, b) => a.id.localeCompare(b.id) || a.found.activeAt - b.found.activeAt)
     .map(({ found }) => found);

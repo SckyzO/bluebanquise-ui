@@ -552,6 +552,26 @@ describe('a source that fails', () => {
     ],
     ['Prometheus', PENDING, { status: 'success', data: {} }, 'pending'],
     ['Prometheus', PENDING, { status: 'success', data: null }, 'pending'],
+    // Only the alerts of the rules read the end of a condition, and this one has no text.
+    [
+      'Prometheus',
+      PENDING,
+      {
+        status: 'success',
+        data: {
+          alerts: [
+            {
+              labels: { alertname: 'NodeDown' },
+              annotations: {},
+              state: 'firing',
+              activeAt: '2026-12-23T06:00:00Z',
+              keepFiringSince: { toString: 1 },
+            },
+          ],
+        },
+      },
+      'pending',
+    ],
   ])('says that %s cannot be read, and the page goes on: %s %j', async (name, url, body, read) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { answers, snapshot } = opened();

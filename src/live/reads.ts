@@ -6,6 +6,7 @@ import {
   fromGpuInventory,
   fromPromAlerts,
   fromPromFiring,
+  fromRuleAlerts,
   fromSilences,
 } from '../data/normalize';
 import { GPU_INVENTORY } from '../data/promql';
@@ -69,6 +70,7 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       check: readable(listAt('data', 'alerts'), (r: PromAlertsResponse) => [
         fromPromAlerts(r, rules, null),
         fromPromFiring(r, rules, null),
+        fromRuleAlerts(r, rules, null),
       ]),
     },
     gpus: {

@@ -20,6 +20,8 @@ describe('conditionOf', () => {
     ['a > 5 and b > 1', null],
     ['a > 5 or b', null],
     ['a unless b > 5', null],
+    // Keywords are case-insensitive in PromQL.
+    ['a UNLESS b > 5', null],
     ['a > b', null],
     ['5 < a', null],
     ['a > 5 * 2', null],
@@ -82,6 +84,10 @@ describe('fromRules', () => {
   it('keeps the error of a rule Prometheus cannot evaluate', () => {
     expect(one({ health: 'err', lastError: 'many-to-many' }).error).toBe('many-to-many');
     expect(one({ health: 'unknown' }).error).toBeNull();
+  });
+
+  it.each([undefined, ''])('gives a text to an error with the reason %j', (lastError) => {
+    expect(one({ health: 'err', lastError }).error).toBe('Prometheus gave no reason');
   });
 
   it('leaves out a rule that does not alert', () => {
