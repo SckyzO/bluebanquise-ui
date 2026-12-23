@@ -367,7 +367,7 @@ postgresql://bbui:<password>@db.example.org/bbui?sslmode=verify-full
 
 - Put that line in a file and name it in `BBUI_DATABASE_URL_FILE`, not in `BBUI_DATABASE_URL`: `docker inspect` shows the variables. Give the file the group and the mode of slurmrestd's token.
 - In the password, write `%`, `@`, `/`, `?` and `#` as `%25`, `%40`, `%2F`, `%3F` and `%23`.
-- `sslmode=verify-full` encrypts the connection and checks the server's certificate. With a private CA, add `&sslrootcert=<path>`, a file the container can read. Today `require`, `prefer` and `verify-ca` do the same as `verify-full`, with a warning at the start. With no `sslmode`, nothing is encrypted, the data included.
+- `sslmode=verify-full` encrypts the connection and checks the server's certificate. With a private CA, add `&sslrootcert=<path>`, a file the container can read. BBUI reads the certificate files when it starts: restart it after renewing one. Today `require`, `prefer` and `verify-ca` do the same as `verify-full`, with a warning at the start. With no `sslmode`, nothing is encrypted, the data included.
 - The data directory is not needed then.
 
 #### Backups
@@ -406,13 +406,13 @@ docker tag bluebanquise-ui:latest bluebanquise-ui:previous
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
-With SQLite, BBUI first copies the database beside itself, as `bbui.db.before-<version>`, where the version is the new one. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
+With SQLite, BBUI first copies the database beside itself, as `bbui.db.schema-<n>.before-<version>`, where `<n>` is the schema the copy holds and `<version>` the new version. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
 
-An older image refuses a database that a newer one has migrated. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
+An older image refuses a database that a newer one has migrated, and names the most recent copy it can read, when there is one. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
 
 ```bash
 docker stop <container> &&
-  cp bbui.db.before-<version> restored.db &&
+  cp bbui.db.schema-<n>.before-<version> restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&
   find . -maxdepth 1 \( -name bbui.db -o -name bbui.db-wal -o -name bbui.db-shm \) -exec mv -t "$aside" {} + &&
   mv restored.db bbui.db &&

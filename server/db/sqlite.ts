@@ -1,13 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  linkSync,
-  lstatSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from 'node:fs';
+import { chmodSync, linkSync, lstatSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -174,31 +165,42 @@ export async function backupSqlite(path: string, to: string): Promise<void> {
   }
 }
 
-const copyName = (path: string, appVersion: string) => `${basename(path)}.before-${appVersion}`;
+/** The schema the copy holds, then the version that was about to migrate it. */
+const copyName = (path: string, schema: number, appVersion: string) =>
+  `${basename(path)}.schema-${schema}.before-${appVersion}`;
+
+/** The copies beside the database, the most recent first. */
+function listCopies(path: string): { name: string; schema: number; time: number }[] {
+  const dir = dirname(path);
+  const prefix = `${basename(path)}.schema-`;
+  return (
+    readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.startsWith(prefix))
+      .flatMap(({ name }) => {
+        // Only our own copies: somebody may keep a file of theirs under the same prefix.
+        const [, schema] =
+          /^(\d+)\.before-\d+\.\d+\.\d+(-[\w.-]+)?$/.exec(name.slice(prefix.length)) ?? [];
+        // What a killed copy left, and SQLite's files beside a copy, would pass as a pre-release.
+        if (!schema || /(\.partial|-wal|-shm|-journal)$/.test(name)) return [];
+        return [{ name, schema: Number(schema), time: statSync(join(dir, name)).mtimeMs }];
+      })
+      // By schema, then version, when the clock is too coarse to tell two copies apart.
+      .sort((a, b) => b.time - a.time || b.name.localeCompare(a.name, 'en', { numeric: true }))
+  );
+}
 
 /** Removes the oldest copies. `latest` stays, even if the clock was set back. */
 function removeOldCopies(path: string, latest: string): void {
-  const dir = dirname(path);
-  const prefix = copyName(path, '');
-  const others = readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.startsWith(prefix) && entry.name !== latest)
-    .map(({ name }) => name)
-    // Only our own copies: somebody may keep a file of theirs under the same prefix.
-    .filter((name) => /^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(name.slice(prefix.length)))
-    // What a killed copy left, and SQLite's files beside a copy, would pass as a pre-release.
-    .filter((name) => !/(\.partial|-wal|-shm|-journal)$/.test(name))
-    .map((name) => ({ name, time: statSync(join(dir, name)).mtimeMs }))
-    // By version when the clock is too coarse to tell two copies apart.
-    .sort((a, b) => b.time - a.time || b.name.localeCompare(a.name, 'en', { numeric: true }));
-  for (const { name } of others.slice(COPIES_KEPT - 1)) rmSync(join(dir, name));
+  const others = listCopies(path).filter(({ name }) => name !== latest);
+  for (const { name } of others.slice(COPIES_KEPT - 1)) rmSync(join(dirname(path), name));
 }
 
 function createSession(db: DatabaseSync, path: string, appVersion: string): Session {
   return {
     run: async (sql) => db.exec(sql),
     query: async (sql, params) => select(db, sql, params),
-    copy: async () => {
-      const name = copyName(path, appVersion);
+    copy: async (from) => {
+      const name = copyName(path, from, appVersion);
       try {
         await copyDatabase(path, join(dirname(path), name));
         removeOldCopies(path, name);
@@ -207,9 +209,14 @@ function createSession(db: DatabaseSync, path: string, appVersion: string): Sess
       }
       return name;
     },
-    goBack: (newerVersion) => {
-      const name = copyName(path, newerVersion);
-      return existsSync(join(dirname(path), name)) ? `restore ${name}` : '';
+    goBack: (schema) => {
+      try {
+        const latest = listCopies(path).find((copy) => copy.schema <= schema);
+        return latest ? `restore ${latest.name}` : '';
+      } catch (error) {
+        // The refusal matters more than the name of a copy.
+        return `restore a copy (cannot list ${dirname(path)}: ${oneLine(error)})`;
+      }
     },
   };
 }
