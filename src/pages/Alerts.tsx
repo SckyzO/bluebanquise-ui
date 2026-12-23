@@ -139,6 +139,7 @@ export function Alerts() {
             now={now}
             total={shown.length}
             pendingOnly={reads.alerts.asOf === null}
+            pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
             onOpen={open}
             silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
           />

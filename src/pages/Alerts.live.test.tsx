@@ -131,6 +131,21 @@ describe('the alerts page of a live site', () => {
     expect(card('Alerts').getByText('No alert matches')).toBeVisible();
   });
 
+  it('says that the pending ones are not known while Prometheus is silent', async () => {
+    const { answers } = await openLive('/alerts', { [PENDING]: down });
+    expect(
+      card('Alerts').getByText(
+        /^\d alerts in \d groups, grouped by alertname\. The pending ones are not known\.$/
+      )
+    ).toBeVisible();
+    state('Firing');
+    expect(card('Alerts').getByText(/^3 alerts in 3 groups, grouped by alertname$/)).toBeVisible();
+    state('All');
+    answers[PENDING] = () => json(firing());
+    await pass(31 * SECOND);
+    expect(main()).not.toHaveTextContent('not known');
+  });
+
   it('does not say that a group has no alert before the host list has answered', async () => {
     const { answers } = await openLive('/alerts?group=fn_compute', { [HOSTS]: down });
     expect(card('Alerts').getByText('No answer yet from the host list.')).toBeVisible();

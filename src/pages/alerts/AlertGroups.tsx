@@ -104,7 +104,7 @@ const ROW = '[data-alert-fp]';
  * silence button. A click on a row calls `onOpen` with its fingerprint. Only a machine of `hosts`,
  * the host list, links to its page. `pendingOnly` while
  * Alertmanager has not answered: the alerts are the pending ones of Prometheus, and nobody has said
- * how many fire.
+ * how many fire. `pendingUnknown` while Prometheus has not, and the pending ones belong in the list.
  */
 export function AlertGroups({
   groups,
@@ -112,6 +112,7 @@ export function AlertGroups({
   now,
   total,
   pendingOnly,
+  pendingUnknown,
   silence,
   onOpen,
 }: {
@@ -120,6 +121,7 @@ export function AlertGroups({
   now: number;
   total: number;
   pendingOnly: boolean;
+  pendingUnknown: boolean;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
@@ -232,7 +234,7 @@ export function AlertGroups({
     <div ref={panel}>
       <Panel
         title="Alerts"
-        sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname`}
+        sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname${pendingUnknown ? '. The pending ones are not known.' : ''}`}
         flush
       >
         {groups.length === 0 ? (
