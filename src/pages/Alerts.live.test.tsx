@@ -221,6 +221,33 @@ describe('the drawer of an alert on a live site', () => {
     expect(drawer().queryByRole('button', { name: /silence/i })).toBeNull();
   });
 
+  it('gives the severity of the alert as Alertmanager holds it', async () => {
+    const paged = amAlert('SwitchPortDown', { instance: 'sw1:9116', severity: 'page' });
+    await openLive(`/alerts?alert=${encodeURIComponent(paged.fingerprint)}`, {
+      [ALERTS]: () => json([paged]),
+    });
+    expect(labels()).toContainEqual(['severity', 'page']);
+  });
+
+  it('gives no link to a machine and shows every label before the host list has answered', async () => {
+    const { answers } = await openLive(url, { [HOSTS]: down, [ALERTS]: () => json([SWITCH]) });
+    expect(labels()).toEqual([
+      ['alertname', 'SwitchPortDown'],
+      ['severity', 'critical'],
+      ['instance', 'sw1:9116'],
+      ['port', '12'],
+      ['team', 'network'],
+    ]);
+    expect(screen.queryByRole('link', { name: 'sw1', hidden: true })).toBeNull();
+    const row = document.querySelector('li[data-row]');
+    expect(row).toHaveTextContent(/^sw1/);
+    answers[HOSTS] = () => json({ hosts: [{ host: 'sw1', group: 'fn_switch', groups: [] }] });
+    await pass(31 * SECOND);
+    expect(drawer().getByRole('link', { name: 'sw1' })).toHaveAttribute('href', '/hosts/sw1');
+    expect(screen.getAllByRole('link', { name: 'sw1', hidden: true })).toHaveLength(2);
+    expect(labels()).not.toContainEqual(['port', '12']);
+  });
+
   it('shows the host it names, when that host is not in the inventory', async () => {
     const lost = amAlert('NodeDown', { host: 'sw9' });
     await openLive(`/alerts?alert=${encodeURIComponent(lost.fingerprint)}`, {

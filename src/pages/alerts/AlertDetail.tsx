@@ -54,12 +54,12 @@ function Labels({
   // The labels Alertmanager holds, then the inventory facts of the host: two lists, as they are two things.
   const labels: [string, string | undefined][] = [
     ['alertname', alert.name],
-    ['severity', alert.severity],
-    ['host', alert.host ?? alert.labels.host],
+    ['severity', alert.labels.severity],
+    ['host', (host === undefined ? null : alert.host) ?? alert.labels.host],
     ['rack', alert.rack ?? fact('rack')],
   ];
-  // With no host of the inventory to say what it is about, every label it has.
-  if (alert.host === null) {
+  // With no host of the host list to say what it is about, every label it has.
+  if (host === undefined) {
     const given = new Set(labels.map(([name]) => name));
     const others = Object.entries(alert.labels).filter(([name]) => !given.has(name));
     labels.push(...others.sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -223,9 +223,9 @@ export function AlertDetail({
                 )}
               </>
             )}
-            {canRead && alert.host !== null && (
-              <Link href={`/hosts/${alert.host}`} variant="underline" className="text-sm">
-                {alert.host}
+            {canRead && host !== undefined && (
+              <Link href={`/hosts/${host.name}`} variant="underline" className="text-sm">
+                {host.name}
               </Link>
             )}
             <ExternalLinkButton

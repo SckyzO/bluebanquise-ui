@@ -8,7 +8,7 @@ import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
-import type { Alert } from '../../data/model';
+import type { Alert, Host } from '../../data/model';
 import { alertTitle } from './alertTitle';
 import type { AlertGroup } from './groups';
 import { SILENCE_HOURS } from './useAlertActions';
@@ -21,11 +21,13 @@ interface SilenceHandlers {
 
 function GroupRows({
   alerts,
+  hosts,
   now,
   silence,
   onOpen,
 }: {
   alerts: Alert[];
+  hosts: ReadonlyMap<string, Host>;
   now: number;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
@@ -40,8 +42,8 @@ function GroupRows({
           className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ps-12 text-sm"
         >
           <span className="w-20 shrink-0 font-mono">
-            {a.host === null ? (
-              '—'
+            {a.host === null || !hosts.has(a.host) ? (
+              (a.host ?? '—')
             ) : (
               <Link to={`/hosts/${a.host}`} className="underline-offset-2 hover:underline">
                 {a.host}
@@ -99,12 +101,14 @@ const ROW = '[data-alert-fp]';
  * The alerts by alertname, each group foldable. The first one starts open, and stays the one open
  * by default when the counts reorder the groups; a choice of the user (open or folded) is kept for
  * the group while it exists. `silence` is null where the user cannot silence: the rows then have no
- * silence button. A click on a row calls `onOpen` with its fingerprint. `pendingOnly` while
+ * silence button. A click on a row calls `onOpen` with its fingerprint. Only a machine of `hosts`,
+ * the host list, links to its page. `pendingOnly` while
  * Alertmanager has not answered: the alerts are the pending ones of Prometheus, and nobody has said
  * how many fire.
  */
 export function AlertGroups({
   groups,
+  hosts,
   now,
   total,
   pendingOnly,
@@ -112,6 +116,7 @@ export function AlertGroups({
   onOpen,
 }: {
   groups: AlertGroup[];
+  hosts: ReadonlyMap<string, Host>;
   now: number;
   total: number;
   pendingOnly: boolean;
@@ -288,7 +293,13 @@ export function AlertGroups({
                       ))}
                     </button>
                     {open && (
-                      <GroupRows alerts={g.alerts} now={now} silence={silence} onOpen={onOpen} />
+                      <GroupRows
+                        alerts={g.alerts}
+                        hosts={hosts}
+                        now={now}
+                        silence={silence}
+                        onOpen={onOpen}
+                      />
                     )}
                   </li>
                 );

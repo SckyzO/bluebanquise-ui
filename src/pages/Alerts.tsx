@@ -135,6 +135,7 @@ export function Alerts() {
         {waiting === null ? (
           <AlertGroups
             groups={groups}
+            hosts={byName}
             now={now}
             total={shown.length}
             pendingOnly={reads.alerts.asOf === null}
