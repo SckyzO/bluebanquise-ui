@@ -3,6 +3,7 @@
 // past a share of it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
 import { checkLabel, checkShort } from '../../data/checks';
+import { matches, type AlertMatcher } from '../../data/matchers';
 import type { Alert, Board, Host, HostDetail, Plan, Snapshot } from '../../data/model';
 import { inMaintenance, isStale, slurmReasonParts } from '../../data/production';
 import { planSuffix } from '../../data/validate';
@@ -19,8 +20,11 @@ const BY_SEVERITY: Record<Alert['severity'], { chip: Chip; rank: number }> = {
 // The cause order on a node, its first signal naming it: a maintenance says why someone took the
 // node out, a node that is gone explains the rest, alerts restate checks, and a drain is most often
 // the consequence of them all. "Also on these nodes" lists the others in the same order.
-const ORDER = ['maint:', 'alert:NodeDown', 'check:', 'alert:', 'slurm:down:', 'slurm:drain:'];
-const orderOf = (cause: string) => ORDER.findIndex((prefix) => cause.startsWith(prefix));
+// The alert that says the node is down goes by its flag: its name is the site's.
+const HOST_DOWN = 'hostDown:';
+const ORDER = ['maint:', HOST_DOWN, 'check:', 'alert:', 'slurm:down:', 'slurm:drain:'];
+const orderOf = ({ cause, hostDown }: Pick<Signal, 'cause' | 'hostDown'>) =>
+  ORDER.findIndex((prefix) => (hostDown ? HOST_DOWN : cause).startsWith(prefix));
 
 // A signal before its time is settled: `at` is null when it has none of its own.
 type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback'> & { at: number | null };
@@ -41,12 +45,19 @@ const checksOf = (text: string) =>
     .map((id) => id.trim())
     .filter((id) => id !== '');
 
+/** The alerts of a host that are a signal. */
+interface HostAlerts {
+  /** The one that says it is down, the most severe, then oldest, of those that do. */
+  down: Alert | undefined;
+  /** The others, at most one per name, the most severe, then oldest, first. */
+  others: Alert[];
+}
+
 /** What the signals read of a snapshot, indexed once for all its hosts. */
 interface Reads {
   sources: Snapshot['sources'];
   now: number;
-  /** By host: the alerts that are a signal, at most one per name, the most severe, then oldest, first. */
-  alerts: Map<string, Alert[]>;
+  alerts: Map<string, HostAlerts>;
   /** By host: its Supervision Error events, newest first. */
   errors: Map<string, SupervisionError[]>;
   /** By id: when each silence ends. */
@@ -59,26 +70,39 @@ const bySeverity = (a: Alert, b: Alert) =>
   a.since - b.since ||
   (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-function readsOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>): Reads {
-  const alerts = new Map<string, Alert[]>();
+/** A host's alerts, by what they say of it. `isDown`: the alert says that its host is down. */
+function hostAlertsOf(list: Alert[], isDown: (a: Alert) => boolean): HostAlerts {
+  const sorted = [...list].sort(bySeverity);
+  // Looked for before the names are told apart: a more severe alert of the same name can be about
+  // something else, another job's exporter say.
+  const down = sorted.find(isDown);
+  // Two alerts of one name are one cause on the node: the first, the most severe, stands for it.
+  const names = new Set<string>();
+  const others = sorted.filter((a) => {
+    if (a === down || names.has(a.name)) return false;
+    if (a.name === down?.name && isDown(a)) return false;
+    names.add(a.name);
+    return true;
+  });
+  return { down, others };
+}
+
+function readsOf(
+  snapshot: Snapshot,
+  details: ReadonlyMap<string, HostDetail>,
+  isDown: (a: Alert) => boolean
+): Reads {
+  const byHost = new Map<string, Alert[]>();
   for (const a of snapshot.alerts) {
     // A pending alert is not firing yet, and one with no host label is about no node. An inhibited
-    // one repeats the alert that inhibits it (NodeDown) on the same node: it is left out, from the
-    // cause and from "Also on these nodes".
+    // one repeats the alert that inhibits it (the host-down one) on the same node: it is left out,
+    // from the cause and from "Also on these nodes".
     if (a.host === null || (a.state !== 'firing' && a.state !== 'silenced')) continue;
-    const list = alerts.get(a.host);
-    if (list === undefined) alerts.set(a.host, [a]);
+    const list = byHost.get(a.host);
+    if (list === undefined) byHost.set(a.host, [a]);
     else list.push(a);
   }
-  for (const [host, list] of alerts) {
-    list.sort(bySeverity);
-    // Two alerts of one name are one cause on the node: the first, the most severe, stands for it.
-    const names = new Set<string>();
-    alerts.set(
-      host,
-      list.filter((a) => !names.has(a.name) && names.add(a.name))
-    );
-  }
+  const alerts = new Map([...byHost].map(([host, list]) => [host, hostAlertsOf(list, isDown)]));
   const errors = new Map<string, SupervisionError[]>();
   for (const e of snapshot.events) {
     if (e.kind !== 'Error' || e.src !== 'supervision' || e.host === null) continue;
@@ -105,7 +129,8 @@ const ALERT = 'alert:';
 export const alertOf = (cause: string): string | null =>
   cause.startsWith(ALERT) ? cause.slice(ALERT.length) : null;
 
-function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, number>): Raw {
+function alertSignal(a: Alert, hostDown: boolean, silenceEnds: ReadonlyMap<string, number>): Raw {
+  const label = hostDown ? 'Node down' : a.name;
   // Silenced until the last of the silences Alertmanager names for it ends. A time interval mutes
   // with no silence: no end to say.
   let until: number | null = null;
@@ -122,6 +147,7 @@ function alertSignal(a: Alert, label: string, silenceEnds: ReadonlyMap<string, n
     at: a.since,
     silencedUntil: until,
     summary: a.summary,
+    hostDown,
   };
 }
 
@@ -156,6 +182,7 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
     at,
     silencedUntil: null,
     summary: null,
+    hostDown: false,
   };
 }
 
@@ -176,6 +203,7 @@ function slurmSignal(h: Host): Raw | null {
     at: h.slurmReasonAt,
     silencedUntil: null,
     summary: null,
+    hostDown: false,
   };
 }
 
@@ -199,6 +227,7 @@ function maintenanceSignal(
     at: read === null ? null : read.since,
     silencedUntil: null,
     summary: null,
+    hostDown: false,
     maintenance,
   };
 }
@@ -207,16 +236,15 @@ function maintenanceSignal(
 function signalsOf(h: Host, r: Reads): Found[] {
   const input = { detail: { host: h }, sources: r.sources };
   const supervision = !isStale(input, 'supervision');
-  const alerts = r.alerts.get(h.name) ?? [];
-  const down = alerts.find((a) => a.name === 'NodeDown');
+  const { down, others = [] } = r.alerts.get(h.name) ?? {};
   const signals: Found[] = [];
   if (supervision && inMaintenance(h)) {
     signals.push(maintenanceSignal(r.details.get(h.name), r.now));
   }
-  if (down !== undefined) signals.push(alertSignal(down, 'Node down', r.silenceEnds));
+  if (down !== undefined) signals.push(alertSignal(down, true, r.silenceEnds));
   const check = supervision ? checkSignal(h, r.errors.get(h.name) ?? []) : null;
   if (check !== null) signals.push(check);
-  for (const a of alerts) if (a !== down) signals.push(alertSignal(a, a.name, r.silenceEnds));
+  for (const a of others) signals.push(alertSignal(a, false, r.silenceEnds));
   const slurm = isStale(input, 'slurm') ? null : slurmSignal(h);
   if (slurm !== null) signals.push(slurm);
   return signals;
@@ -249,7 +277,7 @@ function namingRacks(nodes: Node[], rackSize: Map<string, number>, percent: numb
 function titlesOf(s: Signal, racks: string[]): [title: string, publicTitle: string] {
   if (racks.length === 0) return [s.label, s.publicLabel];
   const list = racks.join(', ');
-  if (s.cause === 'alert:NodeDown') {
+  if (s.hostDown) {
     const down = racks.length === 1 ? `Rack ${list} is down` : `Racks ${list} are down`;
     return [down, down];
   }
@@ -268,7 +296,7 @@ function alsoOf(nodes: Node[]): Item['also'] {
         found.set(label, {
           label,
           count: 1,
-          order: orderOf(others.find((o) => o.also === label)!.cause),
+          order: orderOf(others.find((o) => o.also === label)!),
         });
     }
   }
@@ -347,14 +375,16 @@ function itemOf(
  * board gives the first-seen times of the signals with no time of their own, the snapshot's time
  * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest;
  * a tie keeps the order the causes are met in the inventory, as the rows sort again anyway.
+ * `hostDown`: the matchers of the alert that says a host is down.
  */
 export function itemsOf(
   snapshot: Snapshot,
   board: Board,
   details: ReadonlyMap<string, HostDetail>,
-  config: OperationsConfig
+  config: OperationsConfig,
+  hostDown: readonly AlertMatcher[]
 ): Item[] {
-  const r = readsOf(snapshot, details);
+  const r = readsOf(snapshot, details, (a) => matches(hostDown, a.labels));
   const rackSize = new Map<string, number>();
   const byCause = new Map<string, Node[]>();
   snapshot.hosts.forEach((host, index) => {
@@ -375,8 +405,10 @@ export function itemsOf(
       others,
       maintenance,
     };
-    const nodes = byCause.get(raw.cause);
-    if (nodes === undefined) byCause.set(raw.cause, [node]);
+    // A node that is down shares no item with one that has an alert of the same name.
+    const key = `${raw.hostDown ? HOST_DOWN : ''}${raw.cause}`;
+    const nodes = byCause.get(key);
+    if (nodes === undefined) byCause.set(key, [node]);
     else nodes.push(node);
   });
 
@@ -412,8 +444,9 @@ export function itemsOf(
  */
 export function untimedKeys(snapshot: Snapshot): string[] {
   // A maintenance gets its time with its detail, not from the store: never sent, so the details
-  // are not needed here.
-  const r = readsOf(snapshot, new Map());
+  // are not needed here. An alert has its own time, so which one says that a host is down is not
+  // either.
+  const r = readsOf(snapshot, new Map(), () => false);
   const keys: string[] = [];
   for (const h of snapshot.hosts) {
     for (const s of signalsOf(h, r)) {

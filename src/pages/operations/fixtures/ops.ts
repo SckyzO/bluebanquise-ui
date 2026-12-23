@@ -118,10 +118,12 @@ export function makeHosts(nodeset: string, over: Partial<Host> = {}): Host[] {
 }
 
 export function makeAlert(over: Partial<Alert> & Pick<Alert, 'name'>): Alert {
+  const { name, host = null, severity = 'warning' } = over;
   return {
-    fp: `${over.name}|${over.host ?? ''}`,
-    severity: 'warning',
-    host: null,
+    fp: `${name}|${host ?? ''}`,
+    severity,
+    host,
+    labels: { alertname: name, severity, ...(host !== null && { host }) },
     summary: '',
     since: NOW,
     state: 'firing',
@@ -273,6 +275,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     atIsFallback: startIsFallback,
     silencedUntil: null,
     summary: null,
+    hostDown: false,
   });
   return {
     cause,

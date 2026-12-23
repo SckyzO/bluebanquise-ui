@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
 import type { Host } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
@@ -141,7 +141,13 @@ describe('backRowsOf', () => {
 
   it('the seeded world brings c088 and c122 back today', () => {
     const { snapshot, board, details } = seededOps();
-    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    const items = itemsOf(
+      snapshot,
+      board,
+      details,
+      DEFAULT_OPERATIONS,
+      DEFAULT_CONFIG.alerts.hostDown
+    );
     const inItem = new Set(items.flatMap((i) => i.hosts));
     const back = backRowsOf(board, snapshot, inItem, TODAY);
     expect(back.map((r) => [r.hosts, r.title, r.by, r.at, r.outSince])).toEqual([

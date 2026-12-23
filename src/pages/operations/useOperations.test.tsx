@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, type Role } from '../../app/role';
+import { ConfigContext, validateConfig } from '../../config';
 import type { Host, Snapshot } from '../../data/model';
 import { DataSourceProvider } from '../../data/source';
 import { makeReturn } from './fixtures/back';
@@ -199,6 +200,24 @@ describe('useOperations', () => {
     expect(ops.hostless).toBe(1);
     expect(ops.items.map((i) => i.hosts)).toEqual([['c003']]);
     expect(ops.board).toBe(snapshot.board);
+  });
+
+  it('reads which alert says that a host is down from the configuration', () => {
+    const snapshot = makeSnapshot({
+      hosts,
+      alerts: [makeAlert({ name: 'HostGone', host: 'c001' })],
+    });
+    const { config } = validateConfig({ alerts: { hostDown: 'alertname="HostGone"' } });
+    const Now = nowWrapper(fakeSource(snapshot).source);
+    const { result } = renderHook(() => useOperations('today', 'cause'), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ConfigContext value={{ config, warning: null }}>
+          <Now>{children}</Now>
+        </ConfigContext>
+      ),
+    });
+    expect(result.current.items.map((i) => i.title)).toEqual(['Node down']);
+    expect(render(snapshot, 'today').items.map((i) => i.title)).toEqual(['HostGone']);
   });
 });
 

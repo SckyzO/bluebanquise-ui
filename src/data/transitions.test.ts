@@ -10,6 +10,7 @@ const alert = (name: string, host: string | null, state: Alert['state'], fp = 'f
   summary: '',
   since: 0,
   state,
+  labels: { alertname: name },
 });
 
 describe('alertKey', () => {

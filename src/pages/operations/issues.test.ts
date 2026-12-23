@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_OPERATIONS, type OperationsConfig } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS, type OperationsConfig } from '../../config';
+import { parseMatchers } from '../../data/matchers';
 import type { Alert, Board, Host, HostDetail, Plan, Silence, Snapshot } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { host as simHost } from '../../sim/world';
@@ -24,6 +25,8 @@ import type { Item } from './types';
 // more than twice that on a GitHub runner, past Vitest's 5 s.
 const SCENARIO_TIMEOUT = 20_000;
 
+const HOST_DOWN = DEFAULT_CONFIG.alerts.hostDown;
+
 interface Case {
   hosts: Host[];
   alerts?: Alert[];
@@ -33,6 +36,8 @@ interface Case {
   maintenance?: Record<string, { since: number; by: string; reason: string }>;
   board?: Board;
   config?: Partial<OperationsConfig>;
+  /** The matchers of the alert that says a host is down, as config.json writes them. */
+  hostDown?: string;
   sources?: Partial<Snapshot['sources']>;
 }
 
@@ -59,7 +64,8 @@ function run(c: Case): { snapshot: Snapshot; items: Item[] } {
       .map((h) => [h.name, maintenanceDetail(h, maint[h.name])])
   );
   const config = { ...DEFAULT_OPERATIONS, ...c.config };
-  return { snapshot, items: itemsOf(snapshot, snapshot.board, details, config) };
+  const hostDown = c.hostDown === undefined ? HOST_DOWN : parseMatchers(c.hostDown)!;
+  return { snapshot, items: itemsOf(snapshot, snapshot.board, details, config, hostDown) };
 }
 
 const itemsOfCase = (c: Case) => run(c).items;
@@ -229,7 +235,7 @@ describe('signals', () => {
     const details = new Map([
       ['c301', maintenanceDetail(never, { since: NOW - HOUR, by: 'jdoe', reason: 'RAM' })],
     ]);
-    expect(itemsOf(snapshot, snapshot.board, details, DEFAULT_OPERATIONS)).toEqual([]);
+    expect(itemsOf(snapshot, snapshot.board, details, DEFAULT_OPERATIONS, HOST_DOWN)).toEqual([]);
     // The other packs still count.
     const drained = {
       ...never,
@@ -286,6 +292,116 @@ describe('signals', () => {
       { label: 'NodeHighLoad', count: 1 },
       { label: 'Slurm down', count: 1 },
     ]);
+  });
+
+  describe('the alert that says a host is down, by its matchers', () => {
+    const TWO_NAMES = 'alertname=~"HostInstanceDown|DemoHostDown"';
+    const BY_JOB = 'alertname="TargetDown", job=~".+_node"';
+    const latched = (name: string) =>
+      makeHost(name, { latched: true, failed: ['ssh_check_dmesg_errors'] });
+    const target = (host: string, job: string, over: Partial<Alert> = {}) =>
+      makeAlert({
+        name: 'TargetDown',
+        host,
+        fp: `TargetDown|${host}|${job}`,
+        labels: { alertname: 'TargetDown', host, job },
+        ...over,
+      });
+    const named = (items: Item[]) => items.map((i) => [i.title, i.hosts, i.also]);
+
+    it('a firing HostInstanceDown leads as NodeDown does by default, and names a rack', () => {
+      const down = (host: string) =>
+        makeAlert({ name: 'HostInstanceDown', severity: 'critical', host });
+      const [item, ...rest] = itemsOfCase({
+        hosts: [latched('c001')],
+        alerts: [down('c001'), highLoad('c001', NOW)],
+        hostDown: TWO_NAMES,
+      });
+      expect(rest).toEqual([]);
+      expect([item.title, item.cause, item.chip]).toEqual([
+        'Node down',
+        'alert:HostInstanceDown',
+        'Critical',
+      ]);
+      expect(item.signals.get('c001')!.hostDown).toBe(true);
+      expect(item.also).toEqual([
+        { label: 'Kernel errors', count: 1 },
+        { label: 'NodeHighLoad', count: 1 },
+      ]);
+      const rack = makeHosts('c[001-004]', { rack: 'r07' });
+      const racked = { hosts: rack, alerts: rack.map((h) => down(h.name)) };
+      expect(itemsOfCase({ ...racked, hostDown: TWO_NAMES }).map((i) => i.title)).toEqual([
+        'Rack r07 is down',
+      ]);
+      // With the default, it is an alert among others.
+      expect(itemsOfCase(racked).map((i) => i.title)).toEqual(['HostInstanceDown in rack r07']);
+    });
+
+    it('NodeDown is an alert among others once the matchers name another', () => {
+      const items = itemsOfCase({
+        hosts: [latched('c001')],
+        alerts: [nodeDown('c001')],
+        hostDown: TWO_NAMES,
+      });
+      expect(named(items)).toEqual([
+        ['Kernel errors (dmesg)', ['c001'], [{ label: 'NodeDown', count: 1 }]],
+      ]);
+    });
+
+    it('in "Also on these nodes", it comes before the check, whatever its name', () => {
+      const [item] = itemsOfCase({
+        hosts: [latched('c001')],
+        alerts: [
+          makeAlert({ name: 'DemoHostDown', host: 'c001' }),
+          makeAlert({ name: 'AHighLoad', host: 'c001' }),
+        ],
+        maintenance: { c001: { since: NOW - HOUR, by: 'jdoe', reason: 'DIMM swap' } },
+        hostDown: TWO_NAMES,
+      });
+      expect(item.also.map((a) => a.label)).toEqual(['Node down', 'Kernel errors', 'AHighLoad']);
+    });
+
+    it('several on a node: the most severe leads, and the others are listed once each', () => {
+      const items = itemsOfCase({
+        hosts: [makeHost('c001')],
+        alerts: [
+          makeAlert({ name: 'DemoHostDown', host: 'c001', since: NOW - HOUR }),
+          makeAlert({ name: 'DemoHostDown', host: 'c001', since: NOW - MINUTE }),
+          makeAlert({ name: 'HostInstanceDown', severity: 'critical', host: 'c001' }),
+          makeAlert({ name: 'HostInstanceDown', host: 'c001', since: NOW - HOUR }),
+        ],
+        hostDown: TWO_NAMES,
+      });
+      expect(named(items)).toEqual([
+        ['Node down', ['c001'], [{ label: 'DemoHostDown', count: 1 }]],
+      ]);
+      expect(items[0].cause).toBe('alert:HostInstanceDown');
+    });
+
+    it('a more severe alert of the same name and another job does not hide it', () => {
+      const items = itemsOfCase({
+        hosts: [makeHost('c001')],
+        alerts: [
+          target('c001', 'ipmi', { severity: 'critical' }),
+          target('c001', 'hpc_node', { summary: 'c001 does not answer' }),
+        ],
+        hostDown: BY_JOB,
+      });
+      expect(named(items)).toEqual([['Node down', ['c001'], [{ label: 'TargetDown', count: 1 }]]]);
+      expect(items[0].signals.get('c001')!.summary).toBe('c001 does not answer');
+    });
+
+    it('a node that is down is never grouped with one that has the same alert for another job', () => {
+      const items = itemsOfCase({
+        hosts: makeHosts('c[001-002]'),
+        alerts: [target('c001', 'hpc_node'), target('c002', 'ipmi')],
+        hostDown: BY_JOB,
+      });
+      expect(named(items)).toEqual([
+        ['Node down', ['c001'], []],
+        ['TargetDown', ['c002'], []],
+      ]);
+    });
   });
 
   it('among the other alerts, the most severe first, then the oldest, then by name', () => {
@@ -584,7 +700,7 @@ describe('grouping', () => {
       slurmReasonAt: NOW - HOUR,
     });
     const snapshot = makeSnapshot({ hosts: [host] });
-    const items = itemsOf(snapshot, snapshot.board, new Map(), DEFAULT_OPERATIONS);
+    const items = itemsOf(snapshot, snapshot.board, new Map(), DEFAULT_OPERATIONS, HOST_DOWN);
     expect(items.map((i) => [i.kind, i.title, i.publicTitle, i.start, i.startIsFallback])).toEqual([
       ['maintenance', 'In maintenance', 'In maintenance', NOW, true],
     ]);
@@ -849,7 +965,7 @@ describe('itemOfHost', () => {
 describe('the seeded world', () => {
   it('the seeded world gives the items of spec §3', () => {
     const { snapshot, board, details } = seededOps();
-    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, HOST_DOWN);
     expect(
       byNode(items).map((i) => [fold(i.hosts), i.kind, i.title, i.start, i.silencedUntil])
     ).toEqual([
@@ -895,7 +1011,7 @@ describe('the rack scenario', () => {
       const r05 = new Set(expand('c[129-160]'));
       const onRack = () => {
         const { snapshot, board, details } = play.ops();
-        return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS).filter((i) =>
+        return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, HOST_DOWN).filter((i) =>
           i.hosts.some((h) => r05.has(h))
         );
       };
@@ -947,7 +1063,7 @@ describe('the planned maintenance scenario', () => {
       const planned = new Set(expand('c[065-068]'));
       const onPlan = () => {
         const { snapshot, board, details } = play.ops();
-        return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS)
+        return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, HOST_DOWN)
           .filter((i) => i.hosts.some((h) => planned.has(h)))
           .map((i) => [i.kind, fold(i.hosts), i.title, i.publicTitle]);
       };

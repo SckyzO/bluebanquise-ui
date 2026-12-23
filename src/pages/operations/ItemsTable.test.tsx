@@ -2,7 +2,7 @@ import { Badge, type BadgeProps } from '@sckyzo/cosmos-react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import type { Snapshot } from '../../data/model';
 import { expand } from '../../data/nodeset';
 import {
@@ -92,7 +92,13 @@ function floorPx(css: string): number {
 /** The seeded world at NOW as Now reads it, for an operator or a viewer. */
 function seeded(canRead: boolean) {
   const { snapshot, board, details } = seededOps();
-  const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+  const items = itemsOf(
+    snapshot,
+    board,
+    details,
+    DEFAULT_OPERATIONS,
+    DEFAULT_CONFIG.alerts.hostDown
+  );
   const back = backRowsOf(board, snapshot, hostsInItems(items), TODAY);
   return { snapshot, rows: rowsOf({ items, back, board, snapshot, details, canRead }) };
 }

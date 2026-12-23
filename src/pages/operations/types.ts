@@ -33,6 +33,11 @@ export interface Signal {
   silencedUntil: number | null;
   /** An alert's summary, as Alertmanager gives it: "CPU temperature 92 °C"; null for the others. */
   summary: string | null;
+  /**
+   * The alert that says the node is down, by the site's `alerts.hostDown`: one at most on a node,
+   * the most severe. Another alert of the same name can be about something else.
+   */
+  hostDown: boolean;
 }
 
 /** One row of Now: the nodes that share a cause, grouped by the storm rule. */

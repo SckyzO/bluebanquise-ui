@@ -161,6 +161,20 @@ describe('config overrides', () => {
     expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
   });
 
+  it('configFile writes the matchers of alerts.hostDown as text, and round-trips with no warning', () => {
+    const hostDown = String.raw`alertname=~"Host\"Down\"|Node\\.Down", job!="a\nb"`;
+    const { config: deployed } = validateConfig({ alerts: { hostDown } });
+    // Settings does not change it: the overrides leave the deployed value alone.
+    const config = applyOverrides(deployed, { clusterName: 'orion' });
+    expect(config.alerts).toEqual(deployed.alerts);
+    const written = JSON.parse(configFile(config));
+    expect(written.alerts).toEqual({ hostDown });
+    expect(validateConfig(written)).toEqual({ config, warning: null });
+    expect(JSON.parse(configFile(DEFAULT_CONFIG)).alerts).toEqual({
+      hostDown: 'alertname="NodeDown"',
+    });
+  });
+
   it('a stored operations value overrides the deployed one, and the others stay', () => {
     const deployed = {
       ...DEFAULT_CONFIG,

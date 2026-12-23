@@ -14,6 +14,7 @@ const alert = (name: string, host: string, state: Alert['state'] = 'firing'): Al
   summary: `${host} is not answering`,
   since: T0,
   state,
+  labels: { alertname: name },
 });
 
 const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({

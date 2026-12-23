@@ -120,9 +120,13 @@ function elsewhereOf(
   canRead: boolean
 ): Fact[] {
   const mine = new Set(item.hosts);
+  const isDown = (i: Item) => [...i.signals.values()].some((s) => s.hostDown);
+  const down = isDown(item);
   const others = items.filter(
-    // A node is in one item at most: the item that holds one of this one's nodes is this one.
-    (other) => other.cause === item.cause && !other.hosts.some((h) => mine.has(h))
+    // A node is in one item at most: the item that holds one of this one's nodes is this one. An
+    // alert of the same name can say that a host is down on one and something else on the other.
+    (other) =>
+      other.cause === item.cause && isDown(other) === down && !other.hosts.some((h) => mine.has(h))
   );
   return others.map((other): Fact => {
     // The cause's own label, which its nodes share, never the other item's title: a rack may name

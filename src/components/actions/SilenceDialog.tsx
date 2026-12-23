@@ -23,6 +23,7 @@ import {
   timeOf,
   useTimeZone,
 } from '../../app/time';
+import { useConfig } from '../../config';
 import type { Alert, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
@@ -246,6 +247,7 @@ export function SilenceDialog({
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
   const now = useSnapshot(selectNow);
+  const { hostDown } = useConfig().alerts;
   const timeZone = useTimeZone();
   const commentField = useRef<HTMLInputElement>(null);
   const impactId = useId();
@@ -307,7 +309,12 @@ export function SilenceDialog({
     (!asksCount || typed.trim() === String(hosts.length)) &&
     (choice === UNTIL ? untilRefused === null : choice === CUSTOM ? customError === null : true);
   const title = titleOf(scopeName, hosts);
-  const lines = impactOf('silence', hosts, { hosts: inventory, jobs, alerts, silences }, scopeName);
+  const lines = impactOf(
+    'silence',
+    hosts,
+    { hosts: inventory, jobs, alerts, silences },
+    scopeName === null ? null : { alertname: scopeName, hostDown }
+  );
   const where = hosts.length === 1 ? 'this node' : 'these nodes';
 
   const edited = () => setRefused(null);

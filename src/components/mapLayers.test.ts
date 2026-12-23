@@ -154,6 +154,7 @@ describe('cellState and hostLook', () => {
         summary: '',
         since: 0,
         state: 'firing',
+        labels: { alertname: 'A' },
       },
       {
         fp: '2',
@@ -163,6 +164,7 @@ describe('cellState and hostLook', () => {
         summary: '',
         since: 0,
         state: 'firing',
+        labels: { alertname: 'B' },
       },
       {
         fp: '3',
@@ -172,6 +174,7 @@ describe('cellState and hostLook', () => {
         summary: '',
         since: 0,
         state: 'silenced',
+        labels: { alertname: 'C' },
       },
       {
         fp: '4',
@@ -181,6 +184,7 @@ describe('cellState and hostLook', () => {
         summary: '',
         since: 0,
         state: 'firing',
+        labels: { alertname: 'D' },
       },
     ];
     const s = { ...snapshot, alerts };

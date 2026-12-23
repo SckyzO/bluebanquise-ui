@@ -11,6 +11,7 @@ const alert = (n: number, over: Partial<Alert> = {}): Alert => ({
   summary: 's',
   since: 1000,
   state: 'firing',
+  labels: { alertname: 'NodeDown' },
   ...over,
 });
 

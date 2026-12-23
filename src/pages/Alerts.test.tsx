@@ -1016,6 +1016,7 @@ describe('the alert list keys', () => {
       summary: `${name} on ${host}`,
       since: 0,
       state: 'firing',
+      labels: { alertname: name },
     });
     const { source, change } = controllable(base);
     change(() => [make('a1', 'Alpha', 'h1'), make('a2', 'Alpha', 'h2'), make('b1', 'Beta', 'h3')]);
@@ -1043,8 +1044,14 @@ describe('the alert list keys', () => {
       summary: `Alpha on ${host}`,
       since: 0,
       state: 'firing',
+      labels: { alertname: 'Alpha' },
     });
-    const beta: Alert = { ...alpha('b1', 'h3'), name: 'Beta', summary: 'Beta on h3' };
+    const beta: Alert = {
+      ...alpha('b1', 'h3'),
+      name: 'Beta',
+      summary: 'Beta on h3',
+      labels: { alertname: 'Beta' },
+    };
 
     it('does not pull the focus back into the list after it was left for the page', async () => {
       const { source, change } = controllable(createSimulatorSource());

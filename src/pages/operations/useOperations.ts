@@ -74,13 +74,16 @@ export function useOperations(
 ): NowData {
   const snapshot = useSnapshot(selectSnapshot);
   const details = useMaintenanceDetails();
-  const { operations: config } = useConfig();
+  const {
+    operations: config,
+    alerts: { hostDown },
+  } = useConfig();
   // Operators and admins read the free text; a viewer, states and names.
   const { canAct: canRead } = useRole();
   const timeZone = useTimeZone();
   return useMemo(() => {
     const { board, now } = snapshot;
-    const items = itemsOf(snapshot, board, details, config);
+    const items = itemsOf(snapshot, board, details, config, hostDown);
     const from = kind === 'visit' ? sinceOf(board, now) : startOfDay(now, timeZone);
     const back = backRowsOf(board, snapshot, hostsInItems(items), from);
     const stages = stagesOf({
@@ -102,5 +105,5 @@ export function useOperations(
       hostless: hostlessFiring(snapshot),
       stale: staleOf(snapshot),
     };
-  }, [snapshot, details, config, canRead, timeZone, kind, groupby]);
+  }, [snapshot, details, config, hostDown, canRead, timeZone, kind, groupby]);
 }

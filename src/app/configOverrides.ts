@@ -7,6 +7,7 @@ import {
   type KpiKey,
   type OperationsConfig,
 } from '../config';
+import { formatMatchers } from '../data/matchers';
 
 const STORAGE_KEY = 'bbui.config';
 
@@ -125,6 +126,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
           : config.hosts.verdictColor,
     },
     kpis,
+    // Settings has no field for it.
+    alerts: config.alerts,
     operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
     // wrong takes the preset's, as for a deployed style.
@@ -134,8 +137,9 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
   };
 }
 
-// The shape of docker/config.json.template, plus `customLinks` (the template has none): the file
-// drops into a deployment as is. A link that is not set is empty there, as the template writes it.
+// The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
+// `alerts`, `operations`): the file drops into a deployment as is. A link that is not set is empty
+// there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {
@@ -148,6 +152,7 @@ export function configFile(config: Config): string {
       },
       hosts: { verdictColor: config.hosts.verdictColor },
       kpis: config.kpis,
+      alerts: { hostDown: formatMatchers(config.alerts.hostDown) },
       operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,
     },

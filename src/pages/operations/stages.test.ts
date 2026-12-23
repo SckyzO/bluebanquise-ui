@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import type { HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
@@ -36,7 +36,7 @@ const SCENARIO_TIMEOUT = 20_000;
 function seeded(over: Partial<StagesInput> = {}): StagesInput {
   const { snapshot, board, details } = seededOps();
   return stagesInput({
-    items: itemsOf(snapshot, board, details, DEFAULT_OPERATIONS),
+    items: itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, DEFAULT_CONFIG.alerts.hostDown),
     board,
     snapshot,
     details,
@@ -858,7 +858,13 @@ describe('the GPU scenario', () => {
       const play = playScenario('gpu');
       const g042 = () => {
         const { snapshot, board, details } = play.ops();
-        const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+        const items = itemsOf(
+          snapshot,
+          board,
+          details,
+          DEFAULT_OPERATIONS,
+          DEFAULT_CONFIG.alerts.hostDown
+        );
         const { rows } = stagesOf(stagesInput({ items, board, snapshot, details }));
         return rows.find((r) => r.hosts.includes('g042'));
       };

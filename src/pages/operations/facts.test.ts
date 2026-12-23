@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
+import { parseMatchers, type AlertMatcher } from '../../data/matchers';
 import type {
   Alert,
   Claim,
@@ -40,6 +41,8 @@ interface Case {
   silences?: Silence[];
   jobs?: SlurmJob[];
   claims?: Claim[];
+  /** The alert that says a host is down; the default one when it is not set. */
+  hostDown?: AlertMatcher[];
   /** The nodes in maintenance, with their detail. */
   maintenance?: Record<string, { since: number; by: string; reason: string }>;
 }
@@ -66,7 +69,13 @@ function factsOn(node: string, c: Case, canRead = true): Fact[] {
     jobs: { running: c.jobs ?? [], pending: [] },
     board,
   });
-  const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+  const items = itemsOf(
+    snapshot,
+    board,
+    details,
+    DEFAULT_OPERATIONS,
+    c.hostDown ?? DEFAULT_CONFIG.alerts.hostDown
+  );
   return factsOf(itemOfHost(items, node)!, snapshot, items, board, canRead, ZONE);
 }
 
@@ -342,6 +351,29 @@ describe('factsOf', () => {
     ]);
   });
 
+  it('a node down and the same alert for another job are not the same cause', () => {
+    const target = (host: string, job: string, since: number) =>
+      makeAlert({
+        name: 'TargetDown',
+        host,
+        since,
+        labels: { alertname: 'TargetDown', host, job },
+      });
+    const c = {
+      hosts: makeHosts('c[001-003]'),
+      alerts: [
+        target('c001', 'hpc_node', NOW - 2 * HOUR),
+        target('c002', 'ipmi', NOW - HOUR),
+        target('c003', 'hpc_node', NOW - HOUR),
+      ],
+      hostDown: parseMatchers('alertname="TargetDown", job=~".+_node"')!,
+    };
+    expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual([
+      'Node down also on c003, for 1 h, nobody on it',
+    ]);
+    expect(ofKind(factsOn('c002', c), 'elsewhere')).toEqual([]);
+  });
+
   it('a maintenance nobody claims reads as in its Who column: started by whoever started it', () => {
     const dimm = (since: number) => ({ since, by: 'jdoe', reason: 'DIMM B2 swap' });
     const c: Case = {
@@ -401,7 +433,13 @@ describe('factsOf', () => {
 
   it("a viewer's silence fact has no comment", () => {
     const { snapshot, board, details } = seededOps();
-    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    const items = itemsOf(
+      snapshot,
+      board,
+      details,
+      DEFAULT_OPERATIONS,
+      DEFAULT_CONFIG.alerts.hostDown
+    );
     const svc4 = itemOfHost(items, 'svc4')!;
     const silences = (canRead: boolean) =>
       factsOf(svc4, snapshot, items, board, canRead, ZONE).filter((f) => f.kind === 'silence');
@@ -445,7 +483,13 @@ describe('factsOf', () => {
       endsAt: NOW + SILENCE_UNTIL_MAINTENANCE_MS,
     });
     const withIt = { ...snapshot, silences: [...snapshot.silences, until] };
-    const items = itemsOf(withIt, board, details, DEFAULT_OPERATIONS);
+    const items = itemsOf(
+      withIt,
+      board,
+      details,
+      DEFAULT_OPERATIONS,
+      DEFAULT_CONFIG.alerts.hostDown
+    );
     const facts = factsOf(itemOfHost(items, 'c211')!, withIt, items, board, true, ZONE);
     expect(ofKind(facts, 'silence')).toEqual([
       'Silenced until 18 Dec 09:00 UTC by jdoe: DIMM B2 swap',

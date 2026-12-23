@@ -28,6 +28,7 @@ const alert = (
   summary: name,
   since,
   state,
+  labels: { alertname: name },
 });
 
 describe('durationText', () => {

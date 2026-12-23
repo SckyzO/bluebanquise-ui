@@ -20,6 +20,7 @@ describe('fromAmAlerts', () => {
       since: Date.parse('2026-11-15T09:30:00.000Z'),
       state: 'silenced',
       silencedBy: ['3f6e8a52-1c4d-4b7a-9e0f-2a5b6c7d8e9f'],
+      labels: alerts[0].labels,
     });
     expect(fromAmAlerts(alerts)[1].silencedBy).toEqual([]);
   });
@@ -105,6 +106,7 @@ describe('fromPromAlerts', () => {
       state: 'pending',
       // No silence holds an alert Alertmanager does not have yet.
       silencedBy: [],
+      labels: { alertname: 'NodeMemoryPressure', host: 'c288', severity: 'warning' },
     });
   });
 });

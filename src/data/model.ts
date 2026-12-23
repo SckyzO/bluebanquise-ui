@@ -369,6 +369,8 @@ export interface Alert {
    * none does; an alert a test builds by hand may leave it out.
    */
   silencedBy?: string[];
+  /** Every label, as Alertmanager or Prometheus gives them: what the site's matchers read. */
+  labels: Record<string, string>;
 }
 
 /** An Alertmanager silence. */

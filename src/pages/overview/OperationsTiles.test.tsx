@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
-import { DEFAULT_OPERATIONS } from '../../config';
+import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
@@ -91,7 +91,13 @@ describe('OperationsTiles', () => {
     // The stage counters from their own inputs: the seeded world at NOW, Back today from
     // midnight in the Times zone (UTC here), as Now's default view counts.
     const { snapshot, board, details } = seededOps();
-    const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS);
+    const items = itemsOf(
+      snapshot,
+      board,
+      details,
+      DEFAULT_OPERATIONS,
+      DEFAULT_CONFIG.alerts.hostDown
+    );
     const from = startOfDay(NOW, 'UTC');
     const { counters } = stagesOf({
       items,
@@ -136,7 +142,7 @@ describe('OperationsTiles', () => {
     const source = seededSource();
     const { snapshot, board, details } = seededOps();
     const handover = handoverOf(
-      itemsOf(snapshot, board, details, DEFAULT_OPERATIONS),
+      itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, DEFAULT_CONFIG.alerts.hostDown),
       board,
       snapshot
     );
@@ -229,7 +235,13 @@ describe('OperationsTiles', () => {
     });
     const source = fakeSource(snapshot).source;
     const handover = handoverOf(
-      itemsOf(snapshot, snapshot.board, new Map(), DEFAULT_OPERATIONS),
+      itemsOf(
+        snapshot,
+        snapshot.board,
+        new Map(),
+        DEFAULT_OPERATIONS,
+        DEFAULT_CONFIG.alerts.hostDown
+      ),
       snapshot.board,
       snapshot
     );
