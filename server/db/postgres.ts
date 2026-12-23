@@ -1,5 +1,6 @@
 import { Socket } from 'node:net';
 import { Client, Pool, TypeOverrides, type ClientConfig } from 'pg';
+import { reason } from '../oneLine';
 import { DbError, type Database, type Opened } from './database';
 import { migrate, type OpenOptions, type Session } from './migrations';
 
@@ -20,13 +21,6 @@ const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at BIGINT NOT NULL,
   app_version TEXT NOT NULL
 )`;
-
-/** What `pg` or the server says, on one line. Only the message: the error itself may hold the URL. */
-function reason(error: unknown): string {
-  const { message, code } = error as { message: string; code?: string };
-  // Node gives no message when `localhost` refuses on both its addresses.
-  return (message || code || 'unknown error').replace(/\s*[\r\n]+\s*/g, ' ').trim();
-}
 
 /** `<host>:<port>`, which the query of the URL may give, as `pg` reads it. */
 function address(url: string): string {

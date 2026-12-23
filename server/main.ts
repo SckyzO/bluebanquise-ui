@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { hashPassword, verifyPassword } from './auth/hash';
 import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
+import { DbError, openDatabase, type Database } from './db/database';
+import { createRepository } from './db/repository';
 import { healthcheck } from './healthcheck';
 import {
   chooseTemplate,
@@ -14,12 +16,20 @@ import {
 } from './http/configJson';
 import { createHandler } from './http/handler';
 import { createLiveHandler } from './http/live';
-import { createMetrics } from './http/metrics';
-import { loadSite, makeAsset, SiteError, type Asset } from './http/site';
+import { createMetrics, type Metrics } from './http/metrics';
+import { loadSite, makeAsset, SiteError, type Asset, type Site } from './http/site';
+import { createStartingHandler } from './http/starting';
 import { createRelay, RELAY_TIMEOUT_MS } from './relay/relay';
 import { createSlurmJobs, TOKEN_TIMEOUT_MS } from './relay/slurmrestd';
-import { ServeError, startServer } from './serve';
-import { readAddress, readSettings, SettingsError, type LiveSettings } from './settings';
+import { ServeError, startServer, type Running } from './serve';
+import {
+  readAddress,
+  readSettings,
+  SettingsError,
+  type Address,
+  type LiveSettings,
+} from './settings';
+import { APP_VERSION } from './version';
 
 export type Paths = {
   dist: string;
@@ -68,28 +78,20 @@ function openUsers(dir: string, log: (line: string) => void): UsersSource {
   return users;
 }
 
-function demoHandler(dist: string, basePath: string, config: Asset): RequestListener {
-  // The simulator plays every tool.
-  const site = loadSite(dist, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
-  return createHandler({ site, config, basePath, metrics: createMetrics() });
-}
-
 function liveHandler(
-  dist: string,
   { basePath, tools }: LiveSettings,
-  config: Asset,
-  users: UsersSource,
+  parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   stop: AbortSignal,
   io: Io
 ): RequestListener {
+  const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
   // A clock set back must not make a login, or Slurm's jobs, live longer.
   const now = () => performance.now();
-  const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
   const { verify } = createLoginCache({
     verify: (hash, password) => verifyPassword(hash, password, log),
     now,
-    version: () => users.version(),
+    version: () => served.users.version(),
   });
   const asking = { fetch, timeoutMs: RELAY_TIMEOUT_MS, log };
   const slurmJobs =
@@ -102,16 +104,83 @@ function liveHandler(
       stop,
     });
   return createLiveHandler({
-    site: loadSite(dist, { basePath, mode: 'live', tools: optional }),
-    config,
+    ...served,
     basePath,
-    metrics: createMetrics(),
-    users,
     verify,
     relay: createRelay({ ...asking, tools, slurmJobs }),
+    repository: createRepository(database, log),
+    status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
     audit: (line) => io.out(line),
     log,
   });
+}
+
+const ENGINES = { sqlite: 'SQLite', postgresql: 'PostgreSQL' };
+
+/** The database in the start line: whether it is new, and what a migration did. */
+export function describeDatabase({
+  engine,
+  opened: { from, schema, copy },
+}: Pick<Database, 'engine' | 'opened'>): string {
+  const name = `${ENGINES[engine]} database`;
+  if (from === 0) return `new ${name} at schema ${schema}`;
+  if (from === schema) return `${name} at schema ${schema}`;
+  return `${name} moved from schema ${from} to ${schema}${copy === null ? '' : `, copy in ${copy}`}`;
+}
+
+const where = ({ host, basePath }: Address, { port }: Running) =>
+  `on ${host}:${port} under ${basePath}`;
+
+async function serveDemo(address: Address, dist: string, config: Asset, io: Io): Promise<void> {
+  const { basePath } = address;
+  // The simulator plays every tool.
+  const site = loadSite(dist, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
+  const handler = createHandler({ site, config, basePath, metrics: createMetrics() });
+  const running = await startServer(address, handler);
+  io.out(`bbui: serving the demo ${where(address, running)}`);
+  await io.waitForStop();
+  await running.stop();
+}
+
+async function serveLive(
+  settings: LiveSettings,
+  users: UsersSource,
+  dist: string,
+  config: Asset,
+  io: Io
+): Promise<void> {
+  const { basePath, tools } = settings;
+  const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
+  const site = loadSite(dist, { basePath, mode: 'live', tools: optional });
+  const metrics = createMetrics();
+  let handler = createStartingHandler({ metrics });
+  // Before the database opens: a second BBUI, whose port is taken, must not migrate the first one's.
+  const running = await startServer(settings, (req, res) => handler(req, res));
+  let database: Database;
+  try {
+    database = await openDatabase(settings.database, {
+      appVersion: APP_VERSION,
+      now: () => Date.now(),
+      log: (line) => io.err(line),
+    });
+  } catch (error) {
+    await running.stop();
+    throw error;
+  }
+  const stop = new AbortController();
+  const parts = { site, config, metrics, users, database };
+  handler = liveHandler(settings, parts, stop.signal, io);
+  // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
+  const logins = `${users.users().size} WebUI user(s)`;
+  io.out(
+    `bbui: serving live ${where(settings, running)}, ${logins}, ${describeDatabase(database)}`
+  );
+  await io.waitForStop();
+  // Before the server's own stop, which waits for the readers this lets go.
+  stop.abort();
+  await running.stop();
+  // After it: the answers under way may still read the database.
+  await database.close();
 }
 
 async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<number> {
@@ -143,19 +212,8 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   }
   const rendered = renderTemplate(template, configEnv(settings.mode, env));
   const config = makeAsset(Buffer.from(rendered), 'application/json');
-  const stop = new AbortController();
-  const handler = live
-    ? liveHandler(paths.dist, live.settings, config, live.users, stop.signal, io)
-    : demoHandler(paths.dist, settings.basePath, config);
-  const running = await startServer(settings, handler);
-  const where = `on ${settings.host}:${running.port} under ${settings.basePath}`;
-  // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
-  if (live) io.out(`bbui: serving live ${where}, ${live.users.users().size} WebUI user(s)`);
-  else io.out(`bbui: serving the demo ${where}`);
-  await io.waitForStop();
-  // Before the server's own stop, which waits for the readers this lets go.
-  stop.abort();
-  await running.stop();
+  if (live) await serveLive(live.settings, live.users, paths.dist, config, io);
+  else await serveDemo(settings, paths.dist, config, io);
   return 0;
 }
 
@@ -202,7 +260,8 @@ export async function main(
     if (
       error instanceof SettingsError ||
       error instanceof SiteError ||
-      error instanceof ServeError
+      error instanceof ServeError ||
+      error instanceof DbError
     ) {
       io.err(`bbui: ${error.message}`);
       return 1;
