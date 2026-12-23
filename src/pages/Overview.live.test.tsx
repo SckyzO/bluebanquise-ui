@@ -19,10 +19,12 @@ import {
   ALERTMANAGER_DOWN,
   ALL_DOWN,
   flat,
+  notFound,
   openLive,
   pass,
   PROMETHEUS_DOWN,
   SECOND,
+  webPage,
 } from './fixtures/livePage';
 
 // jsdom has no scrollIntoView, which the palette calls.
@@ -119,6 +121,18 @@ describe('the overview of a live site', () => {
     expect(tile('CPU allocated')).toHaveTextContent('50.0 %');
     expect(main()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
     expectNoNone();
+  });
+
+  it.each([
+    ['a 404', notFound, 'Alertmanager answered HTTP 404.'],
+    ['a web page', webPage, 'Alertmanager answered something BBUI cannot read.'],
+  ])('says what Alertmanager answered when that is %s', async (_, answer, sentence) => {
+    await openLive('/', { [ALERTS]: answer });
+    expect(tile('Firing alerts')).toHaveTextContent(`No data${sentence}`);
+    expect(main()).toHaveTextContent(`No data yet${sentence}`);
+    fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(sentence);
+    expect(screen.queryByText(/No answer yet from Alertmanager/)).toBeNull();
   });
 
   it('counts no pending alert while only Alertmanager answers', async () => {

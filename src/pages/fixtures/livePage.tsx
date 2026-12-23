@@ -56,6 +56,10 @@ export const flat =
 const figures: Answer = (query, signal) =>
   flat(query.get('query')!.includes('watts') ? 532_000 : 0.5)(query, signal);
 
+/** What a source that is not where BBUI asks gives: no such path, or the page of something else. */
+export const notFound: Answer = () => json({}, 404);
+export const webPage: Answer = () => new Response('<!doctype html><title>Sign in</title>');
+
 export const ALERTMANAGER_DOWN = { [ALERTS]: down, [SILENCES]: down };
 export const PROMETHEUS_DOWN = { [PENDING]: down, [QUERY]: down, [RANGE]: down };
 export const ALL_DOWN = { [HOSTS]: down, ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOWN };

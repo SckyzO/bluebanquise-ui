@@ -11,6 +11,11 @@ export function refusalText(failure: ReadFailure | null, source: string): string
 /** A read that has never answered, and what it asks. */
 export type Unanswered = { read: ReadState; source: string };
 
-/** Why it has given nothing yet. */
-export const noDataText = ({ read, source }: Unanswered): string =>
-  refusalText(read.failure, source) ?? `No answer yet from ${source}.`;
+/**
+ * Why it has given nothing yet. One that is not there, or answers something else, did answer: the
+ * read says what.
+ */
+export function noDataText({ read: { failure }, source }: Unanswered): string {
+  if (failure?.kind === 'absent' || failure?.kind === 'unreadable') return failure.message;
+  return refusalText(failure, source) ?? `No answer yet from ${source}.`;
+}

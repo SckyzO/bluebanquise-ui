@@ -11,7 +11,15 @@ import {
   PENDING,
   SILENCES,
 } from '../live/fixtures/site';
-import { ALERTMANAGER_DOWN, openLive, pass, PROMETHEUS_DOWN, SECOND } from './fixtures/livePage';
+import {
+  ALERTMANAGER_DOWN,
+  notFound,
+  openLive,
+  pass,
+  PROMETHEUS_DOWN,
+  SECOND,
+  webPage,
+} from './fixtures/livePage';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
@@ -66,6 +74,34 @@ describe('the alerts page of a live site', () => {
     for (const name of ['Alerts', 'Silences']) {
       expect(card(name).getByText('Your account cannot read Alertmanager.')).toBeVisible();
     }
+  });
+
+  it.each([
+    ['a 404', notFound, 'Alertmanager answered HTTP 404.'],
+    ['a web page', webPage, 'Alertmanager answered something BBUI cannot read.'],
+  ])('says what Alertmanager answered when that is %s', async (_, answer, sentence) => {
+    await openLive('/alerts?alert=x', { [ALERTS]: answer, [SILENCES]: answer });
+    for (const name of ['Alerts', 'Silences']) {
+      expect(card(name).getByText('No data yet')).toBeVisible();
+      expect(card(name).getByText(sentence)).toBeVisible();
+    }
+    expect(within(screen.getByRole('dialog')).getByText(sentence)).toBeVisible();
+    expect(screen.queryByText(/No answer yet from Alertmanager/)).toBeNull();
+  });
+
+  it('keeps what it has when Alertmanager gives one unreadable answer', async () => {
+    const { answers } = await openLive('/alerts');
+    const before = main().textContent;
+    const good = answers[ALERTS]!;
+    let bad = 0;
+    answers[ALERTS] = (query, signal) => {
+      bad += 1;
+      answers[ALERTS] = good;
+      return webPage(query, signal);
+    };
+    await pass(11 * SECOND);
+    expect(bad).toBe(1);
+    expect(main().textContent).toBe(before);
   });
 
   it('has its alerts while the silences have not answered', async () => {
