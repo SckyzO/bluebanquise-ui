@@ -13,7 +13,8 @@ export type Part<T> =
 
 /**
  * Whether a failure counts. One read that gets no answer, or one that makes no sense, may be an
- * accident: `down` and `unreadable` count from the second in a row, the other kinds at once.
+ * accident: `down` and `unreadable` count from the second in a row, the other kinds at once. A
+ * failure after which the source is left alone for long has a count of two from the start.
  */
 export function holds(failure: ReadFailure | null): failure is ReadFailure {
   if (failure === null) return false;

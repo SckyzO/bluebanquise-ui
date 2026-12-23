@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
+import { noDataText } from '../data/noData';
+import { outagesOf } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
 import type { Snapshot } from '../data/model';
 import type { DataSource } from '../data/source';
@@ -31,6 +33,7 @@ import {
   together,
   type Answer,
 } from './fixtures/site';
+import { READ_TIMEOUT_MS } from './http';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
 const SECOND = 1_000;
@@ -507,6 +510,25 @@ describe('a source that fails', () => {
     expect(snapshot().alerts).toEqual([]);
     expect(snapshot().reads.inventory.failure).toMatchObject({ count: 1 });
     expect(snapshot().sources.alertmanager).toMatchObject({ state: 'unknown', asOf: 0, text: '' });
+  });
+
+  it('says at once that the host list refuses a good login', async () => {
+    const { snapshot, snapshots } = opened({ [HOSTS]: refuse });
+    await pass(SECOND);
+    const [first] = snapshots.filter((s) => s.reads.inventory.failure !== null);
+    expect(outagesOf(first!)?.names).toEqual(["The cluster's host list"]);
+    expect(noDataText({ read: snapshot().reads.inventory, source: 'the host list' })).toBe(
+      "The cluster's host list refused a login that BBUI accepts."
+    );
+  });
+
+  it('says at once that the host list takes too long, which it is not asked again soon', async () => {
+    const { snapshot } = opened({ [HOSTS]: hang });
+    await pass(READ_TIMEOUT_MS + SECOND);
+    expect(outagesOf(snapshot())?.names).toEqual(["The cluster's host list"]);
+    expect(noDataText({ read: snapshot().reads.inventory, source: 'the host list' })).toBe(
+      "The cluster's host list took more than 35 seconds."
+    );
   });
 
   // Either the top level is wrong, which the shape finds, or what is under it, which the trial of

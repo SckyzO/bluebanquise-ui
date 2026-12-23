@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
-import { NO_PART } from '../data/normalize/parts';
+import { holds, NO_PART } from '../data/normalize/parts';
 import { browserClock } from './clock';
 import { ReadError, REFUSED_WAIT_MS } from './http';
 import { createPoller, RETRY_MS, type Poller } from './poller';
@@ -165,6 +165,17 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(1);
     await pass(1);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts for two a failure with a long wait: no second try comes soon to confirm it', async () => {
+    const { poller, read } = setup(() => down('no', REFUSED_WAIT_MS));
+    poller.start();
+    await pass(0);
+    expect(poller.part().failure).toMatchObject({ message: 'no', count: 2 });
+    expect(holds(poller.part().failure)).toBe(true);
+    read.mockImplementation(() => down());
+    await pass(REFUSED_WAIT_MS);
+    expect(poller.part().failure).toMatchObject({ count: 3 });
   });
 
   it.each([

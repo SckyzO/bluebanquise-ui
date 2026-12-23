@@ -1,5 +1,6 @@
 // What a screen says of a source that has given it nothing.
 import type { ReadFailure, ReadState } from './model';
+import { holds } from './normalize/parts';
 
 /** What a source that refuses a read, or the question in it, says; null for any other failure. */
 export function refusalText(failure: ReadFailure | null, source: string): string | null {
@@ -13,9 +14,10 @@ export type Unanswered = { read: ReadState; source: string };
 
 /**
  * Why it has given nothing yet. One that is not there, or answers something else, did answer: the
- * read says what.
+ * read says what. So does one that is down, once its failure counts.
  */
 export function noDataText({ read: { failure }, source }: Unanswered): string {
+  if (failure?.kind === 'down' && holds(failure)) return failure.message;
   if (failure?.kind === 'absent' || failure?.kind === 'unreadable') return failure.message;
   return refusalText(failure, source) ?? `No answer yet from ${source}.`;
 }

@@ -163,7 +163,7 @@ describe('the reads of a login', () => {
     const hosts = poll(HOSTS, RELAY_PERIOD);
     const times = () => asked.filter((url) => url === HOSTS).length;
     await pass(READ_TIMEOUT_MS);
-    expect(hosts.part().failure).toMatchObject({ kind: 'down', count: 1 });
+    expect(hosts.part().failure).toMatchObject({ kind: 'down', count: 2 });
     hosts.refresh();
     await pass(LONG - 1);
     hosts.refresh();

@@ -61,7 +61,9 @@ export function createPoller<T>({
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
     const { since, count } = part.failure ?? { since: now(), count: 0 };
-    part = { ...part, failure: { kind, message, since, count: count + 1 } };
+    // One that no second try will confirm soon counts for two: it shows at once (`holds`).
+    const tries = waitMs === undefined ? 1 : 2;
+    part = { ...part, failure: { kind, message, since, count: count + tries } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
     hold = { since: clock.now(), ms: Math.max(periodMs, waitMs) };
     return hold.ms;
