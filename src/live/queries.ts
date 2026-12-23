@@ -7,28 +7,14 @@ import { fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
 import { gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import type { DataSource } from '../data/source';
-import type {
-  GpuNowQuery,
-  GpuNowWire,
-  PromQueryRangeResponse,
-  PromQueryResponse,
+import {
+  GPU_NOW_QUERIES,
+  type GpuNowWire,
+  type PromQueryRangeResponse,
+  type PromQueryResponse,
 } from '../data/wire';
 import { readable, resultOf } from './checks';
 import type { Http } from './http';
-
-/** The numbers of the GPUs table, one query each. */
-const GPU_NOW: readonly GpuNowQuery[] = [
-  'temperature',
-  'memoryTemperature',
-  'utilization',
-  'memoryUsed',
-  'memoryCapacity',
-  'power',
-  'smClock',
-  'xid',
-  'pcieReplays',
-  'energy',
-];
 
 const isMatrix = readable(resultOf('matrix'), (r: PromQueryRangeResponse) => [
   fromPromRange(r),
@@ -41,7 +27,7 @@ const NOTHING: PromQueryResponse = {
 };
 const gpusOf = (answers: Partial<GpuNowWire>): HostGpu[] =>
   fromGpuNow({
-    ...(Object.fromEntries(GPU_NOW.map((q) => [q, NOTHING])) as GpuNowWire),
+    ...(Object.fromEntries(GPU_NOW_QUERIES.map((q) => [q, NOTHING])) as GpuNowWire),
     ...answers,
   });
 const isVector = readable(resultOf('vector'), (r: PromQueryResponse) => gpusOf({ power: r }));
@@ -98,7 +84,7 @@ export function createQueries({
       known(host);
       const time = String(end / 1000);
       const answers = await Promise.allSettled(
-        GPU_NOW.map((q) => {
+        GPU_NOW_QUERIES.map((q) => {
           const params = new URLSearchParams({
             query: gpuNowQuery(q, host, rules, end - start),
             time,
@@ -107,7 +93,7 @@ export function createQueries({
         })
       );
       const read = answers.flatMap((answer, i) =>
-        answer.status === 'fulfilled' ? [[GPU_NOW[i], answer.value]] : []
+        answer.status === 'fulfilled' ? [[GPU_NOW_QUERIES[i], answer.value]] : []
       );
       const [first] = answers;
       if (read.length === 0 && first?.status === 'rejected') throw first.reason;

@@ -2,7 +2,13 @@
 import { hostOf, type HostRules } from '../hostOf';
 import type { GpuSeries, HostGpu } from '../model';
 import { seriesOf } from './metrics';
-import type { GpuNowQuery, GpuNowWire, PromQueryRangeResponse, PromQueryResponse } from '../wire';
+import {
+  GPU_NOW_QUERIES,
+  type GpuNowQuery,
+  type GpuNowWire,
+  type PromQueryRangeResponse,
+  type PromQueryResponse,
+} from '../wire';
 
 const indexOf = (labels: Record<string, string>): number | null => {
   const gpu = labels.gpu;
@@ -74,27 +80,13 @@ type Card = Partial<Record<(typeof CARD)[number], string>>;
 const isOf = (card: Card, { labels }: Row) =>
   CARD.every((name) => card[name] === undefined || (labels[name] ?? card[name]) === card[name]);
 
-// The numbers now, before the increases: these also have the card that a GPU replaced in the range.
-const NOW_FIRST: GpuNowQuery[] = [
-  'temperature',
-  'memoryTemperature',
-  'utilization',
-  'memoryUsed',
-  'memoryCapacity',
-  'power',
-  'smClock',
-  'xid',
-  'pcieReplays',
-  'energy',
-];
-
 /**
  * The GPUs of a host, the answers joined on `gpu`. A GPU missing from an answer, or with a sample
  * that is not a number, has `null` for it. Its model and bus id come from the labels of the
  * answers, the first that carries them; a row of another card than that one is left out.
  */
 export function fromGpuNow(w: GpuNowWire): HostGpu[] {
-  const answers = NOW_FIRST.map((q) => [q, byGpu(w[q])] as const);
+  const answers = GPU_NOW_QUERIES.map((q) => [q, byGpu(w[q])] as const);
   const indexes = new Set(answers.flatMap(([, rows]) => [...rows.keys()]));
   return [...indexes]
     .sort((a, b) => a - b)

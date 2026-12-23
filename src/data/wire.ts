@@ -345,18 +345,23 @@ export interface PromQueryResponse {
   };
 }
 
-/** The instant queries of a host's GPUs table. */
-export type GpuNowQuery =
-  | 'temperature'
-  | 'memoryTemperature'
-  | 'utilization'
-  | 'memoryUsed'
-  | 'memoryCapacity'
-  | 'power'
-  | 'smClock'
-  | 'xid'
-  | 'pcieReplays'
-  | 'energy';
+/**
+ * The instant queries of a host's GPUs table. The numbers now, before the increases: these also
+ * have the card that a GPU replaced in the range, and `fromGpuNow` takes the first card it finds.
+ */
+export const GPU_NOW_QUERIES = [
+  'temperature',
+  'memoryTemperature',
+  'utilization',
+  'memoryUsed',
+  'memoryCapacity',
+  'power',
+  'smClock',
+  'xid',
+  'pcieReplays',
+  'energy',
+] as const;
+export type GpuNowQuery = (typeof GPU_NOW_QUERIES)[number];
 
 /**
  * What the GPUs table reads, each answer with the labels `gpu`, `modelName` and `pci_bus_id`, for
