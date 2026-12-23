@@ -22,8 +22,7 @@ export type Outage = {
 };
 
 /** A refusal or a wrong question is an answer: the tool is there. */
-export const isQuiet = (failure: ReadFailure): boolean =>
-  holds(failure) && isSilence(failure.kind);
+export const isQuiet = (failure: ReadFailure): boolean => holds(failure) && isSilence(failure.kind);
 
 /** A 401 to a good login is `down`, as no answer is: its sentence alone tells (live/http.ts). */
 const refusesLogin = (failure: ReadFailure): boolean =>
