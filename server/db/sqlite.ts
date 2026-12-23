@@ -57,7 +57,7 @@ function explain(error: unknown, path: string): unknown {
   const uid = process.getuid?.();
   let advice = '';
   if (code === SQLITE_READONLY || (code === SQLITE_CANTOPEN && isFileOrHidden(path))) {
-    advice = `. The file and its directory must belong to uid ${uid}`;
+    advice = `. The file and its directory must belong to uid ${uid} and be mounted writable`;
   } else if (code === SQLITE_CANTOPEN) {
     advice = `. Mount a directory that uid ${uid} can write at ${dirname(path)}, or set BBUI_DATABASE_URL`;
   } else if (code === SQLITE_BUSY) {

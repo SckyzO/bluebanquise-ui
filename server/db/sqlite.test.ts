@@ -340,7 +340,7 @@ describe('openSqlite', () => {
 
   it.skipIf(uid === 0)('refuses a database it cannot write', async () => {
     await start([one], '0.5.0');
-    const refused = `cannot open ${path}: attempt to write a readonly database. The file and its directory must belong to uid ${uid}`;
+    const refused = `cannot open ${path}: attempt to write a readonly database. The file and its directory must belong to uid ${uid} and be mounted writable`;
     chmodSync(path, 0o444);
     expect(await refusal(open([one]))).toBe(refused);
     chmodSync(path, 0o644);
@@ -352,7 +352,7 @@ describe('openSqlite', () => {
     await start([one], '0.5.0');
     chmodSync(path, 0o000);
     expect(await refusal(open([one]))).toBe(
-      `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid}`
+      `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid} and be mounted writable`
     );
   });
 
@@ -361,7 +361,7 @@ describe('openSqlite', () => {
     await start([one], '0.5.0');
     chmodSync(path, 0o444);
     expect(await refusal(open([one, two], { appVersion: '0.6.0' }))).toBe(
-      `cannot open ${path}: attempt to write a readonly database. The file and its directory must belong to uid ${uid}`
+      `cannot open ${path}: attempt to write a readonly database. The file and its directory must belong to uid ${uid} and be mounted writable`
     );
     expect(copies()).toEqual([]);
   });
@@ -377,7 +377,7 @@ describe('openSqlite', () => {
     await start([one], '0.5.0');
     chmodSync(dir, 0o000);
     expect(await refusal(open([one]))).toBe(
-      `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid}`
+      `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid} and be mounted writable`
     );
   });
 
