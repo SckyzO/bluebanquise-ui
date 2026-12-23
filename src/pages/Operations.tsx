@@ -2,7 +2,7 @@ import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
 import { MessageSquare, Wrench } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
-import { USER, useRole } from '../app/role';
+import { useRole } from '../app/role';
 import { DemoBadge } from '../components/DemoBadge';
 import { NoteDialog } from '../components/NoteDialog';
 import { OperatorButton } from '../components/OperatorButton';
@@ -23,7 +23,7 @@ const selectSnapshot = (s: Snapshot) => s;
 
 export function Operations() {
   const { clusterName } = useConfig();
-  const { role, canAct } = useRole();
+  const { user, role, canAct } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params.get('tab'));
@@ -68,7 +68,7 @@ export function Operations() {
       <PageHeader
         as="h1"
         title="Operations"
-        description={`${clusterName}, ${snapshot.hosts.length} hosts. You are ${USER} (${role}).`}
+        description={`${clusterName}, ${snapshot.hosts.length} hosts. You are ${user} (${role}).`}
         meta={<DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
           <>

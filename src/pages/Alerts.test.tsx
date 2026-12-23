@@ -52,7 +52,8 @@ function renderAlerts(
   source: DataSource = createSimulatorSource(),
   url: string | string[] = '/',
   times: 'local' | 'utc' = 'local',
-  director?: Director
+  director?: Director,
+  user = 'jdoe'
 ) {
   const silence = vi.fn(source.act.silence);
   const expireSilence = vi.fn(source.act.expireSilence);
@@ -73,7 +74,7 @@ function renderAlerts(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user, role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
             <LinkProvider component={AppLink}>
               <Alerts />
@@ -154,6 +155,26 @@ describe('the alerts page', () => {
       target: { value: 'zz-no-such-host' },
     });
     expect(screen.getByText('No alert matches')).toBeInTheDocument();
+  });
+
+  it("silences as the session's user, and journals it", () => {
+    const { silence, recordAction, alerts } = renderAlerts(
+      'operator',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'alice'
+    );
+    const target = alerts.find((a) => a.state === 'firing')!;
+    for (const b of collapsed()) fireEvent.click(b);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Silence 2 h: ${target.name} on ${target.host ?? 'all hosts'}`,
+      })
+    );
+    expect(silence).toHaveBeenCalledWith(expect.anything(), 'alice');
+    expect(recordAction).toHaveBeenCalledWith(expect.anything(), 'alice');
   });
 
   it('silences an alert for 2 h as jdoe and says so', () => {

@@ -8,15 +8,11 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import {
-  LoginRefusedContext,
-  RoleContext,
-  RoleGuardContext,
-  USER,
-  useRole,
-  type Role,
-} from './role';
+import { LoginRefusedContext, RoleContext, RoleGuardContext, useRole, type Role } from './role';
 import type { Session } from './session';
+
+// The demo's user: who the pack audit trails name for what is done in it.
+const DEMO_USER = 'jdoe';
 
 /** Who is logged in and their role: the session's on a live site, the demo's own without one. */
 export function RoleProvider({
@@ -69,7 +65,7 @@ function DemoRole({ children }: { children: ReactNode }) {
   }, [pending]);
   const cancel = useCallback(() => setPending(null), []);
   const value = useMemo(
-    () => ({ user: USER, role, setRole, canAct: role !== 'viewer' }),
+    () => ({ user: DEMO_USER, role, setRole, canAct: role !== 'viewer' }),
     [role, setRole]
   );
   const guard = useMemo(

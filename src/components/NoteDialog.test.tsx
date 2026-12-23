@@ -14,14 +14,14 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderDialog(props: Partial<ComponentProps<typeof NoteDialog>> = {}) {
+function renderDialog(props: Partial<ComponentProps<typeof NoteDialog>> = {}, user = 'jdoe') {
   const addNote = vi.fn(() => 'n-1');
   const onClose = vi.fn();
   const real = createSimulatorSource();
   const source = { ...real, store: { ...real.store, addNote } } as DataSource;
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user, role: 'operator', setRole: () => {}, canAct: true }}>
         <NoteDialog onClose={onClose} {...props} />
       </RoleContext>
     </DataSourceProvider>
@@ -46,6 +46,13 @@ describe('NoteDialog', () => {
     expect(addNote).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'rack swap', 'jdoe');
     expect(toast.success).toHaveBeenCalledWith('Note added to c[001-004]');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("writes the note as the session's user", () => {
+    const { addNote } = renderDialog({}, 'alice');
+    type('c001', 'rack swap');
+    fireEvent.click(confirm());
+    expect(addNote).toHaveBeenCalledWith(['c001'], 'rack swap', 'alice');
   });
 
   it('refuses an unknown node or a set that does not parse, and writes nothing', () => {

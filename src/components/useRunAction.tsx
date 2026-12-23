@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { USER, useRole } from '../app/role';
+import { useRole } from '../app/role';
 import { runAction, runEnvOf, type ActionRequest } from '../data/runAction';
 import { useSource } from '../data/source';
 import { JobId } from './JobId';
@@ -33,7 +33,7 @@ export function useRunAction(): (
   onRefused?: (message: string) => void,
   said?: (id: string) => ReactNode | null
 ) => string | null {
-  const { canAct } = useRole();
+  const { user, canAct } = useRole();
   const source = useSource();
   // The role as of now, for a handler that outlived the render it was made in.
   const canActNow = useRef(canAct);
@@ -46,7 +46,7 @@ export function useRunAction(): (
       if (!canActNow.current) return null;
       let result: ReturnType<typeof runAction>;
       try {
-        result = runAction(runEnvOf(source), request, USER);
+        result = runAction(runEnvOf(source), request, user);
       } catch (e) {
         if (!(e instanceof Error)) throw e;
         if (onRefused === undefined) toast.error(`${title}: refused`, { description: e.message });
@@ -58,6 +58,6 @@ export function useRunAction(): (
       if (result.journalError !== null) warnNotJournaled(result.journalError);
       return result.id;
     },
-    [source]
+    [source, user]
   );
 }

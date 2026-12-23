@@ -22,7 +22,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { AppLink } from '../app/AppLink';
 import { hostRoute } from '../app/hostRoute';
-import { RoleContext, USER, type Role } from '../app/role';
+import { RoleContext, type Role } from '../app/role';
 import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { formatWhen } from '../app/time';
@@ -875,7 +875,7 @@ describe('the host page', () => {
       fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps' }));
       return within(screen.getByRole('dialog', { name: 'Back to production: c330' }));
     };
-    const limit = drainReasonMax(USER);
+    const limit = drainReasonMax('jdoe');
     const dash = noteFor('- swapped the BMC board');
     expect(dash.getByText(`23/${limit}`)).toBeInTheDocument();
     expect(dash.getByRole('textbox', { name: /Reason/ })).toBeInvalid();

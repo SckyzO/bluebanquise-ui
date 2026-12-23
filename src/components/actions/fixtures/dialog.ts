@@ -98,7 +98,7 @@ function Location() {
 
 /**
  * The seeded simulator at `SENT_AT`, its packs stubbed, its clock still: the snapshot changes only
- * when the test publishes jobs. `recordAction` is spied on; `wrap` gives the providers for `role`.
+ * when the test publishes jobs. `recordAction` is spied on; `wrap` gives the providers for `user` in `role`.
  */
 export function dialogSource(packs: Actions = stubAct()) {
   const real = createSimulatorSource(createWorld(SENT_AT));
@@ -128,13 +128,13 @@ export function dialogSource(packs: Actions = stubAct()) {
       snapshot = null;
       for (const listener of listeners) listener();
     },
-    wrap(ui: ReactNode, role: Role = 'operator') {
+    wrap(ui: ReactNode, role: Role = 'operator', user = 'jdoe') {
       return createElement(
         DataSourceProvider,
         { source },
         createElement(
           RoleContext,
-          { value: { user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' } },
+          { value: { user, role, setRole: () => {}, canAct: role !== 'viewer' } },
           createElement(
             PreferencesContext,
             { value: UTC },

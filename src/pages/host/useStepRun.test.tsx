@@ -68,19 +68,26 @@ function useRunOn(name: string) {
  * `strict` mounts it under StrictMode, which runs its effects twice at mount. A StrictMode inside
  * the wrapper would not: Testing Library has to put it around everything.
  */
-function mount(source: DataSource, name: string, { strict = false } = {}) {
+function mount(source: DataSource, name: string, { strict = false, user = 'jdoe' } = {}) {
+  let who = user;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: who, role: 'operator', setRole: () => {}, canAct: true }}>
         {children}
       </RoleContext>
     </DataSourceProvider>
   );
-  return renderHook(({ host }) => useRunOn(host), {
+  const view = renderHook(({ host }) => useRunOn(host), {
     wrapper,
     initialProps: { host: name },
     reactStrictMode: strict,
   });
+  /** The session is another user's from here on. */
+  const become = (next: string) => {
+    who = next;
+    view.rerender({ host: name });
+  };
+  return { ...view, become };
 }
 
 /** Plays the cluster `ms` further, a tick at a time. */
@@ -238,6 +245,16 @@ describe('useStepRun', () => {
     expect(toast.error).not.toHaveBeenCalled();
     play(10_000);
     expect(acts.maintStart).not.toHaveBeenCalled();
+  });
+
+  it("a run's later steps are signed by who started it", () => {
+    const { source, acts } = spied();
+    const { result, become } = mount(source, 'c001', { user: 'alice' });
+    act(() => result.current.start('takeOut', 'disk swap'));
+    become('bob');
+    play(1_000);
+    expect(acts.drain).toHaveBeenCalledWith(['c001'], 'disk swap', 'alice');
+    expect(acts.maintStart).toHaveBeenCalledWith(['c001'], 'disk swap', 'alice');
   });
 
   it('takes c001 out of production: Start maintenance goes on the drain job, not on Slurm', () => {

@@ -10,7 +10,7 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
@@ -99,7 +99,7 @@ export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
 }
 
 function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
-  const { canAct } = useRole();
+  const { user, canAct } = useRole();
   const { store } = useSource();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
@@ -164,8 +164,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   const send = (reason: string) => {
     const done =
       asked === 'cancel'
-        ? storeWrite(`Cancelled: ${set}`, () => store.cancelPlan(plan.id, reason, USER))
-        : storeWrite(`Ending now: ${set}`, () => store.endPlan(plan.id, reason, USER));
+        ? storeWrite(`Cancelled: ${set}`, () => store.cancelPlan(plan.id, reason, user))
+        : storeWrite(`Ending now: ${set}`, () => store.endPlan(plan.id, reason, user));
     if (done) setAsked(null);
   };
 

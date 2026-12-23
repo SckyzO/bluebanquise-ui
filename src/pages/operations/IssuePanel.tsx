@@ -23,7 +23,7 @@ import {
   type RefObject,
 } from 'react';
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { cellState, slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
@@ -378,7 +378,7 @@ export function IssuePanel({
   ops: NowData;
   onClose(): void;
 }) {
-  const { canAct } = useRole();
+  const { user, canAct } = useRole();
   // Operators and admins read the free text; a viewer, states and names.
   const canRead = canAct;
   const snapshot = useSnapshot(selectSnapshot);
@@ -498,7 +498,7 @@ export function IssuePanel({
       taken = result;
       return null;
     };
-    storeWrite(said, () => store.claim(sent.hosts, USER, false));
+    storeWrite(said, () => store.claim(sent.hosts, user, false));
     if (taken.length > 0) setYours((mine) => [...new Set([...mine, ...taken])]);
   };
   const note =
@@ -525,7 +525,7 @@ export function IssuePanel({
     if (claim(taking, takeOver) !== null) setClaimed((n) => n + 1);
   };
   const release = (mine: string[]) => {
-    if (storeWrite(`You are no longer on ${fold(mine)}`, () => store.release(mine, USER))) {
+    if (storeWrite(`You are no longer on ${fold(mine)}`, () => store.release(mine, user))) {
       setClaimed((n) => n + 1);
     }
   };

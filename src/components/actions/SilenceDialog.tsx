@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import {
   formatPickerDay,
   formatWhen,
@@ -123,6 +123,8 @@ interface Made {
   hosts: string[];
   alertname: string | null;
   comment: string;
+  /** Who sent it. */
+  by: string;
   sentAt: number;
   endsAt: number;
   /** Sent until the maintenance ends; `linked`, the store took the link. */
@@ -152,7 +154,7 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
     <>
       <Modal.Header
         title={title}
-        description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${USER}`}
+        description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${made.by}`}
         onClose={onClose}
       />
       <ScrollRegion label={title}>
@@ -194,8 +196,8 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
             Journal:{' '}
             <strong className="font-semibold">
               {made.alertname === null
-                ? `${USER} silenced every alert of ${fold(made.hosts)}`
-                : `${USER} silenced ${made.alertname} on ${fold(made.hosts)}`}
+                ? `${made.by} silenced every alert of ${fold(made.hosts)}`
+                : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`}
             </strong>
             , {`"${made.comment}"`}
           </p>
@@ -285,6 +287,7 @@ export function SilenceDialog({
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
+  const { user } = useRole();
 
   // When the opener went away with the action, the page heading takes the focus, as ActionDialog's.
   useEffect(() => focusIfLost, []);
@@ -361,6 +364,7 @@ export function SilenceDialog({
       hosts,
       alertname: scopeName,
       comment: text,
+      by: sent.by,
       sentAt: at,
       endsAt,
       until,
@@ -502,7 +506,7 @@ export function SilenceDialog({
                   }}
                 />
                 <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
-                  Alertmanager keeps it, signed {USER}.
+                  Alertmanager keeps it, signed {user}.
                 </p>
               </div>
               {asksCount && (

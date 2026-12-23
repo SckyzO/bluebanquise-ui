@@ -1,6 +1,6 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useRef } from 'react';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import { TAKE_OUT_OF_PRODUCTION } from '../../data/actionNames';
 import type { Silence } from '../../data/model';
 import type { ActionRequest } from '../../data/runAction';
@@ -78,7 +78,7 @@ export function useNodeAction(): SendNodeAction {
   const source = useSource();
   const run = useRunAction();
   const { start, follow } = useBatches();
-  const { role } = useRole();
+  const { user, role } = useRole();
   // The role as of now, for a handler made before it changed.
   const roleNow = useRef(role);
   useEffect(() => {
@@ -106,7 +106,7 @@ export function useNodeAction(): SendNodeAction {
         key,
         hosts,
         reason: said,
-        by: USER,
+        by: user,
         sentAt: source.getSnapshot().now,
         jobs: answered === null ? [id] : [],
         batches: null,
@@ -124,7 +124,7 @@ export function useNodeAction(): SendNodeAction {
           send: (act) =>
             act.silence(
               { ...(alertname !== null && { alertname }), hosts, endsAt, comment: said },
-              USER
+              user
             ),
         };
         // The dialog's result says it was created: no toast over it.
@@ -160,14 +160,17 @@ export function useNodeAction(): SendNodeAction {
       // A take-out is filed once, under its own name, by its drain, as the host page's run does.
       const request =
         key === 'takeOut'
-          ? { ...requestOf(REASON_ASKS.drain, hosts, said), journalAs: TAKE_OUT_OF_PRODUCTION }
-          : requestOf(askOf(key), hosts, said);
+          ? {
+              ...requestOf(REASON_ASKS.drain, hosts, user, said),
+              journalAs: TAKE_OUT_OF_PRODUCTION,
+            }
+          : requestOf(askOf(key), hosts, user, said);
       const job = run(title, request, onRefused);
       if (job === null) return null;
       const sent = sentAs(job, null);
       if (key === 'takeOut') follow(sent);
       return sent;
     },
-    [source, run, start, follow]
+    [source, user, run, start, follow]
   );
 }

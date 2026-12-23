@@ -1,7 +1,7 @@
 import { Button, Input, Modal, Textarea } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { focusIfLost } from '../app/focus';
-import { USER } from '../app/role';
+import { useRole } from '../app/role';
 import type { Snapshot } from '../data/model';
 import { fold } from '../data/nodeset';
 import { useSnapshot, useSource } from '../data/source';
@@ -30,6 +30,7 @@ export function NoteDialog({
 }) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const hosts = useSnapshot(selectHosts);
   const [nodes, setNodes] = useState('');
   const [text, setText] = useState('');
@@ -49,7 +50,7 @@ export function NoteDialog({
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (set === null || noteError !== null) return;
-    if (storeWrite(`Note added to ${fold(set)}`, () => store.addNote(set, text.trim(), USER))) {
+    if (storeWrite(`Note added to ${fold(set)}`, () => store.addNote(set, text.trim(), user))) {
       onClose();
     }
   };

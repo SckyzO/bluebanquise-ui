@@ -2,7 +2,8 @@
 // so a change of section does not end it. On each snapshot it asks the pure reducer of production.ts what
 // to do, and sends one step at a time through the one gate of `useRunAction`.
 import { toast } from '@sckyzo/cosmos-react';
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
+import { useRole } from '../../app/role';
 import {
   DIRECT_ASKS,
   REASON_ASKS,
@@ -47,6 +48,12 @@ export interface StepRun {
   stop(): void;
 }
 
+/** Who started a run, and the gate as it was then: every step is signed by them. */
+interface Starter {
+  user: string;
+  runAction: ReturnType<typeof useRunAction>;
+}
+
 /** What each step sends, under the name its toast, the run's line and its stops give it. */
 const STEP_ASKS = {
   probe: DIRECT_ASKS.probe,
@@ -78,8 +85,12 @@ interface Seen {
   host: string;
   steps: readonly RunStep[];
   mark: Mark;
-  /** The step's job id; the pack's message when it refused; null when nothing was sent. */
+  /**
+   * Sends a step for `by`: the step's job id; the pack's message when it refused; null when nothing
+   * was sent.
+   */
   send(
+    by: Starter,
     host: string,
     step: RunStepId,
     reason: string,
@@ -109,6 +120,7 @@ function createRunner() {
     host: string;
     reason: string;
     total: number;
+    by: Starter;
     /** The snapshot the job in flight was sent from. */
     sentFrom: Snapshot | null;
   } | null = null;
@@ -167,7 +179,7 @@ function createRunner() {
           going.run = { ...run, index: run.index + 1, job: null };
           continue;
         case 'send': {
-          const sentNow = s.send(going.host, move.step, going.reason, going.run.kind);
+          const sentNow = s.send(going.by, going.host, move.step, going.reason, going.run.kind);
           // The role can no longer act: nothing more goes, and the page lock takes the page.
           if (sentNow === null) return end(s, null);
           if ('refused' in sentNow) {
@@ -210,7 +222,7 @@ function createRunner() {
       if (going !== null) play(s);
       else if (state.on !== null && !sameMark(state.on, s.mark)) set({ view: null, on: null });
     },
-    start(kind: 'back' | 'takeOut', reason: string) {
+    start(kind: 'back' | 'takeOut', reason: string, by: Starter) {
       // One run at a time on a page.
       if (!alive || seen === null || going !== null) return;
       const steps = kind === 'back' ? seen.steps : TAKE_OUT_STEPS;
@@ -226,6 +238,7 @@ function createRunner() {
         host: seen.host,
         reason,
         total: steps.at(-1)?.number ?? 0,
+        by,
         sentFrom: null,
       };
       play(seen);
@@ -247,6 +260,7 @@ const selectSnapshot = (s: Snapshot) => s;
  */
 export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): StepRun {
   const runAction = useRunAction();
+  const { user } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const [runner] = useState(createRunner);
   const { view, on } = useSyncExternalStore(runner.subscribe, runner.get);
@@ -262,13 +276,13 @@ export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): Ste
       host,
       steps: backSteps,
       mark,
-      send(on, step, reason, kind) {
+      send(by, on, step, reason, kind) {
         const hosts = [on];
         const refusal: { message?: string } = {};
-        const job = runAction(
+        const job = by.runAction(
           actionToast(STEP_ASKS[step].name, hosts),
           {
-            ...requestOf(STEP_ASKS[step], hosts, reason),
+            ...requestOf(STEP_ASKS[step], hosts, by.user, reason),
             // Only a take-out is one entry: a back run's Drain is journaled as itself.
             ...(kind === 'takeOut' ? { journalAs: JOURNAL_AS[step] } : {}),
           },
@@ -291,5 +305,9 @@ export function useStepRun(input: PackInput, backSteps: readonly RunStep[]): Ste
 
   // The state moved on since the run ended: its message goes at once, before the effect drops it.
   const ended = on !== null && !sameMark(on, mark);
-  return { view: ended ? null : view, start: runner.start, stop: runner.stop };
+  const start = useCallback<StepRun['start']>(
+    (kind, reason) => runner.start(kind, reason, { user, runAction }),
+    [runner, runAction, user]
+  );
+  return { view: ended ? null : view, start, stop: runner.stop };
 }

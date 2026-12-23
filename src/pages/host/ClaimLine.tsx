@@ -1,6 +1,6 @@
 import { Avatar, Button, Tooltip } from '@sckyzo/cosmos-react';
 import { ArrowRightLeft, Check, Hand } from 'lucide-react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostClaim, Snapshot } from '../../data/model';
@@ -29,18 +29,19 @@ export function ClaimLine({
 }) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   if (!active) return null;
 
-  const mine = claim?.by === USER;
+  const mine = claim?.by === user;
   const button =
     claim === null
       ? {
           label: "I'm on it",
           icon: Hand,
           tooltip: 'Tells the team you handle this host. Kept by BBUI.',
-          press: () => storeWrite(`You are on ${host}`, () => store.claim([host], USER, true)),
+          press: () => storeWrite(`You are on ${host}`, () => store.claim([host], user, true)),
         }
       : mine
         ? {
@@ -48,7 +49,7 @@ export function ClaimLine({
             icon: Check,
             tooltip: 'Tells the team you no longer handle this host.',
             press: () =>
-              storeWrite(`You are no longer on ${host}`, () => store.release([host], USER)),
+              storeWrite(`You are no longer on ${host}`, () => store.release([host], user)),
           }
         : {
             label: 'Take over',

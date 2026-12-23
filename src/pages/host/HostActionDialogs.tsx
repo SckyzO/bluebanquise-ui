@@ -1,7 +1,7 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, useState, type ComponentProps, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { USER, useRole } from '../../app/role';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import {
   NodeActionDialogs,
@@ -82,9 +82,6 @@ function runText(left: RunStepId[]): string {
 /** The run's reason goes to Supervision and to the journal: the shorter limit holds. */
 const RUN_REASON_MAX = Math.min(SUPERVISION_MAX, STORE_TEXT_MAX);
 
-/** Slurm's drain takes a shorter reason, with no leading "-": it holds when Drain is a step. */
-const DRAIN_REASON_MAX = drainReasonMax(USER);
-
 /**
  * A confirmation that closes on its own once what it asks no longer applies, and whose opener can
  * go in the same commit: the claim line, once the claim has ended and the host has nothing left to
@@ -125,7 +122,7 @@ export function HostActionDialogs({
   onClose: () => void;
   onRun: (kind: 'back' | 'takeOut', reason: string) => void;
 }) {
-  const { canAct } = useRole();
+  const { user, canAct } = useRole();
   const { store } = useSource();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
@@ -147,7 +144,7 @@ export function HostActionDialogs({
   const stale =
     (request?.kind === 'run' && (left.length === 0 || production !== 'out')) ||
     (request?.kind === 'item' && request.item.key === 'takeOut' && production !== 'in') ||
-    (request?.kind === 'takeOver' && (claim === null || claim.by === USER || claim.by !== holder));
+    (request?.kind === 'takeOver' && (claim === null || claim.by === user || claim.by !== holder));
 
   useEffect(() => {
     if ((!canAct || stale) && request !== null) onClose();
@@ -195,7 +192,7 @@ export function HostActionDialogs({
       <ReasonDialog
         title={`Back to production: ${name}`}
         text={runText(left)}
-        max={drains ? Math.min(RUN_REASON_MAX, DRAIN_REASON_MAX) : RUN_REASON_MAX}
+        max={drains ? Math.min(RUN_REASON_MAX, drainReasonMax(user)) : RUN_REASON_MAX}
         noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         initialValue={record?.text}
@@ -231,7 +228,7 @@ export function HostActionDialogs({
       onClose={onClose}
       onConfirm={() => {
         onClose();
-        storeWrite(`You are on ${name}`, () => store.claim([name], USER, true));
+        storeWrite(`You are on ${name}`, () => store.claim([name], user, true));
       }}
     />
   );

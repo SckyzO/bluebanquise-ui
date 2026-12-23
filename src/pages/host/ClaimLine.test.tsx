@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext } from '../../app/role';
 import { formatWhen } from '../../app/time';
@@ -25,7 +25,7 @@ const DEMO =
  */
 function renderLine(
   claim: { by: string; minutesAgo: number } | null,
-  { active = true }: { active?: boolean } = {}
+  { active = true, user = 'jdoe' }: { active?: boolean; user?: string } = {}
 ) {
   const real = createSimulatorSource();
   const now = real.getSnapshot().now;
@@ -36,7 +36,7 @@ function renderLine(
   const onTakeOver = vi.fn();
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user, role: 'operator', setRole: () => {}, canAct: true }}>
         <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
       </RoleContext>
     </DataSourceProvider>
@@ -56,6 +56,16 @@ describe('ClaimLine', () => {
     fireEvent.click(button);
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledWith('You are on c017');
+  });
+
+  it("claims as the session's user, whose claim is yours", () => {
+    const { store } = renderLine(null, { user: 'alice' });
+    fireEvent.click(screen.getByRole('button', { name: "I'm on it" }));
+    expect(store.claim).toHaveBeenCalledWith(['c017'], 'alice', true);
+    cleanup();
+
+    renderLine({ by: 'alice', minutesAgo: 20 }, { user: 'alice' });
+    expect(screen.getByText(/^You are on it since/)).toBeInTheDocument();
   });
 
   it(`your claim: your initials, "You are on it since HH:MM", "I'm done"`, () => {

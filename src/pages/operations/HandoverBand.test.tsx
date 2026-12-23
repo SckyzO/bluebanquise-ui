@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { USER } from '../../app/role';
+import { RoleContext } from '../../app/role';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { HandoverBand } from './HandoverBand';
@@ -13,9 +13,11 @@ function renderBand(handover: Handover, canRead = true) {
   const source = { ...real, store: { ...real.store, markRead } } as DataSource;
   render(
     <DataSourceProvider source={source}>
-      <MemoryRouter>
-        <HandoverBand handover={handover} canRead={canRead} />
-      </MemoryRouter>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <MemoryRouter>
+          <HandoverBand handover={handover} canRead={canRead} />
+        </MemoryRouter>
+      </RoleContext>
     </DataSourceProvider>
   );
   return { markRead };
@@ -60,7 +62,7 @@ describe('HandoverBand', () => {
       'See what changed →'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
-    expect(markRead).toHaveBeenCalledExactlyOnceWith(USER);
+    expect(markRead).toHaveBeenCalledExactlyOnceWith('jdoe');
   });
 
   it('a viewer gets plain text for notes and maintenances, and can mark as read', () => {
@@ -72,7 +74,7 @@ describe('HandoverBand', () => {
     expect(screen.queryByRole('link', { name: '1 maintenance started' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
-    expect(markRead).toHaveBeenCalledExactlyOnceWith(USER);
+    expect(markRead).toHaveBeenCalledExactlyOnceWith('jdoe');
   });
 
   it('says "Nothing new since your visit" and leaves out the 0 counts', () => {

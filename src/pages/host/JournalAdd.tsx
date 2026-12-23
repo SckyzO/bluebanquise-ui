@@ -1,6 +1,6 @@
 import { Button, Input, Select } from '@sckyzo/cosmos-react';
 import { useRef, useState, type FormEvent } from 'react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import { validateNote } from '../../data/validate';
@@ -26,6 +26,7 @@ const FIELD: Record<Kind, { name: string; placeholder: string }> = {
 export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenLogbook }) {
   const { store } = useSource();
   const storeWrite = useStoreWrite();
+  const { user } = useRole();
   const [kind, setKind] = useState<Kind>('note');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -41,7 +42,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
     const refused = validateNote(text);
     setError(refused ?? undefined);
     if (refused !== null) return;
-    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), USER))) {
+    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), user))) {
       setText('');
       field.current?.focus();
     }

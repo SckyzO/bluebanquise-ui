@@ -26,7 +26,8 @@ afterEach(() => vi.clearAllMocks());
 function renderSlurm(
   slurm: Partial<Config['slurm']> = {},
   partitionsOf: (partitions: string[]) => string[] = (p) => p,
-  shape: (snapshot: Snapshot) => Snapshot = (s) => s
+  shape: (snapshot: Snapshot) => Snapshot = (s) => s,
+  user = 'jdoe'
 ) {
   const sim = createSimulatorSource();
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
@@ -54,7 +55,7 @@ function renderSlurm(
   const ui = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user, role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter>
             <Slurm />
           </MemoryRouter>
@@ -98,6 +99,16 @@ describe('the drain and resume form', () => {
     fireEvent.click(resumeButton());
     expect(drain).not.toHaveBeenCalled();
     expect(resume).not.toHaveBeenCalled();
+  });
+
+  it("says the session's user in the reason and counts their name in its length", () => {
+    const { drain } = renderSlurm({}, undefined, undefined, 'alice');
+    expect(screen.getByText(/Slurm stores it as "\[alice\] <reason>"/)).toBeInTheDocument();
+    type(nodes(), 'c[001-002]');
+    type(reason(), 'x'.repeat(192));
+    expect(screen.getByText('192/192')).toBeInTheDocument();
+    fireEvent.click(drainButton());
+    expect(drain).toHaveBeenCalledWith(['c001', 'c002'], 'x'.repeat(192), 'alice');
   });
 
   it('needs a reason to drain, but not to resume', () => {

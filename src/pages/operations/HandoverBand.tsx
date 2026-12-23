@@ -1,6 +1,6 @@
 import { Button, Link } from '@sckyzo/cosmos-react';
 import type { ReactNode } from 'react';
-import { USER } from '../../app/role';
+import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { useSnapshot, useSource } from '../../data/source';
 import type { Snapshot } from '../../data/model';
@@ -78,12 +78,13 @@ export function HandoverLine({
  */
 export function HandoverBand({ handover, canRead }: { handover: Handover; canRead: boolean }) {
   const { store } = useSource();
+  const { user } = useRole();
   return (
     <HandoverLine handover={handover} canRead={canRead}>
       <Link href="/operations?since=visit">
         See what changed <span aria-hidden="true">→</span>
       </Link>
-      <Button size="sm" variant="secondary" onClick={() => store.markRead(USER)}>
+      <Button size="sm" variant="secondary" onClick={() => store.markRead(user)}>
         Mark as read
       </Button>
     </HandoverLine>

@@ -1,13 +1,10 @@
 import { createContext, useContext, useEffect } from 'react';
 import type { StoreRole } from '../data/source';
 
-// The demo user: who the pack audit trails name for every action.
-export const USER = 'jdoe';
-
 export type Role = StoreRole;
 
 type RoleContextValue = {
-  /** Who is logged in: `USER` in the demo, the login on a live site. */
+  /** Who is logged in: the demo's own user, the login on a live site. */
   user: string;
   role: Role;
   /** null on a live site, where the role is not the reader's to switch. */

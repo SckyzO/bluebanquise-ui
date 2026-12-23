@@ -3,6 +3,7 @@ import { CirclePlay } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 import { focusHeading } from '../../app/focus';
+import { useRole } from '../../app/role';
 import { DIRECT_ASKS, requestOf } from '../../components/actionAsks';
 import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
@@ -19,6 +20,7 @@ export function OutOfProduction() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const run = useRunAction();
+  const { user } = useRole();
   const rows = useMemo(
     () =>
       hosts
@@ -92,7 +94,7 @@ export function OutOfProduction() {
             icon={CirclePlay}
             aria-label={`Resume ${h.name}`}
             onClick={(e) => {
-              if (run(`Resume ${h.name}`, requestOf(DIRECT_ASKS.resume, [h.name]))) {
+              if (run(`Resume ${h.name}`, requestOf(DIRECT_ASKS.resume, [h.name], user))) {
                 resumed.current = { at: rows.indexOf(h), button: e.currentTarget };
               }
             }}
@@ -102,7 +104,7 @@ export function OutOfProduction() {
         ),
       },
     ],
-    [now, run, rows]
+    [now, run, rows, user]
   );
   return (
     <div ref={panel}>
