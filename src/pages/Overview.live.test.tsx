@@ -19,6 +19,7 @@ import {
   ALERTMANAGER_DOWN,
   ALL_DOWN,
   flat,
+  forbidden,
   notFound,
   openLive,
   pass,
@@ -135,6 +136,35 @@ describe('the overview of a live site', () => {
     expect(screen.queryByText(/No answer yet from Alertmanager/)).toBeNull();
   });
 
+  it.each([
+    ['answers 404', notFound, 'Alertmanager answered HTTP 404.'],
+    ['refuses the account', forbidden, 'Your account cannot read Alertmanager.'],
+  ])('says that the alerts are old once Alertmanager %s', async (_, answer, sentence) => {
+    const { answers } = await openLive('/');
+    const SAID = `Could not refresh: ${sentence}`;
+    expect(document.body).not.toHaveTextContent(/Could not refresh/);
+    answers[ALERTS] = answer;
+    await pass(11 * SECOND);
+    expect(tile('Firing alerts')).toHaveTextContent(new RegExp(`^Firing alerts3.*${SAID}`));
+    // The tile, and the list that keeps its alerts.
+    expect(screen.getAllByText(SAID)).toHaveLength(2);
+    const list = within(main()).getByRole('list', { name: 'Firing alerts' });
+    expect(list).toHaveTextContent('c212');
+    expect(list.parentElement).toHaveTextContent(SAID);
+    expect(screen.queryByText(/has not answered/)).toBeNull();
+    answers[ALERTS] = () => json([]);
+    await pass(31 * SECOND);
+    expect(document.body).not.toHaveTextContent(/Could not refresh/);
+  });
+
+  it('leaves an outage of Alertmanager to the banner', async () => {
+    const { answers } = await openLive('/');
+    Object.assign(answers, ALERTMANAGER_DOWN);
+    await pass(40 * SECOND);
+    expect(screen.getByText(/has not answered/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Could not refresh/);
+  });
+
   it('counts no pending alert while only Alertmanager answers', async () => {
     await openLive('/', PROMETHEUS_DOWN);
     expect(tile('Firing alerts')).toHaveTextContent(/3.*1 silenced/);
@@ -152,6 +182,37 @@ describe('the overview of a live site', () => {
     await openLive('/', { [ALERTS]: () => json([]), [PENDING]: () => json(firing()) });
     expect(main()).toHaveTextContent('No alert is firing');
     expect(tile('Firing alerts')).toHaveTextContent('0 pending, 0 silenced');
+  });
+
+  describe('when slurm_exporter gives nothing', () => {
+    const nothing = () => json({ status: 'success', data: { resultType: 'matrix', result: [] } });
+    /** The series of Slurm have no point over the windows that `none` picks. */
+    const stopped =
+      (none: (seconds: number) => boolean): Answer =>
+      (query, signal) =>
+        /slurm/.test(query.get('query')!) &&
+        none(Number(query.get('end')) - Number(query.get('start')))
+          ? nothing()
+          : flat(0.5)(query, signal);
+
+    it('now, keeps the CPU and the GPU tiles with their past, and says so', async () => {
+      await openLive('/', { [RANGE]: stopped((seconds) => seconds <= 30) });
+      for (const label of ['CPU allocated', 'GPU allocated']) {
+        expect(tile(label)).toHaveTextContent(/—No sample now/);
+        expect(within(tile(label)).getByRole('img', { name: /^.PU allocated, / })).toBeVisible();
+      }
+      expect(tile('Cluster power')).not.toHaveTextContent('No sample');
+      // On hold, "now" is not the instant the tiles show.
+      fireEvent.click(screen.getByRole('button', { name: /pause/i }));
+      await pass(SECOND);
+      expect(tile('CPU allocated')).toHaveTextContent(/—No sample(?! now)/);
+    });
+
+    it('over the whole range either, takes the site for one with no GPU', async () => {
+      await openLive('/', { [RANGE]: stopped(() => true) });
+      expect(tile('CPU allocated')).toHaveTextContent(/—No sample now/);
+      expect(screen.queryByText('GPU allocated')).toBeNull();
+    });
   });
 
   describe('once the login is refused', () => {

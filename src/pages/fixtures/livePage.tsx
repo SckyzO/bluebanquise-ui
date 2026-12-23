@@ -56,6 +56,8 @@ export const flat =
 const figures: Answer = (query, signal) =>
   flat(query.get('query')!.includes('watts') ? 532_000 : 0.5)(query, signal);
 
+/** What a source gives an account it does not let in. */
+export const forbidden: Answer = () => json({ error: 'Forbidden' }, 403);
 /** What a source that is not where BBUI asks gives: no such path, or the page of something else. */
 export const notFound: Answer = () => json({}, 404);
 export const webPage: Answer = () => new Response('<!doctype html><title>Sign in</title>');
@@ -86,5 +88,5 @@ export async function openLive(
     </DataSourceProvider>
   );
   await pass(SECOND);
-  return site;
+  return { ...site, router };
 }

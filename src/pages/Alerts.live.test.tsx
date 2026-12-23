@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ALERTS,
@@ -13,6 +13,7 @@ import {
 } from '../live/fixtures/site';
 import {
   ALERTMANAGER_DOWN,
+  forbidden,
   notFound,
   openLive,
   pass,
@@ -69,7 +70,6 @@ describe('the alerts page of a live site', () => {
   });
 
   it('says that the account cannot read Alertmanager when it is refused', async () => {
-    const forbidden = () => json({ error: 'Forbidden' }, 403);
     await openLive('/alerts', { [ALERTS]: forbidden, [SILENCES]: forbidden });
     for (const name of ['Alerts', 'Silences']) {
       expect(card(name).getByText('Your account cannot read Alertmanager.')).toBeVisible();
@@ -102,6 +102,29 @@ describe('the alerts page of a live site', () => {
     await pass(11 * SECOND);
     expect(bad).toBe(1);
     expect(main().textContent).toBe(before);
+  });
+
+  it.each([
+    ['answers 404', notFound, 'Alertmanager answered HTTP 404.'],
+    ['refuses the account', forbidden, 'Your account cannot read Alertmanager.'],
+  ])('says that its lists are old once Alertmanager %s', async (_, answer, sentence) => {
+    const { answers } = await openLive('/alerts');
+    const SAID = `Could not refresh: ${sentence}`;
+    expect(main()).not.toHaveTextContent(/Could not refresh/);
+    Object.assign(answers, { [ALERTS]: answer });
+    await pass(11 * SECOND);
+    expect(card('Alerts').getByText(SAID)).toBeVisible();
+    expect(card('Alerts').getByText('DemoHostDown')).toBeVisible();
+    expect(card('Silences').queryByText(SAID)).toBeNull();
+    // Prometheus gives the pending ones.
+    state('Pending');
+    expect(card('Alerts').queryByText(SAID)).toBeNull();
+    state('All');
+    Object.assign(answers, { [SILENCES]: answer });
+    await pass(11 * SECOND);
+    expect(card('Silences').getByText(SAID)).toBeVisible();
+    expect(card('Silences').getByText('host="c017"')).toBeVisible();
+    expect(screen.queryByText(/has not answered/)).toBeNull();
   });
 
   it('has its alerts while the silences have not answered', async () => {
@@ -184,7 +207,6 @@ describe('the alerts that have not reached Alertmanager', () => {
   };
 
   it('are not claimed while Alertmanager refuses the account', async () => {
-    const forbidden = () => json({ error: 'Forbidden' }, 403);
     await openLive('/alerts', {
       [ALERTS]: forbidden,
       [PENDING]: () => json(firing(['NodeDown', { host: 'c017' }])),
@@ -339,5 +361,36 @@ describe('the drawer of an alert on a live site', () => {
     expect(drawer().getByText('Pending')).toBeVisible();
     await pass(6 * SECOND);
     expect(drawer().getByText('Firing')).toBeVisible();
+  });
+
+  it('shows the alert of its address, and not the one it showed before', async () => {
+    const other = amAlert('NodeDown', { host: 'c017' });
+    const { router } = await openLive(url, { [ALERTS]: () => json([SWITCH, other]) });
+    expect(drawer().getByRole('heading', { name: 'SwitchPortDown' })).toBeVisible();
+    // As a click on the notification of an alert that has resolved since.
+    await act(() => router.navigate('/alerts?alert=gone'));
+    expect(drawer().getByText('This alert is no longer active')).toBeVisible();
+    expect(router.state.location.search).toBe('?alert=gone');
+  });
+
+  it('says that a pending alert fires when it does not reach Alertmanager', async () => {
+    const answer = firing(['NodeDown', { host: 'c017', instance: 'c017:9100' }]);
+    const [alert] = answer.data.alerts;
+    const pending = { ...answer, data: { alerts: [{ ...alert!, state: 'pending' as const }] } };
+    const { answers } = await openLive('/alerts', {
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(pending),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^NodeDown on c017:/ }));
+    answers[PENDING] = () => json(answer);
+    await pass(150 * SECOND);
+    expect(
+      drawer().getByText('This alert fires in Prometheus and has not reached Alertmanager')
+    ).toBeVisible();
+    expect(screen.queryByText('This alert is no longer active')).toBeNull();
+    expect(drawer().getAllByRole('button', { name: 'Close' }).at(-1)).toHaveFocus();
+    answers[PENDING] = () => json(firing());
+    await pass(16 * SECOND);
+    expect(drawer().getByText('This alert is no longer active')).toBeVisible();
   });
 });

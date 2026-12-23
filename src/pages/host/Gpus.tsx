@@ -72,9 +72,33 @@ export function Gpus({
   ]
     .filter((part) => part !== '')
     .join(' · ');
-  // The panel's body: what failed, nothing before the first answer, the exporter's silence, or the
-  // GPUs.
+  // The panel's body: what failed, nothing before the first answer, the exporter's silence over the
+  // charts that still have a past, or the GPUs.
   const drawn = gpus.length > 0;
+  const shown = drawn
+    ? GPU_CHARTS
+    : GPU_CHARTS.filter(({ key }) => answers[key].value?.some((g) => g.series.points.length > 0));
+  // Three charts a row from 117.5 rem of the section's width (the mockup's 1880 px of content), two
+  // from 56 rem, where a chart has room for its axis, one under it.
+  const charts = (
+    <div className="@container/gpus">
+      <div
+        className={`grid grid-cols-1 gap-4 @min-[56rem]/gpus:grid-cols-2 @min-[117.5rem]/gpus:grid-cols-3 ${drawn ? 'p-4' : 'pt-4'}`}
+      >
+        {shown.map((chart) => (
+          <GpuChartCard
+            key={chart.key}
+            chart={chart}
+            answer={answers[chart.key]}
+            now={gpus}
+            threshold={chart.key === 'gpuTemperature' ? threshold : null}
+            capacityGB={chart.key === 'gpuMemoryUsed' ? capacityGB : null}
+            phrase={phrase}
+          />
+        ))}
+      </div>
+    </div>
+  );
   return (
     <Panel
       title="GPUs"
@@ -102,28 +126,13 @@ export function Gpus({
             {`No answer from dcgm-exporter on ${host}: the GPUs have no numbers now.`}
           </p>
           <RefreshError error={now.error} className="mt-1" />
+          {shown.length > 0 && charts}
         </>
       ) : (
         <>
           <RefreshError error={now.error ?? refreshErrorOf(bmc)} className="px-4 pt-3" />
           <GpuTable gpus={gpus} threshold={threshold} bmcW={bmc.series?.points.at(-1)?.v} />
-          {/* Three charts a row from 117.5 rem of the section's width (the mockup's 1880 px of
-              content), two from 56 rem, where a chart has room for its axis, one under it. */}
-          <div className="@container/gpus">
-            <div className="grid grid-cols-1 gap-4 p-4 @min-[56rem]/gpus:grid-cols-2 @min-[117.5rem]/gpus:grid-cols-3">
-              {GPU_CHARTS.map((chart) => (
-                <GpuChartCard
-                  key={chart.key}
-                  chart={chart}
-                  answer={answers[chart.key]}
-                  now={gpus}
-                  threshold={chart.key === 'gpuTemperature' ? threshold : null}
-                  capacityGB={chart.key === 'gpuMemoryUsed' ? capacityGB : null}
-                  phrase={phrase}
-                />
-              ))}
-            </div>
-          </div>
+          {charts}
         </>
       )}
     </Panel>

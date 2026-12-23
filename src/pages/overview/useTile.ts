@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { LoginRefusedContext } from '../../app/role';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -25,6 +25,11 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     return { points: kept, data: kept.map((p) => p.v * scale) };
   }, [series, scale]);
   const last = current.series?.points.at(-1)?.v;
+  // Whether the last range answered had no point: kept while a new range loads, so that a tile
+  // neither goes nor comes back for that time.
+  const [noPast, setNoPast] = useState(false);
+  if (series !== null && noPast !== (series.points.length === 0)) setNoPast(!noPast);
+  const silent = current.series !== null && last === undefined;
   // The message of a query that failed with nothing to show.
   const chartError = chart.series === null ? chart.error : null;
   const currentError = current.series === null ? current.error : null;
@@ -46,8 +51,10 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     refreshError: refreshErrorOf(chart, current),
     // Neither the sparkline nor the headline has answered yet, and they still can.
     pending: !refused && chart.series === null && current.series === null && failure === null,
-    // The headline answered, and there is no point: the series does not exist (no GPU).
-    absent: current.series !== null && current.series.points.length === 0,
+    // The headline answered, and there is no point: its exporter is down, or there is no such series.
+    silent,
+    // No point over the range either: the series does not exist (no GPU).
+    absent: silent && noPast,
     last: last === undefined ? undefined : last * scale,
   };
 }

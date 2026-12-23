@@ -1,10 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { MissingContext, type SitePart } from '../../app/site';
 import { CAN_ALL } from '../../data/fixtures/can';
-import type { ReadFailure, Snapshot, SourceTile } from '../../data/model';
+import type { ReadFailure, ReadState, Snapshot, SourceTile } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { SourceTiles } from './SourceTiles';
@@ -23,8 +23,11 @@ function mount(source: DataSource = createSimulatorSource(), missing: readonly S
   );
 }
 
-// The simulator with some tiles replaced.
-function withTiles(change: (from: Snapshot) => Partial<Snapshot['sources']>): DataSource {
+// The simulator with some tiles replaced, and some reads.
+function withTiles(
+  change: (from: Snapshot) => Partial<Snapshot['sources']>,
+  reads: Partial<Snapshot['reads']> = {}
+): DataSource {
   const source = createSimulatorSource();
   let last: { from: Snapshot; to: Snapshot } | null = null;
   return {
@@ -32,12 +35,16 @@ function withTiles(change: (from: Snapshot) => Partial<Snapshot['sources']>): Da
     getSnapshot() {
       const from = source.getSnapshot();
       if (last?.from !== from) {
-        last = { from, to: { ...from, sources: { ...from.sources, ...change(from) } } };
+        const sources = { ...from.sources, ...change(from) };
+        last = { from, to: { ...from, sources, reads: { ...from.reads, ...reads } } };
       }
       return last.to;
     },
   };
 }
+
+const NOW = Date.UTC(2026, 11, 23, 10);
+const MESSAGE = 'invalid parameter "query": parse error';
 
 const NEVER: SourceTile = {
   state: 'unknown',
@@ -124,9 +131,11 @@ describe('the source tiles', () => {
   });
 
   describe('when a read has failed', () => {
+    beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+    afterEach(() => void vi.useRealTimers());
     const failure = (kind: ReadFailure['kind']): ReadFailure => ({
       kind,
-      message: 'invalid parameter "query": parse error',
+      message: MESSAGE,
       since: 0,
       count: 2,
     });
@@ -158,12 +167,80 @@ describe('the source tiles', () => {
 
     it('gives the sentence of the tool for a question it rejects', () => {
       failed('rejected');
-      expect(text()).toHaveTextContent('invalid parameter "query": parse error');
+      expect(text().textContent).toBe(MESSAGE);
     });
 
-    it.each(['down', 'unreadable'] as const)('keeps the last text of one that is %s', (kind) => {
-      failed(kind);
-      expect(text()).toHaveTextContent(/^3 pending$/);
+    it.each([
+      ['down', 'Does not answer.'],
+      ['unreadable', MESSAGE],
+      ['absent', MESSAGE],
+    ] as const)('says that one is %s, and how old its last text is', (kind, said) => {
+      failed(kind, { asOf: NOW - 2 * 60_000 });
+      expect(text().textContent).toBe(`${said} 3 pending, 2 minutes ago`);
+      expect(text()).toHaveAttribute('title', `${said} 3 pending, 2 minutes ago`);
+    });
+
+    it.each([
+      ['down', ''],
+      ['unreadable', MESSAGE],
+      ['absent', MESSAGE],
+    ] as const)('says what one that is %s from the start answers, if it does', (kind, said) => {
+      failed(kind, { asOf: 0, text: '' });
+      expect(within(tile('Prometheus')).getByText('No data yet')).toBeInTheDocument();
+      expect(text().textContent).toBe(said);
+    });
+
+    describe('of Alertmanager', () => {
+      /** Its tile, with the failure and the age of the read that is the worst off. */
+      const reads = (alerts: Partial<ReadState>, silences: Partial<ReadState>) => {
+        const [first, second] = [alerts, silences].map((read) => ({
+          asOf: NOW,
+          failure: null,
+          ...read,
+        }));
+        const failures = [first, second].flatMap((read) => read.failure ?? []);
+        mount(
+          withTiles(
+            (from) => ({
+              alertmanager: {
+                ...from.sources.alertmanager,
+                state: 'unknown',
+                text: '3 firing',
+                asOf: Math.min(first.asOf!, second.asOf!),
+                failure: failures.sort((a, b) => a.since - b.since)[0],
+              },
+            }),
+            { alerts: first, silences: second }
+          )
+        );
+        return tile('Alertmanager').querySelector('p')!.textContent;
+      };
+      const old = (kind: ReadFailure['kind']): ReadState => ({
+        asOf: NOW - 2 * 60_000,
+        failure: failure(kind),
+      });
+
+      it('dates the alerts it counts by their own read', () => {
+        expect(reads({ ...old('down'), asOf: NOW - 60_000 }, old('down'))).toBe(
+          'Does not answer. 3 firing, 1 minute ago'
+        );
+      });
+
+      it.each(['down', 'unreadable', 'absent'] as const)(
+        'does not say that the alerts are old when only the silences are %s',
+        (kind) => {
+          expect(reads({}, old(kind))).toBe('3 firing');
+        }
+      );
+
+      it('says that the account cannot read it when one of the two is refused', () => {
+        const REFUSED = 'Your account cannot read Alertmanager.';
+        expect(reads({}, old('refused'))).toBe(REFUSED);
+        cleanup();
+        // The silences have failed for longer, so the tile holds their failure.
+        const older = { ...old('down'), failure: { ...failure('down'), since: -1 } };
+        expect(reads(old('refused'), older)).toBe(REFUSED);
+      });
     });
   });
 

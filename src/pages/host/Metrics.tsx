@@ -75,19 +75,26 @@ function MetricCard({
   );
   const last = current.series?.points.at(-1)?.v;
   const over = overThreshold(metric, last);
-  const stats = last !== undefined ? rangeStats(data) : null;
+  const stats = rangeStats(data);
+  // The value answered with no point: a host that has just died still has the curve of its past.
+  const silent = current.series !== null && last === undefined;
+  const lastDrawn = times.at(-1);
   const band = warnBand(metric, data);
   // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
   // first answer, as there is no such time yet. A value that could not be refreshed, or that stays
   // after a refused login, has its own.
   const old = current.series !== null && (refused || current.error !== null);
   const end = old ? current.end : chart.end;
+  const at = (t: number, spanMs: number) =>
+    `${formatAxis(t, spanMs, timeZone)}${zoneSuffix(timeZone)}`;
   const readAt =
-    !paused && !old
-      ? 'now'
-      : end === null
-        ? null
-        : `${formatAxis(end, DAY_MS, timeZone)}${zoneSuffix(timeZone)}`;
+    silent && lastDrawn !== undefined
+      ? `last sample ${at(lastDrawn, rangeMs)}`
+      : !paused && !old
+        ? 'now'
+        : end === null
+          ? null
+          : at(end, DAY_MS);
   const f = metric.format;
   return (
     <div
@@ -125,42 +132,41 @@ function MetricCard({
       <RefreshError error={refreshErrorOf(chart, current)} className="mt-1" />
       {chart.error !== null && chart.series === null ? (
         <ErrorState compact title="Could not read this series" description={chart.error} />
-      ) : last === undefined ? (
-        // No answer yet: say nothing, rather than that the series is empty.
-        current.series !== null && (
-          <p className="mt-2 text-xs text-(--color-text-secondary)">{metric.empty}</p>
-        )
       ) : (
-        data.length > 0 && (
-          <div className="mt-3">
-            <LineAreaChart
-              series={[{ name: metric.title, data }]}
-              categories={categories}
-              xTicks={xTicks}
-              formatXTick={formatXTick}
-              variant="area"
-              height={240}
-              min={axisFloor(metric, data)}
-              max={metric.max}
-              formatValue={f}
-              xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
-              referenceLines={
-                metric.warnAbove === undefined
-                  ? undefined
-                  : [
-                      {
-                        value: metric.warnAbove,
-                        label: `warn above ${f(metric.warnAbove)}`,
-                        intent: 'warning',
-                        dashed: true,
-                      },
-                    ]
-              }
-              referenceBands={band === null ? undefined : [{ ...band, intent: 'warning' }]}
-              ariaLabel={`${metric.title}, ${phrase}`}
-            />
-          </div>
-        )
+        <>
+          {/* No answer yet: say nothing, rather than that the series is empty. */}
+          {silent && <p className="mt-2 text-xs text-(--color-text-secondary)">{metric.empty}</p>}
+          {data.length > 0 && (
+            <div className="mt-3">
+              <LineAreaChart
+                series={[{ name: metric.title, data }]}
+                categories={categories}
+                xTicks={xTicks}
+                formatXTick={formatXTick}
+                variant="area"
+                height={240}
+                min={axisFloor(metric, data)}
+                max={metric.max}
+                formatValue={f}
+                xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
+                referenceLines={
+                  metric.warnAbove === undefined
+                    ? undefined
+                    : [
+                        {
+                          value: metric.warnAbove,
+                          label: `warn above ${f(metric.warnAbove)}`,
+                          intent: 'warning',
+                          dashed: true,
+                        },
+                      ]
+                }
+                referenceBands={band === null ? undefined : [{ ...band, intent: 'warning' }]}
+                ariaLabel={`${metric.title}, ${phrase}`}
+              />
+            </div>
+          )}
+        </>
       )}
     </div>
   );

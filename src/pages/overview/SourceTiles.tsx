@@ -19,8 +19,10 @@ import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
-import type { Snapshot, SourceId, SourceTile } from '../../data/model';
+import { durationWords } from '../../data/age';
+import type { ReadState, Snapshot, SourceId, SourceTile } from '../../data/model';
 import { refusalText } from '../../data/noData';
+import { holds } from '../../data/normalize/parts';
 import { useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
 import { useConfig } from '../../config';
@@ -39,15 +41,29 @@ const LOOKS: Record<SourceId, { icon: LucideIcon; pack?: true }> = {
 
 const NOT_CONNECTED = { never: 'Not connected yet' };
 
-/** What a source says, or why it says nothing. One that is down keeps its last text. */
-const textOf = ({ text, failure }: SourceTile, label: string) =>
-  refusalText(failure, label) ?? text;
+/**
+ * What a source says, or why it says nothing. One that no longer gives it keeps its last text, with
+ * its age. `counted` is the read the text comes from: the tile of a tool with two reads holds the
+ * failure and the age of the worse one, which may be the other.
+ */
+function textOf(tile: SourceTile, counted: ReadState, label: string, now: number): string {
+  const { text } = tile;
+  const { asOf, failure } = counted;
+  const refusal = refusalText(failure, label) ?? refusalText(tile.failure, label);
+  if (refusal !== null) return refusal;
+  if (!holds(failure)) return text;
+  if (asOf === null || text === '') return failure.kind === 'down' ? '' : failure.message;
+  const said = failure.kind === 'down' ? 'Does not answer.' : failure.message;
+  return `${said} ${text}, ${durationWords(asOf, now)} ago`;
+}
 
 const selectSources = (s: Snapshot) => s.sources;
+const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
 const selectNow = (s: Snapshot) => s.now;
 
 export function SourceTiles() {
   const sources = useSnapshot(selectSources);
+  const alertsRead = useSnapshot(selectAlertsRead);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { links } = useConfig();
@@ -79,7 +95,9 @@ export function SourceTiles() {
         const source = sources[id];
         const connected = !missing.includes(id);
         const fresh = connected ? freshness(source, now) : 'none';
-        const text = connected ? textOf(source, label) : '';
+        // The text of Alertmanager counts its alerts, not its silences.
+        const counted = id === 'alertmanager' ? alertsRead : source;
+        const text = connected ? textOf(source, counted, label, now) : '';
         const tool = tools[id];
         const page = pages[id];
         const note = pack ? refreshNote(source, label) : null;

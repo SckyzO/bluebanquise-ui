@@ -8,6 +8,7 @@ import { Panel } from '../components/Panel';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
+import { readRefreshError } from '../data/refreshError';
 import { useSnapshot, useSource } from '../data/source';
 import { AlertDetail } from './alerts/AlertDetail';
 import { AlertFilters } from './alerts/AlertFilters';
@@ -140,6 +141,10 @@ export function Alerts() {
             total={shown.length}
             pendingOnly={reads.alerts.asOf === null}
             pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
+            refreshError={
+              // Prometheus gives the pending ones.
+              filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')
+            }
             onOpen={open}
             silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
           />
@@ -154,7 +159,12 @@ export function Alerts() {
               <NoDataYet waiting={{ read: reads.silences, source: 'Alertmanager' }} />
             </Panel>
           ) : (
-            <Silences silences={silences} now={now} onExpire={canSilence ? actions.expire : null} />
+            <Silences
+              silences={silences}
+              now={now}
+              refreshError={readRefreshError(reads.silences, 'Alertmanager')}
+              onExpire={canSilence ? actions.expire : null}
+            />
           )}
           {can.routing && <Routing />}
         </div>

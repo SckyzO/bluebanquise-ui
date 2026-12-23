@@ -223,6 +223,28 @@ describe('the host metrics', () => {
     expect(within(card('Power (BMC)')).getByText('—')).toBeInTheDocument();
   });
 
+  it('keeps the curves of a host that has just died, and dates its last sample', async () => {
+    zone.forced = 'UTC';
+    const source = createSimulatorSource(createWorld(NOW));
+    const died = NOW - 10 * 60_000;
+    // Its series are stale: the last 30 s have no point, and the range stops where the host did.
+    const queryRange: DataSource['queryRange'] = async (q) => {
+      const series = await source.queryRange(q);
+      return { ...series, points: series.points.filter((p) => p.t <= died) };
+    };
+    mount({ ...source, queryRange }, 'c001', '/?range=30m');
+    await waitFor(() => expect(charts.size).toBe(4));
+    for (const title of TITLES) {
+      const own = within(card(title));
+      expect(own.getByText('—', { selector: 'b' })).toBeInTheDocument();
+      expect(own.getByText('last sample 08:50:00 UTC')).toBeInTheDocument();
+      expect(own.getByText(metricOf(title).empty)).toBeInTheDocument();
+      expect(own.getByText(/^min .* avg .* max /)).toBeInTheDocument();
+      expect(chartOf(title).series[0]!.data.length, title).toBeGreaterThan(100);
+    }
+    expect(screen.queryByText('now')).toBeNull();
+  });
+
   it('names the end of a paused chart rather than "now"', async () => {
     const source = createSimulatorSource(createWorld(NOW + 1234));
     const live = mount(source, 'c001', '/?range=30m');
