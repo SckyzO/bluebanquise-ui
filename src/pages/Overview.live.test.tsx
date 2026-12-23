@@ -72,7 +72,7 @@ describe('the overview of a live site', () => {
       ['Recent actions', 'the Operation pack'],
     ] as const) {
       expect(screen.getByRole('region', { name: title })).toHaveTextContent(
-        `Not connected yetThis page needs ${part}. It comes with a next version.`
+        `Not connected yetThis card needs ${part}. It comes with a next version.`
       );
     }
     expectNoNone();

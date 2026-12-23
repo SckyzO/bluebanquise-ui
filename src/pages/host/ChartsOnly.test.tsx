@@ -15,7 +15,7 @@ afterEach(() => {
 
 const card = (name: string) => screen.queryByRole('region', { name });
 const NOT_CONNECTED =
-  'Not connected yetThis page needs the Supervision pack. It comes with a next version.';
+  'Not connected yetThis card needs the Supervision pack. It comes with a next version.';
 
 describe("a host's page while the packs are not read", () => {
   it('has the name, the range, the four charts and one word of the packs', async () => {

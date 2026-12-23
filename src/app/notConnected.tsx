@@ -45,7 +45,7 @@ export function Needs({
       compact={title !== undefined}
       icon={Unplug}
       title="Not connected yet"
-      description={`This page needs ${NAMES[part]}. It comes with a next version.`}
+      description={`This ${title === undefined ? 'page' : 'card'} needs ${NAMES[part]}. It comes with a next version.`}
     />
   );
   if (title !== undefined) {
