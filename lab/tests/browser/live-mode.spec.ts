@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { AKIM, JDOE } from './helpers';
 
 // BBUI in live mode, in a browser, behind the lab's Apache. The address, http://apache, is not a
 // secure context: the pages must do without what a browser keeps for one.
@@ -16,12 +17,12 @@ function follow(page: Page) {
 }
 
 test.describe('an operator', () => {
-  test.use({ httpCredentials: { username: 'jdoe', password: 'jdoe-lab' } });
+  test.use({ httpCredentials: JDOE });
 
-  test('opens the live site: signed in, not connected yet, and no simulator', async ({ page }) => {
+  test('opens the live site: signed in, with what it reads, and no simulator', async ({ page }) => {
     const seen = follow(page);
     await page.goto('');
-    await expect(page.getByText('Not connected yet').first()).toBeVisible();
+    await expect(page.getByText('Cluster overview')).toBeVisible();
     expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
     await page.getByRole('button', { name: 'jdoe' }).click();
     await expect(page.getByText('Signed in as jdoe (operator)')).toBeVisible();
@@ -29,10 +30,17 @@ test.describe('an operator', () => {
 
     // Every page of the sidebar: a page may load a module of its own.
     const sidebar = page.locator('aside');
-    for (const name of ['Operations', 'Hosts', 'Slurm', 'Alerts', 'Logs', 'Overview']) {
+    for (const { name, shows } of [
+      { name: 'Operations', shows: 'Not connected yet' },
+      { name: 'Hosts', shows: 'Not connected yet' },
+      { name: 'Slurm', shows: 'Not connected yet' },
+      { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
+      { name: 'Logs', shows: 'Not connected yet' },
+      { name: 'Overview', shows: 'This card needs the Supervision pack.' },
+    ]) {
       await sidebar.getByRole('link', { name, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();
-      await expect(page.getByText('Not connected yet').first()).toBeVisible();
+      await expect(page.getByText(shows).first()).toBeVisible();
       await expect(page.getByText('Simulated cluster')).toHaveCount(0);
     }
     await page.waitForLoadState('networkidle');
@@ -45,7 +53,7 @@ test.describe('an operator', () => {
 });
 
 test.describe('a viewer', () => {
-  test.use({ httpCredentials: { username: 'akim', password: 'akim-lab' } });
+  test.use({ httpCredentials: AKIM });
 
   test('has neither Slurm nor Logs in the sidebar', async ({ page }) => {
     await page.goto('');

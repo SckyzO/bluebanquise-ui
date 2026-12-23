@@ -31,7 +31,12 @@ cat > "$dir/bin/docker" << 'EOF'
 # `down` creates the file: down ends a run (it removes the runner's container), and an up that had
 # created nothing yet goes on and starts the lab after that down. A blocked command also ends once
 # the check's files are gone, so that it never outlives the check.
-# `exec` answers FAKE_EXEC_STATUS (0 by default), `kill`, `restart`, `logs` and `image rm` 0.
+# The outage run is a `run` whose last word is `outage`. It plays the test: it writes `ready` in
+# LAB_OUTAGE_DIR, waits for `stopped`, writes `seen` and answers FAKE_OUTAGE_STATUS (0 by default).
+# FAKE_BLOCK names the marker it never writes, `ready` or `seen`: it then blocks as above.
+# FAKE_OUTAGE_ENDS names the one before which it ends.
+# `stop` answers FAKE_STOP_STATUS and `exec` FAKE_EXEC_STATUS (0 by default), `start`, `kill`,
+# `restart`, `logs` and `image rm` 0.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
@@ -39,12 +44,35 @@ if [ "${1:-}" = ps ]; then
 fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
 printf '%s %s\n' "${LAB_SITE_IMAGE-unset}" "${LAB_BBUI_IMAGE-unset}" >> "$FAKE_ENV"
+block() {
+  until [ -e "$FAKE_RELEASE" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
+  echo "$1 returned" >> "$FAKE_LOG"
+}
+outage_test() {
+  local marker
+  for marker in ready seen; do
+    if [ "${FAKE_OUTAGE_ENDS:-}" = "$marker" ]; then return; fi
+    if [ "${FAKE_BLOCK:-}" = "$marker" ]; then
+      block outage
+      return
+    fi
+    : > "$LAB_OUTAGE_DIR/$marker"
+    if [ "$marker" = ready ]; then
+      until [ -e "$LAB_OUTAGE_DIR/stopped" ] || [ ! -e "$FAKE_LOG" ]; do
+        # Prometheus could not be stopped: down ends the run.
+        if [ -e "${FAKE_RELEASE:-}" ]; then return; fi
+        sleep 0.05
+      done
+    fi
+  done
+}
 for arg in "$@"; do
   case "$arg" in
     up | run)
-      if [ "${FAKE_BLOCK:-}" = "$arg" ]; then
-        until [ -e "$FAKE_RELEASE" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
-        echo "$arg returned" >> "$FAKE_LOG"
+      if [ "${FAKE_BLOCK:-}" = "$arg" ]; then block "$arg"; fi
+      if [ "${!#}" = outage ]; then
+        outage_test
+        exit "${FAKE_OUTAGE_STATUS:-0}"
       fi
       if [ "$arg" = up ]; then exit "${FAKE_UP_STATUS:-0}"; fi
       if [ "${!#}" = browser ]; then exit "${FAKE_BROWSER_STATUS:-0}"; fi
@@ -52,7 +80,8 @@ for arg in "$@"; do
       ;;
     build) exit 0 ;;
     exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
-    kill | restart | logs | rm) exit 0 ;;
+    stop) exit "${FAKE_STOP_STATUS:-0}" ;;
+    start | kill | restart | logs | rm) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -67,6 +96,9 @@ export PATH="$dir/bin:$PATH"
 export FAKE_LOG="$dir/log"
 export FAKE_ENV="$dir/env"
 : > "$FAKE_ENV"
+# The markers of the outage run in a folder of this check's own: `make check` must not touch those of
+# a real run.
+export LAB_OUTAGE_DIR="$dir/outage"
 
 status=0
 fail() {
@@ -85,6 +117,9 @@ wait_healthy="exec -T site node /app/dist-lab/main.js wait-healthy 60"
 exec="$compose $wait_healthy"
 run="$compose run --rm runner"
 browser="$compose run --rm browser"
+outage="$browser node_modules/.bin/playwright test --config lab/tests/playwright.config.ts --project outage"
+stop="$compose stop prometheus"
+start="$compose start prometheus"
 down="compose -p $project -f lab/compose.yml -f lab/compose.test.yml --profile runner down --volumes --remove-orphans"
 
 # expect_calls <failure> <line...>: the stand-in's log is exactly these lines.
@@ -92,8 +127,9 @@ expect_calls() {
   [ "$(cat "$FAKE_LOG")" = "$(printf '%s\n' "${@:2}")" ] || fail "$1"
 }
 
-# term_during <up|run> <its call>: lab.sh with that command blocked, TERM once it has started,
-# then lab.sh's end. Sets code to its exit status; fails when it does not end.
+# term_during <up|run|ready|seen> <a call>: lab.sh with that command blocked, or the outage run
+# blocked before that marker, TERM once the call is logged, then lab.sh's end. Sets code to its exit
+# status; fails when it does not end.
 ended() { ! kill -0 "$lab" 2> /dev/null; }
 term_during() {
   : > "$FAKE_LOG"
@@ -113,7 +149,7 @@ term_during() {
 code=0
 FAKE_RUN_STATUS=3 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 3 ] || fail "the tests exit 3, lab.sh exits $code"
-expect_calls "the tests exit 3: up, the health wait, both runs, then down, under -p $project" "$up" "$exec" "$run" "$browser" "$down"
+expect_calls "the tests exit 3: up, the health wait, the three runs, then down, under -p $project" "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$start" "$down"
 
 # 1b. The browser tests fail: the lab is torn down, and the status is theirs, or the runner's when
 #     both fail: the first that failed.
@@ -121,11 +157,53 @@ expect_calls "the tests exit 3: up, the health wait, both runs, then down, under
 code=0
 FAKE_BROWSER_STATUS=4 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 4 ] || fail "the browser tests exit 4, lab.sh exits $code"
-expect_calls "the browser tests exit 4: up, the health wait, both runs, then down" "$up" "$exec" "$run" "$browser" "$down"
+expect_calls "the browser tests exit 4: up, the health wait, the three runs, then down" "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$start" "$down"
 : > "$FAKE_LOG"
 code=0
 FAKE_RUN_STATUS=3 FAKE_BROWSER_STATUS=4 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 3 ] || fail "the tests exit 3 and the browser tests 4: lab.sh exits 3, not $code"
+
+# 1c. The outage run, alone and last: Prometheus stops once the test is ready and starts once it has
+#     seen the outage. Its status is lab.sh's when the runs before it pass.
+: > "$FAKE_LOG"
+code=0
+FAKE_OUTAGE_STATUS=5 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 5 ] || fail "the outage test exits 5, lab.sh exits $code"
+expect_calls "the outage run: the browser, stop, start, then down" "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$start" "$down"
+: > "$FAKE_LOG"
+code=0
+FAKE_BROWSER_STATUS=4 FAKE_OUTAGE_STATUS=5 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 4 ] || fail "the browser tests exit 4 and the outage test 5: lab.sh exits 4, not $code"
+
+# 1d. The outage test ends before a marker: lab.sh waits no more, and the status is the test's.
+: > "$FAKE_LOG"
+code=0
+FAKE_OUTAGE_ENDS=ready FAKE_OUTAGE_STATUS=5 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 5 ] || fail "the outage test ends before ready: lab.sh exits 5, not $code"
+expect_calls "the outage test ends before ready: down with no stop" "$up" "$exec" "$run" "$browser" "$outage" "$down"
+: > "$FAKE_LOG"
+code=0
+FAKE_OUTAGE_ENDS=seen FAKE_OUTAGE_STATUS=5 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 5 ] || fail "the outage test ends before seen: lab.sh exits 5, not $code"
+expect_calls "the outage test ends before seen: down with no start" "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$down"
+
+# 1e. The outage test runs on and is never ready: lab.sh says so, and tears the lab down. The markers
+#     of the run before are gone: they would have stopped Prometheus at once.
+[ -e "$LAB_OUTAGE_DIR/ready" ] || fail "the check: no marker left by the run before"
+: > "$FAKE_LOG"
+code=0
+FAKE_BLOCK=ready FAKE_RELEASE="$dir/late-released" LAB_OUTAGE_WAIT=1 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "ready never comes: lab.sh exits 1, not $code"
+grep -qF "lab-test: the outage test was not ready after 1 s" "$dir/out" || fail "ready never comes: no message"
+expect_calls "ready never comes: down with no stop, then down again once the run returned" \
+  "$up" "$exec" "$run" "$browser" "$outage" "$down" "outage returned" "$down"
+
+# 1f. Prometheus cannot be stopped: lab.sh says so and tears the lab down, the test still waiting.
+: > "$FAKE_LOG"
+code=0
+FAKE_STOP_STATUS=1 FAKE_BLOCK=seen FAKE_RELEASE="$dir/stop-released" lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "stop fails: lab.sh exits 1, not $code"
+grep -qF "lab-test: could not stop prometheus" "$dir/out" || fail "stop fails: no message"
 
 # 2. The lab does not come up: no tests, the lab is torn down, and the exit status says so.
 : > "$FAKE_LOG"
@@ -149,6 +227,23 @@ if term_during run "$run"; then
     "$up" "$exec" "$run" "$down" "run returned" "$down"
 else
   fail "TERM during run: lab.sh did not end"
+fi
+
+# 3b. Interrupted (TERM) while lab.sh waits for a marker of the outage test: the browser is still
+#     known, so the lab is torn down as in 3, with Prometheus stopped too.
+if term_during ready "$outage"; then
+  [ "$code" -ne 0 ] || fail "TERM before ready: lab.sh exits 0"
+  expect_calls "TERM before ready: down, then down again once the run returned" \
+    "$up" "$exec" "$run" "$browser" "$outage" "$down" "outage returned" "$down"
+else
+  fail "TERM before ready: lab.sh did not end"
+fi
+if term_during seen "$stop"; then
+  [ "$code" -ne 0 ] || fail "TERM before seen: lab.sh exits 0"
+  expect_calls "TERM before seen: down with no start, then down again once the run returned" \
+    "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$down" "outage returned" "$down"
+else
+  fail "TERM before seen: lab.sh did not end"
 fi
 
 # 4. The tests pass but the lab cannot be torn down: that fails, and says which project is left.
@@ -281,7 +376,7 @@ am=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca
 am_floor=prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
 alloy=grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
 loki=grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
-mkdir -p "$dir/render/prometheus/rules/prod" "$dir/render/alertmanager" "$dir/render/alloy"
+mkdir -p "$dir/render/prometheus/rules/prod" "$dir/render/prometheus-tests" "$dir/render/alertmanager" "$dir/render/alloy"
 : > "$dir/render/prometheus/prometheus.yml"
 : > "$dir/render/prometheus/rules/prod/up.yml"
 : > "$dir/render/prometheus/rules/demo.yml"
@@ -290,10 +385,13 @@ mkdir -p "$dir/render/prometheus/rules/prod" "$dir/render/alertmanager" "$dir/re
 render_dir=$(cd "$dir/render" && pwd -P)
 rules="/etc/prometheus/rules/demo.yml /etc/prometheus/rules/prod/up.yml"
 p="run --rm -v $render_dir/prometheus:/etc/prometheus:ro --entrypoint promtool"
+t="run --rm -v $render_dir/prometheus-tests:/etc/prometheus:ro --entrypoint promtool"
 a="run --rm -v $render_dir/alertmanager:/etc/alertmanager:ro --entrypoint amtool"
 expected_checks=(
   "$p $prom check config /etc/prometheus/prometheus.yml"
   "$p $prom_floor check config /etc/prometheus/prometheus.yml"
+  "$t $prom check config /etc/prometheus/prometheus.yml"
+  "$t $prom_floor check config /etc/prometheus/prometheus.yml"
   "$p $prom check rules $rules"
   "$p $prom_floor check rules $rules"
   "$a $am check-config /etc/alertmanager/alertmanager.yml"
@@ -305,15 +403,15 @@ expected_checks=(
 code=0
 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 0 ] || fail "check: exits 0, lab.sh exits $code"
-expect_calls "check: eight runs, current then floor, config, rules, amtool, then alloy and loki" "${expected_checks[@]}"
-for line in "promtool v3.17.0 check config" "promtool v2.55.1 check rules" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config" "alloy v1.23.0 validate" "loki 3.7.11 verify-config"; do
+expect_calls "check: ten runs, current then floor, config, the config of the tests, rules, amtool, then alloy and loki" "${expected_checks[@]}"
+for line in "promtool v3.17.0 check config" "promtool v3.17.0 check config, for the lab tests" "promtool v2.55.1 check rules" "amtool v0.35.1 check-config" "amtool v0.28.1 check-config" "alloy v1.23.0 validate" "loki 3.7.11 verify-config"; do
   grep -qF "lab-check: $line" "$dir/out" || fail "check: no line 'lab-check: $line'"
 done
 : > "$FAKE_LOG"
 code=0
 FAKE_RUN_STATUS=1 LAB_RENDER="$dir/render" lab/lab.sh check > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 1 ] || fail "check fails: exits 1, lab.sh exits $code"
-expect_calls "check fails: all eight still run" "${expected_checks[@]}"
+expect_calls "check fails: all ten still run" "${expected_checks[@]}"
 mkdir "$dir/empty"
 : > "$FAKE_LOG"
 code=0
@@ -446,5 +544,5 @@ done
 volumes=$(awk '/^volumes:/ {f=1; next} f && /^[a-z]/ {f=0} f' lab/compose.demo.yml | tr -d ' ' | sort | tr '\n' ' ')
 [ "$volumes" = "alertmanager:{} grafana:{} loki:{} prometheus:{} " ] || fail "compose.demo.yml: the named volumes are '$volumes'"
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the browser tests, the two images, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the browser tests, the outage run, the two images, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
 exit "$status"

@@ -1,7 +1,7 @@
 import { stringify } from 'yaml';
 import { renderAlloy } from './alloy';
 import { renderAlertmanager } from './alertmanager';
-import { renderPrometheus, type Inventory } from './prometheus';
+import { renderPrometheus, testTargets, type Inventory } from './prometheus';
 import { RenderError, type Reference } from './reference';
 
 export type RenderInput = {
@@ -51,14 +51,19 @@ export function render(input: RenderInput): Map<string, string> {
   );
 
   const prometheus = renderPrometheus(reference, inventory);
-  files.set('prometheus/prometheus.yml', generated(prometheus.config));
-  for (const [job, groups] of prometheus.targets) {
-    files.set(`prometheus/targets/${job}/bb_targets.yml`, generated(groups));
+  for (const [dir, targets] of [
+    ['prometheus', prometheus.targets],
+    // What Prometheus runs on in make lab-test (compose.test.yml).
+    ['prometheus-tests', testTargets(prometheus.targets)],
+  ] as const) {
+    files.set(`${dir}/prometheus.yml`, generated(prometheus.config));
+    for (const [job, groups] of targets) {
+      files.set(`${dir}/targets/${job}/bb_targets.yml`, generated(groups));
+    }
+    for (const [file, text] of prodRules) files.set(`${dir}/rules/prod/${file}`, text);
+    files.set(`${dir}/rules/bluebanquise.yml`, HEADER + reference.alerts.custom);
+    files.set(`${dir}/rules/demo.yml`, demoRules);
   }
-
-  for (const [file, text] of prodRules) files.set(`prometheus/rules/prod/${file}`, text);
-  files.set('prometheus/rules/bluebanquise.yml', HEADER + reference.alerts.custom);
-  files.set('prometheus/rules/demo.yml', demoRules);
   files.set('alertmanager/alertmanager.yml', generated(renderAlertmanager(reference.alertmanager)));
   files.set('alloy/config.alloy', renderAlloy(reference.loki, inventory));
   return files;
