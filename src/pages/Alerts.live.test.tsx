@@ -183,6 +183,17 @@ describe('the alerts that have not reached Alertmanager', () => {
     await pass(125 * SECOND);
   };
 
+  it('are not claimed while Alertmanager refuses the account', async () => {
+    const forbidden = () => json({ error: 'Forbidden' }, 403);
+    await openLive('/alerts', {
+      [ALERTS]: forbidden,
+      [PENDING]: () => json(firing(['NodeDown', { host: 'c017' }])),
+    });
+    await pass(125 * SECOND);
+    expect(card('Alerts').getByText('Your account cannot read Alertmanager.')).toBeVisible();
+    expect(lost()).toBeNull();
+  });
+
   it('are named above the list, by name and host', async () => {
     await open(
       ['NodeHighLoad', { host: 'c330' }],
