@@ -303,7 +303,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `worker` | One row: `holder`, `heartbeat_at` (SQLite lock, section 7) |
 | `revision` | One row: `value`, which goes up with every write, the worker's included (#52's board ETag) |
 
-**Hosts** (my call). A write naming a host that is not in `known_hosts`, as seen in the last summary read, gets 404. History on a host that has left the inventory stays readable. Until the worker's first read, writes get 503 "BBUI has not read the packs yet". Before the worker (S4), the server reads the federator's `GET /cluster/api/hosts` with the login of whoever writes, keeps the list for 10 minutes, and reads it again for a name it lacks. With no list yet, writes get 503. A host that somebody still holds can always be released.
+**Hosts** (my call). A write naming a host that is not in `known_hosts`, as seen in the last summary read, gets 404. History on a host that has left the inventory stays readable. Until the worker's first read, writes get 503 "BBUI has not read the packs yet". Before the worker (S4), the server reads the federator's `GET /cluster/api/hosts` with the login of whoever writes, keeps the list for 10 minutes, and reads it again for a name it lacks. With no list yet, writes get 503, and a host's record is still served. A host that somebody still holds can always be released.
 
 ### 6. The API
 
