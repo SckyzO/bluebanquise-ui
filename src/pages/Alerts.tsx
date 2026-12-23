@@ -137,6 +137,7 @@ export function Alerts() {
             groups={groups}
             now={now}
             total={shown.length}
+            pendingOnly={reads.alerts.asOf === null}
             onOpen={open}
             silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
           />

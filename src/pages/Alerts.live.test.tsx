@@ -56,6 +56,8 @@ describe('the alerts page of a live site', () => {
     expect(main()).not.toHaveTextContent(NONE);
     state('Pending');
     expect(card('Alerts').getByText('IpmiExporterDown')).toBeVisible();
+    expect(card('Alerts').getByText('2 pending on c330')).toBeVisible();
+    expect(main()).not.toHaveTextContent(NONE);
   });
 
   it('says that the account cannot read Alertmanager when it is refused', async () => {

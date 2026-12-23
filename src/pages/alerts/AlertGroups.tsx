@@ -99,18 +99,22 @@ const ROW = '[data-alert-fp]';
  * The alerts by alertname, each group foldable. The first one starts open, and stays the one open
  * by default when the counts reorder the groups; a choice of the user (open or folded) is kept for
  * the group while it exists. `silence` is null where the user cannot silence: the rows then have no
- * silence button. A click on a row calls `onOpen` with its fingerprint.
+ * silence button. A click on a row calls `onOpen` with its fingerprint. `pendingOnly` while
+ * Alertmanager has not answered: the alerts are the pending ones of Prometheus, and nobody has said
+ * how many fire.
  */
 export function AlertGroups({
   groups,
   now,
   total,
+  pendingOnly,
   silence,
   onOpen,
 }: {
   groups: AlertGroup[];
   now: number;
   total: number;
+  pendingOnly: boolean;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
@@ -274,7 +278,7 @@ export function AlertGroups({
                       <Badge size="sm">{g.alerts.length}</Badge>
                       <span className="min-w-0 flex-1 truncate text-sm text-(--color-text-secondary)">
                         {g.alerts.length > 1
-                          ? `${g.firing} firing${g.hosts === '' ? '' : ` on ${g.hosts}`}`
+                          ? `${pendingOnly ? `${g.alerts.length} pending` : `${g.firing} firing`}${g.hosts === '' ? '' : ` on ${g.hosts}`}`
                           : g.alerts[0]!.summary}
                       </span>
                       {g.racks.map((rack) => (
