@@ -31,7 +31,7 @@ export default defineConfig({
       // The run before it keeps its traces.
       outputDir: '../../test-results/lab-browser-outage',
       // Two failed reads 15 s apart, the restart, then a scrape 30 s apart from the next.
-      timeout: 180_000,
+      timeout: 240_000,
       use: { ...devices['Desktop Chrome'] },
     },
   ],

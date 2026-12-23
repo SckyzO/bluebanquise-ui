@@ -119,11 +119,12 @@ lab_test() {
 # script speak through files, which make test-make puts elsewhere than a real run's.
 outage_dir=${LAB_OUTAGE_DIR:-test-results/lab-outage}
 # How long the test has to be ready, in seconds: its container starts, and the page shows data.
-outage_wait=${LAB_OUTAGE_WAIT:-60}
+# The test's own limits before that add up to 45 s: on a slow machine it fails first, with its trace.
+outage_wait=${LAB_OUTAGE_WAIT:-120}
 
 lab_outage() {
-  mkdir -p "$outage_dir"
-  rm -f "$outage_dir"/{ready,stopped,seen}
+  mkdir -p "$outage_dir" && rm -f "$outage_dir"/{ready,stopped,seen} ||
+    give_up "could not empty $outage_dir"
   # Not spawn, which waits. `child` is the browser until it has ended, so that a signal during the
   # waits below tears the lab down as during any other command. Nothing else goes through spawn
   # meanwhile: it would write over it.
@@ -136,20 +137,31 @@ lab_outage() {
     : > "$outage_dir/stopped"
     if outage_marker seen; then prometheus start; fi
   fi
-  local status=0
-  wait "$child" || status=$?
+  local outage_status=0
+  wait "$child" || outage_status=$?
   child=
-  return "$status"
+  return "$outage_status"
+}
+
+# give_up <message>: ends the script during the outage test, with the status of the run before it
+# that failed (lab_test's `status`), or 1.
+give_up() {
+  echo "lab-test: $1" >&2
+  [ "$status" -ne 0 ] || exit 1
+  exit "$status"
 }
 
 # outage_marker <name> [deadline]: waits for the file the test writes. Returns 1 when the test ends
 # without it, and ends the script when it runs on past the deadline (in bash's SECONDS).
 outage_marker() {
   until [ -e "$outage_dir/$1" ]; do
-    kill -0 "$child" 2> /dev/null || return 1
+    if ! kill -0 "$child" 2> /dev/null; then
+      # It may have written the file since, and then ended.
+      [ -e "$outage_dir/$1" ]
+      return
+    fi
     if [ -n "${2:-}" ] && [ "$SECONDS" -ge "$2" ]; then
-      echo "lab-test: the outage test was not $1 after $outage_wait s" >&2
-      exit 1
+      give_up "the outage test was not $1 after $outage_wait s"
     fi
     sleep 0.2
   done
@@ -157,10 +169,7 @@ outage_marker() {
 
 # prometheus stop|start. A signal that comes meanwhile is handled once it has returned.
 prometheus() {
-  if ! "${compose[@]}" "$1" prometheus; then
-    echo "lab-test: could not $1 prometheus" >&2
-    exit 1
-  fi
+  "${compose[@]}" "$1" prometheus || give_up "could not $1 prometheus"
 }
 
 # On every exit of lab_test: the project down, the exit status kept. With the runner's profile, so

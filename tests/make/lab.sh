@@ -34,9 +34,11 @@ cat > "$dir/bin/docker" << 'EOF'
 # The outage run is a `run` whose last word is `outage`. It plays the test: it writes `ready` in
 # LAB_OUTAGE_DIR, waits for `stopped`, writes `seen` and answers FAKE_OUTAGE_STATUS (0 by default).
 # FAKE_BLOCK names the marker it never writes, `ready` or `seen`: it then blocks as above.
-# FAKE_OUTAGE_ENDS names the one before which it ends.
-# `stop` answers FAKE_STOP_STATUS and `exec` FAKE_EXEC_STATUS (0 by default), `start`, `kill`,
-# `restart`, `logs` and `image rm` 0.
+# FAKE_OUTAGE_ENDS names the one before which it ends. A down while it waits for `stopped` ends it as
+# it ends a blocked run.
+# `stop` answers FAKE_STOP_STATUS, `start` FAKE_START_STATUS and `exec` FAKE_EXEC_STATUS (0 by
+# default), `kill`, `restart`, `logs` and `image rm` 0. With FAKE_BLOCK=stop, `stop` blocks until the
+# file FAKE_SIGNALLED exists: lab.sh waits for it before any down.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
@@ -44,8 +46,9 @@ if [ "${1:-}" = ps ]; then
 fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
 printf '%s %s\n' "${LAB_SITE_IMAGE-unset}" "${LAB_BBUI_IMAGE-unset}" >> "$FAKE_ENV"
+# block <command> <file>
 block() {
-  until [ -e "$FAKE_RELEASE" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
+  until [ -e "$2" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
   echo "$1 returned" >> "$FAKE_LOG"
 }
 outage_test() {
@@ -53,14 +56,16 @@ outage_test() {
   for marker in ready seen; do
     if [ "${FAKE_OUTAGE_ENDS:-}" = "$marker" ]; then return; fi
     if [ "${FAKE_BLOCK:-}" = "$marker" ]; then
-      block outage
+      block outage "$FAKE_RELEASE"
       return
     fi
     : > "$LAB_OUTAGE_DIR/$marker"
     if [ "$marker" = ready ]; then
       until [ -e "$LAB_OUTAGE_DIR/stopped" ] || [ ! -e "$FAKE_LOG" ]; do
-        # Prometheus could not be stopped: down ends the run.
-        if [ -e "${FAKE_RELEASE:-}" ]; then return; fi
+        if [ -e "${FAKE_RELEASE:-}" ]; then
+          block outage "$FAKE_RELEASE"
+          return
+        fi
         sleep 0.05
       done
     fi
@@ -69,7 +74,7 @@ outage_test() {
 for arg in "$@"; do
   case "$arg" in
     up | run)
-      if [ "${FAKE_BLOCK:-}" = "$arg" ]; then block "$arg"; fi
+      if [ "${FAKE_BLOCK:-}" = "$arg" ]; then block "$arg" "$FAKE_RELEASE"; fi
       if [ "${!#}" = outage ]; then
         outage_test
         exit "${FAKE_OUTAGE_STATUS:-0}"
@@ -80,8 +85,12 @@ for arg in "$@"; do
       ;;
     build) exit 0 ;;
     exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
-    stop) exit "${FAKE_STOP_STATUS:-0}" ;;
-    start | kill | restart | logs | rm) exit 0 ;;
+    stop)
+      if [ "${FAKE_BLOCK:-}" = stop ]; then block stop "$FAKE_SIGNALLED"; fi
+      exit "${FAKE_STOP_STATUS:-0}"
+      ;;
+    start) exit "${FAKE_START_STATUS:-0}" ;;
+    kill | restart | logs | rm) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -127,17 +136,22 @@ expect_calls() {
   [ "$(cat "$FAKE_LOG")" = "$(printf '%s\n' "${@:2}")" ] || fail "$1"
 }
 
-# term_during <up|run|ready|seen> <a call>: lab.sh with that command blocked, or the outage run
-# blocked before that marker, TERM once the call is logged, then lab.sh's end. Sets code to its exit
-# status; fails when it does not end.
+# term_during <up|run|stop|ready|seen> <condition...>: lab.sh with that command blocked, or the
+# outage run blocked before that marker, TERM once the condition holds, then lab.sh's end. Sets code
+# to its exit status; fails when it does not end.
 ended() { ! kill -0 "$lab" 2> /dev/null; }
+logged() { grep -qxF "$1" "$FAKE_LOG"; }
 term_during() {
   : > "$FAKE_LOG"
-  FAKE_BLOCK="$1" FAKE_RELEASE="$dir/$1-released" lab/lab.sh test > "$dir/out" 2>&1 &
+  # The run before left it.
+  rm -f "$LAB_OUTAGE_DIR/stopped"
+  FAKE_BLOCK="$1" FAKE_RELEASE="$dir/$1-released" FAKE_SIGNALLED="$dir/$1-signalled" \
+    lab/lab.sh test > "$dir/out" 2>&1 &
   lab=$!
   pids+=("$lab")
-  wait_for "$1 to start" grep -qxF "$2" "$FAKE_LOG" || return 1
+  wait_for "$1 to block" "${@:2}" || return 1
   kill -TERM "$lab"
+  : > "$dir/$1-signalled"
   wait_for "lab.sh to end after TERM during $1" ended || return 1
   code=0
   wait "$lab" || code=$?
@@ -188,22 +202,39 @@ FAKE_OUTAGE_ENDS=seen FAKE_OUTAGE_STATUS=5 lab/lab.sh test > "$dir/out" 2>&1 || 
 expect_calls "the outage test ends before seen: down with no start" "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$down"
 
 # 1e. The outage test runs on and is never ready: lab.sh says so, and tears the lab down. The markers
-#     of the run before are gone: they would have stopped Prometheus at once.
+#     of the run before are gone: they would have stopped Prometheus at once. The stand-in blocks
+#     here and in 1f: the timeout makes a lab.sh that waits for ever a failure, not a hang.
 [ -e "$LAB_OUTAGE_DIR/ready" ] || fail "the check: no marker left by the run before"
 : > "$FAKE_LOG"
 code=0
-FAKE_BLOCK=ready FAKE_RELEASE="$dir/late-released" LAB_OUTAGE_WAIT=1 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+FAKE_BLOCK=ready FAKE_RELEASE="$dir/late-released" LAB_OUTAGE_WAIT=1 timeout 20 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 1 ] || fail "ready never comes: lab.sh exits 1, not $code"
 grep -qF "lab-test: the outage test was not ready after 1 s" "$dir/out" || fail "ready never comes: no message"
 expect_calls "ready never comes: down with no stop, then down again once the run returned" \
   "$up" "$exec" "$run" "$browser" "$outage" "$down" "outage returned" "$down"
 
-# 1f. Prometheus cannot be stopped: lab.sh says so and tears the lab down, the test still waiting.
+# 1f. Prometheus cannot be stopped: lab.sh says so and tears the lab down, the test still waiting. The
+#     status is that of the tests before when they failed.
 : > "$FAKE_LOG"
 code=0
-FAKE_STOP_STATUS=1 FAKE_BLOCK=seen FAKE_RELEASE="$dir/stop-released" lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+FAKE_STOP_STATUS=1 FAKE_RELEASE="$dir/unstopped-released" timeout 20 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 1 ] || fail "stop fails: lab.sh exits 1, not $code"
 grep -qF "lab-test: could not stop prometheus" "$dir/out" || fail "stop fails: no message"
+expect_calls "stop fails: down with no start, then down again once the run returned" \
+  "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$down" "outage returned" "$down"
+: > "$FAKE_LOG"
+code=0
+FAKE_RUN_STATUS=3 FAKE_STOP_STATUS=1 FAKE_RELEASE="$dir/failed-released" timeout 20 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 3 ] || fail "the tests exit 3 and stop fails: lab.sh exits 3, not $code"
+
+# 1g. Prometheus cannot be started again: lab.sh says so and tears the lab down.
+: > "$FAKE_LOG"
+code=0
+FAKE_START_STATUS=1 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 1 ] || fail "start fails: lab.sh exits 1, not $code"
+grep -qF "lab-test: could not start prometheus" "$dir/out" || fail "start fails: no message"
+expect_calls "start fails: down, then down again once the run returned" \
+  "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$start" "$down" "$down"
 
 # 2. The lab does not come up: no tests, the lab is torn down, and the exit status says so.
 : > "$FAKE_LOG"
@@ -221,7 +252,7 @@ expect_calls "the health wait fails: down without run" "$up" "$exec" "$down"
 
 # 3. Interrupted (TERM) while the tests run: down at once, which ends the run, and a non-zero exit
 #    status. Down comes once more after the run has returned (see 5).
-if term_during run "$run"; then
+if term_during run logged "$run"; then
   [ "$code" -ne 0 ] || fail "TERM during run: lab.sh exits 0"
   expect_calls "TERM during run: down, then down again once the run returned" \
     "$up" "$exec" "$run" "$down" "run returned" "$down"
@@ -231,19 +262,28 @@ fi
 
 # 3b. Interrupted (TERM) while lab.sh waits for a marker of the outage test: the browser is still
 #     known, so the lab is torn down as in 3, with Prometheus stopped too.
-if term_during ready "$outage"; then
+if term_during ready logged "$outage"; then
   [ "$code" -ne 0 ] || fail "TERM before ready: lab.sh exits 0"
   expect_calls "TERM before ready: down, then down again once the run returned" \
     "$up" "$exec" "$run" "$browser" "$outage" "$down" "outage returned" "$down"
 else
   fail "TERM before ready: lab.sh did not end"
 fi
-if term_during seen "$stop"; then
+if term_during seen test -e "$LAB_OUTAGE_DIR/stopped"; then
   [ "$code" -ne 0 ] || fail "TERM before seen: lab.sh exits 0"
   expect_calls "TERM before seen: down with no start, then down again once the run returned" \
     "$up" "$exec" "$run" "$browser" "$outage" "$stop" "$down" "outage returned" "$down"
 else
   fail "TERM before seen: lab.sh did not end"
+fi
+
+# 3c. Interrupted (TERM) while Prometheus stops: handled once stop has returned, with no later step.
+if term_during stop logged "$stop"; then
+  [ "$code" -ne 0 ] || fail "TERM during stop: lab.sh exits 0"
+  expect_calls "TERM during stop: down with no start once stop returned, then down again once the run returned" \
+    "$up" "$exec" "$run" "$browser" "$outage" "$stop" "stop returned" "$down" "outage returned" "$down"
+else
+  fail "TERM during stop: lab.sh did not end"
 fi
 
 # 4. The tests pass but the lab cannot be torn down: that fails, and says which project is left.
@@ -255,7 +295,7 @@ grep -qF "could not tear down $project" "$dir/out" || fail "down fails: no messa
 
 # 5. Interrupted (TERM) while up starts the lab: before up has created anything, down finds nothing
 #    and up goes on to start the lab. So down comes again once up has returned.
-if term_during up "$up"; then
+if term_during up logged "$up"; then
   [ "$code" -ne 0 ] || fail "TERM during up: lab.sh exits 0"
   expect_calls "TERM during up: a down after up returned, and no run" \
     "$up" "$down" "up returned" "$down"
