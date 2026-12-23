@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import type { RequestListener } from 'node:http';
 import { join } from 'node:path';
-import { verifyPassword } from './auth/hash';
+import { hashPassword, verifyPassword } from './auth/hash';
 import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
 import { healthcheck } from './healthcheck';
@@ -32,6 +32,13 @@ export type Io = {
   out(line: string): void;
   err(line: string): void;
   waitForStop(): Promise<void>;
+  input: {
+    /** Whether a person types the input. */
+    terminal: boolean;
+    /** Shows nothing of what is typed, and gives null when the person gives up. */
+    ask(prompt: string): Promise<string | null>;
+    all(): Promise<string>;
+  };
 };
 
 // existsSync reads EACCES as absent, which would skip a template the server cannot reach. Only
@@ -152,6 +159,34 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   return 0;
 }
 
+/**
+ * Prints the hash of one password, typed twice in a terminal or read from a pipe. The password is
+ * never an argument, which the process list would show, and no message quotes it.
+ */
+async function printHash(io: Io): Promise<number> {
+  const refuse = (reason: string): number => {
+    io.err(`bbui: ${reason}`);
+    return 1;
+  };
+  let password: string;
+  if (io.input.terminal) {
+    const first = await io.input.ask('Password: ');
+    if (first === null) return 130;
+    if (first === '') return refuse('the password is empty');
+    const again = await io.input.ask('Again: ');
+    if (again === null) return 130;
+    if (again !== first) return refuse('the two passwords differ');
+    password = first;
+  } else {
+    // The end of line that `echo` adds is not part of the password.
+    password = (await io.input.all()).replace(/\r?\n$/, '');
+    if (password === '') return refuse('the password is empty');
+    if (/[\r\n]/.test(password)) return refuse('the password must be one line');
+  }
+  io.out(await hashPassword(password));
+  return 0;
+}
+
 export async function main(
   argv: string[],
   env: NodeJS.ProcessEnv,
@@ -162,6 +197,7 @@ export async function main(
   try {
     if (command === 'serve') return await serve(env, io, paths);
     if (command === 'healthcheck') return (await healthcheck(readAddress(env))) ? 0 : 1;
+    if (command === 'hash-password') return await printHash(io);
   } catch (error) {
     if (
       error instanceof SettingsError ||
@@ -173,6 +209,8 @@ export async function main(
     }
     throw error;
   }
-  io.err(`bbui: unknown command "${command}": the commands are serve and healthcheck`);
+  io.err(
+    `bbui: unknown command "${command}": the commands are serve, healthcheck and hash-password`
+  );
   return 2;
 }

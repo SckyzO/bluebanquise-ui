@@ -1,6 +1,8 @@
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { LEGACY_TEMPLATE_PATH, TEMPLATE_PATH } from './http/configJson';
 import { main, type Io, type Paths } from './main';
+import { askHidden } from './terminal';
 
 // The bundle sits in <appDir>/dist-server, next to dist/ and docker/.
 const appDir = fileURLToPath(new URL('..', import.meta.url));
@@ -23,6 +25,15 @@ const io: Io = {
   out: (line) => console.log(line),
   err: (line) => console.error(line),
   waitForStop: () => stopped,
+  input: {
+    terminal: process.stdin.isTTY === true,
+    ask: askHidden,
+    all: () => {
+      // The listeners above would swallow a Ctrl-C while the pipe stays open.
+      void stopped.then(() => process.exit(130));
+      return text(process.stdin);
+    },
+  },
 };
 
 process.exitCode = await main(process.argv.slice(2), process.env, io, paths);

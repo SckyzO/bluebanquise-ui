@@ -12,6 +12,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { verifyPassword } from './auth/hash';
 import { main, type Io, type Paths } from './main';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
@@ -21,8 +22,14 @@ let paths: Paths;
 let out: string[];
 let err: string[];
 
-function makeIo(waitForStop: () => Promise<void> = () => Promise.resolve()): Io {
-  return { out: (l) => out.push(l), err: (l) => err.push(l), waitForStop };
+const unread = () => Promise.reject(new Error('this command reads nothing'));
+const noInput: Io['input'] = { terminal: false, ask: unread, all: unread };
+
+function makeIo(
+  waitForStop: () => Promise<void> = () => Promise.resolve(),
+  input: Io['input'] = noInput
+): Io {
+  return { out: (l) => out.push(l), err: (l) => err.push(l), waitForStop, input };
 }
 
 beforeEach(() => {
@@ -46,7 +53,9 @@ const listen = (port: number) => ({ BBUI_LISTEN: `127.0.0.1:${port}` });
 describe('main', () => {
   it('refuses an unknown command with exit code 2', async () => {
     expect(await main(['nope'], {}, makeIo(), paths)).toBe(2);
-    expect(err).toEqual(['bbui: unknown command "nope": the commands are serve and healthcheck']);
+    expect(err).toEqual([
+      'bbui: unknown command "nope": the commands are serve, healthcheck and hash-password',
+    ]);
   });
 
   it('reports a bad BBUI_LISTEN', async () => {
@@ -190,6 +199,58 @@ describe('main', () => {
       probe.listen(port, '127.0.0.1', resolve);
     });
     probe.close();
+  });
+});
+
+describe('main hash-password', () => {
+  let prompts: string[];
+  beforeEach(() => void (prompts = []));
+
+  const piped = (text: string): Io['input'] => ({ ...noInput, all: () => Promise.resolve(text) });
+  const typed = (...answers: (string | null)[]): Io['input'] => ({
+    terminal: true,
+    ask: (prompt) => {
+      prompts.push(prompt);
+      const answer = answers.shift();
+      return answer === undefined ? unread() : Promise.resolve(answer);
+    },
+    all: unread,
+  });
+  const run = (input: Io['input']) => main(['hash-password'], {}, makeIo(undefined, input), paths);
+
+  async function printsTheHashOfA(): Promise<void> {
+    expect(out).toHaveLength(1);
+    expect(await verifyPassword(out[0]!, 'a', () => {})).toBe(true);
+    expect(err).toEqual([]);
+  }
+
+  it('asks twice in a terminal and prints the hash alone', async () => {
+    expect(await run(typed('a', 'a'))).toBe(0);
+    expect(prompts).toEqual(['Password: ', 'Again: ']);
+    await printsTheHashOfA();
+  });
+
+  it.each([
+    ['a line', 'a\n'],
+    ['a Windows line', 'a\r\n'],
+  ])('hashes the password of a pipe that holds %s', async (_, text) => {
+    expect(await run(piped(text))).toBe(0);
+    await printsTheHashOfA();
+  });
+
+  it.each([
+    ['the two passwords differ', 1, typed, ['a', 'b'], ['bbui: the two passwords differ']],
+    ['the person gives up', 130, typed, [null], []],
+    ['the person gives up the second time', 130, typed, ['a', null], []],
+    ['a terminal gives an empty password', 1, typed, [''], ['bbui: the password is empty']],
+    ['a pipe holds nothing', 1, piped, [''], ['bbui: the password is empty']],
+    ['a pipe holds an empty line', 1, piped, ['\n'], ['bbui: the password is empty']],
+    ['a pipe holds two lines', 1, piped, ['a\nb\n'], ['bbui: the password must be one line']],
+  ])('prints no hash when %s', async (_, code, from, given, lines) => {
+    const input = (from as (...answers: (string | null)[]) => Io['input'])(...given);
+    expect(await run(input)).toBe(code);
+    expect(out).toEqual([]);
+    expect(err).toEqual(lines);
   });
 });
 
