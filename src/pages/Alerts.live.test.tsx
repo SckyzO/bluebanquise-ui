@@ -165,6 +165,8 @@ describe('the search of the alerts', () => {
     search('SW1');
     expect(card('Alerts').getByText('SwitchPortDown')).toBeVisible();
     expect(card('Alerts').queryByText('NodeDown')).toBeNull();
+    search('nodedown c017');
+    expect(card('Alerts').getByText('NodeDown')).toBeVisible();
     search('team');
     expect(card('Alerts').getByText('No alert matches')).toBeVisible();
   });

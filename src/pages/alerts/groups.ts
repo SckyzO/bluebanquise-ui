@@ -25,7 +25,7 @@ export interface AlertFilter {
 }
 
 const textOf = ({ name, host, summary, labels }: Alert) =>
-  [name, summary, ...(host === null ? Object.values(labels) : [host])].join(' ').toLowerCase();
+  [name, ...(host === null ? Object.values(labels) : [host]), summary].join(' ').toLowerCase();
 
 export function filterAlerts(
   alerts: Alert[],
