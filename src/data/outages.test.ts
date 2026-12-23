@@ -82,12 +82,14 @@ describe('outagesOf', () => {
       {
         loki: down(NOW - 3),
         prometheus: down(NOW - 9),
-        alertmanager: down(NOW - 4),
         slurm: down(NOW - 5),
         operation: down(NOW - 6),
         supervision: down(NOW - 7),
       },
-      { inventory: { asOf: NOW, ...down(NOW - 8) } }
+      {
+        inventory: { asOf: NOW, ...down(NOW - 8) },
+        alerts: { asOf: NOW, ...down(NOW - 4) },
+      }
     );
     expect(outagesOf(all)).toMatchObject({
       names: [
@@ -126,6 +128,39 @@ describe('outagesOf', () => {
       expect(outagesOf(half)).toMatchObject({ names: ['Alertmanager'], allAnswered: false });
     }
   );
+
+  it.each([
+    ['refused', 'alerts', 'silences'],
+    ['refused', 'silences', 'alerts'],
+    ['rejected', 'alerts', 'silences'],
+    ['rejected', 'silences', 'alerts'],
+  ] as const)(
+    'names Alertmanager when an older %s of its %s hides that its %s do not answer',
+    (kind, first, second) => {
+      // Its tile holds one failure, the oldest.
+      const older = failure({ kind, since: NOW - HOUR });
+      const both = site(
+        { alertmanager: { failure: older } },
+        { [first]: { asOf: NOW, failure: older }, [second]: { asOf: NOW, failure: failure() } }
+      );
+      expect(outagesOf(both)).toEqual({
+        names: ['Alertmanager'],
+        since: NOW - 40 * SECOND,
+        allAnswered: true,
+      });
+    }
+  );
+
+  it('dates an outage of Alertmanager by the first of its two reads that failed', () => {
+    const both = site(
+      {},
+      {
+        alerts: { asOf: NOW, failure: failure() },
+        silences: { asOf: NOW, failure: failure({ since: NOW - MINUTE }) },
+      }
+    );
+    expect(outagesOf(both)).toMatchObject({ names: ['Alertmanager'], since: NOW - MINUTE });
+  });
 });
 
 describe('outageText', () => {

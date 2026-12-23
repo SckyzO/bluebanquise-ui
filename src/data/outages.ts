@@ -1,16 +1,8 @@
 // The sources that have gone quiet, in the words of the banner over every page.
 import { durationWords } from './age';
-import type { ReadFailure, Snapshot, SourceId } from './model';
+import type { ReadFailure, ReadState, Snapshot } from './model';
 import { holds } from './normalize/parts';
-
-const TILES: readonly [id: SourceId, name: string][] = [
-  ['supervision', 'Supervision'],
-  ['operation', 'Operation'],
-  ['slurm', 'Slurm'],
-  ['alertmanager', 'Alertmanager'],
-  ['prometheus', 'Prometheus'],
-  ['loki', 'Loki'],
-];
+import { SOURCE_NAMES } from './sourceNames';
 
 export type Outage = {
   /** The host list first, then in the order of the source tiles. */
@@ -25,27 +17,28 @@ export type Outage = {
 const isQuiet = (failure: ReadFailure | null): failure is ReadFailure =>
   holds(failure) && (failure.kind === 'down' || failure.kind === 'unreadable');
 
+/** The failures of a source read by these, and whether they all answered once. */
+const ofReads = (...reads: ReadState[]) => ({
+  failures: reads.map((read) => read.failure),
+  answered: reads.every((read) => read.asOf !== null),
+});
+
 /** The sources that have not answered twice in a row or more; null when there is none. */
 export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
   const all = [
-    {
-      name: "The cluster's host list",
-      failure: reads.inventory.failure,
-      answered: reads.inventory.asOf !== null,
-    },
-    ...TILES.map(([id, name]) => ({
+    { name: "The cluster's host list", ...ofReads(reads.inventory) },
+    ...SOURCE_NAMES.map(({ id, name }) => ({
       name,
-      failure: sources[id].failure,
-      answered:
-        // Its tile has a time as soon as one of its two reads has answered.
-        id === 'alertmanager'
-          ? reads.alerts.asOf !== null && reads.silences.asOf !== null
-          : sources[id].asOf !== 0,
+      // Its tile holds one failure for its two reads, and has a time as soon as one has answered.
+      ...(id === 'alertmanager'
+        ? ofReads(reads.alerts, reads.silences)
+        : { failures: [sources[id].failure], answered: sources[id].asOf !== 0 }),
     })),
   ];
-  const quiet = all.flatMap(({ failure, ...source }) =>
-    isQuiet(failure) ? [{ ...source, since: failure.since }] : []
-  );
+  const quiet = all.flatMap(({ name, answered, failures }) => {
+    const since = failures.filter(isQuiet).map((failure) => failure.since);
+    return since.length === 0 ? [] : [{ name, answered, since: Math.min(...since) }];
+  });
   if (quiet.length === 0) return null;
   return {
     names: quiet.map((source) => source.name),

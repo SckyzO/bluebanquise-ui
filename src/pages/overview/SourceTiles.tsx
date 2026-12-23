@@ -22,19 +22,20 @@ import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId, SourceTile } from '../../data/model';
 import { refusalText } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
+import { SOURCE_NAMES } from '../../data/sourceNames';
 import { useConfig } from '../../config';
 import { toLogQL } from '../logql';
 import { freshness, refreshNote } from '../../components/freshness';
 
 // A pack gives its own refresh period and version; a tool only answers.
-const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] = [
-  { id: 'supervision', label: 'Supervision', icon: ShieldCheck, pack: true },
-  { id: 'operation', label: 'Operation', icon: Power, pack: true },
-  { id: 'slurm', label: 'Slurm', icon: Cpu, pack: true },
-  { id: 'alertmanager', label: 'Alertmanager', icon: Bell },
-  { id: 'prometheus', label: 'Prometheus', icon: Flame },
-  { id: 'loki', label: 'Loki', icon: ScrollText },
-];
+const LOOKS: Record<SourceId, { icon: LucideIcon; pack?: true }> = {
+  supervision: { icon: ShieldCheck, pack: true },
+  operation: { icon: Power, pack: true },
+  slurm: { icon: Cpu, pack: true },
+  alertmanager: { icon: Bell },
+  prometheus: { icon: Flame },
+  loki: { icon: ScrollText },
+};
 
 const NOT_CONNECTED = { never: 'Not connected yet' };
 
@@ -73,7 +74,8 @@ export function SourceTiles() {
       aria-label="Data sources"
       className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
     >
-      {SOURCES.map(({ id, label, icon: Icon, pack }) => {
+      {SOURCE_NAMES.map(({ id, name: label }) => {
+        const { icon: Icon, pack } = LOOKS[id];
         const source = sources[id];
         const connected = !missing.includes(id);
         const fresh = connected ? freshness(source, now) : 'none';
