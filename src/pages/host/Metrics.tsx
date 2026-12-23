@@ -79,6 +79,10 @@ function MetricCard({
   // The value answered with no point: a host that has just died still has the curve of its past.
   const silent = current.series !== null && last === undefined;
   const lastDrawn = times.at(-1);
+  // Why there is no curve, and why there is no value: the message of a question that failed before
+  // any answer.
+  const chartError = chart.series === null ? chart.error : null;
+  const valueError = current.series === null ? current.error : null;
   const band = warnBand(metric, data);
   // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
   // first answer, as there is no such time yet. A value that could not be refreshed, or that stays
@@ -90,11 +94,13 @@ function MetricCard({
   const readAt =
     silent && lastDrawn !== undefined
       ? `last point ${at(lastDrawn, rangeMs)}`
-      : !paused && !old
-        ? 'now'
-        : end === null
-          ? null
-          : at(end, DAY_MS);
+      : valueError !== null
+        ? null
+        : !paused && !old
+          ? 'now'
+          : end === null
+            ? null
+            : at(end, DAY_MS);
   const f = metric.format;
   return (
     <div
@@ -129,9 +135,13 @@ function MetricCard({
           {`min ${f(stats.min)} · avg ${f(stats.avg)} · max ${f(stats.max)}`}
         </p>
       )}
-      <RefreshError error={refreshErrorOf(chart, current)} className="mt-1" />
-      {chart.error !== null && chart.series === null ? (
-        <ErrorState compact title="Could not read this series" description={chart.error} />
+      <RefreshError
+        // With no curve either, the error in its place says it.
+        error={refreshErrorOf(chart, current) ?? (chartError === null ? valueError : null)}
+        className="mt-1"
+      />
+      {chartError !== null ? (
+        <ErrorState compact title="Could not read this series" description={chartError} />
       ) : (
         <>
           {/* No answer yet: say nothing, rather than that the series is empty. */}

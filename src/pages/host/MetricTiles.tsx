@@ -36,6 +36,10 @@ function Tile({
   const sub =
     metric.warnAbove === undefined ? empty : `warn above ${metric.format(metric.warnAbove)}`;
   const refreshError = refreshErrorOf(chart, current);
+  // A question that failed before any answer: the tile has no line without its value.
+  const failure =
+    (chart.series === null ? chart.error : null) ??
+    (current.series === null ? current.error : null);
   return (
     <KpiCard
       label={metric.title}
@@ -62,8 +66,8 @@ function Tile({
       }
       intent={over ? 'warning' : 'neutral'}
       chart={
-        chart.error !== null && chart.series === null ? (
-          <ErrorState compact title="Could not read this series" description={chart.error} />
+        failure !== null ? (
+          <ErrorState compact title="Could not read this series" description={failure} />
         ) : (
           last !== undefined &&
           data.length > 0 && (

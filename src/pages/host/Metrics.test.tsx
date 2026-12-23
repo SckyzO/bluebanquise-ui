@@ -245,6 +245,32 @@ describe('the host metrics', () => {
     expect(screen.queryByText('now')).toBeNull();
   });
 
+  it('says why it has no value when that question alone fails, beside the curve', async () => {
+    const source = createSimulatorSource(createWorld(NOW));
+    const queryRange: DataSource['queryRange'] = (q) =>
+      q.end - q.start === 30_000
+        ? Promise.reject(new Error('Prometheus does not answer.'))
+        : source.queryRange(q);
+    mount({ ...source, queryRange }, 'c001', '/?range=30m');
+    await waitFor(() => expect(charts.size).toBe(4));
+    for (const title of TITLES) {
+      const own = within(card(title));
+      expect(own.getByText('—', { selector: 'b' })).toBeInTheDocument();
+      expect(own.getByText('Could not refresh: Prometheus does not answer.')).toBeInTheDocument();
+      expect(own.getByText(/^min .* avg .* max /)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('now')).toBeNull();
+  });
+
+  it('says once why neither the value nor the curve could be read', async () => {
+    const source = createSimulatorSource(createWorld(NOW));
+    const queryRange = () => Promise.reject(new Error('Prometheus is down'));
+    mount({ ...source, queryRange }, 'c001', '/?range=30m');
+    expect(await screen.findAllByText('Prometheus is down')).toHaveLength(4);
+    expect(screen.queryByText(/Could not refresh/)).toBeNull();
+    expect(screen.queryByText('now')).toBeNull();
+  });
+
   it('names the end of a paused chart rather than "now"', async () => {
     const source = createSimulatorSource(createWorld(NOW + 1234));
     const live = mount(source, 'c001', '/?range=30m');

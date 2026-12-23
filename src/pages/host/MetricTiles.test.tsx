@@ -32,13 +32,14 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
 
 const VALUES: Record<string, number> = { cpu: 1e6, memory: 90, temperature: 80, powerW: 500 };
 
-const failure = vi.hoisted(() => ({ message: null as string | null }));
+/** `noValue`: the question of the value has never answered. */
+const failure = vi.hoisted(() => ({ message: null as string | null, noValue: false }));
 
 vi.mock('../../data/useRangeQuery', () => ({
   CURRENT_RANGE_MS: 60_000,
-  useRangeQuery: (key: string) => ({
-    series: { points: [{ t: 0, v: VALUES[key] }] },
-    error: failure.message,
+  useRangeQuery: (key: string, _host: string, rangeMs: number) => ({
+    series: failure.noValue && rangeMs === 60_000 ? null : { points: [{ t: 0, v: VALUES[key] }] },
+    error: failure.noValue && rangeMs !== 60_000 ? null : failure.message,
     start: 0,
     since: null,
     end: 1,
@@ -118,6 +119,21 @@ describe('MetricTiles, when a refresh fails', () => {
       expect(screen.queryByText('Could not read this series')).toBeNull();
     } finally {
       failure.message = null;
+    }
+  });
+
+  it('says why a tile has no value when that question alone fails', () => {
+    Object.assign(failure, { message: 'Prometheus does not answer.', noValue: true });
+    try {
+      render(
+        <MemoryRouter initialEntries={['/hosts/c001']}>
+          <MetricTiles host="c001" paused={false} />
+        </MemoryRouter>
+      );
+      expect(screen.getAllByText('—')).toHaveLength(4);
+      expect(screen.getAllByText('Prometheus does not answer.')).toHaveLength(4);
+    } finally {
+      Object.assign(failure, { message: null, noValue: false });
     }
   });
 });
