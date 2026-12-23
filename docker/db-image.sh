@@ -15,6 +15,7 @@ run_id="bbui-db-$$"
 network="$run_id"
 postgres="$run_id-postgres"
 hash="$run_id-hash"
+absent="$run_id-absent"
 bare="$run_id-bare"
 lite="$run_id-sqlite"
 first="$run_id-first"
@@ -24,13 +25,13 @@ data=/var/lib/bluebanquise-ui
 work=$(mktemp -d)
 
 remove() {
-  docker rm -f "$hash" "$bare" "$lite" "$first" "$second" "$pg" "$postgres" > /dev/null 2>&1 || true
+  docker rm -f "$hash" "$absent" "$bare" "$lite" "$first" "$second" "$pg" "$postgres" > /dev/null 2>&1 || true
 }
 cleanup() {
   end_child remove
   remove
-  rm -rf "$work"
   docker network rm "$network" > /dev/null 2>&1 || true
+  rm -rf "$work"
 }
 trap cleanup EXIT
 
@@ -123,6 +124,11 @@ spawn bash -c 'exec "$@" < <(printf "pw\n")' - \
   docker run --rm -i --name "$hash" --label "$E2E_LABEL" --network none "$image" hash-password \
   > "$work/hash"
 grep -q '^scrypt:32768:8:1\$' "$work/hash" || fail "hash-password printed: $(cat "$work/hash")"
+
+# The image has no data directory: with one, a container with no mount would start, and keep its data
+# in a layer that the next upgrade removes. The read-only containers below would not show it.
+spawn docker run --rm --name "$absent" --label "$E2E_LABEL" --network none --entrypoint test "$image" \
+  ! -e "$data" || fail "$data is in the image, or could not be looked for"
 
 # No data directory: the server says what to mount.
 create "$bare"
