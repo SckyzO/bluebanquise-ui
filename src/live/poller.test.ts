@@ -9,6 +9,9 @@ const START = Date.parse('2026-12-23T10:00:00Z');
 const PERIOD = 10_000;
 const LONG = 600_000;
 
+/** The site's time: the browser's, unless a test sets them apart. */
+let siteNow = Date.now;
+
 type Read = (signal: AbortSignal) => Promise<string>;
 const down = (message = 'does not answer', waitMs?: number) =>
   Promise.reject(new ReadError('down', message, waitMs));
@@ -27,12 +30,14 @@ const slow =
 function setup(first: Read, periodMs = PERIOD) {
   const read = vi.fn(first);
   const changed = vi.fn();
-  return { read, changed, poller: createPoller({ read, periodMs, clock: browserClock, changed }) };
+  const poller = createPoller({ read, periodMs, clock: browserClock, now: () => siteNow(), changed });
+  return { read, changed, poller };
 }
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
+  siteNow = () => Date.now();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -97,6 +102,25 @@ describe('createPoller', () => {
     read.mockImplementation(() => down());
     await pass(PERIOD);
     expect(poller.part().failure).toMatchObject({ since: START + 4 * PERIOD, count: 1 });
+  });
+
+  it("dates its answers and failures by the site's time, whose corrections move no wait", async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    siteNow = () => Date.now() + 300_000;
+    poller.start();
+    await pass(0);
+    expect(poller.part().at).toBe(START + 300_000);
+    read.mockImplementation(() => down('no', REFUSED_WAIT_MS));
+    await pass(PERIOD);
+    expect(poller.part().failure?.since).toBe(START + PERIOD + 300_000);
+    // An answer of BBUI corrects the site's time by an hour while the read is left alone.
+    siteNow = () => Date.now() + 3_900_000;
+    poller.refresh();
+    await pass(REFUSED_WAIT_MS - 1);
+    poller.refresh();
+    expect(read).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
   it('asks again 30 s after a failure when its period is longer, and a period after an answer', async () => {

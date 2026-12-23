@@ -7,6 +7,7 @@ import { createPoller } from './poller';
 
 const ME = '/webui/bbui/api/v1/me';
 const ALERTS = '/webui/bbui/relay/prometheus/api/v1/alerts';
+const SILENCES = '/webui/bbui/relay/alertmanager/api/v2/silences';
 const HOSTS = '/webui/cluster/api/hosts';
 const SLURM = '/webui/slurm/api/v1/summary';
 const LONG = 600_000;
@@ -30,6 +31,7 @@ async function site() {
   const answers: Record<string, Answer> = {
     [ME]: () => json({ user: 'akim', role: 'viewer' }),
     [ALERTS]: () => json([]),
+    [SILENCES]: () => json([]),
     [HOSTS]: () => json([]),
     [SLURM]: () => json([]),
   };
@@ -54,7 +56,13 @@ async function site() {
   });
   const poll = (url: string, periodMs: number) => {
     const read = (signal: AbortSignal) => http.json("The cluster's host list", url, isList, signal);
-    const poller = createPoller({ read, periodMs, clock: browserClock, changed: vi.fn() });
+    const poller = createPoller({
+      read,
+      periodMs,
+      clock: browserClock,
+      now: Date.now,
+      changed: vi.fn(),
+    });
     poller.start();
     return poller;
   };
@@ -123,15 +131,17 @@ describe('the reads of a login', () => {
     expect(asked).toEqual([ME, HOSTS, SLURM]);
   });
 
-  it.each<[string, string]>([
-    ['waits on /me', ME],
-    ['is in flight', HOSTS],
-  ])('stop while another read %s, and nothing goes out after', async (_, held) => {
+  // In flight, it is a read of the relay: only the refusal that `createHttp` remembers stops it, while
+  // /me stops a read of the federator too.
+  it.each<[string, string, string]>([
+    ['waits on /me', HOSTS, ME],
+    ['is in flight', SILENCES, SILENCES],
+  ])('stop while another read %s, and nothing goes out after', async (_, url, held) => {
     const { answers, asked, session, poll } = await site();
     const answer = answers[held]!;
     let release = () => {};
     answers[held] = (signal) => new Promise((resolve) => (release = () => resolve(answer(signal))));
-    const hosts = poll(HOSTS, RELAY_PERIOD);
+    const other = poll(url, RELAY_PERIOD);
     await pass(0);
     answers[ALERTS] = refused;
     poll(ALERTS, RELAY_PERIOD);
@@ -141,10 +151,10 @@ describe('the reads of a login', () => {
     expect(before.at(-1)).toBe(ALERTS);
     release();
     await pass(LONG);
-    hosts.refresh();
+    other.refresh();
     await pass(LONG);
     expect(asked).toEqual(before);
-    expect(hosts.part().failure).toBeNull();
+    expect(other.part().failure).toBeNull();
   });
 
   it('leave a federator alone for 10 minutes when its login window stays open', async () => {

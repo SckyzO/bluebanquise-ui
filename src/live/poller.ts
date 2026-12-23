@@ -26,11 +26,15 @@ export function createPoller<T>({
   read,
   periodMs,
   clock,
+  now,
   changed,
 }: {
   read(signal: AbortSignal): Promise<T>;
   periodMs: number;
+  /** The browser's own, which holds the waits: a correction would stretch or cut them. */
   clock: Clock;
+  /** The site's time, which dates the answers and the failures. */
+  now(): number;
   /** Called after each answer and each failure. */
   changed(): void;
 }): Poller<T> {
@@ -56,11 +60,10 @@ export function createPoller<T>({
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
-    const now = clock.now();
-    const { since, count } = part.failure ?? { since: now, count: 0 };
+    const { since, count } = part.failure ?? { since: now(), count: 0 };
     part = { ...part, failure: { kind, message, since, count: count + 1 } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
-    hold = { since: now, ms: Math.max(periodMs, waitMs) };
+    hold = { since: clock.now(), ms: Math.max(periodMs, waitMs) };
     return hold.ms;
   }
 
@@ -72,7 +75,7 @@ export function createPoller<T>({
     try {
       const data = await read(mine.signal);
       if (mine.signal.aborted) return;
-      part = { data, at: clock.now(), failure: null };
+      part = { data, at: now(), failure: null };
     } catch (error) {
       if (mine.signal.aborted) return;
       if (error instanceof LoginRefused) {
