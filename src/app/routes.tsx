@@ -25,11 +25,7 @@ export const routes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: (
-          <Needs part="supervision" heading="Overview">
-            <Overview />
-          </Needs>
-        ),
+        element: <Overview />,
         handle: titled('Overview'),
       },
       {

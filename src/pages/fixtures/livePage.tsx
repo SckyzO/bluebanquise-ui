@@ -52,6 +52,10 @@ export const flat =
     return json(body);
   };
 
+/** Watts for the power of the cluster, a ratio for the rest. */
+const figures: Answer = (query, signal) =>
+  flat(query.get('query')!.includes('watts') ? 532_000 : 0.5)(query, signal);
+
 export const ALERTMANAGER_DOWN = { [ALERTS]: down, [SILENCES]: down };
 export const PROMETHEUS_DOWN = { [PENDING]: down, [QUERY]: down, [RANGE]: down };
 export const ALL_DOWN = { [HOSTS]: down, ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOWN };
@@ -63,7 +67,7 @@ export async function openLive(
   role: Role = 'operator'
 ) {
   const site = liveSite();
-  Object.assign(site.answers, { [RANGE]: flat(0.5) }, first);
+  Object.assign(site.answers, { [RANGE]: figures }, first);
   const me = { user: 'jdoe', role };
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(

@@ -1,8 +1,11 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Sparkline } from '@sckyzo/cosmos-charts';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { memo, type ElementType, type ReactNode } from 'react';
+import { memo, useContext, type ElementType, type ReactNode } from 'react';
+import { Needs } from '../../app/notConnected';
+import { MissingContext } from '../../app/site';
 import type { KpiKey } from '../../config';
+import { noDataText } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
 import { RefreshError } from '../../components/RefreshError';
@@ -15,6 +18,7 @@ import { countAlerts, countStates, firingAlerts } from './stats';
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobs = (s: Snapshot) => s.jobs;
+const selectReads = (s: Snapshot) => s.reads;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
 
@@ -58,6 +62,17 @@ function HostsKpi() {
 
 function AlertsKpi() {
   const alerts = useSnapshot(selectAlerts);
+  const reads = useSnapshot(selectReads);
+  if (reads.alerts.asOf === null) {
+    return (
+      <KpiCard
+        label="Firing alerts"
+        icon={Bell}
+        value="No data"
+        sub={noDataText({ read: reads.alerts, source: 'Alertmanager' })}
+      />
+    );
+  }
   const firing = firingAlerts(alerts);
   const by = (severity: string) => firing.filter((a) => a.severity === severity).length;
   const critical = by('critical');
@@ -66,13 +81,19 @@ function AlertsKpi() {
     { label: 'Warning', value: by('warning'), intent: 'warning' },
     { label: 'Info', value: by('info'), intent: 'brand' },
   ];
+  const silenced = `${countAlerts(alerts, 'silenced')} silenced`;
   return (
     <KpiCard
       label="Firing alerts"
       icon={Bell}
       value={firing.length}
       intent={critical > 0 ? 'danger' : firing.length > 0 ? 'warning' : 'neutral'}
-      sub={`${countAlerts(alerts, 'pending')} pending, ${countAlerts(alerts, 'silenced')} silenced`}
+      // Prometheus gives the pending ones.
+      sub={
+        reads.pending.asOf === null
+          ? silenced
+          : `${countAlerts(alerts, 'pending')} pending, ${silenced}`
+      }
       chart={
         <KpiVisual>
           <ProgressBar
@@ -121,18 +142,32 @@ const TileVisual = memo(function TileVisual({
   );
 });
 
-// The share of the CPUs or of the GPUs of Slurm that jobs hold: one tile, two metrics.
-function AllocKpi({
+/** What a tile says of a first question that failed: that it did, and the sentence of the tool. */
+function Failure({ title, message }: { title: string; message: string }) {
+  return (
+    <>
+      {title}
+      <span className="line-clamp-4 text-xs wrap-anywhere" title={message}>
+        {message}
+      </span>
+    </>
+  );
+}
+
+// One metric of Prometheus: the newest value, and the sparkline of the range.
+function MetricKpi({
   label,
   icon,
   kpi,
   tile,
+  unit,
   sub,
 }: {
   label: string;
   icon: ElementType;
   kpi: KpiKey;
   tile: Tile;
+  unit: string;
   sub: string;
 }) {
   return (
@@ -141,10 +176,20 @@ function AllocKpi({
       labelTrailing={<ExpressionNote kpi={kpi} start={tile.start} since={tile.since} />}
       icon={icon}
       loading={tile.pending}
-      value={tile.failed ? 'No data' : tile.last === undefined ? '—' : `${tile.last.toFixed(1)} %`}
+      value={
+        tile.failure !== null
+          ? 'No data'
+          : tile.last === undefined
+            ? '—'
+            : `${tile.last.toFixed(1)} ${unit}`
+      }
       sub={
         <>
-          {tile.failed ? 'The query failed' : sub}
+          {tile.failure === null ? (
+            sub
+          ) : (
+            <Failure title="The query failed" message={tile.failure} />
+          )}
           <RefreshError error={tile.refreshError} />
         </>
       }
@@ -154,7 +199,7 @@ function AllocKpi({
           points={tile.points}
           pausedAt={tile.pausedAt}
           label={label}
-          unit="%"
+          unit={unit}
           ariaLabel={`${label}, ${tile.phrase}`}
         />
       }
@@ -164,19 +209,25 @@ function AllocKpi({
 
 function CpuKpi({ paused }: { paused: boolean }) {
   const jobs = useSnapshot(selectJobs);
+  const noJobs = useSnapshot(selectReads).jobs.asOf === null;
   const tile = useTile('cpuAllocated', paused, 100);
   return (
-    <AllocKpi
+    <MetricKpi
       label="CPU allocated"
       icon={Cpu}
       kpi="cpuAllocated"
       tile={tile}
-      sub={`${jobs.running.length} running, ${jobs.pending.length} pending jobs`}
+      unit="%"
+      sub={
+        noJobs
+          ? 'of the Slurm CPUs'
+          : `${jobs.running.length} running, ${jobs.pending.length} pending jobs`
+      }
     />
   );
 }
 
-function PowerKpi({ tile }: { tile: Tile }) {
+function PowerStateKpi({ tile }: { tile: Tile }) {
   const hosts = useSnapshot(selectHosts);
   const operation = useSnapshot(selectOperation);
   const now = useSnapshot(selectNow);
@@ -199,13 +250,15 @@ function PowerKpi({ tile }: { tile: Tile }) {
       intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
       sub={
         <>
-          {none
-            ? 'Operation has not answered'
-            : stale
-              ? 'Operation data is stale'
-              : tile.failed
-                ? 'The power query failed'
-                : `${off} off, ${bmc} BMC not answering`}
+          {none ? (
+            'Operation has not answered'
+          ) : stale ? (
+            'Operation data is stale'
+          ) : tile.failure !== null ? (
+            <Failure title="The power query failed" message={tile.failure} />
+          ) : (
+            `${off} off, ${bmc} BMC not answering`
+          )}
           <RefreshError error={tile.refreshError} />
         </>
       }
@@ -228,21 +281,37 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
   // has no series. Shown while that first answer is pending and after a failure, so the row does
   // not shift on load, and a range change does not touch it: the headline's question is the same.
   const gpu = useTile('gpuAllocated', paused, 100);
+  // Without the Operation pack there is no state to count: the tile gives the power alone.
+  const noPowerState = useContext(MissingContext).includes('operation');
   return (
     <KpiGrid>
-      <HostsKpi />
+      <Needs part="supervision" title="Hosts OK" fill>
+        <HostsKpi />
+      </Needs>
       <AlertsKpi />
       <CpuKpi paused={paused} />
       {!gpu.absent && (
-        <AllocKpi
+        <MetricKpi
           label="GPU allocated"
           icon={Gpu}
           kpi="gpuAllocated"
           tile={gpu}
+          unit="%"
           sub="of the Slurm GPUs"
         />
       )}
-      <PowerKpi tile={power} />
+      {noPowerState ? (
+        <MetricKpi
+          label="Cluster power"
+          icon={Power}
+          kpi="clusterPower"
+          tile={power}
+          unit="kW"
+          sub="sum of the BMC readings"
+        />
+      ) : (
+        <PowerStateKpi tile={power} />
+      )}
     </KpiGrid>
   );
 }

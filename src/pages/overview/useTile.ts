@@ -23,9 +23,10 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     return { points: kept, data: kept.map((p) => p.v * scale) };
   }, [series, scale]);
   const last = current.series?.points.at(-1)?.v;
-  const failed =
-    (chart.error !== null && chart.series === null) ||
-    (current.error !== null && current.series === null);
+  // The message of a query that failed with nothing to show.
+  const chartError = chart.series === null ? chart.error : null;
+  const currentError = current.series === null ? current.error : null;
+  const failure = chartError ?? currentError;
   return {
     phrase: rangePhrase(range),
     points,
@@ -34,14 +35,14 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     pausedAt: paused || chart.error !== null ? chart.end : null,
     start: chart.start,
     since: chart.since,
-    // A query failed and has nothing to show: the sparkline's, or the headline's.
-    failed,
-    // The message of the sparkline's query: the chart is unreadable without its series.
-    error: chart.series === null ? chart.error : null,
+    // Why the tile has no value or no sparkline: the message of the query that failed.
+    failure,
+    // The sparkline's alone: the chart is unreadable without its series.
+    error: chartError,
     // What the sparkline or the headline shows is its last answer: the refresh after it failed.
     refreshError: refreshErrorOf(chart, current),
     // Neither the sparkline nor the headline has answered yet.
-    pending: chart.series === null && current.series === null && !failed,
+    pending: chart.series === null && current.series === null && failure === null,
     // The headline answered, and there is no point: the series does not exist (no GPU).
     absent: current.series !== null && current.series.points.length === 0,
     last: last === undefined ? undefined : last * scale,

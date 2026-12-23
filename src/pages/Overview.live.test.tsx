@@ -1,0 +1,193 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import error422 from '../live/fixtures/error-422.json';
+import {
+  ALERTS,
+  down,
+  firing,
+  hang,
+  HOSTS,
+  json,
+  PENDING,
+  QUERY,
+  RANGE,
+  SILENCES,
+  type Answer,
+} from '../live/fixtures/site';
+import {
+  ALERTMANAGER_DOWN,
+  ALL_DOWN,
+  flat,
+  openLive,
+  pass,
+  PROMETHEUS_DOWN,
+  SECOND,
+} from './fixtures/livePage';
+
+// jsdom has no scrollIntoView, which the palette calls.
+const realScrollIntoView = Element.prototype.scrollIntoView;
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+const main = () => screen.getByRole('main');
+const TILES = ['Firing alerts', 'CPU allocated', 'GPU allocated', 'Cluster power'];
+/** The tile of a label: as far up as it holds no other. */
+function tile(label: string): HTMLElement {
+  let node = screen
+    .getAllByText(label)
+    .find((el) => el.closest('h2') === null && el.closest('a') === null)!;
+  const alone = (el: HTMLElement) =>
+    TILES.every((other) => other === label || !el.textContent.includes(other)) &&
+    !el.textContent.includes('Hosts OK');
+  while (alone(node.parentElement!)) node = node.parentElement!;
+  return node;
+}
+/** What only an answer can say. */
+const NONE = /(?<!\.)\b0 |No alert is firing|No event yet|BMC not answering|need a look/;
+
+/** The shell around the page too, for its sidebar. */
+const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
+
+describe('the overview of a live site', () => {
+  it('draws what Prometheus and Alertmanager give, and says what is not connected yet', async () => {
+    await openLive('/');
+    expect(screen.getByText(/^Cluster, 6 hosts\. BlueBanquise packs, /)).toBeVisible();
+    expect(tile('Firing alerts')).toHaveTextContent(/2 pending, 1 silenced/);
+    expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
+    expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
+    expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
+    for (const [title, part] of [
+      ['Hosts OK', 'the Supervision pack'],
+      ['Operations', 'the Supervision pack'],
+      ['Cluster map', 'the Supervision pack'],
+      ['Activity', 'Loki'],
+      ['Recent actions', 'the Operation pack'],
+    ] as const) {
+      expect(screen.getByRole('region', { name: title })).toHaveTextContent(
+        `Not connected yetThis page needs ${part}. It comes with a next version.`
+      );
+    }
+    expectNoNone();
+  });
+
+  it('gives the power of the cluster while the Operation pack is not read', async () => {
+    await openLive('/');
+    expect(tile('Cluster power')).toHaveTextContent(/532\.0 kWsum of the BMC readings/);
+    expect(screen.queryByText('Power state')).toBeNull();
+  });
+
+  it('hides from a viewer what it hides in the demo', async () => {
+    await openLive('/', {}, 'viewer');
+    expect(screen.getByRole('region', { name: 'Hosts OK' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Recent actions' })).toBeNull();
+  });
+
+  it('states nothing before any answer', async () => {
+    await openLive('/', {
+      [HOSTS]: hang,
+      [ALERTS]: hang,
+      [SILENCES]: hang,
+      [PENDING]: hang,
+      [QUERY]: hang,
+      [RANGE]: hang,
+    });
+    expect(screen.getByText(/^Cluster\. BlueBanquise packs, /)).toBeVisible();
+    expect(tile('Firing alerts')).toHaveTextContent(/No dataNo answer yet from Alertmanager\.$/);
+    expect(screen.getByRole('link', { name: 'View all' })).toBeVisible();
+    expectNoNone();
+  });
+
+  it('states nothing with every tool down', async () => {
+    await openLive('/', ALL_DOWN);
+    await pass(40 * SECOND);
+    expect(tile('CPU allocated')).toHaveTextContent('The tool does not answer');
+    expectNoNone();
+  });
+
+  it('says no data for the alerts while only Prometheus answers', async () => {
+    await openLive('/', ALERTMANAGER_DOWN);
+    expect(tile('Firing alerts')).toHaveTextContent('No data');
+    expect(tile('CPU allocated')).toHaveTextContent('50.0 %');
+    expect(main()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
+    expectNoNone();
+  });
+
+  it('counts no pending alert while only Alertmanager answers', async () => {
+    await openLive('/', PROMETHEUS_DOWN);
+    expect(tile('Firing alerts')).toHaveTextContent(/3.*1 silenced/);
+    expect(tile('Firing alerts')).not.toHaveTextContent('pending');
+    expectNoNone();
+  });
+
+  it('has the number of alerts and their list while the silences have not answered', async () => {
+    await openLive('/', { [SILENCES]: down });
+    expect(tile('Firing alerts')).toHaveTextContent(/3.*2 pending, 1 silenced/);
+    expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toBeVisible();
+  });
+
+  it('says that no alert is firing once Alertmanager has said so', async () => {
+    await openLive('/', { [ALERTS]: () => json([]), [PENDING]: () => json(firing()) });
+    expect(main()).toHaveTextContent('No alert is firing');
+    expect(tile('Firing alerts')).toHaveTextContent('0 pending, 0 silenced');
+  });
+
+  describe('when Prometheus rejects the first question of a tile', () => {
+    // The headline asks the last 30 s, the sparkline the range of the page.
+    const rejecting =
+      (rejects: (seconds: number) => boolean): Answer =>
+      (query, signal) =>
+        rejects(Number(query.get('end')) - Number(query.get('start')))
+          ? json(error422, 422)
+          : flat(0.5)(query, signal);
+
+    it.each([
+      ['both', () => true],
+      ['the headline', (seconds: number) => seconds <= 30],
+      ['the sparkline', (seconds: number) => seconds > 30],
+    ])('gives its sentence on the tile, and no banner: %s', async (_, rejects) => {
+      await openLive('/', { [RANGE]: rejecting(rejects) });
+      for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+        expect(tile(label)).toHaveTextContent('No data');
+        expect(tile(label)).toHaveTextContent(`The query failed${error422.error}`);
+      }
+      await pass(31 * SECOND);
+      expect(screen.queryByText(/has not answered/)).toBeNull();
+    });
+  });
+});
+
+describe('the shell of a live site', () => {
+  it('has no watch list while no pack says how the hosts are', async () => {
+    await openLive('/');
+    expect(screen.queryByText('Watch list')).toBeNull();
+    expect(screen.queryByText('See all 6')).toBeNull();
+  });
+
+  const search = (text: string) => {
+    fireEvent.click(screen.getByRole('button', { name: /Search pages and hosts/ }));
+    fireEvent.change(screen.getByPlaceholderText(/page or host/), {
+      target: { value: text },
+    });
+  };
+
+  it('finds a host in the palette by the inventory, with no state', async () => {
+    await openLive('/');
+    search('c017');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(/^c017r01$/);
+  });
+
+  it('does not say in the palette that nothing matches before the host list has answered', async () => {
+    await openLive('/', { [HOSTS]: hang });
+    search('c017');
+    expect(screen.getByText('No page matches. No answer yet from the host list.')).toBeVisible();
+    expect(screen.queryByText('Nothing matches.')).toBeNull();
+  });
+});

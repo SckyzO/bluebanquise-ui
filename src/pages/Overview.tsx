@@ -1,6 +1,8 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { Needs } from '../app/notConnected';
 import { useRole } from '../app/role';
+import { MissingContext } from '../app/site';
 import { ScrollRegion } from '../components/ScrollRegion';
 import { TimeRangeControls } from '../components/TimeRangeControls';
 import { Feed } from '../components/Feed';
@@ -18,7 +20,9 @@ import { SourceTiles } from './overview/SourceTiles';
 
 const selectEvents = (s: Snapshot) => s.events;
 const selectNow = (s: Snapshot) => s.now;
-const selectHostCount = (s: Snapshot) => s.hosts.length;
+// null before the inventory has answered.
+const selectHostCount = (s: Snapshot) =>
+  s.reads.inventory.asOf === null ? null : s.inventory.length;
 
 // A component of its own: the clock moves on every tick, and that draws the feed again, not the page.
 function Activity() {
@@ -30,7 +34,9 @@ function Activity() {
 export function Overview() {
   const { clusterName } = useConfig();
   const { canRead } = useRole();
+  const hasActivity = !useContext(MissingContext).includes('loki');
   const hostCount = useSnapshot(selectHostCount);
+  const cluster = hostCount === null ? clusterName : `${clusterName}, ${hostCount} hosts`;
   // The pause belongs to this page: the range is the only thing that carries to another.
   const [paused, setPaused] = useState(false);
   // The Power tile and the Cluster power chart read one pair of queries.
@@ -40,38 +46,51 @@ export function Overview() {
       <PageHeader
         as="h1"
         title="Cluster overview"
-        description={`${clusterName}, ${hostCount} hosts. BlueBanquise packs, Alertmanager, Prometheus and Loki in one view.`}
+        description={`${cluster}. BlueBanquise packs, Alertmanager, Prometheus and Loki in one view.`}
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
       <Kpis paused={paused} power={power} />
-      <OperationsTiles />
+      <Needs part="supervision" title="Operations">
+        <OperationsTiles />
+      </Needs>
       <SourceTiles />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">
-          <MapCard />
+          <Needs part="supervision" title="Cluster map">
+            <MapCard />
+          </Needs>
           <PowerChart tile={power} />
         </div>
-        {/* From xl the left column sets the row height and this one fills it, scrolling inside its cards. */}
+        {/* From xl the left column sets the row height and this one fills it, scrolling inside its
+            cards. With no Activity to read, nothing here scrolls for an operator: it has its own. */}
         <div className="relative">
-          <div className="flex flex-col gap-6 xl:absolute xl:inset-0">
+          <div
+            className={`flex flex-col gap-6 ${hasActivity || !canRead ? 'xl:absolute xl:inset-0' : ''}`}
+          >
             <FiringAlerts fill={!canRead} />
             {/* Event texts (acknowledge reasons, notes, AUDIT lines) are not the summaries. */}
             {canRead && (
-              <Card padding="none" className="flex min-h-0 flex-1 flex-col">
-                <Card.Header>
-                  <h2 className="text-base font-semibold">Activity</h2>
-                </Card.Header>
-                <Card.Body className="flex min-h-0 flex-1 flex-col">
-                  <ScrollRegion label="Activity, scrollable">
-                    <Activity />
-                  </ScrollRegion>
-                </Card.Body>
-              </Card>
+              <Needs part="loki" title="Activity">
+                <Card padding="none" className="flex min-h-0 flex-1 flex-col">
+                  <Card.Header>
+                    <h2 className="text-base font-semibold">Activity</h2>
+                  </Card.Header>
+                  <Card.Body className="flex min-h-0 flex-1 flex-col">
+                    <ScrollRegion label="Activity, scrollable">
+                      <Activity />
+                    </ScrollRegion>
+                  </Card.Body>
+                </Card>
+              </Needs>
             )}
           </div>
         </div>
       </div>
-      {canRead && <RecentActions />}
+      {canRead && (
+        <Needs part="operation" title="Recent actions">
+          <RecentActions />
+        </Needs>
+      )}
     </div>
   );
 }
