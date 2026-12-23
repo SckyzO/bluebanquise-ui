@@ -110,7 +110,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         kind: 'Firing',
         text: many
           ? `${name} × ${firing.length}${hosts.length > 0 ? ` on ${fold(hosts)}` : ''}, one notification`
-          : `${name}: ${a.summary}`,
+          : `${name}${a.summary !== '' ? `: ${a.summary}` : ''}`,
         user: 'alertmanager',
       },
       caps.events
@@ -124,7 +124,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
         tone: TONES[a.severity],
         title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
-          ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}: ${fold(hosts)}`
+          ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}${hosts.length > 0 ? `: ${fold(hosts)}` : ''}`
           : a.summary,
         job: null,
         href: many || a.host === null ? '/alerts' : `/hosts/${a.host}`,

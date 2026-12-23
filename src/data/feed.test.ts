@@ -93,6 +93,19 @@ describe('createFeed notifications', () => {
     });
   });
 
+  it.each([
+    ['r01', 'Grouped by Alertmanager (rack="r01")'],
+    [undefined, 'Grouped by Alertmanager'],
+  ])('lists no host for a group that has none, rack %s', (rack, body) => {
+    const feed = createFeed(CAPS);
+    const group = downs(2).map((a): Alert => ({ ...a, host: null, rack }));
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, group));
+    const out = feed.observe(snap(5, group));
+    expect(out.notifications[0].body).toBe(body);
+    expect(out.events[0].text).toBe('NodeDown × 2, one notification');
+  });
+
   it('never notifies for an alert that was silenced, inhibited or resolved during the wait', () => {
     const feed = createFeed(CAPS);
     feed.observe(snap(0, []));
@@ -274,6 +287,14 @@ describe('createFeed events', () => {
       ts: T0 + 7000,
     });
     expect(out.events[0].text).toContain('NodeDown × 5');
+  });
+
+  it('names an alert with no summary alone in its Firing event', () => {
+    const feed = createFeed(CAPS);
+    const bare: Alert = { ...alert('NodeDown', 'c001'), summary: '' };
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, [bare]));
+    expect(feed.observe(snap(5, [bare])).events[0].text).toBe('NodeDown');
   });
 
   it('writes a Resolved event when a firing alert goes away', () => {
