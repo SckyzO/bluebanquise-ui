@@ -88,5 +88,5 @@ export async function openLive(
     </DataSourceProvider>
   );
   await pass(SECOND);
-  return site;
+  return { ...site, router };
 }

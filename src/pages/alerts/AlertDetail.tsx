@@ -30,6 +30,7 @@ const selectAlerts = (s: Snapshot) => s.alerts;
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
 const selectReads = (s: Snapshot) => s.reads;
+const selectUnreached = (s: Snapshot) => s.unreached;
 
 const SECTION_TITLES: Record<RelatedLabel, string> = {
   rack: 'Same rack',
@@ -93,12 +94,12 @@ function Labels({
 }
 
 // The focus lands on Close: what had it (a related alert) went away with the alert.
-function Gone({ onClose }: { onClose: () => void }) {
+function Gone({ why, onClose }: { why: string; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
   return (
     <div className="flex flex-col items-start gap-4">
-      <p>This alert is no longer active</p>
+      <p>{why}</p>
       <Button ref={close} variant="secondary" onClick={onClose}>
         Close
       </Button>
@@ -119,7 +120,8 @@ function isSameAlert(a: Alert, b: Alert): boolean {
 /**
  * One alert in a drawer: what it says, its labels, the silences and the host's page for an
  * operator, the links and the alerts that share a label with it. An alert that no longer exists, or
- * that resolves while the drawer is open, gives a drawer that says so with a Close button.
+ * that resolves while the drawer is open, gives a drawer that says so with a Close button, and so
+ * does one that fires without reaching Alertmanager.
  */
 export function AlertDetail({
   fp,
@@ -138,6 +140,7 @@ export function AlertDetail({
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const reads = useSnapshot(selectReads);
+  const unreached = useSnapshot(selectUnreached);
   const { links, hosts: rules } = useConfig();
   const { canRead, canSilence } = useRole();
   const actions = useAlertActions();
@@ -145,10 +148,12 @@ export function AlertDetail({
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
-  // `fp` is gone, the alert is the one it became, unless several can be it.
-  const [seen, setSeen] = useState<Alert | null>(null);
+  // `fp` is gone, the alert is the one it became, unless several can be it. What another address
+  // showed says nothing of this one.
+  const [last, setLast] = useState<Alert | null>(null);
   const byFp = alerts.find((a) => a.fp === fp);
-  if (byFp !== undefined && byFp !== seen) setSeen(byFp);
+  if (byFp !== undefined && byFp !== last) setLast(byFp);
+  const seen = last?.fp === fp ? last : null;
   const successors =
     byFp !== undefined || seen === null ? [] : alerts.filter((a) => isSameAlert(a, seen));
   const alert = byFp ?? (successors.length === 1 ? successors[0] : undefined);
@@ -164,11 +169,23 @@ export function AlertDetail({
   if (alert === undefined) {
     // An alert that was never shown may still come with the answers.
     const waiting = seen === null ? unanswered({ state: 'all' }, reads, 0) : null;
+    const lost = unreached.some((a) => a.name === seen?.name && a.host === seen.host);
     return (
       <Drawer open onClose={onClose} ariaLabel="Alert">
         <Drawer.Header title="Alert" onClose={onClose} />
         <Drawer.Body>
-          {waiting === null ? <Gone onClose={onClose} /> : <NoDataYet waiting={waiting} />}
+          {waiting === null ? (
+            <Gone
+              why={
+                lost
+                  ? 'This alert fires in Prometheus and has not reached Alertmanager'
+                  : 'This alert is no longer active'
+              }
+              onClose={onClose}
+            />
+          ) : (
+            <NoDataYet waiting={waiting} />
+          )}
         </Drawer.Body>
       </Drawer>
     );

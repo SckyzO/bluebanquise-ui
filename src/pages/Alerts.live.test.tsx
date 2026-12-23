@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ALERTS,
@@ -361,5 +361,36 @@ describe('the drawer of an alert on a live site', () => {
     expect(drawer().getByText('Pending')).toBeVisible();
     await pass(6 * SECOND);
     expect(drawer().getByText('Firing')).toBeVisible();
+  });
+
+  it('shows the alert of its address, and not the one it showed before', async () => {
+    const other = amAlert('NodeDown', { host: 'c017' });
+    const { router } = await openLive(url, { [ALERTS]: () => json([SWITCH, other]) });
+    expect(drawer().getByRole('heading', { name: 'SwitchPortDown' })).toBeVisible();
+    // As a click on the notification of an alert that has resolved since.
+    await act(() => router.navigate('/alerts?alert=gone'));
+    expect(drawer().getByText('This alert is no longer active')).toBeVisible();
+    expect(router.state.location.search).toBe('?alert=gone');
+  });
+
+  it('says that a pending alert fires when it does not reach Alertmanager', async () => {
+    const answer = firing(['NodeDown', { host: 'c017', instance: 'c017:9100' }]);
+    const [alert] = answer.data.alerts;
+    const pending = { ...answer, data: { alerts: [{ ...alert!, state: 'pending' as const }] } };
+    const { answers } = await openLive('/alerts', {
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(pending),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^NodeDown on c017:/ }));
+    answers[PENDING] = () => json(answer);
+    await pass(150 * SECOND);
+    expect(
+      drawer().getByText('This alert fires in Prometheus and has not reached Alertmanager')
+    ).toBeVisible();
+    expect(screen.queryByText('This alert is no longer active')).toBeNull();
+    expect(drawer().getAllByRole('button', { name: 'Close' }).at(-1)).toHaveFocus();
+    answers[PENDING] = () => json(firing());
+    await pass(16 * SECOND);
+    expect(drawer().getByText('This alert is no longer active')).toBeVisible();
   });
 });
