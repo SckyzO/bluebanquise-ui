@@ -253,7 +253,7 @@ A file with several uses is read use by use. The table gives its main one.
 | "Refreshes every 0 s." | A pack that never answered has `refresh: null`, and no info mark | 2b.0 |
 | `Part` twice, `Part<T>` with data and no time, `PackId` in `normalize/` | `SitePart`; a union of the two valid shapes; `PackId` in `model.ts` | 2b.0 |
 | A failed read of a 10-minute period would wait 10 minutes, so one bad answer at the opening leaves the page without hosts | After a failure, the next read comes after 30 s, or after the period when it is shorter | 2b.1 |
-| A 401 of the packs while `users.yml` is broken | BBUI's own 401 is the last word. A pack's is not: `/api/v1/me` decides | 2b.1 |
+| A 401 of the packs while `users.yml` is broken | BBUI's own 401 is the last word. A pack is asked only once `/api/v1/me` has accepted the login: after a pack's 401 it is too late, the browser has forgotten the login for BBUI too | 2b.1 |
 | `/me` in a hidden tab | It stops with the other reads, and is asked at once when the tab shows again | 2b.1 |
 | The login banner beside the source banner | One component draws both, and the login's sentence replaces the other. `Session.refused()` is its one source, so no read has the failure `signed-out` and the kind goes | 2b.0, 2b.5 |
 | `prometheusUrl` and `alertmanagerUrl` select on `host` or `instance` alone | They follow the host rules | 2b.3 |
@@ -328,7 +328,9 @@ export const browserClock: Clock;
 export function createServerClock(clock: Clock): { now(): number; heard(date: string | null): void };
 
 // http.ts
-export class ReadError extends Error { constructor(readonly kind: FailureKind, message: string) }
+/** `waitMs`: the least time before the read may be tried again, when trying costs the reader something. */
+export class ReadError extends Error { constructor(readonly kind: FailureKind, message: string, readonly waitMs?: number) }
+export const REFUSED_WAIT_MS = 600_000;
 export type LoginState = 'accepted' | 'refused' | 'unknown';
 export const READ_TIMEOUT_MS = 35_000; // the relay gives its own answer at 30 s
 export type Http = { json<T>(url: string, check: (body: unknown) => body is T, signal: AbortSignal): Promise<T> };
@@ -353,17 +355,17 @@ check(): Promise<LoginState>;
 ```
 
 - `kind` by answer: 403 `refused`, 404 `absent`, 400 and 422 `rejected`, every other status, a time limit and a network error `down`, a body that fails its check `unreadable` with "answered something BBUI cannot read". The message is the body's `error` when it has one: the relay's sentence, or Prometheus' own.
-- **A 401 from BBUI** (a URL under `basePath`) is the last word: `login.refuse()`, and the request rejects with `LoginRefused` of `src/app/session.ts`. BBUI answers 503 when it cannot check a login, so its 401 is never a doubt, and to ask `/me` would only open a second login window.
-- **A 401 from a pack or the federator** is not: they answer it to a good login while `users.yml` is broken. `login.check()` decides. `refused` rejects with `LoginRefused`. Otherwise the read is `down`, with "refused a login that BBUI could not check" or, when `/me` accepted it, "refused a login that BBUI accepts".
-- **After such a 401**, the next request to a pack asks `login.check()` first, until a pack answers something else. When it is not `accepted`, the request is not sent and the read is `down` again: each 401 opens the browser's login window, and `/me` answers 503 without one.
+- **A 401 from BBUI** (a URL under `basePath`) is the last word: `login.refuse()`, and the request rejects with `LoginRefused` of `src/app/session.ts`. While `users.yml` is broken, BBUI answers 503 to a login it cannot check, not 401. (An account of a broken `users.d` file does get a 401, as from the packs.)
+- **Every request to a pack or the federator asks `login.check()` first**, and goes out only when it says `accepted`. `refused` rejects with `LoginRefused`. `unknown` is `down`, with "was not asked: BBUI cannot check logins at the moment", and the pack gets no request. The order matters: when a pack refuses a good login and the reader closes the browser's window, the browser forgets the login for the whole realm. The next request to BBUI then has none and gets a 401, so `/me` could no longer tell (measured in Chromium and Firefox by closing the window). An accepted login stays in BBUI's cache for 5 minutes, so `/me` costs little.
+- **A pack may still answer 401** to a login that `/me` has just accepted: the file broke in between, or was repaired by a `chmod`, which the packs do not see. The read is `down`, with "refused a login that BBUI accepts", and the next one waits for the whole period, 10 minutes at least: each try opens the browser's login window. `ReadError` carries that wait, and `refresh()` does not shorten it.
 - Only an answer of BBUI, under `basePath`, sets the clock: `heard` is not called for the packs'.
-- The next read starts one period after the last one **ended**, or `RETRY_MS` after a failure when the period is longer. `refresh()` during a read does nothing more.
+- The next read starts one period after the last one **ended**, or `RETRY_MS` after a failure when the period is longer, or the failure's `waitMs` when it has one longer than the period. `refresh()` during a read does nothing more.
 - `stop()` aborts the read in flight, which is not a failure, and keeps the part.
 - After a `LoginRefused`, the poller stops, keeps its part and counts no failure. Nothing reads again until the page loads anew.
 - **A hidden tab does not ask `/me`** by itself: the session waits, and asks at once when the tab shows again if its minute has passed. `check()` asks whether the tab is hidden or not.
 
 - [ ] **Step 1: Write the failing tests**, on a fake clock and a fake `fetch`: each kind above; an answer after 34 s passes and one after 35 s is `down`; a slow read is never doubled over three periods; two failures count 2 and keep the first `since`; a success clears the failure; `stop()` during a read leaves no failure; a clock 5 min late gives the server's time, one 1.5 s late its own; a `Date` header that does not parse changes nothing; a period of 10 min asks again 30 s after a failure and 10 min after an answer.
-  The logins: a 401 of the relay stops everything with no request to `/me`; a 401 of the federator with `/me` at 503 is `down`, the federator is not asked again while `/me` stays at 503, and is once it gives 200; with `/me` at 401 everything stops; two 401 together ask `/me` once; the session asks nothing during ten hidden minutes, and once when the tab shows.
+  The logins: a 401 of the relay stops everything with no request to `/me`; `/me` is asked before the federator, and the federator gets nothing while `/me` is at 503, then its read once `/me` gives 200; with `/me` at 401 everything stops and the federator gets nothing; two packs asked together ask `/me` once; a 401 of the federator after an accepted `/me` is `down`, and neither the period nor `refresh()` asks again before 10 minutes; the session asks nothing during ten hidden minutes, and once when the tab shows.
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run them again.** Expected: PASS.
@@ -373,7 +375,7 @@ check(): Promise<LoginState>;
 
 **Files:**
 - Create: `src/data/hostOf.ts`, `src/data/normalize/federator.ts`
-- Modify: `src/data/wire.ts` (`FederatorHosts`, moved from `lab/site/http/federator.ts`, which imports it), `lab/site/http/federator.ts`, `src/data/normalize/{index,alerts}.ts`, `src/config.ts`, `src/sim/index.ts`, `README.md`
+- Modify: `src/data/wire.ts` (`FederatorHosts`, moved from `lab/site/http/federator.ts`, which imports it), `lab/site/http/federator.ts`, `lab/site/http/federator.test.ts` and `lab/tests/federator.test.ts` (their import), `src/data/normalize/{index,alerts}.ts`, `src/config.ts`, `src/sim/index.ts`, `README.md`
 - Test: `src/data/hostOf.test.ts`, `src/data/normalize/{federator,alerts}.test.ts`, `src/config.test.ts`
 
 **Interfaces — produces:**
@@ -401,6 +403,8 @@ export function fromPromAlerts(r: PromAlertsResponse, rules: AlertRules, known: 
 // fromWire(parts, now, refresh, rules = DEFAULT_ALERT_RULES)
 ```
 
+In `src/sim/index.ts`, `runTo` calls `fromAmAlerts` and `fromPromAlerts` itself: it passes the same rules and the names of the inventory, or a replay would read the hosts otherwise than the live run.
+
 `hosts.labels` and `alerts.clusterWide` take a list of strings; `hosts.bmcName` must hold `{host}` once.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -427,7 +431,7 @@ it('trusts the labels while the inventory has not answered', () => {
 });
 ```
 
-And: a host named `x-bmc` that the inventory has is itself; an alert of `clusterWide` has no host whatever its labels; an ignored one is in no list, firing or pending; the rack of an alert comes from its label, else from its host; `fromFederator` gives `rack_r01` as `r01`, the first `hw_` and `os_`, null for the three without `groups`, `gpus` absent, the group `none` as it is; the demo's snapshot is unchanged with the default rules.
+And: a host named `x-bmc` that the inventory has is itself; an alert of `clusterWide` has no host whatever its labels; an ignored one is in no list, firing or pending; the rack of an alert comes from its label alone (the screens already look up the host's); `fromFederator` gives `rack_r01` as `r01`, the first `hw_` and `os_`, null for the three without `groups`, `gpus` absent, the group `none` as it is; the demo's snapshot is unchanged with the default rules.
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement**, and document the four settings in the README.
@@ -586,18 +590,21 @@ The Routing card is absent where the source cannot tell the routing: `DataSource
 
 **Files:**
 - Create: `lab/tests/browser/{alerts,outage}.spec.ts`, `lab/tests/labels.test.ts`
-- Modify: `lab/render/{render,prometheus}.ts` and their tests, `lab/compose.test.yml`, `lab/lab.sh`, `tests/make/lab.sh`, `lab/config/bbui/config.json.template`, `lab/config/apache/{httpd,lab}.conf`, `README.md`
+- Modify: `lab/render/{render,prometheus}.ts` and their tests, `lab/compose.test.yml`, `lab/lab.sh`, `tests/make/lab.sh`, `lab/config/bbui/config.json.template`, `lab/config/apache/{httpd,lab}.conf`, `lab/tests/playwright.config.ts`, `lab/tests/browser/live-mode.spec.ts` (Alerts and Overview no longer say "Not connected yet"), `README.md`
 - #272 also edits the README, and #132 `lab/compose.test.yml` and the README: small edits in place, nothing reordered.
 
 - **The template** gains `alerts.hostDown` (`alertname=~"HostInstanceDown|DemoHostDown", job=~".+_node_exporter"`) and `alerts.clusterWide` (`SlurmJobsPendingHigh`, `SlurmSchedulerCycleSlow`, `SlurmSchedulerDBDQueueHigh`, `SlurmNoGPUsAvailable`, `SlurmJobFailureRateHigh`, `SlurmPartitionNodesDown`). Only `SlurmNodeCritical` and `SlurmNodeWarning` name a node.
 - **The tests variant:** the render also writes `prometheus-tests/`, equal to `prometheus/` but for the node target of `c020` and the BMC target of `c200`, which have no `host` label. No lab test reads those two: `rack.test.ts` needs the label on every BMC of r05 (c129 to c160), and `bmc.test.ts` reads c330. `make lab-check` runs promtool on this copy too. `compose.test.yml` mounts it on `/etc/prometheus`. The count stays 1044 targets.
-- **Compression:** the README's Apache example and the lab's Apache compress `application/json` under `/webui/bbui/relay/` (`mod_deflate`, `mod_filter`), and nothing else: BBUI compresses its own files, and the packs' configuration is theirs. The relay's 30 s then have some twenty times less to carry. BBUI's server does not change.
+- **Compression:** the README's Apache example and the lab's Apache compress `application/json` under `/webui/bbui/relay/` (`AddOutputFilterByType DEFLATE application/json` in a `<Location>`, with `mod_deflate` and `mod_filter`, which the lab's `httpd.conf` has to load), and nothing else: BBUI compresses its own files, and the packs' configuration is theirs. The relay's 30 s then have several times less to carry: measure it on a real answer before writing a number. BBUI's server does not change.
 - **The outage:** the runner cannot reach docker, so `lab.sh` and the test speak through files in `test-results/lab-outage/`, emptied first. `lab.sh` starts the browser on `outage.spec.ts` in the background. The test writes `ready` once the page shows data. `lab.sh` waits for it (60 s at most), runs `stop prometheus`, and writes `stopped`. The test sees the banner and the data kept, writes `seen`; `lab.sh` runs `start prometheus`; the test sees the banner go. If the test ends early, `lab.sh` stops waiting and returns its status. While it waits, it keeps the browser's pid in `child`, so that a signal still tears the lab down.
-- **It runs last, and alone:** the ordinary browser run leaves `outage.spec.ts` out. `/prometheus` is a tmpfs in the tests, so the restart loses every series and every alert: after it, the test expects the banner gone and a new value on the CPU tile, not the old curve.
+- **`stop` and `start` do not go through `spawn`**, which would write over the browser's pid in `child`: a signal that comes during them is handled when they end. When `ready` has not come after 60 s and the test still runs, `lab.sh` says so, tears down and exits 1.
+- **It has its own limits:** 3 minutes for the test, since it takes two failures 15 s apart, then a scrape of slurm_exporter (30 s), where the CPU tile comes from. It has its own `outputDir`, since Playwright empties its own at each start and would drop the traces of the first run, and the markers are in another folder.
+- **In `tests/make/lab.sh`**, the fake docker answers `stop` and `start`, tells the outage run from the ordinary one, and writes the markers in a folder of its own: `make check` must not empty the one of a real run.
+- **It runs last, and alone:** it is a second Playwright project, chosen by name, since `testIgnore` would also drop a file given on the command line. `/prometheus` is a tmpfs in the tests, so the restart loses every series and every alert: after it, the test expects the banner gone and a new value on the CPU tile, not the old curve.
 
-- [ ] **Step 1: Write the failing checks** in `tests/make/lab.sh`: the order `run browser`, `stop prometheus`, `start prometheus`, the teardown when the test fails before `ready`, the teardown on a TERM while `lab.sh` waits for a marker, and the exit status.
+- [ ] **Step 1: Write the failing checks** in `tests/make/lab.sh`: the order `run browser`, `stop prometheus`, `start prometheus`, the teardown when the test fails before `ready`, the error when `ready` never comes, the teardown on a TERM while `lab.sh` waits for a marker, and the exit status.
 - [ ] **Step 2: Write the lab tests.**
-  - `labels.test.ts`: `hostQuery` for load, memory, temperature and power on `c017`, on `c020` (load) and `c200` (power), sent through the relay as jdoe: one series each, with a value; `gpuNowQuery` on `g042`: four GPUs with `modelName`; `GPU_INVENTORY`: 256 series; the hosts of `fromFederator` and of Prometheus' `up{host!=""}` are the same 488. The relay's `api/v1/alerts` through Apache with `Accept-Encoding: gzip` comes back compressed and parses; without it, as it is.
+  - `labels.test.ts`: `hostQuery` for load, memory, temperature and power on `c017`, on `c020` (load) and `c200` (power), sent through the relay as jdoe: one series each, with a value; `gpuNowQuery` on `g042`: four GPUs with `modelName`; `GPU_INVENTORY`: 256 series; the hosts of `fromFederator` and of Prometheus' `up{host!=""}` are the same 488. The relay's `api/v1/alerts` through Apache comes back compressed and parses; with `Accept-Encoding: identity`, as it is (Node's `fetch` asks for gzip by itself). `/api/v1/me` is never compressed.
   - `alerts.spec.ts`: the test posts, with `amPost`, an alert with `host="c017"`, one with `node="c018"` and `instance="mg1:9341"`, one with only `instance="c019-bmc"`, and `SlurmJobsPendingHigh` with `instance="mg1:9341"`. The Alerts page shows c017, c018, c019 and no host, each within 15 s. As akim, the Overview draws the CPU, GPU and power tiles with a number. `/hosts/c017` has four charts with a curve, `/hosts/g042` its GPUs.
   - `outage.spec.ts`, as above. It also checks that no "Firing" notification comes with the page's first answer, nor when Prometheus comes back.
 - [ ] **Step 3: Run** `make lab-check`, then `make lab-test`. Expected: the new tests fail before the template and the render change, and pass after.

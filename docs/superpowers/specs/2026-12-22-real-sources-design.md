@@ -315,7 +315,7 @@ max(
 | A pack's summary is a 404 | "Not installed on this site": no banner, and its columns and pages are absent |
 | 403 | "Your account cannot read <source>." Never an outage |
 | 401 from BBUI | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
-| 401 from a pack or the federator | They answer it to a good login too, while `users.yml` is broken. `/api/v1/me` decides: a 401 there is the row above, anything else is a failed read, and the pack is asked again once `/me` accepts the login |
+| 401 from a pack or the federator | They answer it to a good login too, while `users.yml` is broken. So `/api/v1/me` is asked before each of their reads, and they are asked only when it accepts the login. If one refuses it all the same, the read has failed, and is tried again after 10 minutes at least, since each try opens the login window |
 | Loki or slurmrestd not configured | Logs is absent and Loki's tile says "Not configured"; slurmrestd has no tile, so the jobs card says it |
 
 ```
@@ -332,7 +332,7 @@ max(
 - **After a failure**, a read comes again after 30 s when its period is longer: the host list would otherwise be missing for 10 minutes.
 - **Gray follows the packs' own rule**, 3 × the `refresh` that the summary gives, counted from `as_of`. A site that probes every 30 minutes turns gray after 90, while the banner has been there since the first minute.
 - **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
-- **Notifications** start with the first answer of Alertmanager: what fires then was there before. A source that comes back does not replay what it already announced. The rule that tells a new alert, by name and host (`src/data/transitions.ts`), does not change.
+- **Notifications** start with the first answer of Alertmanager: what fires then was there before. A source that comes back does not replay what it already announced. A new alert is told by its name and host (`src/data/transitions.ts`), and the same fingerprint is the same alert even when its host changes, as it does when the host list arrives after the alerts.
 
 ### 10. Not connected yet
 
