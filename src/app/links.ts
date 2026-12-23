@@ -1,6 +1,10 @@
 // Where every deep link leads, built from the links of config.json: null for a link that is not
 // set, and the page leaves out what would lead there.
 import type { Config } from '../config';
+import { hostLabelOf, hostMatchers, type HostRules } from '../data/hostOf';
+import { formatMatchers, type AlertMatcher } from '../data/matchers';
+import type { Alert } from '../data/model';
+import { hostSeriesQuery } from '../data/promql';
 
 /** The Grafana node dashboard, on the host. */
 export function grafanaUrl(links: Config['links'], host: string): string | null {
@@ -33,29 +37,59 @@ export function exploreUrl(links: Config['links'], logql: string): string | null
   return url.toString();
 }
 
-/** The Alertmanager alert list, filtered on the host when there is one. */
-export function alertmanagerUrl(links: Config['links'], host?: string): string | null {
+/** The Alertmanager alert list. */
+export function alertmanagerUrl(links: Config['links']): string | null {
   if (links.alertmanager === null) return null;
-  const base = links.alertmanager.replace(/\/+$/, '');
-  if (host === undefined) return `${base}/#/alerts`;
-  return `${base}/#/alerts?filter=${encodeURIComponent(`{host="${host}"}`)}`;
+  return `${links.alertmanager.replace(/\/+$/, '')}/#/alerts`;
 }
 
-/** The Alertmanager alert list, filtered on one alert: its name, and its host when it has one. */
+/** The Alertmanager alert list, filtered: every matcher holds, as its filter has no "or". */
+function alertmanagerFilterUrl(links: Config['links'], matchers: AlertMatcher[]): string | null {
+  const list = alertmanagerUrl(links);
+  if (list === null) return null;
+  return `${list}?filter=${encodeURIComponent(`{${formatMatchers(matchers)}}`)}`;
+}
+
+/**
+ * The Alertmanager alert list, filtered on the label that names the host in its alerts, or on the
+ * first one of the site when it has none. `alerts` are the host's. When they do not all use the
+ * same label, the whole list: a filter would hide some of them without a word.
+ */
+export function alertmanagerHostUrl(
+  links: Config['links'],
+  host: string,
+  alerts: readonly Alert[],
+  rules: HostRules
+): string | null {
+  const labels = new Set(alerts.map((a) => hostLabelOf(a.labels, rules)));
+  if (labels.size > 1) return alertmanagerUrl(links);
+  const matchers = hostMatchers(host, rules);
+  const [label = matchers[0].name] = labels;
+  const matcher = matchers.find((m) => m.name === label);
+  return matcher === undefined ? alertmanagerUrl(links) : alertmanagerFilterUrl(links, [matcher]);
+}
+
+/** The Alertmanager alert list, filtered on one alert: its name, and the label that names its host. */
 export function alertmanagerAlertUrl(
   links: Config['links'],
-  name: string,
-  host: string | null
+  alert: Pick<Alert, 'name' | 'labels' | 'host'>,
+  rules: HostRules
 ): string | null {
-  if (links.alertmanager === null) return null;
-  const base = links.alertmanager.replace(/\/+$/, '');
-  const matchers = [`alertname="${name}"`, ...(host === null ? [] : [`host="${host}"`])];
-  return `${base}/#/alerts?filter=${encodeURIComponent(`{${matchers.join(', ')}}`)}`;
+  // An alert about no host can carry a machine's name all the same: the one that measures it.
+  const label = alert.host === null ? null : hostLabelOf(alert.labels, rules);
+  return alertmanagerFilterUrl(links, [
+    { name: 'alertname', op: '=', value: alert.name },
+    ...(label === null ? [] : [{ name: label, op: '=' as const, value: alert.labels[label] }]),
+  ]);
 }
 
-/** The Prometheus expression browser on the series of the host. */
-export function prometheusUrl(links: Config['links'], host: string): string | null {
+/** The Prometheus expression browser on every series of the host. */
+export function prometheusUrl(
+  links: Config['links'],
+  host: string,
+  rules: HostRules
+): string | null {
   if (links.prometheus === null) return null;
   const base = links.prometheus.replace(/\/+$/, '');
-  return `${base}/query?g0.expr=${encodeURIComponent(`{instance="${host}"}`)}`;
+  return `${base}/query?g0.expr=${encodeURIComponent(hostSeriesQuery(host, rules))}`;
 }

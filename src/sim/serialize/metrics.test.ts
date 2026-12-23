@@ -30,4 +30,19 @@ describe('the metrics answers', () => {
       expect(answer.data.result[0].metric).toEqual({});
     }
   });
+
+  it('names the series of a host metric, and the host in instance', () => {
+    const w = createWorld(NOW);
+    const names = {
+      cpu: 'node_load1',
+      memory: 'instance:node_memory_used:percent',
+      temperature: 'node_hwmon_temp_celsius',
+      powerW: 'ipmi_dcmi_power_consumption_watts',
+    } as const;
+    for (const metric of ['cpu', 'memory', 'temperature', 'powerW'] as const) {
+      const q = { metric, host: 'c001', start: NOW - 1_800_000, end: NOW, stepMs: 5000 };
+      const { result } = rangeMatrix(w, q).data;
+      expect(result.map((r) => r.metric)).toEqual([{ __name__: names[metric], instance: 'c001' }]);
+    }
+  });
 });

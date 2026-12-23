@@ -1,6 +1,7 @@
 // Which host an alert or a series is about, by its labels and the site's settings.
 import type { Config } from '../config';
 import { escapeRegex } from './logQuery';
+import type { AlertMatcher } from './matchers';
 
 /** How the labels of a site name a host. */
 export type HostRules = Pick<Config['hosts'], 'labels' | 'bmcName'>;
@@ -69,4 +70,16 @@ export function instancePattern(host: string, rules: HostRules): string {
   const port = '(:[0-9]+)?';
   if (before !== '') return `(${name}|${before}${name}${after})${port}`;
   return `${name}${after === '' ? '' : `(${after})?`}${port}`;
+}
+
+/**
+ * What picks a host, one matcher for each label that can name it, in the order `hostOf` reads them.
+ * A series or an alert of the host has at least one of them.
+ */
+export function hostMatchers(host: string, rules: HostRules): AlertMatcher[] {
+  return [...new Set([...rules.labels, INSTANCE])].map((name) =>
+    name === INSTANCE
+      ? { name, op: '=~', value: instancePattern(host, rules) }
+      : { name, op: '=', value: host }
+  );
 }

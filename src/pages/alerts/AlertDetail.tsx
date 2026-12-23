@@ -118,7 +118,7 @@ export function AlertDetail({
   const alerts = useSnapshot(selectAlerts);
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
-  const { links } = useConfig();
+  const { links, hosts: rules } = useConfig();
   const { canRead, canSilence } = useRole();
   const actions = useAlertActions();
   const timeZone = useTimeZone();
@@ -209,7 +209,7 @@ export function AlertDetail({
             )}
             <ExternalLinkButton
               label="Alertmanager"
-              url={alertmanagerAlertUrl(links, alert.name, alert.host)}
+              url={alertmanagerAlertUrl(links, alert, rules)}
             />
           </div>
 

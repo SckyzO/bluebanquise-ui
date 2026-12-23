@@ -297,15 +297,31 @@ describe('HostPageHeader', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in Alertmanager' }));
     expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
-      description: expect.stringContaining('c017'),
+      description: `Would open http://mg1:9093/#/alerts?filter=${encodeURIComponent('{host="c017"}')}`,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in Prometheus' }));
     expect(toast).toHaveBeenLastCalledWith('Prometheus', {
-      description: expect.stringContaining('/query?g0.expr='),
+      description: `Would open http://mg1:9090/query?g0.expr=${encodeURIComponent('{host="c017"} or {node="c017"} or {instance=~"c017(-bmc)?(:[0-9]+)?"}')}`,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Open in Loki' }));
     expect(toast).toHaveBeenLastCalledWith('Loki', {
       description: expect.stringContaining('/explore?panes='),
+    });
+  });
+
+  it('opens Prometheus and Alertmanager by the labels of the site', () => {
+    const source = createSimulatorSource();
+    // c001 has no alert: its link takes the first label of the site.
+    expect(source.getSnapshot().alerts.filter((a) => a.host === 'c001')).toEqual([]);
+    const hosts = { ...DEFAULT_CONFIG.hosts, labels: ['nodename'], bmcName: 'bmc-{host}' };
+    mount('c001', { source, director: source.director, config: { ...DEFAULT_CONFIG, hosts } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Alertmanager' }));
+    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
+      description: `Would open http://mg1:9093/#/alerts?filter=${encodeURIComponent('{nodename="c001"}')}`,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Prometheus' }));
+    expect(toast).toHaveBeenLastCalledWith('Prometheus', {
+      description: `Would open http://mg1:9090/query?g0.expr=${encodeURIComponent('{nodename="c001"} or {instance=~"(c001|bmc-c001)(:[0-9]+)?"}')}`,
     });
   });
 

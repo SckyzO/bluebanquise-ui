@@ -486,6 +486,18 @@ describe('the filter the / key reaches', () => {
 });
 
 describe('the alert detail drawer', () => {
+  it('links to Alertmanager on the alert: its name and its host', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`, 'local', source.director);
+    const drawer = within(screen.getByRole('dialog'));
+    fireEvent.click(drawer.getByRole('button', { name: 'Alertmanager' }));
+    const filter = `{alertname="${alert.name}", host="${alert.host}"}`;
+    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
+      description: `Would open http://mg1:9093/#/alerts?filter=${encodeURIComponent(filter)}`,
+    });
+  });
+
   it('a row click opens the drawer and puts ?alert=<fp> in the URL', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
