@@ -20,22 +20,26 @@ const NAMES: Record<SourcePart, string> = {
  * its `heading`, which the state does not draw: a page keeps an h1, for a screen reader and for the
  * focus after a page change. A card gives its `title`, and the state shows in a card of that title,
  * as tall as its cell with `fill`.
+ * A page that can do better without the source gives what to show `instead`.
  */
 export function Needs({
   part,
   heading,
   title,
   fill,
+  instead,
   children,
 }: {
   part: SourcePart;
   heading?: string;
   title?: string;
   fill?: boolean;
-  children: ReactNode;
+  instead?: ReactNode;
+  children?: ReactNode;
 }) {
   const missing = useContext(MissingContext);
   if (!missing.includes(part)) return children;
+  if (instead !== undefined) return instead;
   const state = (
     <EmptyState
       compact={title !== undefined}

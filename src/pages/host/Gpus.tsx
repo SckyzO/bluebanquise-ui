@@ -30,7 +30,8 @@ export function Gpus({
 }: {
   host: string;
   inventory: InventoryHost;
-  config: ProbeConfig;
+  /** null while the Supervision pack is not read: the GPUs then have no threshold. */
+  config: ProbeConfig | null;
   paused: boolean;
 }) {
   const { links } = useConfig();
@@ -52,7 +53,7 @@ export function Gpus({
   };
   const now = useGpuNow(host, rangeMs, paused, temperature.end);
   const bmc = useRangeQuery('powerW', host, CURRENT_RANGE_MS, paused, temperature.end);
-  const threshold = gpuTempThreshold(config);
+  const threshold = config === null ? null : gpuTempThreshold(config);
   const phrase = rangePhrase(range);
 
   const gpus = now.value ?? [];

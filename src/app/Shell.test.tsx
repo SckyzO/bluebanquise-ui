@@ -262,8 +262,6 @@ describe('a page whose source is not connected yet', () => {
   it.each([
     ['/operations', 'Operations', 'the Supervision pack'],
     ['/hosts', 'Hosts', 'the Supervision pack'],
-    ['/hosts/c017', 'Host', 'the Supervision pack'],
-    ['/hosts/c017/logs', 'Host', 'the Supervision pack'],
     ['/slurm', 'Slurm', 'the Slurm pack'],
     ['/logs', 'Logs', 'Loki'],
   ])('%s says what it waits for, under its heading', (path, heading, source) => {
