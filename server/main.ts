@@ -6,6 +6,7 @@ import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
 import { DbError, openDatabase, type Database } from './db/database';
 import { createRepository } from './db/repository';
+import { backupSqlite } from './db/sqlite';
 import { healthcheck } from './healthcheck';
 import {
   chooseTemplate,
@@ -24,6 +25,7 @@ import { createSlurmJobs, TOKEN_TIMEOUT_MS } from './relay/slurmrestd';
 import { ServeError, startServer, type Running } from './serve';
 import {
   readAddress,
+  readDatabase,
   readSettings,
   SettingsError,
   type Address,
@@ -245,6 +247,23 @@ async function printHash(io: Io): Promise<number> {
   return 0;
 }
 
+/** Copies the database of live mode, which BBUI may be serving. Nothing else of the site is read. */
+async function backUp(files: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
+  const [file] = files;
+  if (files.length !== 1 || !file) {
+    io.err('bbui: usage: bbui backup <file>');
+    return 2;
+  }
+  const database = readDatabase(env);
+  if (database.engine !== 'sqlite') {
+    io.err('bbui: backup copies a SQLite database: use pg_dump for PostgreSQL');
+    return 1;
+  }
+  await backupSqlite(database.path, file);
+  io.out(`bbui: backup written to ${file}`);
+  return 0;
+}
+
 export async function main(
   argv: string[],
   env: NodeJS.ProcessEnv,
@@ -256,6 +275,7 @@ export async function main(
     if (command === 'serve') return await serve(env, io, paths);
     if (command === 'healthcheck') return (await healthcheck(readAddress(env))) ? 0 : 1;
     if (command === 'hash-password') return await printHash(io);
+    if (command === 'backup') return await backUp(argv.slice(1), env, io);
   } catch (error) {
     if (
       error instanceof SettingsError ||
@@ -269,7 +289,7 @@ export async function main(
     throw error;
   }
   io.err(
-    `bbui: unknown command "${command}": the commands are serve, healthcheck and hash-password`
+    `bbui: unknown command "${command}": the commands are serve, healthcheck, hash-password and backup`
   );
   return 2;
 }

@@ -9,16 +9,31 @@ import {
   rmSync,
   statfsSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DbError, type Database } from './database';
 import { SQLITE_MIGRATIONS, type Migration } from './migrations';
-import { openSqlite } from './sqlite';
+import { backupSqlite, openSqlite } from './sqlite';
+
+/** A file system with no hard links, as a CIFS mount can be: `link` is refused there. */
+const fileSystem = vi.hoisted(() => ({ links: true }));
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...fs,
+    linkSync: (from: string, to: string) => {
+      if (fileSystem.links) return fs.linkSync(from, to);
+      throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM' });
+    },
+  };
+});
 
 const migration = (version: number, name: string): Migration => ({
   version,
@@ -47,6 +62,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  fileSystem.links = true;
   for (const child of children.splice(0)) {
     if (child.exitCode !== null || child.signalCode !== null) continue;
     child.kill('SIGKILL');
@@ -83,8 +99,8 @@ async function start(migrations: Migration[], appVersion: string) {
   return db.opened;
 }
 
-/** Why the database does not open. Anything but a DbError fails the test. */
-async function refusal(opening: Promise<Database>): Promise<string> {
+/** Why the database does not open, or is not copied. Anything but a DbError fails the test. */
+async function refusal(opening: Promise<unknown>): Promise<string> {
   const error = await opening.then(
     () => null,
     (reason: unknown) => reason
@@ -360,6 +376,137 @@ describe('openSqlite', () => {
     const db = await open([one]);
     expect(readdirSync(dir).sort()).toEqual(['bbui.db', 'bbui.db-shm', 'bbui.db-wal']);
     await db.close();
+    expect(readdirSync(dir)).toEqual(['bbui.db']);
+  });
+});
+
+describe('backupSqlite', () => {
+  let to: string;
+  beforeEach(() => {
+    to = join(dir, 'kept.db');
+  });
+
+  /** A database that stays open, as under a server. */
+  async function served(): Promise<Database> {
+    const db = await open([one]);
+    await db.query('INSERT INTO one (value) VALUES ($1)', ['kept']);
+    return db;
+  }
+
+  async function expectWhole(file: string): Promise<void> {
+    const copy = await open([one], { at: file });
+    expect(await copy.query('PRAGMA quick_check')).toEqual([{ quick_check: 'ok' }]);
+    expect(await copy.query("SELECT value FROM one WHERE value = 'kept'")).toEqual([
+      { value: 'kept' },
+    ]);
+  }
+
+  const partials = () => readdirSync(dir).filter((name) => name.includes('.partial'));
+
+  it('holds the last committed row of an open database', async () => {
+    await served();
+    chmodSync(path, 0o600);
+    await backupSqlite(path, to);
+    expect(partials()).toEqual([]);
+    expect(statSync(to).mode & 0o777).toBe(0o600);
+    await expectWhole(to);
+  });
+
+  it('ends while the server writes', async () => {
+    const db = await served();
+    // Some 3,000 pages.
+    await db.query(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+       INSERT INTO one (value) SELECT hex(zeroblob(2000)) FROM n`
+    );
+    const writer = new DatabaseSync(path);
+    const insert = writer.prepare("INSERT INTO one (value) VALUES ('during')");
+    let written = 0;
+    const writing = setInterval(() => {
+      insert.run();
+      written++;
+    }, 1);
+    try {
+      const late = sleep(5000, 'still copying', { ref: false });
+      expect(await Promise.race([backupSqlite(path, to), late])).toBeUndefined();
+      expect(written).toBeGreaterThan(0);
+    } finally {
+      clearInterval(writing);
+      writer.close();
+    }
+    await expectWhole(to);
+  }, 10_000);
+
+  it('is not stopped by what a killed backup left', async () => {
+    await served();
+    writeFileSync(`${to}.partial`, readFileSync(path).subarray(0, 3000));
+    await backupSqlite(path, to);
+    expect(partials()).toEqual([]);
+    await expectWhole(to);
+  });
+
+  it('refuses a file that exists, and keeps it', async () => {
+    await served();
+    writeFileSync(to, 'mine');
+    writeFileSync(`${to}-wal`, 'beside it');
+    expect(await refusal(backupSqlite(path, to))).toBe(`${to} already exists`);
+    expect(readFileSync(to, 'utf8')).toBe('mine');
+    expect(readFileSync(`${to}-wal`, 'utf8')).toBe('beside it');
+  });
+
+  it('refuses a link that leads nowhere', async () => {
+    await served();
+    symlinkSync(join(dir, 'nowhere'), to);
+    expect(await refusal(backupSqlite(path, to))).toBe(`${to} already exists`);
+  });
+
+  it('keeps a file that appears while it copies', async () => {
+    await served();
+    // The copy is under way when the call returns.
+    const copying = refusal(backupSqlite(path, to));
+    writeFileSync(to, 'mine');
+    expect(await copying).toBe(`${to} already exists`);
+    expect(readFileSync(to, 'utf8')).toBe('mine');
+    expect(partials()).toEqual([]);
+  });
+
+  it('writes where the file system has no hard links', async () => {
+    await served();
+    fileSystem.links = false;
+    await backupSqlite(path, to);
+    expect(partials()).toEqual([]);
+    await expectWhole(to);
+  });
+
+  it('keeps a file that appears there too', async () => {
+    await served();
+    fileSystem.links = false;
+    const copying = refusal(backupSqlite(path, to));
+    writeFileSync(to, 'mine');
+    expect(await copying).toBe(`${to} already exists`);
+    expect(readFileSync(to, 'utf8')).toBe('mine');
+  });
+
+  it('says that it cannot write there, and leaves nothing', async () => {
+    await served();
+    const at = join(dir, 'none', 'kept.db');
+    const before = readdirSync(dir).sort();
+    expect(await refusal(backupSqlite(path, at))).toBe(
+      `cannot write ${at}: unable to open database file`
+    );
+    expect(readdirSync(dir).sort()).toEqual(before);
+  });
+
+  it('creates no database where there is none', async () => {
+    expect(await refusal(backupSqlite(path, to))).toContain(`cannot open ${path}: `);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('says that the source is not a database', async () => {
+    writeFileSync(path, 'users: {}\n'.repeat(100));
+    expect(await refusal(backupSqlite(path, to))).toBe(
+      `cannot open ${path}: file is not a database`
+    );
     expect(readdirSync(dir)).toEqual(['bbui.db']);
   });
 });

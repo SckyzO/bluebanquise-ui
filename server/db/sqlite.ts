@@ -1,4 +1,13 @@
-import { chmodSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -77,10 +86,38 @@ async function switchToWal(db: DatabaseSync, waitMs: number): Promise<void> {
   }
 }
 
+const remove = (...files: string[]) => files.forEach((file) => rmSync(file, { force: true }));
+/** SQLite would replay over a new database what it kept beside an older one of the same name. */
+const removeBeside = (file: string) => remove(`${file}-wal`, `${file}-shm`);
+
+/** Gives a whole copy its name, in place of whatever had it. */
+function replace(partial: string, to: string): void {
+  removeBeside(to);
+  renameSync(partial, to);
+}
+
+const taken = (to: string) => new DbError(`${to} already exists`);
+
+/** Gives a whole copy its name, unless something has it: a link is refused then, not a rename. */
+function createOnly(partial: string, to: string): void {
+  // A link that leads nowhere is something too.
+  const isTaken = () => lstatSync(to, { throwIfNoEntry: false }) !== undefined;
+  if (isTaken()) throw taken(to);
+  removeBeside(to);
+  try {
+    linkSync(partial, to);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw taken(to);
+    // A file system with no hard links, as a CIFS mount can be.
+    if (isTaken()) throw taken(to);
+    renameSync(partial, to);
+  }
+  remove(partial);
+}
+
 /** Copies the last committed state of the database. A file named `to` is always whole. */
-async function copyDatabase(path: string, to: string): Promise<void> {
+async function copyDatabase(path: string, to: string, publish = replace): Promise<void> {
   const partial = `${to}.partial`;
-  const remove = (...files: string[]) => files.forEach((file) => rmSync(file, { force: true }));
   // SQLite refuses to write over what a killed copy left.
   remove(partial, `${partial}-journal`);
   // A second connection: the one that holds a write transaction cannot be copied from.
@@ -88,15 +125,37 @@ async function copyDatabase(path: string, to: string): Promise<void> {
   try {
     await backup(source, partial, { rate: ALL_PAGES });
     chmodSync(partial, statSync(path).mode & 0o777);
-    // SQLite would replay over the new copy what it kept beside an older one.
-    remove(`${to}-wal`, `${to}-shm`);
-    renameSync(partial, to);
+    publish(partial, to);
   } catch (error) {
     // After a full disk, SQLite leaves its journal.
     remove(partial, `${partial}-journal`);
     throw error;
   } finally {
     source.close();
+  }
+}
+
+/** Fails as `openSqlite` would on a path that holds no database, and creates none. */
+function checkSource(path: string): void {
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+    db.prepare('PRAGMA schema_version').get();
+  } catch (error) {
+    throw explain(error, path);
+  } finally {
+    db?.close();
+  }
+}
+
+/** Copies the database, in use or not, to a new file: never over one that exists. */
+export async function backupSqlite(path: string, to: string): Promise<void> {
+  checkSource(path);
+  try {
+    await copyDatabase(path, to, createOnly);
+  } catch (error) {
+    if (error instanceof DbError) throw error;
+    throw new DbError(`cannot write ${to}: ${(error as Error).message}`);
   }
 }
 

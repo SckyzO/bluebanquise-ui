@@ -70,7 +70,7 @@ describe('main', () => {
   it('refuses an unknown command with exit code 2', async () => {
     expect(await main(['nope'], {}, makeIo(), paths)).toBe(2);
     expect(err).toEqual([
-      'bbui: unknown command "nope": the commands are serve, healthcheck and hash-password',
+      'bbui: unknown command "nope": the commands are serve, healthcheck, hash-password and backup',
     ]);
   });
 
@@ -262,6 +262,47 @@ describe('main hash-password', () => {
     expect(await run(input)).toBe(code);
     expect(out).toEqual([]);
     expect(err).toEqual(lines);
+  });
+});
+
+describe('main backup', () => {
+  let database: string;
+  beforeEach(() => {
+    database = join(appDir, 'bbui.db');
+    const db = new DatabaseSync(database);
+    db.exec('CREATE TABLE kept (value TEXT) STRICT');
+    db.close();
+  });
+
+  // Nothing else of a live site is set: a backup works when its tools are misconfigured.
+  const run = (args: string[], url = `sqlite:${database}`) =>
+    main(['backup', ...args], { BBUI_MODE: 'live', BBUI_DATABASE_URL: url }, makeIo(), paths);
+
+  it('writes the backup and says where', async () => {
+    const file = join(appDir, 'kept.db');
+    expect(await run([file])).toBe(0);
+    expect(out).toEqual([`bbui: backup written to ${file}`]);
+    expect(err).toEqual([]);
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it('says in one line why there is no backup', async () => {
+    const file = join(appDir, 'kept.db');
+    writeFileSync(file, 'mine');
+    expect(await run([file])).toBe(1);
+    expect(err).toEqual([`bbui: ${file} already exists`]);
+    expect(readFileSync(file, 'utf8')).toBe('mine');
+  });
+
+  it('leaves PostgreSQL to pg_dump', async () => {
+    expect(await run([join(appDir, 'kept.db')], 'postgresql://bbui:secret@db/bbui')).toBe(1);
+    expect(err).toEqual(['bbui: backup copies a SQLite database: use pg_dump for PostgreSQL']);
+  });
+
+  it.each([[[]], [['a.db', 'b.db']], [['']]])('wants one file name, not %j', async (args) => {
+    expect(await run(args)).toBe(2);
+    expect(err).toEqual(['bbui: usage: bbui backup <file>']);
+    expect(out).toEqual([]);
   });
 });
 
