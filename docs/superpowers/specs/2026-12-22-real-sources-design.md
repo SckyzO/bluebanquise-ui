@@ -336,7 +336,7 @@ max(
 
 ### 10. Not connected yet
 
-From the first read pull request to the last, a page or a card whose source has no code yet shows Cosmos's `EmptyState`: "Not connected yet", "This page needs the Supervision pack. It comes with a next version." One component, removed by the fourth pull request. A test there checks that nothing uses it.
+From the first read pull request to the last, a page or a card whose source has no code yet shows Cosmos's `EmptyState`: "Not connected yet", with "This page needs the Supervision pack. It comes with a next version." on a page and "This card needs …" in a card. One component, removed by the fourth pull request. A test there checks that nothing uses it.
 
 ### 11. The actions
 
