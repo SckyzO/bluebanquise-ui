@@ -12,12 +12,16 @@ const unescaped = (text: string) =>
   text.replace(/\\(.)/g, (_, char: string) => (char === 'n' ? '\n' : char));
 const escaped = (value: string) => value.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n');
 
-/** The regex of a value, or null when it is not one. It holds the whole of a label, line feeds too. */
+/**
+ * The regex of a value, or null when it is not one. It holds the whole of a label, line feeds too.
+ * With `u`, the browser refuses the RE2 syntax it would otherwise read as something else:
+ * `[[:alpha:]]`, `\A`, `\pL`.
+ */
 function regexOf(value: string): RegExp | null {
   try {
     // Alone first: `x)|(?:y` compiles only inside the group that anchors it.
-    new RegExp(value);
-    return new RegExp(`^(?:${value})$`, 's');
+    new RegExp(value, 'su');
+    return new RegExp(`^(?:${value})$`, 'su');
   } catch {
     return null;
   }

@@ -73,6 +73,33 @@ describe('parseMatchers', () => {
   });
 });
 
+// Values as a label value writes them: each backslash twice.
+describe('a regex that Prometheus and the browser do not read the same', () => {
+  it.each([
+    'a=~"[[:alpha:]]+"',
+    'a=~"[^[:space:]]+"',
+    String.raw`a=~"\\Ax\\z"`,
+    String.raw`a!~"\\pL+"`,
+    'a=~"(?i)nodedown"',
+  ])('refuses %s', (text) => {
+    expect(parseMatchers(text)).toBeNull();
+  });
+
+  it.each([
+    'a=~"HostInstanceDown|DemoHostDown"',
+    'a=~".+_node_exporter"',
+    String.raw`a=~"a\\.b"`,
+    String.raw`a=~"[\\w-]+"`,
+    'a!~"x{2,3}"',
+  ])('takes %s, and writes it back as it was', (text) => {
+    expect(formatMatchers(parsed(text))).toBe(text);
+  });
+
+  it('the pattern of = is no regex: any text goes', () => {
+    expect(holds('a="[[:alpha:]]+"', { a: '[[:alpha:]]+' })).toBe(true);
+  });
+});
+
 describe('formatMatchers', () => {
   it('writes one text for the matchers, with the spaces of the examples', () => {
     expect(formatMatchers(parsed('alertname=~"A|B",job!="x",'))).toBe('alertname=~"A|B", job!="x"');

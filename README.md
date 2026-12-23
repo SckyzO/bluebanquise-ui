@@ -142,6 +142,8 @@ Your template replaces the whole file, so copy the other keys from `docker/confi
 
 The value is what goes between the braces of a PromQL selector: one or more matchers, separated by commas, which must all hold. The operators are `=`, `!=`, `=~` and `!~`. As in Prometheus, a regex must match the whole label, and a label the alert does not have reads as empty. Values go in double quotes, where `\\` is a backslash, `\"` a quote and `\n` a line feed. Text that does not parse, or a regex that does not compile, shows the warning banner, and the default applies.
 
+The browser's regex engine reads the pattern, not Prometheus' own. A form it does not know is refused with the banner, even if Prometheus takes it: POSIX classes such as `[[:alpha:]]`, `\A` and `\z`, a leading `(?i)`, or a backslash before a character that needs none, as in `node\-down`.
+
 There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own template, mounted as for `kpis` above, with each quote written as `\"` and each backslash as `\\`. Settings has no field for it, but "Download config.json" writes the value in use. With two matchers, for two alert names and the node exporters only:
 
 <!-- prettier-ignore -->
