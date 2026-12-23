@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import type { HostMetric } from '../data/range';
 import { rangeSeries } from './history';
-import { clusterSeries, hostSeries } from './metrics';
+import { clusterSeries, gpuSeries, hostSeries } from './metrics';
 import { slurmState } from './slurm';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
@@ -188,13 +188,15 @@ describe('host series', () => {
     expect(last(cpu.points).t).toBe(w.now);
   });
 
-  it('run hotter on a node that a scenario heats', () => {
+  it('do not follow the heat of a scenario, which GPU 2 of the node alone takes', () => {
     const w = createWorld(NOW);
+    const cool = createWorld(NOW);
     host(w, 'g001').heat = 24;
     run(w, 10);
-    const hot = last(detailOf(w, 'g001').temperature.points).v;
-    const ok = last(detailOf(w, 'g002').temperature.points).v;
-    expect(hot).toBeGreaterThan(ok + 10);
+    run(cool, 10);
+    const gpu2 = (of: World) => last(gpuSeries(of, 'g001', 2, 'gpuTemperature'))[1];
+    expect(gpu2(w)).toBeGreaterThan(gpu2(cool) + 10);
+    expect(detailOf(w, 'g001').temperature).toEqual(detailOf(cool, 'g001').temperature);
   });
 
   it("read mg1's memory between its two thresholds from the time its baseline alert went pending", () => {

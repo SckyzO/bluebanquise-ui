@@ -5,6 +5,7 @@ import { runAction, type ActionRecord } from '../data/runAction';
 import { createSimulatorSource } from './index';
 import { createDirector } from './director';
 import { INVENTORY } from './inventory';
+import { gpuSeries, hostSeries } from './metrics';
 import { RULES } from './rules';
 import { SCENARIOS } from './scenarios';
 import { dcgmMetrics, nodeExporterMetrics } from './serialize/exporters';
@@ -151,18 +152,18 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
-  it('heats the host, logs the Xid, and fires GPUXidError', async () => {
+  it('heats GPU 2, logs the Xid, and fires GPUXidError', async () => {
     const { source, step, unsubscribe } = demo('gpu');
     step(1, 20);
     const { now } = source.getSnapshot();
-    const temperature = await source.queryRange({
-      metric: 'temperature',
+    const gpus = await source.queryGpuRange({
+      metric: 'gpuTemperature',
       host: 'g042',
       start: now - 900_000,
       end: now,
       stepMs: 5000,
     });
-    const temps = temperature.points.map((p) => p.v);
+    const temps = gpus.find((g) => g.gpu === 2)!.series.points.map((p) => p.v);
     expect(Math.max(...temps.slice(-3))).toBeGreaterThan(Math.min(...temps.slice(-30, -10)) + 10);
     step(1, 1);
     expect(source.getSnapshot().alerts.find((a) => a.name === 'GPUXidError')).toMatchObject({
@@ -174,6 +175,29 @@ describe('the GPU scenario', () => {
     });
     unsubscribe();
   });
+
+  it(
+    "keeps g042's own temperature under its 75 °C threshold, while GPU 2 passes 91 °C",
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      const { steps } = SCENARIOS.find((s) => s.id === 'gpu')!;
+      for (let s = 0; s < steps.length; s++) {
+        source.director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      expect(source.director.getState()).toMatchObject({ step: steps.length - 1, error: null });
+      // Both rings hold 15 minutes: the whole scenario.
+      const highest = (points: [number, number][]) =>
+        Math.max(...points.filter(([t, v]) => t > NOW && !Number.isNaN(v)).map(([, v]) => v));
+      expect(highest(gpuSeries(world, 'g042', 2, 'gpuTemperature'))).toBeGreaterThan(91);
+      expect(highest(hostSeries(world, 'g042', 'temperature'))).toBeLessThan(75);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'holds GPU 2 at the 92 °C it announces from the overheating to the swap, while g042 drains',

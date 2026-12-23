@@ -243,8 +243,8 @@ export function hostSample(
   const mem = outOfMemory
     ? OUT_OF_MEMORY_USED
     : Math.min(98, Math.max(2, memBase + r * 33 + n(1) * 3));
-  // A host a scenario heats runs as hot as it says.
-  const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + h.heat;
+  // The node's own sensors: a hot GPU has its own, and does not move them.
+  const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
   const swing = gpus ? 1 + 0.1 * wave : h.slurm !== null ? 1 + 0.05 * jobs : 1;
   return [load, mem, temp, watts(base * swing + n(4) * 30)];
