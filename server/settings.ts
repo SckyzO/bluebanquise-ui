@@ -103,6 +103,12 @@ function parseDatabase(value: string): DatabaseSettings | null {
   return { engine: 'postgresql', url: value };
 }
 
+/** `a@b/c` as a password: the parser takes `b` for the host, and a message would show it. */
+function hasLateAt(url: string): boolean {
+  const { pathname, search, hash } = new URL(url);
+  return (pathname + search + hash).includes('@');
+}
+
 /** The database of live mode. Its URL may hold a password: no message quotes it. */
 export function readDatabase(env: NodeJS.ProcessEnv): DatabaseSettings {
   const file = env.BBUI_DATABASE_URL_FILE;
@@ -121,9 +127,18 @@ export function readDatabase(env: NodeJS.ProcessEnv): DatabaseSettings {
     value ||= 'sqlite:/var/lib/bluebanquise-ui/bbui.db';
   }
   const database = parseDatabase(value);
-  if (database !== null) return database;
-  const what = file ? 'BBUI_DATABASE_URL_FILE must hold' : 'BBUI_DATABASE_URL must be';
-  throw new SettingsError(`${what} sqlite:/<path> or postgresql://<user>@<host>/<database>`);
+  const name = file ? 'BBUI_DATABASE_URL_FILE' : 'BBUI_DATABASE_URL';
+  if (database === null) {
+    throw new SettingsError(
+      `${name} must ${file ? 'hold' : 'be'} sqlite:/<path> or postgresql://<user>@<host>/<database>`
+    );
+  }
+  if (database.engine === 'postgresql' && hasLateAt(database.url)) {
+    throw new SettingsError(
+      `${name} has an "@" after the host: write it as %40, and "/", "?" and "#" as %2F, %3F and %23 in a password`
+    );
+  }
+  return database;
 }
 
 export function readSettings(env: NodeJS.ProcessEnv): Settings {

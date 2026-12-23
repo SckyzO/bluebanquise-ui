@@ -225,6 +225,22 @@ describe('readDatabase', () => {
     expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(new SettingsError(message));
   });
 
+  // The parser takes `hunter2` for the host: a message about the database would show it.
+  it.each([
+    'postgresql://bbui:a@hunter2/b@db:5432/bbui',
+    'postgresql://bbui:a@hunter2/b?@db:5432/bbui',
+    'postgresql://bbui:a@hunter2/b#@db:5432/bbui',
+  ])('refuses %s, whose password is not encoded', (value) => {
+    const refused =
+      'has an "@" after the host: write it as %40, and "/", "?" and "#" as %2F, %3F and %23 in a password';
+    expect(() => readDatabase({ BBUI_DATABASE_URL: value })).toThrow(
+      new SettingsError(`BBUI_DATABASE_URL ${refused}`)
+    );
+    expect(() => readDatabase({ BBUI_DATABASE_URL_FILE: fileWith(value) })).toThrow(
+      new SettingsError(`BBUI_DATABASE_URL_FILE ${refused}`)
+    );
+  });
+
   it('reads the URL from a file, without its line feed', () =>
     expect(
       readDatabase({ BBUI_DATABASE_URL_FILE: fileWith('postgresql://bbui:s@db/bbui\n') })
