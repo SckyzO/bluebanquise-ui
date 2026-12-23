@@ -54,6 +54,7 @@ describe("a host's page while the packs are not read", () => {
     act(release);
     await pass(2 * SECOND);
     expect(screen.getByText('No host named zz9')).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'zz9' })).toBeVisible();
     expect(card('Metrics')).toBeNull();
   });
 

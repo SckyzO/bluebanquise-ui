@@ -1529,6 +1529,7 @@ describe('the host page', () => {
 
   it('says so for a host the inventory does not have', () => {
     mount('/hosts/zz9');
+    expect(screen.getByRole('heading', { level: 1, name: 'zz9' })).toBeInTheDocument();
     expect(screen.getByText('No host named zz9')).toBeInTheDocument();
     expect(screen.getByText('It is not in the inventory.')).toBeInTheDocument();
   });
