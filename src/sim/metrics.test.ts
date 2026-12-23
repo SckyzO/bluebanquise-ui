@@ -10,6 +10,9 @@ import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
+// 10 minutes of the whole cluster: under a second here, and a busy GitHub runner can be far slower.
+const LONG_RUN_TIMEOUT = 20_000;
+
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
 };
@@ -223,13 +226,17 @@ describe('host series', () => {
     expect(from(memory()).every(low)).toBe(true);
   });
 
-  it("keep c288's memory under 75 %, as any compute node", () => {
-    const w = createWorld(NOW);
-    run(w, 600);
-    const memory = detailOf(w, 'c288').memory.points;
-    expect(memory).toHaveLength(180);
-    expect(memory.every((p) => p.v < 75)).toBe(true);
-  });
+  it(
+    "keep c288's memory under 75 %, as any compute node",
+    () => {
+      const w = createWorld(NOW);
+      run(w, 600);
+      const memory = detailOf(w, 'c288').memory.points;
+      expect(memory).toHaveLength(180);
+      expect(memory.every((p) => p.v < 75)).toBe(true);
+    },
+    LONG_RUN_TIMEOUT
+  );
 
   it("draw mg1's memory before the ring as it was before mg1 ran out", () => {
     const w = createWorld(NOW);

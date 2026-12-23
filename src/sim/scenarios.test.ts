@@ -102,19 +102,27 @@ describe('the alerts of the scenarios', () => {
 });
 
 describe('the GPU scenario', () => {
-  it("fires each alert its rule's `for` after it started, when the presenter waits", () => {
-    const { source, step, unsubscribe } = demo('gpu');
-    const state = (name: string) =>
-      source.getSnapshot().alerts.find((a) => a.name === name && a.host === 'g042')?.state;
-    for (const name of ['GPUThermalThrottling', 'GPUXidError']) {
-      const { duration } = RULES.find((r) => r.name === name)!;
-      step(1, duration - 1);
-      expect(state(name)).toBe('pending');
-      vi.advanceTimersByTime(1000);
-      expect(state(name)).toBe('firing');
-    }
-    unsubscribe();
-  });
+  it(
+    "fires each alert its rule's `for` after it started, when the presenter waits",
+    () => {
+      const { source, step, unsubscribe } = demo('gpu');
+      const alert = (name: string) =>
+        source.getSnapshot().alerts.find((a) => a.name === name && a.host === 'g042');
+      // The seconds are written here, as the scenario reads them from the rules.
+      for (const [name, seconds] of [
+        ['GPUThermalThrottling', 5],
+        ['GPUXidError', 4],
+      ] as const) {
+        const started = Date.now();
+        step(1, seconds - 1);
+        expect(alert(name)).toMatchObject({ state: 'pending', since: started });
+        vi.advanceTimersByTime(1000);
+        expect(alert(name)).toMatchObject({ state: 'firing', since: started + seconds * 1000 });
+      }
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'leaves its actions in the journal, by jdoe',

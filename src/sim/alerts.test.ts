@@ -219,7 +219,11 @@ describe('silence', () => {
   it('a silence on c301 and c302 mutes those hosts only, and never c3011', () => {
     const w = createWorld(NOW);
     // Alertmanager knows no inventory: an alert on c3011 is an alert like the others.
-    const fires = { name: 'HostHighTemperature', severity: 'warning', summary: 'hot' } as const;
+    const fires = {
+      name: 'HostPhysicalComponentTooHot',
+      severity: 'warning',
+      summary: 'hot',
+    } as const;
     for (const name of ['c301', 'c302', 'c303', 'c3011', 'c30']) {
       w.alerts.push({ ...fires, host: name, since: NOW, state: 'firing', derived: false });
     }

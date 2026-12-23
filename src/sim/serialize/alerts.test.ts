@@ -36,10 +36,10 @@ describe('the activeAt of an alert, when its condition began', () => {
     });
   });
 
-  it('is when it fired, for an alert no rule raises', () => {
+  it('is an error for an alert no rule raises', () => {
     const w = createWorld(NOW);
     // The rule of this name is a warning.
     w.alerts.find((a) => a.name === 'NodeHighLoad')!.severity = 'critical';
-    expect(find(w, 'NodeHighLoad')?.activeAt).toBe(iso(NOW - 18 * MINUTE));
+    expect(() => promAlerts(w)).toThrow('No rule raises NodeHighLoad, critical');
   });
 });

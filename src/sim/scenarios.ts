@@ -9,9 +9,10 @@ import type { StoreActions } from '../data/source';
 import { GPU_MODEL, xidLine } from './gpus';
 import { bootSequence, consolePush } from './operation';
 import { endPlanNow, startPlanNow } from './planner';
+import { forMs } from './rules';
 import { loseNode, restoreNode } from './slurm';
 import { probePass } from './supervision';
-import { advance, after, host, type World } from './world';
+import { advance, after, host, type SimAlert, type World } from './world';
 
 /** The presenter's user in the audit trail. */
 const PRESENTER = 'jdoe';
@@ -91,6 +92,17 @@ function ramp({ w, later }: ScenarioContext, name: string, to: number, ms: numbe
 const log = (w: World, level: 'warning' | 'error', text: string) =>
   w.logs.push({ ts: w.now, host: GPU_HOST, unit: 'kernel', level, text });
 
+// Starts an alert on the GPU host: it fires once its rule's `for` has passed.
+const raise = (w: World, alert: Pick<SimAlert, 'name' | 'severity' | 'summary'>) =>
+  w.alerts.push({
+    ...alert,
+    host: GPU_HOST,
+    since: w.now,
+    state: 'pending',
+    fireAt: w.now + forMs(alert),
+    derived: false,
+  });
+
 const gpuAlerts = (w: World) =>
   w.alerts.filter((a) => a.host === GPU_HOST && a.name.startsWith('GPU'));
 
@@ -122,15 +134,10 @@ const gpu: Scenario = {
             'NVRM: GPU 0000:c1:00.0: clocks throttled, thermal slowdown active (92 C)'
           )
         );
-        w.alerts.push({
+        raise(w, {
           name: 'GPUThermalThrottling',
           severity: 'warning',
-          host: GPU_HOST,
           summary: 'GPU 2 of g042 throttles at 92 °C',
-          since: w.now,
-          state: 'pending',
-          fireAt: w.now + 5000,
-          derived: false,
         });
       },
     },
@@ -152,15 +159,10 @@ const gpu: Scenario = {
           h,
           '[48211.402990] NVRM: GPU 0000:c1:00.0: GPU is lost. Reboot the system to recover this GPU'
         );
-        w.alerts.push({
+        raise(w, {
           name: 'GPUXidError',
           severity: 'critical',
-          host: GPU_HOST,
           summary: 'Xid 79 on g042 GPU 2: GPU has fallen off the bus',
-          since: w.now,
-          state: 'pending',
-          fireAt: w.now + 4000,
-          derived: false,
         });
       },
     },

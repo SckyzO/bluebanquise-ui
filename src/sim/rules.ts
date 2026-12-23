@@ -61,7 +61,7 @@ export const RULES: PromAlertingRule[] = [
     0
   ),
   rule('NodeClockSkew', 'warning', 'abs(node_timex_offset_seconds) > 1', 5 * MINUTE),
-  // These two wait as long as the GPU scenario plays it.
+  // The GPU scenario plays these two: they fire within a step.
   rule('GPUThermalThrottling', 'warning', 'DCGM_FI_DEV_GPU_TEMP_CELSIUS > 85', 5),
   rule('GPUXidError', 'critical', 'DCGM_FI_DEV_XID_ERROR > 0', 4),
   rule('HostOomKillsDetected', 'critical', 'increase(node_vmstat_oom_kill[1h]) > 0', 0),
@@ -78,12 +78,13 @@ export const RULES: PromAlertingRule[] = [
 ];
 
 /**
- * How long the condition of an alert holds before it fires: its rule's `for`, in ms. 0 for an alert
- * no rule raises, which only a test makes up.
+ * How long the condition of an alert holds before it fires: its rule's `for`, in ms. Throws
+ * for an alert no rule raises: Prometheus could not hold it.
  */
 export function forMs({ name, severity }: Pick<SimAlert, 'name' | 'severity'>): number {
   const raises = RULES.find((r) => r.name === name && r.labels.severity === severity);
-  return (raises?.duration ?? 0) * 1000;
+  if (raises === undefined) throw new Error(`No rule raises ${name}, ${severity}`);
+  return raises.duration * 1000;
 }
 
 /** `GET /api/v1/rules?type=alert&exclude_alerts=true`. */

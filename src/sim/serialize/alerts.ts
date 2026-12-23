@@ -56,7 +56,8 @@ export function amSilences(w: World, now: number): AmSilenceV2[] {
   }));
 }
 
-// When the condition of the alert began: a firing one waited its rule's `for` before it fired.
+// When the condition of the alert began: a firing one waited its rule's `for` before it fired. One
+// the Director fires early waited less, and is dated as if it had waited it all.
 const activeAt = (a: SimAlert) => (a.state === 'pending' ? a.since : a.since - forMs(a));
 
 /** Prometheus `GET /api/v1/alerts`: every alert it holds, pending and firing. */
