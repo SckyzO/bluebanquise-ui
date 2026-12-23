@@ -2,6 +2,7 @@
 import { durationWords } from './age';
 import type { ReadFailure, ReadState, Snapshot } from './model';
 import { holds } from './normalize/parts';
+import { joinNames } from './production';
 import { SOURCE_NAMES } from './sourceNames';
 
 export type Outage = {
@@ -47,10 +48,6 @@ export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'
   };
 }
 
-/** "Prometheus", "Supervision and Loki", "Supervision, Slurm and Loki". */
-const listed = (names: string[]) =>
-  names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
-
 /** `what` stays the same while the outage lasts; `detail` has its age. */
 export function outageText(
   { names, since, allAnswered }: Outage,
@@ -59,7 +56,7 @@ export function outageText(
   const one = names.length === 1;
   const age = `for ${durationWords(since, now)}.`;
   return {
-    what: `${listed(names)} ${one ? 'has' : 'have'} not answered`,
+    what: `${joinNames(names)} ${one ? 'has' : 'have'} not answered`,
     detail: allAnswered ? `${age} Showing ${one ? 'its' : 'their'} last data.` : age,
   };
 }

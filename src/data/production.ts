@@ -295,8 +295,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 }
 
 /**
- * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre". The host
- * page's steps and Now's holders both read it.
+ * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre".
  */
 export function joinNames(names: string[]): string {
   return names.length < 2

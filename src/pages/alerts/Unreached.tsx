@@ -1,9 +1,7 @@
 import { AlertBanner } from '@sckyzo/cosmos-react';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-
-// "a, b and c".
-const listed = new Intl.ListFormat('en-GB');
+import { joinNames } from '../../data/production';
 
 /** Above that many, the hosts of a name are written as a node set. */
 const NAMED_HOSTS = 3;
@@ -19,7 +17,7 @@ function namesOf(unreached: Snapshot['unreached']): string {
       return [
         hostless > 0 && (hostless === 1 ? name : `${name} (${hostless})`),
         hosts.length > 0 &&
-          `${name} on ${hosts.length > NAMED_HOSTS ? fold(hosts) : listed.format(hosts)}`,
+          `${name} on ${hosts.length > NAMED_HOSTS ? fold(hosts) : joinNames(hosts)}`,
       ].filter((part) => part !== false);
     })
     .join(', ');
