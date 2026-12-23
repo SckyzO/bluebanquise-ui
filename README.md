@@ -162,7 +162,7 @@ BBUI looks for the host of an alert in its labels: `host`, then `node`, then `in
 | Key                  | Default            | What it sets                                                                                                                |
 | -------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `hosts.labels`       | `["host", "node"]` | The labels that name the host, in order: the first one the alert has decides. `instance` comes after them                   |
-| `hosts.bmcName`      | `{host}-bmc`       | How `instance` names a BMC, with `{host}` once, where the host's name goes                                                  |
+| `hosts.bmcName`      | `{host}-bmc`       | How `instance` names a BMC, with `{host}` once, where the host's name goes, and no port at the end                          |
 | `alerts.ignore`      | none               | The alerts BBUI leaves out everywhere, lists, counts and notifications: Prometheus matchers, written as `hostDown` is above |
 | `alerts.clusterWide` | `[]`               | The names of the alerts that are about no host, though a label names the machine that measures                              |
 

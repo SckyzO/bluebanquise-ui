@@ -300,9 +300,18 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     }
     const { bmcName } = rawHosts;
     if (bmcName !== undefined) {
-      if (typeof bmcName === 'string' && bmcName.split('{host}').length === 2) {
+      // `hostOf` takes the port off `instance` first: a name that ends in one would never match.
+      if (
+        typeof bmcName === 'string' &&
+        bmcName.split('{host}').length === 2 &&
+        !/:\d+$/.test(bmcName)
+      ) {
         hosts.bmcName = bmcName;
-      } else problems.push('hosts.bmcName must hold {host} once, such as {host}-bmc');
+      } else {
+        problems.push(
+          'hosts.bmcName must hold {host} once and end with no port, such as {host}-bmc'
+        );
+      }
     }
   }
 

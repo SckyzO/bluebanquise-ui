@@ -27,6 +27,12 @@ export function hostLabelOf(labels: Record<string, string>, rules: HostRules): s
 /** What `bmcName` puts before and after the host's name. */
 const aroundHost = ({ bmcName }: HostRules) => bmcName.split('{host}') as [string, string];
 
+/**
+ * `c017:9100` and `[fd00::1]:9100` without their port. An IPv6 address with no brackets has none to
+ * take off.
+ */
+const withoutPort = (instance: string) => instance.replace(/^(\[.*\]|[^:]*):\d+$/, '$1');
+
 /** The host whose BMC has this name, or null when it does not read as a BMC's. */
 function hostOfBmc(name: string, rules: HostRules): string | null {
   const [before, after] = aroundHost(rules);
@@ -44,14 +50,19 @@ export function hostOf(
   if (label === null) return null;
   const isHost = (name: string) => known === null || known.has(name);
   if (label !== INSTANCE) return isHost(labels[label]) ? labels[label] : null;
-  const name = labels[INSTANCE].replace(/:\d+$/, '');
+  const name = withoutPort(labels[INSTANCE]);
+  if (name === '') return null;
   // A host of the inventory is itself, even with a name that reads as a BMC's.
   if (known?.has(name)) return name;
   const host = hostOfBmc(name, rules) ?? name;
   return isHost(host) ? host : null;
 }
 
-/** Every value of `instance` a host can have, as a PromQL regex: `c017(-bmc)?(:[0-9]+)?`. */
+/**
+ * Every value of `instance` a host can have, as a PromQL regex: `c017(-bmc)?(:[0-9]+)?`. When the
+ * inventory also has a host named as this one's BMC, `x-bmc` next to `x`, the regex of `x` matches
+ * it too, though `hostOf` reads it as itself: accepted.
+ */
 export function instancePattern(host: string, rules: HostRules): string {
   const [before, after] = aroundHost(rules).map(escapeRegex);
   const name = escapeRegex(host);

@@ -414,13 +414,13 @@ describe('loadConfig', () => {
       );
     });
 
-    it.each(['', 'bmc', '{host}-{host}', '{Host}-bmc', 5, null])(
+    it.each(['', 'bmc', '{host}-{host}', '{Host}-bmc', '{host}-bmc:9290', 5, null])(
       'a bmcName that is %j gives the default and a warning naming the key',
       (bmcName) => {
         const { config, warning } = validateConfig({ hosts: { bmcName } });
         expect(config.hosts).toEqual(DEFAULT_CONFIG.hosts);
         expect(warning).toBe(
-          'config.json has invalid values (hosts.bmcName must hold {host} once, such as {host}-bmc): the defaults are used for them.'
+          'config.json has invalid values (hosts.bmcName must hold {host} once and end with no port, such as {host}-bmc): the defaults are used for them.'
         );
       }
     );
