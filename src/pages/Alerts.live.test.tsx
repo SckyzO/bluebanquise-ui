@@ -320,4 +320,24 @@ describe('the drawer of an alert on a live site', () => {
     await pass(11 * SECOND);
     expect(drawer().getByText('This alert is no longer active')).toBeVisible();
   });
+
+  it('follows a pending alert that fires, though Alertmanager says so before Prometheus', async () => {
+    const LABELS = { host: 'c017', instance: 'c017:9100' };
+    const answer = firing(['NodeDown', LABELS]);
+    const [alert] = answer.data.alerts;
+    const pending = { ...answer, data: { alerts: [{ ...alert!, state: 'pending' as const }] } };
+    const { answers } = await openLive('/alerts', {
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(pending),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^NodeDown on c017:/ }));
+    expect(drawer().getByText('Pending')).toBeVisible();
+    // Prometheus is read again 5 s after Alertmanager.
+    answers[ALERTS] = () => json([amAlert('NodeDown', { ...LABELS, prometheus: 'mg1' })]);
+    answers[PENDING] = () => json(answer);
+    await pass(11 * SECOND);
+    expect(drawer().getByText('Pending')).toBeVisible();
+    await pass(6 * SECOND);
+    expect(drawer().getByText('Firing')).toBeVisible();
+  });
 });

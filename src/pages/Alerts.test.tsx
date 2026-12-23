@@ -607,50 +607,93 @@ describe('the alert detail drawer', () => {
     expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
   });
 
-  describe('beside another alert of the same name and host', () => {
-    /** The drawer of the first of two, both in `state`. */
-    function openTwin(state: Alert['state']) {
+  describe('when the open alert changes its fingerprint', () => {
+    const drawer = () => within(screen.getByRole('dialog'));
+    const inUrl = () => new URLSearchParams(search()!).get('alert');
+    const expectGone = (opened: Alert) => {
+      expect(drawer().getByText(GONE)).toBeInTheDocument();
+      expect(inUrl()).toBe(opened.fp);
+    };
+    const expectShown = (alert: Alert) => {
+      expect(drawer().queryByText(GONE)).not.toBeInTheDocument();
+      expect(drawer().getByText(alert.state === 'firing' ? 'Firing' : 'Pending')).toBeVisible();
+      expect(inUrl()).toBe(alert.fp);
+    };
+
+    /** The page on an alert, and what a source gives of it with one more label, by its state. */
+    function site(label: Record<string, string>) {
       const base = createSimulatorSource();
       const { source, change } = controllable(base);
       const { alert } = pick(base);
-      const [opened, other] = ['of-the-host', 'of-the-bmc'].map((fp) => ({ ...alert, fp, state }));
-      change(() => [opened!, other!]);
-      renderAlerts('operator', source, `/?alert=${opened!.fp}`);
-      expect(screen.queryByText(GONE)).not.toBeInTheDocument();
-      return { change, opened: opened!, other: other! };
+      const labels = { ...alert.labels, ...label };
+      const fp = JSON.stringify(label);
+      return {
+        pending: { ...alert, fp: `pending ${fp}`, state: 'pending', labels } as Alert,
+        // Alertmanager has the external labels of Prometheus too.
+        firing: {
+          ...alert,
+          fp: `firing ${fp}`,
+          state: 'firing',
+          labels: { ...labels, prometheus: 'mg1' },
+        } as Alert,
+        show: (...list: Alert[]) => change(() => list),
+        open: (opened: Alert) => {
+          renderAlerts('operator', source, `/?alert=${encodeURIComponent(opened.fp)}`);
+          expectShown(opened);
+        },
+      };
     }
-    const inUrl = () => new URLSearchParams(search()!).get('alert');
 
-    it('does not move to the one that stays when the open one resolves', () => {
-      const { change, opened, other } = openTwin('firing');
-      change(() => [other]);
-      expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
-      expect(inUrl()).toBe(opened.fp);
-      change(() => [{ ...other }]);
-      expect(inUrl()).toBe(opened.fp);
+    it('follows it to firing when Alertmanager answers before Prometheus', () => {
+      const { pending, firing, show, open } = site({ instance: 'c017:9100' });
+      show(pending);
+      open(pending);
+      show(firing, pending);
+      expectShown(pending);
+      show(firing);
+      expectShown(firing);
     });
 
-    it('follows the open one when it fires while the other is still pending', () => {
-      const { change, opened, other } = openTwin('pending');
-      change(() => [other, { ...opened, fp: 'fired', state: 'firing' }]);
-      expect(within(screen.getByRole('dialog')).getByText('Firing')).toBeInTheDocument();
-      expect(inUrl()).toBe('fired');
+    it('follows it back to pending', () => {
+      const { pending, firing, show, open } = site({ instance: 'c017:9100' });
+      show(firing);
+      open(firing);
+      show(pending);
+      expectShown(pending);
     });
 
-    it('does not guess which of two new ones it became', () => {
-      const { change, opened } = openTwin('pending');
-      change(() => ['one', 'two'].map((fp) => ({ ...opened, fp, state: 'firing' })));
-      expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
-      expect(inUrl()).toBe(opened.fp);
-    });
+    describe.each([
+      ['by the BMC', { instance: 'c017:9100' }, { instance: 'c017-bmc:9290' }],
+      ['on another mountpoint', { mountpoint: '/' }, { mountpoint: '/var' }],
+    ])('beside one of the same name and host, %s', (_, label, otherLabel) => {
+      it('follows its own when it fires while the other is pending', () => {
+        const { pending, firing, show, open } = site(label);
+        const other = site(otherLabel);
+        show(pending, other.pending);
+        open(pending);
+        show(firing, pending, other.pending);
+        show(firing, other.pending);
+        expectShown(firing);
+      });
 
-    it('knows the other one even when it came after the drawer opened', () => {
-      const { change, opened, other } = openTwin('firing');
-      const late = { ...other, fp: 'late' };
-      change(() => [opened, late]);
-      change(() => [late]);
-      expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
-      expect(inUrl()).toBe(opened.fp);
+      it.each(['pending', 'firing'] as const)('is gone when it resolves: %s', (state) => {
+        const { [state]: opened, show, open } = site(label);
+        const { [state]: other } = site(otherLabel);
+        show(opened, other);
+        open(opened);
+        show(other);
+        expectGone(opened);
+      });
+
+      it('is still gone when the other one fires later', () => {
+        const { pending, show, open } = site(label);
+        const other = site(otherLabel);
+        show(pending, other.pending);
+        open(pending);
+        show(other.pending);
+        show(other.firing);
+        expectGone(pending);
+      });
     });
   });
 

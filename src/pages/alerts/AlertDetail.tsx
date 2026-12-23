@@ -20,7 +20,6 @@ import { useConfig } from '../../config';
 import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { alertKey } from '../../data/transitions';
 import { alertTitle } from './alertTitle';
 import { alertsFilteredOn } from './filterParams';
 import { relatedAlerts, type RelatedLabel } from './related';
@@ -108,6 +107,16 @@ function Gone({ onClose }: { onClose: () => void }) {
 }
 
 /**
+ * Whether two alerts are one, pending then firing or the reverse: Alertmanager has the labels of
+ * Prometheus and its external ones. Two alerts of one name and one host differ by a label.
+ */
+function isSameAlert(a: Alert, b: Alert): boolean {
+  const within = (some: Alert, all: Alert) =>
+    Object.entries(some.labels).every(([name, value]) => all.labels[name] === value);
+  return a.name === b.name && (within(a, b) || within(b, a));
+}
+
+/**
  * One alert in a drawer: what it says, its labels, the silences and the host's page for an
  * operator, the links and the alerts that share a label with it. An alert that no longer exists, or
  * that resolves while the drawer is open, gives a drawer that says so with a Close button.
@@ -136,19 +145,12 @@ export function AlertDetail({
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
-  // `fp` is gone, the alert is the new one with its key. Another alert can have the same key: one
-  // that was there beside it is not it, and nothing tells two new ones apart.
-  const [seen, setSeen] = useState<{ key: string; fps: string[] } | null>(null);
+  // `fp` is gone, the alert is the one it became, unless several can be it.
+  const [seen, setSeen] = useState<Alert | null>(null);
   const byFp = alerts.find((a) => a.fp === fp);
-  if (byFp !== undefined) {
-    const key = alertKey(byFp);
-    const fps = alerts.filter((a) => alertKey(a) === key).map((a) => a.fp);
-    if (seen?.key !== key || seen.fps.join() !== fps.join()) setSeen({ key, fps });
-  }
+  if (byFp !== undefined && byFp !== seen) setSeen(byFp);
   const successors =
-    byFp !== undefined || seen === null
-      ? []
-      : alerts.filter((a) => alertKey(a) === seen.key && !seen.fps.includes(a.fp));
+    byFp !== undefined || seen === null ? [] : alerts.filter((a) => isSameAlert(a, seen));
   const alert = byFp ?? (successors.length === 1 ? successors[0] : undefined);
   const renamed = alert !== undefined && alert.fp !== fp ? alert.fp : null;
   useEffect(() => {
