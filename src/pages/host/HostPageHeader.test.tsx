@@ -39,6 +39,7 @@ afterEach(() => {
 });
 
 const selectSources = (s: Snapshot) => s.sources;
+const selectReads = (s: Snapshot) => s.reads;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectNow = (s: Snapshot) => s.now;
 
@@ -50,6 +51,7 @@ const stale = (world: World, pack: 'slurm' | 'operation') => {
 function Page({ name }: { name: string }) {
   const detail = useHostDetail(name)!;
   const sources = useSnapshot(selectSources);
+  const reads = useSnapshot(selectReads);
   const all = useSnapshot(selectAlerts);
   const own = all.filter((a) => a.host === name);
   const now = useSnapshot(selectNow);
@@ -59,7 +61,7 @@ function Page({ name }: { name: string }) {
   );
   const { hosts } = useConfig();
   const timeZone = useTimeZone();
-  const input = { detail, sources, alerts: own, events: [], now };
+  const input = { detail, sources, reads, alerts: own, events: [], now };
   const verdict = verdictOf(input, jobs, hosts.verdictColor, (t) => formatWhen(t, now, timeZone));
   const [request, setRequest] = useState<DialogRequest | null>(null);
   const onClose = useCallback(() => setRequest(null), []);
@@ -503,6 +505,7 @@ describe('HostPageHeader', () => {
     const input = {
       detail: source.hostDetail('c001')!,
       sources: snap.sources,
+      reads: snap.reads,
       alerts: [],
       events: [],
       now: snap.now,

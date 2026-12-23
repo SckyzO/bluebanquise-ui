@@ -10,6 +10,8 @@ export interface HostInput {
   alerts: Alert[];
   events: ClusterEvent[];
   sources: Snapshot['sources'];
+  /** Whether the alerts answered, and when: the tile of Alertmanager waits for its silences too. */
+  reads: Pick<Snapshot['reads'], 'alerts'>;
   /** The snapshot's time, ms: how old a record is reads against it, never the wall clock. */
   now: number;
 }

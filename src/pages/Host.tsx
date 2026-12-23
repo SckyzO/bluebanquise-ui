@@ -36,12 +36,14 @@ import { useStepRun } from './host/useStepRun';
 
 const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
+const selectReads = (s: Snapshot) => s.reads;
 const selectSilences = (s: Snapshot) => s.silences;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
+  const reads = useSnapshot(selectReads);
   const silences = useSnapshot(selectSilences);
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
@@ -70,7 +72,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         total: gpuNow.value?.length ?? detail.inventory.gpus?.length ?? 0,
       }
     : null;
-  const input = { detail, alerts, events, sources, now };
+  const input = { detail, alerts, events, sources, reads, now };
   const timeZone = useTimeZone();
   const { hosts } = useConfig();
   const { role } = useRole();
