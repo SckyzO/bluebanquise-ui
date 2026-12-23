@@ -137,7 +137,7 @@ export function createQueries({
       if (read.length === 0 && first?.status === 'rejected') throw first.reason;
       return gpusOf(Object.fromEntries(read) as Partial<GpuNowWire>);
     },
-    async queryCovered({ host, lines, rangeMs, end }) {
+    async queryCovered({ host, lines, rangeMs, end, signal }) {
       known(host);
       const time = String(end / 1000);
       // The two severities of a rule share their selector, and the question.
@@ -145,7 +145,11 @@ export function createQueries({
       const covered = await Promise.all(
         [...bySelector].map(async ([selector, line]) => {
           const query = coverageQuery(line, host, rules, rangeMs);
-          const answer = await ask(`query?${new URLSearchParams({ query, time })}`, isVector);
+          const answer = await ask(
+            `query?${new URLSearchParams({ query, time })}`,
+            isVector,
+            signal
+          );
           // `count` of nothing is no result, not a zero.
           return answer.data.result.length > 0 ? [selector] : [];
         })

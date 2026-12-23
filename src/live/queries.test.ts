@@ -290,6 +290,26 @@ describe('queryCovered', () => {
     expect(queries).toEqual([]);
   });
 
+  it('leaves with its page, in flight or waiting for its turn, and the next one goes at once', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, hang);
+    const page = new AbortController();
+    // Two questions each: three are out, and the last one waits.
+    const ended = ['mg1', 'c017'].map((host) =>
+      expect(source.queryCovered({ ...question, host, signal: page.signal })).rejects.toThrow(
+        expect.objectContaining({ name: 'AbortError' })
+      )
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queries).toHaveLength(3);
+    page.abort();
+    await Promise.all(ended);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queries).toHaveLength(3);
+    answering(QUERY, () => counted(1));
+    expect(await source.queryCovered(question)).toHaveProperty('size', 2);
+  });
+
   it('rejects once the login is refused', async () => {
     const { source, answering, queries, session } = await setup();
     answering(QUERY, () => counted(1));

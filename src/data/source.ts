@@ -218,12 +218,9 @@ export interface DataSource {
    * `(end - rangeMs, end]`: one `GET /api/v1/query` for each. Rejects an unknown host, and when one
    * of them fails.
    */
-  queryCovered(q: {
-    host: string;
-    lines: RuleLine[];
-    rangeMs: number;
-    end: number;
-  }): Promise<ReadonlySet<string>>;
+  queryCovered(
+    q: { host: string; lines: RuleLine[]; rangeMs: number; end: number } & Abandonable
+  ): Promise<ReadonlySet<string>>;
   /**
    * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
    * who reads no free text (phase 2: 403).
