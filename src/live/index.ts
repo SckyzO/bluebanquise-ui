@@ -71,7 +71,11 @@ const NO_BOARD: Board = {
 // As many as the demo keeps.
 const FEED_CAPS = { events: 400, notifications: 40 };
 
-/** A snapshot comes out on a tick: at most once a second, and at least every 5 s. */
+/**
+ * A snapshot comes out with an answer or a failure, or on a tick: at most once a second, and at
+ * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
+ * hidden for long.
+ */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
 /** Ticks further apart than this: the machine slept, or the browser held the page still. */
@@ -118,7 +122,7 @@ export function createLiveSource({
       periodMs,
       clock,
       now,
-      changed: () => (changed = true),
+      changed: answered,
     });
   const reads = readsOf(basePath, rules);
   const hosts = poll(reads.hosts);
@@ -168,7 +172,17 @@ export function createLiveSource({
     changed = false;
     published = clock.now();
     snapshot = share(snapshot, build());
-    for (const listener of listeners) listener();
+    // On a copy: one that leaves and comes back meanwhile would be called without end.
+    for (const listener of [...listeners]) if (listeners.has(listener)) listener();
+  }
+
+  // Either way: the browser's clock can be set back.
+  const sincePublished = () => Math.abs(clock.now() - published);
+
+  function answered() {
+    changed = true;
+    // Too soon after the last one, it is left to the tick.
+    if (listeners.size > 0 && sincePublished() >= TICK_MS) publish();
   }
 
   let lastTick = 0;
@@ -192,9 +206,10 @@ export function createLiveSource({
     const slept = Math.abs(at - lastTick) > ASLEEP_MS;
     lastTick = at;
     if (slept) for (const poller of [...always, ...whileShown]) poller.refresh();
-    // Half a tick less: a timer may come a little early.
-    const due = Math.abs(at - published) >= PUBLISH_MS - TICK_MS / 2;
-    if (changed || due) publish();
+    const since = sincePublished();
+    // The next tick would be too late.
+    const due = since > PUBLISH_MS - TICK_MS;
+    if (since >= TICK_MS && (changed || due || feed.due(now()))) publish();
   }
 
   function tabChanged() {

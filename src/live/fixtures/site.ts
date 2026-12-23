@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import type { Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
 import type { AmAlertV2, PromAlertsResponse } from '../../data/wire';
-import { browserClock, createServerClock } from '../clock';
+import { browserClock, createServerClock, type Clock } from '../clock';
 import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
 import alerts from './alerts.json';
@@ -65,9 +65,9 @@ export const firing = (...list: [alertname: string, labels: Labels][]): PromAler
 
 /**
  * The site and its source, which reads nothing before someone listens. `asked` is every request, in
- * order, without the parameters of a query.
+ * order, without the parameters of a query. `clock` holds the waits and the ticks of the source.
  */
-export function liveSite(config = LIVE_DEFAULTS) {
+export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
   const answers: Record<string, Answer> = {
     [HOSTS]: () => json(hosts),
     [ALERTS]: () => json(alerts),
@@ -109,7 +109,7 @@ export function liveSite(config = LIVE_DEFAULTS) {
     },
   };
 
-  const time = createServerClock(browserClock);
+  const time = createServerClock(clock);
   const basePath = '/webui/bbui/';
   const source = createLiveSource({
     basePath,
@@ -117,12 +117,12 @@ export function liveSite(config = LIVE_DEFAULTS) {
     session,
     http: createHttp({
       fetch: fetch as unknown as typeof globalThis.fetch,
-      clock: browserClock,
+      clock,
       basePath,
       heard: time.heard,
       login: session,
     }),
-    clock: browserClock,
+    clock,
     now: time.now,
     hidden,
   });

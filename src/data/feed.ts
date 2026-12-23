@@ -189,5 +189,9 @@ export function createFeed(caps: { events: number; notifications: number }) {
     };
   }
 
-  return { observe, note };
+  /** Whether the wait of a group has ended: the next snapshot notifies it. */
+  const due = (now: number) =>
+    [...groups.values()].some((group) => group.since + GROUP_WAIT_MS <= now);
+
+  return { observe, note, due };
 }

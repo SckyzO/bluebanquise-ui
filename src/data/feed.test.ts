@@ -184,6 +184,18 @@ describe('createFeed notifications', () => {
   });
 });
 
+it('createFeed is due once the wait of a group has ended, until the snapshot that notifies it', () => {
+  const feed = createFeed(CAPS);
+  const alerts = [alert('NodeDown', 'c001')];
+  feed.observe(snap(0, []));
+  expect(feed.due(T0 + 60_000)).toBe(false);
+  feed.observe(snap(1, alerts));
+  expect(feed.due(T0 + 1000 + GROUP_WAIT_MS - 1)).toBe(false);
+  expect(feed.due(T0 + 1000 + GROUP_WAIT_MS)).toBe(true);
+  expect(feed.observe(snap(5, alerts)).notifications).toHaveLength(1);
+  expect(feed.due(T0 + 60_000)).toBe(false);
+});
+
 describe('createFeed before the first answer', () => {
   it('announces no alert that fires in the first answer of the alerts, and the next one', () => {
     const feed = createFeed(CAPS);
