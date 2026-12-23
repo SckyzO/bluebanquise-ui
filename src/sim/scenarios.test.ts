@@ -12,9 +12,9 @@ import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-// For the tests that play a scenario through (the rack's, and the GPU's journal): the whole cluster
-// (488 hosts) runs for minutes of simulated time. CPU bound, they take 1.5 to 3 s on a workstation
-// and over twice that on a GitHub runner, past the default 5 s.
+// For the tests that play a scenario through, or run the whole cluster (488 hosts) for minutes of
+// simulated time. CPU bound, they take up to 3 s on a workstation and over twice that on a GitHub
+// runner, and a short one can pass the default 5 s on a busy machine (0.6 s alone, 6.6 s once).
 const RACK_PLAY_TIMEOUT = 20_000;
 // The plan scenario played by a presenter who lets 10 or 20 minutes of the cluster run between two
 // steps: 600 to 1200 ticks of the whole cluster, a few seconds here and over twice that on a runner.
@@ -90,18 +90,22 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
-  it('ends with g042 ok, resumed, and no GPU alert', () => {
-    const { source, host, step, unsubscribe } = demo('gpu');
-    step(8);
-    expect(source.director.getState().step).toBe(7);
-    expect(host('g042')).toMatchObject({
-      latched: false,
-      slurm: expect.not.stringMatching(/drain|down/),
-      packs: { supervision: 'ok' },
-    });
-    expect(source.getSnapshot().alerts.filter((a) => a.name.startsWith('GPU'))).toEqual([]);
-    unsubscribe();
-  });
+  it(
+    'ends with g042 ok, resumed, and no GPU alert',
+    () => {
+      const { source, host, step, unsubscribe } = demo('gpu');
+      step(8);
+      expect(source.director.getState().step).toBe(7);
+      expect(host('g042')).toMatchObject({
+        latched: false,
+        slurm: expect.not.stringMatching(/drain|down/),
+        packs: { supervision: 'ok' },
+      });
+      expect(source.getSnapshot().alerts.filter((a) => a.name.startsWith('GPU'))).toEqual([]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it('heats the host, logs the Xid, and fires GPUXidError', async () => {
     const { source, step, unsubscribe } = demo('gpu');
@@ -217,31 +221,35 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
-  it('the probe names the Xid from step 2, and the drift check the lost GPU at step 4', () => {
-    const world = createWorld(NOW);
-    const source = createSimulatorSource(world);
-    const unsubscribe = source.subscribe(() => {});
-    source.director.select('gpu');
-    const next = () => {
-      source.director.next();
-      vi.advanceTimersByTime(20_000);
-      source.act.probe(['g042'], 'jdoe');
-      vi.advanceTimersByTime(5000);
-      return simHost(world, 'g042').sup.failed;
-    };
-    expect(next().ssh_check_gpu_nvidia).toMatch(/^GPU temperature too high/);
-    const xid =
-      'Xid GPU errors detected in dmesg\n' +
-      'NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.';
-    expect(next()).toEqual({ ssh_check_gpu_nvidia: xid });
-    next();
-    const h100 = 'NVIDIA H100 80GB HBM3';
-    expect(next()).toEqual({
-      ssh_check_gpu_nvidia: xid,
-      drift: `gpu: expected 4 (${h100}, ${h100}, ${h100}, ${h100}), found 3 (${h100}, ${h100}, ${h100})`,
-    });
-    unsubscribe();
-  });
+  it(
+    'the probe names the Xid from step 2, and the drift check the lost GPU at step 4',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      const next = () => {
+        source.director.next();
+        vi.advanceTimersByTime(20_000);
+        source.act.probe(['g042'], 'jdoe');
+        vi.advanceTimersByTime(5000);
+        return simHost(world, 'g042').sup.failed;
+      };
+      expect(next().ssh_check_gpu_nvidia).toMatch(/^GPU temperature too high/);
+      const xid =
+        'Xid GPU errors detected in dmesg\n' +
+        'NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.';
+      expect(next()).toEqual({ ssh_check_gpu_nvidia: xid });
+      next();
+      const h100 = 'NVIDIA H100 80GB HBM3';
+      expect(next()).toEqual({
+        ssh_check_gpu_nvidia: xid,
+        drift: `gpu: expected 4 (${h100}, ${h100}, ${h100}, ${h100}), found 3 (${h100}, ${h100}, ${h100})`,
+      });
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it('Probe now once GPU 2 overheats fails ssh_check_gpu_nvidia, and on_fail drains g042 before the Xid', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
@@ -338,32 +346,40 @@ describe('the GPU scenario', () => {
     unsubscribe();
   });
 
-  it('the GPU swap writes its logbook entry on g042', () => {
-    const { source, step, unsubscribe } = demo('gpu');
-    step(5);
-    expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
-    step(1);
-    expect(source.hostDetail('g042')!.store.logbook).toEqual([
-      expect.objectContaining({
-        text: 'GPU 2 swapped',
-        part: 'NVIDIA H100 SXM',
-        serial: '1652GPU0042',
-        ticket: 'RMA #4471',
-        by: 'jdoe',
-      }),
-    ]);
-    unsubscribe();
-  });
+  it(
+    'the GPU swap writes its logbook entry on g042',
+    () => {
+      const { source, step, unsubscribe } = demo('gpu');
+      step(5);
+      expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+      step(1);
+      expect(source.hostDetail('g042')!.store.logbook).toEqual([
+        expect.objectContaining({
+          text: 'GPU 2 swapped',
+          part: 'NVIDIA H100 SXM',
+          serial: '1652GPU0042',
+          ticket: 'RMA #4471',
+          by: 'jdoe',
+        }),
+      ]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
-  it('Reset cluster drops the GPU swap entry: only the seeds remain', () => {
-    const { source, step, unsubscribe } = demo('gpu');
-    step(6);
-    expect(source.hostDetail('g042')!.store.logbook).toHaveLength(1);
-    source.director.reset();
-    // The seeded world has no logbook entry.
-    expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
-    unsubscribe();
-  });
+  it(
+    'Reset cluster drops the GPU swap entry: only the seeds remain',
+    () => {
+      const { source, step, unsubscribe } = demo('gpu');
+      step(6);
+      expect(source.hostDetail('g042')!.store.logbook).toHaveLength(1);
+      source.director.reset();
+      // The seeded world has no logbook entry.
+      expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'the GPU scenario claims g042 for jdoe at step 5, and the claim ends with its entry after the last step',
@@ -405,17 +421,21 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
-  it('presenter steps go through Actions: they leave jobs and AUDIT lines', () => {
-    const { source, step, unsubscribe } = demo('gpu');
-    step(5);
-    const jobs = source
-      .getSnapshot()
-      .actions.filter((j) => j.by === 'jdoe' && j.hosts.includes('g042'));
-    expect(jobs.map((j) => j.action)).toEqual(
-      expect.arrayContaining(['acknowledge', 'maintenance start'])
-    );
-    unsubscribe();
-  });
+  it(
+    'presenter steps go through Actions: they leave jobs and AUDIT lines',
+    () => {
+      const { source, step, unsubscribe } = demo('gpu');
+      step(5);
+      const jobs = source
+        .getSnapshot()
+        .actions.filter((j) => j.by === 'jdoe' && j.hosts.includes('g042'));
+      expect(jobs.map((j) => j.action)).toEqual(
+        expect.arrayContaining(['acknowledge', 'maintenance start'])
+      );
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 });
 
 describe('the rack scenario', () => {
@@ -867,7 +887,8 @@ describe('the Director', () => {
       expect(simHost(world, 'g042').sup.maintenance).toBeNull();
       expect(g042.slurm).not.toMatch(/drain|down/);
       unsubscribe();
-    }
+    },
+    RACK_PLAY_TIMEOUT
   );
 
   it.each([0, 1000])(
@@ -921,19 +942,23 @@ describe('the Director', () => {
     unsubscribe();
   });
 
-  it('freezing Operation turns ok hosts unknown after the stale threshold', () => {
-    const { source, host, unsubscribe } = demo('gpu');
-    expect(host('c001').packs.operation).toBe('ok');
-    source.director.freezeOperation(true);
-    // The baseline read is 21 s old: three refreshes (180 s) have not passed yet.
-    vi.advanceTimersByTime(150_000);
-    expect(host('c001').packs.operation).toBe('ok');
-    vi.advanceTimersByTime(40_000);
-    expect(host('c001').packs.operation).toBe('unknown');
-    source.director.freezeOperation(false);
-    expect(host('c001').packs.operation).toBe('ok');
-    unsubscribe();
-  });
+  it(
+    'freezing Operation turns ok hosts unknown after the stale threshold',
+    () => {
+      const { source, host, unsubscribe } = demo('gpu');
+      expect(host('c001').packs.operation).toBe('ok');
+      source.director.freezeOperation(true);
+      // The baseline read is 21 s old: three refreshes (180 s) have not passed yet.
+      vi.advanceTimersByTime(150_000);
+      expect(host('c001').packs.operation).toBe('ok');
+      vi.advanceTimersByTime(40_000);
+      expect(host('c001').packs.operation).toBe('unknown');
+      source.director.freezeOperation(false);
+      expect(host('c001').packs.operation).toBe('ok');
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'autoplay runs a step every 7 s and stops at the end',
@@ -974,23 +999,27 @@ describe('the Director', () => {
 });
 
 describe('upAt and xid', () => {
-  it('the GPU scenario sets the Xid of GPU 2 of g042, and the swap clears it', () => {
-    const world = createWorld(NOW);
-    const source = createSimulatorSource(world);
-    const unsubscribe = source.subscribe(() => {});
-    source.director.select('gpu');
-    for (let i = 0; i < 2; i++) {
-      source.director.next();
-      vi.advanceTimersByTime(20_000);
-    }
-    expect(simHost(world, 'g042').xid).toEqual([0, 0, 79, 0]);
-    for (let i = 0; i < 4; i++) {
-      source.director.next();
-      vi.advanceTimersByTime(20_000);
-    }
-    expect(simHost(world, 'g042').xid).toEqual([0, 0, 0, 0]);
-    unsubscribe();
-  });
+  it(
+    'the GPU scenario sets the Xid of GPU 2 of g042, and the swap clears it',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      for (let i = 0; i < 2; i++) {
+        source.director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      expect(simHost(world, 'g042').xid).toEqual([0, 0, 79, 0]);
+      for (let i = 0; i < 4; i++) {
+        source.director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      expect(simHost(world, 'g042').xid).toEqual([0, 0, 0, 0]);
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'the rack scenario boots the rack again: every upAt is later than the step',
