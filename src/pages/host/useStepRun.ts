@@ -48,7 +48,10 @@ export interface StepRun {
   stop(): void;
 }
 
-/** Who started a run, and the gate as it was then: every step is signed by them. */
+/**
+ * Who started a run: their `runAction` signs the journal as them, and still checks the role as of
+ * now.
+ */
 interface Starter {
   user: string;
   runAction: ReturnType<typeof useRunAction>;

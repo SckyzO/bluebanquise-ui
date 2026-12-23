@@ -203,6 +203,24 @@ describe('useStepRun', () => {
     );
   });
 
+  it(
+    "a run's later entries are signed by who started it",
+    () => {
+      const { real, source, recordAction } = spied();
+      real.store.addNote(['c211'], 'DIMM B2 replaced', 'jdoe');
+      const { result, become } = mount(source, 'c211', { user: 'alice' });
+      act(() => result.current.start('back', 'DIMM B2 replaced'));
+      become('bob');
+      play(5_000);
+      play(35_000);
+      expect(recordAction.mock.calls.map(([entry, by]) => [entry.action, by])).toEqual([
+        ['End maintenance', 'alice'],
+        ['Resume', 'alice'],
+      ]);
+    },
+    RUN_TIMEOUT
+  );
+
   it('a take-out writes one entry, "Take out of production"', () => {
     const { source, recordAction } = spied();
     const { result } = mount(source, 'c001');

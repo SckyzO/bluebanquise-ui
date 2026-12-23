@@ -474,10 +474,14 @@ describe('take-outs', () => {
   });
 
   it('a role lost between the drain and maintenance: maintenance is not sent, and the journal says so', () => {
-    const { send, close, setRole, publishNow, packs, recordAction, now } = mountChain();
+    const { become, send, close, setRole, publishNow, packs, recordAction, now } = mountChain(
+      'operator',
+      'alice'
+    );
     send('takeOut', FOUR, 'cooling');
     close();
     setRole('viewer');
+    become('bob');
     publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
     expect(packs.maintStart).not.toHaveBeenCalled();
     expect(now('j-drain-1')!.maintenance).toEqual({ job: null, refused: NOT_SENT_ROLE });
@@ -485,7 +489,7 @@ describe('take-outs', () => {
     expect(recordAction).toHaveBeenCalledTimes(2);
     expect(recordAction).toHaveBeenLastCalledWith(
       { hosts: TAKEN, action: 'Start maintenance not sent', text: 'the role changed' },
-      'jdoe'
+      'alice'
     );
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       'Start maintenance c[301,303-304]: not sent',
@@ -496,12 +500,16 @@ describe('take-outs', () => {
   });
 
   it('a maintenance the pack refuses is not sent, and the journal and a toast say why', () => {
-    const { send, close, publishNow, packs, recordAction, now } = mountChain();
+    const { become, send, close, publishNow, packs, recordAction, now } = mountChain(
+      'operator',
+      'alice'
+    );
     vi.mocked(packs.maintStart).mockImplementation(() => {
       throw new Error('Already in a running job, wait for its end: c303');
     });
     send('takeOut', FOUR, 'cooling');
     close();
+    become('bob');
     publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
     expect(now('j-drain-1')!.maintenance).toEqual({
       job: null,
@@ -513,7 +521,7 @@ describe('take-outs', () => {
         action: 'Start maintenance not sent',
         text: 'Already in a running job, wait for its end: c303',
       },
-      'jdoe'
+      'alice'
     );
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       'Start maintenance c[301,303-304]: refused',

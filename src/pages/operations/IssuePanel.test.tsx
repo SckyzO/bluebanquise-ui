@@ -66,7 +66,8 @@ function renderAt(
     world = rackWorld(),
     role = 'operator',
     wrap = (source) => source,
-  }: { world?: World; role?: Role; wrap?: (source: DataSource) => DataSource } = {}
+    user,
+  }: { world?: World; role?: Role; wrap?: (source: DataSource) => DataSource; user?: string } = {}
 ) {
   vi.setSystemTime(world.now);
   const source = wrap(createSimulatorSource(world));
@@ -75,7 +76,7 @@ function renderAt(
       <Operations />
       <Where />
     </BatchRunner>,
-    { wrapper: nowWrapper(source, role, url) }
+    { wrapper: nowWrapper(source, role, url, user) }
   );
   return source;
 }
@@ -175,6 +176,12 @@ describe('IssuePanel', () => {
     claimHosts(world, ['c301', 'c302', 'c303'], 'mlefevre', false, Date.UTC(2026, 11, 11, 9, 10));
     renderAt('/operations?issue=c302', { world });
     expect(panel()).toHaveTextContent('mlefevre is on 3 of 4 nodes since 09:10 UTC');
+  });
+
+  it("Take it claims the item as the session's user", () => {
+    const source = renderAt('/operations?issue=c301', { user: 'alice' });
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Take it' }));
+    expect(claimsOf(source)).toEqual(['alice', 'alice', 'alice', 'alice']);
   });
 
   it("Take it, Take over… and I'm done", async () => {
