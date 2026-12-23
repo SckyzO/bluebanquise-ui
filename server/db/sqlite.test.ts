@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,15 +22,29 @@ import { DbError, type Database } from './database';
 import { SQLITE_MIGRATIONS, type Migration } from './migrations';
 import { backupSqlite, openSqlite } from './sqlite';
 
-/** A file system with no hard links, as a CIFS mount can be: `link` is refused there. */
-const fileSystem = vi.hoisted(() => ({ links: true }));
+/** What a test makes of the file system under a backup. */
+const fileSystem = vi.hoisted(() => ({
+  /** False on one with no hard links, as a CIFS mount can be: `link` is refused there. */
+  links: true,
+  /** Somebody takes the name just before the link. */
+  takenAtLink: false,
+  /** Runs when the copy clears its way, then only once. */
+  onRemove: null as (() => void) | null,
+}));
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>();
   return {
     ...fs,
     linkSync: (from: string, to: string) => {
+      if (fileSystem.takenAtLink) fs.writeFileSync(to, 'mine');
       if (fileSystem.links) return fs.linkSync(from, to);
       throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM' });
+    },
+    rmSync: (...args: Parameters<typeof fs.rmSync>) => {
+      const hook = fileSystem.onRemove;
+      fileSystem.onRemove = null;
+      hook?.();
+      fs.rmSync(...args);
     },
   };
 });
@@ -62,7 +76,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  fileSystem.links = true;
+  Object.assign(fileSystem, { links: true, takenAtLink: false, onRemove: null });
   for (const child of children.splice(0)) {
     if (child.exitCode !== null || child.signalCode !== null) continue;
     child.kill('SIGKILL');
@@ -468,6 +482,49 @@ describe('backupSqlite', () => {
     expect(await copying).toBe(`${to} already exists`);
     expect(readFileSync(to, 'utf8')).toBe('mine');
     expect(partials()).toEqual([]);
+  });
+
+  it('keeps a file that takes the name as the copy gets it', async () => {
+    await served();
+    fileSystem.takenAtLink = true;
+    expect(await refusal(backupSqlite(path, to))).toBe(`${to} already exists`);
+    expect(readFileSync(to, 'utf8')).toBe('mine');
+    expect(partials()).toEqual([]);
+  });
+
+  it('refuses a taken name before it touches anything', async () => {
+    await served();
+    writeFileSync(to, 'mine');
+    writeFileSync(`${to}.partial`, 'of another backup');
+    expect(await refusal(backupSqlite(path, to))).toBe(`${to} already exists`);
+    expect(readFileSync(`${to}.partial`, 'utf8')).toBe('of another backup');
+  });
+
+  it.each([
+    ['as it is written', (file: string) => file],
+    ['through a link', (file: string) => join(dir, 'link', basename(file))],
+  ])('refuses to clear away the database itself, %s', async (_, written) => {
+    const database = join(dir, 'x.partial');
+    await (await open([one], { at: database })).close();
+    symlinkSync(dir, join(dir, 'link'));
+    const file = written(join(dir, 'x'));
+    expect(await refusal(backupSqlite(database, file))).toBe(
+      `cannot write ${file}: ${file}.partial is the database`
+    );
+    expect((await open([one], { at: database })).opened.from).toBe(1);
+  });
+
+  it('says which copy failed when the database is locked', async () => {
+    // With a rollback journal, unlike BBUI's, a writer can shut readers out.
+    const other = new DatabaseSync(path);
+    other.exec('CREATE TABLE one (value TEXT) STRICT');
+    fileSystem.onRemove = () => other.exec('BEGIN EXCLUSIVE');
+    try {
+      expect(await refusal(backupSqlite(path, to))).toContain(`cannot copy ${path} to ${to}: `);
+    } finally {
+      other.close();
+    }
+    expect(readdirSync(dir)).toEqual(['bbui.db']);
   });
 
   it('writes where the file system has no hard links', async () => {

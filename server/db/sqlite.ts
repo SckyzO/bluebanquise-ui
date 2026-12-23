@@ -98,18 +98,19 @@ function replace(partial: string, to: string): void {
 
 const taken = (to: string) => new DbError(`${to} already exists`);
 
+/** A link that leads nowhere is something too. */
+const isTaken = (file: string) => lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+
 /** Gives a whole copy its name, unless something has it: a link is refused then, not a rename. */
 function createOnly(partial: string, to: string): void {
-  // A link that leads nowhere is something too.
-  const isTaken = () => lstatSync(to, { throwIfNoEntry: false }) !== undefined;
-  if (isTaken()) throw taken(to);
+  if (isTaken(to)) throw taken(to);
   removeBeside(to);
   try {
     linkSync(partial, to);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw taken(to);
     // A file system with no hard links, as a CIFS mount can be.
-    if (isTaken()) throw taken(to);
+    if (isTaken(to)) throw taken(to);
     renameSync(partial, to);
   }
   remove(partial);
@@ -148,14 +149,28 @@ function checkSource(path: string): void {
   }
 }
 
+/** Whether both names lead to one file, however they are written. */
+function sameFile(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((file) => statSync(file, { throwIfNoEntry: false }));
+  return a !== undefined && a.dev === b?.dev && a.ino === b.ino;
+}
+
 /** Copies the database, in use or not, to a new file: never over one that exists. */
 export async function backupSqlite(path: string, to: string): Promise<void> {
   checkSource(path);
   try {
+    // Before the copy, which clears `<to>.partial` as what a killed one left.
+    if (isTaken(to)) throw taken(to);
+    if (sameFile(`${to}.partial`, path)) {
+      throw new DbError(`cannot write ${to}: ${to}.partial is the database`);
+    }
     await copyDatabase(path, to, createOnly);
   } catch (error) {
     if (error instanceof DbError) throw error;
-    throw new DbError(`cannot write ${to}: ${(error as Error).message}`);
+    // An error of SQLite that is not about opening a file may come from either side.
+    const code = resultCode(error);
+    const what = code === null || code === SQLITE_CANTOPEN ? 'write' : `copy ${path} to`;
+    throw new DbError(`cannot ${what} ${to}: ${(error as Error).message}`);
   }
 }
 
