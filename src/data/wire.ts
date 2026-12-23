@@ -250,8 +250,31 @@ export interface PromAlertsResponse {
       activeAt: string;
       /** The value of the rule expression, as a string. */
       value: string;
+      /** ISO 8601: when the condition ended, only for an alert `keep_firing_for` holds. */
+      keepFiringSince?: string;
     }[];
   };
+}
+
+// GET /api/v1/rules?type=alert&exclude_alerts=true: the alert rules, without their alerts.
+
+export interface PromRulesResponse {
+  status: 'success';
+  data: { groups: { name: string; file: string; rules: PromAlertingRule[] }[] };
+}
+
+export interface PromAlertingRule {
+  type: 'alerting';
+  name: string;
+  query: string;
+  /** The `for` of the rule, in seconds. */
+  duration: number;
+  /** Its `keep_firing_for`, in seconds. */
+  keepFiringFor?: number;
+  labels: Record<string, string>;
+  annotations: Record<string, string>;
+  health: 'ok' | 'err' | 'unknown';
+  lastError?: string;
 }
 
 // ─── Loki ────────────────────────────────────────────────────────────────────────

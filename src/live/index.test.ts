@@ -568,6 +568,40 @@ describe('a source that fails', () => {
   });
 });
 
+describe('the alerts of the rules', () => {
+  it('are those Prometheus says, whatever Alertmanager has', async () => {
+    const { snapshot, answers } = opened({ [ALERTS]: () => json([]) });
+    expect(snapshot().ruleAlerts).toEqual([]);
+    answers[PENDING] = () =>
+      json(
+        together(
+          firing(['NodeDown', { host: 'c017' }]),
+          pending(['IpmiExporterDown', { host: 'c330' }])
+        )
+      );
+    await pass(16 * SECOND);
+    // The list of alerts has no firing one that Alertmanager does not have.
+    expect(snapshot().alerts.map((a) => a.name)).toEqual(['IpmiExporterDown']);
+    expect(snapshot().ruleAlerts.map((a) => [a.name, a.host, a.state])).toEqual([
+      ['IpmiExporterDown', 'c330', 'pending'],
+      ['NodeDown', 'c017', 'firing'],
+    ]);
+  });
+
+  it('are the same object while Prometheus says the same, in any order', async () => {
+    const a = firing(['NodeDown', { host: 'c017' }]);
+    const b = firing(['NodeDown', { host: 'c018' }]);
+    const { snapshots, answers } = opened({ [PENDING]: () => json(together(a, b)) });
+    await pass(SECOND);
+    answers[PENDING] = () => json(together(b, a));
+    await pass(31 * SECOND);
+    const last = snapshots.at(-1)!;
+    expect(last.reads.pending.asOf).toBeGreaterThan(snapshots[0]!.reads.pending.asOf!);
+    expect(last.ruleAlerts).toHaveLength(2);
+    expect(last.ruleAlerts).toBe(snapshots[0]!.ruleAlerts);
+  });
+});
+
 describe('the alerts that did not reach Alertmanager', () => {
   const LOST = [{ name: 'NodeDown', host: 'c017' }];
   const NODE_DOWN = firing(['NodeDown', { host: 'c017' }]);

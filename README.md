@@ -331,12 +331,12 @@ A connection that stalls is cut after two to four minutes, in the demo too.
 
 The browser gets the tools' data through BBUI, under `relay/<tool>/` in the base path. The pages use those of Alertmanager and Prometheus, and not yet the others. BBUI passes on these paths only. Anything else is a 404, and only GET is allowed:
 
-| Tool           | Paths                                                        | Level    |
-| -------------- | ------------------------------------------------------------ | -------- |
-| `alertmanager` | `api/v2/alerts`, `api/v2/silences`                           | viewer   |
-| `prometheus`   | `api/v1/query`, `api/v1/query_range`, `api/v1/alerts`        | viewer   |
-| `loki`         | `loki/api/v1/query_range`, `loki/api/v1/label/<name>/values` | operator |
-| `slurmrestd`   | `jobs`                                                       | operator |
+| Tool           | Paths                                                                 | Level    |
+| -------------- | --------------------------------------------------------------------- | -------- |
+| `alertmanager` | `api/v2/alerts`, `api/v2/silences`                                    | viewer   |
+| `prometheus`   | `api/v1/query`, `api/v1/query_range`, `api/v1/alerts`, `api/v1/rules` | viewer   |
+| `loki`         | `loki/api/v1/query_range`, `loki/api/v1/label/<name>/values`          | operator |
+| `slurmrestd`   | `jobs`                                                                | operator |
 
 The user's login stays in BBUI: no tool receives it. A tool has 30 seconds to answer.
 

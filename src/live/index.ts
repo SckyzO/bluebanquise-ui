@@ -6,7 +6,13 @@ import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
 import type { Board, InventoryHost, Snapshot } from '../data/model';
-import { fromFederator, fromGpuInventory, fromWire, type Refresh } from '../data/normalize';
+import {
+  fromFederator,
+  fromGpuInventory,
+  fromRuleAlerts,
+  fromWire,
+  type Refresh,
+} from '../data/normalize';
 import { NO_PARTS, type Part } from '../data/normalize/parts';
 import type { Actions, DataSource, StoreActions } from '../data/source';
 import type { Clock } from './clock';
@@ -150,7 +156,8 @@ export function createLiveSource({
     const at = now();
     const inventory = inventoryPart();
     const known = inventory.data && new Set(inventory.data.map((h) => h.name));
-    const { pending, unreached } = arrivals(prometheusAlerts.part(), alerts.part(), known, at);
+    const prometheus = prometheusAlerts.part();
+    const { pending, unreached } = arrivals(prometheus, alerts.part(), known, at);
     const parts = {
       ...NO_PARTS,
       inventory,
@@ -158,7 +165,10 @@ export function createLiveSource({
       silences: silences.part(),
       pending,
     };
-    return feed.observe({ ...fromWire(parts, at, REFRESH, rules), unreached, board: NO_BOARD });
+    // From the answer as it came: `pending` is what the list of alerts shows of it.
+    const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
+    const read = fromWire(parts, at, REFRESH, rules);
+    return feed.observe({ ...read, ruleAlerts, unreached, board: NO_BOARD });
   }
 
   let snapshot = build();

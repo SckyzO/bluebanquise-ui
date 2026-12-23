@@ -3,7 +3,13 @@
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { ReadState, SourceTile, Snapshot } from '../model';
 import { fedState, hasHiddenError } from '../rules';
-import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromSilences } from './alerts';
+import {
+  fromAmAlerts,
+  fromPromAlerts,
+  fromPromFiring,
+  fromRuleAlerts,
+  fromSilences,
+} from './alerts';
 import { fromAudit } from './audit';
 import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './bbui';
 import { fromFederator } from './federator';
@@ -12,6 +18,7 @@ import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromClusterMetrics, fromPromRange } from './metrics';
 import { holds, type Part, type WireParts } from './parts';
+import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
 import { fromSummaries, packTile, powerOf, slurmOf } from './summaries';
@@ -36,6 +43,8 @@ export {
   fromPromAlerts,
   fromPromFiring,
   fromPromRange,
+  fromRuleAlerts,
+  fromRules,
   fromSilences,
   fromSupervisionConfig,
   fromSupervisionGroups,
@@ -84,6 +93,8 @@ const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, fail
  * age and no count. `reads` tells the silence of the six reads it holds from an answer with nothing
  * in it. Nothing here does so for the packs' lists of hosts and events, the audit and the series.
  * `rules` are the site's: which host an alert is about, and which alerts it leaves out.
+ * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
+ * own (live/index.ts).
  */
 export function fromWire(
   parts: WireParts,
@@ -159,6 +170,7 @@ export function fromWire(
       packJobs: stateOf(parts.packJobs),
     },
     alerts: [...am, ...pending],
+    ruleAlerts: read(parts.pending, (r) => fromRuleAlerts(r, rules, known), []),
     // It takes the time of each sight: the live source finds them (live/arrivals.ts).
     unreached: NONE_LOST,
     silences: read(parts.silences, fromSilences, []),

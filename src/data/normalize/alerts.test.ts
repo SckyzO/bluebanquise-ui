@@ -3,7 +3,13 @@ import amAlerts from '../fixtures/am-alerts.json';
 import promAlerts from '../fixtures/prom-alerts.json';
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { AmAlertV2, PromAlertsResponse } from '../wire';
-import { fromAmAlerts, fromPromAlerts, fromPromFiring, fromSilences } from './alerts';
+import {
+  fromAmAlerts,
+  fromPromAlerts,
+  fromPromFiring,
+  fromRuleAlerts,
+  fromSilences,
+} from './alerts';
 import type { AmSilenceV2 } from '../wire';
 
 const alerts = amAlerts as AmAlertV2[];
@@ -222,5 +228,68 @@ describe('fromSilences', () => {
     expect(fromSilences([silence])[0].matchers).toEqual([
       { name: 'host', value: 'c301|c302', isRegex: true, isEqual: true },
     ]);
+  });
+});
+
+describe('fromRuleAlerts', () => {
+  type Wire = PromAlertsResponse['data']['alerts'][number];
+  const wire = (over: Partial<Wire> & { labels?: Record<string, string> } = {}): Wire => ({
+    labels: { alertname: 'HostOutOfMemory', host: 'c017', severity: 'critical' },
+    annotations: {},
+    state: 'firing',
+    activeAt: '2026-11-15T12:29:20.123456789Z',
+    value: '4',
+    ...over,
+  });
+  const answer = (...list: Wire[]): PromAlertsResponse => ({
+    status: 'success',
+    data: { alerts: list },
+  });
+  const read = (...list: Wire[]) => fromRuleAlerts(answer(...list), DEFAULT_ALERT_RULES, null);
+
+  it('gives an alert as Prometheus holds it, its times in milliseconds', () => {
+    expect(read(wire({ keepFiringSince: '2026-11-15T12:40:00.987654321Z' }))).toEqual([
+      {
+        name: 'HostOutOfMemory',
+        severity: 'critical',
+        host: 'c017',
+        state: 'firing',
+        activeAt: Date.parse('2026-11-15T12:29:20.123Z'),
+        keepFiringSince: Date.parse('2026-11-15T12:40:00.987Z'),
+      },
+    ]);
+  });
+
+  it('keeps the pending and the firing alerts, not the inactive ones', () => {
+    const states = (['pending', 'firing', 'inactive'] as const).map((state, i) =>
+      wire({ state, labels: { alertname: `A${i}` } })
+    );
+    expect(read(...states).map((a) => [a.name, a.state])).toEqual([
+      ['A0', 'pending'],
+      ['A1', 'firing'],
+    ]);
+  });
+
+  it('gives no end of the condition to an alert that is not held', () => {
+    expect(read(wire())[0]!.keepFiringSince).toBeNull();
+    // Go's zero time: no time at all.
+    expect(read(wire({ keepFiringSince: '0001-01-01T00:00:00Z' }))[0]!.keepFiringSince).toBeNull();
+  });
+
+  it('leaves an ignored alert out', () => {
+    const rules: AlertRules = {
+      ...DEFAULT_ALERT_RULES,
+      ignore: [{ name: 'alertname', op: '=', value: 'HostOutOfMemory' }],
+    };
+    expect(fromRuleAlerts(answer(wire()), rules, null)).toEqual([]);
+  });
+
+  it('gives the same list whatever the order of the answer', () => {
+    // Prometheus lists the alerts of a rule in no order of its own.
+    const list = ['c2', 'c1', 'c3'].map((host) =>
+      wire({ labels: { alertname: 'HostOutOfMemory', host } })
+    );
+    expect(read(...list)).toEqual(read(...[...list].reverse()));
+    expect(read(...list).map((a) => a.host)).toEqual(['c1', 'c2', 'c3']);
   });
 });
