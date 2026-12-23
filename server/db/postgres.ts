@@ -7,6 +7,8 @@ import { migrate, type OpenOptions, type Session } from './migrations';
 const LOCK_WAIT_MS = 5000;
 /** For a connection, then for the answer to a query. */
 const TIMEOUT_MS = 3000;
+/** Between two statements of a migration. Less than LOCK_WAIT_MS, so that the next start gets the lock. */
+const IDLE_MS = 3000;
 const CLOSE_WAIT_MS = 1000;
 const MAX_CONNECTIONS = 5;
 /** Ours among the advisory locks of the database: "BBUI" in ASCII. */
@@ -133,7 +135,11 @@ async function prepare(client: Client, options: OpenOptions): Promise<Opened> {
   // Named, as a site may have another default: a start that waited for the lock must then see what
   // the first one did.
   await within(TIMEOUT_MS, 'BEGIN ISOLATION LEVEL READ COMMITTED');
-  await within(TIMEOUT_MS, `SET LOCAL lock_timeout = ${lockWaitMs}`);
+  // A start cut from the network says nothing to the server, which would keep its lock for hours.
+  await within(
+    TIMEOUT_MS,
+    `SET LOCAL lock_timeout = ${lockWaitMs}; SET LOCAL idle_in_transaction_session_timeout = ${IDLE_MS}`
+  );
   await within(lockWaitMs + TIMEOUT_MS, `SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
   await client.query(MIGRATIONS_TABLE);
   const opened = await migrate(session, options);

@@ -187,10 +187,11 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
     /** Opens the database; the test, or the end of it, closes it. */
     async function open(
       migrations: Migration[],
-      { appVersion = '0.5.0', at = url, lockWaitMs = 5000 } = {}
+      { appVersion = '0.5.0', at = url, lockWaitMs = 5000, clock = now } = {}
     ): Promise<Database> {
       const log = (line: string) => logs.push(line);
-      const db = await openPostgres(at, { migrations, appVersion, now, lockWaitMs, log });
+      const options = { migrations, appVersion, now: clock, lockWaitMs, log };
+      const db = await openPostgres(at, options);
       let closed = false;
       const opened: Database = {
         ...db,
@@ -300,6 +301,28 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       // The connection is cut in the middle of the migration: a reason, and no uncaught error.
       proxy.close();
       expect(await first).toMatch(/^migration 0001_slow failed: .*Connection terminated/);
+    });
+
+    it('a start that vanished holds nobody up', async () => {
+      const { proxy, at } = await throughProxy();
+      // The migrator reads the clock between two statements, once it has the lock.
+      const clock = () => {
+        proxy.silence();
+        return now();
+      };
+      const first = refusal(open([one], { at, clock }));
+      await vi.waitFor(async () => {
+        const { rows } = await admin.query(
+          `SELECT state, query FROM pg_stat_activity JOIN pg_locks USING (pid)
+           WHERE locktype = 'advisory' AND granted AND datname = $1`,
+          [name]
+        );
+        expect(rows).toEqual([{ state: 'idle in transaction', query: one.sql }]);
+      }, 5000);
+      expect((await open([one])).opened).toEqual({ from: 0, schema: 1, copy: null });
+      // The first start hears nothing of it until its connection is cut.
+      proxy.close();
+      expect(await first).toContain('Connection terminated');
     });
 
     it('gives numbers for BIGINT', async () => {
