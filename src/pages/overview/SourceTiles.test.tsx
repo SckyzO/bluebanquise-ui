@@ -171,13 +171,14 @@ describe('the source tiles', () => {
     });
 
     it.each([
-      ['down', 'Does not answer.'],
-      ['unreadable', MESSAGE],
-      ['absent', MESSAGE],
+      ['down', 'Does not answer. 3 pending, 2 minutes ago'],
+      // Two lines of a narrow tile cut the end: what the tool said, and not the figures.
+      ['unreadable', `3 pending, 2 minutes ago. ${MESSAGE}`],
+      ['absent', `3 pending, 2 minutes ago. ${MESSAGE}`],
     ] as const)('says that one is %s, and how old its last text is', (kind, said) => {
       failed(kind, { asOf: NOW - 2 * 60_000 });
-      expect(text().textContent).toBe(`${said} 3 pending, 2 minutes ago`);
-      expect(text()).toHaveAttribute('title', `${said} 3 pending, 2 minutes ago`);
+      expect(text().textContent).toBe(said);
+      expect(text()).toHaveAttribute('title', said);
     });
 
     it.each([

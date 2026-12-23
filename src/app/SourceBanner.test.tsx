@@ -125,8 +125,16 @@ describe('the banner of the sources', () => {
       /^Prometheus has given no answer BBUI can read for \d\d seconds\. Showing its last data\.$/
     );
     expect(tile('Prometheus')).toHaveTextContent(
-      /Prometheus answered something BBUI cannot read\. 2 pending, \d\d seconds ago/
+      /2 pending, \d\d seconds ago\. Prometheus answered something BBUI cannot read\./
     );
+  });
+
+  it('says that the host list refuses a good login, and not that it is silent', async () => {
+    await opened({ [HOSTS]: refuse });
+    expect(banner()).toHaveTextContent(
+      /^The cluster's host list refused a login that BBUI accepts\. No data for 1 second\.$/
+    );
+    expect(within(banner()).getByRole('alert')).toHaveTextContent(/BBUI accepts\.$/);
   });
 
   it('announces what is quiet once, not each second of it', async () => {

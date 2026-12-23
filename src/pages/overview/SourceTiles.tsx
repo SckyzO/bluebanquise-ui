@@ -53,8 +53,9 @@ function textOf(tile: SourceTile, counted: ReadState, label: string, now: number
   if (refusal !== null) return refusal;
   if (!holds(failure)) return text;
   if (asOf === null || text === '') return failure.kind === 'down' ? '' : failure.message;
-  const said = failure.kind === 'down' ? 'Does not answer.' : failure.message;
-  return `${said} ${text}, ${durationWords(asOf, now)} ago`;
+  const last = `${text}, ${durationWords(asOf, now)} ago`;
+  // The tile cuts its text after two lines: a long sentence comes last.
+  return failure.kind === 'down' ? `Does not answer. ${last}` : `${last}. ${failure.message}`;
 }
 
 const selectSources = (s: Snapshot) => s.sources;
