@@ -52,7 +52,10 @@ function textOf(tile: SourceTile, counted: ReadState, label: string, now: number
   const refusal = refusalText(failure, label) ?? refusalText(tile.failure, label);
   if (refusal !== null) return refusal;
   if (!holds(failure)) return text;
-  if (asOf === null || text === '') return failure.kind === 'down' ? '' : failure.message;
+  if (asOf === null || text === '') {
+    // Its badge says "No data yet", unless its other read has answered.
+    return failure.kind === 'down' && tile.asOf === 0 ? '' : failure.message;
+  }
   const last = `${text}, ${durationWords(asOf, now)} ago`;
   // The tile cuts its text after two lines: a long sentence comes last.
   return failure.kind === 'down' ? `Does not answer. ${last}` : `${last}. ${failure.message}`;

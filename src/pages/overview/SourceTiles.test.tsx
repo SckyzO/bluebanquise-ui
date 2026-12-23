@@ -234,6 +234,26 @@ describe('the source tiles', () => {
         }
       );
 
+      it('says why its alerts never came when its silences did', () => {
+        const never: ReadState = { asOf: null, failure: failure('down') };
+        mount(
+          withTiles(
+            (from) => ({
+              alertmanager: {
+                ...from.sources.alertmanager,
+                state: 'unknown',
+                text: '',
+                asOf: NOW,
+                failure: never.failure,
+              },
+            }),
+            { alerts: never, silences: { asOf: NOW, failure: null } }
+          )
+        );
+        expect(within(tile('Alertmanager')).queryByText('No data yet')).toBeNull();
+        expect(tile('Alertmanager').querySelector('p')!.textContent).toBe(MESSAGE);
+      });
+
       it('says that the account cannot read it when one of the two is refused', () => {
         const REFUSED = 'Your account cannot read Alertmanager.';
         expect(reads({}, old('refused'))).toBe(REFUSED);
