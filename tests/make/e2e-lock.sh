@@ -162,11 +162,11 @@ for step in 'pnpm lint' 'prettier --check' 'pnpm typecheck' 'pnpm test' 'tests/m
 done
 [ "$status" -eq 0 ] || sed 's/^/  | /' "$dir/check.out" "$dir/check.err" >&2
 
-# 9. Every image build of every target runs under the lock: a docker build, or lab/lab.sh image,
-#    that a target adds outside tests/e2e-lock.sh fails here. -n again: printed, not run.
+# 9. Every image build of every target runs under the lock: a docker build, lab/lab.sh image or
+#    lab/packs/packs.sh image, that a target adds outside tests/e2e-lock.sh fails here. -n again: printed, not run.
 for target in $(awk -F: '/^[a-zA-Z0-9_-]+:.*##/ {print $1}' Makefile); do
   out=$(mk -n "$target" 2>&1) || fail "make -n $target fails"
-  bad=$(grep -E 'docker build|lab/lab\.sh image' <<< "$out" | grep -v '^tests/e2e-lock\.sh ' || true)
+  bad=$(grep -E 'docker build|lab/lab\.sh image|lab/packs/packs\.sh image' <<< "$out" | grep -v '^tests/e2e-lock\.sh ' || true)
   [ -z "$bad" ] || fail "make $target builds an image outside the lock: $bad"
 done
 
@@ -214,6 +214,19 @@ expect lab-test-slow held 'compose .* run --rm runner pnpm vitest run --config l
 real_run lab-up
 expect lab-up held 'build ' "the site's build"
 expect lab-up free 'compose .* up -d --wait ' "the lab"
+# The Makefile exports PACKS_DIR: the caller's clone is not this test's.
+unset PACKS_DIR
+real_run lab-packs-up
+expect lab-packs-up held 'build ' "the images' build"
+expect lab-packs-up free 'compose .* up -d --wait ' "the real packs"
+# Its results go to a folder of this test's, as test-screens's do below.
+packs_results="dist-lab/packs-make-lock-$$"
+export LAB_PACKS_RESULTS="$packs_results"
+real_run lab-packs
+rm -rf "$packs_results"
+unset LAB_PACKS_RESULTS
+expect lab-packs held 'build ' "the images' build"
+expect lab-packs held 'compose .* run --rm runner ' "the comparison"
 # test-screens holds the lock once, around both builds and both runs, from a base that exists here,
 # and removes what it started. Its pictures go to a folder of this test's, so that make check leaves
 # the last real run's alone.

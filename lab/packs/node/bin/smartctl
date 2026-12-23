@@ -1,0 +1,3 @@
+#!/bin/bash
+# smartctl -H: a disk in good health.
+echo "SMART overall-health self-assessment test result: PASSED"

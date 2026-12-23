@@ -1,0 +1,11 @@
+#!/bin/bash
+# dmesg [--level=<level>]: the lines `<level>|<text>` of the file `dmesg` of the node, with --level those
+# of that level. With no --level, a first line that a healthy node has too: the log is never empty.
+level=
+for arg; do case "$arg" in --level=*) level=${arg#*=} ;; esac; done
+echo_line() { echo "[Wed Dec 23 01:00:00 2026] $1"; }
+[ -n "$level" ] || echo_line 'Linux version 5.14.0'
+[ -e "/faults/$HOSTNAME/dmesg" ] || exit 0
+while IFS='|' read -r at text; do
+  if [ -z "$level" ] || [ "$at" = "$level" ]; then echo_line "$text"; fi
+done < "/faults/$HOSTNAME/dmesg"

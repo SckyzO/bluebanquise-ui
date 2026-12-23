@@ -1,0 +1,65 @@
+# The three nodes of the real packs, with the probes the lab gives a compute node and a GPU node
+# (GROUP_CHECKS in src/sim/checks.ts), function and hardware groups together. The arguments keep the
+# type an administrator would write. No check_bmc and no on_fail yet: exceptions.ts says so.
+all:
+  vars:
+    # Longer than any run: only the probes a case asks for run.
+    bluebanquise_supervision_loop_interval: 86400
+    # The runner reads the exporter over the network.
+    bluebanquise_supervision_exporter_bind: 0.0.0.0
+    # The accounts are those of lab/users/, mounted over what the role writes.
+    bluebanquise_webui_users: []
+    bluebanquise_supervision_checks:
+      fn_compute:
+        probes:
+          ssh_check_dmesg_errors: crit
+          ssh_check_fs_usage: / 90
+          ssh_check_services: sshd,slurmd
+          ssh_check_ib_errors:
+          ssh_check_mce_errors:
+          ssh_check_ram_ecc_errors:
+        drift_check: true
+      fn_gpu:
+        probes:
+          ssh_check_dmesg_errors: crit
+          ssh_check_fs_usage: / 90
+          ssh_check_services: sshd,slurmd,nvidia-persistenced
+          ssh_check_gpu_nvidia: 85
+          ssh_check_ib_errors:
+        drift_check: true
+      hw_supermicro_as2125:
+        probes:
+          ssh_check_disk_smart:
+      hw_dell_xe8640:
+        probes:
+          ssh_check_pcie_aer_errors:
+          ssh_check_disk_smart:
+  children:
+    fn_management:
+      hosts:
+        mg1:
+    fn_compute:
+      hosts:
+        c001:
+        c002:
+    fn_gpu:
+      hosts:
+        g001:
+    hw_supermicro_as2125:
+      hosts:
+        c001:
+        c002:
+      vars:
+        hw_specs:
+          cpu: { architecture: x86_64, sockets: 2, cores_per_socket: 64, threads_per_core: 1 }
+    hw_dell_xe8640:
+      hosts:
+        g001:
+      vars:
+        hw_specs:
+          cpu: { architecture: x86_64, sockets: 2, cores_per_socket: 48, threads_per_core: 1 }
+          gpu:
+            - NVIDIA H100 80GB HBM3
+            - NVIDIA H100 80GB HBM3
+            - NVIDIA H100 80GB HBM3
+            - NVIDIA H100 80GB HBM3

@@ -72,7 +72,7 @@ export default defineConfig({
       {
         test: {
           name: 'lab',
-          include: ['lab/site/**/*.test.ts', 'lab/render/**/*.test.ts'],
+          include: ['lab/site/**/*.test.ts', 'lab/render/**/*.test.ts', 'lab/packs/**/*.test.ts'],
           environment: 'node',
         },
       },
