@@ -1,0 +1,6 @@
+# With PACKS_DIR, on top of compose.yml: the probe scripts of the clone, so that an edited probe is
+# used by the next pass, with no new build.
+services:
+  packs:
+    volumes:
+      - ${PACKS_PROBES:?}:/usr/lib/bluebanquise/bluebanquise-supervision/probes:ro

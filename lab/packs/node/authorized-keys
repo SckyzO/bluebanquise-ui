@@ -1,0 +1,3 @@
+#!/bin/bash
+# sshd asks here for the keys of a user: none while the node's `no-ssh` fault is set.
+[ -e "/faults/$HOSTNAME/no-ssh" ] || cat /faults/authorized_keys
