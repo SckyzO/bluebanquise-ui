@@ -24,8 +24,8 @@
 #         The running demo driven and followed from the terminal (make lab-scenario, lab-reset,
 #         lab-logs): the next step of a scenario, or its autoplay; a new world; the site's log. Each
 #         refuses when this worktree's lab does not run.
-#   down  The demo stopped, its volumes kept: the data of Prometheus, Alertmanager, Loki and Grafana
-#         (make lab-down).
+#   down  The demo stopped, its volumes kept: the data of Prometheus, Alertmanager, Loki, Grafana and
+#         BBUI (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
 #   clean-image
 #         This worktree's two images removed (make clean-lab-image).
@@ -327,7 +327,7 @@ case "${1:-}" in
     lab_runs logs
     exec "${demo_down[@]}" logs --follow --tail 100 site
     ;;
-  # The data of Prometheus, Alertmanager, Loki and Grafana lives in the named volumes of
+  # The data of Prometheus, Alertmanager, Loki, Grafana and BBUI lives in the named volumes of
   # compose.demo.yml: down keeps them, clean drops them.
   down) "${demo_down[@]}" down ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
