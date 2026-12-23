@@ -226,7 +226,8 @@ describe('openSqlite', () => {
   });
 
   // A real full disk: SQLite cleans up by itself after the other write errors.
-  it.skipIf(freeSpace() > 100_000_000)('leaves nothing of a copy that fills the disk', async () => {
+  const unfit = freeSpace() > 100_000_000 || freeSpace() < 20_000_000;
+  it.skipIf(unfit)('leaves nothing of a copy that fills the disk', async () => {
     const small = mkdtempSync(join(SMALL_VOLUME, 'bbui-sqlite-'));
     try {
       const at = join(small, 'bbui.db');
@@ -333,6 +334,21 @@ describe('openSqlite', () => {
       `cannot open ${path}: attempt to write a readonly database. The file and its directory must belong to uid ${uid}`
     );
     expect(copies()).toEqual([]);
+  });
+
+  it('gives no advice on the owner of a directory at the path', async () => {
+    mkdirSync(path);
+    expect(await refusal(open([one]))).toBe(
+      `cannot open ${path}: unable to open database file. Mount a directory that uid ${uid} can write at ${dir}, or set BBUI_DATABASE_URL`
+    );
+  });
+
+  it.skipIf(uid === 0)('refuses a directory it cannot look into', async () => {
+    await start([one], '0.5.0');
+    chmodSync(dir, 0o000);
+    expect(await refusal(open([one]))).toBe(
+      `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid}`
+    );
   });
 
   it('refuses a file that is not a database', async () => {

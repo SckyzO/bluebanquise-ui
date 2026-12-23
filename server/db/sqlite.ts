@@ -32,13 +32,22 @@ function resultCode(error: unknown): number | null {
   return errcode === undefined ? null : errcode & 0xff;
 }
 
+/** Whether to look at the owner of what stands at `path`: a file, or something out of reach. */
+function isFileOrHidden(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EACCES';
+  }
+}
+
 /** An error of SQLite with what to do about it. Any other error stays as it is. */
 function explain(error: unknown, path: string): unknown {
   const code = resultCode(error);
   if (code === null) return error;
   const uid = process.getuid?.();
   let advice = '';
-  if (code === SQLITE_READONLY || (code === SQLITE_CANTOPEN && existsSync(path))) {
+  if (code === SQLITE_READONLY || (code === SQLITE_CANTOPEN && isFileOrHidden(path))) {
     advice = `. The file and its directory must belong to uid ${uid}`;
   } else if (code === SQLITE_CANTOPEN) {
     advice = `. Mount a directory that uid ${uid} can write at ${dirname(path)}, or set BBUI_DATABASE_URL`;
