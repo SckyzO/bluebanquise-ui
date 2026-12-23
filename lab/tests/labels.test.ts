@@ -10,7 +10,7 @@ import {
   type PromAlertsResponse,
   type PromQueryResponse,
 } from '../../src/data/wire';
-import { call, HTTP, PASSWORDS, query } from './lab';
+import { call, HTTP, PASSWORDS, promRules, query } from './lab';
 
 // The questions BBUI's pages ask, answered by the real Prometheus on the exporters' labels, through
 // Apache and the relay. In the lab tests c020's node target and c200's BMC target have no `host`
@@ -40,13 +40,18 @@ async function ask(expression: string): Promise<PromQueryResponse['data']['resul
 }
 
 describe("the lab's configuration", () => {
-  it('is read with no warning, and names the alerts of its rules', () => {
+  it('is read with no warning, and names the alerts of its rules', async () => {
     expect(site.warning).toBeNull();
     expect(site.config.alerts.hostDown).toEqual([
       { name: 'alertname', op: '=~', value: 'HostInstanceDown|DemoHostDown' },
       { name: 'job', op: '=~', value: '.+_node_exporter' },
     ]);
-    expect(site.config.alerts.clusterWide).toHaveLength(6);
+    const { clusterWide } = site.config.alerts;
+    expect(clusterWide).toHaveLength(6);
+    // Asked of Prometheus itself: the relay does not open this path.
+    const rules = (await promRules()).groups.flatMap((group) => group.rules);
+    const alerts = rules.filter(({ type }) => type === 'alerting').map(({ name }) => name);
+    expect(clusterWide.filter((name) => !alerts.includes(name))).toEqual([]);
   });
 });
 

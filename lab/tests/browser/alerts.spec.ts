@@ -59,10 +59,13 @@ test.describe('an operator', () => {
   test('sees the charts of a host, and the GPUs of one that has some', async ({ page }) => {
     /** A curve through two points at least. */
     const CURVE = /^M[^A-Z]+[A-Z]/;
+    // On a lab that has just started: two scrapes 15 s apart, then two points 5 s apart.
+    const DRAWN = { timeout: 60_000 };
+    test.setTimeout(120_000);
     await page.goto('hosts/c017');
     for (const key of ['cpu', 'memory', 'temperature', 'powerW']) {
       const curve = page.locator(`[data-metric="${key}"] .recharts-area-curve`);
-      await expect(curve, key).toHaveAttribute('d', CURVE);
+      await expect(curve, key).toHaveAttribute('d', CURVE, DRAWN);
     }
     await expect(page.getByRole('region', { name: 'GPUs', exact: true })).toHaveCount(0);
 
