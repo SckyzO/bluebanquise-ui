@@ -117,6 +117,18 @@ describe('the banner of the sources', () => {
     expect(within(tile('Alertmanager')).getByText('No data yet')).toBeInTheDocument();
   });
 
+  it('does not call silent a source whose answers cannot be read, as its tile says', async () => {
+    const { answers } = await opened();
+    answers[PENDING] = () => new Response('<!doctype html><title>Sign in</title>');
+    await pass(40 * SECOND);
+    expect(banner()).toHaveTextContent(
+      /^Prometheus has given no answer BBUI can read for \d\d seconds\. Showing its last data\.$/
+    );
+    expect(tile('Prometheus')).toHaveTextContent(
+      /Prometheus answered something BBUI cannot read\. 2 pending, \d\d seconds ago/
+    );
+  });
+
   it('announces what is quiet once, not each second of it', async () => {
     await opened({ [PENDING]: down });
     await pass(20 * SECOND);

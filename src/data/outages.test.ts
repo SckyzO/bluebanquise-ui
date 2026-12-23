@@ -48,11 +48,15 @@ describe('outagesOf', () => {
     expect(outagesOf(site())).toBeNull();
   });
 
-  it.each<FailureKind>(['down', 'unreadable'])('names a source that is %s', (kind) => {
+  it.each<[FailureKind, boolean]>([
+    ['down', false],
+    ['unreadable', true],
+  ])('names a source that is %s', (kind, unreadable) => {
     expect(outagesOf(site({ prometheus: { failure: failure({ kind }) } }))).toEqual({
       names: ['Prometheus'],
       since: NOW - 40 * SECOND,
       allAnswered: true,
+      unreadable,
     });
   });
 
@@ -147,9 +151,22 @@ describe('outagesOf', () => {
         names: ['Alertmanager'],
         since: NOW - 40 * SECOND,
         allAnswered: true,
+        unreadable: false,
       });
     }
   );
+
+  it('says when one of them answers something that BBUI cannot read', () => {
+    const garbled = { failure: failure({ kind: 'unreadable' }) };
+    const both = site({ prometheus: garbled, loki: { failure: failure() } });
+    expect(outagesOf(both)).toMatchObject({ names: ['Prometheus', 'Loki'], unreadable: true });
+    // One such answer may be an accident.
+    const once = { failure: failure({ kind: 'unreadable', count: 1 }) };
+    expect(outagesOf(site({ prometheus: once, loki: { failure: failure() } }))).toMatchObject({
+      names: ['Loki'],
+      unreadable: false,
+    });
+  });
 
   it('dates an outage of Alertmanager by the first of its two reads that failed', () => {
     const both = site(
@@ -164,8 +181,8 @@ describe('outagesOf', () => {
 });
 
 describe('outageText', () => {
-  const text = (names: string[], ms: number, allAnswered = true) => {
-    const { what, detail } = outageText({ names, since: NOW - ms, allAnswered }, NOW);
+  const text = (names: string[], ms: number, allAnswered = true, unreadable = false) => {
+    const { what, detail } = outageText({ names, since: NOW - ms, allAnswered, unreadable }, NOW);
     return `${what} ${detail}`;
   };
 
@@ -203,6 +220,16 @@ describe('outageText', () => {
     );
     expect(text(['Supervision', 'Loki'], MINUTE, false)).toBe(
       'Supervision and Loki have not answered for 1 minute.'
+    );
+  });
+
+  it('does not say that a source is silent when it answers something BBUI cannot read', () => {
+    expect(text(['Alertmanager'], 40 * SECOND, true, true)).toBe(
+      'Alertmanager has given no answer BBUI can read for 40 seconds. Showing its last data.'
+    );
+    // True of the one that is down too.
+    expect(text(['Alertmanager', 'Prometheus'], MINUTE, false, true)).toBe(
+      'Alertmanager and Prometheus have given no answer BBUI can read for 1 minute.'
     );
   });
 });
