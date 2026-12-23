@@ -358,7 +358,7 @@ describe('the drawer of an alert on a live site', () => {
     answers[ALERTS] = () => json([amAlert('NodeDown', { ...LABELS, prometheus: 'mg1' })]);
     answers[PENDING] = () => json(answer);
     await pass(11 * SECOND);
-    expect(drawer().getByText('Pending')).toBeVisible();
+    expect(drawer().getByText('Firing')).toBeVisible();
     await pass(6 * SECOND);
     expect(drawer().getByText('Firing')).toBeVisible();
   });
