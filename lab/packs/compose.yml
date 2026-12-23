@@ -103,8 +103,10 @@ services:
     working_dir: /workspace
     volumes:
       - .:/workspace/lab/packs:ro
-      - ../../dist-lab/packs:/workspace/dist-lab/packs
+      - ../../${LAB_PACKS_RESULTS:?}:/workspace/dist-lab/packs
       - faults:/faults
+    environment:
+      LAB_PACKS_SOURCE: ${LAB_PACKS_SOURCE:?}
     labels: *labels
 
 networks:

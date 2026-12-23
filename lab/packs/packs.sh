@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# The real BlueBanquise packs beside the lab, driven by make. Usage: lab/packs/packs.sh image [site] | up | down | clean-image
+# The real BlueBanquise packs beside the lab, driven by make. Usage: lab/packs/packs.sh image [site] | test | up | down | clean-image
 #
 #   image [site] The images built: the packs' and their nodes', and the lab's site for the comparison.
+#   test  The comparison (make lab-packs): the real packs, their nodes and the lab's site under a
+#         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both,
+#         the report (report.ts), then everything down, whatever happened. What each side gave stays
+#         in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
 #   up    The real packs and their three nodes, without the lab's side (make lab-packs-up), on
 #         127.0.0.1:18180, one per machine. The probe daemon starts once the nodes answer.
 #   down  The packs of up stopped, and their volume dropped (make lab-packs-down).
@@ -27,6 +31,10 @@ worktree_hash=$(printf '%s' "$LAB_WORKTREE" | git hash-object --stdin | cut -c1-
 LAB_PACKS_IMAGE=${LAB_PACKS_IMAGE:-bluebanquise-ui-lab-packs:$worktree_hash}
 LAB_PACKS_NODE_IMAGE=${LAB_PACKS_NODE_IMAGE:-bluebanquise-ui-lab-packs-node:$worktree_hash}
 LAB_SITE_IMAGE=${LAB_SITE_IMAGE:-bluebanquise-ui-lab-site:$worktree_hash}
+LAB_PACKS_RESULTS=${LAB_PACKS_RESULTS:-dist-lab/packs}
+# The first line of the report.
+LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
+export LAB_PACKS_RESULTS LAB_PACKS_SOURCE
 export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_IMAGE LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE
 
 # The collection the image installs, and the compose file that a clone adds.
@@ -41,12 +49,82 @@ use_clone() {
   fi
   management=$(cd "$PACKS_DIR/collections/management" && pwd -P)
   PACKS_PROBES=$management/roles/bluebanquise_supervision/files/probes
+  LAB_PACKS_SOURCE="the clone at $(cd "$PACKS_DIR" && pwd -P), not the pinned commit"
   export PACKS_PROBES
   clone_file=(-f lab/packs/compose.clone.yml)
 }
 
 up_project="bbui-lab-packs-$worktree_hash-up"
 up=(docker compose -p "$up_project" -f lab/packs/compose.yml -f lab/packs/compose.up.yml)
+
+project="bbui-lab-packs-$worktree_hash"
+compose=(docker compose -p "$project" -f lab/packs/compose.yml)
+# With the runner's profile, so that a runner a signal left behind goes too.
+compose_down=("${compose[@]}" --profile runner down --volumes --remove-orphans)
+
+# The compose client still running, if a signal cut its wait short, and spawn: as in lab/lab.sh.
+child=
+spawn() {
+  "$@" &
+  child=$!
+  local status=0
+  wait "$child" || status=$?
+  child=
+  return "$status"
+}
+
+packs_test() {
+  # Emptied below: nothing but a folder right under dist-lab/ may be.
+  if [[ ! "$LAB_PACKS_RESULTS" =~ ^dist-lab/[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    echo "lab-packs: LAB_PACKS_RESULTS must be a folder under dist-lab/, as dist-lab/packs: $LAB_PACKS_RESULTS" >&2
+    exit 1
+  fi
+  rm -rf "$LAB_PACKS_RESULTS"
+  # docker would create it as root, and the runner could not write there.
+  mkdir -p "$LAB_PACKS_RESULTS"
+  compose+=("${clone_file[@]}")
+  trap test_down EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  # A run killed outright left its containers, and its faults in their volume.
+  "${compose_down[@]}"
+
+  local status=0
+  if ! spawn "${compose[@]}" up -d --wait --wait-timeout 60; then
+    packs_ended
+    exit 1
+  fi
+  spawn "${compose[@]}" run --rm runner node lab/packs/ask.ts || status=$?
+  packs_ended
+  "${compose[@]}" logs --no-color --no-log-prefix packs > "$LAB_PACKS_RESULTS/packs.log"
+  "${compose[@]}" logs --no-color --no-log-prefix site > "$LAB_PACKS_RESULTS/site.log"
+  # After a side that stopped too: the report says what is missing.
+  spawn "${compose[@]}" run --rm runner node lab/packs/report.ts dist-lab/packs || status=$?
+  exit "$status"
+}
+
+# The last lines of the packs' log, when a daemon that ended has stopped their container.
+packs_ended() {
+  [ -z "$("${compose[@]}" ps --status running --services packs)" ] || return 0
+  echo "lab-packs: the packs' container has stopped, its last lines:" >&2
+  "${compose[@]}" logs --no-color --no-log-prefix --tail 20 packs >&2
+}
+
+# On every exit of packs_test: the project down, the exit status kept. When a signal cut a client
+# short, a first down ends a run, and the one below removes what an up that went on has started
+# (lab/lab.sh, test_down).
+test_down() {
+  local status=$?
+  if [ -n "$child" ]; then
+    "${compose_down[@]}" || true
+    wait "$child" 2> /dev/null || true
+  fi
+  if ! "${compose_down[@]}"; then
+    echo "lab-packs: could not tear down $project (docker ps -a --filter label=com.docker.compose.project=$project)" >&2
+    [ "$status" -ne 0 ] || status=1
+  fi
+  exit "$status"
+}
 
 packs_up() {
   # The port is one per machine: name the worktree that has it.
@@ -75,6 +153,10 @@ case "${1:-}" in
     docker build -t "$LAB_PACKS_NODE_IMAGE" lab/packs/node
     if [ "${2:-}" = site ]; then docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .; fi
     ;;
+  test)
+    use_clone
+    packs_test
+    ;;
   up)
     use_clone
     packs_up
@@ -84,7 +166,7 @@ case "${1:-}" in
   # docker removes the one that exists and exits 1 when the other does not.
   clean-image) docker image rm "$LAB_PACKS_IMAGE" "$LAB_PACKS_NODE_IMAGE" ;;
   *)
-    echo "usage: lab/packs/packs.sh image [site] | up | down | clean-image" >&2
+    echo "usage: lab/packs/packs.sh image [site] | test | up | down | clean-image" >&2
     exit 2
     ;;
 esac

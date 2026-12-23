@@ -31,7 +31,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs-up lab-packs-down clean-lab-packs deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -169,6 +169,11 @@ clean-lab-image: ## Remove this worktree's two lab images (no error when they do
 
 # A clone of bluebanquise to build the real packs from, instead of the commit lab/packs/packs.sh pins.
 export PACKS_DIR
+
+# The builds, then the comparison: the lock taken twice in a row, never one inside the other.
+lab-packs: ## Compare the lab with the real packs: the same requests to both, each difference fixed or written down (no host port, under the machine lock)
+	tests/e2e-lock.sh lab/packs/packs.sh image site
+	tests/e2e-lock.sh lab/packs/packs.sh test
 
 lab-packs-up: ## The real packs and three nodes on 127.0.0.1:18180, to call their API by hand (PACKS_DIR=<clone> builds from it)
 	tests/e2e-lock.sh lab/packs/packs.sh image

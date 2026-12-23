@@ -136,3 +136,23 @@ export function report(input: {
     ok: problems.length === 0 && left.length === 0 && unused.length === 0,
   };
 }
+
+// node lab/packs/report.ts <folder>: the report on the run that ask.ts and packs.sh left there.
+if (import.meta.main) {
+  // Loaded here, as only the program needs them.
+  const { readFileSync } = await import('node:fs');
+  const { SITUATIONS, expectedOf } = await import('./cases/supervision.ts');
+  const { SUPERVISION } = await import('./exceptions.ts');
+  const read = (name: string) => readFileSync(`${process.argv[2]}/${name}`, 'utf8');
+  const { text, ok } = report({
+    source: process.env.LAB_PACKS_SOURCE ?? 'unknown source',
+    real: JSON.parse(read('real.json')) as Run,
+    lab: JSON.parse(read('lab.json')) as Run,
+    realLog: read('packs.log'),
+    labLog: read('site.log'),
+    expected: expectedOf(SITUATIONS),
+    exceptions: SUPERVISION,
+  });
+  console.log(text);
+  if (!ok) process.exitCode = 1;
+}
