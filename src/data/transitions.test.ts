@@ -77,4 +77,14 @@ describe('alertTransitions', () => {
     expect(alertTransitions([a, b], [b])).toEqual({ fired: [], resolved: [] });
     expect(alertTransitions([a, b], [])).toEqual({ fired: [], resolved: [a] });
   });
+
+  it('an alert whose host changes under the same fingerprint has neither fired nor resolved', () => {
+    const named = alert('TargetDown', 'prometheus', 'firing', 'am-fp');
+    const hostless = alert('TargetDown', null, 'firing', 'am-fp');
+    expect(alertTransitions([named], [hostless])).toEqual({ fired: [], resolved: [] });
+    expect(alertTransitions([hostless], [named])).toEqual({ fired: [], resolved: [] });
+    // Another alert, on no host: the first one is gone.
+    const other = alert('TargetDown', null, 'firing', 'other-fp');
+    expect(alertTransitions([named], [other])).toEqual({ fired: [other], resolved: [named] });
+  });
 });

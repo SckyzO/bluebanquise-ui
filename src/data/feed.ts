@@ -22,6 +22,8 @@ const hostsOf = (alerts: Alert[]) => alerts.flatMap((a) => (a.host === null ? []
 interface Group {
   since: number;
   keys: Set<string>;
+  /** Of the alerts with those keys: the host of an alert, so its key, can change during the wait. */
+  fps: Set<string>;
 }
 
 function jobNotification(id: string, now: number, job: ActionJob): Notification {
@@ -42,7 +44,9 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
 }
 
 /** The part of a snapshot the feed reads. */
-type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'>;
+type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'> & {
+  reads: Pick<Snapshot['reads'], 'alerts' | 'packJobs'>;
+};
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
@@ -50,13 +54,13 @@ type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'>;
  * takes one that nobody will see, of which only the part the feed reads is made.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
+  // The alerts of the last read, null until their first answer.
   let prev: Alert[] | null = null;
   const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
   const groups = new Map<string, Group>();
-  // Jobs that have ended and were notified (or were over before the first read).
-  let ended = new Set<string>();
-  let first = true;
+  // Jobs that have ended and were notified (or were over at their first answer), null until it.
+  let ended: Set<string> | null = null;
   let next = 1;
 
   const push = <T>(list: T[], item: T, cap: number) => {
@@ -90,7 +94,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
   // The group wait ends: one event and one notification for the alerts of the group still firing.
   function flush(name: string, group: Group, alerts: Alert[], now: number) {
     const firing = alerts.filter(
-      (a) => a.name === name && a.state === 'firing' && group.keys.has(alertKey(a))
+      (a) => a.name === name && a.state === 'firing' && group.fps.has(a.fp)
     );
     if (firing.length === 0) return;
     const [a] = firing;
@@ -129,36 +133,51 @@ export function createFeed(caps: { events: number; notifications: number }) {
     );
   }
 
-  function note(s: Observed): void {
-    // The alerts and jobs of the first read were there before the demo: no event, no notification.
+  function noteAlerts(alerts: Alert[], now: number) {
+    // The alerts of the first answer fired before it: no event, no notification.
     if (prev !== null) {
-      const { fired, resolved } = alertTransitions(prev, s.alerts);
-      resolve(resolved, s.now);
+      const { fired, resolved } = alertTransitions(prev, alerts);
+      resolve(resolved, now);
       for (const a of fired) {
-        const group = groups.get(a.name) ?? { since: s.now, keys: new Set<string>() };
+        const group = groups.get(a.name) ?? { since: now, keys: new Set(), fps: new Set() };
         group.keys.add(alertKey(a));
         groups.set(a.name, group);
       }
+      // Several alerts can share a key: the group keeps the fingerprint of each.
+      for (const a of alerts) {
+        const group = groups.get(a.name);
+        if (a.state === 'firing' && group?.keys.has(alertKey(a))) group.fps.add(a.fp);
+      }
     }
-    prev = s.alerts;
+    prev = alerts;
     for (const [name, group] of groups) {
-      if (group.since + GROUP_WAIT_MS > s.now) continue;
+      if (group.since + GROUP_WAIT_MS > now) continue;
       groups.delete(name);
-      flush(name, group, s.alerts, s.now);
+      flush(name, group, alerts, now);
     }
+  }
 
-    for (const job of s.actions) {
-      if (job.state === 'running' || ended.has(job.id)) continue;
-      if (!first)
+  function noteJobs(jobs: ActionJob[], now: number) {
+    const over = jobs.filter((j) => j.state !== 'running');
+    // The jobs over at the first answer ended before it: no notification.
+    if (ended !== null) {
+      for (const job of over) {
+        if (ended.has(job.id)) continue;
         push(
           notifications,
-          jobNotification(`notification/${next++}`, s.now, job),
+          jobNotification(`notification/${next++}`, now, job),
           caps.notifications
         );
+      }
     }
     // Only the jobs the snapshot still lists need to be remembered.
-    ended = new Set(s.actions.filter((j) => j.state !== 'running').map((j) => j.id));
-    first = false;
+    ended = new Set(over.map((j) => j.id));
+  }
+
+  // Each starts with its own first answer: an empty list before it says nothing.
+  function note({ now, reads, alerts, actions }: Observed): void {
+    if (reads.alerts.asOf !== null) noteAlerts(alerts, now);
+    if (reads.packJobs.asOf !== null) noteJobs(actions, now);
   }
 
   function observe(s: Snapshot): Snapshot {

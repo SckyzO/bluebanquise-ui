@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readsAt } from '../../data/fixtures/snapshot';
 import type { Alert, Snapshot } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -74,20 +75,24 @@ function Where() {
 /**
  * The hook on a snapshot whose alerts the test sets, with both switches on unless `prefs` says
  * otherwise. `tabs` mounts that many notifiers on the same alerts and storage, as open tabs are.
+ * With `answered` false, the alerts have not answered yet: `answer` brings their first answer.
  */
 function setup({
   prefs = {},
   initial = [],
   tabs = 1,
   director = SIM.director,
+  answered = true,
 }: {
   prefs?: Partial<NotificationPrefs>;
   initial?: Alert[];
   tabs?: number;
   director?: Director;
+  answered?: boolean;
 } = {}) {
   const listeners = new Set<() => void>();
-  let snapshot: Snapshot = { ...BASE, alerts: initial };
+  const reads = answered ? BASE.reads : readsAt(null);
+  let snapshot: Snapshot = { ...BASE, reads, alerts: initial };
   const source: DataSource = {
     ...SIM,
     getSnapshot: () => snapshot,
@@ -139,6 +144,11 @@ function setup({
         snapshot = { ...snapshot, alerts };
         listeners.forEach((l) => l());
       }),
+    answer: (...alerts: Alert[]) =>
+      act(() => {
+        snapshot = { ...snapshot, reads: BASE.reads, alerts };
+        listeners.forEach((l) => l());
+      }),
     wait: (ms: number) =>
       act(() => {
         vi.advanceTimersByTime(ms);
@@ -179,6 +189,20 @@ describe('useAlertNotifier', () => {
     wait(20_000);
     expect(sent()).toHaveLength(0);
     expect(playAlertSound).not.toHaveBeenCalled();
+  });
+
+  it('alerts of the first answer notify nothing, and the next one does', () => {
+    const { answer, fire, wait } = setup({ answered: false });
+    wait(3_000);
+    answer(...[0, 1, 2, 3, 4].map((i) => alert(i)));
+    wait(20_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+
+    fire(alert(5));
+    wait(10_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown on ${RACKED[5].name}`]);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
   });
 
   it('new alerts within 10 s give one notification when the window closes', () => {

@@ -3,7 +3,7 @@
 import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
 import { compileLogQuery } from '../data/logQuery';
-import type { Board, LogLine, ProbeConfig, Snapshot } from '../data/model';
+import type { Board, LogLine, ProbeConfig, ReadState, Snapshot } from '../data/model';
 import {
   fromBbuiBoard,
   fromBbuiHost,
@@ -154,8 +154,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   function runTo(to: number) {
     while (lastTick + TICK_MS <= to) {
       lastTick = catchUp(world, lastTick, lastTick + TICK_MS);
+      const read: ReadState = { asOf: world.now, failure: null };
       feed.note({
         now: world.now,
+        reads: { alerts: read, packJobs: read },
         alerts: [...fromAmAlerts(amAlerts(world, world.now)), ...fromPromAlerts(promAlerts(world))],
         actions: fromPackJobs(packJobs(world)),
       });
