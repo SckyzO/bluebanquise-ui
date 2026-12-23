@@ -230,7 +230,7 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 - **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
 - **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
 
-A live site is read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, and the list of hosts every 10 minutes. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
+A live site is read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
 
 The list of hosts comes from the BlueBanquise federator, at `/webui/cluster/api/hosts` on the address BBUI is served from. Until it answers, any name that an alert gives counts as a host, and a host's page has no GPUs.
 
@@ -570,7 +570,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 ## Known limitations
 
-- Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and the data of the site. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
+- Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and shows only what Alertmanager, Prometheus and the federator give. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
 - Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - A power change on more than 8 nodes goes in batches from the browser, so its tab must stay open and in front: a browser slows the timers of a hidden tab (Chrome, once it has been hidden five minutes, to about one a minute), and the batches go late. Closing the tab stops the batches not sent yet, and the journal entry, written with the first batch, still names every host.
