@@ -24,14 +24,28 @@ const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
 
 /** `<host>:<port>`, which the query of the URL may give, as `pg` reads it. */
 function address(url: string): string {
-  const { hostname, port, pathname, search, hash, searchParams } = new URL(url);
-  // `a@b/c` as a password: the parser takes `b` for the host, and a message would show it.
-  if ((pathname + search + hash).includes('@')) {
-    throw new DbError(
-      'cannot open the PostgreSQL database: its URL has an "@" after the host. Write it as %40, and "/", "?" and "#" as %2F, %3F and %23 in a password'
-    );
-  }
+  // Not `new URL()`: its error holds the URL.
+  const parsed = URL.parse(url);
+  if (!parsed) throw new DbError('cannot open the PostgreSQL database: its URL is not valid');
+  const { hostname, port, searchParams } = parsed;
   return `${searchParams.get('host') || hostname}:${searchParams.get('port') || port || 5432}`;
+}
+
+/**
+ * `pg` parses what the server says in a `data` listener, and throws there when it cannot: that would
+ * end the process. This socket fails instead, as one that the server cuts. Over TLS `pg` reads from
+ * a TLSSocket it makes itself, which this does not cover: accepted.
+ */
+class DatabaseSocket extends Socket {
+  override emit(event: string | symbol, ...args: unknown[]): boolean {
+    try {
+      return super.emit(event as string, ...args);
+    } catch (error) {
+      if (event !== 'data') throw error;
+      this.destroy(error as Error);
+      return true;
+    }
+  }
 }
 
 /** The sockets of the connections, kept so that a server that says nothing cannot hold them open. */
@@ -40,26 +54,35 @@ class Sockets {
 
   /** The `stream` option of `pg`. */
   readonly create = (): Socket => {
-    const socket = new Socket();
+    const socket = new DatabaseSocket();
     this.open.add(socket);
     socket.once('close', () => this.open.delete(socket));
     return socket;
   };
 
   /** Resolves once `end` has ended the connections, which lose their sockets after a moment. */
-  async closeAfter(end: () => Promise<void>): Promise<void> {
+  async closeAfter(end: () => Promise<void> | void): Promise<void> {
     const timer = setTimeout(() => {
       for (const socket of this.open) socket.destroy();
     }, CLOSE_WAIT_MS);
-    await end();
-    await Promise.all(
-      [...this.open].map((socket) => new Promise((resolve) => socket.once('close', resolve)))
-    );
-    clearTimeout(timer);
+    try {
+      await end();
+      await Promise.all(
+        [...this.open].map((socket) => new Promise((resolve) => socket.once('close', resolve)))
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 
 async function prepare(client: Client, options: OpenOptions): Promise<Opened> {
+  const { lockWaitMs = LOCK_WAIT_MS } = options;
+  // Up to the lock only: a migration takes the time it needs.
+  const within = (ms: number, text: string) => {
+    const query = { text, query_timeout: ms }; // pg reads it, its types do not have it
+    return client.query(query);
+  };
   const session: Session = {
     run: async (sql) => void (await client.query(sql)),
     query: async (sql, params) => (await client.query(sql, params)).rows,
@@ -69,9 +92,9 @@ async function prepare(client: Client, options: OpenOptions): Promise<Opened> {
   await client.connect();
   // Named, as a site may have another default: a start that waited for the lock must then see what
   // the first one did.
-  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-  await client.query(`SET LOCAL lock_timeout = ${options.lockWaitMs ?? LOCK_WAIT_MS}`);
-  await client.query(`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
+  await within(TIMEOUT_MS, 'BEGIN ISOLATION LEVEL READ COMMITTED');
+  await within(TIMEOUT_MS, `SET LOCAL lock_timeout = ${lockWaitMs}`);
+  await within(lockWaitMs + TIMEOUT_MS, `SELECT pg_advisory_xact_lock(${MIGRATION_LOCK})`);
   await client.query(MIGRATIONS_TABLE);
   const opened = await migrate(session, options);
   await client.query('COMMIT');
@@ -107,8 +130,9 @@ export async function openPostgres(
     const advice = code === LOCK_NOT_AVAILABLE ? '. Another BBUI may be migrating it' : '';
     throw new DbError(`cannot open ${where}: ${reason(error)}${advice}`);
   } finally {
-    // The server rolls back what was not committed.
-    await sockets.closeAfter(async () => client?.end());
+    // The server rolls back what was not committed. The sockets tell when it is over: `end()` never
+    // resolves for one that could not even try to connect, as with a port out of range.
+    await sockets.closeAfter(() => void client?.end());
   }
 
   const pool = new Pool({ ...config, max: MAX_CONNECTIONS, query_timeout: TIMEOUT_MS });

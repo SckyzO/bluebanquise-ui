@@ -39,9 +39,10 @@ async function tables(db: Database): Promise<unknown[]> {
   return rows.map((row) => row.table_name);
 }
 
-/** A way to the server that goes silent when asked: its connections stay open, and say nothing. */
-class SilentProxy {
+/** A way to the server that can go silent, its connections open, or say something of its own. */
+class Proxy {
   private readonly sockets: Socket[] = [];
+  private readonly near = new Set<Socket>();
   private readonly server: Server;
 
   constructor(target: URL) {
@@ -52,6 +53,8 @@ class SilentProxy {
         allowHalfOpen: true,
       });
       near.pipe(far).pipe(near);
+      this.near.add(near);
+      near.on('close', () => this.near.delete(near));
       for (const socket of [near, far]) {
         socket.on('error', () => {});
         this.sockets.push(socket);
@@ -70,17 +73,90 @@ class SilentProxy {
     for (const socket of this.sockets) socket.unpipe().pause();
   }
 
+  /** Sends these bytes to BBUI, on every connection. */
+  say(bytes: Buffer): void {
+    for (const socket of this.near) socket.write(bytes);
+  }
+
   close(): void {
     for (const socket of this.sockets) socket.destroy();
     this.server.close();
   }
 }
 
+/** A message of the PostgreSQL protocol: its type, its length and its body. */
+function message(type: string, body: Buffer): Buffer {
+  const head = Buffer.alloc(5);
+  head.write(type);
+  head.writeInt32BE(4 + body.length, 1);
+  return Buffer.concat([head, body]);
+}
+
+function authentication(code: number): Buffer {
+  const body = Buffer.alloc(4);
+  body.writeInt32BE(code);
+  return message('R', body);
+}
+
+const loggedIn = Buffer.concat([authentication(0), message('Z', Buffer.from('I'))]);
+const done = Buffer.concat([message('C', Buffer.from('OK\0')), message('Z', Buffer.from('T'))]);
+const gssapi = authentication(7);
+const badRows = message('T', Buffer.from([0xff, 0xff]));
+
+describe('openPostgres on a server of ours', () => {
+  let server: Server;
+  let sockets: Socket[];
+  afterEach(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+
+  /** Refused by a server that gives these answers, one for each thing it reads, then says nothing. */
+  async function refusedAfter(...answers: Buffer[]): Promise<string> {
+    sockets = [];
+    server = createServer((socket) => {
+      sockets.push(socket);
+      const left = [...answers];
+      socket.on('error', () => {});
+      socket.on('data', () => socket.write(left.shift() ?? ''));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const at = `postgresql://bbui:hush@127.0.0.1:${port}/bbui`;
+    const options = { migrations: [one], appVersion: '0.5.0', now, lockWaitMs: 200, log: () => {} };
+    const message = await refusal(openPostgres(at, options));
+    const start = `cannot open the PostgreSQL database on 127.0.0.1:${port}: `;
+    expect(message.slice(0, start.length)).toBe(start);
+    return message.slice(start.length);
+  }
+
+  it('tells an answer that pg cannot read', async () => {
+    // What a `gss` line of pg_hba.conf asks for.
+    expect(await refusedAfter(gssapi)).toBe('Unknown authenticationOk message type 7');
+  });
+
+  it('tells a malformed answer', async () => {
+    expect(await refusedAfter(loggedIn, badRows)).toMatch(/^[^\n]+$/);
+  });
+
+  it('gives up when the server goes silent after the login', async () => {
+    const asked = performance.now();
+    expect(await refusedAfter(loggedIn)).toBe('Query read timeout');
+    expect(performance.now() - asked).toBeLessThan(5000);
+  });
+
+  it('gives up when the server goes silent before the lock', async () => {
+    const asked = performance.now();
+    expect(await refusedAfter(loggedIn, done, done)).toBe('Query read timeout');
+    expect(performance.now() - asked).toBeLessThan(5500);
+  });
+});
+
 describe.each(servers.map((url) => [new URL(url).hostname, url]))(
   'openPostgres on %s',
   (_, server) => {
     const databases: Database[] = [];
-    const proxies: SilentProxy[] = [];
+    const proxies: Proxy[] = [];
     let admin: Client;
     let name: string;
     let url: string;
@@ -143,8 +219,8 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       return rows.length;
     }
 
-    async function throughProxy(): Promise<{ proxy: SilentProxy; at: string }> {
-      const proxy = new SilentProxy(new URL(server));
+    async function throughProxy(): Promise<{ proxy: Proxy; at: string }> {
+      const proxy = new Proxy(new URL(server));
       proxies.push(proxy);
       const port = await proxy.listen();
       return { proxy, at: to({ hostname: '127.0.0.1', port: String(port), pathname: `/${name}` }) };
@@ -290,6 +366,18 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
           '',
           /ENOENT.*\/no\/ca\.pem/,
         ],
+        [
+          'a port out of range',
+          { search: '?port=99999', password },
+          `${new URL(server).hostname}:99999`,
+          /99999/,
+        ],
+        [
+          'a port that is no number',
+          { search: '?port=abc', password },
+          `${new URL(server).hostname}:abc`,
+          /NaN/,
+        ],
         // The settings check the shape of the URL only.
         ['a password that is not UTF-8', { password: 'hush%FF' }, '', /URI malformed/],
       ])('%s', async (_case, parts, host, reason) => {
@@ -307,16 +395,12 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
         expect(await refusal(open([one], { at }))).toContain(' on localhost:1: ');
       });
 
-      // The parser of URLs takes `hush` for the host: naming it would show a part of the password.
-      it.each(['hush/word@db:5432/bbui', 'hush/word?@db:5432/bbui', 'hush/word#@db:5432/bbui'])(
-        'a password to encode: a@%s',
-        async (rest) => {
-          const at = `postgresql://bbui:a@${rest}`;
-          expect(await refusal(open([one], { at }))).toBe(
-            'cannot open the PostgreSQL database: its URL has an "@" after the host. Write it as %40, and "/", "?" and "#" as %2F, %3F and %23 in a password'
-          );
-        }
-      );
+      it('a URL that does not parse', async () => {
+        const at = 'postgresql://bbui:hush@db:port/bbui';
+        expect(await refusal(open([one], { at }))).toBe(
+          'cannot open the PostgreSQL database: its URL is not valid'
+        );
+      });
     });
 
     it('survives a server that stops', async () => {
@@ -332,6 +416,21 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       );
       expect(await db.query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
       expect(logs).toHaveLength(3);
+    });
+
+    it('survives an answer that pg cannot read', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([one], { at });
+      await db.query('SELECT 1');
+      proxy.say(gssapi);
+      await vi.waitFor(() => expect(logs).toHaveLength(1), 5000);
+      expect(logs[0]).toMatch(/^lost a connection to .*: Unknown authenticationOk message type 7$/);
+      expect(await db.query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
+    });
+
+    it('lets a migration take longer than the wait for the lock', async () => {
+      const slow = { version: 1, name: 'slow', sql: 'SELECT pg_sleep(3.5)' };
+      expect((await open([slow], { lockWaitMs: 200 })).opened.schema).toBe(1);
     });
 
     it('gives up on a server that says nothing', async () => {
