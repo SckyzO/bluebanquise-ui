@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALERT_RULES, hostOf, type HostRules } from './hostOf';
 import { matches, parseMatchers } from './matchers';
-import { gpuNowQuery, gpuQuery, hostQuery, hostSeriesQuery } from './promql';
+import { GPU_INVENTORY, gpuNowQuery, gpuQuery, hostQuery, hostSeriesQuery } from './promql';
 import type { GpuMetric, HostMetric } from './range';
 import type { GpuNowQuery } from './wire';
 
@@ -67,28 +67,33 @@ describe('gpuQuery', () => {
 });
 
 describe('gpuNowQuery', () => {
-  it('takes the increase of a counter in each branch, over the range', () => {
+  it('joins the series of a counter before it takes the increase, over the range', () => {
     expect(gpuNowQuery('energy', 'g042', hostOnly, 1_800_000)).toBe(
-      'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
+      'increase((max by (gpu, modelName, pci_bus_id) (DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"} or DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}))[1800s:]) / 3.6e6'
     );
   });
 
+  const by = 'max by (gpu, modelName, pci_bus_id)';
   const g042 = '{instance=~"g042(-bmc)?(:[0-9]+)?"}';
   it.each([
-    ['temperature', `(DCGM_FI_DEV_GPU_TEMP_CELSIUS${g042})`],
-    ['memoryTemperature', `(DCGM_FI_DEV_MEMORY_TEMP_CELSIUS${g042})`],
-    ['utilization', `(DCGM_FI_DEV_GPU_UTIL_RATIO${g042}) * 100`],
-    ['memoryUsed', `(DCGM_FI_DEV_FB_USED_BYTES${g042})`],
-    ['memoryCapacity', `(DCGM_FI_DEV_FB_CAPACITY_BYTES${g042})`],
-    ['power', `(DCGM_FI_DEV_BOARD_POWER_WATTS${g042})`],
-    ['smClock', `(DCGM_FI_DEV_SM_CLOCK_HERTZ${g042}) / 1e6`],
-    ['xid', `(DCGM_FI_DEV_XID_ERROR${g042})`],
-    ['pcieReplays', `(increase(DCGM_FI_DEV_PCIE_REPLAY_TOTAL${g042}[21600s]))`],
-    ['energy', `(increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL${g042}[21600s])) / 3.6e6`],
+    ['temperature', `${by} (DCGM_FI_DEV_GPU_TEMP_CELSIUS${g042})`],
+    ['memoryTemperature', `${by} (DCGM_FI_DEV_MEMORY_TEMP_CELSIUS${g042})`],
+    ['utilization', `${by} (DCGM_FI_DEV_GPU_UTIL_RATIO${g042}) * 100`],
+    ['memoryUsed', `${by} (DCGM_FI_DEV_FB_USED_BYTES${g042})`],
+    ['memoryCapacity', `${by} (DCGM_FI_DEV_FB_CAPACITY_BYTES${g042})`],
+    ['power', `${by} (DCGM_FI_DEV_BOARD_POWER_WATTS${g042})`],
+    ['smClock', `${by} (DCGM_FI_DEV_SM_CLOCK_HERTZ${g042}) / 1e6`],
+    ['xid', `${by} (DCGM_FI_DEV_XID_ERROR${g042})`],
+    ['pcieReplays', `increase((${by} (DCGM_FI_DEV_PCIE_REPLAY_TOTAL${g042}))[21600s:])`],
+    ['energy', `increase((${by} (DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL${g042}))[21600s:]) / 3.6e6`],
   ] as [GpuNowQuery, string][])('asks %s with the labels the table reads', (q, asked) => {
-    expect(gpuNowQuery(q, 'g042', noLabel, 6 * 3_600_000)).toBe(
-      `max by (gpu, modelName, pci_bus_id) ${asked}`
-    );
+    expect(gpuNowQuery(q, 'g042', noLabel, 6 * 3_600_000)).toBe(asked);
+  });
+});
+
+describe('GPU_INVENTORY', () => {
+  it('asks for the GPUs of every host over 7 days', () => {
+    expect(GPU_INVENTORY).toBe('last_over_time(DCGM_FI_DEV_GPU_TEMP_CELSIUS[7d])');
   });
 });
 

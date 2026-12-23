@@ -370,8 +370,8 @@ export type GpuNowQuery =
  * - power: `DCGM_FI_DEV_BOARD_POWER_WATTS`
  * - smClock: `DCGM_FI_DEV_SM_CLOCK_HERTZ / 1e6`
  * - xid: `DCGM_FI_DEV_XID_ERROR`
- * - pcieReplays: `increase(DCGM_FI_DEV_PCIE_REPLAY_TOTAL[<range>])`
- * - energy: `increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL[<range>]) / 3.6e6`
+ * - pcieReplays: the increase of `DCGM_FI_DEV_PCIE_REPLAY_TOTAL` over the range
+ * - energy: the increase of `DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL` over the range, `/ 3.6e6`
  */
 export type GpuNowWire = Record<GpuNowQuery, PromQueryResponse>;
 

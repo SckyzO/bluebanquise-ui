@@ -37,16 +37,11 @@ const GPU_NOW_SERIES: Record<GpuNowQuery, { name: string; scale: string; counter
   energy: { name: 'DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL', scale: ' / 3.6e6', counter: true },
 };
 
-/** A selector for each label that can name the host, each through `wrap`, joined by `or`. */
-const union = (
-  name: string,
-  host: string,
-  rules: HostRules,
-  wrap: (selector: string) => string = (selector) => selector
-) =>
+/** A selector for each label that can name the host, joined by `or`. */
+const union = (name: string, host: string, rules: HostRules) =>
   hostBranches(host, rules)
     .map(({ matchers }) => matchers.map((matcher) => formatMatchers([matcher])).join(','))
-    .map((selector) => wrap(`${name}{${selector}}`))
+    .map((selector) => `${name}{${selector}}`)
     .join(' or ');
 
 /** One series whatever the labels: the highest, so a host with several sensors shows its hottest. */
@@ -67,13 +62,19 @@ export function gpuNowQuery(
   rangeMs: number
 ): string {
   const { name, scale, counter } = GPU_NOW_SERIES[q];
-  // `increase` takes a range selector, and `or` joins instant vectors only: it goes in each branch.
-  const increase = (selector: string) => `increase(${selector}[${rangeMs / 1000}s])`;
-  const branches = union(name, host, rules, counter ? increase : undefined);
-  return `max by (gpu, modelName, pci_bus_id) (${branches})${scale}`;
+  const now = `max by (gpu, modelName, pci_bus_id) (${union(name, host, rules)})`;
+  if (!counter) return `${now}${scale}`;
+  // A GPU has a series for each job with dcgm-exporter's `hpc_job` label, and a new one when a label
+  // is added: the increase of each would give the largest job, so they are joined first. The
+  // subquery has no step, so it takes the site's evaluation interval: 1 min by default, 5 samples
+  // in the shortest range of the pages (5 min), where `increase` needs two.
+  return `increase((${now})[${rangeMs / 1000}s:])${scale}`;
 }
 
-/** The GPUs seen in 7 days, for every host: one series per GPU, with its labels. */
+/**
+ * The GPUs seen in 7 days, for every host, with their labels. A GPU has several series when a label
+ * changed, or with an `hpc_job` for each job: the reader keeps one for each host and `gpu`.
+ */
 export const GPU_INVENTORY = `last_over_time(${GPU_SERIES.gpuTemperature.name}[7d])`;
 
 /** Every series of a host, for a link to Prometheus. */

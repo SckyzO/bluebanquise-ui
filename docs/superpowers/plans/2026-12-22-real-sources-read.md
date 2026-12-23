@@ -481,7 +481,7 @@ expect(gpuQuery('gpuUtilization', 'g042', { labels: ['host'], bmcName: 'bmc-{hos
   'max by (gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{host="g042"} or DCGM_FI_DEV_GPU_UTIL_RATIO{host="",instance=~"(g042|bmc-g042)(:[0-9]+)?"}) * 100'
 );
 expect(gpuNowQuery('energy', 'g042', { labels: ['host'], bmcName: '{host}-bmc' }, 1_800_000)).toBe(
-  'max by (gpu, modelName, pci_bus_id) (increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"}[1800s]) or increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}[1800s])) / 3.6e6'
+  'increase((max by (gpu, modelName, pci_bus_id) (DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="g042"} or DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{host="",instance=~"g042(-bmc)?(:[0-9]+)?"}))[1800s:]) / 3.6e6'
 );
 ```
 
