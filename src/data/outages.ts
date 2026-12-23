@@ -15,7 +15,7 @@ export type Outage = {
 };
 
 /** A refusal or a wrong question is an answer: the tool is there. */
-export const isQuiet = (failure: ReadFailure | null): failure is ReadFailure =>
+export const isQuiet = (failure: ReadFailure): boolean =>
   holds(failure) && (failure.kind === 'down' || failure.kind === 'unreadable');
 
 /** The failures of a source read by these, and whether they all answered once. */
@@ -37,7 +37,7 @@ export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'
     })),
   ];
   const quiet = all.flatMap(({ name, answered, failures }) => {
-    const since = failures.filter(isQuiet).map((failure) => failure.since);
+    const since = failures.flatMap((f) => (f !== null && isQuiet(f) ? f.since : []));
     return since.length === 0 ? [] : [{ name, answered, since: Math.min(...since) }];
   });
   if (quiet.length === 0) return null;
