@@ -12,7 +12,7 @@
 
 ## Decisions
 
-The maintainer's, 2026-12-23:
+The maintainer's, 2026-12-23, who also approved the plan and its build by one subagent per task:
 
 1. Live mode refuses to start when it cannot open its database. One line says what to mount and which uid must own it.
 2. `BBUI_DATABASE_URL` keeps its SQLite default, `sqlite:/var/lib/bluebanquise-ui/bbui.db`.
