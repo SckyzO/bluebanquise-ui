@@ -3,10 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
+import { NoDataYet } from '../components/NoDataYet';
+import { Panel } from '../components/Panel';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
-import { useSnapshot } from '../data/source';
+import { readRefreshError } from '../data/refreshError';
+import { useSnapshot, useSource } from '../data/source';
 import { AlertDetail } from './alerts/AlertDetail';
 import { AlertFilters } from './alerts/AlertFilters';
 import { AlertGroups } from './alerts/AlertGroups';
@@ -18,6 +21,8 @@ import {
 import { filterAlerts, groupAlerts, type AlertFilter } from './alerts/groups';
 import { Routing } from './alerts/Routing';
 import { Silences } from './alerts/Silences';
+import { unanswered } from './alerts/unanswered';
+import { Unreached } from './alerts/Unreached';
 import { useAlertActions } from './alerts/useAlertActions';
 import { alertmanagerUrl } from '../app/links';
 import { withParams } from '../app/withParams';
@@ -26,12 +31,17 @@ const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
+const selectUnreached = (s: Snapshot) => s.unreached;
 
 export function Alerts() {
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
+  const reads = useSnapshot(selectReads);
+  const unreached = useSnapshot(selectUnreached);
+  const { can } = useSource();
   const { links } = useConfig();
   const { canSilence } = useRole();
   const actions = useAlertActions();
@@ -106,6 +116,16 @@ export function Alerts() {
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
+  const waiting = unanswered(filter, reads, shown.length);
+  // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
+  // others.
+  const pendingError =
+    filter.state === 'pending' || filter.state === 'all'
+      ? readRefreshError(reads.pending, 'Prometheus')
+      : null;
+  const refreshError =
+    (filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')) ??
+    pendingError;
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -120,17 +140,39 @@ export function Alerts() {
         }
       />
       <AlertFilters filter={filter} onChange={setFilter} />
+      <Unreached unreached={unreached} />
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <AlertGroups
-          groups={groups}
-          now={now}
-          total={shown.length}
-          onOpen={open}
-          silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
-        />
+        {waiting === null ? (
+          <AlertGroups
+            groups={groups}
+            hosts={byName}
+            now={now}
+            total={shown.length}
+            pendingOnly={reads.alerts.asOf === null}
+            pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
+            refreshError={refreshError}
+            onOpen={open}
+            silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
+          />
+        ) : (
+          <Panel title="Alerts" flush>
+            <NoDataYet waiting={waiting} />
+          </Panel>
+        )}
         <div className="flex flex-col gap-6">
-          <Silences silences={silences} now={now} onExpire={canSilence ? actions.expire : null} />
-          <Routing />
+          {reads.silences.asOf === null ? (
+            <Panel title="Silences" flush>
+              <NoDataYet waiting={{ read: reads.silences, source: 'Alertmanager' }} />
+            </Panel>
+          ) : (
+            <Silences
+              silences={silences}
+              now={now}
+              refreshError={readRefreshError(reads.silences, 'Alertmanager')}
+              onExpire={canSilence ? actions.expire : null}
+            />
+          )}
+          {can.routing && <Routing />}
         </div>
       </div>
       {openFp !== null && (

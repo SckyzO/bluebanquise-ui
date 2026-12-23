@@ -1,15 +1,17 @@
 import { NotificationsPanel, toast } from '@sckyzo/cosmos-react';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Notification, Snapshot } from '../data/model';
 import { JobId } from '../components/JobId';
+import { noDataText } from '../data/noData';
 import { useSnapshot } from '../data/source';
 import { useRun } from './directorContext';
 import { useRole } from './role';
-import { MissingContext } from './site';
 import { formatClock, useTimeZone, zoneSuffix } from './time';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
+const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
+const selectNoJobs = (s: Snapshot) => s.reads.packJobs.asOf === null;
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
 
@@ -27,7 +29,9 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
   const { canRead } = useRole();
-  const noAlerts = useContext(MissingContext).includes('alertmanager');
+  const alertsRead = useSnapshot(selectAlertsRead);
+  const noAlerts = alertsRead.asOf === null;
+  const noJobs = useSnapshot(selectNoJobs);
   const timeZone = useTimeZone();
   const notifications = useMemo(
     () => (canRead ? all : all.filter((n) => n.kind === 'alert')),
@@ -92,13 +96,15 @@ export function Notifications() {
         />
         <NotificationsPanel.List>
           {notifications.length === 0 ? (
-            // With no Alertmanager to read, an empty bell must not read as "all is well".
+            // Before the first answer of Alertmanager, an empty bell must not read as "all is well".
             <NotificationsPanel.Empty
-              title={noAlerts ? 'Not connected yet' : 'No notification'}
+              title={noAlerts ? 'No data yet' : 'No notification'}
               subtitle={
                 noAlerts
-                  ? 'Alerts need Alertmanager. They come with a next version.'
-                  : 'Alerts and finished jobs show up here.'
+                  ? noDataText({ read: alertsRead, source: 'Alertmanager' })
+                  : noJobs
+                    ? 'Alerts show up here.'
+                    : 'Alerts and finished jobs show up here.'
               }
             />
           ) : (

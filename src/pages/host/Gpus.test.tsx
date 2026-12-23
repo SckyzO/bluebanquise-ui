@@ -462,12 +462,44 @@ describe('the GPUs section', () => {
     expect(row.getByText('37')).toHaveTextContent(/^37$/);
   });
 
-  it('says the exporter does not answer when now has no GPU', async () => {
+  it('says the exporter does not answer when now has no GPU, and keeps the charts of the range', async () => {
     mount(bent({ now: () => [] }));
     expect(
       await screen.findByText('No answer from dcgm-exporter on g042: the GPUs have no numbers now.')
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
+    await waitFor(() => expect(charts.size).toBe(6));
+    for (const { key, title } of GPU_CHARTS) {
+      expect(chartOf(title).series.map((s) => s.name)).toEqual([
+        'GPU 0',
+        'GPU 1',
+        'GPU 2',
+        'GPU 3',
+      ]);
+      expect(within(card(key)).getAllByText('no sample')).toHaveLength(4);
+      expect(card(key)).toHaveTextContent(/min .* max /);
+    }
+  });
+
+  it('keeps a chart that could not be read while the exporter does not answer, and says why', async () => {
+    const source = bent({ now: () => [] });
+    mount({
+      ...source,
+      queryGpuRange: (q: GpuRangeQuery) =>
+        q.metric === 'gpuSmClock'
+          ? Promise.reject(new Error('Prometheus is down'))
+          : source.queryGpuRange(q),
+    });
+    await screen.findByText(/^No answer from dcgm-exporter on g042/);
+    await waitFor(() => expect(charts.size).toBe(5));
+    const clock = within(card('gpuSmClock'));
+    expect(clock.getByText('Could not read this series')).toBeInTheDocument();
+    expect(clock.getByText('Prometheus is down')).toBeInTheDocument();
+  });
+
+  it('draws no chart when neither now nor the range has a GPU', async () => {
+    mount(bent({ now: () => [], ...NO_LINES }));
+    await screen.findByText(/^No answer from dcgm-exporter on g042/);
     expect(document.querySelectorAll('[data-gpu-metric]')).toHaveLength(0);
     expect(screen.getByRole('region', { name: 'GPUs' })).toBeInTheDocument();
   });
@@ -583,6 +615,53 @@ describe('the GPUs section', () => {
     const clock = within(card('gpuSmClock'));
     expect(await clock.findByText('Could not read this series')).toBeInTheDocument();
     expect(clock.getByText('Prometheus is down')).toBeInTheDocument();
+  });
+
+  it('keeps the table and the charts when their refresh fails, and says so on each', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const source = bent();
+    let broken = false;
+    const down = () => Promise.reject(new Error('Prometheus does not answer.'));
+    mount({
+      ...source,
+      queryGpus: (q) => (broken ? down() : source.queryGpus(q)),
+      queryGpuRange: (q) => (broken ? down() : source.queryGpuRange(q)),
+    });
+    await act(async () => {});
+    const lines = GPU_CHARTS.map((c) => chartOf(c.title).series);
+    broken = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    const SAID = 'Could not refresh: Prometheus does not answer.';
+    // One for the table, one per chart.
+    expect(screen.getAllByText(SAID)).toHaveLength(7);
+    expect(within(table()).getByText('GPU 3')).toBeInTheDocument();
+    for (const { key } of GPU_CHARTS) {
+      expect(within(card(key)).getByText(SAID)).toBeInTheDocument();
+      expect(card(key)).toHaveTextContent(/min .* max /);
+    }
+    expect(GPU_CHARTS.map((c) => chartOf(c.title).series)).toEqual(lines);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("keeps the BMC's power in the total when its refresh alone fails, and says so", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const source = bent(NO_LINES);
+    let broken = false;
+    mount({
+      ...source,
+      queryRange: (q) =>
+        broken ? Promise.reject(new Error('Prometheus does not answer.')) : source.queryRange(q),
+    });
+    await act(async () => {});
+    expect(footRow()).toHaveTextContent('BMC');
+    broken = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(footRow()).toHaveTextContent('BMC');
+    expect(screen.getByText('Could not refresh: Prometheus does not answer.')).toBeVisible();
   });
 
   it('shows the target of Open in Grafana in a toast', async () => {

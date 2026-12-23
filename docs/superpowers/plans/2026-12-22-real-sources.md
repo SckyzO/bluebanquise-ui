@@ -553,7 +553,7 @@ setRole: ((role: Role) => void) | null;    // null in live
 export function createLiveSource(): DataSource; // an empty snapshot, every query rejects
 ```
 
-- `Needs` shows Cosmos's `EmptyState`: title "Not connected yet", text "This page needs the Supervision pack. It comes with a next version." The names: `Alertmanager`, `Prometheus`, `the Supervision pack`, `the Operation pack`, `the Slurm pack`, `Loki`, `slurmrestd`.
+- `Needs` shows Cosmos's `EmptyState`: title "Not connected yet", text "This page needs the Supervision pack. It comes with a next version.", or "This card needs …" in a card. The names: `Alertmanager`, `Prometheus`, `the Supervision pack`, `the Operation pack`, `the Slurm pack`, `Loki`, `slurmrestd`.
 - In this pull request `missing` holds every part. The routes: Overview, Operations, Hosts and a host need `supervision`, Slurm needs `slurm`, Alerts `alertmanager`, Logs `loki`. Profile opens. `settings` is not a source: while it is missing, Settings is not in the sidebar and its route is the Not found page. PR 3 brings it back, read only.
 - With no `loki` in `tools`, Logs is in neither the sidebar nor the palette, and its route is the Not found page.
 - The snapshot of `createLiveSource` has no host, no alert, `asOf: 0` on each source, and never changes. `act` and `store` throw `Error('BBUI only reads this site')`.

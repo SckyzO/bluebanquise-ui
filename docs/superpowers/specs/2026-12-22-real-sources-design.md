@@ -184,8 +184,9 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 
 - **No general log lines in the snapshot.** `Snapshot.logs` goes: the host page's log card and section, and the Logs page, each run their own query (`queryLogs`), and the unit filter reads the names above. Loki's tile counts the pack events of the last 24 hours.
 - **By role.** The source starts after `/me` and never asks for what the role cannot read, so a 403 is a real surprise and not a normal answer.
-- **One failure stays alone.** Each read has its own timer, its own last answer and its own error. A read never starts while the one before is still running.
-- **A hidden tab** keeps Alertmanager only, for the notifications. The rest stops, and runs at once when the tab shows again.
+- **One failure stays alone.** Each read has its own timer, its own last answer and its own error. A read never starts while the one before is still running. A failure is dated from the last answer, the time its tile shows, or from its own question when that left more than 35 s later: a host list read every 10 minutes has not been silent for ten.
+- **The questions of a page** (added while building the live source), its charts and the GPUs table, go to Prometheus three at a time, and the others wait for their turn. Over HTTP/1.1 a browser keeps six connections to a site, so a Prometheus that hangs would else hold them all, and the alerts of Alertmanager would come late. A page that is left gives its questions up. When one finds Prometheus down, those that wait fail with it.
+- **A hidden tab** keeps Alertmanager only, for the notifications. The rest stops, the charts of the page included, and runs at once when the tab shows again.
 - **A new snapshot** comes out at most once a second, and every 5 s with no new data, so ages move.
 - **The time.** `snapshot.now` is the browser's clock, corrected by the `Date` header of BBUI's own answers when they differ by more than 2 s. A laptop five minutes late would otherwise turn every host gray.
 
@@ -222,11 +223,11 @@ BBUI asks BlueBanquise for one optional field on `GET /webui/cluster/api/hosts` 
 - **Alerts and instant answers** go through one function, `hostOf(labels)`.
 - **A BMC's name.** Today the ipmi exporter's `instance` is the BMC's name, and nothing else names the host. `hosts.bmcName`, default `{host}-bmc`, says how it is built, so `c017-bmc` is c017 (my call). A site with other names sets it, or adds the `host` label the lab proposes.
 - **A name the inventory does not have**, such as `prometheus` or `mg1:9341` on a site that does not list mg1, is no host: the alert goes with the cluster-wide ones, and its labels still show it.
-- **A query for one host** has to match either rule, so it is a union. For load:
+- **A query for one host** has to match either rule, so it is a union. Each branch leaves out what a label before its own names, as the silences of section 11 do, so that the query and `hostOf` agree. For load:
 
 ```
 max(
-  node_load1{host="c017"} or node_load1{node="c017"} or node_load1{instance=~"c017(-bmc)?(:[0-9]+)?"}
+  node_load1{host="c017"} or node_load1{host="",node="c017"} or node_load1{host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}
 )
 ```
 
@@ -236,11 +237,12 @@ max(
 ### 6. Alerts
 
 - **Alertmanager is the list.** Prometheus adds the pending ones, as today.
+- **From pending to firing** (added while building the live source): the two tools are read apart, so an alert that fires would be missing until Alertmanager's next answer, or be there twice until Prometheus'. An alert seen pending stays listed as pending until Alertmanager has it, for 2 minutes at most, and leaves the pending ones as soon as Alertmanager does. It is not shown as firing before: Prometheus knows no silence, and a silenced alert would be notified. Alertmanager's alert is the one of Prometheus whose labels it all has, the most labels first. When a site changes a label on the way, it is the firing one with the same name and the same host.
 - **Three site settings** take Prometheus matchers (`alertname=~"HostInstanceDown|DemoHostDown", job=~".+_node_exporter"`): `alerts.hostDown` (default `alertname="NodeDown"`), `alerts.bmcDown` (`alertname="NodeBMCUnreachable"`), `alerts.ignore` (none). Both name an alert, and the host still comes from its labels. They replace the names written in `operations/issues.ts` and `actions/impact.ts`. A matcher that does not parse is refused with the configuration warning, and the default applies.
 - **Hosts are counted, not alerts,** wherever BBUI says how many hosts or BMCs are down: one mute BMC can fire several alerts.
 - **An alert about the whole cluster** can carry a host's name all the same: the lab's `SlurmJobsPendingHigh` has only `instance="mg1:9341"`, the machine that measures it. `alerts.clusterWide` lists such alerts by name (maintainer), none by default. They have no host, whatever their labels, and silencing mg1 leaves them alone (section 11). It is a list of names, not a matcher, because a silence has to leave them out (my call).
 - **An ignored alert** is nowhere in BBUI: no count, no list, no notification.
-- **An alert that Prometheus fires and Alertmanager does not have** is invisible today, and it is what happens when Alertmanager is down. When it lasts more than 2 minutes, the Alerts page says above its list: "3 alerts fire in Prometheus and have not reached Alertmanager", with their names (maintainer). The counters stay Alertmanager's. An alert counts as reached when Alertmanager holds one with the same name and the same host.
+- **An alert that Prometheus fires and Alertmanager does not have** is invisible today, and it is what happens when Alertmanager is down. When it lasts more than 2 minutes, the Alerts page says above its list: "3 alerts fire in Prometheus and have not reached Alertmanager", with their names (maintainer). The counters stay Alertmanager's. An alert counts as reached when Alertmanager holds it, found by its labels as above: the twin of another mount point does not count for it.
 - **The group wait** the feed uses for its toasts, 4 s, stays: it is BBUI's own pause before it groups toasts, not Alertmanager's.
 
 ### 7. The pages
@@ -309,12 +311,17 @@ max(
 
 | Failure | What the reader sees |
 |---|---|
-| Two failed reads in a row | A banner at the top of every page. The data stays |
+| Two failed reads in a row | A banner at the top of every page. The data stays, and the source's tile says how old it is: "Does not answer. 1 pending, 2 minutes ago" |
+| One failure after which the source is left alone for long: a pack or the federator refuses a good login, or does not answer within 35 s | The same banner, at once. Of a host list that refuses, it says "The cluster's host list refused a login that BBUI accepts. No new data for 2 minutes. Showing its last data." |
+| Two answers in a row that BBUI cannot read | The same banner, which then says "Alertmanager has given no answer BBUI can read for 40 seconds." The tile gives its last text and its age, then what came in place of the data: "3 firing, 2 minutes ago. Alertmanager answered something BBUI cannot read." |
 | Three refresh periods without a new answer | The tile says "Stale". A pack's hosts turn gray |
 | No answer since the page opened | "No data yet" on the tile; the pages say which source they wait for |
 | A pack's summary is a 404 | "Not installed on this site": no banner, and its columns and pages are absent |
 | 403 | "Your account cannot read <source>." Never an outage |
-| 401 | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
+| Alertmanager starts to answer 403, 404 or 400 | No banner. The alerts and the silences stay, under "Could not refresh: Alertmanager answered HTTP 404." |
+| Prometheus starts to answer one of these | No banner. The Alerts page says the same of Prometheus, under Pending, and under All when it has nothing to say of Alertmanager |
+| 401 from BBUI | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
+| 401 from a pack or the federator | They answer it to a good login too, while `users.yml` is broken. So `/api/v1/me` is asked before each of their reads, and they are asked only when it accepts the login. If one refuses it all the same, the read has failed, and is tried again after 10 minutes at least, since each try opens the login window |
 | Loki or slurmrestd not configured | Logs is absent and Loki's tile says "Not configured"; slurmrestd has no tile, so the jobs card says it |
 
 ```
@@ -326,14 +333,19 @@ max(
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-- One banner for all, with the oldest failure's age. It goes away on the first good answer.
+- One banner for all, with the age of the source that has been quiet the longest. The age counts from its last answer, or from its first question that failed when it never answered or had not been asked for more than 35 s, as the host list. After more than three minutes without a question (a hidden tab, a machine asleep), the age starts again from the return, and the banner of a failure that already counted stays. The banner goes away on the first good answer.
+- **An error shows as one at a glance**: an amber triangle comes before each "Could not refresh" line, and the source's tile has an amber badge with the same triangle where "OK" sits, "No answer" for a source that is silent and "Error" for one that answers something else than its data.
+- **Between one failure and two**, nothing changes on screen: the tile keeps its state until the banner shows. A refusal, a wrong question, or a failure followed by a long wait shows at once.
+- **After a failure**, a read comes again after 30 s when its period is longer: the host list would otherwise be missing for 10 minutes.
 - **Gray follows the packs' own rule**, 3 × the `refresh` that the summary gives, counted from `as_of`. A site that probes every 30 minutes turns gray after 90, while the banner has been there since the first minute.
-- **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
-- **Notifications:** a source that comes back does not replay what it already announced. The rule that tells a new alert, by name and host (`src/data/transitions.ts`), does not change.
+- **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. When only its value cannot be read, the card says why beside the curve, and does not say "now". A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
+- **A value with no sample now** does not hide its past. A host that has just died keeps its curves, with "—" and the time of the last point drawn: "last point 08:50:00 UTC". The CPU and GPU tiles say "No sample now", and the GPU tile is absent only when its range has no sample either.
+- **An open alert** that fires and does not reach Alertmanager is not over: its drawer says "This alert fires in Prometheus and has not reached Alertmanager".
+- **Notifications** start with the first answer of Alertmanager: what fires then was there before. A source that comes back does not replay what it already announced. A new alert is told by its name and host (`src/data/transitions.ts`), and the same fingerprint is the same alert even when its host changes, as it does when the host list arrives after the alerts.
 
 ### 10. Not connected yet
 
-From the first read pull request to the last, a page or a card whose source has no code yet shows Cosmos's `EmptyState`: "Not connected yet", "This page needs the Supervision pack. It comes with a next version." One component, removed by the fourth pull request. A test there checks that nothing uses it.
+From the first read pull request to the last, a page or a card whose source has no code yet shows Cosmos's `EmptyState`: "Not connected yet", with "This page needs the Supervision pack. It comes with a next version." on a page and "This card needs …" in a card. One component, removed by the fourth pull request. A test there checks that nothing uses it.
 
 ### 11. The actions
 

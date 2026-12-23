@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from 'react';
-import type { Can, StoreRole } from '../data/source';
+import type { Can, Need, StoreRole } from '../data/source';
 import type { Me } from './session';
 
 export type Role = StoreRole;
@@ -38,7 +38,7 @@ export function roleValue(who: Me, can: Can, setRole: RoleValue['setRole']): Rol
 const FIELDS = { actions: 'canAct', silences: 'canSilence', store: 'canWrite' } as const;
 
 /** Whether the role and the source allow what `needs` names. */
-export const allows = (role: RoleValue, needs: keyof Can): boolean => role[FIELDS[needs]];
+export const allows = (role: RoleValue, needs: Need): boolean => role[FIELDS[needs]];
 
 export const RoleContext = createContext<RoleValue | null>(null);
 

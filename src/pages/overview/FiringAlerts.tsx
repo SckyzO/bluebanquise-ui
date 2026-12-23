@@ -2,7 +2,10 @@ import { ActivityFeed, Card, EmptyState, Link, RelativeTime } from '@sckyzo/cosm
 import type { ReactNode } from 'react';
 import { BellOff, CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { Alert, Snapshot } from '../../data/model';
+import { NoDataYet } from '../../components/NoDataYet';
+import { RefreshError } from '../../components/RefreshError';
 import { ScrollRegion } from '../../components/ScrollRegion';
+import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { firingAlerts } from './stats';
 
@@ -17,6 +20,7 @@ const LOOKS: Record<
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectNow = (s: Snapshot) => s.now;
+const selectRead = (s: Snapshot) => s.reads.alerts;
 
 // Operator: the first FIRST_ROWS, the rest is a click away. Viewer (`fill`): every one, in the
 // column's height, scrolled inside the card.
@@ -25,17 +29,23 @@ const FIRST_ROWS = 4;
 export function FiringAlerts({ fill = false }: { fill?: boolean }) {
   const alerts = useSnapshot(selectAlerts);
   const now = useSnapshot(selectNow);
+  const read = useSnapshot(selectRead);
   const firing = firingAlerts(alerts);
   return (
     <Card padding="none" className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>
       <Card.Header>
         <div className="flex w-full items-center justify-between gap-4">
           <h2 className="text-base font-semibold">Firing alerts</h2>
-          <Link href="/alerts">View all {firing.length}</Link>
+          <Link href="/alerts">
+            {read.asOf === null ? 'View all' : `View all ${firing.length}`}
+          </Link>
         </div>
       </Card.Header>
       <Card.Body className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>
-        {firing.length === 0 ? (
+        <RefreshError error={readRefreshError(read, 'Alertmanager')} className="mb-2" />
+        {read.asOf === null ? (
+          <NoDataYet waiting={{ read, source: 'Alertmanager' }} />
+        ) : firing.length === 0 ? (
           <EmptyState
             compact
             icon={BellOff}

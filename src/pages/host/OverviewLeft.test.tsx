@@ -340,6 +340,7 @@ describe('the 2 x 2 block of the Overview', () => {
     alerts: snap.alerts.filter((a) => a.host === name),
     events: snap.events.filter((e) => e.host === name),
     sources: snap.sources,
+    reads: snap.reads,
     now: snap.now,
   });
 

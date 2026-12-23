@@ -1,5 +1,5 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
@@ -202,5 +202,38 @@ describe('the power chart', () => {
     mount(failing as DataSource, '/?range=30m', null);
     expect(await screen.findByText('The series query failed')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['series', (rangeMs: number) => rangeMs > 30_000],
+    ['headline', (rangeMs: number) => rangeMs === 30_000],
+  ])('keeps the curve and the headline when a refresh of the %s fails', async (_, fails) => {
+    vi.useFakeTimers();
+    try {
+      const source = createSimulatorSource();
+      let broken = false;
+      const queryRange: DataSource['queryRange'] = (q) =>
+        broken && fails(q.end - q.start)
+          ? Promise.reject(new Error('Prometheus does not answer.'))
+          : source.queryRange(q);
+      mount({ ...source, queryRange }, '/?range=30m', null);
+      await act(async () => {});
+      expect(screen.queryByText(/Could not refresh/)).toBeNull();
+      broken = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(screen.getByText('Could not refresh: Prometheus does not answer.')).toBeVisible();
+      expect(screen.getByLabelText(/Cluster power over the/)).toBeInTheDocument();
+      expect(screen.queryByText('—')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      broken = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(screen.queryByText(/Could not refresh/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

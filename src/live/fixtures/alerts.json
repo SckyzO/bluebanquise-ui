@@ -1,0 +1,111 @@
+[
+  {
+    "annotations": {
+      "summary": "c212 is not answering (node_exporter down)"
+    },
+    "endsAt": "2026-12-23T06:09:18.752Z",
+    "fingerprint": "0943f2bef9ab3c4a",
+    "receivers": [
+      {
+        "name": "lab-webhook"
+      }
+    ],
+    "startsAt": "2026-12-23T06:05:18.752Z",
+    "status": {
+      "inhibitedBy": [],
+      "mutedBy": [],
+      "silencedBy": [],
+      "state": "active"
+    },
+    "updatedAt": "2026-12-23T06:05:18.755Z",
+    "labels": {
+      "alertname": "DemoHostDown",
+      "cluster": "atlas",
+      "demo": "true",
+      "fn": "fn_compute",
+      "host": "c212",
+      "instance": "c212:9100",
+      "job": "fn_compute_node_exporter",
+      "rack": "r07",
+      "severity": "critical"
+    }
+  },
+  {
+    "annotations": {
+      "description": "This alert always fires by design. Its absence in your notification channel means the alerting pipeline (cluster ) is broken.",
+      "summary": "Alertmanager dead man switch"
+    },
+    "endsAt": "2026-12-23T06:08:55.718Z",
+    "fingerprint": "0c75efb2e11bb91e",
+    "receivers": [
+      {
+        "name": "lab-webhook"
+      }
+    ],
+    "startsAt": "2026-12-23T06:04:55.718Z",
+    "status": {
+      "inhibitedBy": [],
+      "mutedBy": [],
+      "silencedBy": [],
+      "state": "active"
+    },
+    "updatedAt": "2026-12-23T06:04:55.720Z",
+    "labels": {
+      "alertname": "PrometheusAlertmanagerE2eDeadManSwitch",
+      "component": "system",
+      "severity": "critical",
+      "team": "infra"
+    }
+  },
+  {
+    "annotations": {
+      "summary": "c018 is down in Slurm"
+    },
+    "endsAt": "2026-12-23T06:15:39.047Z",
+    "fingerprint": "169faf97674e5c0b",
+    "receivers": [
+      {
+        "name": "lab-webhook"
+      }
+    ],
+    "startsAt": "2026-12-23T06:04:39.047Z",
+    "status": {
+      "inhibitedBy": [],
+      "mutedBy": [],
+      "silencedBy": [],
+      "state": "active"
+    },
+    "updatedAt": "2026-12-23T06:05:39.066Z",
+    "labels": {
+      "alertname": "SlurmNodeCritical",
+      "instance": "mg1:9341",
+      "node": "c018",
+      "severity": "critical"
+    }
+  },
+  {
+    "annotations": {
+      "summary": "Load above the cores on c017"
+    },
+    "endsAt": "2026-12-23T06:15:39.047Z",
+    "fingerprint": "20a57fe692c9e390",
+    "receivers": [
+      {
+        "name": "lab-webhook"
+      }
+    ],
+    "startsAt": "2026-12-23T06:04:39.047Z",
+    "status": {
+      "inhibitedBy": [],
+      "mutedBy": [],
+      "silencedBy": ["ded556b8-b270-4fa9-822d-906853180853"],
+      "state": "suppressed"
+    },
+    "updatedAt": "2026-12-23T06:05:39.066Z",
+    "labels": {
+      "alertname": "HostSystemLoadHigh",
+      "host": "c017",
+      "severity": "warning"
+    }
+  }
+]

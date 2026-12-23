@@ -10,6 +10,8 @@ import { DataSourceProvider, type DataSource } from './source';
 import { useGpuNow, useGpuRange } from './useGpuQuery';
 
 const HOUR = 3_600_000;
+/** What ends a question given up: usePolledQuery's own. */
+const signal = expect.any(AbortSignal) as AbortSignal;
 const unused = (): never => {
   throw new Error('No action in this test');
 };
@@ -126,6 +128,7 @@ describe('useGpuRange and useGpuNow', () => {
       start: 10_000_000 - 1_800_000,
       end: 10_000_000,
       stepMs: 5000,
+      signal,
     });
     const q = queryGpuRange.mock.calls[0]![0];
     expect(q.end - q.start).toBe(1_800_000);
@@ -158,6 +161,7 @@ describe('useGpuRange and useGpuNow', () => {
       host: 'g042',
       start: 10_010_000 - 30_000,
       end: 10_010_000,
+      signal,
     });
     range.unmount();
     now.unmount();
@@ -194,6 +198,7 @@ describe('useGpuRange and useGpuNow', () => {
       host: 'g042',
       start: 10_005_000 - WEEK,
       end: 10_005_000,
+      signal,
     });
     expect(live.queryGpuRange).toHaveBeenCalledTimes(1);
   });
@@ -205,7 +210,12 @@ describe('useGpuRange and useGpuNow', () => {
     });
     await act(async () => {});
     expect(queryGpus).toHaveBeenCalledTimes(1);
-    expect(queryGpus).toHaveBeenCalledWith({ host: 'g042', start: 7_200_000, end: 9_000_000 });
+    expect(queryGpus).toHaveBeenCalledWith({
+      host: 'g042',
+      start: 7_200_000,
+      end: 9_000_000,
+      signal,
+    });
     expect(result.current.value).toEqual([GPU0]);
     expect(result.current.end).toBe(9_000_000);
   });

@@ -58,6 +58,7 @@ export const runEnvOf = (source: DataSource): RunActionEnv => ({
         alerts: snap.alerts.filter((a) => a.host === name),
         events: snap.events.filter((e) => e.host === name),
         sources: snap.sources,
+        reads: snap.reads,
         now: snap.now,
       });
       if (at === null) continue;

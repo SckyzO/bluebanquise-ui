@@ -17,6 +17,8 @@ function sessionOf(me: Me) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    refuse: () => {},
+    check: () => Promise.resolve('accepted'),
   };
   const become = (next: Me) => {
     current = next;

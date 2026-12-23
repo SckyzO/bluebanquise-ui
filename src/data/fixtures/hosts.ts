@@ -81,6 +81,7 @@ export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): Ho
     alerts: snap.alerts.filter((a) => a.host === host),
     events: snap.events.filter((e) => e.host === host),
     sources: snap.sources,
+    reads: snap.reads,
     now: snap.now,
   };
 }

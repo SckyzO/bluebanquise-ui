@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { INVENTORY } from '../../sim/inventory';
 import { serialize } from '../../sim/serialize';
 import { createWorld } from '../../sim/world';
-import { NO_PART, partsOf } from './parts';
+import type { FailureKind, ReadFailure } from '../model';
+import { holds, NO_PART, partsOf } from './parts';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const wire = serialize(createWorld(NOW), NOW);
@@ -35,5 +36,31 @@ describe('partsOf', () => {
     const parts = partsOf({ ...wire, summaries }, INVENTORY, NOW);
     expect(parts.summaries.slurm).toEqual(NO_PART);
     expect(parts.summaries.operation.data?.pack).toBe('operation');
+  });
+});
+
+describe('holds', () => {
+  const failed = (kind: FailureKind, count: number): ReadFailure => ({
+    kind,
+    message: '',
+    since: NOW,
+    count,
+  });
+
+  it('counts a tool that is down, or that cannot be read, from the second failure in a row', () => {
+    for (const kind of ['down', 'unreadable'] as const) {
+      expect(holds(failed(kind, 1))).toBe(false);
+      expect(holds(failed(kind, 2))).toBe(true);
+    }
+  });
+
+  it('counts a refusal, a wrong question and an absent route at once', () => {
+    for (const kind of ['refused', 'rejected', 'absent'] as const) {
+      expect(holds(failed(kind, 1))).toBe(true);
+    }
+  });
+
+  it('is false with no failure', () => {
+    expect(holds(null)).toBe(false);
   });
 });

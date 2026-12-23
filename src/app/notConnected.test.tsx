@@ -19,8 +19,6 @@ describe('Needs', () => {
   });
 
   it.each([
-    ['alertmanager', 'Alertmanager'],
-    ['prometheus', 'Prometheus'],
     ['supervision', 'the Supervision pack'],
     ['operation', 'the Operation pack'],
     ['slurm', 'the Slurm pack'],
@@ -38,5 +36,21 @@ describe('Needs', () => {
       screen.getByText(`This page needs ${name}. It comes with a next version.`)
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('speaks of the page under a heading, and of the card under a title', () => {
+    render(
+      <MissingContext value={['supervision']}>
+        <Needs part="supervision" heading="Hosts" />
+        <Needs part="supervision" title="Cluster map" />
+      </MissingContext>
+    );
+    const needs = (what: string) =>
+      `This ${what} needs the Supervision pack. It comes with a next version.`;
+    expect(screen.getByRole('region', { name: 'Cluster map' })).toHaveTextContent(needs('card'));
+    expect(screen.getAllByText(/ needs /).map((p) => p.textContent)).toEqual([
+      needs('page'),
+      needs('card'),
+    ]);
   });
 });

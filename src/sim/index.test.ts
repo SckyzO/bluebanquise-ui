@@ -1207,3 +1207,36 @@ describe('the GPU answers of the source', () => {
     expect(source.hostDetail('c017')!.inventory.gpus).toEqual([]);
   });
 });
+
+describe('the hosts of the simulated alerts', () => {
+  it.each(['gpu', 'rack', 'plan'] as const)(
+    'are those of their host label all along the %s scenario',
+    (id) => {
+      const source = createSimulatorSource();
+      const unsubscribe = source.subscribe(() => {});
+      const { director } = source;
+      director.select(id);
+      const seen = { hosted: 0, hostless: 0 };
+      const check = () => {
+        const { alerts } = source.getSnapshot();
+        for (const { host, labels } of alerts) {
+          expect(host).toBe(labels.host ?? null);
+          seen[host === null ? 'hostless' : 'hosted']++;
+        }
+      };
+      check();
+      for (const step of director.getState().scenario!.steps) {
+        director.next();
+        expect(director.getState().scenario!.steps[director.getState().step]).toBe(step);
+        for (let s = 0; s < 20; s++) {
+          vi.advanceTimersByTime(1000);
+          check();
+        }
+      }
+      expect(seen.hosted).toBeGreaterThan(0);
+      expect(seen.hostless).toBeGreaterThan(0);
+      unsubscribe();
+    },
+    SLOW
+  );
+});

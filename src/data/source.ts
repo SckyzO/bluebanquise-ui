@@ -143,7 +143,7 @@ export interface StoreActions {
   linkSilence(silenceId: string, hosts: string[]): void;
 }
 
-/** What a source does beyond reading. A control it cannot serve is absent, whatever the role. */
+/** What a source does beyond reading. What it cannot serve is absent, whatever the role. */
 export interface Can {
   /** The actions on the packs. */
   actions: boolean;
@@ -151,7 +151,15 @@ export interface Can {
   silences: boolean;
   /** BBUI's own store: claims, notes, plans. */
   store: boolean;
+  /** Says how Alertmanager routes: its groups, its waits, its receivers. */
+  routing: boolean;
 }
+
+/** What an action can need of a source. */
+export type Need = Exclude<keyof Can, 'routing'>;
+
+/** A question that its asker can give up: it then rejects. The simulator answers at once. */
+export type Abandonable = { signal?: AbortSignal };
 
 export interface DataSource {
   /** Fixed for the life of the source. */
@@ -178,20 +186,22 @@ export interface DataSource {
   /**
    * Prometheus `query_range` for one series: the cluster power, or a metric of one host, over
    * `(start, end]` on the multiples of `stepMs`. A source with less history than asked for gives
-   * what it has, or a generated past, as the simulator does. Rejects an unknown host.
+   * what it has, or a generated past, as the simulator does. Rejects an unknown host, once the
+   * inventory has answered, and with the message of Prometheus when it refuses the query.
    */
-  queryRange(q: RangeQuery): Promise<Series>;
+  queryRange(q: RangeQuery & Abandonable): Promise<Series>;
   /**
    * One `query_range` for a chart of the GPUs: one series per GPU of the host, by `gpu`. Rejects
    * an unknown host.
    */
-  queryGpuRange(q: GpuRangeQuery): Promise<GpuSeries[]>;
+  queryGpuRange(q: GpuRangeQuery & Abandonable): Promise<GpuSeries[]>;
   /**
    * The GPUs of a host and their numbers at `end`: one `GET /api/v1/query` per number of the GPUs
    * table (dcgm-exporter's families, see `GpuNowWire`), the increases over `(start, end]`. Empty
-   * for a host with no GPU or that does not answer. Rejects an unknown host.
+   * for a host with no GPU or that does not answer. A query that fails leaves its number null, and
+   * all of them reject. Rejects an unknown host.
    */
-  queryGpus(q: { host: string; start: number; end: number }): Promise<HostGpu[]>;
+  queryGpus(q: { host: string; start: number; end: number } & Abandonable): Promise<HostGpu[]>;
   /**
    * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
    * who reads no free text (phase 2: 403).

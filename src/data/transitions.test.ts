@@ -28,6 +28,23 @@ describe('alertKey', () => {
     ];
     expect(new Set(keys.map(alertKey)).size).toBe(3);
   });
+
+  it('tells two machines outside the inventory apart by their instance, pending or firing', () => {
+    const on = (instance: string, state: Alert['state']): Alert => ({
+      ...alert('TargetDown', null, state),
+      labels: { alertname: 'TargetDown', instance },
+    });
+    expect(alertKey(on('sw1:9116', 'firing'))).not.toBe(alertKey(on('sw2:9116', 'firing')));
+    expect(alertKey(on('sw1:9116', 'pending'))).toBe(alertKey(on('sw1:9116', 'firing')));
+  });
+
+  it('does not take a machine outside the inventory for the host of the same name', () => {
+    const outside = {
+      ...alert('TargetDown', null, 'firing'),
+      labels: { alertname: 'TargetDown', host: 'old', instance: 'c001' },
+    };
+    expect(alertKey(outside)).not.toBe(alertKey(alert('TargetDown', 'c001', 'firing')));
+  });
 });
 
 describe('alertTransitions', () => {
@@ -76,5 +93,15 @@ describe('alertTransitions', () => {
     // One of the two resolves, the other stays: the logical alert is still firing.
     expect(alertTransitions([a, b], [b])).toEqual({ fired: [], resolved: [] });
     expect(alertTransitions([a, b], [])).toEqual({ fired: [], resolved: [a] });
+  });
+
+  it('an alert whose host changes under the same fingerprint has neither fired nor resolved', () => {
+    const named = alert('TargetDown', 'prometheus', 'firing', 'am-fp');
+    const hostless = alert('TargetDown', null, 'firing', 'am-fp');
+    expect(alertTransitions([named], [hostless])).toEqual({ fired: [], resolved: [] });
+    expect(alertTransitions([hostless], [named])).toEqual({ fired: [], resolved: [] });
+    // Another alert, on no host: the first one is gone.
+    const other = alert('TargetDown', null, 'firing', 'other-fp');
+    expect(alertTransitions([named], [other])).toEqual({ fired: [other], resolved: [named] });
   });
 });

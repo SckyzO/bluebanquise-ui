@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, LIVE_DEFAULTS } from '../config';
 import { CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider } from '../data/source';
 import { createLiveSource } from '../live';
+import { browserClock } from '../live/clock';
 import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { saveOverrides } from './configOverrides';
@@ -13,7 +14,7 @@ import type { OptionalTool } from './mode';
 import { DEFAULT_PREFERENCES } from './preferences';
 import { routes } from './routes';
 import type { Me, Session } from './session';
-import { MissingContext, ToolsContext, type Part } from './site';
+import { MissingContext, ToolsContext, type SitePart } from './site';
 
 // jsdom has no scrollIntoView, which the tab list calls: give it one, and take it away after.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -30,22 +31,18 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: Part[] = [
-  'alertmanager',
-  'prometheus',
-  'supervision',
-  'operation',
-  'slurm',
-  'loki',
-  'slurmrestd',
-  'settings',
-];
+const PARTS: SitePart[] = ['supervision', 'operation', 'slurm', 'loki', 'slurmrestd', 'settings'];
 
 /**
  * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
  * `refuse` has the site refuse the login.
  */
-function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']) {
+function live(
+  me: Me,
+  path = '/',
+  tools: OptionalTool[] = ['loki', 'slurmrestd'],
+  warning: string | null = null
+) {
   let current = me;
   let refused = false;
   const listeners = new Set<() => void>();
@@ -56,18 +53,26 @@ function live(me: Me, path = '/', tools: OptionalTool[] = ['loki', 'slurmrestd']
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    refuse: () => {},
+    check: () => Promise.resolve('accepted'),
   };
   const opened = router(path);
+  const source = createLiveSource({
+    basePath: '/',
+    config: LIVE_DEFAULTS,
+    session,
+    // No source has answered yet.
+    http: { json: () => new Promise(() => {}) },
+    clock: browserClock,
+    now: browserClock.now,
+    hidden: { now: () => false, subscribe: () => () => {} },
+  });
   render(
-    <DataSourceProvider source={createLiveSource()}>
+    <DataSourceProvider source={source}>
       <DirectorProvider director={null}>
         <MissingContext value={PARTS}>
           <ToolsContext value={new Set(tools)}>
-            <App
-              router={opened}
-              loaded={{ config: LIVE_DEFAULTS, warning: null }}
-              session={session}
-            />
+            <App router={opened} loaded={{ config: LIVE_DEFAULTS, warning }} session={session} />
           </ToolsContext>
         </MissingContext>
       </DirectorProvider>
@@ -131,7 +136,13 @@ describe('the Shell and the store', () => {
       can: { ...CAN_NOTHING, store },
       store: { ...real.store, reportFirstSeen },
     };
-    const session: Session = { get: () => JDOE, refused: () => false, subscribe: () => () => {} };
+    const session: Session = {
+      get: () => JDOE,
+      refused: () => false,
+      subscribe: () => () => {},
+      refuse: () => {},
+      check: () => Promise.resolve('accepted'),
+    };
     render(
       <DataSourceProvider source={source}>
         <DirectorProvider director={withDirector ? real.director : null}>
@@ -217,13 +228,24 @@ describe('the Shell of a live site', () => {
     expect(screen.getByRole('button', { name: /jdoe/ })).toBeInTheDocument();
   });
 
-  it('does not say that all is well in the bell while Alertmanager is missing', () => {
+  it('puts the banner of the sources under the one of the configuration', () => {
+    const { refuse } = live(JDOE, '/', undefined, 'config.json could not be read');
+    refuse();
+    expect(
+      within(main())
+        .getAllByRole('alert')
+        .map((banner) => banner.textContent)
+    ).toEqual([
+      'config.json could not be read',
+      'Your login is no longer accepted. Reload the page to sign in again.',
+    ]);
+  });
+
+  it('does not say that all is well in the bell before Alertmanager has answered', () => {
     live(JDOE);
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     const panel = screen.getByRole('dialog', { name: 'Notifications' });
-    expect(panel).toHaveTextContent(
-      'Not connected yetAlerts need Alertmanager. They come with a next version.'
-    );
+    expect(panel).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
     expect(panel).not.toHaveTextContent('No notification');
   });
 
@@ -238,13 +260,9 @@ describe('the Shell of a live site', () => {
 
 describe('a page whose source is not connected yet', () => {
   it.each([
-    ['/', 'Overview', 'the Supervision pack'],
     ['/operations', 'Operations', 'the Supervision pack'],
     ['/hosts', 'Hosts', 'the Supervision pack'],
-    ['/hosts/c017', 'Host', 'the Supervision pack'],
-    ['/hosts/c017/logs', 'Host', 'the Supervision pack'],
     ['/slurm', 'Slurm', 'the Slurm pack'],
-    ['/alerts', 'Alerts', 'Alertmanager'],
     ['/logs', 'Logs', 'Loki'],
   ])('%s says what it waits for, under its heading', (path, heading, source) => {
     live(JDOE, path);

@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import { useContext, useMemo, useState } from 'react';
+import { LoginRefusedContext } from '../../app/role';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import type { KpiKey } from '../../config';
 import { KPI_METRIC } from '../../data/kpiMetric';
+import { refreshErrorOf } from '../../data/refreshError';
 import { CURRENT_RANGE_MS, useRangeQuery } from '../../data/useRangeQuery';
 
 export type Tile = ReturnType<typeof useTile>;
@@ -14,6 +16,7 @@ export type Tile = ReturnType<typeof useTile>;
 export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
   const metric = KPI_METRIC[kpi];
   const { range, rangeMs } = useTimeRange();
+  const refused = useContext(LoginRefusedContext);
   const chart = useRangeQuery(metric, undefined, rangeMs, paused);
   const current = useRangeQuery(metric, undefined, CURRENT_RANGE_MS, paused, chart.end);
   const series = chart.series;
@@ -22,22 +25,36 @@ export function useTile(kpi: KpiKey, paused: boolean, scale: number) {
     return { points: kept, data: kept.map((p) => p.v * scale) };
   }, [series, scale]);
   const last = current.series?.points.at(-1)?.v;
-  const failed = chart.error !== null || current.error !== null;
+  // Whether the last range answered had no point: kept while a new range loads, so that a tile
+  // neither goes nor comes back for that time.
+  const [noPast, setNoPast] = useState(false);
+  if (series !== null && noPast !== (series.points.length === 0)) setNoPast(!noPast);
+  const silent = current.series !== null && last === undefined;
+  // The message of a query that failed with nothing to show.
+  const chartError = chart.series === null ? chart.error : null;
+  const currentError = current.series === null ? current.error : null;
+  const failure = chartError ?? currentError;
   return {
     phrase: rangePhrase(range),
     points,
     data,
-    pausedAt: paused ? chart.end : null,
+    // Where the sparkline ends when that is not now: it is paused, its refresh failed, or the
+    // login is refused.
+    pausedAt: paused || refused || chart.error !== null ? chart.end : null,
     start: chart.start,
     since: chart.since,
-    // The query that failed: the sparkline's, or the headline's.
-    failed,
-    // The message of the sparkline's query: the chart is unreadable without its series.
-    error: chart.error,
-    // Neither the sparkline nor the headline has answered yet.
-    pending: chart.series === null && current.series === null && !failed,
-    // The headline answered, and there is no point: the series does not exist (no GPU).
-    absent: current.series !== null && current.series.points.length === 0,
+    // Why the tile has no value or no sparkline: the message of the query that failed.
+    failure,
+    // The sparkline's alone: the chart is unreadable without its series.
+    error: chartError,
+    // What the sparkline or the headline shows is its last answer: the refresh after it failed.
+    refreshError: refreshErrorOf(chart, current),
+    // Neither the sparkline nor the headline has answered yet, and they still can.
+    pending: !refused && chart.series === null && current.series === null && failure === null,
+    // The headline answered, and there is no point: its exporter is down, or there is no such series.
+    silent,
+    // No point over the range either: the series does not exist (no GPU).
+    absent: silent && noPast,
     last: last === undefined ? undefined : last * scale,
   };
 }

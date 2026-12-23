@@ -3,6 +3,7 @@ import { ErrorState } from '@sckyzo/cosmos-react';
 import { memo, useCallback, useMemo } from 'react';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { useTimeZone } from '../../app/time';
+import { RefreshError } from '../../components/RefreshError';
 import type { GpuSeries, HostGpu } from '../../data/model';
 import type { PolledAnswer } from '../../data/usePolledQuery';
 import { GpuLegend } from './GpuLegend';
@@ -127,7 +128,7 @@ export function GpuChartCard({
   );
   // Every point of every line: the holes of a GPU that lacks a time are left out.
   const values = useMemo(() => lines.flatMap((l) => l.data.filter(Number.isFinite)), [lines]);
-  const stats = answer.error === null ? rangeStats(values) : null;
+  const stats = rangeStats(values);
   const f = chart.format;
   return (
     <div
@@ -155,31 +156,27 @@ export function GpuChartCard({
           </span>
         )}
       </div>
-      {answer.error !== null ? (
-        <ErrorState compact title="Could not read this series" description={answer.error} />
-      ) : (
+      {answer.value === null ? (
         // No answer yet: say nothing, rather than that the GPUs have no sample.
-        answer.value !== null && (
-          <>
-            <GpuLegend
-              chart={chart}
-              gpus={lines.map((l) => l.gpu)}
-              now={now}
-              threshold={threshold}
-            />
-            <div className="mt-3">
-              <GpuPlot
-                chart={chart}
-                times={times}
-                lines={lines}
-                values={values}
-                threshold={threshold}
-                capacityGB={capacityGB}
-                phrase={phrase}
-              />
-            </div>
-          </>
+        answer.error !== null && (
+          <ErrorState compact title="Could not read this series" description={answer.error} />
         )
+      ) : (
+        <>
+          <RefreshError error={answer.error} className="mt-1" />
+          <GpuLegend chart={chart} gpus={lines.map((l) => l.gpu)} now={now} threshold={threshold} />
+          <div className="mt-3">
+            <GpuPlot
+              chart={chart}
+              times={times}
+              lines={lines}
+              values={values}
+              threshold={threshold}
+              capacityGB={capacityGB}
+              phrase={phrase}
+            />
+          </div>
+        </>
       )}
     </div>
   );

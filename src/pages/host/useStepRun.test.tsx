@@ -26,6 +26,7 @@ afterEach(() => {
 const RUN_TIMEOUT = 30_000;
 
 const selectSources = (s: Snapshot) => s.sources;
+const selectReads = (s: Snapshot) => s.reads;
 const selectNow = (s: Snapshot) => s.now;
 
 /** The simulator, with every action the run can send spied on. */
@@ -54,13 +55,14 @@ function useRunOn(name: string) {
   const detail = useHostDetail(name)!;
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
+  const reads = useSnapshot(selectReads);
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
   );
   const events = useSnapshot(
     useCallback((s: Snapshot) => s.events.filter((e) => e.host === name), [name])
   );
-  const input: HostInput = { detail, alerts, events, sources, now };
+  const input: HostInput = { detail, alerts, events, sources, reads, now };
   const steps = runStepsOf(productionSteps(input), (t) => formatWhen(t, now, 'UTC'));
   return useStepRun(input, steps);
 }

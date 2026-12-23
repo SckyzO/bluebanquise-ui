@@ -1,7 +1,6 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import { checkShort } from '../../data/checks';
-import type { Alert, ProbeResult } from '../../data/model';
-import type { PackId } from '../../data/normalize/parts';
+import type { Alert, PackId, ProbeResult } from '../../data/model';
 import { SEVERITY_RANK } from '../../data/systemStates';
 import {
   dataAt,

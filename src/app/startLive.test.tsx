@@ -1,8 +1,11 @@
 import { act, screen, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIVE_DEFAULTS, type Config } from '../config';
+import { NOT_READ } from '../pages/fixtures/livePage';
 import { start } from './start';
 import { startLive } from './startLive';
+import type { Started } from './started';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -15,7 +18,9 @@ let root: Root;
 let answers: Record<string, () => Response>;
 
 const never = () => Promise.reject(new Error('the demo has no place on a live site'));
-const live = (load = (onFailure: () => void) => startLive('/', onFailure)) =>
+type Load = (config: () => Promise<Config>, onFailure: () => void) => Promise<Started>;
+const config = () => Promise.resolve(LIVE_DEFAULTS);
+const live = (load: Load = (config, onFailure) => startLive('/', config, onFailure)) =>
   void start(root, '/', 'live', { demo: never, live: load });
 // The page draws itself when an answer comes, as in the browser: no act() around it.
 const reactEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -32,7 +37,10 @@ beforeEach(() => {
   };
   vi.stubGlobal(
     'fetch',
-    vi.fn((path: string) => Promise.resolve(answers[path]!()))
+    // The tools of the site do not answer, unless a test says so.
+    vi.fn((path: string) =>
+      Promise.resolve((answers[path.split('?')[0]!] ?? (() => json({ error: 'No answer' }, 502)))())
+    )
   );
 });
 afterEach(() => {
@@ -55,7 +63,7 @@ describe('a live site that starts', () => {
     expect(screen.queryByText('BBUI does not answer')).toBeNull();
     // Who is logged in, and that no source is connected yet.
     expect(screen.getByRole('button', { name: /akim/ })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('This page needs the Supervision pack.');
+    expect(screen.getByRole('main')).toHaveTextContent('This card needs the Supervision pack.');
   });
 
   it('reads from the page which optional tools the site has', async () => {
@@ -64,10 +72,10 @@ describe('a live site that starts', () => {
     meta.content = 'loki';
     document.head.append(meta);
     try {
-      const started = await startLive('/', vi.fn());
+      const started = await startLive('/', config, vi.fn());
       expect([...started.tools]).toEqual(['loki']);
       expect(started.director).toBeNull();
-      expect(started.missing).toHaveLength(8);
+      expect(started.missing).toEqual(NOT_READ);
       expect(started.session?.get()).toEqual({ user: 'akim', role: 'viewer' });
     } finally {
       meta.remove();
@@ -94,6 +102,28 @@ describe('a live site that starts', () => {
     expect(screen.queryByText('BBUI does not answer')).toBeNull();
   });
 
+  it('reads the site by the configuration of the page, the second one after an outage', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { '/api/v1/me': me } = answers;
+    const bad = () => json({ error: 'Bad gateway' }, 502);
+    answers = { '/config.json': bad, '/api/v1/me': bad };
+    let started: Started | undefined;
+    live(async (config, onFailure) => (started = await startLive('/', config, onFailure)));
+    await screen.findByRole('heading', { level: 1, name: 'BBUI does not answer' });
+    answers = {
+      '/config.json': () => json({ kpis: { clusterPower: 'site_power' } }),
+      '/api/v1/me': me!,
+    };
+    await vi.advanceTimersByTimeAsync(5_000);
+    await sidebar();
+    vi.mocked(fetch).mockClear();
+    const range = { metric: 'clusterPowerW', start: 0, end: 60_000, stepMs: 5_000 } as const;
+    await expect(started!.source.queryRange(range)).rejects.toThrow('No answer');
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toContain(
+      '/relay/prometheus/api/v1/query_range?query=site_power&start=5&end=60&step=5'
+    );
+  });
+
   it('says that the login is refused, and asks nothing more', async () => {
     answers['/api/v1/me'] = () => json({ error: 'Log in' }, 401);
     live();
@@ -106,6 +136,24 @@ describe('a live site that starts', () => {
     const asked = vi.mocked(fetch).mock.calls.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(fetch).toHaveBeenCalledTimes(asked);
+  });
+
+  it('asks who is logged in again only while the tab shows', async () => {
+    let visibility = 'hidden';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      await startLive('/', config, vi.fn());
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
   });
 
   it('suggests a reload when its module cannot be loaded, and never shows the demo', async () => {

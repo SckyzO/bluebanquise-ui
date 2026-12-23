@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatWhen } from '../app/time';
 import { hostFixture } from './fixtures/hosts';
+import { readsAt } from './fixtures/snapshot';
 import { durationText } from './age';
 import type { Alert, Host } from './model';
 import { dataAt, noFreshData, type HostInput } from './production';
@@ -398,7 +399,33 @@ describe('systemStates', () => {
         value: '1 firing',
         intent: 'neutral',
         reason: 'Hint, info, for 1 min',
-        at: input.sources.alertmanager.asOf || null,
+        at: input.reads.alerts.asOf,
+      });
+    });
+
+    it('alerts: unknown while they never answered, never "None firing"', () => {
+      const input = base();
+      const unknown = {
+        value: 'Unknown',
+        intent: 'neutral',
+        reason: 'No data yet from Alertmanager',
+        detail: null,
+        at: null,
+        mark: 'unknown',
+      };
+      // Whatever the tile says, whose time can be the silences', and with a pending alert of
+      // Prometheus or none.
+      for (const alerts of [[], [alert('Hint', 'pending', 'info')]]) {
+        expect(run({ ...input, alerts, reads: readsAt(null) }).alerts).toEqual(unknown);
+      }
+    });
+
+    it('alerts: as old as their own read, not as the silences', () => {
+      const input = base();
+      const reads = { ...input.reads, alerts: { asOf: input.now - 5_000, failure: null } };
+      expect(run({ ...input, alerts: [], reads }).alerts).toMatchObject({
+        value: 'None firing',
+        at: input.now - 5_000,
       });
     });
   });

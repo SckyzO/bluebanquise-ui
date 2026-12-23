@@ -1,0 +1,34 @@
+{
+  "hosts": [
+    {
+      "host": "c017",
+      "group": "fn_compute",
+      "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"]
+    },
+    {
+      "host": "c018",
+      "group": "fn_compute",
+      "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"]
+    },
+    {
+      "host": "c212",
+      "group": "fn_compute",
+      "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r07"]
+    },
+    {
+      "host": "c330",
+      "group": "fn_compute",
+      "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r11"]
+    },
+    {
+      "host": "g042",
+      "group": "fn_gpu",
+      "groups": ["fn_gpu", "hw_dell_xe8640", "os_rocky9", "rack_g03"]
+    },
+    {
+      "host": "mg1",
+      "group": "fn_management",
+      "groups": ["fn_management", "hw_dell_r660", "os_rocky9", "rack_r00"]
+    }
+  ]
+}

@@ -159,6 +159,7 @@ const PACK_AUTHOR = 'supervision';
 interface Reads {
   hosts: ReadonlyMap<string, Host>;
   sources: Snapshot['sources'];
+  reads: Snapshot['reads'];
   /** The snapshot's time: step 1 reads how old a record is against it. */
   now: number;
   /** Of the nodes in maintenance only: what their steps read. */
@@ -181,6 +182,7 @@ function readsOf(snapshot: Snapshot, hosts: Iterable<string>): Reads {
   return {
     hosts: new Map(snapshot.hosts.map((h) => [h.name, h])),
     sources: snapshot.sources,
+    reads: snapshot.reads,
     now: snapshot.now,
     alerts,
     events,
@@ -197,6 +199,7 @@ function stepsOf(name: string, details: StagesInput['details'], r: Reads): Produ
     alerts: r.alerts.get(name) ?? [],
     events: r.events.get(name) ?? [],
     sources: r.sources,
+    reads: r.reads,
     now: r.now,
   });
 }

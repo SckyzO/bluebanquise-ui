@@ -478,6 +478,26 @@ function openGroups() {
   for (const b of collapsed()) fireEvent.click(b);
 }
 
+it('draws a row for each alert of one name and one host, and takes away the one that leaves', () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    const twins = ['of-the-host', 'of-the-bmc'].map((fp) => ({ ...alert, fp }));
+    change(() => twins);
+    renderAlerts('operator', source);
+    const rows = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-alert-fp]')].map((r) => r.dataset.alertFp);
+    expect(rows()).toEqual(['of-the-host', 'of-the-bmc']);
+    change(() => twins.slice(1));
+    expect(rows()).toEqual(['of-the-bmc']);
+    expect(error).not.toHaveBeenCalled();
+  } finally {
+    error.mockRestore();
+  }
+});
+
 describe('the filter the / key reaches', () => {
   it('is the alert search', () => {
     renderAlerts();
@@ -486,6 +506,18 @@ describe('the filter the / key reaches', () => {
 });
 
 describe('the alert detail drawer', () => {
+  it('links to Alertmanager on the alert: its name and its host', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`, 'local', source.director);
+    const drawer = within(screen.getByRole('dialog'));
+    fireEvent.click(drawer.getByRole('button', { name: 'Alertmanager' }));
+    const filter = `{alertname="${alert.name}", host="${alert.host}"}`;
+    expect(toast).toHaveBeenLastCalledWith('Alertmanager', {
+      description: `Would open http://mg1:9093/#/alerts?filter=${encodeURIComponent(filter)}`,
+    });
+  });
+
   it('a row click opens the drawer and puts ?alert=<fp> in the URL', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
@@ -553,6 +585,116 @@ describe('the alert detail drawer', () => {
     expect(within(drawer).getByText('Firing')).toBeInTheDocument();
     expect(new URLSearchParams(search()!).get('alert')).toBe('fingerprint-from-alertmanager');
     expect(new URLSearchParams(search()!).get('x')).toBe('1');
+  });
+
+  it('does not guess when two alerts have the name and the host of the one that is gone', () => {
+    const base = createSimulatorSource();
+    const { source, change } = controllable(base);
+    const { alert } = pick(base);
+    renderAlerts('operator', source, `/?alert=${alert.fp}`);
+    // The host's own exporter and its BMC's can both give the alert.
+    change((all) =>
+      all.flatMap((a) =>
+        a.fp === alert.fp
+          ? [
+              { ...a, fp: 'of-the-host' },
+              { ...a, fp: 'of-the-bmc' },
+            ]
+          : [a]
+      )
+    );
+    expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
+    expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
+  });
+
+  describe('when the open alert changes its fingerprint', () => {
+    const drawer = () => within(screen.getByRole('dialog'));
+    const inUrl = () => new URLSearchParams(search()!).get('alert');
+    const expectGone = (opened: Alert) => {
+      expect(drawer().getByText(GONE)).toBeInTheDocument();
+      expect(inUrl()).toBe(opened.fp);
+    };
+    const expectShown = (alert: Alert) => {
+      expect(drawer().queryByText(GONE)).not.toBeInTheDocument();
+      expect(drawer().getByText(alert.state === 'firing' ? 'Firing' : 'Pending')).toBeVisible();
+      expect(inUrl()).toBe(alert.fp);
+    };
+
+    /** The page on an alert, and what a source gives of it with one more label, by its state. */
+    function site(label: Record<string, string>) {
+      const base = createSimulatorSource();
+      const { source, change } = controllable(base);
+      const { alert } = pick(base);
+      const labels = { ...alert.labels, ...label };
+      const fp = JSON.stringify(label);
+      return {
+        pending: { ...alert, fp: `pending ${fp}`, state: 'pending', labels } as Alert,
+        // Alertmanager has the external labels of Prometheus too.
+        firing: {
+          ...alert,
+          fp: `firing ${fp}`,
+          state: 'firing',
+          labels: { ...labels, prometheus: 'mg1' },
+        } as Alert,
+        show: (...list: Alert[]) => change(() => list),
+        open: (opened: Alert) => {
+          renderAlerts('operator', source, `/?alert=${encodeURIComponent(opened.fp)}`);
+          expectShown(opened);
+        },
+      };
+    }
+
+    it('follows it to firing when Alertmanager answers before Prometheus', () => {
+      const { pending, firing, show, open } = site({ instance: 'c017:9100' });
+      show(pending);
+      open(pending);
+      show(firing, pending);
+      expectShown(pending);
+      show(firing);
+      expectShown(firing);
+    });
+
+    it('follows it back to pending', () => {
+      const { pending, firing, show, open } = site({ instance: 'c017:9100' });
+      show(firing);
+      open(firing);
+      show(pending);
+      expectShown(pending);
+    });
+
+    describe.each([
+      ['by the BMC', { instance: 'c017:9100' }, { instance: 'c017-bmc:9290' }],
+      ['on another mountpoint', { mountpoint: '/' }, { mountpoint: '/var' }],
+    ])('beside one of the same name and host, %s', (_, label, otherLabel) => {
+      it('follows its own when it fires while the other is pending', () => {
+        const { pending, firing, show, open } = site(label);
+        const other = site(otherLabel);
+        show(pending, other.pending);
+        open(pending);
+        show(firing, pending, other.pending);
+        show(firing, other.pending);
+        expectShown(firing);
+      });
+
+      it.each(['pending', 'firing'] as const)('is gone when it resolves: %s', (state) => {
+        const { [state]: opened, show, open } = site(label);
+        const { [state]: other } = site(otherLabel);
+        show(opened, other);
+        open(opened);
+        show(other);
+        expectGone(opened);
+      });
+
+      it('is still gone when the other one fires later', () => {
+        const { pending, show, open } = site(label);
+        const other = site(otherLabel);
+        show(pending, other.pending);
+        open(pending);
+        show(other.pending);
+        show(other.firing);
+        expectGone(pending);
+      });
+    });
   });
 
   it('shows the gone state when neither the fingerprint nor the alertname and host are left', () => {
