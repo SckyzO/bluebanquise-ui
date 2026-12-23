@@ -210,11 +210,16 @@ function createSession(db: DatabaseSync, path: string, appVersion: string): Sess
       return name;
     },
     goBack: (schema) => {
-      // A stable sort: at one schema, the most recent stays first.
-      const [best] = listCopies(path)
-        .filter((copy) => copy.schema <= schema)
-        .sort((a, b) => b.schema - a.schema);
-      return best ? `restore ${best.name}` : '';
+      try {
+        // A stable sort: at one schema, the most recent stays first.
+        const [best] = listCopies(path)
+          .filter((copy) => copy.schema <= schema)
+          .sort((a, b) => b.schema - a.schema);
+        return best ? `restore ${best.name}` : '';
+      } catch (error) {
+        // The refusal matters more than the name of a copy.
+        return `restore a copy (cannot list ${dirname(path)}: ${oneLine(error)})`;
+      }
     },
   };
 }

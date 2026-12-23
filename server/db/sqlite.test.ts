@@ -346,6 +346,37 @@ describe('openSqlite', () => {
     expect(await refusal(open([one]))).toBe(refused(1));
   });
 
+  it('names no file that SQLite or a killed copy left beside one', async () => {
+    await start([one], '0.5.0');
+    await start([one, two], '0.6.0');
+    const later = Date.now() / 1000 + 60;
+    for (const end of ['-wal', '-shm', '-journal', '-rc.1.partial']) {
+      const file = join(dir, `bbui.db.schema-1.before-0.6.0${end}`);
+      writeFileSync(file, 'left there');
+      utimesSync(file, later, later);
+    }
+    expect(await refusal(open([one]))).toMatch(/ or restore bbui\.db\.schema-1\.before-0\.6\.0$/);
+  });
+
+  it('names the later version when two copies have one time', async () => {
+    await start([one], '0.5.0');
+    await start([one, two], '0.6.0');
+    const later = Date.now() / 1000 + 60;
+    const add = (version: string) => {
+      const file = join(dir, `bbui.db.schema-1.before-${version}`);
+      writeFileSync(file, 'a copy');
+      utimesSync(file, later, later);
+    };
+    const named = (version: string) =>
+      new RegExp(` or restore bbui\\.db\\.schema-1\\.before-${version}$`);
+    add('0.9.0');
+    add('0.10.0');
+    expect(await refusal(open([one]))).toMatch(named('0.10.0'));
+    // Listed between the two others, by its characters: the order of the listing is not the answer.
+    add('0.11.0');
+    expect(await refusal(open([one]))).toMatch(named('0.11.0'));
+  });
+
   it('waits for a start that came first', async () => {
     await otherStart(300);
     const db = await open([one]);
@@ -408,6 +439,15 @@ describe('openSqlite', () => {
     chmodSync(dir, 0o000);
     expect(await refusal(open([one]))).toBe(
       `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid} and be mounted writable`
+    );
+  });
+
+  it.skipIf(uid === 0)('still refuses a newer schema when it cannot list the copies', async () => {
+    await start([one], '0.5.0');
+    await start([one, two], '0.6.0');
+    chmodSync(dir, 0o311);
+    expect(await refusal(open([one]))).toBe(
+      `the database is at schema 2, this BBUI knows up to 1: run a newer image, or restore a copy (cannot list ${dir}: Error: EACCES: permission denied, scandir '${dir}')`
     );
   });
 
