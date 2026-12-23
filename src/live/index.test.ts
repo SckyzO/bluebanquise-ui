@@ -636,6 +636,27 @@ describe('the alerts that did not reach Alertmanager', () => {
     for (const s of snapshots) expect(s.unreached).toEqual(LOST);
   });
 
+  it('are not hidden by a twin that Alertmanager still lists after it resolved', async () => {
+    const [root, data] = ['/', '/var'].map((mount) => ({ host: 'c017', mount }));
+    const { answers, snapshot, snapshots } = opened({
+      [ALERTS]: () => json([amAlert('DiskFull', { ...root!, cluster: 'atlas' })]),
+      [PENDING]: () => json(together(firing(['DiskFull', root!]), pending(['DiskFull', data!]))),
+    });
+    await pass(11 * SECOND);
+    answers[ALERTS] = down;
+    answers[PENDING] = () => json(firing(['DiskFull', data!]));
+    snapshots.length = 0;
+    await pass(2 * MINUTE);
+    // Pending until it is late: it fires at 15 s.
+    for (const s of snapshots) {
+      expect(s.alerts.map((a) => [a.labels.mount, a.state])).toContainEqual(['/var', 'pending']);
+    }
+    await pass(10 * SECOND);
+    expect(snapshot().unreached).toEqual([{ name: 'DiskFull', host: 'c017' }]);
+    await pass(5 * MINUTE);
+    expect(snapshot().unreached).toEqual([{ name: 'DiskFull', host: 'c017' }]);
+  });
+
   it('stay while Alertmanager is down after it answered', async () => {
     const { answers, snapshot, snapshots } = opened({
       [ALERTS]: () => json([]),
