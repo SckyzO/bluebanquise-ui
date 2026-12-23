@@ -1,0 +1,76 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "vector",
+    "result": [
+      {
+        "metric": {
+          "__name__": "DCGM_FI_DEV_GPU_TEMP_CELSIUS",
+          "cluster": "atlas",
+          "device": "nvidia0",
+          "fn": "fn_gpu",
+          "gpu": "0",
+          "host": "g042",
+          "hostname": "g042",
+          "instance": "g042:9400",
+          "job": "fn_gpu_dcgm_exporter",
+          "modelName": "NVIDIA H100 80GB HBM3",
+          "pci_bus_id": "00000000:41:00.0",
+          "rack": "g03"
+        },
+        "value": [1798005944.134, "58.44229373551899"]
+      },
+      {
+        "metric": {
+          "__name__": "DCGM_FI_DEV_GPU_TEMP_CELSIUS",
+          "cluster": "atlas",
+          "device": "nvidia1",
+          "fn": "fn_gpu",
+          "gpu": "1",
+          "host": "g042",
+          "hostname": "g042",
+          "instance": "g042:9400",
+          "job": "fn_gpu_dcgm_exporter",
+          "modelName": "NVIDIA H100 80GB HBM3",
+          "pci_bus_id": "00000000:81:00.0",
+          "rack": "g03"
+        },
+        "value": [1798005944.134, "62.278904863884605"]
+      },
+      {
+        "metric": {
+          "__name__": "DCGM_FI_DEV_GPU_TEMP_CELSIUS",
+          "cluster": "atlas",
+          "device": "nvidia2",
+          "fn": "fn_gpu",
+          "gpu": "2",
+          "host": "g042",
+          "hostname": "g042",
+          "instance": "g042:9400",
+          "job": "fn_gpu_dcgm_exporter",
+          "modelName": "NVIDIA H100 80GB HBM3",
+          "pci_bus_id": "00000000:C1:00.0",
+          "rack": "g03"
+        },
+        "value": [1798005944.134, "91.2170648323372"]
+      },
+      {
+        "metric": {
+          "__name__": "DCGM_FI_DEV_GPU_TEMP_CELSIUS",
+          "cluster": "atlas",
+          "device": "nvidia3",
+          "fn": "fn_gpu",
+          "gpu": "3",
+          "host": "g042",
+          "hostname": "g042",
+          "instance": "g042:9400",
+          "job": "fn_gpu_dcgm_exporter",
+          "modelName": "NVIDIA H100 80GB HBM3",
+          "pci_bus_id": "00000000:E1:00.0",
+          "rack": "g03"
+        },
+        "value": [1798005944.134, "58.691175911454415"]
+      }
+    ]
+  }
+}

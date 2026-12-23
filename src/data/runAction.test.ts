@@ -180,6 +180,7 @@ describe('runEnvOf', () => {
       alerts: snap.alerts.filter((a) => a.host === name),
       events: snap.events.filter((e) => e.host === name),
       sources: snap.sources,
+      reads: snap.reads,
       now: snap.now,
     });
     const c211 = leftProductionAt(input('c211'));

@@ -22,7 +22,7 @@ export function useGpuRange(
     rangeMs,
     paused,
     pausedEnd,
-    ({ start, end, stepMs }) => source.queryGpuRange({ metric, host, start, end, stepMs }),
+    (window) => source.queryGpuRange({ metric, host, ...window }),
     () => director?.measuredSince(metric, host) ?? null
   );
 }
@@ -48,7 +48,7 @@ export function useGpuNow(
     rangeMs,
     paused,
     pausedEnd,
-    ({ start, end }) => source.queryGpus({ host, start, end }),
+    ({ start, end, signal }) => source.queryGpus({ host, start, end, signal }),
     (gpus) =>
       gpus !== null && gpus.length > 0
         ? (director?.measuredSince('gpuTemperature', host) ?? null)

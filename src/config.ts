@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
-import type { Mode } from './app/mode';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
+import { DEFAULT_ALERT_RULES } from './data/hostOf';
 import { parseMatchers, type AlertMatcher } from './data/matchers';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
@@ -81,10 +81,15 @@ export type Config = {
   };
   hosts: {
     verdictColor: VerdictColor;
+    // The labels that name the host of an alert or a series, the first present first, before
+    // `instance`; and how the name of its BMC is made, with `{host}` for the host's.
+    labels: string[];
+    bmcName: string;
   };
   kpis: Record<KpiKey, string>;
-  // Which alert says that a host is down. Text in config.json, parsed here.
-  alerts: { hostDown: AlertMatcher[] };
+  // Which alert says that a host is down, and which ones BBUI leaves out (null: none). Text in
+  // config.json, parsed here. `clusterWide` names the alerts that are about no host.
+  alerts: { hostDown: AlertMatcher[]; ignore: AlertMatcher[] | null; clusterWide: string[] };
   operations: OperationsConfig;
   nodeMapStyle: NodeMapStyle;
 };
@@ -103,9 +108,17 @@ export const DEFAULT_CONFIG: Config = {
   },
   customLinks: [],
   slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
-  hosts: { verdictColor: 'risk' },
+  hosts: {
+    verdictColor: 'risk',
+    labels: DEFAULT_ALERT_RULES.labels,
+    bmcName: DEFAULT_ALERT_RULES.bmcName,
+  },
   kpis: DEFAULT_KPI_EXPRESSIONS,
-  alerts: { hostDown: [{ name: 'alertname', op: '=', value: 'NodeDown' }] },
+  alerts: {
+    hostDown: [{ name: 'alertname', op: '=', value: 'NodeDown' }],
+    ignore: DEFAULT_ALERT_RULES.ignore,
+    clusterWide: DEFAULT_ALERT_RULES.clusterWide,
+  },
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
@@ -165,6 +178,15 @@ export const toExpression = (value: unknown): string | null => {
   const trimmed = value.trim();
   return trimmed !== '' && trimmed.length <= KPI_EXPRESSION_MAX_LENGTH ? trimmed : null;
 };
+
+// A list of strings that all match. Null otherwise.
+const toStrings = (value: unknown, pattern: RegExp): string[] | null =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string' && pattern.test(item))
+    ? value
+    : null;
+
+// A Prometheus label name, as the matchers take it.
+const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 // The image's template writes a variable that is not set as an empty string: for the keys it
 // holds, that is no value rather than a wrong one.
@@ -263,9 +285,31 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push('hosts must be an object');
   }
   const hosts = { ...base.hosts };
-  if (isRecord(rawHosts) && isSet(rawHosts.verdictColor)) {
-    if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
-    else problems.push('hosts.verdictColor must be risk, amber or worst');
+  if (isRecord(rawHosts)) {
+    if (isSet(rawHosts.verdictColor)) {
+      if (isVerdictColor(rawHosts.verdictColor)) hosts.verdictColor = rawHosts.verdictColor;
+      else problems.push('hosts.verdictColor must be risk, amber or worst');
+    }
+    if (rawHosts.labels !== undefined) {
+      const labels = toStrings(rawHosts.labels, LABEL_NAME);
+      if (labels !== null) hosts.labels = labels;
+      else {
+        problems.push('hosts.labels must be a list of label names, such as ["host", "node"]');
+      }
+    }
+    const { bmcName } = rawHosts;
+    if (bmcName !== undefined) {
+      // `hostOf` takes the port off `instance` only when the name before it has no colon.
+      if (
+        typeof bmcName === 'string' &&
+        bmcName.split('{host}').length === 2 &&
+        !bmcName.includes(':')
+      ) {
+        hosts.bmcName = bmcName;
+      } else {
+        problems.push('hosts.bmcName must hold {host} once and no colon, such as {host}-bmc');
+      }
+    }
   }
 
   const rawKpis = parsed.kpis ?? {};
@@ -291,12 +335,23 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push('alerts must be an object');
   }
   const alerts = { ...base.alerts };
-  if (isRecord(rawAlerts) && rawAlerts.hostDown !== undefined) {
-    const { hostDown } = rawAlerts;
-    const matchers = typeof hostDown === 'string' ? parseMatchers(hostDown) : null;
-    if (matchers !== null) alerts.hostDown = matchers;
-    else {
-      problems.push('alerts.hostDown must be Prometheus matchers, such as alertname="NodeDown"');
+  if (isRecord(rawAlerts)) {
+    for (const [key, example] of [
+      ['hostDown', 'NodeDown'],
+      ['ignore', 'Watchdog'],
+    ] as const) {
+      const text = rawAlerts[key];
+      if (text === undefined) continue;
+      const matchers = typeof text === 'string' ? parseMatchers(text) : null;
+      if (matchers !== null) alerts[key] = matchers;
+      else {
+        problems.push(`alerts.${key} must be Prometheus matchers, such as alertname="${example}"`);
+      }
+    }
+    if (rawAlerts.clusterWide !== undefined) {
+      const names = toStrings(rawAlerts.clusterWide, /\S/);
+      if (names !== null) alerts.clusterWide = names;
+      else problems.push('alerts.clusterWide must be a list of alert names');
     }
   }
 
@@ -400,7 +455,10 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
 // index.html), means there is no config file: defaults, no warning. Anything else that
 // goes wrong is reported. Never throws. The defaults are the mode's: a live site stays one, with
 // or without a file that can be read.
-export async function loadConfig(basePath = '/', mode: Mode = 'demo'): Promise<LoadedConfig> {
+export async function loadConfig(
+  basePath = '/',
+  mode: 'demo' | 'live' = 'demo'
+): Promise<LoadedConfig> {
   const base = mode === 'live' ? LIVE_DEFAULTS : DEFAULT_CONFIG;
   const defaults = (warning: string | null): LoadedConfig => ({ config: base, warning });
   let response: Response;

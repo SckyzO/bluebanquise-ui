@@ -172,6 +172,25 @@ describe('the GPUs card of the Overview', () => {
     expect(within(card()).queryByRole('list')).toBeNull();
   });
 
+  it('keeps the GPUs when their refresh fails, and says so', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const { source } = spied();
+    let broken = false;
+    mount({
+      ...source,
+      queryGpus: (q) =>
+        broken ? Promise.reject(new Error('Prometheus does not answer.')) : source.queryGpus(q),
+    });
+    await act(async () => {});
+    broken = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(within(card()).getAllByRole('listitem')).toHaveLength(4);
+    expect(screen.getByText('Could not refresh: Prometheus does not answer.')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('reads the GPUs every 5 s, and once more at the end on screen when paused', async () => {
     vi.useFakeTimers();
     const { source: base, queryGpus } = spied();

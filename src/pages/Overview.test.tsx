@@ -582,6 +582,24 @@ describe('Overview', () => {
     expect(screen.getByText('GPU allocated')).toBeInTheDocument();
   });
 
+  it('does not bring a GPU tile back while a new range loads on a cluster with no GPU', async () => {
+    let asked = 0;
+    const source = withRangeAnswer('gpuAllocRatio', (q) => {
+      if (q.end - q.start !== 6 * 3_600_000) return empty();
+      asked += 1;
+      return new Promise<Series>(() => {});
+    });
+    renderTiles({ source });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument());
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), {
+      target: { value: '6h' },
+    });
+    await waitFor(() => expect(within(tile('CPU allocated')).getByText('6 h ago')).toBeVisible());
+    expect(asked).toBe(1);
+    expect(screen.queryByText('GPU allocated')).toBeNull();
+  });
+
   it('shows the GPU tile while its first answer is pending', () => {
     renderTiles({ source: withRangeAnswer('gpuAllocRatio', () => new Promise<Series>(() => {})) });
     expect(screen.getByText('GPU allocated')).toBeInTheDocument();
@@ -620,6 +638,37 @@ describe('Overview', () => {
       expect(screen.getByText('No data')).toBeInTheDocument();
       expect(screen.getByText('The query failed')).toBeInTheDocument();
     });
+  });
+
+  it('keeps the value and the sparkline of a tile whose refresh fails, and says when it ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const real = createSimulatorSource();
+      let broken = false;
+      const source = withRangeAnswer('cpuAllocRatio', (q) =>
+        broken
+          ? Promise.reject(new Error('Prometheus does not answer.'))
+          : real.queryRange({ ...q, metric: 'cpuAllocRatio' })
+      );
+      renderTiles({ source });
+      await act(async () => {});
+      const cpu = () => within(tile('CPU allocated'));
+      const value = cpu().getByText(/^[\d.]+ %$/).textContent!;
+      expect(cpu().getByText('now')).toBeInTheDocument();
+      broken = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(cpu().getByText('Could not refresh: Prometheus does not answer.')).toBeInTheDocument();
+      expect(cpu().getByText(value)).toBeInTheDocument();
+      // The jobs are not Prometheus': what is said of them stays.
+      expect(tile('CPU allocated')).toHaveTextContent(/\d+ running, \d+ pending jobs/);
+      expect(cpu().getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
+      expect(cpu().queryByText('now')).toBeNull();
+      expect(within(tile('GPU allocated')).queryByText(/Could not refresh/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('badges a tile whose expression is not the default, with the expression in its tooltip', async () => {

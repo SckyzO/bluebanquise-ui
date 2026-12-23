@@ -17,6 +17,7 @@ const SOUND_GAP_MS = 600;
 const MAX_SOUNDS = 5;
 
 const selectAlerts = (s: Snapshot) => s.alerts;
+const selectAnswered = (s: Snapshot) => s.reads.alerts.asOf !== null;
 const selectHosts = (s: Snapshot) => s.hosts;
 
 export type NotificationSupport = 'granted' | 'denied' | 'default' | 'needs-https' | 'unsupported';
@@ -64,19 +65,22 @@ export function showNotification(
  * Tells of new firing alerts, at or above the chosen severity: a system notification while the tab
  * is hidden (a visible tab has the toast), and a sound in both cases. With grouping on, the first
  * new alert opens a fixed window and the alerts of the window go out as one burst when it closes.
- * Nothing runs while both switches are off. A new run of the demo (the Director's reset or step
- * back) starts over: the alerts it brings are not new ones.
+ * Nothing runs while both switches are off, nor before the alerts have answered. Their first answer,
+ * like a new run of the demo (the Director's reset or step back), starts afresh: the alerts it
+ * brings are not new ones.
  */
 export function useAlertNotifier(): void {
   const { browser, sound, from, group } = usePreferences().preferences.notifications;
   const enabled = browser || sound;
   const alerts = useSnapshot(selectAlerts);
+  const answered = useSnapshot(selectAnswered);
   const hosts = useSnapshot(selectHosts);
   const navigate = useNavigate();
   const run = useRun();
 
   // The keys of the firing alerts already looked at: notified, below the threshold, or firing when
-  // notifying started (at mount, or when a switch turned on). null while both switches are off.
+  // notifying started (at the first answer of the alerts, or when a switch turned on). null until
+  // then, and while both switches are off.
   const seen = useRef<Set<string> | null>(null);
   // The open window: the alerts it gathered, and the timer that closes it.
   const gathered = useRef<Alert[]>([]);
@@ -122,7 +126,7 @@ export function useAlertNotifier(): void {
   }, [enabled, run]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !answered) return;
     const firing = alerts.filter((a) => a.state === 'firing');
     firingKeys.current = new Set(firing.map(notifiedKey));
     if (seen.current === null) {
@@ -154,7 +158,7 @@ export function useAlertNotifier(): void {
       rememberNotified(closed.map(notifiedKey), Date.now());
       if (burst.length > 0) send([burst]);
     }, WINDOW_MS);
-  }, [alerts, enabled, run, from, group]);
+  }, [alerts, answered, enabled, run, from, group]);
 
   // After a reload the browser lets the sound start only in a gesture: a click, a touch or a key
   // anywhere on the page starts it.

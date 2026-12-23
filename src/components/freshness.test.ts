@@ -8,13 +8,14 @@ const tile = (over: Partial<SourceTile> = {}): SourceTile => ({
   version: '1.0.0',
   asOf: Date.UTC(2026, 11, 14, 14, 32, 5),
   refresh: 30,
+  failure: null,
   ...over,
 });
 const at = (t: SourceTile, s: number) => t.asOf + s * 1000;
 
 describe('freshness', () => {
   it('is none when the source never answered, and none beats stale', () => {
-    const never = tile({ asOf: 0, refresh: 0, version: null });
+    const never = tile({ asOf: 0, refresh: null, version: null });
     expect(freshness(never, Date.UTC(2026, 11, 14))).toBe('none');
     // asOf 0 is far past any refresh interval: it is still none, not stale.
     expect(freshness(tile({ asOf: 0 }), Date.UTC(2026, 11, 14))).toBe('none');
@@ -40,6 +41,10 @@ describe('freshness', () => {
 });
 
 describe('refreshNote', () => {
+  it('has nothing to say of a pack that never gave its refresh period', () => {
+    expect(refreshNote(tile({ asOf: 0, refresh: null, version: null }), 'Slurm')).toBeNull();
+  });
+
   it('says the refresh period and the pack version, when there is one', () => {
     expect(refreshNote(tile(), 'Slurm')).toBe('Refreshes every 30 s. Slurm pack 1.0.0.');
     expect(refreshNote(tile({ version: null }), 'Slurm')).toBe('Refreshes every 30 s.');

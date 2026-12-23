@@ -1,6 +1,6 @@
 # The BBUI store and its server (phase 2)
 
-Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery"). Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: where the UI reads the mode (section 2), the relay's paths (section 6), and what is left to S3 ("Delivery"). Corrected on 2026-12-23 while planning S3: how a migration takes its lock and makes its copy (section 11), the `users` table (section 5), what `/me` and `/status` answer before S4 and S5 (section 6), and `hash-password` without a terminal (section 2).
+Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery"). Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: where the UI reads the mode (section 2), the relay's paths (section 6), and what is left to S3 ("Delivery"). Corrected on 2026-12-23 while planning S3: how a migration takes its lock and makes its copy (section 11), the `users` table (section 5), what `/me` and `/status` answer before S4 and S5 (section 6), and `hash-password` without a terminal (section 2). Corrected again on 2026-12-23 while planning S4: the audit lines and a viewer's rights (section 3), the claims' tables and the known hosts before S5 (section 5), the calls and their statuses (section 6), the name of the copies (section 11), and S4 in five pull requests, with plans and silence links in S5 ("Delivery").
 
 This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. It is designed now and coded in phase 2. Nothing here is built before its consumer exists.
 
@@ -215,7 +215,7 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 | `BBUI_BASE_PATH` | `/` | The role sets `/webui/bbui/` |
 | `BBUI_DATABASE_URL`, or `_FILE` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` | Or `postgresql://bbui@host/bbui`; the `_FILE` form reads it from a secret. Live mode does not start when it cannot open its database (maintainer, 2026-12-23): the line it prints says what to mount, and for which uid |
 | `BBUI_USERS_DIR` | `/etc/bluebanquise/webui` | Holds `users.yml` and `users.d/` |
-| `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where the worker reads the packs, through Apache |
+| `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where BBUI reads the packs, through Apache: the host list from S4 on, the rest with the worker |
 | `BBUI_SERVICE_USER` | `bbui` | The worker's account |
 | `BBUI_SERVICE_PASSWORD_FILE` | none | Its password, as a secret; from S5 on, live mode does not start without it |
 | `BBUI_ALERTMANAGER_API` | `http://127.0.0.1:9093` | For the worker; the relay uses it too later |
@@ -232,14 +232,14 @@ The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. 
 - **Hashes.** `scrypt` and `pbkdf2:sha256` in Werkzeug's format, checked with Node's `crypto`. A hash that does not parse refuses the login and logs one line. An unknown user gets a check against a dummy hash, so the answer takes as long as for a known user.
 - **The cost of a check** (my call). A scrypt check takes about 80 ms, and the UI calls the store on every refresh. The server keeps the users it has checked in memory, keyed by a SHA-256 of the user, the password and the stored hash. An entry lives 5 minutes, and the cache empties when a users file changes. Changing a password or a role therefore takes effect at once, as in the packs.
 - **Writes are JSON or nothing:** 415 otherwise, as in the packs. That is their defense against a form posted from another site. No CORS headers are ever sent.
-- **Audit lines.** Every write prints one line in the packs' format, with `pack="bbui"`, for example `AUDIT user="jdoe" pack="bbui" action="note.add" hosts="c017" result="ok" job="" message="n-412, 84 characters"`. The same escaping and 8000-character cut apply (my call). journald and Loki then hold BBUI's writes next to the packs'.
+- **Audit lines.** Every write that reached the store prints one line in the packs' format, with `result="failed"` when the database lost it. A first-seen report prints none, since every open page sends them, and neither does a write that a check refused, since it wrote nothing and its message may quote what was typed. A line carries `pack="bbui"`, for example `AUDIT user="jdoe" pack="bbui" action="note.add" hosts="c017" result="ok" job="" message="n-412, 84 characters"`. The same escaping and 8000-character cut apply (my call). journald and Loki then hold BBUI's writes next to the packs'.
 - **No free text in audit lines** (my call). For a note, a logbook entry, a watch-list reason or a plan's reason, the message gives the entry's id and its length, not the text. The store is where the text lives. A secret pasted into a note by mistake therefore never reaches journald or Loki, and redacting the note removes it (section 9).
 
 **Roles.** The role comes from the users file. The rights are the README's and #52's:
 
 | | Viewer | Operator | Admin |
 |---|---|---|---|
-| Board, host record, status, own preferences, own follows, last visit | Yes, filtered (#52: no free text) | Yes | Yes |
+| Board, host record, status, own preferences, own follows, last visit | Yes, filtered (#52: no free text; the entries stay, their `text`, `part`, `serial` and `ticket` null) | Yes | Yes |
 | Journal, thread, alert history with its notes | 403 | Yes | Yes |
 | Notes, logbook, claims, the record of an action, plans, silence links, first-seen | 403 | Yes | Yes |
 | Team watch list | Names only | Read, write | Read, write |
@@ -287,7 +287,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `schema_migrations` | `version`, `name`, `applied_at`, `app_version` |
 | `entries` | `id`, `kind` (`note`, `logbook`, `action`, `claim`, `plan`, `watch`), `hosts` (node set), `action`, `text`, `part`, `serial`, `ticket`, `out_since`, `batches`, `plan_id`, `alert_fingerprint`, `alert_name`, `author`, `created_at`, `redacted_by`, `redacted_at`, `redacted_reason` |
 | `entry_hosts` | `entry_id`, `host`: the expanded node set, indexed by host, for "entries on c017" |
-| `claims`, `claim_hosts` | A claim, its nodes, when each was released, the claim's end and why |
+| `claims`, `claim_hosts` | The claims held now, and the claim of each host, with the host as the key: one claim at most. A claim that ends is deleted, and its history is in the journal |
 | `plans`, `plan_hosts` | #52's plan, plus `state` with `waiting` (section 7), the steps done and when each ran. Per node: what the plan did to it (drained, put in maintenance, or nothing), the step that failed on it, and whether it came back |
 | `silence_links` | `silence_id`, `hosts`, `created_at`, `expired_at` |
 | `first_seen` | `key`, `at`, `last_sent_at` |
@@ -303,13 +303,13 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `worker` | One row: `holder`, `heartbeat_at` (SQLite lock, section 7) |
 | `revision` | One row: `value`, which goes up with every write, the worker's included (#52's board ETag) |
 
-**Hosts** (my call). A write naming a host that is not in `known_hosts`, as seen in the last summary read, gets 404. History on a host that has left the inventory stays readable. Until the worker's first read, writes get 503 "BBUI has not read the packs yet".
+**Hosts** (my call). A write naming a host that is not in `known_hosts`, as seen in the last summary read, gets 404. History on a host that has left the inventory stays readable. Until the worker's first read, writes get 503 "BBUI has not read the packs yet". Before the worker (S4), the server reads the federator's `GET /cluster/api/hosts` with the login of whoever writes, keeps the list for 10 minutes, and reads it again for a name it lacks. With no list yet, writes get 503, and a host's record is still served. A host that somebody still holds can always be released.
 
 ### 6. The API
 
 **Conventions.**
 - Paths are under `<base>/api/v1/`; the `/api/v1/…` paths in #51 and #52 are relative to it. The format is JSON.
-- Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 401, 403, 404, 409, 415 or 503.
+- Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 401, 403, 404, 409, 413 (a body over 1 MiB), 415 or 503.
 - Lists are paged with `offset` and `limit` (200 at most).
 - **v1 only grows** (my call): new fields and new routes. An incompatible change would serve `/api/v2/` next to v1 for one release, by the two-phase rule.
 - **Scripts use it as they use the packs** (my call). The README shows `curl -u jdoe -H 'Content-Type: application/json' -d '{"hosts":"c017","text":"…"}' https://<mgmt>/webui/bbui/api/v1/notes`.
@@ -317,7 +317,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 **From #51 and #52, unchanged:**
 - `GET /hosts/<host>`, with the board behind its ETag, the thread and the journal;
-- the claim, note, logbook and journal writes, last visit, plans, cancel and end, silence links, and first-seen.
+- the claim, note, logbook and journal writes, last visit, plans, cancel and end, silence links, and first-seen. Plans and silence links come with S5. `POST /hosts/<host>/notes`, `PUT` and `DELETE /hosts/<host>/claim` are not opened: the calls that take a node set do the same, and nothing used them.
 
 **Added** (section 15 lists what this changes in their wire):
 
@@ -492,7 +492,6 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 
 **Technical data purges itself** (my call):
 - first-seen keys not sent for a day;
-- ended claims older than 7 days (their journal entries stay);
 - expired silence links older than 7 days;
 - SQLite copies from section 11 beyond the last three.
 
@@ -503,8 +502,8 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 **Automatic at start** (maintainer):
 
 1. The server listens, answering 503 to everything but `/healthz` and `/metrics`, then takes the migration lock: a `BEGIN IMMEDIATE` transaction on SQLite, a transaction with an advisory lock on PostgreSQL. Everything below happens in that transaction. A server whose port is taken stops before it.
-2. If the database holds a migration this version does not know, it refuses to start: "The database is at schema 12, this BBUI knows up to 10: run a newer image, or restore bbui.db.before-0.5.0". The copy it names is the one this version can read, made by the first version that went past it, and not the most recent one.
-3. If migrations are pending on SQLite, it first copies the database with `backup()` to `bbui.db.before-<app version>`, next to it. The copy is made in one step from a second connection, as the one that holds the lock cannot. The last three copies are kept.
+2. If the database holds a migration this version does not know, it refuses to start: "The database is at schema 12, this BBUI knows up to 10: run a newer image, or restore bbui.db.schema-10.before-0.5.0". The copy it names is at the highest schema this version can read, the most recent one if there are several. With none, it names none.
+3. If migrations are pending on SQLite, it first copies the database with `backup()` to `bbui.db.schema-<schema>.before-<app version>`, next to it: the schema the copy holds, then the version that is about to migrate. Two builds of one version therefore keep a copy each. The copy is made in one step from a second connection, as the one that holds the lock cannot. The last three copies are kept.
 4. It applies each migration and records it, then commits them all at once. If one fails, the database stays as it was, and the version before still runs on it. It writes to the database at every start, migration or not, so that a read-only file is refused there and not at the first note.
 
 **On PostgreSQL** the site makes its own copy with `pg_dump`. The release notes of a version that migrates say so first (my call).
@@ -619,7 +618,7 @@ The simulator implements each addition when its screen lands, so the contract su
 - **The image:**
   - `make test-e2e-image` passes unchanged in demo mode, which proves the nginx swap. A check compares the headers, cache rules and SPA fallback with today's.
   - A template mounted at `/etc/nginx/templates/config.json.template` renders as it does today.
-  - **In the lab, in live mode:** 401 without login. Then a note is written, the container restarted, and the note is still there.
+  - **In live mode, on both engines:** 401 without login. Then a note is written, the container restarted, and the note is still there (`docker/db-image.sh`; the lab's test database is in memory).
   - A run with a schema from the future refuses to start.
   - The federator's summary contract is checked against the fixture of its README.
 - **The role:**
@@ -680,8 +679,8 @@ Each pull request leaves a working app and adds no code without a user.
 | S1 | `feat(server): serve the UI from a Node server` | `server/http/` for static files, headers, `config.json` with today's template paths, health and metrics; the base path; the Node runtime image without nginx; demo mode only | Nothing |
 | S2 | `refactor(store): share the store rules between the simulator and the server` | `src/store/`, the contract suite on the simulated store; no behavior change. The catch-up rule comes with S5, the preferences and configuration validation with S6 | 10.5 (all of the store's simulated rules exist) |
 | S3 | `feat(server): the database in live mode` | The database in live mode: both engines, migrations with the copy, `last_visit` in `/me`, `/status`, `hash-password`, `backup`. The live mode, the logins, `/me` and the user menu come with the sources' first pull request | S1, the lab, the sources' first pull request |
-| S4 | `feat(store): notes, claims, logbook, journal and board over HTTP` | The endpoints of #51 and #52; redaction with "Remove text…"; `storeHttp.ts`; the contract suite on SQLite and PostgreSQL | S2, S3 |
-| S5 | `feat(worker): plans, claim ends and silence expiry` | The lock, the tick, the reads, the return of what a plan took out, the catch-up rule, `waiting` and Start now, gaps | S4 |
+| S4 | Five pull requests, in `docs/superpowers/plans/2026-12-23-store-s4-api.md` | The name of the copies; the endpoints of #51 and #52 but plans and silence links, `storeHttp.ts`, the contract suite on SQLite and PostgreSQL; the store's writes as promises in the UI; the store on a live site; redaction with "Remove text…" | S2, S3; the pages of the packs (#262) for the last two |
+| S5 | `feat(worker): plans, claim ends and silence expiry` | The calls for plans and silence links, and their screens on a live site; the lock, the tick, the reads, the return of what a plan took out, the catch-up rule, `waiting` and Start now, gaps | S4 |
 | S6 | `feat(store): preferences and site configuration in the store` | The preferences and configuration validation in shared code; preferences with the one-time import, appearance painting, overrides with the deployed values, retention setting | S3 |
 | S7 | `feat(history): record alert and host history` | Occurrences, transitions, purge, the reads; the alert panel's and Events tab's counts | S5 |
 | S8 | `feat(ansible): install BBUI with the bluebanquise_ui role` | The summary contract; the role, the systemd unit, Apache, service account, backup timer; README section | S5 |
@@ -711,7 +710,7 @@ S6 and S7 can be built alongside each other, and S8 alongside S6 and S7.
 9. Alert history comes from reading Alertmanager every 30 s, not from a webhook or from `ALERTS`.
 10. One table of entries holds notes, logbook entries and every journal kind.
 11. Times are stored as UTC milliseconds, and ids keep the simulator's `<prefix>-<number>`.
-12. A write on a host the packs do not name gets 404. Until the worker's first read, writes get 503.
+12. A write on a host the packs do not name gets 404. Until the worker's first read, writes get 503; before S5, until the federator's list has been read once.
 13. API v1 only grows. An incompatible change would get v2, side by side for one release.
 14. The relay allow-lists its paths and sets a silence's `createdBy` from the login.
 15. The tick runs every 10 s and reads every 30 s.

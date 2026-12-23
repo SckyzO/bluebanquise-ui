@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readsAt } from './fixtures/snapshot';
 import type { ActionJob, Alert, ClusterEvent, Snapshot } from './model';
 import { createFeed, GROUP_WAIT_MS } from './feed';
 
@@ -34,14 +35,20 @@ const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
 const snap = (
   t: number,
   alerts: Alert[],
-  extra: { actions?: ActionJob[]; events?: ClusterEvent[] } = {}
-) =>
-  ({
-    now: T0 + t * 1000,
+  extra: { actions?: ActionJob[]; events?: ClusterEvent[]; silent?: ('alerts' | 'packJobs')[] } = {}
+) => {
+  const now = T0 + t * 1000;
+  const reads = readsAt(now);
+  // The reads that never answered.
+  for (const read of extra.silent ?? []) reads[read] = { asOf: null, failure: null };
+  return {
+    now,
+    reads,
     alerts,
     actions: extra.actions ?? [],
     events: extra.events ?? [],
-  }) as unknown as Snapshot;
+  } as unknown as Snapshot;
+};
 
 const downs = (n: number) =>
   Array.from({ length: n }, (_, i) => alert('NodeDown', `c${String(i + 1).padStart(3, '0')}`));
@@ -84,6 +91,19 @@ describe('createFeed notifications', () => {
       body: 'c001 is not answering',
       href: '/hosts/c001',
     });
+  });
+
+  it.each([
+    ['r01', 'Grouped by Alertmanager (rack="r01")'],
+    [undefined, 'Grouped by Alertmanager'],
+  ])('lists no host for a group that has none, rack %s', (rack, body) => {
+    const feed = createFeed(CAPS);
+    const group = downs(2).map((a): Alert => ({ ...a, host: null, rack }));
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, group));
+    const out = feed.observe(snap(5, group));
+    expect(out.notifications[0].body).toBe(body);
+    expect(out.events[0].text).toBe('NodeDown × 2, one notification');
   });
 
   it('never notifies for an alert that was silenced, inhibited or resolved during the wait', () => {
@@ -164,6 +184,130 @@ describe('createFeed notifications', () => {
   });
 });
 
+it('createFeed is due once the wait of a group has ended, until the snapshot that notifies it', () => {
+  const feed = createFeed(CAPS);
+  const alerts = [alert('NodeDown', 'c001')];
+  feed.observe(snap(0, []));
+  expect(feed.due(T0 + 60_000)).toBe(false);
+  feed.observe(snap(1, alerts));
+  expect(feed.due(T0 + 1000 + GROUP_WAIT_MS - 1)).toBe(false);
+  expect(feed.due(T0 + 1000 + GROUP_WAIT_MS)).toBe(true);
+  expect(feed.observe(snap(5, alerts)).notifications).toHaveLength(1);
+  expect(feed.due(T0 + 60_000)).toBe(false);
+});
+
+describe('createFeed before the first answer', () => {
+  it('announces no alert that fires in the first answer of the alerts, and the next one', () => {
+    const feed = createFeed(CAPS);
+    // Prometheus answered first, with a pending alert.
+    const pending = [alert('NodeLoad', 'c200', 'pending')];
+    feed.observe(snap(0, pending, { silent: ['alerts'] }));
+    feed.observe(snap(10, pending, { silent: ['alerts'] }));
+    feed.observe(snap(11, downs(5)));
+    const quiet = feed.observe(snap(20, downs(5)));
+    expect(quiet.events).toEqual([]);
+    expect(quiet.notifications).toEqual([]);
+
+    feed.observe(snap(21, downs(6)));
+    const out = feed.observe(snap(25, downs(6)));
+    expect(out.events.map((e) => [e.kind, e.host])).toEqual([['Firing', 'c006']]);
+    expect(out.notifications.map((n) => n.title)).toEqual(['NodeDown firing']);
+  });
+
+  it('announces no job of their first answer, and the next one, without waiting for the alerts', () => {
+    const feed = createFeed(CAPS);
+    const old = job('a1', 'failed', false);
+    feed.observe(snap(0, [], { silent: ['alerts', 'packJobs'] }));
+    const first = feed.observe(snap(5, [], { actions: [old], silent: ['alerts'] }));
+    expect(first.notifications).toEqual([]);
+    const out = feed.observe(
+      snap(6, [], { actions: [old, job('b2', 'success')], silent: ['alerts'] })
+    );
+    expect(out.notifications.map((n) => n.job)).toEqual(['b2']);
+  });
+
+  it('announces no job that comes with an answer 30 s after the alerts', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [], { silent: ['packJobs'] }));
+    // The alerts do not wait for the jobs.
+    feed.observe(snap(1, downs(1), { silent: ['packJobs'] }));
+    const alone = feed.observe(snap(5, downs(1), { silent: ['packJobs'] }));
+    expect(alone.notifications.map((n) => n.kind)).toEqual(['alert']);
+    const out = feed.observe(snap(30, downs(1), { actions: [job('a1', 'failed', false)] }));
+    expect(out.notifications).toEqual(alone.notifications);
+  });
+});
+
+describe('createFeed when an alert changes host', () => {
+  // The machine that measures, until the inventory says that it is no host.
+  const measured = alert('SlurmJobsPendingHigh', 'prometheus');
+  const hostless: Alert = { ...measured, host: null };
+
+  it('says nothing of an alert that stays the same', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [measured]));
+    feed.observe(snap(1, [hostless]));
+    const out = feed.observe(snap(10, [hostless]));
+    expect(out.events).toEqual([]);
+    expect(out.notifications).toEqual([]);
+  });
+
+  it('notifies once for an alert that loses its host during the group wait', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, [measured]));
+    feed.observe(snap(3, [hostless]));
+    feed.observe(snap(5, [hostless]));
+    const out = feed.observe(snap(20, [hostless]));
+    expect(out.notifications).toHaveLength(1);
+    expect(out.notifications[0]).toMatchObject({
+      title: 'SlurmJobsPendingHigh firing',
+      href: '/alerts',
+    });
+    expect(out.events.map((e) => [e.kind, e.host])).toEqual([['Firing', null]]);
+  });
+
+  it('counts each of the alerts that share a name and a host, when they lose it together', () => {
+    const feed = createFeed(CAPS);
+    const twins = [measured, { ...measured, fp: 'twin' }];
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, twins));
+    const out = feed.observe(
+      snap(
+        5,
+        twins.map((a) => ({ ...a, host: null }))
+      )
+    );
+    expect(out.notifications.map((n) => n.title)).toEqual([
+      'SlurmJobsPendingHigh: 2 alerts, one notification',
+    ]);
+  });
+});
+
+describe('createFeed, for the machines outside the inventory', () => {
+  const on = (instance: string): Alert => ({
+    ...alert('TargetDown', instance),
+    host: null,
+    labels: { alertname: 'TargetDown', instance },
+  });
+
+  it('notifies the second one that fires while the first still does', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [on('sw1:9116')]));
+    feed.observe(snap(1, [on('sw1:9116'), on('sw2:9116')]));
+    const out = feed.observe(snap(5, [on('sw1:9116'), on('sw2:9116')]));
+    expect(out.notifications.map((n) => [n.title, n.body])).toEqual([
+      ['TargetDown firing', 'sw2:9116 is not answering'],
+    ]);
+  });
+
+  it('writes one Resolved event for those that resolve together', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(snap(0, [on('sw1:9116'), on('sw2:9116')]));
+    expect(feed.observe(snap(3, [])).events.map((e) => e.text)).toEqual(['TargetDown resolved']);
+  });
+});
+
 describe('createFeed events', () => {
   it('writes one Firing event per group, when the group is notified', () => {
     const feed = createFeed(CAPS);
@@ -179,6 +323,14 @@ describe('createFeed events', () => {
       ts: T0 + 7000,
     });
     expect(out.events[0].text).toContain('NodeDown × 5');
+  });
+
+  it('names an alert with no summary alone in its Firing event', () => {
+    const feed = createFeed(CAPS);
+    const bare: Alert = { ...alert('NodeDown', 'c001'), summary: '' };
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, [bare]));
+    expect(feed.observe(snap(5, [bare])).events[0].text).toBe('NodeDown');
   });
 
   it('writes a Resolved event when a firing alert goes away', () => {

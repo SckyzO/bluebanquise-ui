@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { formatAxis, useTimeZone } from '../../app/time';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { ExpressionNote } from '../../components/ExpressionNote';
+import { RefreshError } from '../../components/RefreshError';
 import type { Tile } from './useTile';
 
 const kw = (v: number) => v.toFixed(1);
@@ -12,7 +13,7 @@ const axisKw = (v: number) => v.toFixed(0);
 export function PowerChart({ tile }: { tile: Tile }) {
   const { rangeMs } = useTimeRange();
   const timeZone = useTimeZone();
-  const { points, data, phrase, start, since, error, last } = tile;
+  const { points, data, phrase, start, since, error, refreshError, last } = tile;
   const categories = useMemo(
     () => points.map((p) => formatAxis(p.t, rangeMs, timeZone)),
     [points, rangeMs, timeZone]
@@ -36,6 +37,7 @@ export function PowerChart({ tile }: { tile: Tile }) {
         </div>
       </Card.Header>
       <Card.Body>
+        <RefreshError error={refreshError} className="mb-2" />
         {error !== null ? (
           <ErrorState compact title="Could not read the cluster power" description={error} />
         ) : (

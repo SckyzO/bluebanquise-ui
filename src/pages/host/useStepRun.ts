@@ -167,9 +167,10 @@ function createRunner() {
     if (going === null) return;
     // The snapshot a job was sent from does not list it: only a newer one tells of it.
     if (going.run.job !== null && going.sentFrom === s.snapshot) return;
+    // A pack that never answered has no refresh period: nothing to wait for.
     const refresh = {
-      supervision: s.snapshot.sources.supervision.refresh,
-      slurm: s.snapshot.sources.slurm.refresh,
+      supervision: s.snapshot.sources.supervision.refresh ?? 0,
+      slurm: s.snapshot.sources.slurm.refresh ?? 0,
     };
     for (;;) {
       const { run } = going;

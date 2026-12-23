@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import type { Root } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
-import { loadConfig } from '../config';
+import { loadConfig, type Config } from '../config';
 import { DataSourceProvider } from '../data/source';
 import { App } from './App';
 import { routerBasename } from './basePath';
@@ -13,8 +13,12 @@ import { MissingContext, ToolsContext } from './site';
 import type { Started } from './started';
 import { StartScreen } from './StartScreen';
 
-/** Loads and starts one mode; `onFailure` is called at each try that fails before it has started. */
-export type Starter = (onFailure: () => void) => Promise<Started>;
+/**
+ * Loads and starts one mode. `config` gives the configuration the page will have: a starter that
+ * reads it calls it once nothing can fail any more. `onFailure` is called at each try that fails
+ * before it has started.
+ */
+export type Starter = (config: () => Promise<Config>, onFailure: () => void) => Promise<Started>;
 
 /** Draws the app in `root` once the mode's module has started, and says so when it cannot. */
 export async function start(
@@ -25,10 +29,17 @@ export async function start(
 ): Promise<void> {
   let failed = false;
   // Together: the demo's world is made while the browser fetches config.json, not after it.
-  const loading = loadConfig(basePath, mode);
+  let loading = loadConfig(basePath, mode);
+  // What kept the login from answering most likely kept config.json from it too: ask again.
+  const loaded = () => {
+    if (failed) loading = loadConfig(basePath, mode);
+    failed = false;
+    return loading;
+  };
+  const config = async () => (await loaded()).config;
   let started: Started;
   try {
-    started = await starters[mode](() => {
+    started = await starters[mode](config, () => {
       failed = true;
       root.render(<StartScreen hint="Trying again every 5 seconds." />);
     });
@@ -42,8 +53,7 @@ export async function start(
     root.render(<StartScreen hint="Reload the page to try again." />);
     return;
   }
-  // What kept the login from answering most likely kept config.json from it too: ask again.
-  const loaded = await (failed ? loadConfig(basePath, mode) : loading);
+  const page = await loaded();
   root.render(
     <StrictMode>
       <DataSourceProvider source={started.source}>
@@ -52,7 +62,7 @@ export async function start(
             <ToolsContext value={started.tools}>
               <App
                 router={createBrowserRouter(routes, { basename: routerBasename(basePath) })}
-                loaded={loaded}
+                loaded={page}
                 session={started.session}
               />
             </ToolsContext>

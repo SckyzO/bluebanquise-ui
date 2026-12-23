@@ -6,9 +6,12 @@ import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { focusHeading } from '../../app/focus';
 import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
 import { SeverityBadge } from '../../components/SeverityBadge';
-import type { Alert } from '../../data/model';
-import { alertKey, type AlertGroup } from './groups';
+import { useConfig } from '../../config';
+import type { Alert, Host } from '../../data/model';
+import { alertTitle } from './alertTitle';
+import type { AlertGroup } from './groups';
 import { SILENCE_HOURS } from './useAlertActions';
 
 /** Silencing one alert, or every alert of a host: both for `SILENCE_HOURS`. */
@@ -19,26 +22,29 @@ interface SilenceHandlers {
 
 function GroupRows({
   alerts,
+  hosts,
   now,
   silence,
   onOpen,
 }: {
   alerts: Alert[];
+  hosts: ReadonlyMap<string, Host>;
   now: number;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
+  const { hosts: rules } = useConfig();
   return (
     <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
       {alerts.map((a) => (
         <li
-          key={alertKey(a)}
+          key={a.fp}
           data-row=""
           className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ps-12 text-sm"
         >
           <span className="w-20 shrink-0 font-mono">
-            {a.host === null ? (
-              '—'
+            {a.host === null || !hosts.has(a.host) ? (
+              (a.host ?? '—')
             ) : (
               <Link to={`/hosts/${a.host}`} className="underline-offset-2 hover:underline">
                 {a.host}
@@ -51,9 +57,7 @@ function GroupRows({
             onClick={() => onOpen(a.fp)}
             className="focus-visible:focus-indicator flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start hover:underline"
           >
-            <span className="sr-only">
-              {a.name} on {a.host ?? 'all hosts'}:{' '}
-            </span>
+            <span className="sr-only">{alertTitle(a, rules)}: </span>
             <span className="min-w-48 flex-1 break-words">{a.summary}</span>
             <AlertStateBadge state={a.state} />
             <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">
@@ -98,18 +102,30 @@ const ROW = '[data-alert-fp]';
  * The alerts by alertname, each group foldable. The first one starts open, and stays the one open
  * by default when the counts reorder the groups; a choice of the user (open or folded) is kept for
  * the group while it exists. `silence` is null where the user cannot silence: the rows then have no
- * silence button. A click on a row calls `onOpen` with its fingerprint.
+ * silence button. A click on a row calls `onOpen` with its fingerprint. Only a machine of `hosts`,
+ * the host list, links to its page. `pendingOnly` while
+ * Alertmanager has not answered: the alerts are the pending ones of Prometheus, and nobody has said
+ * how many fire. `pendingUnknown` while Prometheus has not, and the pending ones belong in the list.
+ * `refreshError` is why the alerts of Alertmanager are old, null when they are not.
  */
 export function AlertGroups({
   groups,
+  hosts,
   now,
   total,
+  pendingOnly,
+  pendingUnknown,
+  refreshError,
   silence,
   onOpen,
 }: {
   groups: AlertGroup[];
+  hosts: ReadonlyMap<string, Host>;
   now: number;
   total: number;
+  pendingOnly: boolean;
+  pendingUnknown: boolean;
+  refreshError: string | null;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
@@ -222,9 +238,10 @@ export function AlertGroups({
     <div ref={panel}>
       <Panel
         title="Alerts"
-        sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname`}
+        sub={`${total} alert${total === 1 ? '' : 's'} in ${groups.length} group${groups.length === 1 ? '' : 's'}, grouped by alertname${pendingUnknown ? '. The pending ones are not known.' : ''}`}
         flush
       >
+        <RefreshError error={refreshError} className="px-4 py-2" />
         {groups.length === 0 ? (
           <EmptyState
             compact
@@ -273,7 +290,7 @@ export function AlertGroups({
                       <Badge size="sm">{g.alerts.length}</Badge>
                       <span className="min-w-0 flex-1 truncate text-sm text-(--color-text-secondary)">
                         {g.alerts.length > 1
-                          ? `${g.firing} firing${g.hosts === '' ? '' : ` on ${g.hosts}`}`
+                          ? `${pendingOnly ? `${g.alerts.length} pending` : `${g.firing} firing`}${g.hosts === '' ? '' : ` on ${g.hosts}`}`
                           : g.alerts[0]!.summary}
                       </span>
                       {g.racks.map((rack) => (
@@ -283,7 +300,13 @@ export function AlertGroups({
                       ))}
                     </button>
                     {open && (
-                      <GroupRows alerts={g.alerts} now={now} silence={silence} onOpen={onOpen} />
+                      <GroupRows
+                        alerts={g.alerts}
+                        hosts={hosts}
+                        now={now}
+                        silence={silence}
+                        onOpen={onOpen}
+                      />
                     )}
                   </li>
                 );

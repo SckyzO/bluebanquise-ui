@@ -1,0 +1,5 @@
+{
+  "status": "error",
+  "errorType": "execution",
+  "error": "found duplicate series for the match group {cluster=\"atlas\"} on the right hand-side of the operation: [{__name__=\"up\", cluster=\"atlas\", fn=\"fn_compute\", host=\"c015\", instance=\"c015-bmc\", job=\"ipmi_hw_supermicro_as2125\", rack=\"r01\"}, {__name__=\"up\", cluster=\"atlas\", fn=\"fn_compute\", host=\"c182\", instance=\"c182-bmc\", job=\"ipmi_hw_supermicro_as2125\", rack=\"r06\"}];many-to-many matching not allowed: matching labels must be unique on one side"
+}

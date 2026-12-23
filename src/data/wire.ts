@@ -193,6 +193,14 @@ export interface OperationConsole {
   text: string;
 }
 
+/**
+ * `GET /webui/cluster/api/hosts` of the federator, for a viewer too. `groups` is a field proposed
+ * upstream (proposal 7 of lab/reference/README.md): absent on today's sites.
+ */
+export interface FederatorHosts {
+  hosts: { host: string; group: string; groups?: string[] }[];
+}
+
 // ─── Alertmanager API v2 ─────────────────────────────────────────────────────────
 // prometheus/alertmanager v0.35.1, api/v2/openapi.yaml: gettableAlert, gettableSilence.
 
@@ -337,18 +345,23 @@ export interface PromQueryResponse {
   };
 }
 
-/** The instant queries of a host's GPUs table. */
-export type GpuNowQuery =
-  | 'temperature'
-  | 'memoryTemperature'
-  | 'utilization'
-  | 'memoryUsed'
-  | 'memoryCapacity'
-  | 'power'
-  | 'smClock'
-  | 'xid'
-  | 'pcieReplays'
-  | 'energy';
+/**
+ * The instant queries of a host's GPUs table. The numbers now, before the increases: these also
+ * have the card that a GPU replaced in the range, and `fromGpuNow` takes the first card it finds.
+ */
+export const GPU_NOW_QUERIES = [
+  'temperature',
+  'memoryTemperature',
+  'utilization',
+  'memoryUsed',
+  'memoryCapacity',
+  'power',
+  'smClock',
+  'xid',
+  'pcieReplays',
+  'energy',
+] as const;
+export type GpuNowQuery = (typeof GPU_NOW_QUERIES)[number];
 
 /**
  * What the GPUs table reads, each answer with the labels `gpu`, `modelName` and `pci_bus_id`, for
@@ -362,8 +375,8 @@ export type GpuNowQuery =
  * - power: `DCGM_FI_DEV_BOARD_POWER_WATTS`
  * - smClock: `DCGM_FI_DEV_SM_CLOCK_HERTZ / 1e6`
  * - xid: `DCGM_FI_DEV_XID_ERROR`
- * - pcieReplays: `increase(DCGM_FI_DEV_PCIE_REPLAY_TOTAL[<range>])`
- * - energy: `increase(DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL[<range>]) / 3.6e6`
+ * - pcieReplays: the increase of `DCGM_FI_DEV_PCIE_REPLAY_TOTAL` over the range
+ * - energy: the increase of `DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL` over the range, `/ 3.6e6`
  */
 export type GpuNowWire = Record<GpuNowQuery, PromQueryResponse>;
 

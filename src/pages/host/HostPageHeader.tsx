@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { RefObject } from 'react';
-import { alertmanagerUrl, exploreUrl, grafanaUrl, prometheusUrl } from '../../app/links';
+import { alertmanagerHostUrl, exploreUrl, grafanaUrl, prometheusUrl } from '../../app/links';
 import type { MenuItem } from '../../components/actions/menuItems';
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -77,7 +77,7 @@ export function HostPageHeader({
   running?: 'back' | 'takeOut' | null;
 }) {
   const { host, inventory: h } = input.detail;
-  const { links } = useConfig();
+  const { links, hosts: rules } = useConfig();
   return (
     <PageHeader
       as="h1"
@@ -119,13 +119,13 @@ export function HostPageHeader({
               icon={Flame}
               label="Prometheus"
               aria-label="Open in Prometheus"
-              url={prometheusUrl(links, host.name)}
+              url={prometheusUrl(links, host.name, rules)}
             />
             <ExternalLinkButton
               icon={BellRing}
               label="Alertmanager"
               aria-label="Open in Alertmanager"
-              url={alertmanagerUrl(links, host.name)}
+              url={alertmanagerHostUrl(links, host.name, input.alerts, rules)}
             />
           </div>
         </>

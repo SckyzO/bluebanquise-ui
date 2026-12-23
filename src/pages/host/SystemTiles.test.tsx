@@ -10,6 +10,7 @@ import type { Layer } from '../../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../../components/nodeMapStyle';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
+import { readsAt } from '../../data/fixtures/snapshot';
 import { SystemTiles } from './SystemTiles';
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
@@ -112,7 +113,7 @@ describe('SystemTiles', () => {
 
   it('a tile with no data time shows no time next to its name', () => {
     tiles('c017', (input) => {
-      input.sources.alertmanager.asOf = 0;
+      input.reads = readsAt(null);
     });
     expect(card('Alerts').querySelector('time')).toBeNull();
     expect(card('Supervision').querySelector('time')).not.toBeNull();
@@ -146,6 +147,15 @@ describe('SystemTiles', () => {
     tiles('stale-slurm');
     expectMark('Slurm', 'Unknown', 'slurm', 'unknown');
     expect(card('Slurm')).not.toHaveTextContent(/Idle|Mixed|Allocated|Drained|Down/);
+  });
+
+  it('alerts that never answered draw the Unknown mark and say Unknown', () => {
+    tiles('c001', (input) => {
+      input.reads = readsAt(null);
+    });
+    expectMark('Alerts', 'Unknown', 'alerts', 'unknown');
+    expect(card('Alerts')).toHaveTextContent('No data yet from Alertmanager');
+    expect(card('Alerts')).not.toHaveTextContent('None firing');
   });
 
   it('a host outside Slurm says None, with the none mark', () => {

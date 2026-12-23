@@ -1,29 +1,29 @@
 // Pack summaries: the state of each host in each pack, and the texts Operation and Slurm give a
 // host.
-import type { PowerState, SlurmState, SourceTile } from '../model';
+import type { PackId, PowerState, SlurmState, SourceTile } from '../model';
 import { isStale } from '../rules';
 import type { PackState, SummaryV1 } from '../wire';
-import type { Part } from './parts';
+import { holds, type Part } from './parts';
 
 /**
- * The state of every host in every pack, keyed by host then by pack name. Data older than 3 ×
- * the refresh period of its pack is unknown; a host a pack does not list has no key for it.
+ * The state of every host in every pack, keyed by host then by pack: the one that was asked,
+ * whatever name its summary gives. Data older than 3 × the refresh period of its pack is unknown;
+ * a host a pack does not list has no key for it.
  */
 export function fromSummaries(
-  sums: SummaryV1[],
+  parts: Record<PackId, Part<SummaryV1>>,
   now: number
 ): Map<string, Record<string, PackState>> {
   const states = new Map<string, Record<string, PackState>>();
-  for (const summary of sums) {
-    for (const [name, host] of Object.entries(summary.hosts)) {
+  for (const [pack, { data }] of Object.entries(parts)) {
+    if (data === null) continue;
+    for (const [name, host] of Object.entries(data.hosts)) {
       let packs = states.get(name);
       if (packs === undefined) {
         packs = {};
         states.set(name, packs);
       }
-      packs[summary.pack] = isStale(host.as_of * 1000, summary.refresh, now)
-        ? 'unknown'
-        : host.state;
+      packs[pack] = isStale(host.as_of * 1000, data.refresh, now) ? 'unknown' : host.state;
     }
   }
   return states;
@@ -59,13 +59,17 @@ export function slurmOf(text: string): SlurmState {
  * The tile of a pack. Its age is the one of the pack's data, never the time of the read, which is
  * later and would make old data look fresh.
  */
-export function packTile({ data, failure }: Part<SummaryV1>): SourceTile {
-  if (data === null) return { state: 'unknown', text: '', version: null, asOf: 0, refresh: 0 };
+export function packTile({ data, failure: last }: Part<SummaryV1>): SourceTile {
+  const failure = holds(last) ? last : null;
+  if (data === null) {
+    return { state: 'unknown', text: '', version: null, asOf: 0, refresh: null, failure };
+  }
   return {
     state: failure === null ? data.cluster.state : 'unknown',
     text: data.cluster.text,
     version: data.version,
     asOf: data.as_of * 1000,
     refresh: data.refresh,
+    failure,
   };
 }

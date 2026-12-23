@@ -4,8 +4,9 @@
 #   image The two images built (make lab-image), the site's and BBUI's, under the tags compose runs.
 #   test  The lab tests (make lab-test): the lab under a project of this worktree's own, its health
 #         awaited, the tests from the runner on its network, then those in a browser, then the
-#         project down, whatever happened. The browser tests run even when the others failed. The
-#         exit status is that of the first that failed.
+#         outage test, during which Prometheus is stopped and started, then the project down,
+#         whatever happened. Each of the three runs even when one before it failed. The exit status
+#         is that of the first that failed.
 #   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
 #         scenarios that wait for the rules' delays, and no browser.
 #   up    The demo (make lab-up): the project bbui-lab, one per machine, with BBUI and the packs
@@ -15,15 +16,16 @@
 #         Alertmanager and Alloy (SIGHUP), an edited template by BBUI (a restart), and the lab's
 #         health is awaited.
 #   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
-#         and at the floors (the oldest the rules and the configuration must still load in), then
-#         config.alloy by alloy validate and lab/config/loki.yml by loki -verify-config, at the
-#         versions the lab runs. Every check runs; the exit status is 1 when one failed.
+#         and at the floors (the oldest the rules and the configuration must still load in), with
+#         the variant of the lab tests, then config.alloy by alloy validate and
+#         lab/config/loki.yml by loki -verify-config, at the versions the lab runs. Every check
+#         runs; the exit status is 1 when one failed.
 #   scenario <id> [auto], reset, logs
 #         The running demo driven and followed from the terminal (make lab-scenario, lab-reset,
 #         lab-logs): the next step of a scenario, or its autoplay; a new world; the site's log. Each
 #         refuses when this worktree's lab does not run.
-#   down  The demo stopped, its volumes kept: the data of Prometheus, Alertmanager, Loki and Grafana
-#         (make lab-down).
+#   down  The demo stopped, its volumes kept: the data of Prometheus, Alertmanager, Loki, Grafana and
+#         BBUI (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
 #   clean-image
 #         This worktree's two images removed (make clean-lab-image).
@@ -103,11 +105,71 @@ lab_test() {
   spawn "${compose[@]}" run --rm runner "$@" || status=$?
   # After a failure too: one run of the lab tells all that is broken. The first status stays.
   if [ $# -eq 0 ]; then
-    local browser_status=0
+    local browser_status=0 outage_status=0
     spawn "${compose[@]}" run --rm browser || browser_status=$?
     [ "$status" -ne 0 ] || status=$browser_status
+    lab_outage || outage_status=$?
+    [ "$status" -ne 0 ] || status=$outage_status
   fi
   exit "$status"
+}
+
+# The outage test (lab/tests/browser/outage.spec.ts), alone and last: Prometheus keeps its data in
+# memory here, so its restart loses all of it. The browser cannot reach docker: the test and this
+# script speak through files, which make test-make puts elsewhere than a real run's.
+outage_dir=${LAB_OUTAGE_DIR:-test-results/lab-outage}
+# How long the test has to be ready, in seconds: its container starts, and the page shows data.
+# The test's own limits before that add up to 45 s: on a slow machine it fails first, with its trace.
+outage_wait=${LAB_OUTAGE_WAIT:-120}
+
+lab_outage() {
+  mkdir -p "$outage_dir" && rm -f "$outage_dir"/{ready,stopped,seen} ||
+    give_up "could not empty $outage_dir"
+  # Not spawn, which waits. `child` is the browser until it has ended, so that a signal during the
+  # waits below tears the lab down as during any other command. Nothing else goes through spawn
+  # meanwhile: it would write over it.
+  "${compose[@]}" run --rm browser node_modules/.bin/playwright test \
+    --config lab/tests/playwright.config.ts --project outage &
+  child=$!
+  # The test has limits of its own once it is ready: `seen` needs none here.
+  if outage_marker ready "$((SECONDS + outage_wait))"; then
+    prometheus stop
+    : > "$outage_dir/stopped"
+    if outage_marker seen; then prometheus start; fi
+  fi
+  local outage_status=0
+  wait "$child" || outage_status=$?
+  child=
+  return "$outage_status"
+}
+
+# give_up <message>: ends the script during the outage test, with the status of the run before it
+# that failed (lab_test's `status`), or 1.
+give_up() {
+  echo "lab-test: $1" >&2
+  [ "$status" -ne 0 ] || exit 1
+  exit "$status"
+}
+
+# outage_marker <name> [deadline]: waits for the file the test writes. Returns 1 when the test ends
+# without it, and ends the script when it runs on past the deadline (in bash's SECONDS).
+outage_marker() {
+  until [ -e "$outage_dir/$1" ]; do
+    if ! kill -0 "$child" 2> /dev/null; then
+      # It may have written the file since, and then ended.
+      [ -e "$outage_dir/$1" ]
+      return
+    fi
+    if [ -n "${2:-}" ] && [ "$SECONDS" -ge "$2" ]; then
+      give_up "the outage test was not $1 after $outage_wait s"
+    fi
+    sleep 0.2
+  done
+}
+
+# prometheus stop|start. A signal that comes meanwhile is handled once it has returned.
+prometheus() {
+  "${compose[@]}" "$1" prometheus || give_up "could not $1 prometheus"
 }
 
 # On every exit of lab_test: the project down, the exit status kept. With the runner's profile, so
@@ -195,9 +257,10 @@ version() {
   echo "${tag%%@*}"
 }
 
-# promtool and amtool on the render, with each image: the one the lab runs, then the floor. Then
-# alloy validate on the render's config.alloy and loki -verify-config on lab/config/loki.yml, with
-# the images the lab runs.
+# promtool and amtool on the render, with each image: the one the lab runs, then the floor. The
+# variant of the lab tests has the same rules, which its configuration loads. Then alloy validate on
+# the render's config.alloy and loki -verify-config on lab/config/loki.yml, with the images the lab
+# runs.
 lab_check() {
   local render=${LAB_RENDER:-lab/.render}
   if [ ! -f "$render/prometheus/prometheus.yml" ]; then
@@ -213,6 +276,11 @@ lab_check() {
   for image in "$LAB_PROMETHEUS_IMAGE" "$PROMETHEUS_FLOOR_IMAGE"; do
     echo "lab-check: promtool $(version "$image") check config"
     docker run --rm -v "$render/prometheus:/etc/prometheus:ro" --entrypoint promtool "$image" \
+      check config /etc/prometheus/prometheus.yml || failed=1
+  done
+  for image in "$LAB_PROMETHEUS_IMAGE" "$PROMETHEUS_FLOOR_IMAGE"; do
+    echo "lab-check: promtool $(version "$image") check config, for the lab tests"
+    docker run --rm -v "$render/prometheus-tests:/etc/prometheus:ro" --entrypoint promtool "$image" \
       check config /etc/prometheus/prometheus.yml || failed=1
   done
   for image in "$LAB_PROMETHEUS_IMAGE" "$PROMETHEUS_FLOOR_IMAGE"; do
@@ -259,7 +327,7 @@ case "${1:-}" in
     lab_runs logs
     exec "${demo_down[@]}" logs --follow --tail 100 site
     ;;
-  # The data of Prometheus, Alertmanager, Loki and Grafana lives in the named volumes of
+  # The data of Prometheus, Alertmanager, Loki, Grafana and BBUI lives in the named volumes of
   # compose.demo.yml: down keeps them, clean drops them.
   down) "${demo_down[@]}" down ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
