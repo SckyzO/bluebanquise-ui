@@ -9,7 +9,7 @@ import { badgeLabel } from '../../components/badgeLabel';
 import { POWER_LABEL, slurmCellState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { ToggleChip } from '../../components/ToggleChip';
-import { knownFacts } from '../../data/inventoryFacts';
+import { factText, knownFacts } from '../../data/inventoryFacts';
 import type { Host } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import type { PackState } from '../../data/wire';
@@ -36,9 +36,6 @@ const SLURM_ORDER: ReturnType<typeof slurmCellState>[] = [
 
 const distinct = (hosts: Host[], value: (h: Host) => string) =>
   [...new Set(hosts.map(value))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-/** The rack column's text: it shows only when some host has a rack. */
-const rackText = (h: Host) => h.rack ?? 'Unknown';
 
 const packBadge = (state: PackState | undefined) =>
   state === undefined ? '—' : <NodeStateBadge layer="sup" state={state} />;
@@ -79,8 +76,11 @@ export function HostsTab({
     return byState;
   }, [hosts]);
 
-  const columns = useMemo<ColumnDef<Host>[]>(
-    () => [
+  const columns = useMemo<ColumnDef<Host>[]>(() => {
+    const known = knownFacts(hosts);
+    // Never empty: the column shows only when some host has a rack.
+    const rackText = (h: Host) => factText(h, 'rack', known) ?? '';
+    return [
       {
         key: 'name',
         label: 'Host',
@@ -106,7 +106,7 @@ export function HostsTab({
         filterValue: (h) => h.group,
         filterOptions: distinct(hosts, (h) => h.group),
       },
-      ...(knownFacts(hosts).has('rack')
+      ...(known.has('rack')
         ? [
             {
               key: 'rack',
@@ -159,9 +159,8 @@ export function HostsTab({
         filterValue: (h) => badgeLabel('slurm', slurmCellState(h)),
         filterOptions: SLURM_ORDER.map((state) => badgeLabel('slurm', state)),
       },
-    ],
-    [hosts]
-  );
+    ];
+  }, [hosts]);
 
   const search = params.get('q') ?? '';
   const setSearch = (q: string) =>
