@@ -230,7 +230,10 @@ describe('main in live mode', () => {
     const io = makeIo(() => stopped);
     const running = main([], { ...liveEnv(port), ...more }, io, paths);
     try {
-      await expect.poll(() => out).toHaveLength(1);
+      const refused = running.then((code) => {
+        throw new Error(`main ended with ${code}: ${err.join(' | ')}`);
+      });
+      await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
         `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s)`,
       ]);
@@ -238,8 +241,9 @@ describe('main in live mode', () => {
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
     } finally {
       stop();
-      expect(await running).toBe(0);
+      await running;
     }
+    expect(await running).toBe(0);
   }
 
   it('serves the page behind the login, with its mode and its tools', async () => {
