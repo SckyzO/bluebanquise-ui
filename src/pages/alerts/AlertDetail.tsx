@@ -14,19 +14,23 @@ import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { AlertStateBadge } from '../../components/AlertStateBadge';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
+import { NoDataYet } from '../../components/NoDataYet';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { alertKey } from '../../data/transitions';
+import { alertTitle } from './alertTitle';
 import { alertsFilteredOn } from './filterParams';
 import { relatedAlerts, type RelatedLabel } from './related';
+import { unanswered } from './unanswered';
 import { SILENCE_HOURS, useAlertActions } from './useAlertActions';
 
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
 
 const SECTION_TITLES: Record<RelatedLabel, string> = {
   rack: 'Same rack',
@@ -51,9 +55,15 @@ function Labels({
   const labels: [string, string | undefined][] = [
     ['alertname', alert.name],
     ['severity', alert.severity],
-    ['host', alert.host ?? undefined],
+    ['host', alert.host ?? alert.labels.host],
     ['rack', alert.rack ?? fact('rack')],
   ];
+  // With no host of the inventory to say what it is about, every label it has.
+  if (alert.host === null) {
+    const given = new Set(labels.map(([name]) => name));
+    const others = Object.entries(alert.labels).filter(([name]) => !given.has(name));
+    labels.push(...others.sort(([a], [b]) => (a < b ? -1 : 1)));
+  }
   const facts: [string, string | undefined][] = [
     ['Function group', host?.group],
     ['Hardware group', fact('hw')],
@@ -118,6 +128,7 @@ export function AlertDetail({
   const alerts = useSnapshot(selectAlerts);
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
+  const reads = useSnapshot(selectReads);
   const { links, hosts: rules } = useConfig();
   const { canRead, canSilence } = useRole();
   const actions = useAlertActions();
@@ -142,11 +153,13 @@ export function AlertDetail({
   );
 
   if (alert === undefined) {
+    // An alert that was never shown may still come with the answers.
+    const waiting = lastKey === null ? unanswered({ state: 'all' }, reads, 0) : null;
     return (
       <Drawer open onClose={onClose} ariaLabel="Alert">
         <Drawer.Header title="Alert" onClose={onClose} />
         <Drawer.Body>
-          <Gone onClose={onClose} />
+          {waiting === null ? <Gone onClose={onClose} /> : <NoDataYet waiting={waiting} />}
         </Drawer.Body>
       </Drawer>
     );
@@ -155,7 +168,7 @@ export function AlertDetail({
   const host = alert.host === null ? undefined : byName.get(alert.host);
   return (
     <Drawer open onClose={onClose}>
-      <Drawer.Header title={`${alert.name} on ${alert.host ?? 'all hosts'}`} onClose={onClose} />
+      <Drawer.Header title={alertTitle(alert, rules)} onClose={onClose} />
       <Drawer.Body>
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
@@ -233,9 +246,7 @@ export function AlertDetail({
                       onClick={() => onOpen(a.fp)}
                       className="focus-visible:focus-indicator flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded px-2 py-1 text-start text-sm hover:bg-(--color-bg-elevated)"
                     >
-                      <span className="sr-only">
-                        {a.name} on {a.host ?? 'all hosts'}:{' '}
-                      </span>
+                      <span className="sr-only">{alertTitle(a, rules)}: </span>
                       <span className="font-mono">{a.host ?? '—'}</span>
                       <span className="min-w-0 flex-1 truncate">{a.name}</span>
                       <span className="text-xs text-(--color-text-secondary)">

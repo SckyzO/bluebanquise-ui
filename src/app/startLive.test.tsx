@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, type Config } from '../config';
+import { NOT_READ } from '../pages/fixtures/livePage';
 import { start } from './start';
 import { startLive } from './startLive';
 import type { Started } from './started';
@@ -74,7 +75,7 @@ describe('a live site that starts', () => {
       const started = await startLive('/', config, vi.fn());
       expect([...started.tools]).toEqual(['loki']);
       expect(started.director).toBeNull();
-      expect(started.missing).toHaveLength(8);
+      expect(started.missing).toEqual(NOT_READ);
       expect(started.session?.get()).toEqual({ user: 'akim', role: 'viewer' });
     } finally {
       meta.remove();

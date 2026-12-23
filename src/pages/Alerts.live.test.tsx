@@ -1,0 +1,215 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ALERTS,
+  amAlert,
+  down,
+  firing,
+  hang,
+  HOSTS,
+  json,
+  PENDING,
+  SILENCES,
+} from '../live/fixtures/site';
+import { ALERTMANAGER_DOWN, openLive, pass, PROMETHEUS_DOWN, SECOND } from './fixtures/livePage';
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+const card = (name: string) => within(screen.getByRole('region', { name }));
+const main = () => screen.getByRole('main');
+const state = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+/** What only an answer can say. */
+const NONE = /\b0 |No alert matches|No active silence/;
+
+describe('the alerts page of a live site', () => {
+  it('lists what Alertmanager holds, with no button to silence and no routing', async () => {
+    await openLive('/alerts');
+    expect(card('Alerts').getByText(/^6 alerts in \d groups, grouped by alertname$/)).toBeVisible();
+    expect(card('Alerts').getByText('DemoHostDown')).toBeVisible();
+    expect(card('Silences').getByText('host="c017"')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /silence/i })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Routing' })).toBeNull();
+  });
+
+  it('says that it has no data yet while nothing has answered, and never none', async () => {
+    await openLive('/alerts', { [HOSTS]: hang, [ALERTS]: hang, [SILENCES]: hang, [PENDING]: hang });
+    for (const name of ['Alerts', 'Silences']) {
+      expect(card(name).getByText('No data yet')).toBeVisible();
+      expect(card(name).getByText('No answer yet from Alertmanager.')).toBeVisible();
+    }
+    expect(main()).not.toHaveTextContent(NONE);
+    state('Pending');
+    expect(card('Alerts').getByText('No answer yet from Prometheus.')).toBeVisible();
+    expect(main()).not.toHaveTextContent(NONE);
+  });
+
+  it('says so while Alertmanager is down, and still gives the pending ones of Prometheus', async () => {
+    await openLive('/alerts', ALERTMANAGER_DOWN);
+    await pass(30 * SECOND);
+    expect(card('Alerts').getByText('No data yet')).toBeVisible();
+    expect(main()).not.toHaveTextContent(NONE);
+    state('Pending');
+    expect(card('Alerts').getByText('IpmiExporterDown')).toBeVisible();
+  });
+
+  it('says that the account cannot read Alertmanager when it is refused', async () => {
+    const forbidden = () => json({ error: 'Forbidden' }, 403);
+    await openLive('/alerts', { [ALERTS]: forbidden, [SILENCES]: forbidden });
+    for (const name of ['Alerts', 'Silences']) {
+      expect(card(name).getByText('Your account cannot read Alertmanager.')).toBeVisible();
+    }
+  });
+
+  it('has its alerts while the silences have not answered', async () => {
+    await openLive('/alerts', { [SILENCES]: down });
+    expect(card('Alerts').getByText('DemoHostDown')).toBeVisible();
+    expect(card('Silences').getByText('No data yet')).toBeVisible();
+    expect(screen.queryByText('No active silence')).toBeNull();
+  });
+
+  it('says none once the answers are in, with no word of a button that is not there', async () => {
+    await openLive('/alerts', {
+      [ALERTS]: () => json([]),
+      [SILENCES]: () => json([]),
+      [PENDING]: () => json(firing()),
+    });
+    expect(card('Alerts').getByText('No alert matches')).toBeVisible();
+    expect(card('Silences').getByText('No active silence')).toBeVisible();
+    expect(
+      card('Silences').getByText('A silence set in Alertmanager shows here until it ends.')
+    ).toBeVisible();
+  });
+
+  it('does not say that nothing is pending before Prometheus has answered', async () => {
+    await openLive('/alerts', { [ALERTS]: () => json([]), [PENDING]: down });
+    expect(card('Alerts').getByText('No answer yet from Prometheus.')).toBeVisible();
+    state('Firing');
+    expect(card('Alerts').getByText('No alert matches')).toBeVisible();
+  });
+
+  it('does not say that a group has no alert before the host list has answered', async () => {
+    const { answers } = await openLive('/alerts?group=fn_compute', { [HOSTS]: down });
+    expect(card('Alerts').getByText('No answer yet from the host list.')).toBeVisible();
+    answers[HOSTS] = () => json({ hosts: [{ host: 'c212', group: 'fn_compute', groups: [] }] });
+    await pass(31 * SECOND);
+    expect(card('Alerts').getByText('DemoHostDown')).toBeVisible();
+  });
+});
+
+describe('the alerts that have not reached Alertmanager', () => {
+  const lost = () => screen.queryByText(/reached Alertmanager/);
+  const open = async (...list: Parameters<typeof firing>) => {
+    await openLive('/alerts', {
+      [ALERTS]: () => json([]),
+      [PENDING]: () => json(firing(...list)),
+    });
+    expect(lost()).toBeNull();
+    await pass(125 * SECOND);
+  };
+
+  it('are named above the list, by name and host', async () => {
+    await open(
+      ['NodeHighLoad', { host: 'c330' }],
+      ['NodeMemoryPressure', { host: 'c017' }],
+      ['NodeMemoryPressure', { host: 'c212' }]
+    );
+    expect(lost()).toHaveTextContent(
+      /^3 alerts fire in Prometheus and have not reached Alertmanager: NodeHighLoad on c330, NodeMemoryPressure on c017 and c212$/
+    );
+    const list = screen.getByRole('region', { name: 'Alerts' });
+    expect(lost()!.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('is one, in the singular', async () => {
+    await open(['NodeDown', { host: 'c017' }]);
+    expect(lost()).toHaveTextContent(
+      /^1 alert fires in Prometheus and has not reached Alertmanager: NodeDown on c017$/
+    );
+  });
+
+  it('folds the names of more than three hosts', async () => {
+    await open(
+      ...['c017', 'c018', 'c212', 'c330'].map((host): [string, { host: string }] => [
+        'NodeDown',
+        { host },
+      ])
+    );
+    expect(lost()).toHaveTextContent(/: NodeDown on c\[017-018,212,330\]$/);
+  });
+
+  it('gives a name once, with how many, for machines outside the inventory', async () => {
+    const error = vi.spyOn(console, 'error');
+    await open(
+      ['TargetDown', { instance: 'sw1:9116' }],
+      ['TargetDown', { instance: 'sw2:9116' }],
+      ['TargetDown', { host: 'c017' }],
+      ['DiskFull', { instance: 'sw1:9116' }]
+    );
+    expect(lost()).toHaveTextContent(
+      /^4 alerts fire .*: TargetDown \(2\), TargetDown on c017, DiskFull$/
+    );
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe('the drawer of an alert on a live site', () => {
+  const SWITCH = amAlert('SwitchPortDown', { instance: 'sw1:9116', port: '12', team: 'network' });
+  const drawer = () => within(screen.getByRole('dialog'));
+  const url = `/alerts?alert=${encodeURIComponent(SWITCH.fingerprint)}`;
+  const labels = () =>
+    drawer()
+      .getAllByRole('term')
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+
+  it('shows every label of one with no host, and nothing that needs a host', async () => {
+    await openLive(url, { [ALERTS]: () => json([SWITCH]) });
+    expect(labels()).toEqual([
+      ['alertname', 'SwitchPortDown'],
+      ['severity', 'critical'],
+      ['instance', 'sw1:9116'],
+      ['port', '12'],
+      ['team', 'network'],
+    ]);
+    expect(drawer().getByRole('heading', { name: 'SwitchPortDown' })).toBeVisible();
+    expect(screen.queryByText(/all hosts/)).toBeNull();
+    expect(drawer().queryByRole('link', { name: /sw1/ })).toBeNull();
+    expect(drawer().queryByRole('button', { name: /silence/i })).toBeNull();
+  });
+
+  it('shows the host it names, when that host is not in the inventory', async () => {
+    const lost = amAlert('NodeDown', { host: 'sw9' });
+    await openLive(`/alerts?alert=${encodeURIComponent(lost.fingerprint)}`, {
+      [ALERTS]: () => json([lost]),
+    });
+    expect(labels()).toContainEqual(['host', 'sw9']);
+    expect(drawer().queryByRole('link', { name: 'sw9' })).toBeNull();
+  });
+
+  it('keeps the labels of one with a host to those that say where it is', async () => {
+    const node = amAlert('NodeDown', { host: 'c017', job: 'node' });
+    await openLive(`/alerts?alert=${encodeURIComponent(node.fingerprint)}`, {
+      [ALERTS]: () => json([node]),
+    });
+    expect(labels()).not.toContainEqual(['job', 'node']);
+    expect(drawer().getByRole('link', { name: 'c017' })).toHaveAttribute('href', '/hosts/c017');
+  });
+
+  it('does not say that an alert is over before the answers are in', async () => {
+    const { answers } = await openLive(url, { ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOWN });
+    expect(drawer().getByText('No answer yet from Alertmanager.')).toBeVisible();
+    expect(screen.queryByText('This alert is no longer active')).toBeNull();
+    answers[ALERTS] = () => json([SWITCH]);
+    await pass(11 * SECOND);
+    expect(drawer().getByText('sw1:9116')).toBeVisible();
+    answers[ALERTS] = () => json([]);
+    await pass(11 * SECOND);
+    expect(drawer().getByText('This alert is no longer active')).toBeVisible();
+  });
+});

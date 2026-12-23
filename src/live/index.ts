@@ -250,7 +250,7 @@ export function createLiveSource({
   };
 
   return {
-    can: { actions: false, silences: false, store: false },
+    can: { actions: false, silences: false, store: false, routing: false },
     subscribe(listener) {
       listeners.add(listener);
       start();

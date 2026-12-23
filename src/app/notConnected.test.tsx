@@ -19,8 +19,6 @@ describe('Needs', () => {
   });
 
   it.each([
-    ['alertmanager', 'Alertmanager'],
-    ['prometheus', 'Prometheus'],
     ['supervision', 'the Supervision pack'],
     ['operation', 'the Operation pack'],
     ['slurm', 'the Slurm pack'],

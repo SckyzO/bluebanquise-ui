@@ -1,0 +1,16 @@
+// What a screen says of a source that has given it nothing.
+import type { ReadFailure, ReadState } from './model';
+
+/** What a source that refuses a read, or the question in it, says; null for any other failure. */
+export function refusalText(failure: ReadFailure | null, source: string): string | null {
+  if (failure?.kind === 'refused') return `Your account cannot read ${source}.`;
+  if (failure?.kind === 'rejected') return failure.message;
+  return null;
+}
+
+/** A read that has never answered, and what it asks. */
+export type Unanswered = { read: ReadState; source: string };
+
+/** Why it has given nothing yet. */
+export const noDataText = ({ read, source }: Unanswered): string =>
+  refusalText(read.failure, source) ?? `No answer yet from ${source}.`;

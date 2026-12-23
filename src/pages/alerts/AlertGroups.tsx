@@ -7,7 +7,9 @@ import { focusHeading } from '../../app/focus';
 import { usePreferences } from '../../app/preferencesContext';
 import { Panel } from '../../components/Panel';
 import { SeverityBadge } from '../../components/SeverityBadge';
+import { useConfig } from '../../config';
 import type { Alert } from '../../data/model';
+import { alertTitle } from './alertTitle';
 import type { AlertGroup } from './groups';
 import { SILENCE_HOURS } from './useAlertActions';
 
@@ -28,6 +30,7 @@ function GroupRows({
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
+  const { hosts: rules } = useConfig();
   return (
     <ul className="divide-y divide-(--color-border) border-t border-(--color-border)">
       {alerts.map((a) => (
@@ -51,9 +54,7 @@ function GroupRows({
             onClick={() => onOpen(a.fp)}
             className="focus-visible:focus-indicator flex min-w-48 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start hover:underline"
           >
-            <span className="sr-only">
-              {a.name} on {a.host ?? 'all hosts'}:{' '}
-            </span>
+            <span className="sr-only">{alertTitle(a, rules)}: </span>
             <span className="min-w-48 flex-1 break-words">{a.summary}</span>
             <AlertStateBadge state={a.state} />
             <span className="w-24 shrink-0 text-xs text-(--color-text-secondary)">

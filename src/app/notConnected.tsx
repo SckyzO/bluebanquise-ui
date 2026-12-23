@@ -7,8 +7,6 @@ import { MissingContext, type SitePart } from './site';
 type SourcePart = Exclude<SitePart, 'settings'>;
 
 const NAMES: Record<SourcePart, string> = {
-  alertmanager: 'Alertmanager',
-  prometheus: 'Prometheus',
   supervision: 'the Supervision pack',
   operation: 'the Operation pack',
   slurm: 'the Slurm pack',

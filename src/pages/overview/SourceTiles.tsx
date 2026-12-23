@@ -20,6 +20,7 @@ import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { StateBadge } from '../../components/StateBadge';
 import type { Snapshot, SourceId, SourceTile } from '../../data/model';
+import { refusalText } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
 import { useConfig } from '../../config';
 import { toLogQL } from '../logql';
@@ -38,11 +39,8 @@ const SOURCES: { id: SourceId; label: string; icon: LucideIcon; pack?: true }[] 
 const NOT_CONNECTED = { never: 'Not connected yet' };
 
 /** What a source says, or why it says nothing. One that is down keeps its last text. */
-function textOf({ text, failure }: SourceTile, label: string): string {
-  if (failure?.kind === 'refused') return `Your account cannot read ${label}.`;
-  if (failure?.kind === 'rejected') return failure.message;
-  return text;
-}
+const textOf = ({ text, failure }: SourceTile, label: string) =>
+  refusalText(failure, label) ?? text;
 
 const selectSources = (s: Snapshot) => s.sources;
 const selectNow = (s: Snapshot) => s.now;
@@ -53,7 +51,7 @@ export function SourceTiles() {
   const timeZone = useTimeZone();
   const { links } = useConfig();
   const { canRead } = useRole();
-  const missing = useContext(MissingContext);
+  const missing: readonly string[] = useContext(MissingContext);
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
   // Slurm is an operator page: a viewer gets no button there, the footer stays empty. The

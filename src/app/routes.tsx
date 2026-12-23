@@ -52,11 +52,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'alerts',
-        element: (
-          <Needs part="alertmanager" heading="Alerts">
-            <Alerts />
-          </Needs>
-        ),
+        element: <Alerts />,
         handle: titled('Alerts'),
       },
       {

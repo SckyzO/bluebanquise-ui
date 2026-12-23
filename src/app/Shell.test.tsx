@@ -31,16 +31,7 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: SitePart[] = [
-  'alertmanager',
-  'prometheus',
-  'supervision',
-  'operation',
-  'slurm',
-  'loki',
-  'slurmrestd',
-  'settings',
-];
+const PARTS: SitePart[] = ['supervision', 'operation', 'slurm', 'loki', 'slurmrestd', 'settings'];
 
 /**
  * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
@@ -250,13 +241,11 @@ describe('the Shell of a live site', () => {
     ]);
   });
 
-  it('does not say that all is well in the bell while Alertmanager is missing', () => {
+  it('does not say that all is well in the bell before Alertmanager has answered', () => {
     live(JDOE);
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     const panel = screen.getByRole('dialog', { name: 'Notifications' });
-    expect(panel).toHaveTextContent(
-      'Not connected yetAlerts need Alertmanager. They come with a next version.'
-    );
+    expect(panel).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
     expect(panel).not.toHaveTextContent('No notification');
   });
 
@@ -277,7 +266,6 @@ describe('a page whose source is not connected yet', () => {
     ['/hosts/c017', 'Host', 'the Supervision pack'],
     ['/hosts/c017/logs', 'Host', 'the Supervision pack'],
     ['/slurm', 'Slurm', 'the Slurm pack'],
-    ['/alerts', 'Alerts', 'Alertmanager'],
     ['/logs', 'Logs', 'Loki'],
   ])('%s says what it waits for, under its heading', (path, heading, source) => {
     live(JDOE, path);

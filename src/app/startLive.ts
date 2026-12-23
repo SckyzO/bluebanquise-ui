@@ -10,8 +10,6 @@ import type { Started } from './started';
 
 // A part leaves the list with the code that reads it.
 const MISSING: readonly SitePart[] = [
-  'alertmanager',
-  'prometheus',
   'supervision',
   'operation',
   'slurm',

@@ -143,7 +143,7 @@ export interface StoreActions {
   linkSilence(silenceId: string, hosts: string[]): void;
 }
 
-/** What a source does beyond reading. A control it cannot serve is absent, whatever the role. */
+/** What a source does beyond reading. What it cannot serve is absent, whatever the role. */
 export interface Can {
   /** The actions on the packs. */
   actions: boolean;
@@ -151,7 +151,12 @@ export interface Can {
   silences: boolean;
   /** BBUI's own store: claims, notes, plans. */
   store: boolean;
+  /** Says how Alertmanager routes: its groups, its waits, its receivers. */
+  routing: boolean;
 }
+
+/** What an action can need of a source. */
+export type Need = Exclude<keyof Can, 'routing'>;
 
 export interface DataSource {
   /** Fixed for the life of the source. */
