@@ -191,9 +191,9 @@ export function PlanDialog({
 
   const today = pickerDay(now, timeZone);
   // The times' error is said once, under the four fields, and named by the two time fields, which
-  // take aria-invalid and aria-describedby. A plan too long is said by the End date instead, where
-  // it is fixed: DatePicker shows an error but takes neither attribute, so the line
-  // stays for assistive technology only.
+  // take aria-invalid and aria-describedby. A plan too long is said by the End date's own
+  // error instead, where it is fixed, so the line stays for the two time fields, for assistive
+  // technology only.
   const timesDescribed = timesError === null ? undefined : timesId;
   const tooLong = timesError === PLAN_TOO_LONG;
 

@@ -383,8 +383,8 @@ export function SilenceDialog({
       className="flex max-h-[calc(100dvh-2rem)] flex-col"
       initialFocus={commentField}
       returnFocus={returnFocus}
-      // The impact describes the dialog, read on open after its title (docs/cosmos-ports.md).
-      {...{ ariaDescribedBy: made === null ? impactId : undefined }}
+      // The impact describes the dialog, read on open after its title.
+      ariaDescribedBy={made === null ? impactId : undefined}
     >
       {made !== null ? (
         <SilenceResult made={made} onClose={onClose} />
