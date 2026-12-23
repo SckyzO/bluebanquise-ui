@@ -57,6 +57,7 @@ describe('outagesOf', () => {
       since: NOW - 40 * SECOND,
       allAnswered: true,
       unreadable,
+      refusal: null,
     });
   });
 
@@ -152,6 +153,7 @@ describe('outagesOf', () => {
         since: NOW - 40 * SECOND,
         allAnswered: true,
         unreadable: false,
+        refusal: null,
       });
     }
   );
@@ -165,6 +167,18 @@ describe('outagesOf', () => {
     expect(outagesOf(site({ prometheus: once, loki: { failure: failure() } }))).toMatchObject({
       names: ['Loki'],
       unreadable: false,
+    });
+  });
+
+  it('gives the sentence of one that refuses a good login, when it is alone', () => {
+    const message = "The cluster's host list refused a login that BBUI accepts.";
+    const refusing = { inventory: { asOf: NOW, failure: failure({ message }) } };
+    expect(outagesOf(site({}, refusing))).toMatchObject({ refusal: message });
+    // Beside a silent one, what is true of both.
+    expect(outagesOf(site({ loki: { failure: failure() } }, refusing))).toMatchObject({
+      names: ["The cluster's host list", 'Loki'],
+      refusal: null,
+      unreadable: true,
     });
   });
 
@@ -182,7 +196,8 @@ describe('outagesOf', () => {
 
 describe('outageText', () => {
   const text = (names: string[], ms: number, allAnswered = true, unreadable = false) => {
-    const { what, detail } = outageText({ names, since: NOW - ms, allAnswered, unreadable }, NOW);
+    const outage = { names, since: NOW - ms, allAnswered, unreadable, refusal: null };
+    const { what, detail } = outageText(outage, NOW);
     return `${what} ${detail}`;
   };
 
@@ -231,5 +246,18 @@ describe('outageText', () => {
     expect(text(['Alertmanager', 'Prometheus'], MINUTE, false, true)).toBe(
       'Alertmanager and Prometheus have given no answer BBUI can read for 1 minute.'
     );
+  });
+
+  it('gives the refusal of a good login in its own words, then the age of the data', () => {
+    const refusal = "The cluster's host list refused a login that BBUI accepts.";
+    const outage = { names: ["The cluster's host list"], since: NOW - MINUTE, unreadable: false };
+    expect(outageText({ ...outage, refusal, allAnswered: true }, NOW)).toEqual({
+      what: refusal,
+      detail: 'No new data for 1 minute. Showing its last data.',
+    });
+    expect(outageText({ ...outage, refusal, allAnswered: false }, NOW)).toEqual({
+      what: refusal,
+      detail: 'No data for 1 minute.',
+    });
   });
 });
