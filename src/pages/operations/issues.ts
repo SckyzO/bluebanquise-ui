@@ -37,8 +37,8 @@ interface SupervisionError {
   checks: string[];
 }
 
-// "Failed: ssh, drift", as the pack writes it; the simulator's seeds write "failed: check_bmc".
-const FAILED = /^failed:(.*)$/is;
+// "Failed: ssh, drift", as the pack writes it.
+const FAILED = /^Failed:(.*)$/s;
 const checksOf = (text: string) =>
   (FAILED.exec(text)?.[1] ?? '')
     .split(',')

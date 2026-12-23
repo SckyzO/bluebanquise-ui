@@ -79,6 +79,24 @@ describe('supervisionGroups', () => {
   });
 });
 
+describe('the last pass', () => {
+  it('gives the result of SSH as a boolean, and no probe of that name', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'c001');
+    const pass = () => {
+      probePass(w, h, NOW);
+      return supervisionHost(w, 'c001').probes!;
+    };
+    expect(pass().ssh).toBe(true);
+    h.power = { state: 'off', detail: '' };
+    expect(pass()).toMatchObject({
+      ssh: false,
+      failed: expect.arrayContaining(['ssh']) as string[],
+    });
+    expect(pass().probes).not.toHaveProperty('ssh');
+  });
+});
+
 describe('the configuration routes', () => {
   it('give no credential', () => {
     const w = createWorld(NOW);
@@ -92,9 +110,7 @@ describe('the configuration routes', () => {
       probePass(w, host(w, name), NOW);
       const pass = supervisionHost(w, name).probes!;
       const config = supervisionConfig(w, name);
-      // The SSH gate is built in: no group configures it.
-      const run = Object.keys(pass.probes).filter((id) => id !== 'ssh');
-      expect(run, name).toEqual(Object.keys(config.probes).sort());
+      expect(Object.keys(pass.probes), name).toEqual(Object.keys(config.probes).sort());
       expect(pass.drift !== undefined, name).toBe(config.drift_check.value);
     }
   });

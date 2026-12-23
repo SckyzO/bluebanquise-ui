@@ -210,7 +210,6 @@ describe('fromSupervisionHost', () => {
       ssh: true,
       failed: ['ssh_check_services', 'drift'],
       probes: {
-        ssh: ok,
         ssh_check_services: { ...ok, error: true, exit_code: 2, stderr: 'sshd inactive' },
       },
       drift: { error: true, duration: 1, findings: ['kernel differs'], stderr: '' },
@@ -261,6 +260,23 @@ describe('fromSupervisionHost', () => {
       'drift',
     ]);
     expect(probes[2]?.args).toBe('/ 90');
+  });
+
+  it('reads the result of SSH in the boolean of the pass', () => {
+    const sshOf = (ssh: boolean | null) => {
+      const read = detail();
+      read.probes!.ssh = ssh;
+      return fromSupervisionHost(read, config).probes[0];
+    };
+    expect(sshOf(true)).toMatchObject({ id: 'ssh', ok: true, output: '' });
+    // The pack gives no output for it: the words are its own, from the probes it then skips.
+    expect(sshOf(false)).toMatchObject({
+      id: 'ssh',
+      ok: false,
+      output: 'SSH connection to the host failed',
+    });
+    // The last pass needed no SSH: the configuration has changed since.
+    expect(sshOf(null)).toMatchObject({ id: 'ssh', ok: null, output: '' });
   });
 
   it('gives no gate to a host with check_bmc only', () => {

@@ -135,15 +135,6 @@ describe('journalOf', () => {
     ]);
   });
 
-  it("puts the text's reason before Slurm's", () => {
-    const mockup = hostFixture('c017-mockup');
-    const lines = journalOf(mockup);
-    expect(mockup.detail.host.slurmReason).toContain('[mlefevre]');
-    expect(lines.map((l) => l.text)).toContain(
-      'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'
-    );
-  });
-
   it("keeps a failed on_fail in the pack's words", () => {
     const [line] = journalOf(
       inputWith({

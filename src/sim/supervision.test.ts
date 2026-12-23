@@ -21,6 +21,14 @@ describe('the baseline', () => {
   it('the events of a new world hold no Note', () => {
     expect(createWorld(NOW).events.filter((e) => (e.kind as string) === 'Note')).toEqual([]);
   });
+
+  it('writes its Error and Action events as a pass does', () => {
+    const events = createWorld(NOW).events.filter((e) => e.src === 'supervision');
+    const texts = (kind: string) => events.filter((e) => e.kind === kind).map((e) => e.text);
+    expect(texts('Error')).toContain('Failed: ssh_check_dmesg_errors');
+    expect(texts('Error').filter((text) => !text.startsWith('Failed: '))).toEqual([]);
+    expect(texts('Action')).toEqual(['on_fail exited with code 0']);
+  });
 });
 
 describe('probePass', () => {
@@ -127,11 +135,30 @@ describe('probePass', () => {
       );
     });
 
-    it('keeps the output of a GPU fault, which the pack checks before the temperature', () => {
+    it('names the Xid of a hot GPU and not its heat, which the pack checks after', () => {
       const { w, h } = hot();
-      h.faults = { ssh_check_gpu_nvidia: 'GPU count 3/4' };
+      h.xid[2] = 79;
       probePass(w, h, NOW);
-      expect(h.sup.failed).toEqual({ ssh_check_gpu_nvidia: 'GPU count 3/4' });
+      expect(h.sup.failed).toEqual({
+        ssh_check_gpu_nvidia:
+          'Xid GPU errors detected in dmesg\n' +
+          'NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.',
+      });
+    });
+
+    it('fails on an Xid of a cool GPU', () => {
+      const { w, h } = hot();
+      h.heat = 0;
+      h.xid[0] = 79;
+      expect(probePass(w, h, NOW)).toBe(false);
+      expect(h.sup.failed.ssh_check_gpu_nvidia).toContain('NVRM: Xid (PCI:0000:41:00): 79');
+    });
+
+    it('passes on an Xid while the host boots, when its kernel log is new', () => {
+      const { w, h } = hot();
+      h.xid[2] = 79;
+      h.upAt = NOW + 1000;
+      expect(probePass(w, h, NOW)).toBe(true);
     });
 
     it('passes while the host boots, when its GPUs have no reading', () => {
@@ -190,9 +217,6 @@ describe('probePass', () => {
       'ssh_check_services',
       'drift',
     ]);
-    expect(h.sup.failed.ssh).toBe(
-      'ssh: connect to host c129 port 22: No route to host (power lost)'
-    );
     expect(h.sup.failed.ssh_check_dmesg_errors).toBe('Skipped: SSH connection to the host failed');
   });
 });
@@ -243,7 +267,7 @@ describe('on_fail', () => {
     });
     expect(
       w.events.some(
-        (e) => e.host === 'c017' && e.text.includes('reason="[supervision] ssh_check_dmesg_errors"')
+        (e) => e.host === 'c017' && e.kind === 'Action' && e.text === 'on_fail exited with code 0'
       )
     ).toBe(true);
   });
