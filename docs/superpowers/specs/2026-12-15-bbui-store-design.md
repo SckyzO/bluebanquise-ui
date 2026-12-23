@@ -1,6 +1,6 @@
 # The BBUI store and its server (phase 2)
 
-Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery"). Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: where the UI reads the mode (section 2), the relay's paths (section 6), and what is left to S3 ("Delivery").
+Status: approved by the maintainer (2026-12-15). Corrected on 2026-12-21 where the code differs, while planning S2: what the board is built from and where (section 14), the catch-up rule and the preferences and configuration validation, which nothing outside the UI calls before S5 and S6 (sections 9 and 14, "Tests", "Files", "Delivery"). Corrected on 2026-12-22 by the sources spec, `2026-12-22-real-sources-design.md`: where the UI reads the mode (section 2), the relay's paths (section 6), and what is left to S3 ("Delivery"). Corrected on 2026-12-23 while planning S3: how a migration takes its lock and makes its copy (section 11), the `users` table (section 5), what `/me` and `/status` answer before S4 and S5 (section 6), and `hash-password` without a terminal (section 2).
 
 This spec designs the backend BBUI gets in phase 2: a small server with its own database, next to the BlueBanquise packs. It is designed now and coded in phase 2. Nothing here is built before its consumer exists.
 
@@ -202,7 +202,7 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 | Command | Does |
 |---|---|
 | `bbui serve` | The default |
-| `bbui hash-password` | Asks a password twice and prints a Werkzeug-format scrypt hash, for `bluebanquise_webui_users` and for the role's service account |
+| `bbui hash-password` | Asks a password twice, or reads it once from stdin when there is no terminal, as the role does, and prints a Werkzeug-format scrypt hash, for `bluebanquise_webui_users` and for the role's service account |
 | `bbui backup <file>` | A consistent hot copy of the SQLite database (`node:sqlite` `backup()`); refused on PostgreSQL |
 | `bbui healthcheck` | Exit 0 when `/healthz` answers |
 
@@ -213,7 +213,7 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 | `BBUI_MODE` | `demo` | `demo` or `live` |
 | `BBUI_LISTEN` | `0.0.0.0:8080` | Address and port; the role sets `127.0.0.1:8099` |
 | `BBUI_BASE_PATH` | `/` | The role sets `/webui/bbui/` |
-| `BBUI_DATABASE_URL`, or `_FILE` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` | Or `postgresql://bbui@host/bbui`; the `_FILE` form reads it from a secret |
+| `BBUI_DATABASE_URL`, or `_FILE` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` | Or `postgresql://bbui@host/bbui`; the `_FILE` form reads it from a secret. Live mode does not start when it cannot open its database (maintainer, 2026-12-23): the line it prints says what to mount, and for which uid |
 | `BBUI_USERS_DIR` | `/etc/bluebanquise/webui` | Holds `users.yml` and `users.d/` |
 | `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where the worker reads the packs, through Apache |
 | `BBUI_SERVICE_USER` | `bbui` | The worker's account |
@@ -291,7 +291,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `plans`, `plan_hosts` | #52's plan, plus `state` with `waiting` (section 7), the steps done and when each ran. Per node: what the plan did to it (drained, put in maintenance, or nothing), the step that failed on it, and whether it came back |
 | `silence_links` | `silence_id`, `hosts`, `created_at`, `expired_at` |
 | `first_seen` | `key`, `at`, `last_sent_at` |
-| `users` | `user`, `last_visit`, `preferences` (JSON), `preferences_updated_at`: a row appears with a user's first write |
+| `users` | `name` (`user` is a reserved word in PostgreSQL), `last_visit`, `preferences` (JSON), `preferences_updated_at`: a row appears with a user's first write |
 | `follows` | `user`, `kind` (`hosts` or `group`), `target` |
 | `shared_filters` | `id`, `page`, `name`, `query`, `author`, `created_at` |
 | `watch` | `id`, `hosts`, `reason`, `author`, `created_at`, `removed_by`, `removed_at` |
@@ -323,11 +323,11 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 | Call | Body | Answer | Who |
 |---|---|---|---|
-| `GET /me` | | `{ user, role, last_visit }` | Everyone |
+| `GET /me` | | `{ user, role, last_visit }`; `last_visit` is null until S4 brings its write, and absent while the database does not answer | Everyone |
 | `GET /me/preferences` | | `{ preferences, updated_at }`; `preferences` is null before the first save | Everyone |
 | `PUT /me/preferences` | The whole document | 200; 400 when it does not validate | Everyone |
 | `GET /me/follows`, `PUT /me/follows` | `{ targets: [{ kind, target }] }`, the whole list | 200 | Everyone |
-| `GET /status` | | `{ version, schema, engine, worker: { leader, last_tick, gaps_7d } }` | Everyone |
+| `GET /status` | | `{ version, schema, engine, worker: { leader, last_tick, gaps_7d } }`; `worker` comes with the worker, in S5 | Everyone |
 | `GET /config` | | `{ deployed, overrides, effective, updated_by, updated_at }`; viewers and operators get `effective` only | Everyone |
 | `PUT /config/overrides` | The overrides | 200; 400 when `validateConfig` refuses them | Admin |
 | `DELETE /config/overrides` | | 204, "Back to the deployed config" | Admin |
@@ -502,10 +502,10 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 
 **Automatic at start** (maintainer):
 
-1. The server takes the migration lock: an exclusive transaction on SQLite, an advisory lock on PostgreSQL.
+1. The server listens, answering 503 to everything but `/healthz` and `/metrics`, then takes the migration lock: a `BEGIN IMMEDIATE` transaction on SQLite, a transaction with an advisory lock on PostgreSQL. Everything below happens in that transaction. A server whose port is taken stops before it.
 2. If the database holds a migration this version does not know, it refuses to start: "The database is at schema 12, this BBUI knows up to 10: run a newer image, or restore bbui.db.before-0.5.0".
-3. If migrations are pending on SQLite, it first copies the database with `backup()` to `bbui.db.before-<app version>`, next to it. The last three copies are kept.
-4. It applies each migration in its own transaction and records it.
+3. If migrations are pending on SQLite, it first copies the database with `backup()` to `bbui.db.before-<app version>`, next to it. The copy is made in one step from a second connection, as the one that holds the lock cannot. The last three copies are kept.
+4. It applies each migration and records it, then commits them all at once. If one fails, the database stays as it was, and the version before still runs on it.
 
 **On PostgreSQL** the site makes its own copy with `pg_dump`. The release notes of a version that migrates say so first (my call).
 
