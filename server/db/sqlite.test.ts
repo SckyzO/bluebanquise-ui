@@ -218,6 +218,8 @@ describe('openSqlite', () => {
     await start([one, two, three], '0.7.0');
     const refused = 'the database is at schema 3, this BBUI knows up to 1: run a newer image';
     expect(await refusal(open([one]))).toBe(`${refused}, or restore bbui.db.before-0.6.0`);
+    // The schema in the file's header (user_version) is still the newer one.
+    expect(readFileSync(path).readUInt32BE(60)).toBe(3);
     rmSync(join(dir, 'bbui.db.before-0.6.0'));
     expect(await refusal(open([one]))).toBe(refused);
   });
@@ -252,6 +254,16 @@ describe('openSqlite', () => {
     chmodSync(path, 0o644);
     chmodSync(dir, 0o555);
     expect(await refusal(open([one]))).toBe(refused);
+  });
+
+  // A copy restored as root, then opened by a newer image.
+  it.skipIf(uid === 0)('refuses it before the copy and the first migration', async () => {
+    await start([one], '0.5.0');
+    chmodSync(path, 0o444);
+    expect(await refusal(open([one, two], { appVersion: '0.6.0' }))).toBe(
+      `cannot open ${path}: attempt to write a readonly database. The file and its directory must belong to uid ${uid}`
+    );
+    expect(copies()).toEqual([]);
   });
 
   it('refuses a file that is not a database', async () => {

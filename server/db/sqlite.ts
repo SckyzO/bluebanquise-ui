@@ -126,10 +126,11 @@ async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Pr
   await switchToWal(db, options.lockWaitMs ?? LOCK_WAIT_MS);
   db.exec('BEGIN IMMEDIATE');
   db.exec(MIGRATIONS_TABLE);
-  const opened = await migrate(createSession(db, path, options.appVersion), options);
   // Nothing reads it. It is a real write at every start, the only way to see that the file is
-  // read-only: the statements above pass on one that is up to date.
-  db.exec(`PRAGMA user_version = ${opened.schema}`);
+  // read-only: the statements above pass on one that has the table. Before the migrations, so that
+  // such a file is refused with its advice, and with no copy made.
+  db.exec(`PRAGMA user_version = ${options.migrations.at(-1)?.version ?? 0}`);
+  const opened = await migrate(createSession(db, path, options.appVersion), options);
   db.exec('COMMIT');
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
   return {
