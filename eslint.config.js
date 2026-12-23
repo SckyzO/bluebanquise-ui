@@ -87,6 +87,36 @@ const SIM_MODULES = builtinModules.flatMap((name) => {
 const DATE_CALLEE = `:is([callee.name='Date'], [callee.object.name=${GLOBAL_OBJECT}][callee.property.name='Date'])`;
 // A text as a regular expression that matches it as it is.
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The simulator's no-restricted-syntax, which src/store/ takes too.
+const SIM_SYNTAX = [
+  ...SIM_MEMBERS.map(({ object, property, message }) => ({
+    selector: `MemberExpression[object.object.name=${GLOBAL_OBJECT}][object.property.name='${object}'][property.name='${property}']`,
+    message,
+  })),
+  {
+    selector: `NewExpression[arguments.length=0]${DATE_CALLEE}`,
+    message:
+      "Pass the world's time, as in new Date(w.now), or in src/store/ the now it is given: with no argument it reads the real clock.",
+  },
+  {
+    selector: `CallExpression${DATE_CALLEE}`,
+    message: "Format the world's time with new Date(at): Date() reads the real clock.",
+  },
+  // no-restricted-imports checks static imports and exports only, not import(). The store loads
+  // no simulator either: its static imports are refused below.
+  SIM_ON_DEMAND,
+  ...SIM_MODULES.map(({ name, message }) => ({
+    selector: `ImportExpression[source.value='${name}']`,
+    message,
+  })),
+];
+// The store loads nothing with import(): no-restricted-imports does not see it, so it would reach
+// what the store's static imports may not. SIM_SYNTAX reports the simulator and the built-ins.
+const BUILTIN_SOURCE = `^(?:${SIM_MODULES.map(({ name }) => escapeRegex(name)).join('|')})$`;
+const STORE_ON_DEMAND = {
+  selector: `ImportExpression:not([source.value=/${SIM_FOLDER.replaceAll('/', '\\/')}/]):not([source.value=/${BUILTIN_SOURCE.replaceAll('/', '\\/')}/])`,
+  message: 'src/store/ loads nothing on demand: the server imports it as it is.',
+};
 // What src/store/ may import: src/data/ and its own modules, with no `..` segment after them.
 // Everything else is refused, but the Node built-ins, which the paths refuse with their own
 // message, and vitest, which each store block refuses or allows. Case-sensitive: the import must
@@ -96,7 +126,16 @@ const STORE_ONLY = {
   caseSensitive: true,
   message: STORE_LAYERS,
 };
-const STORE_PATTERNS = [FIXTURES_FOR_TESTS, STORE_ONLY];
+// The modules of src/data/ that load React: src/data/source.ts and the hooks.
+const STORE_TYPES_ONLY = {
+  regex: '^\\.\\./data/(?:source|use[A-Z][^/]*)(?:\\.[jt]sx?)?$',
+  // Without it, use[A-Z] would also match a module such as users.
+  caseSensitive: true,
+  allowTypeImports: true,
+  message:
+    'src/store/ takes only types from src/data/source.ts and the hooks: they load React, which the server does not.',
+};
+const STORE_PATTERNS = [FIXTURES_FOR_TESTS, STORE_ONLY, STORE_TYPES_ONLY];
 // The contract suite imports vitest: a store module that imports it takes vitest with it.
 const CONTRACT_SUITE = {
   regex: '^\\./contract(?:\\.[cm]?[jt]s)?$',
@@ -183,29 +222,15 @@ export default tseslint.config(
           patterns: [FIXTURES_FOR_TESTS],
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        ...SIM_MEMBERS.map(({ object, property, message }) => ({
-          selector: `MemberExpression[object.object.name=${GLOBAL_OBJECT}][object.property.name='${object}'][property.name='${property}']`,
-          message,
-        })),
-        {
-          selector: `NewExpression[arguments.length=0]${DATE_CALLEE}`,
-          message:
-            "Pass the world's time, as in new Date(w.now), or in src/store/ the now it is given: with no argument it reads the real clock.",
-        },
-        {
-          selector: `CallExpression${DATE_CALLEE}`,
-          message: "Format the world's time with new Date(at): Date() reads the real clock.",
-        },
-        // no-restricted-imports checks static imports and exports only, not import(). The store loads
-        // no simulator either: its static imports are refused below.
-        SIM_ON_DEMAND,
-        ...SIM_MODULES.map(({ name, message }) => ({
-          selector: `ImportExpression[source.value='${name}']`,
-          message,
-        })),
-      ],
+      'no-restricted-syntax': ['error', ...SIM_SYNTAX],
+    },
+  },
+  {
+    // Flat config replaces a rule's options instead of merging them: repeat the block's above.
+    files: ['src/store/**/*.{ts,tsx}'],
+    ignores: ['src/store/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...SIM_SYNTAX, STORE_ON_DEMAND],
     },
   },
   {
