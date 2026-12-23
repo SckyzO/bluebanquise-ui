@@ -155,6 +155,21 @@ describe('the alerts page of a live site', () => {
   });
 });
 
+describe('the search of the alerts', () => {
+  it('finds an alert with no host by the value of a label', async () => {
+    const port = amAlert('SwitchPortDown', { instance: 'sw1:9116', team: 'network' });
+    const node = amAlert('NodeDown', { host: 'c017', job: 'sw1-room' });
+    await openLive('/alerts', { [ALERTS]: () => json([port, node]) });
+    const search = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Filter alerts'), { target: { value } });
+    search('SW1');
+    expect(card('Alerts').getByText('SwitchPortDown')).toBeVisible();
+    expect(card('Alerts').queryByText('NodeDown')).toBeNull();
+    search('team');
+    expect(card('Alerts').getByText('No alert matches')).toBeVisible();
+  });
+});
+
 describe('the alerts that have not reached Alertmanager', () => {
   const lost = () => screen.queryByText(/reached Alertmanager/);
   const open = async (...list: Parameters<typeof firing>) => {
