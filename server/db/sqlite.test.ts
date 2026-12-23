@@ -7,10 +7,14 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statfsSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DbError, type Database } from './database';
 import { SQLITE_MIGRATIONS, type Migration } from './migrations';
@@ -26,6 +30,12 @@ const two = migration(2, 'two');
 const three = migration(3, 'three');
 
 const uid = process.getuid?.();
+/** 64 MB in a container, unless it is started with another size. */
+const SMALL_VOLUME = '/dev/shm';
+function freeSpace(): number {
+  const { bavail, bsize } = statfsSync(SMALL_VOLUME);
+  return bavail * bsize;
+}
 const databases: Database[] = [];
 const children: ChildProcess[] = [];
 let dir: string;
@@ -164,19 +174,21 @@ describe('openSqlite', () => {
   });
 
   it('keeps the last three copies', async () => {
-    writeFileSync(join(dir, 'bbui.db.old'), 'mine');
+    // Somebody's own, older than every copy.
+    const files = ['bbui.db.old', 'bbui.db.before-my-own-cleanup', 'bbui.db.before-0.4.0.bak'];
+    for (const name of files) writeFileSync(join(dir, name), 'mine');
+    const folders = ['bbui.db.before-folder', 'bbui.db.before-0.3.0'];
+    for (const name of folders) mkdirSync(join(dir, name));
+    const own = [...files, ...folders];
+    for (const name of own) utimesSync(join(dir, name), 1, 1);
     const list = [one];
     await start(list, '0.5.0');
     for (const minor of [6, 7, 8, 9, 10]) {
       list.push(migration(list.length + 1, `m${minor}`));
       await start(list, `0.${minor}.0`);
     }
-    expect(copies().sort()).toEqual([
-      'bbui.db.before-0.10.0',
-      'bbui.db.before-0.8.0',
-      'bbui.db.before-0.9.0',
-    ]);
-    expect(readFileSync(join(dir, 'bbui.db.old'), 'utf8')).toBe('mine');
+    const kept = ['0.8.0', '0.9.0', '0.10.0'].map((version) => `bbui.db.before-${version}`);
+    expect(readdirSync(dir).sort()).toEqual(['bbui.db', ...own, ...kept].sort());
   });
 
   it('changes nothing when a migration fails', async () => {
@@ -206,10 +218,59 @@ describe('openSqlite', () => {
     await start([one], '0.5.0');
     const copy = join(dir, 'bbui.db.before-0.6.0');
     writeFileSync(`${copy}.partial`, readFileSync(path).subarray(0, 3000));
+    writeFileSync(`${copy}.partial-journal`, 'left with it');
     expect((await start([one, two], '0.6.0')).schema).toBe(2);
     expect(copies()).toEqual(['bbui.db.before-0.6.0']);
     const db = await open([one], { at: copy });
     expect(await db.query('PRAGMA quick_check')).toEqual([{ quick_check: 'ok' }]);
+  });
+
+  // A real full disk: SQLite cleans up by itself after the other write errors.
+  it.skipIf(freeSpace() > 100_000_000)('leaves nothing of a copy that fills the disk', async () => {
+    const small = mkdtempSync(join(SMALL_VOLUME, 'bbui-sqlite-'));
+    try {
+      const at = join(small, 'bbui.db');
+      const db = await open([one], { at });
+      for (let row = 0; row < 100; row++) {
+        await db.query('INSERT INTO one (value) VALUES ($1)', ['x'.repeat(50_000)]);
+      }
+      await db.close();
+      // Room for half of the copy, which is more than SQLite keeps in memory.
+      writeFileSync(join(small, 'ballast'), Buffer.alloc(freeSpace() - 3_000_000));
+      expect(await refusal(open([one, two], { at, appVersion: '0.6.0' }))).toBe(
+        `cannot copy ${at} to bbui.db.before-0.6.0: Error: database or disk is full`
+      );
+      expect(readdirSync(small).sort()).toEqual(['ballast', 'bbui.db']);
+    } finally {
+      rmSync(small, { recursive: true, force: true });
+    }
+  });
+
+  it('replaces a copy together with the changes SQLite kept beside it', async () => {
+    const copy = join(dir, 'bbui.db.before-0.6.0');
+    const broken = { version: 2, name: 'broken', sql: 'CREATE TABLE (' };
+    await start([one], '0.5.0');
+    await refusal(open([one, broken], { appVersion: '0.6.0' }));
+    // Somebody writes to that copy and is killed: the change stays in its -wal file.
+    const edited = new DatabaseSync(copy);
+    edited.exec("INSERT INTO one (value) VALUES ('edited')");
+    const wal = readFileSync(`${copy}-wal`);
+    edited.close();
+    writeFileSync(`${copy}-wal`, wal);
+
+    const before = await open([one]);
+    await before.query('INSERT INTO one (value) VALUES ($1)', ['kept']);
+    await before.close();
+    await start([one, two], '0.6.0');
+    const db = await open([one], { at: copy });
+    expect(await db.query('SELECT value FROM one')).toEqual([{ value: 'kept' }]);
+  });
+
+  it('gives the copy the mode of the database', async () => {
+    await start([one], '0.5.0');
+    chmodSync(path, 0o600);
+    await start([one, two], '0.6.0');
+    expect(statSync(join(dir, 'bbui.db.before-0.6.0')).mode & 0o777).toBe(0o600);
   });
 
   it('refuses a newer schema, and names the copy that this version can read', async () => {
@@ -254,6 +315,14 @@ describe('openSqlite', () => {
     chmodSync(path, 0o644);
     chmodSync(dir, 0o555);
     expect(await refusal(open([one]))).toBe(refused);
+  });
+
+  it.skipIf(uid === 0)('refuses a database it cannot read', async () => {
+    await start([one], '0.5.0');
+    chmodSync(path, 0o000);
+    expect(await refusal(open([one]))).toBe(
+      `cannot open ${path}: unable to open database file. The file and its directory must belong to uid ${uid}`
+    );
   });
 
   // A copy restored as root, then opened by a newer image.

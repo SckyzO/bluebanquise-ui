@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -38,10 +38,10 @@ function explain(error: unknown, path: string): unknown {
   if (code === null) return error;
   const uid = process.getuid?.();
   let advice = '';
-  if (code === SQLITE_CANTOPEN) {
-    advice = `. Mount a directory that uid ${uid} can write at ${dirname(path)}, or set BBUI_DATABASE_URL`;
-  } else if (code === SQLITE_READONLY) {
+  if (code === SQLITE_READONLY || (code === SQLITE_CANTOPEN && existsSync(path))) {
     advice = `. The file and its directory must belong to uid ${uid}`;
+  } else if (code === SQLITE_CANTOPEN) {
+    advice = `. Mount a directory that uid ${uid} can write at ${dirname(path)}, or set BBUI_DATABASE_URL`;
   } else if (code === SQLITE_BUSY) {
     advice = '. Another BBUI may be migrating it';
   }
@@ -71,15 +71,20 @@ async function switchToWal(db: DatabaseSync, waitMs: number): Promise<void> {
 /** Copies the last committed state of the database. A file named `to` is always whole. */
 async function copyDatabase(path: string, to: string): Promise<void> {
   const partial = `${to}.partial`;
+  const remove = (...files: string[]) => files.forEach((file) => rmSync(file, { force: true }));
   // SQLite refuses to write over what a killed copy left.
-  rmSync(partial, { force: true });
+  remove(partial, `${partial}-journal`);
   // A second connection: the one that holds a write transaction cannot be copied from.
   const source = new DatabaseSync(path, { readOnly: true });
   try {
     await backup(source, partial, { rate: ALL_PAGES });
+    chmodSync(partial, statSync(path).mode & 0o777);
+    // SQLite would replay over the new copy what it kept beside an older one.
+    remove(`${to}-wal`, `${to}-shm`);
     renameSync(partial, to);
   } catch (error) {
-    rmSync(partial, { force: true });
+    // After a full disk, SQLite leaves its journal.
+    remove(partial, `${partial}-journal`);
     throw error;
   } finally {
     source.close();
@@ -91,9 +96,13 @@ const copyName = (path: string, appVersion: string) => `${basename(path)}.before
 /** Removes the oldest copies. `latest` stays, even if the clock was set back. */
 function removeOldCopies(path: string, latest: string): void {
   const dir = dirname(path);
-  const others = readdirSync(dir)
-    .filter((name) => name.startsWith(copyName(path, '')) && name !== latest)
-    // What a killed copy left, and SQLite's files beside a copy somebody opened, are not copies.
+  const prefix = copyName(path, '');
+  const others = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.startsWith(prefix) && entry.name !== latest)
+    .map(({ name }) => name)
+    // Only our own copies: somebody may keep a file of theirs under the same prefix.
+    .filter((name) => /^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(name.slice(prefix.length)))
+    // What a killed copy left, and SQLite's files beside a copy, would pass as a pre-release.
     .filter((name) => !/(\.partial|-wal|-shm|-journal)$/.test(name))
     .map((name) => ({ name, time: statSync(join(dir, name)).mtimeMs }))
     // By version when the clock is too coarse to tell two copies apart.
