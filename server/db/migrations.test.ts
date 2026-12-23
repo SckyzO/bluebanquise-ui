@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { readMigrations, SQLITE_MIGRATIONS } from './migrations';
+import {
+  POSTGRES_MIGRATIONS,
+  readMigrations,
+  SQLITE_MIGRATIONS,
+  type Migration,
+} from './migrations';
 
 const file = (name: string) => `./migrations/${name}.sqlite.sql`;
 
@@ -33,10 +38,19 @@ describe('readMigrations', () => {
   );
 });
 
-describe('SQLITE_MIGRATIONS', () => {
-  it('leaves the transaction and the settings to the engine', () => {
-    expect(SQLITE_MIGRATIONS).not.toEqual([]);
-    for (const { sql } of SQLITE_MIGRATIONS) {
+describe('the migrations of the two engines', () => {
+  it('have the same versions and names', () => {
+    const names = (migrations: Migration[]) =>
+      migrations.map(({ version, name }) => [version, name]);
+    expect(names(POSTGRES_MIGRATIONS)).toEqual(names(SQLITE_MIGRATIONS));
+  });
+
+  it.each([
+    ['SQLite', SQLITE_MIGRATIONS],
+    ['PostgreSQL', POSTGRES_MIGRATIONS],
+  ])('leave the transaction and the settings to the engine: %s', (_, migrations) => {
+    expect(migrations).not.toEqual([]);
+    for (const { sql } of migrations) {
       expect(sql).not.toMatch(/\b(BEGIN|COMMIT|ROLLBACK|PRAGMA)\b/i);
     }
   });

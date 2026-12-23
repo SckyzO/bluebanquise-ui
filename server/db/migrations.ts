@@ -55,6 +55,14 @@ export const SQLITE_MIGRATIONS = readMigrations(
   })
 );
 
+export const POSTGRES_MIGRATIONS = readMigrations(
+  import.meta.glob<string>('./migrations/*.pg.sql', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  })
+);
+
 /** Brings the database to the last migration, in the transaction the engine holds. */
 export async function migrate(session: Session, options: OpenOptions): Promise<Opened> {
   const { migrations, appVersion, now } = options;

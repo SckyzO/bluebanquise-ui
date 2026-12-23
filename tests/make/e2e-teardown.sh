@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# make test-e2e, test-e2e-image and test-screens, stopped while Playwright runs, must take their
+# make test-e2e, test-e2e-image, test-screens and test-pg, stopped while their tests run, must take their
 # containers with them: the machine lock is free again as soon as the target ends, and a container
 # left behind would run beside the next heavy run. Checked with a stand-in docker first in PATH, in
 # which a container is a file that outlives the client that started it, as a real one does.
@@ -132,22 +132,22 @@ left() { find "$FAKE/up" -type f -printf '%f '; }
 
 # 1. TERM to make, as a session that stops its run sends it: no container is left once make has
 #    ended, the lock is free and the exit status is not 0. The same when the signal comes before
-#    Playwright's container exists: a single removal finds nothing, and the container starts after it.
+#    the tests' container exists: a single removal finds nothing, and the container starts after it.
 make_ended() { ! kill -0 "$run" 2> /dev/null; }
 client_started() { [ -e "$FAKE/client" ]; }
-client_up() { [ -n "$(find "$FAKE/up" -name '*playwright*' -o -name 'anonymous-*')" ]; }
+client_up() { [ -n "$(find "$FAKE/up" -name '*playwright*' -o -name '*-vitest' -o -name 'anonymous-*')" ]; }
 lock_free() { flock -n "$E2E_LOCK" true; }
-for target in test-e2e test-e2e-image test-screens; do
+for target in test-e2e test-e2e-image test-screens test-pg; do
   for late in 0 1; do
-    what="make $target, TERM $([ "$late" = 1 ] && echo before || echo while) Playwright runs"
+    what="make $target, TERM $([ "$late" = 1 ] && echo before || echo while) its tests run"
     fresh "$target-$late"
     FAKE_BLOCK=1 FAKE_LATE="$late" make -s --no-print-directory "$target" > "$dir/out" 2>&1 &
     run=$!
     pids+=("$run")
     if [ "$late" = 1 ]; then started=client_started; else started=client_up; fi
-    if ! wait_for "$target to start Playwright" "$started"; then
+    if ! wait_for "$target to start its tests" "$started"; then
       kill -TERM "$run"
-      fail "$what: Playwright never started"
+      fail "$what: they never started"
       continue
     fi
     kill -TERM "$run"
@@ -200,13 +200,13 @@ rm -rf "$FAKE/up"
 # 2. A run killed outright, client and all, leaves its containers: the next run that takes the lock,
 #    whichever it is, removes them before it starts, and says so. Containers that are not an e2e
 #    run's, or are that of a run under another lock, stay.
-for target in test-e2e test-e2e-image test-screens; do
+for target in test-e2e test-e2e-image test-screens test-pg; do
   fresh "$target-killed"
   FAKE_BLOCK=1 setsid make -s --no-print-directory "$target" > "$dir/out" 2>&1 &
   run=$!
   pids+=("$run")
-  if ! wait_for "$target to start Playwright" client_up; then
-    fail "make $target, then SIGKILL: Playwright never started"
+  if ! wait_for "$target to start its tests" client_up; then
+    fail "make $target, then SIGKILL: its tests never started"
     continue
   fi
   kill -KILL -- "-$run"
@@ -247,5 +247,5 @@ for tests in 0 1; do
   [ -z "$(left)" ] || fail "make test-e2e, the tests exit $tests: still running: $(left)"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image and test-screens leave no container behind when they are stopped, and the next run removes what a killed one left"
+[ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image, test-screens and test-pg leave no container behind when they are stopped, and the next run removes what a killed one left"
 exit "$status"
