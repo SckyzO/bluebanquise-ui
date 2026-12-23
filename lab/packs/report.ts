@@ -3,13 +3,19 @@
 import { auditByCase } from './audit.ts';
 import { compare, type Difference } from './compare.ts';
 import { applyExceptions, type Exception } from './exceptions.ts';
-import type { Run, Seen } from './seen.ts';
+import type { Part, Run, Seen, Side } from './seen.ts';
 
 export interface Expected {
   /** The status the real pack must give. */
   status?: number;
   /** Per probe, what both outputs must name. The real one must, or the case does not do what it says. */
   names?: Record<string, RegExp>;
+  /** What each side must have given. */
+  parts?: Part[];
+  /** The kinds of the events the real pack must write, in order. */
+  events?: string[];
+  /** Whether the answer lists hosts: the case's own must be there, on both sides. */
+  listed?: boolean;
 }
 
 const keyOf = (seen: Seen): string => `${seen.case} ${seen.part}`;
@@ -21,6 +27,50 @@ function outputOf(seen: Seen, probe: string): string {
   const body = seen.body as { probes?: { probes?: Record<string, Output> } | null } | null;
   const output = body?.probes?.probes?.[probe];
   return `${output?.stdout ?? ''}\n${output?.stderr ?? ''}`;
+}
+
+/** Whether a list of hosts, or a map of them, has the case's host. */
+function lists({ body, host }: Seen): boolean {
+  const { hosts } = (body ?? {}) as { hosts?: { host?: string }[] | Record<string, unknown> };
+  return Array.isArray(hosts)
+    ? hosts.some((entry) => entry.host === host)
+    : Object.hasOwn(hosts ?? {}, host);
+}
+
+/** What a side did not give, of what its cases must give: missing on both sides, it is no difference. */
+function gapsOf(
+  side: Side,
+  seen: Map<string, Seen>,
+  audit: Map<string, unknown>,
+  expected: Map<string, Expected>
+): string[] {
+  const ran = new Set([...seen.values()].map((one) => one.case));
+  const gave = (name: string, part: Part): boolean => {
+    // The mark is there even when the case writes no AUDIT line.
+    if (part === 'audit') return audit.has(name);
+    const one = seen.get(`${name} ${part}`);
+    return part === 'series' ? Object.keys(one?.body ?? {}).length > 0 : one !== undefined;
+  };
+  const gaps: string[] = [];
+  for (const [name, { parts = [], listed }] of expected) {
+    // A case that did not run at all is a problem of its own.
+    if (!ran.has(name)) continue;
+    for (const part of parts) {
+      if (!gave(name, part)) gaps.push(`${name}: no ${part} on the ${side} side`);
+    }
+    const answer = seen.get(`${name} answer`);
+    if (listed && answer && !lists(answer)) {
+      gaps.push(`${name}: ${answer.host} is not listed on the ${side} side`);
+    }
+  }
+  return gaps;
+}
+
+/** The parts that a side has more than once: only the last one would be compared. */
+function twice(side: Side, seen: Seen[]): string[] {
+  const keys = seen.map(keyOf);
+  const again = new Set(keys.filter((key, i) => keys.indexOf(key) !== i));
+  return [...again].map((key) => `seen twice on the ${side} side: ${key}`);
 }
 
 export function report(input: {
@@ -53,12 +103,26 @@ export function report(input: {
   const never = [...expected.keys()].filter((name) => !ran.has(name));
   if (never.length > 0) problems.push(`never ran: ${never.join(', ')}`);
 
+  const realAudit = auditByCase(input.realLog);
+  const labAudit = auditByCase(input.labLog);
+  problems.push(
+    ...twice('real', real.seen),
+    ...twice('lab', lab.seen),
+    ...gapsOf('real', realSeen, realAudit, expected),
+    ...gapsOf('lab', labSeen, labAudit, expected)
+  );
+
   // The real side first: two identical failures are no match.
   for (const seen of real.seen) {
-    if (seen.part !== 'answer') continue;
     const wrong = (what: string) =>
       problems.push(`${seen.case}: the case does not do what it says: ${what}`);
-    const { status, names = {} } = expected.get(seen.case) ?? {};
+    const { status, names = {}, events } = expected.get(seen.case) ?? {};
+    if (seen.part === 'events' && events !== undefined) {
+      const kinds = (seen.body as { kind: string }[]).map((event) => event.kind).join(', ');
+      const wanted = events.join(', ');
+      if (kinds !== wanted) wrong(`events: ${kinds || 'none'}, ${wanted || 'none'} expected`);
+    }
+    if (seen.part !== 'answer') continue;
     if (status !== undefined && seen.status !== status) {
       wrong(`status ${seen.status}, ${status} expected`);
     }
@@ -82,8 +146,6 @@ export function report(input: {
     const other = labSeen.get(key);
     if (other) found.push(...compare(seen, other));
   }
-  const realAudit = auditByCase(input.realLog);
-  const labAudit = auditByCase(input.labLog);
   const hostOf = (run: Run, name: string) => run.seen.find((seen) => seen.case === name)?.host;
   for (const name of new Set([...realAudit.keys(), ...labAudit.keys()])) {
     const [realHost, labHost] = [hostOf(real, name), hostOf(lab, name)];

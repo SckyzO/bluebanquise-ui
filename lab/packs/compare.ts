@@ -94,9 +94,23 @@ export function compare(real: Seen, lab: Seen): Difference[] {
       ? 'value'
       : 'kind';
 
+  /** An event that only one side has is shown with its kind. */
+  const shown = (value: unknown, rule: Rule, host: string): string =>
+    real.part === 'events' && isObject(value) && typeof value.kind === 'string'
+      ? `${value.kind} event`
+      : textOf(value, rule, host);
+
   /** `field` is the name of the closest field: the entries of a list follow its rule. */
   const walk = (path: string, field: string, a: unknown, b: unknown, wholeCluster: boolean) => {
     if (field === 'hosts') {
+      // onlyHost gives a list and a map the same form: a side that changed from one to the other
+      // would pass.
+      if ([a, b].every((hosts) => typeof hosts === 'object' && hosts !== null)) {
+        if (Array.isArray(a) !== Array.isArray(b)) {
+          add(path, kindOf(a), kindOf(b));
+          return;
+        }
+      }
       a = onlyHost(a, real.host);
       b = onlyHost(b, lab.host);
     }
@@ -110,7 +124,7 @@ export function compare(real: Seen, lab: Seen): Difference[] {
       }
     } else {
       const rule = wholeCluster ? 'kind' : ruleOf(field);
-      add(path, textOf(a, rule, real.host), textOf(b, rule, lab.host));
+      add(path, shown(a, rule, real.host), shown(b, rule, lab.host));
     }
   };
 

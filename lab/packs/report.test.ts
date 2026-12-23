@@ -151,3 +151,62 @@ it('compares the AUDIT lines of each case', () => {
   expect(ok).toBe(false);
   expect(text).toContain('audit body.0.job');
 });
+
+/** The report on one case, with what it must give. */
+const expecting = (expected: Expected, real: Seen[], lab: Seen[], logs = {}) =>
+  on(real, lab, { expected: new Map([['a/b', expected]]), ...logs });
+const part = (name: Seen['part'], body: unknown): Seen => ({
+  case: 'a/b',
+  part: name,
+  host: 'c001',
+  body,
+});
+
+it('fails on a part that a case did not give, even when neither side gave it', () => {
+  const { ok, text } = expecting({ parts: ['answer', 'job'] }, [answer('a/b')], [answer('a/b')]);
+  expect(ok).toBe(false);
+  expect(text).toContain('a/b: no job on the real side');
+  expect(text).toContain('a/b: no job on the lab side');
+});
+
+it('fails on a write whose mark is not in a log', () => {
+  const mark = `AUDIT user="jdoe" job="${markOf('a/b')}" message="m"`;
+  const sides: [Seen[], Seen[]] = [[answer('a/b')], [answer('a/b')]];
+  const audited: Expected = { parts: ['answer', 'audit'] };
+  expect(expecting(audited, ...sides, { realLog: mark, labLog: mark }).ok).toBe(true);
+  const { ok, text } = expecting(audited, ...sides, { labLog: mark });
+  expect(ok).toBe(false);
+  expect(text).toContain('a/b: no audit on the real side');
+});
+
+it('fails on an exporter with no series, and on a list without the host', () => {
+  const none = [part('series', {})];
+  expect(expecting({ parts: ['series'] }, none, none).text).toContain(
+    'a/b: no series on the real side'
+  );
+  const some = [part('series', { x: '1' })];
+  expect(expecting({ parts: ['series'] }, some, some).ok).toBe(true);
+  for (const hosts of [[], {}, [{ host: 'c002' }]]) {
+    const sides = [answer('a/b', { hosts })];
+    expect(expecting({ listed: true }, sides, sides).text).toContain(
+      'a/b: c001 is not listed on the real side'
+    );
+  }
+  const listed = [answer('a/b', { hosts: { c001: {} } })];
+  expect(expecting({ listed: true }, listed, listed).ok).toBe(true);
+});
+
+it('fails when the real pack does not write the events of the situation', () => {
+  const none = [part('events', [])];
+  const { ok, text } = expecting({ events: ['Error'] }, none, none);
+  expect(ok).toBe(false);
+  expect(text).toContain('a/b: the case does not do what it says: events: none, Error expected');
+  const error = [part('events', [{ kind: 'Error' }])];
+  expect(expecting({ events: ['Error'] }, error, error).ok).toBe(true);
+});
+
+it('fails on the same part seen twice', () => {
+  const { ok, text } = on([answer('a/b', { a: 1 }), answer('a/b')], [answer('a/b')]);
+  expect(ok).toBe(false);
+  expect(text).toContain('seen twice on the real side: a/b answer');
+});

@@ -3,6 +3,7 @@
 import { until, type Client, type Step } from '../client.ts';
 import { clearFaults, setFault, startProbes } from '../nodes.ts';
 import type { Expected } from '../report.ts';
+import type { Part } from '../seen.ts';
 import { gpuAbove, nextStep, power, reset, select } from '../world.ts';
 
 export interface Case {
@@ -17,6 +18,8 @@ export interface Situation {
   first?: Case[];
   /** What `Client.read` records, after `first`: everything by default, nothing, or the events alone. */
   reads?: false | 'events';
+  /** The kinds of the events the real pack writes, none by default. */
+  events?: string[];
   /** Run after the reads. */
   cases?: Case[];
   /** Per probe, the cause that its output must name. */
@@ -166,6 +169,7 @@ export const SITUATIONS: Situation[] = [
     real: { host: 'c001', prepare: (c) => c.forgetEvents('c001') },
     lab: { host: 'c001', prepare: (c) => c.forgetEvents('c001') },
     first: [{ name: 'start', step: startMaintenance(200) }],
+    events: ['MaintenanceStart'],
     cases: [
       { name: 'start-again', step: startMaintenance(409) },
       { name: 'stop', step: stopMaintenance(200) },
@@ -194,6 +198,7 @@ export const SITUATIONS: Situation[] = [
       },
     },
     names: { ssh_check_dmesg_errors: /EXT4-fs error/ },
+    events: ['Error'],
     cases: [{ name: 'probe', step: probe }],
   },
   {
@@ -218,6 +223,7 @@ export const SITUATIONS: Situation[] = [
       },
     },
     names: { ssh_check_services: /SSH connection to the host failed/ },
+    events: ['Error'],
     cases: [{ name: 'probe', step: probe }],
   },
   {
@@ -237,6 +243,7 @@ export const SITUATIONS: Situation[] = [
         await c.probe('c002');
       },
     },
+    events: ['Error'],
     cases: [{ name: 'acknowledge', step: acknowledge }],
   },
   {
@@ -286,6 +293,7 @@ export const SITUATIONS: Situation[] = [
       },
     },
     names: { ssh_check_gpu_nvidia: /Xid/ },
+    events: ['Error'],
   },
   {
     name: 'gpu-lost',
@@ -310,6 +318,7 @@ export const SITUATIONS: Situation[] = [
       },
     },
     names: { ssh_check_gpu_nvidia: /Xid/ },
+    events: ['Error'],
   },
   {
     // The events the lab's world starts with, against those of the same error.
@@ -325,23 +334,29 @@ export const SITUATIONS: Situation[] = [
     },
     lab: { host: 'c017', prepare: reset },
     reads: 'events',
+    events: ['Error'],
   },
 ];
 
 /** What each case must give, by its name. */
 export function expectedOf(situations: Situation[]): Map<string, Expected> {
   const expected = new Map<string, Expected>();
-  for (const { name, first = [], reads, cases = [], names } of situations) {
+  for (const { name, first = [], reads, events = [], cases = [], names } of situations) {
     for (const one of [...first, ...cases]) {
-      expected.set(`${name}/${one.name}`, { status: one.step.status });
+      const { method, status, follow } = one.step;
+      const parts: Part[] = ['answer'];
+      if (follow) parts.push('job');
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) parts.push('audit');
+      expected.set(`${name}/${one.name}`, { status, parts });
     }
     if (reads === false) continue;
-    expected.set(`${name}/events`, {});
+    expected.set(`${name}/events`, { parts: ['events'], events });
     if (reads === 'events') continue;
-    expected.set(`${name}/host`, names === undefined ? { status: 200 } : { status: 200, names });
-    expected.set(`${name}/summary`, { status: 200 });
-    expected.set(`${name}/hosts`, { status: 200 });
-    expected.set(`${name}/exporter`, {});
+    const answer: Expected = { status: 200, parts: ['answer'] };
+    expected.set(`${name}/host`, names === undefined ? answer : { ...answer, names });
+    expected.set(`${name}/summary`, { ...answer, listed: true });
+    expected.set(`${name}/hosts`, { ...answer, listed: true });
+    expected.set(`${name}/exporter`, { parts: ['series'] });
   }
   return expected;
 }

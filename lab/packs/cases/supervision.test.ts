@@ -27,15 +27,24 @@ it('expects every case, with its status and the cause its probes must name', () 
   const expected = expectedOf(SITUATIONS);
   for (const s of SITUATIONS) {
     for (const c of casesOf(s)) {
-      expect(expected.get(`${s.name}/${c.name}`)).toEqual({ status: c.step.status });
+      const write = !['GET', 'HEAD', 'OPTIONS'].includes(c.step.method);
+      expect(expected.get(`${s.name}/${c.name}`)).toEqual({
+        status: c.step.status,
+        parts: ['answer', ...(c.step.follow ? ['job'] : []), ...(write ? ['audit'] : [])],
+      });
     }
     expect(expected.has(`${s.name}/host`)).toBe(s.reads === undefined);
     expect(expected.has(`${s.name}/events`)).toBe(s.reads !== false);
   }
-  expect(expected.get('healthy/host')).toEqual({ status: 200 });
+  expect(expected.get('healthy/host')).toEqual({ status: 200, parts: ['answer'] });
   expect(expected.get('gpu-xid/host')).toEqual({
     status: 200,
+    parts: ['answer'],
     names: { ssh_check_gpu_nvidia: /Xid/ },
   });
-  expect(expected.get('starting-events/events')).toEqual({});
+  expect(expected.get('starting-events/events')).toEqual({ parts: ['events'], events: ['Error'] });
+  expect(expected.get('healthy/events')).toEqual({ parts: ['events'], events: [] });
+  expect(expected.get('healthy/hosts')).toEqual({ status: 200, parts: ['answer'], listed: true });
+  expect(expected.get('healthy/summary')).toEqual({ status: 200, parts: ['answer'], listed: true });
+  expect(expected.get('healthy/exporter')).toEqual({ parts: ['series'] });
 });

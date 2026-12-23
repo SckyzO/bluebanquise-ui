@@ -532,7 +532,7 @@ gpu-xid/host, gpu-lost/host
 
 The first line names the cases: a situation, then a request. They are in `lab/packs/cases/supervision.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
-The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way, and when an exception matches nothing.
+The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, and when an exception matches nothing.
 
 ### Settling a difference
 

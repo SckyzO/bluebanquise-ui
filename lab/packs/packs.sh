@@ -112,14 +112,16 @@ packs_ended() {
 
 # On every exit of packs_test: the project down, the exit status kept. When a signal cut a client
 # short, a first down ends a run, and the one below removes what an up that went on has started
-# (lab/lab.sh, test_down).
+# (lab/lab.sh, test_down). A second Ctrl-C must not leave the containers: it is ignored here, and
+# setsid keeps it from docker, which would stop at it.
 test_down() {
   local status=$?
+  trap '' INT TERM
   if [ -n "$child" ]; then
-    "${compose_down[@]}" || true
+    setsid --wait "${compose_down[@]}" || true
     wait "$child" 2> /dev/null || true
   fi
-  if ! "${compose_down[@]}"; then
+  if ! setsid --wait "${compose_down[@]}"; then
     echo "lab-packs: could not tear down $project (docker ps -a --filter label=com.docker.compose.project=$project)" >&2
     [ "$status" -ne 0 ] || status=1
   fi
@@ -136,6 +138,7 @@ packs_up() {
     exit 1
   fi
   up+=("${clone_file[@]}")
+  trap '[ $? -eq 0 ] || echo "lab-packs-up: failed: make lab-packs-down removes what it left" >&2' EXIT
   "${up[@]}" up -d --wait --wait-timeout 60 packs c001 c002 g001
   # The daemon latches an error on a node that does not answer SSH yet.
   # shellcheck disable=SC2016 # The variables are the container's.

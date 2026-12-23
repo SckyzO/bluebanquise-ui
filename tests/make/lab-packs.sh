@@ -68,6 +68,11 @@ for arg in "$@"; do
       ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ] && [ -e "$FAKE_RELEASE.wanted" ]; then : > "$FAKE_RELEASE"; fi
+      # FAKE_HOLD_DOWN: the down that comes after a blocked command lasts until that file exists.
+      if [ -n "${FAKE_HOLD_DOWN:-}" ] && [ -e "$FAKE_RELEASE.wanted" ] && [ ! -e "$FAKE_HOLD_DOWN" ]; then
+        echo "down waits" >> "$FAKE_LOG"
+        until [ -e "$FAKE_HOLD_DOWN" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
+      fi
       exit "${FAKE_DOWN_STATUS:-0}"
       ;;
   esac
@@ -235,6 +240,25 @@ for step in up run; do
   [ "$(tail -n 2 "$FAKE_LOG")" = "$(printf '%s\n' "$step returned" "$down")" ] || fail "TERM during $step: no down after it returned"
   grep -qF report.ts "$FAKE_LOG" && fail "TERM during $step: the report runs"
 done
+
+# 13. A second Ctrl-C during the teardown does not cut it short. It goes to the whole process group,
+#     docker included: the teardown's docker is in a session of its own.
+: > "$FAKE_LOG"
+FAKE_BLOCK=run FAKE_RELEASE="$dir/twice" FAKE_HOLD_DOWN="$dir/hold-down" setsid lab/packs/packs.sh test > "$dir/out" 2>&1 &
+run=$!
+pids+=("$run")
+wait_for "the runner to start" grep -qxF "$ask" "$FAKE_LOG" || exit 1
+kill -TERM -- "-$run"
+wait_for "the teardown to start" grep -qx "down waits" "$FAKE_LOG" || exit 1
+kill -TERM -- "-$run"
+: > "$dir/hold-down"
+wait_for "packs.sh to end after a second TERM" ended || exit 1
+[ "$(grep -cxF "$down" "$FAKE_LOG")" -eq 3 ] && [ "$(tail -n 1 "$FAKE_LOG")" = "$down" ] || fail "a second TERM during the teardown cuts it short"
+
+# 14. An up that fails says how to remove what it left.
+: > "$FAKE_LOG"
+if FAKE_UP_STATUS=1 lab/packs/packs.sh up > "$dir/out" 2>&1; then fail "a failed up exits 0"; fi
+grep -q "make lab-packs-down removes" "$dir/out" || fail "a failed up does not name make lab-packs-down"
 
 [ "$status" -eq 0 ] && echo "ok: lab/packs/packs.sh builds the pinned commit or a clone, keeps one worktree on the port, and tears a comparison down on every exit"
 exit "$status"

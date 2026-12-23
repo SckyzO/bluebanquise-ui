@@ -97,6 +97,12 @@ describe('compare', () => {
       'body.hosts.<host>.state "ok" | "error"',
     ]);
   });
+  it('tells a list of hosts from a map of them', () => {
+    const list = { body: { hosts: [{ host: 'c001', state: 'ok' }] } };
+    const map = { body: { hosts: { c001: { host: 'c001', state: 'ok' } } } };
+    expect(diff(map, list)).toEqual(['body.hosts object | list']);
+    expect(diff(list, map)).toEqual(['body.hosts list | object']);
+  });
   it('compares Allow as a set, Location by its path, and not the text of a page', () => {
     expect(
       diff({ headers: { allow: 'POST, OPTIONS' } }, { headers: { allow: 'OPTIONS, POST' } })
@@ -139,7 +145,9 @@ describe('compare', () => {
       status: undefined,
       body: kinds.map((kind) => ({ kind })),
     });
-    expect(diff(events('Error'), events('Error', 'Action'))).toEqual(['body.1 missing | object']);
+    expect(diff(events('Error'), events('Error', 'Action'))).toEqual([
+      'body.1 missing | Action event',
+    ]);
   });
 });
 

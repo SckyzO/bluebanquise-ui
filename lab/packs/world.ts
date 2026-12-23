@@ -26,11 +26,22 @@ async function post(url: string, body: unknown, status: number, login?: string):
 }
 
 /** The metrics of a node, null when it does not answer: the site cuts the connection. */
-function metrics(port: number, host: string): Promise<string | null> {
+export function metrics(
+  port: number,
+  host: string,
+  site = 'site',
+  timeout = 20_000
+): Promise<string | null> {
   return new Promise((done, fail) => {
     // fetch does not let the Host header be set.
     const req = request(
-      { host: 'site', port, path: '/metrics', headers: { Host: host } },
+      {
+        host: site,
+        port,
+        path: '/metrics',
+        headers: { Host: host },
+        signal: AbortSignal.timeout(timeout),
+      },
       (res) => {
         text(res).then(done, fail);
       }

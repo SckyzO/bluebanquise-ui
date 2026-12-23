@@ -104,7 +104,21 @@ export const SUPERVISION: Exception[] = [
     ),
   ]),
   ...because('The real nodes have no on_fail, and no Action event, before Slurm joins', [
-    on('events', ['*/events'], 'body.1', 'missing', 'object'),
+    on(
+      'events',
+      [
+        'klog/events',
+        'no-ssh/events',
+        'over/events',
+        'gpu-hot/events',
+        'gpu-xid/events',
+        'gpu-lost/events',
+        'starting-events/events',
+      ],
+      'body.1',
+      'missing',
+      'Action event'
+    ),
   ]),
 
   // On purpose.
@@ -118,7 +132,7 @@ export const SUPERVISION: Exception[] = [
       ),
       on('answer', ['gpu-hot/host'], 'body.summary.latched', 'false', 'true'),
       on('answer', ['gpu-hot/host'], 'body.summary.state', '"ok"', '"error"'),
-      on('events', ['gpu-hot/events'], 'body.0', 'missing', 'object'),
+      on('events', ['gpu-hot/events'], 'body.0', 'missing', 'Error event'),
       on('answer', ['gpu-hot/summary', 'gpu-hot/hosts'], `${HOST_ENTRY}.state`, '"ok"', '"error"'),
       on(
         'answer',
@@ -268,7 +282,25 @@ export const SUPERVISION: Exception[] = [
     on('audit', ['protocol/probe'], 'body.0.job', '"lab-packs"', '""'),
   ]),
   ...because('No page reads the probes of a host that was never probed', [
-    on('series', ['never/exporter'], 'body.*', 'missing', '"1"'),
+    ...[
+      'ssh',
+      'ssh_check_disk_smart',
+      'ssh_check_dmesg_errors',
+      'ssh_check_fs_usage',
+      'ssh_check_ib_errors',
+      'ssh_check_mce_errors',
+      'ssh_check_ram_ecc_errors',
+      'ssh_check_services',
+      'drift',
+    ].map((probe) =>
+      on(
+        'series',
+        ['never/exporter'],
+        `body.bluebanquise_supervision_probe_ok{host="<host>",group="fn_compute",probe="${probe}"}`,
+        'missing',
+        '"1"'
+      )
+    ),
   ]),
 ];
 
