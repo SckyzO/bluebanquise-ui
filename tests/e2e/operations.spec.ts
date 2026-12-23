@@ -300,6 +300,29 @@ test.describe('Planned', () => {
     await expect(saturday.getByRole('button', { name: /^rack r02 firmware/ })).toBeVisible();
   });
 
+  test('Enter in a time field of a plan settles the time and sends nothing', async ({ page }) => {
+    await page.goto('/operations?tab=planned');
+    await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+    await dialog.getByLabel('Nodes').fill('c[065-068]');
+    await dialog.getByLabel(/^Reason/).fill('BIOS 2.4');
+    await expect(dialog.getByRole('button', { name: 'Plan maintenance' })).toBeEnabled();
+    const start = dialog.getByRole('combobox', { name: 'Start time' });
+    // No such time: the field goes back to the plan's, which must not leave unseen.
+    await start.fill('24:00');
+    await start.press('Enter');
+    await expect(start).toHaveValue('08:00');
+    await expect(dialog).toBeVisible();
+    await start.fill('1430');
+    await start.press('Enter');
+    await expect(start).toHaveValue('14:30');
+    await expect(dialog.getByRole('combobox', { name: 'End time' })).toHaveValue('18:30');
+    await expect(dialog).toBeVisible();
+    // Enter in another field still sends the plan.
+    await dialog.getByLabel(/^Reason/).press('Enter');
+    await expect(dialog).toHaveCount(0);
+  });
+
   test('the Director plays its planned maintenance: Follow opens each view, and c[065-068] end in Back today', async ({
     page,
   }) => {

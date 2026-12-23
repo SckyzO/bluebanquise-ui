@@ -492,10 +492,9 @@ export function ActionDialog({
       className="flex max-h-[calc(100dvh-2rem)] flex-col"
       initialFocus={reasonField}
       returnFocus={returnFocus}
-      // The form's impact describes the dialog, read on open after its title; the result has none.
-      // Cosmos hands `ariaDescribedBy` on to its dialog, but `ModalProps` does not declare it
-      // (docs/cosmos-ports.md): the spread passes it.
-      {...{ ariaDescribedBy: sent === null ? impactId : undefined }}
+      // The form's impact describes the dialog, read on open after its title; the result keeps its
+      // header's description, who sent it and when.
+      ariaDescribedBy={sent === null ? impactId : undefined}
     >
       {sent === null ? (
         <ActionForm
