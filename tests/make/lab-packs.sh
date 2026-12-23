@@ -204,7 +204,7 @@ expect_calls "test, the report fails: down all the same" "${whole[@]}"
 FAKE_ASK_STATUS=1 packs 1 test
 expect_calls "test, a side stops: the report still runs" "${whole[@]}"
 FAKE_UP_STATUS=1 packs 1 test
-expect_calls "test, up fails: no request, the logs and down" "$down" "$up" "$running" "$down"
+expect_calls "test, up fails: no request, the last lines of packs, running or not, and down" "$down" "$up" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$down"
 FAKE_RUNNING='' packs 0 test
 expect_calls "test, the packs stopped: their last lines are shown" "$down" "$up" "$ask" "$running" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$logs_packs" "$logs_site" "$report" "$down"
 FAKE_DOWN_STATUS=1 packs 1 test

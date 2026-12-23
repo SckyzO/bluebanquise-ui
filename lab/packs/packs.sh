@@ -91,7 +91,8 @@ packs_test() {
 
   local status=0
   if ! spawn "${compose[@]}" up -d --wait --wait-timeout 60; then
-    packs_ended
+    echo "lab-packs: a container did not start, the last lines of the packs:" >&2
+    packs_tail
     exit 1
   fi
   spawn "${compose[@]}" run --rm runner node lab/packs/ask.ts || status=$?
@@ -107,8 +108,11 @@ packs_test() {
 packs_ended() {
   [ -z "$("${compose[@]}" ps --status running --services packs)" ] || return 0
   echo "lab-packs: the packs' container has stopped, its last lines:" >&2
-  "${compose[@]}" logs --no-color --no-log-prefix --tail 20 packs >&2
+  packs_tail
 }
+
+# Never fails: the caller has an error of its own to give.
+packs_tail() { "${compose[@]}" logs --no-color --no-log-prefix --tail 20 packs >&2 || true; }
 
 # On every exit of packs_test: the project down, the exit status kept. When a signal cut a client
 # short, a first down ends a run, and the one below removes what an up that went on has started

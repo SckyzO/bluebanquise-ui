@@ -2,7 +2,7 @@
 # their own roles. A local image, never pushed: it holds an SSH key made during the build. The commit
 # comes from lab/packs/packs.sh, as the named context `management`.
 #
-# Every version is fixed. A package that leaves its repository fails the build with its name: move
+# The versions are fixed, but for what pip and dnf bring as dependencies. A package that leaves its repository fails the build with its name: move
 # the pin. The BlueBanquise repository serves its latest release only.
 FROM rockylinux/rockylinux:9@sha256:bb5755f96bec05ff26165e779ec843d7167544be9e50770508f307019a6d05c4
 
@@ -12,7 +12,7 @@ RUN curl -sSf -o /etc/yum.repos.d/bluebanquise.repo https://bluebanquise.com/rep
       httpd-2.4.62-18.el9_9.1 \
       ipmitool-1.8.18-27.el9 \
       openssh-clients-9.9p1-17.el9_9.rocky.0.1 \
-      procps-ng \
+      procps-ng-3.3.17-15.el9 \
       python3.12-3.12.16-2.el9_9 \
       sudo-1.9.17p2-4.el9_9.3 \
  && dnf clean all
