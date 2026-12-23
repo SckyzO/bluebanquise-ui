@@ -223,6 +223,16 @@ describe('PlanDialog', () => {
     expect(plan).not.toHaveBeenCalled();
   });
 
+  it('moves the end with a start that was emptied first, and keeps the length', () => {
+    renderDialog(NOW + 60 * MINUTE);
+    expect(field('Start time')).toHaveValue('10:00');
+    expect(field('End time')).toHaveValue('14:00');
+    type('Start time', '');
+    expect(submit()).toBeDisabled();
+    type('Start time', '16:00');
+    expect(field('End time')).toHaveValue('20:00');
+  });
+
   it('sends the end time it shows on the day Paris skips 02:00 to 03:00', () => {
     // Times in UTC, the browser in Paris: 02:30 does not exist there on 28 March 2027.
     const { plan } = renderDialog(Date.UTC(2027, 2, 27, 22, 30));

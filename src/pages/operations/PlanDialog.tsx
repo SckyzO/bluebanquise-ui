@@ -4,7 +4,16 @@
 // (`planReasonMax`, a guide: the store checks it with the plan's own id), who intervenes, and what
 // keeps a plan from its nodes (`planConflict`). Its pure parts are in `planForm.ts`.
 import { Button, DatePicker, Input, Modal, Select, TimePicker } from '@sckyzo/cosmos-react';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { focusIfLost } from '../../app/focus';
 import { USER } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
@@ -152,17 +161,27 @@ export function PlanDialog({
         }
       : null;
 
-  // A new start keeps the plan's length: the end moves with it.
-  const moveStart = (day: Date, clock: string) =>
+  // A new start keeps the plan's length: the end moves with it. A start emptied to type another one
+  // has no length: the one it had before counts.
+  const lastStart = useRef(startsAt);
+  const moveStart = (day: Date, clock: string) => {
+    if (!Number.isNaN(startsAt)) lastStart.current = startsAt;
+    const from = lastStart.current;
     setWhen((w) => {
       const start = timeOf(day, clock, timeZone);
-      const length =
-        timeOf(w.endDay, w.endClock, timeZone) - timeOf(w.startDay, w.startClock, timeZone);
+      const length = timeOf(w.endDay, w.endClock, timeZone) - from;
       if (Number.isNaN(start) || Number.isNaN(length)) {
         return { ...w, startDay: day, startClock: clock };
       }
       return whenOf(start, start + length, timeZone);
     });
+  };
+
+  // Enter in a time field settles what was typed (Cosmos), and what is no time goes back to the time
+  // before: the form must not send the plan on that same key, with a time nobody has seen.
+  const keepEnter = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
+  };
 
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -173,7 +192,7 @@ export function PlanDialog({
   const today = pickerDay(now, timeZone);
   // The times' error is said once, under the four fields, and named by the two time fields, which
   // take aria-invalid and aria-describedby. A plan too long is said by the End date instead, where
-  // it is fixed: DatePicker shows an error but takes neither attribute (Cosmos 0.14), so the line
+  // it is fixed: DatePicker shows an error but takes neither attribute, so the line
   // stays for assistive technology only.
   const timesDescribed = timesError === null ? undefined : timesId;
   const tooLong = timesError === PLAN_TOO_LONG;
@@ -222,7 +241,7 @@ export function PlanDialog({
           />
           <div>
             {/* Lined up at the top: the End date's error goes under it, not under its time. */}
-            <div className="grid grid-cols-2 items-start gap-x-2 gap-y-4">
+            <div className="grid grid-cols-2 items-start gap-x-2 gap-y-4" onKeyDown={keepEnter}>
               <DatePicker
                 label="Start"
                 fullWidth
