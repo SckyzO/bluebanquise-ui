@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import type { GpuNowQuery } from '../data/wire';
@@ -6,7 +7,7 @@ import error422 from './fixtures/error-422.json';
 import gpuNow from './fixtures/gpu-now.json';
 import gpuRange from './fixtures/gpu-range.json';
 import rangeAnswer from './fixtures/range.json';
-import { down, json, liveSite, QUERY, RANGE, type Answer } from './fixtures/site';
+import { down, json, liveSite, QUERY, RANGE, refuse, type Answer } from './fixtures/site';
 
 const config = {
   ...LIVE_DEFAULTS,
@@ -195,6 +196,18 @@ describe('queryGpus', () => {
       expect(gpu.energyKWh).toBeNull();
       expect(gpu.temperature).not.toBeNull();
     }
+  });
+
+  it('rejects when the login is refused after some have answered', async () => {
+    const { source, answering } = await setup();
+    answering(QUERY, async (query, signal) => {
+      if (query.get('query') !== textOf('energy')) return json(gpuNow);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return refuse(query, signal);
+    });
+    const ended = expect(source.queryGpus(question)).rejects.toThrow(LoginRefused);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await ended;
   });
 
   it('rejects when they all fail', async () => {

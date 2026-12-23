@@ -92,6 +92,8 @@ export function createQueries({
           return http.json('Prometheus', `${api}query?${params}`, isVector, signal);
         })
       );
+      // Not a column that failed: the table would show the few that answered before.
+      signal.throwIfAborted();
       const read = answers.flatMap((answer, i) =>
         answer.status === 'fulfilled' ? [[GPU_NOW_QUERIES[i], answer.value]] : []
       );
