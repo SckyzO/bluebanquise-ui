@@ -7,7 +7,18 @@ import error422 from './fixtures/error-422.json';
 import gpuNow from './fixtures/gpu-now.json';
 import gpuRange from './fixtures/gpu-range.json';
 import rangeAnswer from './fixtures/range.json';
-import { down, json, liveSite, QUERY, RANGE, refuse, type Answer } from './fixtures/site';
+import {
+  ALERTS,
+  down,
+  hang,
+  json,
+  liveSite,
+  QUERY,
+  RANGE,
+  refuse,
+  type Answer,
+} from './fixtures/site';
+import { READ_TIMEOUT_MS } from './http';
 
 const config = {
   ...LIVE_DEFAULTS,
@@ -214,5 +225,85 @@ describe('queryGpus', () => {
     const { source, answering } = await setup();
     answering(QUERY, () => json({ error: 'Prometheus does not answer' }, 502));
     await expect(source.queryGpus(question)).rejects.toThrow('Prometheus does not answer');
+  });
+});
+
+describe('the questions of a page, all at once', () => {
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const METRICS = [
+    'clusterPowerW',
+    'cpuAllocRatio',
+    'cpu',
+    'memory',
+    'temperature',
+    'powerW',
+  ] as const;
+
+  /** Six charts asked of a Prometheus that `answer`s so; `ended` has the outcome of each. */
+  async function sixCharts(answer: Answer) {
+    const site = await setup();
+    site.answering(RANGE, answer);
+    const page = new AbortController();
+    const ended: string[] = [];
+    for (const metric of METRICS) {
+      site.source.queryRange({ metric, host: 'c017', ...window, signal: page.signal }).then(
+        () => ended.push('answered'),
+        (error: Error) => ended.push(error.name === 'AbortError' ? 'left' : error.message)
+      );
+    }
+    await pass(0);
+    return { ...site, page, ended };
+  }
+
+  it('are three at the most, and Alertmanager is read on time', async () => {
+    const { queries, asked } = await sixCharts(hang);
+    expect(queries).toHaveLength(3);
+    asked.length = 0;
+    await pass(30_000);
+    expect(queries).toHaveLength(3);
+    expect(asked.filter((url) => url === ALERTS)).toHaveLength(3);
+  });
+
+  it('take their turn, each with its own time limit', async () => {
+    const answers: (() => void)[] = [];
+    const { queries, ended } = await sixCharts((query, signal) =>
+      answers.length === 0
+        ? new Promise((resolve) => answers.push(() => resolve(json(rangeAnswer))))
+        : hang(query, signal)
+    );
+    await pass(READ_TIMEOUT_MS - 1_000);
+    answers[0]!();
+    await pass(500);
+    expect(ended).toEqual(['answered']);
+    expect(queries).toHaveLength(4);
+    // The fourth is still out when the two before it have used their time up, and the last two,
+    // which waited, end with them.
+    await pass(1_000);
+    const late = 'Prometheus took more than 35 seconds.';
+    expect(ended).toEqual(['answered', ...Array<string>(4).fill(late)]);
+    await pass(READ_TIMEOUT_MS - 1_000);
+    expect(ended).toHaveLength(6);
+  });
+
+  it('leave with their page, and those of the next one go at once', async () => {
+    const { source, queries, ended, page, answering } = await sixCharts(hang);
+    page.abort();
+    await pass(0);
+    expect(ended).toEqual(Array(6).fill('left'));
+    expect(queries).toHaveLength(3);
+    answering(RANGE, () => json(rangeAnswer));
+    const next = await source.queryRange({ metric: 'clusterPowerW', ...window });
+    expect(next.points).toHaveLength(3);
+  });
+
+  it('end together when the login is refused, and none goes out after', async () => {
+    const { source, queries, ended, session } = await sixCharts(hang);
+    session.refuse();
+    await pass(1_000);
+    expect(ended).toEqual(Array(6).fill('Your login is no longer accepted.'));
+    expect(queries).toHaveLength(3);
+    await expect(source.queryRange({ metric: 'clusterPowerW', ...window })).rejects.toThrow(
+      LoginRefused
+    );
   });
 });

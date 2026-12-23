@@ -35,7 +35,7 @@ export function useRangeQuery(
     rangeMs,
     paused,
     pausedEnd,
-    ({ start, end, stepMs }) => source.queryRange({ metric, host, start, end, stepMs }),
+    (window) => source.queryRange({ metric, host, ...window }),
     () => director?.measuredSince(metric, host) ?? null
   );
   return { series: value, ...rest };

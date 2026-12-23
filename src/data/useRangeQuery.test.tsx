@@ -6,7 +6,7 @@ import type { Director } from '../sim/director';
 import { CAN_ALL } from './fixtures/can';
 import type { Series, Snapshot } from './model';
 import type { RangeQuery } from './range';
-import { DataSourceProvider, type DataSource } from './source';
+import { DataSourceProvider, type Abandonable, type DataSource } from './source';
 import { useRangeQuery } from './useRangeQuery';
 
 const HOUR = 3_600_000;
@@ -15,7 +15,7 @@ const unused = (): never => {
 };
 
 // A source whose world clock the test moves by hand, and that records each range query.
-function fakeSource(answer: (q: RangeQuery) => Promise<Series>) {
+function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>) {
   let now = 10_000_000;
   const queryRange = vi.fn(answer);
   const source: DataSource = {
@@ -114,6 +114,7 @@ describe('useRangeQuery', () => {
       start: 10_000_000 - 6 * HOUR,
       end: 10_000_000,
       stepMs: 60_000,
+      signal: expect.any(AbortSignal) as AbortSignal,
     });
     expect(result.current.series?.points).toEqual([{ t: 10_000_000, v: 1 }]);
     expect(result.current.error).toBeNull();
@@ -435,5 +436,37 @@ describe('useRangeQuery, when an answer is slow', () => {
     waiting[1]!.answer();
     await pass(0);
     expect(result.current.series).not.toBeNull();
+  });
+
+  it('gives up the question that nobody waits for any more', async () => {
+    const { source, queryRange, waiting } = slowSource();
+    const live = { rangeMs: 30 * 60_000, paused: false };
+    const { rerender, unmount } = render(source, live, 'c017');
+    const given = () => queryRange.mock.calls.map(([q]) => q.signal!.aborted);
+    await pass(0);
+    expect(given()).toEqual([false]);
+    rerender({ ...live, host: 'c018' });
+    await pass(0);
+    expect(given()).toEqual([true, false]);
+    waiting[1]!.answer();
+    await pass(5000);
+    unmount();
+    // The second had its answer; the third was still asked.
+    expect(given()).toEqual([true, false, true]);
+  });
+
+  it('says nothing of a question it gave up', async () => {
+    const { source } = fakeSource(
+      ({ signal }) =>
+        new Promise((_, reject) => {
+          signal!.addEventListener('abort', () => reject(signal!.reason as Error));
+        })
+    );
+    const live = { rangeMs: 30 * 60_000, paused: false };
+    const { rerender, result } = render(source, live, 'c017');
+    await pass(0);
+    rerender({ ...live, host: 'c018' });
+    await pass(0);
+    expect(result.current).toMatchObject({ series: null, error: null });
   });
 });

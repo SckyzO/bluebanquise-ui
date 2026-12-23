@@ -36,7 +36,8 @@ type Answer<T> = AtRun & {
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
  * max(5 s, step), the time a point takes to appear, or every `refreshMs` when it is given, and
  * again when the Director starts a new run. While a question waits for its answer it is not asked
- * again; another question does not wait for it.
+ * again; another question does not wait for it, and gives it up through the `signal` of `ask`, as
+ * does a component that goes away.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the current question is answered:
  * a failure after that keeps the last value, with its window. `start` and `end` are where the
@@ -54,7 +55,7 @@ export function usePolledQuery<T>(
   rangeMs: number,
   paused: boolean,
   pausedEnd: number | null,
-  ask: (q: { start: number; end: number; stepMs: number }) => Promise<T>,
+  ask: (q: { start: number; end: number; stepMs: number; signal: AbortSignal }) => Promise<T>,
   since: (value: T | null) => number | null,
   refreshMs?: number
 ): PolledAnswer<T> {
@@ -76,16 +77,17 @@ export function usePolledQuery<T>(
   });
 
   useEffect(() => {
-    let current = true;
-    let waiting = false;
+    /** The question in flight. */
+    let asking: AbortController | null = null;
     const stepMs = stepFor(rangeMs);
     const show = (next: Answer<T>) => {
       shown.current = next;
       setAnswer(next);
     };
     const poll = () => {
-      if (waiting) return;
-      waiting = true;
+      if (asking !== null) return;
+      const mine = new AbortController();
+      asking = mine;
       const now = source.getSnapshot().now;
       // A freeze or an answer of an older run belongs to another world.
       const own = (kept: AtRun | null) => (kept?.run === run ? kept.end : null);
@@ -97,15 +99,15 @@ export function usePolledQuery<T>(
       const start = end - rangeMs;
       // The pair of the question asked: `since` answers for the same host and metric as `ask`.
       const { ask, since } = latest.current;
-      ask({ start, end, stepMs }).then(
+      ask({ start, end, stepMs, signal: mine.signal }).then(
         (value) => {
-          waiting = false;
-          if (!current) return;
+          if (mine.signal.aborted) return;
+          asking = null;
           show({ key: question, run, value, error: null, start, end, since: since(value) });
         },
         (e: unknown) => {
-          waiting = false;
-          if (!current) return;
+          if (mine.signal.aborted) return;
+          asking = null;
           const error =
             e instanceof LoginRefused ? null : e instanceof Error ? e.message : String(e);
           const last = shown.current;
@@ -117,11 +119,12 @@ export function usePolledQuery<T>(
         }
       );
     };
+    const giveUp = () => asking?.abort();
     poll();
-    if (paused) return () => void (current = false);
+    if (paused) return giveUp;
     const timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
     return () => {
-      current = false;
+      giveUp();
       clearInterval(timer);
     };
   }, [source, question, run, rangeMs, paused, freezeAt, refreshMs]);
