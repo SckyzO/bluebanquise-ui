@@ -453,6 +453,7 @@ export function SilenceDialog({
                       <TimePicker
                         aria-label="End time"
                         fullWidth
+                        hourCycle="h23"
                         value={custom.clock}
                         aria-invalid={customError !== null || undefined}
                         aria-describedby={customError === null ? undefined : timesId}

@@ -237,6 +237,7 @@ export function PlanDialog({
                 <TimePicker
                   aria-label="Start time"
                   fullWidth
+                  hourCycle="h23"
                   value={when.startClock}
                   aria-invalid={timesError !== null || undefined}
                   aria-describedby={timesDescribed}
@@ -257,6 +258,7 @@ export function PlanDialog({
                 <TimePicker
                   aria-label="End time"
                   fullWidth
+                  hourCycle="h23"
                   value={when.endClock}
                   aria-invalid={timesError !== null || undefined}
                   aria-describedby={timesDescribed}

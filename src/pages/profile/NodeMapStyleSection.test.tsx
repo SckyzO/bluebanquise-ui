@@ -98,7 +98,7 @@ describe('NodeMapStyleSection', () => {
     expect(siteRadio()).toBeChecked();
     expect(screen.getByText("BlueBanquise. Follows the admin's changes.")).toBeInTheDocument();
     expect(
-      screen.getByText('For you only, in this browser now, with your account later.')
+      screen.getByText('For you only, in this browser now, with your account later')
     ).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Preset' })).toBeNull();
   });

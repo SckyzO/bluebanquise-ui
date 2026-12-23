@@ -20,9 +20,9 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@sckyzo/cosmos-charts": "0.17.0",
-    "@sckyzo/cosmos-react": "0.17.0",
-    "@sckyzo/cosmos-theme": "0.17.0",
+    "@sckyzo/cosmos-charts": "0.18.0",
+    "@sckyzo/cosmos-react": "0.18.0",
+    "@sckyzo/cosmos-theme": "0.18.0",
     "lucide-react": "1.90.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
