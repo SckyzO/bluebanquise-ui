@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -367,6 +367,12 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
           /ENOENT.*\/no\/ca\.pem/,
         ],
         [
+          'an unknown sslnegotiation',
+          { search: '?sslnegotiation=maybe', password },
+          '',
+          /Invalid sslnegotiation value: "maybe"/,
+        ],
+        [
           'a port out of range',
           { search: '?port=99999', password },
           `${new URL(server).hostname}:99999`,
@@ -416,6 +422,24 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       );
       expect(await db.query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
       expect(logs).toHaveLength(3);
+    });
+
+    it('opens a new connection after its certificate has gone', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'bbui-pg-'));
+      try {
+        const ca = join(dir, 'ca.pem');
+        writeFileSync(ca, 'a certificate');
+        const db = await open([one], { at: `${url}?sslmode=disable&sslrootcert=${ca}` });
+        await db.query('SELECT 1');
+        rmSync(ca);
+        expect(await terminate()).toBe(1);
+        await vi.waitFor(() => expect(logs).toHaveLength(1), 5000);
+        // One more than the pool holds, so that it opens all it can.
+        const six = await Promise.all([1, 2, 3, 4, 5, 6].map(() => db.query('SELECT 1 AS one')));
+        expect(six).toEqual(Array(6).fill([{ one: 1 }]));
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
     });
 
     it('survives an answer that pg cannot read', async () => {

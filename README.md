@@ -330,7 +330,7 @@ postgresql://bbui:<password>@db.example.org/bbui?sslmode=verify-full
 
 - Put that line in a file and name it in `BBUI_DATABASE_URL_FILE`, not in `BBUI_DATABASE_URL`: `docker inspect` shows the variables. Give the file the group and the mode of slurmrestd's token.
 - In the password, write `%`, `@`, `/`, `?` and `#` as `%25`, `%40`, `%2F`, `%3F` and `%23`.
-- `sslmode=verify-full` encrypts the connection and checks the server's certificate. With a private CA, add `&sslrootcert=<path>`, a file the container can read. Today `require`, `prefer` and `verify-ca` do the same as `verify-full`, with a warning at the start. With no `sslmode`, nothing is encrypted, the data included.
+- `sslmode=verify-full` encrypts the connection and checks the server's certificate. With a private CA, add `&sslrootcert=<path>`, a file the container can read. BBUI reads it when it starts: a certificate renewed on disk is taken at the next start. Today `require`, `prefer` and `verify-ca` do the same as `verify-full`, with a warning at the start. With no `sslmode`, nothing is encrypted, the data included.
 - The data directory is not needed then.
 
 #### Backups

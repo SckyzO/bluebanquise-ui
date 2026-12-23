@@ -15,6 +15,17 @@ const MIGRATION_LOCK = 0x42425549;
 const INT8 = 20; // The oid of BIGINT, and of count().
 const LOCK_NOT_AVAILABLE = '55P03'; // https://www.postgresql.org/docs/current/errcodes-appendix.html
 
+/** The parameters of the URL that `pg` makes its TLS settings from. */
+const TLS_PARAMETERS = new Set([
+  'ssl',
+  'sslmode',
+  'sslrootcert',
+  'sslcert',
+  'sslkey',
+  'sslnegotiation',
+  'uselibpqcompat',
+]);
+
 const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
   version INTEGER NOT NULL PRIMARY KEY,
   name TEXT NOT NULL,
@@ -29,6 +40,35 @@ function address(url: string): string {
   if (!parsed) throw new DbError('cannot open the PostgreSQL database: its URL is not valid');
   const { hostname, port, searchParams } = parsed;
   return `${searchParams.get('host') || hostname}:${searchParams.get('port') || port || 5432}`;
+}
+
+/** The URL without its TLS parameters. The rest stays as written: `URLSearchParams` would rewrite it. */
+function withoutTls(url: string): string {
+  // Each name is read as `pg` reads it: by the parser of URLs, which decodes it and drops a line break.
+  const isTls = (parameter: string) =>
+    [...new URL(`?${parameter}`, 'postgresql://host').searchParams.keys()].some((name) =>
+      TLS_PARAMETERS.has(name)
+    );
+  return url.replace(/\?[^#]*/, (query) => {
+    const parameters = query.slice(1).split('&');
+    return `?${parameters.filter((parameter) => !isTls(parameter)).join('&')}`;
+  });
+}
+
+/**
+ * How to connect, with the TLS files already read. `pg` parses a URL again for each new client, and
+ * reads its files each time: in a pool, one that has gone would throw outside any promise and end
+ * the process.
+ */
+export function readConnection(url: string): ClientConfig {
+  // This client never connects: it gives the settings as `pg` understands them. Its types have `ssl`
+  // as a boolean, and no `sslNegotiation`.
+  const { ssl, sslNegotiation } = new Client(url) as unknown as {
+    ssl: ClientConfig['ssl'];
+    sslNegotiation: ClientConfig['sslnegotiation'];
+  };
+  // `ssl` as it is, never a copy: `pg` hides the key from one.
+  return { connectionString: withoutTls(url), ssl, sslnegotiation: sslNegotiation };
 }
 
 /**
@@ -110,16 +150,17 @@ export async function openPostgres(
   const sockets = new Sockets();
   const types = new TypeOverrides();
   types.setTypeParser(INT8, Number);
-  const config: ClientConfig = {
-    connectionString: url,
-    connectionTimeoutMillis: TIMEOUT_MS,
-    stream: sockets.create,
-    types,
-  };
 
+  let config: ClientConfig;
   let client: Client | null = null;
   let opened: Opened;
   try {
+    config = {
+      ...readConnection(url),
+      connectionTimeoutMillis: TIMEOUT_MS,
+      stream: sockets.create,
+      types,
+    };
     client = new Client(config);
     // A lost connection also fails the query at work. Without a listener, Node ends the process.
     client.on('error', () => {});
