@@ -70,6 +70,8 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     users,
     verify: (hash, password, user) => cache.verify(hash, password, user),
     relay: async () => answerOf('{"status":"success"}'),
+    repository: { lastVisit: async () => null, check: async () => {} },
+    status: { version: '0.5.0', schema: 1, engine: 'sqlite' },
     audit: (line) => void audits.push(line),
     log,
     ...more,
@@ -124,6 +126,7 @@ describe('under /webui/bbui/', () => {
       '/webui/bbui/assets/index-abc.js',
       '/webui/bbui/assets/gone.js',
       '/webui/bbui/api/v1/me',
+      '/webui/bbui/api/v1/status',
       '/webui/bbui/api/v1/nope',
       '/webui/bbui/metrics',
       QUERY,
@@ -270,23 +273,48 @@ describe('under /webui/bbui/', () => {
   });
 
   describe('the API', () => {
-    beforeEach(() => start('/webui/bbui/'));
+    const NO_VISIT = '{"user":"akim","role":"viewer","last_visit":null}';
+    const STATUS = '{"version":"0.5.0","schema":1,"engine":"sqlite"}';
 
-    it('says who is logged in', async () => {
-      const res = await as('akim', '/webui/bbui/api/v1/me?x=1');
+    it.each([
+      ['me', NO_VISIT],
+      ['status', STATUS],
+    ])('gives api/v1/%s to a viewer', async (name, body) => {
+      await start('/webui/bbui/');
+      const res = await as('akim', `/webui/bbui/api/v1/${name}?x=1`);
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toBe('application/json');
       expectOwnHeaders(res);
-      expect(textOf(res)).toBe('{"user":"akim","role":"viewer"}');
-      const head = await as('akim', '/webui/bbui/api/v1/me', { method: 'HEAD' });
+      expect(textOf(res)).toBe(body);
+      const head = await as('akim', `/webui/bbui/api/v1/${name}`, { method: 'HEAD' });
       expect(head.status).toBe(200);
       expect(head.headers['content-length']).toBe(`${res.body.length}`);
       expect(head.body.length).toBe(0);
     });
 
-    it('takes no write', async () => {
+    it("says when the user's last visit was", async () => {
+      const lastVisit = vi.fn(async () => 1_766_000_000_000);
+      await start('/webui/bbui/', { repository: { lastVisit, check: async () => {} } });
+      expect(textOf(await as('akim', '/webui/bbui/api/v1/me'))).toBe(
+        '{"user":"akim","role":"viewer","last_visit":"2025-12-17T19:33:20.000Z"}'
+      );
+      expect(lastVisit.mock.calls).toEqual([['akim']]);
+    });
+
+    it('says who is logged in without the database', async () => {
+      const lastVisit = () => Promise.reject(new Error('gone'));
+      await start('/webui/bbui/', { repository: { lastVisit, check: async () => {} } });
+      const res = await as('akim', '/webui/bbui/api/v1/me');
+      expect(res.status).toBe(200);
+      expect(textOf(res)).toBe('{"user":"akim","role":"viewer"}');
+      // The repository says it, once: every open page asks each minute.
+      expect(logs).toEqual([]);
+    });
+
+    it.each(['me', 'status'])('takes no write on api/v1/%s', async (name) => {
+      await start('/webui/bbui/');
       const options = { method: 'POST', headers: JSON_TYPE };
-      const res = await as('alice', '/webui/bbui/api/v1/me', options);
+      const res = await as('alice', `/webui/bbui/api/v1/${name}`, options);
       expect(res.status).toBe(405);
       expect(res.headers.allow).toBe('GET, HEAD');
       expectOwnHeaders(res);
@@ -295,6 +323,7 @@ describe('under /webui/bbui/', () => {
     });
 
     it.each(['api/v1/nope', 'api/', 'api/v1/me/'])('404s %s in JSON', async (path) => {
+      await start('/webui/bbui/');
       const res = await as('alice', `/webui/bbui/${path}`);
       expect(res.status).toBe(404);
       expect(res.headers['content-type']).toBe('application/json');
@@ -495,6 +524,29 @@ describe('under /webui/bbui/', () => {
       const res = await send(server, QUERY, { method: 'POST', headers: FORM_TYPE, body: 'x=1' });
       expect(res.status).toBe(401);
       expect(audits).toEqual([]);
+    });
+  });
+
+  describe('/readyz without the database', () => {
+    beforeEach(() => {
+      const check = () => Promise.reject(new Error('gone'));
+      return start('/webui/bbui/', { repository: { lastVisit: async () => null, check } });
+    });
+
+    it('is a 503', async () => {
+      const res = await send(server, '/readyz');
+      expect(res.status).toBe(503);
+      expectOwnHeaders(res);
+      expect(textOf(res)).toBe('the database does not answer\n');
+      expect(logs).toEqual([]);
+      expect((await send(server, '/healthz')).status).toBe(200);
+    });
+
+    it('names users.yml first when it is broken too', async () => {
+      writeFileSync(usersFile, 'users: [');
+      const res = await send(server, '/readyz');
+      expect(res.status).toBe(503);
+      expect(textOf(res)).toBe('users.yml cannot be read\n');
     });
   });
 

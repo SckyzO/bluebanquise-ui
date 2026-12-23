@@ -31,7 +31,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -64,10 +64,11 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test tears its lab down, that a stopped e2e run leaves no container behind, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container behind, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
+	tests/make/lab-packs.sh
 	tests/make/e2e-teardown.sh
 	tests/make/image-tags.sh
 	tests/make/compose-user.sh
@@ -75,6 +76,9 @@ test-make: ## Check that make run passes only the BBUI_* variables that are set,
 
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
 	tests/e2e-lock.sh tests/e2e-dev.sh
+
+test-pg: ## The database tests against PostgreSQL 15 and 18 (private docker network, no host port, under the machine lock)
+	tests/e2e-lock.sh tests/pg.sh
 
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
@@ -110,10 +114,12 @@ BBUI_ENV = $(foreach v,$(BBUI_VARS),$(if $(filter-out undefined,$(origin $(v))),
 run: image ## Run the image read-only on http://localhost:8080 (BBUI_* variables passed through)
 	docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 $(BBUI_ENV) $(IMAGE)
 
-# The build, then the tests: the lock taken twice in a row, never one inside the other.
-test-e2e-image: ## Playwright e2e against this worktree's own image tag (private docker network, no host port)
+# The build, the tests, then the checks with a database: the lock taken three times in a row, never
+# one inside the other.
+test-e2e-image: ## Playwright e2e against this worktree's own image tag, then the image with a database (private docker network, no host port)
 	tests/e2e-lock.sh docker build -t $(E2E_IMAGE) .
 	tests/e2e-lock.sh docker/e2e-image.sh $(E2E_IMAGE)
+	tests/e2e-lock.sh docker/db-image.sh $(E2E_IMAGE)
 
 clean-e2e-image: ## Remove this worktree's e2e image (no error when it does not exist)
 	-docker image rm $(E2E_IMAGE)
@@ -165,3 +171,21 @@ lab-clean: ## Stop the lab and drop its data and its render
 
 clean-lab-image: ## Remove this worktree's two lab images (no error when they do not exist)
 	-lab/lab.sh clean-image
+
+# A clone of bluebanquise to build the real packs from, instead of the commit lab/packs/packs.sh pins.
+export PACKS_DIR
+
+# The builds, then the comparison: the lock taken twice in a row, never one inside the other.
+lab-packs: ## Compare the lab with the real packs: the same requests to both, each difference fixed or written down (no host port, under the machine lock)
+	tests/e2e-lock.sh lab/packs/packs.sh image site
+	tests/e2e-lock.sh lab/packs/packs.sh test
+
+lab-packs-up: ## The real packs and three nodes on 127.0.0.1:18180, to call their API by hand (PACKS_DIR=<clone> builds from it)
+	tests/e2e-lock.sh lab/packs/packs.sh image
+	lab/packs/packs.sh up
+
+lab-packs-down: ## Stop the real packs of lab-packs-up
+	lab/packs/packs.sh down
+
+clean-lab-packs: ## Remove the images of the real packs and of their nodes (no error when they do not exist)
+	-lab/packs/packs.sh clean-image

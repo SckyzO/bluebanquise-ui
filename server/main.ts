@@ -1,9 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
 import type { RequestListener } from 'node:http';
 import { join } from 'node:path';
-import { verifyPassword } from './auth/hash';
+import { hashPassword, verifyPassword } from './auth/hash';
 import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
+import { DbError, openDatabase, type Database } from './db/database';
+import { createRepository } from './db/repository';
+import { backupSqlite } from './db/sqlite';
 import { healthcheck } from './healthcheck';
 import {
   chooseTemplate,
@@ -14,12 +17,21 @@ import {
 } from './http/configJson';
 import { createHandler } from './http/handler';
 import { createLiveHandler } from './http/live';
-import { createMetrics } from './http/metrics';
-import { loadSite, makeAsset, SiteError, type Asset } from './http/site';
+import { createMetrics, type Metrics } from './http/metrics';
+import { loadSite, makeAsset, SiteError, type Asset, type Site } from './http/site';
+import { createStartingHandler } from './http/starting';
 import { createRelay, RELAY_TIMEOUT_MS } from './relay/relay';
 import { createSlurmJobs, TOKEN_TIMEOUT_MS } from './relay/slurmrestd';
-import { ServeError, startServer } from './serve';
-import { readAddress, readSettings, SettingsError, type LiveSettings } from './settings';
+import { ServeError, startServer, type Running } from './serve';
+import {
+  readAddress,
+  readDatabase,
+  readSettings,
+  SettingsError,
+  type Address,
+  type LiveSettings,
+} from './settings';
+import { APP_VERSION } from './version';
 
 export type Paths = {
   dist: string;
@@ -32,6 +44,13 @@ export type Io = {
   out(line: string): void;
   err(line: string): void;
   waitForStop(): Promise<void>;
+  input: {
+    /** Whether a person types the input. */
+    terminal: boolean;
+    /** Shows nothing of what is typed, and gives null when the person gives up. */
+    ask(prompt: string): Promise<string | null>;
+    all(): Promise<string>;
+  };
 };
 
 // existsSync reads EACCES as absent, which would skip a template the server cannot reach. Only
@@ -61,28 +80,20 @@ function openUsers(dir: string, log: (line: string) => void): UsersSource {
   return users;
 }
 
-function demoHandler(dist: string, basePath: string, config: Asset): RequestListener {
-  // The simulator plays every tool.
-  const site = loadSite(dist, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
-  return createHandler({ site, config, basePath, metrics: createMetrics() });
-}
-
 function liveHandler(
-  dist: string,
   { basePath, tools }: LiveSettings,
-  config: Asset,
-  users: UsersSource,
+  parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   stop: AbortSignal,
   io: Io
 ): RequestListener {
+  const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
   // A clock set back must not make a login, or Slurm's jobs, live longer.
   const now = () => performance.now();
-  const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
   const { verify } = createLoginCache({
     verify: (hash, password) => verifyPassword(hash, password, log),
     now,
-    version: () => users.version(),
+    version: () => served.users.version(),
   });
   const asking = { fetch, timeoutMs: RELAY_TIMEOUT_MS, log };
   const slurmJobs =
@@ -95,16 +106,83 @@ function liveHandler(
       stop,
     });
   return createLiveHandler({
-    site: loadSite(dist, { basePath, mode: 'live', tools: optional }),
-    config,
+    ...served,
     basePath,
-    metrics: createMetrics(),
-    users,
     verify,
     relay: createRelay({ ...asking, tools, slurmJobs }),
+    repository: createRepository(database, log),
+    status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
     audit: (line) => io.out(line),
     log,
   });
+}
+
+const ENGINES = { sqlite: 'SQLite', postgresql: 'PostgreSQL' };
+
+/** The database in the start line: whether it is new, and what a migration did. */
+export function describeDatabase({
+  engine,
+  opened: { from, schema, copy },
+}: Pick<Database, 'engine' | 'opened'>): string {
+  const name = `${ENGINES[engine]} database`;
+  if (from === 0) return `new ${name} at schema ${schema}`;
+  if (from === schema) return `${name} at schema ${schema}`;
+  return `${name} moved from schema ${from} to ${schema}${copy === null ? '' : `, copy in ${copy}`}`;
+}
+
+const where = ({ host, basePath }: Address, { port }: Running) =>
+  `on ${host}:${port} under ${basePath}`;
+
+async function serveDemo(address: Address, dist: string, config: Asset, io: Io): Promise<void> {
+  const { basePath } = address;
+  // The simulator plays every tool.
+  const site = loadSite(dist, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
+  const handler = createHandler({ site, config, basePath, metrics: createMetrics() });
+  const running = await startServer(address, handler);
+  io.out(`bbui: serving the demo ${where(address, running)}`);
+  await io.waitForStop();
+  await running.stop();
+}
+
+async function serveLive(
+  settings: LiveSettings,
+  users: UsersSource,
+  dist: string,
+  config: Asset,
+  io: Io
+): Promise<void> {
+  const { basePath, tools } = settings;
+  const optional = (['loki', 'slurmrestd'] as const).filter((tool) => tools[tool] !== null);
+  const site = loadSite(dist, { basePath, mode: 'live', tools: optional });
+  const metrics = createMetrics();
+  let handler = createStartingHandler({ metrics });
+  // Before the database opens: a second BBUI, whose port is taken, must not migrate the first one's.
+  const running = await startServer(settings, (req, res) => handler(req, res));
+  let database: Database;
+  try {
+    database = await openDatabase(settings.database, {
+      appVersion: APP_VERSION,
+      now: () => Date.now(),
+      log: (line) => io.err(line),
+    });
+  } catch (error) {
+    await running.stop();
+    throw error;
+  }
+  const stop = new AbortController();
+  const parts = { site, config, metrics, users, database };
+  handler = liveHandler(settings, parts, stop.signal, io);
+  // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
+  const logins = `${users.users().size} WebUI user(s)`;
+  io.out(
+    `bbui: serving live ${where(settings, running)}, ${logins}, ${describeDatabase(database)}`
+  );
+  await io.waitForStop();
+  // Before the server's own stop, which waits for the readers this lets go.
+  stop.abort();
+  await running.stop();
+  // After it: the answers under way may still read the database.
+  await database.close();
 }
 
 async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<number> {
@@ -136,19 +214,53 @@ async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<numb
   }
   const rendered = renderTemplate(template, configEnv(settings.mode, env));
   const config = makeAsset(Buffer.from(rendered), 'application/json');
-  const stop = new AbortController();
-  const handler = live
-    ? liveHandler(paths.dist, live.settings, config, live.users, stop.signal, io)
-    : demoHandler(paths.dist, settings.basePath, config);
-  const running = await startServer(settings, handler);
-  const where = `on ${settings.host}:${running.port} under ${settings.basePath}`;
-  // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
-  if (live) io.out(`bbui: serving live ${where}, ${live.users.users().size} WebUI user(s)`);
-  else io.out(`bbui: serving the demo ${where}`);
-  await io.waitForStop();
-  // Before the server's own stop, which waits for the readers this lets go.
-  stop.abort();
-  await running.stop();
+  if (live) await serveLive(live.settings, live.users, paths.dist, config, io);
+  else await serveDemo(settings, paths.dist, config, io);
+  return 0;
+}
+
+/**
+ * Prints the hash of one password, typed twice in a terminal or read from a pipe. The password is
+ * never an argument, which the process list would show, and no message quotes it.
+ */
+async function printHash(io: Io): Promise<number> {
+  const refuse = (reason: string): number => {
+    io.err(`bbui: ${reason}`);
+    return 1;
+  };
+  let password: string;
+  if (io.input.terminal) {
+    const first = await io.input.ask('Password: ');
+    if (first === null) return 130;
+    if (first === '') return refuse('the password is empty');
+    const again = await io.input.ask('Again: ');
+    if (again === null) return 130;
+    if (again !== first) return refuse('the two passwords differ');
+    password = first;
+  } else {
+    // The end of line that `echo` adds is not part of the password.
+    password = (await io.input.all()).replace(/\r?\n$/, '');
+    if (password === '') return refuse('the password is empty');
+    if (/[\r\n]/.test(password)) return refuse('the password must be one line');
+  }
+  io.out(await hashPassword(password));
+  return 0;
+}
+
+/** Copies the database of live mode, which BBUI may be serving. Nothing else of the site is read. */
+async function backUp(files: string[], env: NodeJS.ProcessEnv, io: Io): Promise<number> {
+  const [file] = files;
+  if (files.length !== 1 || !file) {
+    io.err('bbui: usage: bbui backup <file>');
+    return 2;
+  }
+  const database = readDatabase(env);
+  if (database.engine !== 'sqlite') {
+    io.err('bbui: backup copies a SQLite database: use pg_dump for PostgreSQL');
+    return 1;
+  }
+  await backupSqlite(database.path, file);
+  io.out(`bbui: backup written to ${file}`);
   return 0;
 }
 
@@ -162,17 +274,22 @@ export async function main(
   try {
     if (command === 'serve') return await serve(env, io, paths);
     if (command === 'healthcheck') return (await healthcheck(readAddress(env))) ? 0 : 1;
+    if (command === 'hash-password') return await printHash(io);
+    if (command === 'backup') return await backUp(argv.slice(1), env, io);
   } catch (error) {
     if (
       error instanceof SettingsError ||
       error instanceof SiteError ||
-      error instanceof ServeError
+      error instanceof ServeError ||
+      error instanceof DbError
     ) {
       io.err(`bbui: ${error.message}`);
       return 1;
     }
     throw error;
   }
-  io.err(`bbui: unknown command "${command}": the commands are serve and healthcheck`);
+  io.err(
+    `bbui: unknown command "${command}": the commands are serve, healthcheck, hash-password and backup`
+  );
   return 2;
 }

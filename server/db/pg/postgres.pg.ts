@@ -1,0 +1,461 @@
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DbError, openDatabase, type Database } from '../database';
+import type { Migration } from '../migrations';
+import { openPostgres } from '../postgres';
+
+const servers = (process.env.BBUI_TEST_PG ?? '').split(' ').filter((url) => url !== '');
+if (servers.length === 0) throw new Error('BBUI_TEST_PG names no server: run make test-pg');
+
+const migration = (version: number, name: string): Migration => ({
+  version,
+  name,
+  sql: `CREATE TABLE ${name} (value TEXT NOT NULL);`,
+});
+const one = migration(1, 'one');
+const two = migration(2, 'two');
+const three = migration(3, 'three');
+const now = () => 1_766_000_000_000;
+
+/** Why the database does not open. Anything but a DbError fails the test. */
+async function refusal(opening: Promise<Database>): Promise<string> {
+  const error = await opening.then(
+    () => null,
+    (reason: unknown) => reason
+  );
+  expect(error).toBeInstanceOf(DbError);
+  return (error as DbError).message;
+}
+
+async function tables(db: Database): Promise<unknown[]> {
+  const rows = await db.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1"
+  );
+  return rows.map((row) => row.table_name);
+}
+
+/** A way to the server that can go silent, its connections open, or say something of its own. */
+class Proxy {
+  private readonly sockets: Socket[] = [];
+  private readonly near = new Set<Socket>();
+  private readonly server: Server;
+
+  constructor(target: URL) {
+    this.server = createServer({ allowHalfOpen: true }, (near) => {
+      const far = connect({
+        host: target.hostname,
+        port: Number(target.port),
+        allowHalfOpen: true,
+      });
+      near.pipe(far).pipe(near);
+      this.near.add(near);
+      near.on('close', () => this.near.delete(near));
+      for (const socket of [near, far]) {
+        socket.on('error', () => {});
+        this.sockets.push(socket);
+      }
+    });
+  }
+
+  async listen(): Promise<number> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    return (this.server.address() as AddressInfo).port;
+  }
+
+  silence(): void {
+    this.server.removeAllListeners('connection');
+    this.server.on('connection', (socket: Socket) => this.sockets.push(socket));
+    for (const socket of this.sockets) socket.unpipe().pause();
+  }
+
+  /** Sends these bytes to BBUI, on every connection. */
+  say(bytes: Buffer): void {
+    for (const socket of this.near) socket.write(bytes);
+  }
+
+  close(): void {
+    for (const socket of this.sockets) socket.destroy();
+    this.server.close();
+  }
+}
+
+/** A message of the PostgreSQL protocol: its type, its length and its body. */
+function message(type: string, body: Buffer): Buffer {
+  const head = Buffer.alloc(5);
+  head.write(type);
+  head.writeInt32BE(4 + body.length, 1);
+  return Buffer.concat([head, body]);
+}
+
+function authentication(code: number): Buffer {
+  const body = Buffer.alloc(4);
+  body.writeInt32BE(code);
+  return message('R', body);
+}
+
+const loggedIn = Buffer.concat([authentication(0), message('Z', Buffer.from('I'))]);
+const done = Buffer.concat([message('C', Buffer.from('OK\0')), message('Z', Buffer.from('T'))]);
+const gssapi = authentication(7);
+const badRows = message('T', Buffer.from([0xff, 0xff]));
+
+describe('openPostgres on a server of ours', () => {
+  let server: Server;
+  let sockets: Socket[];
+  afterEach(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+
+  /** Refused by a server that gives these answers, one for each thing it reads, then says nothing. */
+  async function refusedAfter(...answers: Buffer[]): Promise<string> {
+    sockets = [];
+    server = createServer((socket) => {
+      sockets.push(socket);
+      const left = [...answers];
+      socket.on('error', () => {});
+      socket.on('data', () => socket.write(left.shift() ?? ''));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const at = `postgresql://bbui:hush@127.0.0.1:${port}/bbui`;
+    const options = { migrations: [one], appVersion: '0.5.0', now, lockWaitMs: 200, log: () => {} };
+    const message = await refusal(openPostgres(at, options));
+    const start = `cannot open the PostgreSQL database on 127.0.0.1:${port}: `;
+    expect(message.slice(0, start.length)).toBe(start);
+    return message.slice(start.length);
+  }
+
+  it('tells an answer that pg cannot read', async () => {
+    // What a `gss` line of pg_hba.conf asks for.
+    expect(await refusedAfter(gssapi)).toBe('Unknown authenticationOk message type 7');
+  });
+
+  it('tells a malformed answer', async () => {
+    expect(await refusedAfter(loggedIn, badRows)).toMatch(/^[^\n]+$/);
+  });
+
+  it('gives up when the server goes silent after the login', async () => {
+    const asked = performance.now();
+    expect(await refusedAfter(loggedIn)).toBe('Query read timeout');
+    expect(performance.now() - asked).toBeLessThan(5000);
+  });
+
+  it('gives up when the server goes silent before the lock', async () => {
+    const asked = performance.now();
+    expect(await refusedAfter(loggedIn, done, done)).toBe('Query read timeout');
+    expect(performance.now() - asked).toBeLessThan(5500);
+  });
+});
+
+describe.each(servers.map((url) => [new URL(url).hostname, url]))(
+  'openPostgres on %s',
+  (_, server) => {
+    const databases: Database[] = [];
+    const proxies: Proxy[] = [];
+    let admin: Client;
+    let name: string;
+    let url: string;
+    let logs: string[];
+
+    beforeAll(async () => {
+      admin = new Client(server);
+      await admin.connect();
+    });
+    afterAll(() => admin.end());
+
+    beforeEach(async () => {
+      name = `test_${randomBytes(6).toString('hex')}`;
+      await admin.query(`CREATE DATABASE ${name}`);
+      url = to({ pathname: `/${name}` });
+      logs = [];
+    });
+    afterEach(async () => {
+      for (const db of databases.splice(0)) await db.close();
+      for (const proxy of proxies.splice(0)) proxy.close();
+    });
+
+    /** The server's URL with these parts changed. */
+    function to(parts: Partial<URL>): string {
+      return Object.assign(new URL(server), parts).href;
+    }
+
+    /** Opens the database; the test, or the end of it, closes it. */
+    async function open(
+      migrations: Migration[],
+      { appVersion = '0.5.0', at = url, lockWaitMs = 5000 } = {}
+    ): Promise<Database> {
+      const log = (line: string) => logs.push(line);
+      const db = await openPostgres(at, { migrations, appVersion, now, lockWaitMs, log });
+      let closed = false;
+      const opened: Database = {
+        ...db,
+        close: async () => {
+          if (!closed) await db.close();
+          closed = true;
+        },
+      };
+      databases.push(opened);
+      return opened;
+    }
+
+    /** One start of BBUI, from its open to its stop. */
+    async function start(migrations: Migration[], appVersion: string) {
+      const db = await open(migrations, { appVersion });
+      await db.close();
+      return db.opened;
+    }
+
+    /** Ends every connection to the database, as a server that stops does, and gives their number. */
+    async function terminate(): Promise<number> {
+      const { rows } = await admin.query(
+        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1',
+        [name]
+      );
+      return rows.length;
+    }
+
+    async function throughProxy(): Promise<{ proxy: Proxy; at: string }> {
+      const proxy = new Proxy(new URL(server));
+      proxies.push(proxy);
+      const port = await proxy.listen();
+      return { proxy, at: to({ hostname: '127.0.0.1', port: String(port), pathname: `/${name}` }) };
+    }
+
+    it('creates the tables', async () => {
+      const db = await open([one]);
+      expect(db.engine).toBe('postgresql');
+      expect(db.opened).toEqual({ from: 0, schema: 1, copy: null });
+      expect(await tables(db)).toEqual(['one', 'schema_migrations']);
+      expect(await db.query('SELECT * FROM schema_migrations')).toEqual([
+        { version: 1, name: 'one', applied_at: 1766000000000, app_version: '0.5.0' },
+      ]);
+    });
+
+    it('opens it again without a change', async () => {
+      await start([one], '0.5.0');
+      expect(await start([one], '0.6.0')).toEqual({ from: 1, schema: 1, copy: null });
+    });
+
+    it('migrates it without a copy', async () => {
+      const before = await open([one]);
+      await before.query('INSERT INTO one (value) VALUES ($1)', ['kept']);
+      await before.close();
+      const db = await open([one, two], { appVersion: '0.6.0' });
+      expect(db.opened).toEqual({ from: 1, schema: 2, copy: null });
+      expect(await db.query('SELECT value FROM one')).toEqual([{ value: 'kept' }]);
+    });
+
+    it('changes nothing when a migration fails', async () => {
+      await start([one], '0.5.0');
+      const broken = { version: 3, name: 'broken', sql: 'CREATE TABLE (' };
+      expect(await refusal(open([one, two, broken], { appVersion: '0.6.0' }))).toContain(
+        'migration 0003_broken failed: '
+      );
+      const db = await open([one]);
+      expect(db.opened).toEqual({ from: 1, schema: 1, copy: null });
+      expect(await tables(db)).toEqual(['one', 'schema_migrations']);
+    });
+
+    it('refuses a newer schema', async () => {
+      await start([one, two, three], '0.7.0');
+      expect(await refusal(open([one]))).toBe(
+        'the database is at schema 3, this BBUI knows up to 1: run a newer image, or restore your own copy'
+      );
+    });
+
+    it('two starts at once migrate once', async () => {
+      // Whatever the server's default: with this one, the start that waited would not see the other's work.
+      await admin.query(
+        `ALTER DATABASE ${name} SET default_transaction_isolation = 'repeatable read'`
+      );
+      const both = await Promise.all([open([one, two]), open([one, two])]);
+      expect(both.map((db) => db.opened.from).sort()).toEqual([0, 2]);
+      expect(await both[0].query('SELECT version FROM schema_migrations ORDER BY 1')).toEqual([
+        { version: 1 },
+        { version: 2 },
+      ]);
+    });
+
+    it('says that another BBUI may be at work', async () => {
+      const slow = { version: 1, name: 'slow', sql: 'SELECT pg_sleep(60)' };
+      const { proxy, at } = await throughProxy();
+      const first = refusal(open([slow], { at }));
+      await vi.waitFor(async () => {
+        const { rows } = await admin.query(
+          `SELECT 1 FROM pg_locks JOIN pg_database ON pg_database.oid = database
+         WHERE locktype = 'advisory' AND granted AND datname = $1`,
+          [name]
+        );
+        expect(rows).toHaveLength(1);
+      }, 5000);
+      const { hostname } = new URL(server);
+      expect(await refusal(open([one], { lockWaitMs: 200 }))).toBe(
+        `cannot open the PostgreSQL database on ${hostname}:5432: canceling statement due to lock timeout. Another BBUI may be migrating it`
+      );
+      // The connection is cut in the middle of the migration: a reason, and no uncaught error.
+      proxy.close();
+      expect(await first).toMatch(/^migration 0001_slow failed: .*Connection terminated/);
+    });
+
+    it('gives numbers for BIGINT', async () => {
+      const db = await openDatabase(
+        { engine: 'postgresql', url },
+        { appVersion: '0.5.0', now, log: () => {} }
+      );
+      databases.push(db);
+      const visit = 1_766_000_000_000;
+      await db.query('INSERT INTO users (name, last_visit) VALUES ($1, $2)', ['akim', visit]);
+      expect(await db.query('SELECT * FROM users')).toEqual([{ name: 'akim', last_visit: visit }]);
+    });
+
+    it('has the same schema as SQLite', async () => {
+      const deps = { appVersion: '0.5.0', now, log: () => {} };
+      const dir = mkdtempSync(join(tmpdir(), 'bbui-pg-'));
+      try {
+        const sqlite = await openDatabase({ engine: 'sqlite', path: join(dir, 'bbui.db') }, deps);
+        const inSqlite = await sqlite.query(
+          `SELECT t.name AS "table", c.name AS "column", c.type, c."notnull" = 0 AS nullable, c.pk AS key
+           FROM sqlite_schema AS t, pragma_table_info(t.name) AS c
+           WHERE t.type = 'table' ORDER BY t.name, c.cid`
+        );
+        await sqlite.close();
+        const postgres = await openDatabase({ engine: 'postgresql', url }, deps);
+        databases.push(postgres);
+        const inPostgres = await postgres.query(
+          `SELECT c.table_name AS "table", c.column_name AS "column",
+             CASE c.data_type WHEN 'bigint' THEN 'INTEGER' ELSE upper(c.data_type) END AS type,
+             CASE c.is_nullable WHEN 'YES' THEN 1 ELSE 0 END AS nullable,
+             coalesce(k.ordinal_position::integer, 0) AS key
+           FROM information_schema.columns AS c
+           LEFT JOIN (information_schema.key_column_usage AS k
+             JOIN information_schema.table_constraints AS p
+               ON p.constraint_name = k.constraint_name AND p.table_name = k.table_name
+                 AND p.constraint_type = 'PRIMARY KEY')
+             ON k.table_name = c.table_name AND k.column_name = c.column_name
+           WHERE c.table_schema = 'public' ORDER BY c.table_name COLLATE "C", c.ordinal_position`
+        );
+        expect(inPostgres).toEqual(inSqlite);
+        expect(new Set(inSqlite.map((row) => row.table))).toEqual(
+          new Set(['schema_migrations', 'users'])
+        );
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
+    });
+
+    describe('says why in one line, without the password', () => {
+      const password = 'hush%2Fhush';
+      it.each<[string, Partial<URL>, string, RegExp]>([
+        ['a wrong password', { password }, '', /password authentication failed/],
+        ['no such database', { pathname: '/nowhere' }, '', /database "nowhere" does not exist/],
+        [
+          'a closed port on localhost',
+          { hostname: 'localhost', port: '1' },
+          'localhost:1',
+          /^ECONNREFUSED$/,
+        ],
+        ['an unknown host', { hostname: 'nowhere.invalid', password }, 'nowhere.invalid:5432', /./],
+        [
+          'no such sslrootcert',
+          { search: '?sslmode=verify-full&sslrootcert=/no/ca.pem', password },
+          '',
+          /ENOENT.*\/no\/ca\.pem/,
+        ],
+        [
+          'a port out of range',
+          { search: '?port=99999', password },
+          `${new URL(server).hostname}:99999`,
+          /99999/,
+        ],
+        [
+          'a port that is no number',
+          { search: '?port=abc', password },
+          `${new URL(server).hostname}:abc`,
+          /NaN/,
+        ],
+        // The settings check the shape of the URL only.
+        ['a password that is not UTF-8', { password: 'hush%FF' }, '', /URI malformed/],
+      ])('%s', async (_case, parts, host, reason) => {
+        const at = to(parts);
+        const message = await refusal(open([one], { at }));
+        const start = `cannot open the PostgreSQL database on ${host || new URL(at).host}: `;
+        expect(message.slice(0, start.length)).toBe(start);
+        expect(message.slice(start.length)).toMatch(reason);
+        expect(message).not.toContain('\n');
+        for (const secret of [new URL(at).password, 'hush']) expect(message).not.toContain(secret);
+      });
+
+      it('names the host and the port of the query', async () => {
+        const at = to({ search: '?host=localhost&port=1' });
+        expect(await refusal(open([one], { at }))).toContain(' on localhost:1: ');
+      });
+
+      it('a URL that does not parse', async () => {
+        const at = 'postgresql://bbui:hush@db:port/bbui';
+        expect(await refusal(open([one], { at }))).toBe(
+          'cannot open the PostgreSQL database: its URL is not valid'
+        );
+      });
+    });
+
+    it('survives a server that stops', async () => {
+      const db = await open([one]);
+      await Promise.all([1, 2, 3].map(() => db.query('SELECT pg_sleep(0.2)')));
+      expect(await terminate()).toBe(3);
+      await vi.waitFor(() => expect(logs).toHaveLength(3), 5000);
+      const { hostname } = new URL(server);
+      expect(new Set(logs)).toEqual(
+        new Set([
+          `lost a connection to the PostgreSQL database on ${hostname}:5432: terminating connection due to administrator command`,
+        ])
+      );
+      expect(await db.query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
+      expect(logs).toHaveLength(3);
+    });
+
+    it('survives an answer that pg cannot read', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([one], { at });
+      await db.query('SELECT 1');
+      proxy.say(gssapi);
+      await vi.waitFor(() => expect(logs).toHaveLength(1), 5000);
+      expect(logs[0]).toMatch(/^lost a connection to .*: Unknown authenticationOk message type 7$/);
+      expect(await db.query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
+    });
+
+    it('lets a migration take longer than the wait for the lock', async () => {
+      const slow = { version: 1, name: 'slow', sql: 'SELECT pg_sleep(3.5)' };
+      expect((await open([slow], { lockWaitMs: 200 })).opened.schema).toBe(1);
+    });
+
+    it('gives up on a server that says nothing', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([one], { at });
+      await db.query('SELECT 1');
+      proxy.silence();
+      const asked = performance.now();
+      await expect(db.query('SELECT 1')).rejects.toThrow('Query read timeout'); // on a connection it had
+      await expect(db.query('SELECT 1')).rejects.toThrow('timeout'); // on a new one
+      expect(performance.now() - asked).toBeLessThan(7000);
+      expect(await refusal(open([one], { at }))).toContain('timeout');
+    });
+
+    it('closes while the server says nothing', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([one], { at });
+      await Promise.all([1, 2].map(() => db.query('SELECT pg_sleep(0.2)')));
+      proxy.silence();
+      const cut = expect(db.query('SELECT 1')).rejects.toThrow('Connection terminated');
+      await new Promise(setImmediate); // the pool gives it a connection
+      const stopped = performance.now();
+      await db.close();
+      expect(performance.now() - stopped).toBeLessThan(2000);
+      await cut;
+    });
+  }
+);

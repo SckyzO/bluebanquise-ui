@@ -1,0 +1,16 @@
+#!/bin/bash
+# nvidia-smi --query-gpu=…: one temperature per line in the file `gpus` of the node, one GPU per line;
+# four GPUs at 52 °C with no file. No GPU on a c node. An unknown query fails, so that a new upstream
+# call shows.
+case "$HOSTNAME" in g*) ;; *) exit 9 ;; esac
+temps=(52 52 52 52)
+[ ! -e "/faults/$HOSTNAME/gpus" ] || mapfile -t temps < "/faults/$HOSTNAME/gpus"
+for temp in "${temps[@]}"; do
+  case "$*" in
+    *query-gpu=count*) echo "${#temps[@]}" ;;
+    *query-gpu=ecc.errors*) echo 0 ;;
+    *query-gpu=temperature.gpu*) echo "$temp" ;;
+    *query-gpu=name*) echo 'NVIDIA H100 80GB HBM3' ;;
+    *) echo "nvidia-smi stand-in: unexpected call: $*" >&2; exit 2 ;;
+  esac
+done

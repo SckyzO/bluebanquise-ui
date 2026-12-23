@@ -1,0 +1,3 @@
+#!/bin/bash
+# perfquery: an InfiniBand port with no error.
+for c in SymbolErrorCounter LinkDownedCounter PortRcvErrors PortXmitDiscards; do echo "$c:..............0"; done

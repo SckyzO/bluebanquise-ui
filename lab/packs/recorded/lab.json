@@ -1,0 +1,2623 @@
+{
+  "pack": "supervision",
+  "side": "lab",
+  "seen": [
+    {
+      "case": "never/host",
+      "part": "answer",
+      "host": "c301",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "c301",
+          "group": "fn_compute",
+          "state": "unknown",
+          "latched": false,
+          "maintenance": false,
+          "last_probe": null,
+          "failed": []
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": null
+      }
+    },
+    {
+      "case": "never/events",
+      "part": "events",
+      "host": "c301",
+      "body": []
+    },
+    {
+      "case": "never/summary",
+      "part": "answer",
+      "host": "c301",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031451,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "478 ok, 4 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "c301": {
+            "state": "unknown",
+            "text": "never probed",
+            "url": "hosts/c301",
+            "as_of": 1798033148
+          }
+        }
+      }
+    },
+    {
+      "case": "never/hosts",
+      "part": "answer",
+      "host": "c301",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c301",
+            "group": "fn_compute",
+            "state": "unknown",
+            "latched": false,
+            "maintenance": false,
+            "last_probe": null,
+            "failed": []
+          }
+        ],
+        "counts": {
+          "ok": 478,
+          "error": 4,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "never/exporter",
+      "part": "series",
+      "host": "c301",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "1",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "healthy/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "c001",
+          "group": "fn_compute",
+          "state": "ok",
+          "latched": false,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:39:11.680Z",
+          "failed": []
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "c001",
+          "started": "2026-12-23T13:39:11.680Z",
+          "finished": "2026-12-23T13:39:11.680Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": [],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_mce_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ram_ecc_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "healthy/events",
+      "part": "events",
+      "host": "c001",
+      "body": []
+    },
+    {
+      "case": "healthy/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031452,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "478 ok, 4 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "c001": {
+            "state": "ok",
+            "text": "ok",
+            "url": "hosts/c001",
+            "as_of": 1798033151
+          }
+        }
+      }
+    },
+    {
+      "case": "healthy/hosts",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c001",
+            "group": "fn_compute",
+            "state": "ok",
+            "latched": false,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:39:11.680Z",
+            "failed": []
+          }
+        ],
+        "counts": {
+          "ok": 478,
+          "error": 4,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "healthy/exporter",
+      "part": "series",
+      "host": "c001",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "healthy-gpu/host",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "g001",
+          "group": "fn_gpu",
+          "state": "ok",
+          "latched": false,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:39:14.281Z",
+          "failed": []
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "g001",
+          "started": "2026-12-23T13:39:14.281Z",
+          "finished": "2026-12-23T13:39:14.281Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": [],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_gpu_nvidia": {
+              "args": "85",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_pcie_aer_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd,nvidia-persistenced",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "healthy-gpu/events",
+      "part": "events",
+      "host": "g001",
+      "body": []
+    },
+    {
+      "case": "healthy-gpu/summary",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031452,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "478 ok, 4 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "g001": {
+            "state": "ok",
+            "text": "ok",
+            "url": "hosts/g001",
+            "as_of": 1798033154
+          }
+        }
+      }
+    },
+    {
+      "case": "healthy-gpu/hosts",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "g001",
+            "group": "fn_gpu",
+            "state": "ok",
+            "latched": false,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:39:14.281Z",
+            "failed": []
+          }
+        ],
+        "counts": {
+          "ok": 478,
+          "error": 4,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "healthy-gpu/exporter",
+      "part": "series",
+      "host": "g001",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"ok\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"error\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_gpu\"}": "0",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_gpu_nvidia\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_pcie_aer_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "protocol/hosts-no-login",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/hosts-wrong-password",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/hosts-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/probe-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/probe-form",
+      "part": "answer",
+      "host": "c001",
+      "status": 415,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
+      }
+    },
+    {
+      "case": "protocol/host-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "nope is not a supervised host"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "nope is not a supervised host"
+      }
+    },
+    {
+      "case": "protocol/path-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/path-unknown-write",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/hosts-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/hosts-put",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/hosts-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/hosts-delete",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/probe-get",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "POST"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/maintenance-get",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "POST, DELETE"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/maintenance-patch",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "POST, DELETE"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/hosts-head",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": ""
+    },
+    {
+      "case": "protocol/hosts-options",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/job-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No job nope"
+      }
+    },
+    {
+      "case": "protocol/job-unknown-uuid",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No job 00000000-0000-4000-8000-000000000000"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-no-reason",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed (one line of text, at most 1000 characters)"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-blank-reason",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed (one line of text, at most 1000 characters)"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-long-reason",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed (one line of text, at most 1000 characters)"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-two-lines",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed (one line of text, at most 1000 characters)"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-number-reason",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed (one line of text, at most 1000 characters)"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-bad-json",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed (one line of text, at most 1000 characters)"
+      }
+    },
+    {
+      "case": "protocol/acknowledge-nothing",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "c001 is not in error, nothing to acknowledge"
+      }
+    },
+    {
+      "case": "protocol/maintenance-stop-nothing",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "c001 is not in maintenance"
+      }
+    },
+    {
+      "case": "protocol/probe",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "b72b94b2-5bb9-419b-ac09-0ec2bee9c653",
+        "url": "api/jobs/b72b94b2-5bb9-419b-ac09-0ec2bee9c653",
+        "message": "Probe of c001 requested"
+      }
+    },
+    {
+      "case": "protocol/probe",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "job": "b72b94b2-5bb9-419b-ac09-0ec2bee9c653",
+        "action": "probe",
+        "host": "c001",
+        "by": "jdoe",
+        "state": "success",
+        "message": "c001: every probe passed",
+        "started": 1798033156,
+        "ended": 1798033158
+      }
+    },
+    {
+      "case": "protocol/host-config",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/groups",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/host-summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/root",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-cache"
+      },
+      "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Supervision API, BlueBanquise lab</title>\n "
+    },
+    {
+      "case": "protocol/page",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/css",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/no-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 302,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1",
+        "location": "http://apache/webui/supervision/"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://"
+    },
+    {
+      "case": "protocol/notes",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "maintenance/start",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "message": "c001 is now in maintenance"
+      }
+    },
+    {
+      "case": "maintenance/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "c001",
+          "group": "fn_compute",
+          "state": "maintenance",
+          "latched": false,
+          "maintenance": true,
+          "last_probe": "2026-12-23T13:39:18.680Z",
+          "failed": []
+        },
+        "maintenance": {
+          "active": true,
+          "since": "2026-12-23T13:39:18.681Z",
+          "by": "jdoe",
+          "reason": "why"
+        },
+        "probes": {
+          "host": "c001",
+          "started": "2026-12-23T13:39:18.680Z",
+          "finished": "2026-12-23T13:39:18.680Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": [],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_mce_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ram_ecc_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "maintenance/events",
+      "part": "events",
+      "host": "c001",
+      "body": [
+        {
+          "number": 9,
+          "kind": "MaintenanceStart",
+          "time": "2026-12-23T13:39:18.681Z",
+          "by": "jdoe",
+          "message": "why"
+        }
+      ]
+    },
+    {
+      "case": "maintenance/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031452,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "477 ok, 4 error, 4 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "c001": {
+            "state": "maintenance",
+            "text": "maintenance",
+            "url": "hosts/c001",
+            "as_of": 1798033158
+          }
+        }
+      }
+    },
+    {
+      "case": "maintenance/hosts",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c001",
+            "group": "fn_compute",
+            "state": "maintenance",
+            "latched": false,
+            "maintenance": true,
+            "last_probe": "2026-12-23T13:39:18.680Z",
+            "failed": []
+          }
+        ],
+        "counts": {
+          "ok": 477,
+          "error": 4,
+          "maintenance": 4,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "maintenance/exporter",
+      "part": "series",
+      "host": "c001",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "1",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "maintenance/start-again",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "c001 is already in maintenance (since 2026-12-23T13:39:18+00:00, by jdoe)"
+      }
+    },
+    {
+      "case": "maintenance/stop",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "message": "c001 is no longer in maintenance"
+      }
+    },
+    {
+      "case": "klog/host",
+      "part": "answer",
+      "host": "c017",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "c017",
+          "group": "fn_compute",
+          "state": "error",
+          "latched": true,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:39:22.442Z",
+          "failed": ["ssh_check_dmesg_errors"]
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "c017",
+          "started": "2026-12-23T13:39:22.442Z",
+          "finished": "2026-12-23T13:39:22.442Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": ["ssh_check_dmesg_errors"],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0"
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_mce_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ram_ecc_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "klog/events",
+      "part": "events",
+      "host": "c017",
+      "body": [
+        {
+          "number": 10,
+          "kind": "Error",
+          "time": "2026-12-23T13:39:22.442Z",
+          "message": "Failed: ssh_check_dmesg_errors"
+        },
+        {
+          "number": 11,
+          "kind": "Action",
+          "time": "2026-12-23T13:39:24.042Z",
+          "message": "on_fail exited with code 0"
+        }
+      ]
+    },
+    {
+      "case": "klog/summary",
+      "part": "answer",
+      "host": "c017",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031462,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "478 ok, 4 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "c017": {
+            "state": "error",
+            "text": "failed: ssh_check_dmesg_errors",
+            "url": "hosts/c017",
+            "as_of": 1798033162
+          }
+        }
+      }
+    },
+    {
+      "case": "klog/hosts",
+      "part": "answer",
+      "host": "c017",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c017",
+            "group": "fn_compute",
+            "state": "error",
+            "latched": true,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:39:22.442Z",
+            "failed": ["ssh_check_dmesg_errors"]
+          }
+        ],
+        "counts": {
+          "ok": 478,
+          "error": 4,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "klog/exporter",
+      "part": "series",
+      "host": "c017",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "klog/probe",
+      "part": "answer",
+      "host": "c017",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "df94a7fd-b379-447e-a746-5d48b259652d",
+        "url": "api/jobs/df94a7fd-b379-447e-a746-5d48b259652d",
+        "message": "Probe of c017 requested"
+      }
+    },
+    {
+      "case": "klog/probe",
+      "part": "job",
+      "host": "c017",
+      "body": {
+        "job": "df94a7fd-b379-447e-a746-5d48b259652d",
+        "action": "probe",
+        "host": "c017",
+        "by": "jdoe",
+        "state": "failed",
+        "message": "c017: failed: ssh_check_dmesg_errors",
+        "started": 1798033164,
+        "ended": 1798033166
+      }
+    },
+    {
+      "case": "no-ssh/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "c002",
+          "group": "fn_compute",
+          "state": "error",
+          "latched": true,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:39:30.616Z",
+          "failed": [
+            "ssh",
+            "ssh_check_disk_smart",
+            "ssh_check_dmesg_errors",
+            "ssh_check_fs_usage",
+            "ssh_check_ib_errors",
+            "ssh_check_mce_errors",
+            "ssh_check_ram_ecc_errors",
+            "ssh_check_services",
+            "drift"
+          ]
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "c002",
+          "started": "2026-12-23T13:39:30.616Z",
+          "finished": "2026-12-23T13:39:30.616Z",
+          "request_id": null,
+          "ssh": false,
+          "failed": [
+            "ssh",
+            "ssh_check_disk_smart",
+            "ssh_check_dmesg_errors",
+            "ssh_check_fs_usage",
+            "ssh_check_ib_errors",
+            "ssh_check_mce_errors",
+            "ssh_check_ram_ecc_errors",
+            "ssh_check_services",
+            "drift"
+          ],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "ssh: connect to host c002 port 22: No route to host (powered off)"
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            },
+            "ssh_check_mce_errors": {
+              "args": "",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            },
+            "ssh_check_ram_ecc_errors": {
+              "args": "",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "Skipped: SSH connection to the host failed"
+            }
+          },
+          "drift": {
+            "error": true,
+            "duration": 0,
+            "findings": ["Skipped: SSH connection to the host failed"],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "no-ssh/events",
+      "part": "events",
+      "host": "c002",
+      "body": [
+        {
+          "number": 9,
+          "kind": "Error",
+          "time": "2026-12-23T13:39:30.616Z",
+          "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift"
+        },
+        {
+          "number": 10,
+          "kind": "Action",
+          "time": "2026-12-23T13:39:32.216Z",
+          "message": "on_fail exited with code 0"
+        }
+      ]
+    },
+    {
+      "case": "no-ssh/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031469,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "477 ok, 5 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "c002": {
+            "state": "error",
+            "text": "failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
+            "url": "hosts/c002",
+            "as_of": 1798033170
+          }
+        }
+      }
+    },
+    {
+      "case": "no-ssh/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c002",
+            "group": "fn_compute",
+            "state": "error",
+            "latched": true,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:39:30.616Z",
+            "failed": [
+              "ssh",
+              "ssh_check_disk_smart",
+              "ssh_check_dmesg_errors",
+              "ssh_check_fs_usage",
+              "ssh_check_ib_errors",
+              "ssh_check_mce_errors",
+              "ssh_check_ram_ecc_errors",
+              "ssh_check_services",
+              "drift"
+            ]
+          }
+        ],
+        "counts": {
+          "ok": 477,
+          "error": 5,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "no-ssh/exporter",
+      "part": "series",
+      "host": "c002",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "0"
+      }
+    },
+    {
+      "case": "no-ssh/probe",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "f57d1d3e-8043-41ed-ba22-70dc581ee2ed",
+        "url": "api/jobs/f57d1d3e-8043-41ed-ba22-70dc581ee2ed",
+        "message": "Probe of c002 requested"
+      }
+    },
+    {
+      "case": "no-ssh/probe",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "job": "f57d1d3e-8043-41ed-ba22-70dc581ee2ed",
+        "action": "probe",
+        "host": "c002",
+        "by": "jdoe",
+        "state": "failed",
+        "message": "c002: failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
+        "started": 1798033172,
+        "ended": 1798033174
+      }
+    },
+    {
+      "case": "over/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "c002",
+          "group": "fn_compute",
+          "state": "error",
+          "latched": true,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:39:44.316Z",
+          "failed": []
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "c002",
+          "started": "2026-12-23T13:39:44.316Z",
+          "finished": "2026-12-23T13:39:44.316Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": [],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_mce_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_ram_ecc_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "over/events",
+      "part": "events",
+      "host": "c002",
+      "body": [
+        {
+          "number": 9,
+          "kind": "Error",
+          "time": "2026-12-23T13:39:30.616Z",
+          "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift"
+        },
+        {
+          "number": 10,
+          "kind": "Action",
+          "time": "2026-12-23T13:39:32.216Z",
+          "message": "on_fail exited with code 0"
+        }
+      ]
+    },
+    {
+      "case": "over/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031469,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "477 ok, 5 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "c002": {
+            "state": "error",
+            "text": "error not acknowledged",
+            "url": "hosts/c002",
+            "as_of": 1798033184
+          }
+        }
+      }
+    },
+    {
+      "case": "over/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c002",
+            "group": "fn_compute",
+            "state": "error",
+            "latched": true,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:39:44.316Z",
+            "failed": []
+          }
+        ],
+        "counts": {
+          "ok": 477,
+          "error": 5,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "over/exporter",
+      "part": "series",
+      "host": "c002",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "over/acknowledge",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "message": "c002 acknowledged"
+      }
+    },
+    {
+      "case": "gpu-hot/host",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "g042",
+          "group": "fn_gpu",
+          "state": "error",
+          "latched": true,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:40:00.450Z",
+          "failed": ["ssh_check_gpu_nvidia"]
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "g042",
+          "started": "2026-12-23T13:40:00.450Z",
+          "finished": "2026-12-23T13:40:00.450Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": ["ssh_check_gpu_nvidia"],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 95",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_gpu_nvidia": {
+              "args": "85",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "GPU temperature too high (GPU 2: 92C, threshold 85C)"
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_pcie_aer_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd,nvidia-persistenced",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "gpu-hot/events",
+      "part": "events",
+      "host": "g042",
+      "body": [
+        {
+          "number": 9,
+          "kind": "Error",
+          "time": "2026-12-23T13:40:00.450Z",
+          "message": "Failed: ssh_check_gpu_nvidia"
+        },
+        {
+          "number": 10,
+          "kind": "Action",
+          "time": "2026-12-23T13:40:02.050Z",
+          "message": "on_fail exited with code 0"
+        }
+      ]
+    },
+    {
+      "case": "gpu-hot/summary",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031487,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "477 ok, 5 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "g042": {
+            "state": "error",
+            "text": "failed: ssh_check_gpu_nvidia",
+            "url": "hosts/g042",
+            "as_of": 1798033200
+          }
+        }
+      }
+    },
+    {
+      "case": "gpu-hot/hosts",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "g042",
+            "group": "fn_gpu",
+            "state": "error",
+            "latched": true,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:40:00.450Z",
+            "failed": ["ssh_check_gpu_nvidia"]
+          }
+        ],
+        "counts": {
+          "ok": 477,
+          "error": 5,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "gpu-hot/exporter",
+      "part": "series",
+      "host": "g042",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_gpu\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_gpu_nvidia\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_pcie_aer_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "gpu-xid/host",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "g042",
+          "group": "fn_gpu",
+          "state": "error",
+          "latched": true,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:40:04.650Z",
+          "failed": ["ssh_check_gpu_nvidia"]
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "g042",
+          "started": "2026-12-23T13:40:04.650Z",
+          "finished": "2026-12-23T13:40:04.650Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": ["ssh_check_gpu_nvidia"],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 95",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_gpu_nvidia": {
+              "args": "85",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "GPU temperature too high (GPU 2: 92C, threshold 85C)"
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_pcie_aer_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd,nvidia-persistenced",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": false,
+            "duration": 0,
+            "findings": [],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "gpu-xid/events",
+      "part": "events",
+      "host": "g042",
+      "body": [
+        {
+          "number": 12,
+          "kind": "Error",
+          "time": "2026-12-23T13:40:04.650Z",
+          "message": "Failed: ssh_check_gpu_nvidia"
+        },
+        {
+          "number": 13,
+          "kind": "Action",
+          "time": "2026-12-23T13:40:06.250Z",
+          "message": "on_fail exited with code 0"
+        }
+      ]
+    },
+    {
+      "case": "gpu-xid/summary",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031487,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "477 ok, 5 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "g042": {
+            "state": "error",
+            "text": "failed: ssh_check_gpu_nvidia",
+            "url": "hosts/g042",
+            "as_of": 1798033204
+          }
+        }
+      }
+    },
+    {
+      "case": "gpu-xid/hosts",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "g042",
+            "group": "fn_gpu",
+            "state": "error",
+            "latched": true,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:40:04.650Z",
+            "failed": ["ssh_check_gpu_nvidia"]
+          }
+        ],
+        "counts": {
+          "ok": 477,
+          "error": 5,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "gpu-xid/exporter",
+      "part": "series",
+      "host": "g042",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_gpu\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_gpu_nvidia\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_pcie_aer_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"drift\"}": "1"
+      }
+    },
+    {
+      "case": "gpu-lost/host",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "summary": {
+          "host": "g042",
+          "group": "fn_gpu",
+          "state": "error",
+          "latched": true,
+          "maintenance": false,
+          "last_probe": "2026-12-23T13:40:08.851Z",
+          "failed": ["ssh_check_gpu_nvidia", "drift"]
+        },
+        "maintenance": {
+          "active": false,
+          "since": null,
+          "by": null,
+          "reason": null
+        },
+        "probes": {
+          "host": "g042",
+          "started": "2026-12-23T13:40:08.851Z",
+          "finished": "2026-12-23T13:40:08.851Z",
+          "request_id": null,
+          "ssh": true,
+          "failed": ["ssh_check_gpu_nvidia", "drift"],
+          "probes": {
+            "ssh": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "check_bmc": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_disk_smart": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 95",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_gpu_nvidia": {
+              "args": "85",
+              "exit_code": 1,
+              "error": true,
+              "duration": 0,
+              "stdout": "",
+              "stderr": "GPU count 3/4: 0000:c1:00.0 missing, Xid 79 in the kernel log"
+            },
+            "ssh_check_ib_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_pcie_aer_errors": {
+              "args": "",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd,nvidia-persistenced",
+              "exit_code": 0,
+              "error": false,
+              "duration": 0,
+              "stdout": "",
+              "stderr": ""
+            }
+          },
+          "drift": {
+            "error": true,
+            "duration": 0,
+            "findings": ["gpu: expected 4 × NVIDIA H100 80GB HBM3, found 3"],
+            "stderr": ""
+          }
+        }
+      }
+    },
+    {
+      "case": "gpu-lost/events",
+      "part": "events",
+      "host": "g042",
+      "body": [
+        {
+          "number": 15,
+          "kind": "Error",
+          "time": "2026-12-23T13:40:06.251Z",
+          "message": "Failed: ssh_check_gpu_nvidia, drift"
+        },
+        {
+          "number": 16,
+          "kind": "Action",
+          "time": "2026-12-23T13:40:07.851Z",
+          "message": "on_fail exited with code 0"
+        }
+      ]
+    },
+    {
+      "case": "gpu-lost/summary",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "contract": 1,
+        "pack": "supervision",
+        "version": "1.1.0",
+        "as_of": 1798031487,
+        "refresh": 1800,
+        "cluster": {
+          "state": "error",
+          "text": "477 ok, 5 error, 3 maintenance, 3 unknown"
+        },
+        "hosts": {
+          "g042": {
+            "state": "error",
+            "text": "failed: ssh_check_gpu_nvidia, drift",
+            "url": "hosts/g042",
+            "as_of": 1798033208
+          }
+        }
+      }
+    },
+    {
+      "case": "gpu-lost/hosts",
+      "part": "answer",
+      "host": "g042",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "g042",
+            "group": "fn_gpu",
+            "state": "error",
+            "latched": true,
+            "maintenance": false,
+            "last_probe": "2026-12-23T13:40:08.851Z",
+            "failed": ["ssh_check_gpu_nvidia", "drift"]
+          }
+        ],
+        "counts": {
+          "ok": 477,
+          "error": 5,
+          "maintenance": 3,
+          "unknown": 3
+        }
+      }
+    },
+    {
+      "case": "gpu-lost/exporter",
+      "part": "series",
+      "host": "g042",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_gpu\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_gpu\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_gpu_nvidia\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_pcie_aer_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"drift\"}": "0"
+      }
+    },
+    {
+      "case": "starting-events/events",
+      "part": "events",
+      "host": "c017",
+      "body": [
+        {
+          "number": 1,
+          "kind": "Error",
+          "time": "2026-12-23T10:40:09.174Z",
+          "message": "failed: ssh_check_dmesg_errors"
+        },
+        {
+          "number": 2,
+          "kind": "Action",
+          "time": "2026-12-23T10:40:11.174Z",
+          "message": "on_fail: scontrol update nodename=c017 state=drain reason=\"[supervision] ssh_check_dmesg_errors\" → exit 0"
+        }
+      ]
+    }
+  ],
+  "failure": null
+}

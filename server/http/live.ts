@@ -1,7 +1,9 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { auditLine } from '../auth/audit';
 import { checkRequest, type AuthDeps, type Refusal } from '../auth/check';
-import type { UsersSource } from '../auth/users';
+import type { User, UsersSource } from '../auth/users';
+import type { Database } from '../db/database';
+import type { Repository } from '../db/repository';
 import { oneLine } from '../oneLine';
 import { relayRoute, type Tool } from '../relay/paths';
 import { sendRelay, type createRelay } from '../relay/relay';
@@ -18,6 +20,9 @@ type Deps = {
   users: UsersSource;
   verify(hash: string, password: string, user: string): Promise<boolean>;
   relay: ReturnType<typeof createRelay>;
+  repository: Repository;
+  /** What `/api/v1/status` answers. */
+  status: { version: string; schema: number; engine: Database['engine'] };
   /** An audit line, on stdout, as the packs print theirs. */
   audit(line: string): void;
   log(line: string): void;
@@ -41,7 +46,7 @@ function routeOf(rel: string): Route {
  * is a 500 and one log line.
  */
 export function createLiveHandler(deps: Deps): RequestListener {
-  const { site, config, basePath, metrics, users, log } = deps;
+  const { site, config, basePath, metrics, users, repository, log } = deps;
   const front = createFront({ basePath, metrics });
   const pages = createPages({ site, config, metrics, assets: 'private' });
   const auth: AuthDeps = {
@@ -49,6 +54,23 @@ export function createLiveHandler(deps: Deps): RequestListener {
     verify: (hash, password, user) => deps.verify(hash, password, user),
     log,
   };
+
+  /** The API's routes by path, each with what it answers to a read. */
+  const api = new Map<string, (user: User) => Promise<unknown>>([
+    ['/api/v1/me', me],
+    ['/api/v1/status', async () => deps.status],
+  ]);
+
+  async function me({ name, role }: User): Promise<unknown> {
+    let visit: number | null;
+    try {
+      visit = await repository.lastVisit(name);
+    } catch {
+      // The pages need the user and the level, not the database. The repository has logged why.
+      return { user: name, role };
+    }
+    return { user: name, role, last_visit: visit === null ? null : new Date(visit).toISOString() };
+  }
 
   function json(
     req: IncomingMessage,
@@ -118,13 +140,14 @@ export function createLiveHandler(deps: Deps): RequestListener {
       return;
     }
 
+    const read = api.get(rel);
     if (tool !== null) {
       if (method === 'GET') await forward(res, tool, query);
       else json(req, res, 'relay', 405, NOT_ALLOWED, { Allow: 'GET' });
-    } else if (rel === '/api/v1/me') {
-      const { name, role } = checked.user;
-      if (method === 'GET' || method === 'HEAD') json(req, res, 'api', 200, { user: name, role });
-      else json(req, res, 'api', 405, NOT_ALLOWED, { Allow: 'GET, HEAD' });
+    } else if (read) {
+      if (method === 'GET' || method === 'HEAD') {
+        json(req, res, 'api', 200, await read(checked.user));
+      } else json(req, res, 'api', 405, NOT_ALLOWED, { Allow: 'GET, HEAD' });
     } else if (routeOf(rel) !== 'other') {
       json(req, res, routeOf(rel), 404, { error: 'Not found' });
     } else if (front.reads(req, res)) {
@@ -132,11 +155,21 @@ export function createLiveHandler(deps: Deps): RequestListener {
     }
   }
 
+  async function ready(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const refuse = (reason: string) => front.text(req, res, 'readyz', 503, `${reason}\n`);
+    if (!users.readable()) return refuse('users.yml cannot be read');
+    try {
+      await repository.check();
+    } catch {
+      return refuse('the database does not answer'); // The repository has logged why.
+    }
+    front.text(req, res, 'readyz', 200, 'ok\n');
+  }
+
   async function answer(req: IncomingMessage, res: ServerResponse, target: Target): Promise<void> {
     if (OPEN.includes(target.path)) {
       if (!front.reads(req, res) || front.status(req, res, target.path)) return;
-      if (users.readable()) front.text(req, res, 'readyz', 200, 'ok\n');
-      else front.text(req, res, 'readyz', 503, 'users.yml cannot be read\n');
+      await ready(req, res);
       return;
     }
     const rel = front.under(req, res, target);

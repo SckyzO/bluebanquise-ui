@@ -1,0 +1,5 @@
+# Run once, while the image is built, with --skip-tags service: the container has no systemd.
+- hosts: mg1
+  connection: local
+  roles:
+    - bluebanquise.management.bluebanquise_supervision

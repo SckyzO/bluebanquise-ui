@@ -1,0 +1,126 @@
+# The real packs on three small nodes, beside the lab's own site, for make lab-packs: a runner sends
+# the same requests to both (docs/superpowers/specs/2026-12-23-real-packs-design.md). lab/packs/packs.sh
+# drives it. Nothing is published here.
+#
+# Both sides have a host named mg1, hence two networks. Only the runner is on both, and it never asks
+# for mg1: it asks for packs, apache and site.
+#
+# mem_limit of each service: twice its highest memory.peak, rounded up to 64 MiB, as in
+# lab/compose.yml. Measured on 2026-12-23 (docker exec <container> cat /sys/fs/cgroup/memory.peak
+# every second) over two runs of make lab-packs: the packs 143 MiB, a node 35 MiB, the site 121 MiB,
+# Apache 29 MiB, the runner 65 MiB. The packs' limit is set by a login burst instead, 217 MiB under
+# 200 logins, 8 at a time, and the site's is the one of lab/compose.yml, for the same reason.
+services:
+  # The packs' daemons and their Apache, as on a management host.
+  packs:
+    image: ${LAB_PACKS_IMAGE:?}
+    # Built by make lab-packs-up under a tag of this worktree's own, never pulled.
+    pull_policy: never
+    hostname: mg1
+    init: true
+    mem_limit: 448m
+    networks: [real]
+    volumes:
+      - faults:/faults
+      - ../users:/etc/bluebanquise/webui:ro
+    # Healthy when the API answers through Apache, with a login asked for, and the exporter answers.
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '[ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/supervision/api/summary)" = 401 ] && curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
+        ]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+    labels: &labels
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  c001: &node
+    image: ${LAB_PACKS_NODE_IMAGE:?}
+    pull_policy: never
+    hostname: c001
+    init: true
+    mem_limit: 128m
+    networks: [real]
+    volumes:
+      - faults:/faults:ro
+    labels: *labels
+  c002:
+    <<: *node
+    hostname: c002
+  g001:
+    <<: *node
+    hostname: g001
+
+  # The lab's site, as in lab/compose.yml, answering as today's packs. None of the tools runs: it
+  # needs their addresses all the same.
+  site:
+    image: ${LAB_SITE_IMAGE:?}
+    pull_policy: never
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 448m
+    networks:
+      lab:
+        # The name packs.conf proxies to.
+        aliases: [mg1]
+    volumes:
+      - ../users:/etc/bluebanquise/webui:ro
+    environment:
+      LAB_PROMETHEUS_URL: http://prometheus:9090
+      LAB_ALERTMANAGER_URL: http://alertmanager:9093
+      LAB_LOKI_URL: http://loki:3100
+      LAB_ALLOY_URL: http://alloy:12345
+      LAB_SYSLOG_ADDRESS: alloy:1514
+      LAB_BBUI_URL: http://bbui:8099
+      LAB_PROD_RULES: none
+      LAB_PROPOSED: '0'
+    labels: *labels
+
+  # The lab's Apache, in front of the site's packs and nothing else.
+  apache:
+    image: httpd:2.4.72@sha256:9cf7522cf82993ba13c53f0a81ff3b4fff5ae2a7e50daaa95421fbf13f8ec82f
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 64m
+    networks: [lab]
+    volumes:
+      - ../config/apache:/usr/local/apache2/conf/lab:ro
+      - ./httpd.conf:/usr/local/apache2/conf/packs-httpd.conf:ro
+    command: [httpd-foreground, -f, conf/packs-httpd.conf]
+    depends_on:
+      site:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/80']
+      interval: 2s
+    labels: *labels
+
+  # The two programs of lab/packs/, started by packs.sh once the rest is up, never by `up`.
+  runner:
+    image: bluebanquise-ui-dev:latest
+    # Built by make build-image, never pulled.
+    pull_policy: never
+    profiles: [runner]
+    mem_limit: 192m
+    user: '${LAB_UID:?}:${LAB_GID:?}'
+    networks: [real, lab]
+    working_dir: /workspace
+    volumes:
+      - .:/workspace/lab/packs:ro
+      - ../../${LAB_PACKS_RESULTS:?}:/workspace/dist-lab/packs
+      - faults:/faults
+    environment:
+      LAB_PACKS_SOURCE: ${LAB_PACKS_SOURCE:?}
+    labels: *labels
+
+networks:
+  real: {}
+  lab: {}
+
+volumes:
+  # The faults of the nodes. In memory, and writable by the runner, which is not root.
+  faults:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: 'mode=1777' }

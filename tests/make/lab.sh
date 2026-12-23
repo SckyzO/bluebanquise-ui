@@ -369,8 +369,8 @@ LAB_GRAFANA_PORT=18301 lab/lab.sh up > "$dir/out" 2>&1 || fail "grafana port 183
 grep -qxF "Grafana: http://127.0.0.1:18301/" "$dir/out" || fail "grafana port 18301: no Grafana line"
 grep -qxF "Prometheus: http://127.0.0.1:19090/" "$dir/out" || fail "grafana port 18301: the Prometheus line moved"
 
-# 9. down keeps the named volumes (Prometheus, Alertmanager, Loki and Grafana data). clean drops them,
-#    and removes orphans.
+# 9. down keeps the named volumes (Prometheus, Alertmanager, Loki, Grafana and BBUI data). clean
+#    drops them, and removes orphans.
 : > "$FAKE_LOG"
 lab/lab.sh down > "$dir/out" 2>&1 || fail "down fails"
 expect_calls "down: a plain down, on the base files" "$demo_base down"
@@ -576,13 +576,13 @@ for f in lab/compose.yml lab/compose.test.yml; do
   ! grep -qE '^ +ports:' "$f" || fail "$f publishes a port"
 done
 
-# 18. The demo's data lives in four named volumes, each on its tool's data path.
+# 18. The demo's data lives in five named volumes, each on its service's data path.
 for mount in "prometheus:/prometheus" "alertmanager:/alertmanager" "loki:/loki" \
-  "grafana:/var/lib/grafana"; do
+  "grafana:/var/lib/grafana" "bbui:/var/lib/bluebanquise-ui"; do
   grep -qxF "      - $mount" lab/compose.demo.yml || fail "compose.demo.yml: no volume mount $mount"
 done
 volumes=$(awk '/^volumes:/ {f=1; next} f && /^[a-z]/ {f=0} f' lab/compose.demo.yml | tr -d ' ' | sort | tr '\n' ' ')
-[ "$volumes" = "alertmanager:{} grafana:{} loki:{} prometheus:{} " ] || fail "compose.demo.yml: the named volumes are '$volumes'"
+[ "$volumes" = "alertmanager:{} bbui:{} grafana:{} loki:{} prometheus:{} " ] || fail "compose.demo.yml: the named volumes are '$volumes'"
 
 [ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the browser tests, the outage run, the two images, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
 exit "$status"

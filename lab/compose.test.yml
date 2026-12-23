@@ -12,6 +12,9 @@ services:
     tmpfs: [/alertmanager:mode=1777]
   loki:
     tmpfs: [/loki:mode=1777]
+  # BBUI's database. An override adds to a list: /tmp, which compose.yml gives, stays.
+  bbui:
+    tmpfs: [/var/lib/bluebanquise-ui:mode=1777]
 
   runner:
     image: bluebanquise-ui-dev:latest
