@@ -134,6 +134,24 @@ describe('describeBurst', () => {
       none((i) => (i === 0 ? { rack: 'r1', hw: 'hw_x' } : {}))
     );
     expect(one.label).toBeNull();
+    // Nor does it name the one rack: two of the three are on none.
+    expect(one.title).toBe('3 alerts');
+  });
+
+  it('an alert with no known host leaves the racks of the others counted', () => {
+    const alerts = many(3, (i) => ({ rack: undefined, host: i === 2 ? null : `c${i}` }));
+    const hosts = hostsOf([host('c0', { rack: 'r1' }), host('c1', { rack: 'r2' })]);
+    expect(describeBurst(alerts, hosts).title).toBe('3 alerts on 2 racks');
+    const gone = alerts.map((a) => (a.host === null ? { ...a, host: 'gone' } : a));
+    expect(describeBurst(gone, hosts).title).toBe('3 alerts on 2 racks');
+  });
+
+  it("an alert's own rack counts, whatever its host lacks", () => {
+    const alerts = many(2, (i) => ({ rack: `r${i}` }));
+    const hosts = hostsOf(
+      alerts.map((a, i) => host(a.host!, { rack: null, hw: null, group: `fn_${i}` }))
+    );
+    expect(describeBurst(alerts, hosts).title).toBe('2 alerts on 2 racks');
   });
 
   it('one alert gives "<name> on <host>"', () => {
