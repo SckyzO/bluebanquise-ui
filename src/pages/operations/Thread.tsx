@@ -44,9 +44,9 @@ function journalHref(hosts: readonly string[]): string {
 }
 
 /**
- * The thread of `hosts` since `since` (0 for no bound), and its composer. A comment is one line:
- * its line breaks fold into spaces. A text the store refuses, past 1000 characters, stays in the
- * field, and the toast says why.
+ * The thread of `hosts` since `since` (0 for no bound), and its composer where the user can write. A
+ * comment is one line: its line breaks fold into spaces. A text the store refuses, past 1000
+ * characters, stays in the field, and the toast says why.
  */
 export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
   const thread = useThread(hosts, since);
@@ -54,7 +54,7 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
   const timeZone = useTimeZone();
   const { store } = useSource();
   const storeWrite = useStoreWrite();
-  const { user } = useRole();
+  const { user, canWrite } = useRole();
   const [text, setText] = useState('');
   const set = fold(hosts);
 
@@ -87,14 +87,16 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
         }
         emptyDescription={thread?.error ?? undefined}
         composer={
-          <CommentComposer
-            value={text}
-            onChange={change}
-            onSubmit={add}
-            rows={1}
-            label="Add a comment"
-            labels={{ placeholder: `Add a comment… (signed ${user})` }}
-          />
+          canWrite ? (
+            <CommentComposer
+              value={text}
+              onChange={change}
+              onSubmit={add}
+              rows={1}
+              label="Add a comment"
+              labels={{ placeholder: `Add a comment… (signed ${user})` }}
+            />
+          ) : undefined
         }
       >
         {thread?.entries.map((entry) => (

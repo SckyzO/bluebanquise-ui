@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { silence } from '../../sim/alerts';
@@ -576,6 +577,40 @@ describe('IssuePanel', () => {
     const resume = openActions(dialog).getByRole('menuitem', { name: /^Resume…/ });
     expect(resume).toBeDisabled();
     expect(resume).toHaveAccessibleDescription('Operator role needed.');
+  });
+
+  it('on a source that only reads, an operator reads the whole issue and has nothing to press', async () => {
+    renderAt('/operations?issue=c098', {
+      world: createWorld(NOW),
+      wrap: (real) => ({ ...real, can: CAN_NOTHING }),
+    });
+    const dialog = panel('Slurm: drained, IB link flapping, investigating');
+    expect(within(nodesTable(dialog)).getByRole('link', { name: 'c098' })).toBeInTheDocument();
+    expect(await within(dialog).findByRole('list', { name: 'Thread' })).toBeInTheDocument();
+    // No composer, no claim, no menu: Close alone is left.
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).getAllByRole('button')).toEqual([
+      within(dialog).getByRole('button', { name: 'Close drawer' }),
+    ]);
+    expect(dialog).not.toHaveTextContent(/On the checked node/);
+  });
+
+  it('on a source that can only silence, the panel keeps the Actions menu alone', () => {
+    renderAt('/operations?issue=c098', {
+      world: createWorld(NOW),
+      wrap: (real) => ({ ...real, can: { ...CAN_NOTHING, silences: true } }),
+    });
+    const dialog = panel('Slurm: drained, IB link flapping, investigating');
+    for (const name of [/^Take/, "I'm done", 'Probe now', 'Power']) {
+      expect(within(dialog).queryByRole('button', { name })).toBeNull();
+    }
+    const names = openActions(dialog)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    expect(names).toEqual([
+      expect.stringMatching(/^Silence…/),
+      expect.stringMatching(/^Expire silence…/),
+    ]);
   });
 
   it("a Back today row's header", async () => {

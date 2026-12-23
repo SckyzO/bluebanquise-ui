@@ -11,9 +11,9 @@ import {
   type ProductionInput,
 } from '../../data/production';
 import { hostsOf, silencesOn } from '../../data/silences';
-import type { StoreRole } from '../../data/source';
+import type { Can, StoreRole } from '../../data/source';
 import { INVENTORY_ASK, menuDescription, menuLabel, type NodeActionKey } from '../actionAsks';
-import { roleRefusal } from './guards';
+import { needOf, roleRefusal } from './guards';
 
 export type MenuGroup =
   'power' | 'boot' | 'production' | 'alertmanager' | 'supervision' | 'slurm' | 'inventory';
@@ -43,6 +43,8 @@ export interface MenuItem {
 
 export interface MenuContext {
   role: StoreRole;
+  /** What the source can do: an item it cannot serve is left out. */
+  can: Can;
   /** The time of each pack's data: what a pack says of a node counts while it is fresh. */
   sources: Snapshot['sources'];
   /**
@@ -243,8 +245,9 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
  * menu: Start or End maintenance, Drain or Resume, whichever applies, Take out of production on a
  * Slurm node in production, Silence… and Expire silence…, and for the admin Edit inventory,
  * "Coming next". On more, every item, disabled with why when it acts on none of them; Power on,
- * off and reset are the admin's. A viewer gets every item disabled. A pack with no fresh data on a
- * node puts no dot on it; with no fresh Operation data, every power item acts on the node.
+ * off and reset are the admin's. A viewer gets every item disabled. An item the source cannot serve
+ * is left out for every role. A pack with no fresh data on a node puts no dot on it; with no fresh
+ * Operation data, every power item acts on the node.
  */
 export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] {
   // No node, no menu: an item would have nothing to act on and no node to say why.
@@ -260,8 +263,10 @@ export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] 
         : null;
     return { host, input, power, silenced: silenced.has(host.name) };
   });
-  const items = RULES.flatMap((rule) => itemOf(rule, nodes, ctx) ?? []);
-  if (nodes.length === 1 && ctx.role === 'admin') {
+  const items = RULES.filter((rule) => ctx.can[needOf(rule.key)]).flatMap(
+    (rule) => itemOf(rule, nodes, ctx) ?? []
+  );
+  if (nodes.length === 1 && ctx.role === 'admin' && ctx.can[needOf('editInventory')]) {
     items.push({
       key: 'editInventory',
       group: 'inventory',
@@ -274,6 +279,11 @@ export function menuItems(hosts: readonly Host[], ctx: MenuContext): MenuItem[] 
     });
   }
   return items;
+}
+
+/** Whether the source serves an item of one of these groups: without one, a menu has no trigger. */
+export function servesGroups(groups: readonly MenuGroup[], can: Can): boolean {
+  return RULES.some((rule) => groups.includes(rule.group) && can[needOf(rule.key)]);
 }
 
 /** N, the count on the Actions button: the dotted items. */

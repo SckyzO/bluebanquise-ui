@@ -74,19 +74,22 @@ export function HandoverLine({
 /**
  * The band "Since your visit", under the header on every tab (spec §2), with "See what changed"
  * and "Mark as read". "Mark as read" is a personal marker, not an action on the cluster, so a
- * viewer may use it and it does not go through `useStoreWrite`.
+ * viewer may use it and it does not go through `useStoreWrite`. The store keeps the visit: without
+ * one, no button.
  */
 export function HandoverBand({ handover, canRead }: { handover: Handover; canRead: boolean }) {
-  const { store } = useSource();
+  const { store, can } = useSource();
   const { user } = useRole();
   return (
     <HandoverLine handover={handover} canRead={canRead}>
       <Link href="/operations?since=visit">
         See what changed <span aria-hidden="true">→</span>
       </Link>
-      <Button size="sm" variant="secondary" onClick={() => store.markRead(user)}>
-        Mark as read
-      </Button>
+      {can.store && (
+        <Button size="sm" variant="secondary" onClick={() => store.markRead(user)}>
+          Mark as read
+        </Button>
+      )}
     </HandoverLine>
   );
 }

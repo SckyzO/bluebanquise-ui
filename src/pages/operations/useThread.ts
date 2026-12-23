@@ -20,10 +20,10 @@ export interface ThreadAnswer extends JournalThread {
  */
 export function useThread(hosts: string[], since: number): ThreadAnswer | null {
   const source = useSource();
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const revision = useSnapshot(selectRevision);
   // The effect depends on what is asked, not on the identity of an array built per render.
-  const key = canAct ? JSON.stringify([hosts, since]) : null;
+  const key = canRead ? JSON.stringify([hosts, since]) : null;
   const [answer, setAnswer] = useState<{ key: string; thread: ThreadAnswer } | null>(null);
   useEffect(() => {
     if (key === null) return;

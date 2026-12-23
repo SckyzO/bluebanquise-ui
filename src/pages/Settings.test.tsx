@@ -168,19 +168,19 @@ function Harness({
   )[0];
   const page = <RouterProvider router={router} useTransitions={false} />;
   return (
-    <RoleProvider>
-      <PreferencesProvider>
-        <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-          <DataSourceProvider source={source}>
+    <DataSourceProvider source={source}>
+      <RoleProvider>
+        <PreferencesProvider>
+          <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
             {withDirector ? (
               <DirectorProvider director={source.director}>{page}</DirectorProvider>
             ) : (
               page
             )}
-          </DataSourceProvider>
-        </ConfigOverridesProvider>
-      </PreferencesProvider>
-    </RoleProvider>
+          </ConfigOverridesProvider>
+        </PreferencesProvider>
+      </RoleProvider>
+    </DataSourceProvider>
   );
 }
 

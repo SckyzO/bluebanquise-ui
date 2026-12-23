@@ -2,10 +2,11 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { ActionJob } from '../../data/model';
 import { inMaintenance } from '../../data/production';
-import { DataSourceProvider, type Actions, type DataSource } from '../../data/source';
+import { DataSourceProvider, type Actions, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { askOf } from '../actionAsks';
@@ -50,15 +51,20 @@ const stubAct = (): Actions => ({
  */
 function mount(
   role: Role,
-  { act: packs, source, user = 'jdoe' }: { act?: Actions; source?: DataSource; user?: string } = {}
+  {
+    act: packs,
+    source,
+    user = 'jdoe',
+    can,
+  }: { act?: Actions; source?: DataSource; user?: string; can?: Can } = {}
 ) {
   let who = user;
   const real = source ?? createSimulatorSource();
   const recordAction = vi.spyOn(real.store, 'recordAction');
-  const used = packs === undefined ? real : ({ ...real, act: packs } as DataSource);
+  const used: DataSource = { ...real, act: packs ?? real.act, can: can ?? real.can };
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={used}>
-      <RoleContext value={{ user: who, role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: who, role }, used.can, () => {})}>
         <BatchRunner>{children}</BatchRunner>
       </RoleContext>
     </DataSourceProvider>
@@ -117,6 +123,27 @@ describe('useNodeAction', () => {
     expect(packs.drain).not.toHaveBeenCalled();
     expect(recordAction).not.toHaveBeenCalled();
     expect(onRefused).toHaveBeenCalledWith('Operator role needed.');
+  });
+
+  it('a source that can only silence silences, and sends nothing to a pack', () => {
+    const packs = stubAct();
+    const { send } = mount('operator', { act: packs, can: { ...CAN_NOTHING, silences: true } });
+    const silence = { alertname: null, endsAt: Date.UTC(2026, 11, 17, 12) };
+    expect(send('silence', ['c301'], 'cooling', { silence })).not.toBeNull();
+    expect(packs.silence).toHaveBeenCalledOnce();
+    expect(send('drain', ['c301'], 'cooling')).toBeNull();
+    expect(send('probe', ['c301'], '')).toBeNull();
+    expect(packs.drain).not.toHaveBeenCalled();
+    expect(packs.probe).not.toHaveBeenCalled();
+  });
+
+  it('a source with packs and no Alertmanager sends to the packs, and silences nothing', () => {
+    const packs = stubAct();
+    const { send } = mount('operator', { act: packs, can: { ...CAN_NOTHING, actions: true } });
+    const silence = { alertname: null, endsAt: Date.UTC(2026, 11, 17, 12) };
+    expect(send('silence', ['c301'], 'cooling', { silence })).toBeNull();
+    expect(packs.silence).not.toHaveBeenCalled();
+    expect(send('drain', ['c301'], 'cooling')).not.toBeNull();
   });
 
   it('Next boot on 20 nodes is one call', () => {

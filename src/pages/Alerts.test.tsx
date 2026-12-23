@@ -8,7 +8,8 @@ import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
@@ -74,7 +75,7 @@ function renderAlerts(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ user, role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user, role }, spied.can, () => {})}>
           <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
             <LinkProvider component={AppLink}>
               <Alerts />
@@ -408,6 +409,19 @@ describe('the alerts page', () => {
     expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
   });
 
+  it('gives an operator no Silence and no Expire on a source that cannot silence', () => {
+    const source = createSimulatorSource();
+    silenceFor2h(
+      source,
+      source.getSnapshot().alerts.find((a) => a.state === 'firing')!
+    );
+    renderAlerts('operator', { ...source, can: CAN_NOTHING });
+    for (const b of collapsed()) fireEvent.click(b);
+    expect(screen.getByRole('region', { name: 'Silences' })).toHaveTextContent('checking');
+    expect(screen.queryByRole('button', { name: /^Silence / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Expire/ })).not.toBeInTheDocument();
+  });
+
   it('links to Alertmanager with a toast naming the URL', () => {
     const source = createSimulatorSource();
     renderAlerts('operator', source, '/', 'local', source.director);
@@ -665,6 +679,15 @@ describe('the alert detail drawer', () => {
     expect(within(drawer).getByRole('button', { name: /Alertmanager/ })).toBeInTheDocument();
   });
 
+  it('gives an operator the host link and no silence on a source that cannot silence', () => {
+    const source = createSimulatorSource();
+    const { alert } = pick(source);
+    renderAlerts('operator', { ...source, can: CAN_NOTHING }, `/?alert=${alert.fp}`);
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByRole('link', { name: alert.host! })).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: /^Silence/ })).not.toBeInTheDocument();
+  });
+
   it('silences from the drawer with the same call as the row', () => {
     const source = createSimulatorSource();
     const { alert } = pick(source);
@@ -690,7 +713,7 @@ describe('the alert detail drawer', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
             <MemoryRouter initialEntries={[`/?alert=${alert.fp}`]}>
               <Alerts />
               <button onClick={() => set('viewer')}>Be a viewer</button>
@@ -966,6 +989,22 @@ describe('the alert list keys', () => {
     press('s');
     press('S', { shiftKey: true });
     expect(silence).not.toHaveBeenCalled();
+  });
+
+  it('s does nothing for an operator on a source that cannot silence', () => {
+    const { silence } = renderAlerts('operator', { ...createSimulatorSource(), can: CAN_NOTHING });
+    press('j');
+    press('s');
+    press('S', { shiftKey: true });
+    expect(silence).not.toHaveBeenCalled();
+  });
+
+  it('s silences for an operator on a source that can do only that', () => {
+    const can = { ...CAN_NOTHING, silences: true };
+    const { silence } = renderAlerts('operator', { ...createSimulatorSource(), can });
+    press('j');
+    press('s');
+    expect(silence).toHaveBeenCalledOnce();
   });
 
   it("x folds and unfolds the focused row's group", () => {

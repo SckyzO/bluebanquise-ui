@@ -4,7 +4,8 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { usePreferences } from '../../app/preferencesContext';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { NodeMapStyle } from '../../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG } from '../../config';
@@ -69,7 +70,7 @@ function Harness({ site, role }: { site: NodeMapStyle; role: Role }) {
     ])
   )[0];
   return (
-    <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+    <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
       <ConfigContext
         value={{ config: { ...DEFAULT_CONFIG, nodeMapStyle: current }, warning: null }}
       >

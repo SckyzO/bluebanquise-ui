@@ -22,7 +22,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { AppLink } from '../app/AppLink';
 import { hostRoute } from '../app/hostRoute';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
 import { useRouteFocus } from '../app/routeFocus';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { formatWhen } from '../app/time';
@@ -136,7 +136,7 @@ function mount(
   function Harness() {
     const [r, setR] = useState<Role>(role);
     return (
-      <RoleContext value={{ user: 'jdoe', role: r, setRole: setR, canAct: r !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: r }, source.can, setR)}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         {/* The Shell's batches, which the actions on nodes go through. */}
         <BatchRunner>

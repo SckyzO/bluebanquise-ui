@@ -2,7 +2,8 @@ import { toast } from '@sckyzo/cosmos-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../app/role';
+import { RoleContext, roleValue } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { NoteDialog } from './NoteDialog';
@@ -21,7 +22,7 @@ function renderDialog(props: Partial<ComponentProps<typeof NoteDialog>> = {}, us
   const source = { ...real, store: { ...real.store, addNote } } as DataSource;
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user, role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user, role: 'operator' }, CAN_ALL, () => {})}>
         <NoteDialog onClose={onClose} {...props} />
       </RoleContext>
     </DataSourceProvider>
@@ -107,7 +108,7 @@ describe('NoteDialog', () => {
     }
     render(
       <DataSourceProvider source={createSimulatorSource()}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <Opener />
         </RoleContext>
       </DataSourceProvider>

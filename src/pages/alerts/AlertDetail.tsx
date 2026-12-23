@@ -98,9 +98,9 @@ function Gone({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * One alert in a drawer: what it says, its labels, the actions (operator only), the links and the
- * alerts that share a label with it. An alert that no longer exists, or that resolves while the
- * drawer is open, gives a drawer that says so with a Close button.
+ * One alert in a drawer: what it says, its labels, the silences and the host's page for an
+ * operator, the links and the alerts that share a label with it. An alert that no longer exists, or
+ * that resolves while the drawer is open, gives a drawer that says so with a Close button.
  */
 export function AlertDetail({
   fp,
@@ -119,7 +119,7 @@ export function AlertDetail({
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const { links } = useConfig();
-  const { canAct } = useRole();
+  const { canRead, canSilence } = useRole();
   const actions = useAlertActions();
   const timeZone = useTimeZone();
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
@@ -179,7 +179,7 @@ export function AlertDetail({
           <Labels alert={alert} host={host} known={known} />
 
           <div className="flex flex-wrap items-center gap-2">
-            {canAct && (
+            {canSilence && (
               <>
                 <Button
                   size="sm"
@@ -202,7 +202,7 @@ export function AlertDetail({
                 )}
               </>
             )}
-            {canAct && alert.host !== null && (
+            {canRead && alert.host !== null && (
               <Link href={`/hosts/${alert.host}`} variant="underline" className="text-sm">
                 {alert.host}
               </Link>

@@ -1,17 +1,18 @@
 import { nodeGridStateClass, toast, type MarkStyle } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
-import { RoleContext } from '../app/role';
+import { RoleContext, roleValue } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { legendStates } from '../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf, type NodeMapStyle } from '../components/nodeMapStyle';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import type { Snapshot } from '../data/model';
-import { DataSourceProvider, type DataSource } from '../data/source';
+import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { Slurm } from './Slurm';
 
@@ -27,13 +28,15 @@ function renderSlurm(
   slurm: Partial<Config['slurm']> = {},
   partitionsOf: (partitions: string[]) => string[] = (p) => p,
   shape: (snapshot: Snapshot) => Snapshot = (s) => s,
-  user = 'jdoe'
+  user = 'jdoe',
+  can: Can = CAN_ALL
 ) {
   const sim = createSimulatorSource();
   // A snapshot stub: the same cluster, with the partitions each node is in changed.
   let last: { from: Snapshot; to: Snapshot } | null = null;
   const real: DataSource = {
     ...sim,
+    can,
     getSnapshot: () => {
       const from = sim.getSnapshot();
       if (last?.from !== from) {
@@ -55,9 +58,12 @@ function renderSlurm(
   const ui = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user, role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
           <MemoryRouter>
-            <Slurm />
+            <Routes>
+              <Route path="/" element={<Slurm />} />
+              <Route path="/hosts/:name" element={<p>Host page</p>} />
+            </Routes>
           </MemoryRouter>
         </RoleContext>
       </DataSourceProvider>
@@ -251,6 +257,18 @@ describe('the tables', () => {
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
+  });
+
+  it('on a source that only reads: no form, no Resume, and the map opens the host page', () => {
+    renderSlurm({}, undefined, undefined, 'jdoe', CAN_NOTHING);
+    expect(screen.queryByLabelText('Nodes')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();
+    expect(screen.queryByText(/add it to the form/)).toBeNull();
+    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    expect(table.getAllByText('[jdoe] DIMM B2 swap')).not.toHaveLength(0);
+    expect(table.queryByRole('columnheader', { name: 'Resume' })).toBeNull();
+    fireEvent.click(mapCell('c001'));
+    expect(screen.getByText('Host page')).toBeInTheDocument();
   });
 
   it('Resume from Out of production writes "Resume" in the journal', () => {
@@ -481,9 +499,7 @@ describe('the partitions panel', () => {
         <ConfigContext value={{ config, warning: null }}>
           <PreferencesContext value={prefs}>
             <DataSourceProvider source={createSimulatorSource()}>
-              <RoleContext
-                value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}
-              >
+              <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
                 <MemoryRouter>
                   <Slurm />
                 </MemoryRouter>
@@ -611,7 +627,7 @@ describe('the KPI row', () => {
     const page = (
       <ConfigContext value={{ config, warning: null }}>
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
             <MemoryRouter>
               <Slurm />
             </MemoryRouter>

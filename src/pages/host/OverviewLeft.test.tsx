@@ -21,7 +21,8 @@ import { formatDuration } from '../operations/age';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
@@ -347,7 +348,7 @@ describe('the 2 x 2 block of the Overview', () => {
     queryGpus.mockClear();
     rtlRender(
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <MemoryRouter initialEntries={[`/hosts/${name}`]}>
             <OverviewTab
               input={inputOf(name)}

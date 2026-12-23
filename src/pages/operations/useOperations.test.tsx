@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { ConfigContext, validateConfig } from '../../config';
 import type { Host, Snapshot } from '../../data/model';
 import { DataSourceProvider } from '../../data/source';
@@ -81,7 +82,7 @@ describe('useReportFirstSeen', () => {
     function Wrapper({ children }: { children: ReactNode }) {
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
             {children}
           </RoleContext>
         </DataSourceProvider>
@@ -110,6 +111,14 @@ describe('useReportFirstSeen', () => {
     const alice = makeBoard({ me: { user: 'alice', lastVisit: null } });
     act(() => publish({ ...first, hosts: both, board: alice }));
     expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing for an operator on a source without a store', () => {
+    const { source, reportFirstSeen } = fakeSource(makeSnapshot({ hosts: [failing('c001')] }));
+    renderHook(() => useReportFirstSeen(), {
+      wrapper: nowWrapper({ ...source, can: CAN_NOTHING }),
+    });
+    expect(reportFirstSeen).not.toHaveBeenCalled();
   });
 });
 

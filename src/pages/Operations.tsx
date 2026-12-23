@@ -8,7 +8,7 @@ import { NoteDialog } from '../components/NoteDialog';
 import { OperatorButton } from '../components/OperatorButton';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
-import { useSnapshot } from '../data/source';
+import { useSnapshot, useSource } from '../data/source';
 import { HandoverBand } from './operations/HandoverBand';
 import { handoverOf } from './operations/handover';
 import { JournalTab } from './operations/JournalTab';
@@ -23,7 +23,8 @@ const selectSnapshot = (s: Snapshot) => s;
 
 export function Operations() {
   const { clusterName } = useConfig();
-  const { user, role, canAct } = useRole();
+  const { user, role, canRead, canWrite } = useRole();
+  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params.get('tab'));
@@ -48,8 +49,8 @@ export function Operations() {
   const [planning, setPlanning] = useState(false);
   // A role that cannot write closes an open dialog and sends nothing. Set while rendering, so the
   // dialog does not come back if the role does.
-  if (noting && !canAct) setNoting(false);
-  if (planning && !canAct) setPlanning(false);
+  if (noting && !canWrite) setNoting(false);
+  if (planning && !canWrite) setPlanning(false);
   // Where the plan dialog gives the focus back, read as it closes: its button, while it can take it.
   const planButton = useRef<HTMLButtonElement>(null);
   const planOpener = useMemo<RefObject<HTMLElement | null>>(
@@ -71,22 +72,30 @@ export function Operations() {
         description={`${clusterName}, ${snapshot.hosts.length} hosts. You are ${user} (${role}).`}
         meta={<DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
-          <>
-            <OperatorButton
-              ref={planButton}
-              variant="secondary"
-              icon={Wrench}
-              onClick={() => setPlanning(true)}
-            >
-              Plan a maintenance
-            </OperatorButton>
-            <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
-              Add a note
-            </OperatorButton>
-          </>
+          can.store && (
+            <>
+              <OperatorButton
+                needs="store"
+                ref={planButton}
+                variant="secondary"
+                icon={Wrench}
+                onClick={() => setPlanning(true)}
+              >
+                Plan a maintenance
+              </OperatorButton>
+              <OperatorButton
+                needs="store"
+                variant="primary"
+                icon={MessageSquare}
+                onClick={() => setNoting(true)}
+              >
+                Add a note
+              </OperatorButton>
+            </>
+          )
         }
       />
-      <HandoverBand handover={handover} canRead={canAct} />
+      <HandoverBand handover={handover} canRead={canRead} />
       <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
         <Tabs.List>
           <Tabs.Trigger value="now" badge={issues}>
@@ -107,8 +116,8 @@ export function Operations() {
           <PlannedTab />
         </Tabs.Panel>
       </Tabs>
-      {noting && canAct && <NoteDialog onClose={() => setNoting(false)} />}
-      {planning && canAct && (
+      {noting && canWrite && <NoteDialog onClose={() => setNoting(false)} />}
+      {planning && canWrite && (
         <PlanDialog at={null} onClose={() => setPlanning(false)} returnFocus={planOpener} />
       )}
     </div>

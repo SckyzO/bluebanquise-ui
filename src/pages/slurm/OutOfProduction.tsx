@@ -15,12 +15,15 @@ import { useSnapshot } from '../../data/source';
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
 
-/** The nodes Slurm keeps out of production, with its reason, how long ago, and a way back. */
+/**
+ * The nodes Slurm keeps out of production, with its reason, how long ago, and a way back where the
+ * user can act.
+ */
 export function OutOfProduction() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
   const run = useRunAction();
-  const { user } = useRole();
+  const { user, canAct } = useRole();
   const rows = useMemo(
     () =>
       hosts
@@ -83,28 +86,32 @@ export function OutOfProduction() {
           );
         },
       },
-      {
-        key: 'resume',
-        label: <span className="sr-only">Resume</span>,
-        align: 'end',
-        render: (h) => (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={CirclePlay}
-            aria-label={`Resume ${h.name}`}
-            onClick={(e) => {
-              if (run(`Resume ${h.name}`, requestOf(DIRECT_ASKS.resume, [h.name], user))) {
-                resumed.current = { at: rows.indexOf(h), button: e.currentTarget };
-              }
-            }}
-          >
-            Resume
-          </Button>
-        ),
-      },
+      ...(!canAct
+        ? []
+        : [
+            {
+              key: 'resume',
+              label: <span className="sr-only">Resume</span>,
+              align: 'end' as const,
+              render: (h: Host) => (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={CirclePlay}
+                  aria-label={`Resume ${h.name}`}
+                  onClick={(e) => {
+                    if (run(`Resume ${h.name}`, requestOf(DIRECT_ASKS.resume, [h.name], user))) {
+                      resumed.current = { at: rows.indexOf(h), button: e.currentTarget };
+                    }
+                  }}
+                >
+                  Resume
+                </Button>
+              ),
+            },
+          ]),
     ],
-    [now, run, rows, user]
+    [now, run, rows, user, canAct]
   );
   return (
     <div ref={panel}>

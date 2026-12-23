@@ -26,12 +26,12 @@ const keyOf = (n: Notification) => `${n.id}@${n.ts}`;
  */
 export function Notifications() {
   const all = useSnapshot(selectNotifications);
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const noAlerts = useContext(MissingContext).includes('alertmanager');
   const timeZone = useTimeZone();
   const notifications = useMemo(
-    () => (canAct ? all : all.filter((n) => n.kind === 'alert')),
-    [all, canAct]
+    () => (canRead ? all : all.filter((n) => n.kind === 'alert')),
+    [all, canRead]
   );
   const navigate = useNavigate();
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());

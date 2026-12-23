@@ -16,7 +16,8 @@ import { AVATAR_KEY } from '../app/avatar';
 import { CustomizerContext } from '../app/customizerContext';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
-import { RoleContext, useRole, type Role } from '../app/role';
+import { RoleContext, roleValue, useRole, type Role } from '../app/role';
+import { CAN_ALL } from '../data/fixtures/can';
 import { RoleProvider } from '../app/RoleProvider';
 import { DEFAULT_CONFIG } from '../config';
 import { DataSourceProvider } from '../data/source';
@@ -139,21 +140,22 @@ function Harness({ initial, path, real }: { initial: Role; path: string; real?: 
     <CustomizerContext value={{ openCustomizer }}>
       <PreferencesProvider>
         <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-          <DataSourceProvider source={source}>
-            <RouterProvider router={router} useTransitions={false} />
-          </DataSourceProvider>
+          <RouterProvider router={router} useTransitions={false} />
         </ConfigOverridesProvider>
       </PreferencesProvider>
     </CustomizerContext>
   );
   // The real provider (it starts as operator) holds a switch while the page guard is dirty.
-  if (real) return <RoleProvider>{page}</RoleProvider>;
   return (
-    <RoleContext
-      value={{ user: 'jdoe', role: initial, setRole: () => {}, canAct: initial !== 'viewer' }}
-    >
-      {page}
-    </RoleContext>
+    <DataSourceProvider source={source}>
+      {real ? (
+        <RoleProvider>{page}</RoleProvider>
+      ) : (
+        <RoleContext value={roleValue({ user: 'jdoe', role: initial }, CAN_ALL, () => {})}>
+          {page}
+        </RoleContext>
+      )}
+    </DataSourceProvider>
   );
 }
 

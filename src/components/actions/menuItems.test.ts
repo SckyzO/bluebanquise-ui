@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Host, Silence, Snapshot } from '../../data/model';
 import { NO_SLURM_NODE } from '../../data/plans';
 import { toHandle } from '../../data/production';
-import type { StoreRole } from '../../data/source';
+import type { Can, StoreRole } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { handleCount, menuItems, type MenuItem } from './menuItems';
 
@@ -74,10 +75,12 @@ function items(
     sources?: Snapshot['sources'];
     running?: string | null;
     silences?: Silence[];
+    can?: Can;
   } = {}
 ): Map<string, MenuItem> {
   const list = menuItems(hosts, {
     role,
+    can: more.can ?? CAN_ALL,
     sources: more.sources ?? fresh,
     running: more.running,
     silences: more.silences ?? SILENCED,
@@ -85,7 +88,7 @@ function items(
   return new Map(list.map((item) => [item.key, item]));
 }
 const keysOf = (hosts: Host[], role: StoreRole = 'operator', sources = fresh) =>
-  menuItems(hosts, { role, sources, silences: [] }).map((item) => item.key);
+  menuItems(hosts, { role, can: CAN_ALL, sources, silences: [] }).map((item) => item.key);
 
 /** The seeded cluster: its hosts and the time of each pack's data. */
 function seeded(prepare?: (source: ReturnType<typeof createSimulatorSource>) => void) {
@@ -128,7 +131,9 @@ describe('menuItems', () => {
       description: 'These nodes take jobs again.',
     });
     // No node checked, no menu.
-    expect(menuItems([], { role: 'admin', sources: fresh, silences: SILENCED })).toEqual([]);
+    expect(
+      menuItems([], { role: 'admin', can: CAN_ALL, sources: fresh, silences: SILENCED })
+    ).toEqual([]);
   });
 
   it("each item's hosts and disabled reason on a mixed set", () => {
@@ -326,22 +331,25 @@ describe('menuItems', () => {
       source.act.maintStart(['io01'], 'RAID rebuild', 'jdoe')
     );
     const dotted = (h: Host) =>
-      menuItems([h], { role: 'operator', sources, silences: [] })
+      menuItems([h], { role: 'operator', can: CAN_ALL, sources, silences: [] })
         .filter((item) => item.dot)
         .map((item) => item.key);
 
     // c017: two dots, as its header test counts them.
     expect(dotted(host('c017'))).toEqual(['ack', 'resume']);
     expect(
-      handleCount(menuItems([host('c017')], { role: 'operator', sources, silences: [] }))
+      handleCount(
+        menuItems([host('c017')], { role: 'operator', can: CAN_ALL, sources, silences: [] })
+      )
     ).toBe(2);
     expect(dotted(host('io01'))).toEqual(['maintStop']);
     expect(dotted(host('c001'))).toEqual([]);
     for (const name of ['c001', 'c017', 'io01', 'c212', 'g013', 'c145']) {
       const h = host(name);
-      expect(handleCount(menuItems([h], { role: 'operator', sources, silences: [] })), name).toBe(
-        toHandle({ detail: { host: h }, sources })
-      );
+      expect(
+        handleCount(menuItems([h], { role: 'operator', can: CAN_ALL, sources, silences: [] })),
+        name
+      ).toBe(toHandle({ detail: { host: h }, sources }));
     }
 
     // A pack with no fresh data puts no dot on what it cannot vouch for, as `toHandle` counts.
@@ -355,17 +363,29 @@ describe('menuItems', () => {
   });
 
   it('on a set, an item has its dot when one of the nodes has that state', () => {
-    const dotted = menuItems(MIXED, { role: 'operator', sources: fresh, silences: SILENCED })
+    const dotted = menuItems(MIXED, {
+      role: 'operator',
+      can: CAN_ALL,
+      sources: fresh,
+      silences: SILENCED,
+    })
       .filter((item) => item.dot)
       .map((item) => item.key);
     expect(dotted).toEqual(['ack', 'maintStop', 'resume']);
     expect(
-      handleCount(menuItems(MIXED, { role: 'operator', sources: fresh, silences: SILENCED }))
+      handleCount(
+        menuItems(MIXED, { role: 'operator', can: CAN_ALL, sources: fresh, silences: SILENCED })
+      )
     ).toBe(3);
   });
 
   it('Inventory on one node only, for the admin', () => {
-    const admin = menuItems([node('c001')], { role: 'admin', sources: fresh, silences: [] });
+    const admin = menuItems([node('c001')], {
+      role: 'admin',
+      can: CAN_ALL,
+      sources: fresh,
+      silences: [],
+    });
     expect(admin.at(-1)).toEqual({
       key: 'editInventory',
       group: 'inventory',
@@ -403,7 +423,12 @@ describe('menuItems', () => {
 
   it('a viewer gets every item disabled with "Operator role needed."', () => {
     for (const hosts of [[node('c001')], MIXED]) {
-      const list = menuItems(hosts, { role: 'viewer', sources: fresh, silences: SILENCED });
+      const list = menuItems(hosts, {
+        role: 'viewer',
+        can: CAN_ALL,
+        sources: fresh,
+        silences: SILENCED,
+      });
       expect(list.length).toBeGreaterThan(0);
       for (const item of list) {
         expect(item.disabled, item.key).toBe('Operator role needed.');
@@ -412,7 +437,9 @@ describe('menuItems', () => {
     }
     // The states are a viewer's to see: the dots stay.
     expect(
-      handleCount(menuItems(MIXED, { role: 'viewer', sources: fresh, silences: SILENCED }))
+      handleCount(
+        menuItems(MIXED, { role: 'viewer', can: CAN_ALL, sources: fresh, silences: SILENCED })
+      )
     ).toBe(3);
   });
 
@@ -480,8 +507,14 @@ describe('menuItems', () => {
     expect(viewer.get('silence')!.disabled).toBe('Operator role needed.');
     expect(viewer.get('expireSilence')!.disabled).toBe('Operator role needed.');
     // No dot: N stays a count of production states.
-    expect(handleCount(menuItems(MIXED, { role: 'operator', sources: fresh, silences: [] }))).toBe(
-      handleCount(menuItems(MIXED, { role: 'operator', sources: fresh, silences: SILENCED }))
+    expect(
+      handleCount(
+        menuItems(MIXED, { role: 'operator', can: CAN_ALL, sources: fresh, silences: [] })
+      )
+    ).toBe(
+      handleCount(
+        menuItems(MIXED, { role: 'operator', can: CAN_ALL, sources: fresh, silences: SILENCED })
+      )
     );
   });
 
@@ -491,5 +524,20 @@ describe('menuItems', () => {
     expect(takeOut).toMatchObject({ disabled: running, description: running, hosts: ['c001'] });
     // The other items are not the run's.
     expect(items([node('c001')], 'operator', { running }).get('drain')!.disabled).toBeNull();
+  });
+  it('gives no item a source cannot serve, on one node or many, for any role', () => {
+    for (const role of ['viewer', 'operator', 'admin'] as const) {
+      for (const hosts of [[node('c001')], MIXED]) {
+        expect([...items(hosts, role, { can: CAN_NOTHING }).keys()]).toEqual([]);
+        const silences = { ...CAN_NOTHING, silences: true };
+        expect([...items(hosts, role, { can: silences }).keys()]).toEqual(ALERTMANAGER);
+        const store = { ...CAN_NOTHING, store: true };
+        expect([...items(hosts, role, { can: store }).keys()]).toEqual(['note']);
+      }
+    }
+    const actions = [...items(MIXED, 'admin', { can: { ...CAN_NOTHING, actions: true } }).keys()];
+    expect(actions).toEqual(
+      [...items(MIXED).keys()].filter((key) => key !== 'note' && !ALERTMANAGER.includes(key))
+    );
   });
 });

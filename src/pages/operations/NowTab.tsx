@@ -44,9 +44,8 @@ const selectHosts = (s: Snapshot) => s.hosts;
 
 /** The Now tab, on the data the page read for it. */
 export function NowTab({ ops }: { ops: NowData }) {
-  const { canAct } = useRole();
   // Operators and admins read the free text; a viewer, states and names.
-  const canRead = canAct;
+  const { canRead, canWrite } = useRole();
   const claim = useClaim();
   const now = useSnapshot(selectNow);
   const nodes = useSnapshot(selectHosts);
@@ -89,7 +88,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   // sends nothing. Set while rendering, as the page does for its note dialog.
   const [asked, setAsked] = useState<string[] | null>(null);
   const holders = asked === null ? [] : othersOn(asked, board);
-  if (asked !== null && (!canAct || holders.length === 0)) setAsked(null);
+  if (asked !== null && (!canWrite || holders.length === 0)) setAsked(null);
 
   // A claim that went through takes its button with it, as the row changes: the focus goes to the
   // row that holds the first node taken, while the filters show it, else to the page's heading
@@ -163,7 +162,7 @@ export function NowTab({ ops }: { ops: NowData }) {
       </div>
       <ItemsTable
         rows={rows}
-        canAct={canAct}
+        canWrite={canWrite}
         canRead={canRead}
         onTake={(hosts) => take(hosts, false)}
         onTakeOver={(row) => setAsked(row.hosts)}
@@ -191,7 +190,7 @@ export function NowTab({ ops }: { ops: NowData }) {
           a host: <Link href="/alerts">Alerts</Link>
         </p>
       )}
-      {asked !== null && holders.length > 0 && canAct && (
+      {asked !== null && holders.length > 0 && canWrite && (
         <TakeOverDialog
           hosts={asked}
           holders={holders}

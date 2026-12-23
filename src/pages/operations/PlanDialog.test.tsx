@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES, type TimeZonePref } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { planReasonMax } from '../../data/validate';
 import { createSimulatorSource } from '../../sim';
@@ -87,7 +88,7 @@ function providers(
   return function Providers({ children }: { children: ReactNode }) {
     return (
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user, role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user, role }, CAN_ALL, () => {})}>
           <PreferencesContext value={preferences}>
             <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
           </PreferencesContext>
@@ -428,7 +429,7 @@ describe('PlanDialog', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
             <MemoryRouter initialEntries={['/operations?tab=planned']}>
               <PlannedTab />
               <button onClick={() => set('viewer')}>Be a viewer</button>

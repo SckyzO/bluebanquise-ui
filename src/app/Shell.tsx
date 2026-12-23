@@ -104,8 +104,7 @@ function AlertNotifier() {
   return null;
 }
 
-// Keeps the first-seen times whatever page is open. Only with a Director, as useIdentify: the store
-// of a live site takes no write yet.
+// Keeps the first-seen times whatever page is open, for who can write in the store.
 function FirstSeenReporter() {
   useReportFirstSeen();
   return null;
@@ -116,7 +115,7 @@ export function Shell() {
   const navigate = useNavigate();
   const matches = useMatches();
   const config = useConfig();
-  const { user, role, setRole, canAct } = useRole();
+  const { user, role, setRole, canRead } = useRole();
   const access = usePageAccess();
   const avatar = useAvatar();
   const { appearance, setAppearance } = usePreferences();
@@ -133,9 +132,9 @@ export function Shell() {
   const { sidebar = 'expanded', container = 'fluid' } = appearance;
   const tools = TOOLS.flatMap(({ operatorOnly, link, ...tool }) => {
     const url = config.links[link];
-    return url !== null && (canAct || !operatorOnly) ? [{ ...tool, url }] : [];
+    return url !== null && (canRead || !operatorOnly) ? [{ ...tool, url }] : [];
   });
-  const customLinks = config.customLinks.filter((custom) => canAct || !custom.operatorsOnly);
+  const customLinks = config.customLinks.filter((custom) => canRead || !custom.operatorsOnly);
   const last = matches.at(-1);
   const title =
     access(last?.pathname ?? '') === 'absent'
@@ -291,12 +290,8 @@ export function Shell() {
         onShowShortcuts={() => setHelpOpen(true)}
       />
       <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
-      {director !== null && (
-        <>
-          <FirstSeenReporter />
-          <DirectorHost director={director} />
-        </>
-      )}
+      <FirstSeenReporter />
+      {director !== null && <DirectorHost director={director} />}
       <Toaster />
     </BatchRunner>
   );

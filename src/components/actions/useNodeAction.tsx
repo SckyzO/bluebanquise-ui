@@ -77,6 +77,7 @@ export type SendNodeAction = (
 export function useNodeAction(): SendNodeAction {
   const source = useSource();
   const run = useRunAction();
+  const runSilence = useRunAction('silences');
   const { start, follow } = useBatches();
   const { user, role } = useRole();
   // The role as of now, for a handler made before it changed.
@@ -128,7 +129,7 @@ export function useNodeAction(): SendNodeAction {
             ),
         };
         // The dialog's result says it was created: no toast over it.
-        const id = run(title, request, onRefused, () => null);
+        const id = runSilence(title, request, onRefused, () => null);
         if (id === null) return null;
         return sentAs(id, Object.fromEntries(hosts.map((host) => [host, created(id)])));
       }
@@ -147,7 +148,7 @@ export function useNodeAction(): SendNodeAction {
           },
         };
         // The dialog's result says which ended: no toast over it.
-        const id = run(title, request, onRefused, () => null);
+        const id = runSilence(title, request, onRefused, () => null);
         if (id === null) return null;
         const answered = Object.fromEntries(
           hosts.map((host) => {
@@ -171,6 +172,6 @@ export function useNodeAction(): SendNodeAction {
       if (key === 'takeOut') follow(sent);
       return sent;
     },
-    [source, user, run, start, follow]
+    [source, user, run, runSilence, start, follow]
   );
 }

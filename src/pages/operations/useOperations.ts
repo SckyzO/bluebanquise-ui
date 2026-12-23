@@ -79,7 +79,7 @@ export function useOperations(
     alerts: { hostDown },
   } = useConfig();
   // Operators and admins read the free text; a viewer, states and names.
-  const { canAct: canRead } = useRole();
+  const { canRead } = useRole();
   const timeZone = useTimeZone();
   return useMemo(() => {
     const { board, now } = snapshot;

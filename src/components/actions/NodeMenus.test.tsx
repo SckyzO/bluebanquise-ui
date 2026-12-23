@@ -10,7 +10,9 @@ import {
 import { RefreshCw } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { Host } from '../../data/model';
+import type { Can } from '../../data/source';
 import { PROBE_TOOLTIP } from '../actionAsks';
 import { dialogSource, jobOf } from './fixtures/dialog';
 import { ADMIN_ONLY, NO_NODE_CHECKED, OPERATOR_NEEDED } from './guards';
@@ -28,9 +30,10 @@ afterEach(() => vi.clearAllMocks());
 function mount(
   pick: (byName: (name: string) => Host) => Host[],
   role: Role = 'operator',
-  probeVariant?: 'primary' | 'secondary'
+  probeVariant?: 'primary' | 'secondary',
+  can?: Can
 ) {
-  const harness = dialogSource();
+  const harness = dialogSource(undefined, can);
   const { hosts } = harness.source.getSnapshot();
   const byName = (name: string) => hosts.find((h) => h.name === name)!;
   const onOpen = vi.fn<(item: MenuItem, returnFocus: { current: HTMLElement | null }) => void>();
@@ -339,6 +342,30 @@ describe('NodeMenus', () => {
     }
     expect(screen.queryByRole('menu')).toBeNull();
     expect(packs.probe).not.toHaveBeenCalled();
+  });
+
+  it.each<Role>(['viewer', 'operator', 'admin'])(
+    'draws nothing for a %s when the source can only be read, with a node checked or none',
+    (role) => {
+      mount((host) => [host('c017')], role, undefined, CAN_NOTHING);
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+      mount(() => [], role, undefined, CAN_NOTHING);
+      expect(screen.queryByRole('button')).toBeNull();
+    }
+  );
+
+  it('keeps the Actions menu alone when the source can only silence, disabled with no node', () => {
+    const can = { ...CAN_NOTHING, silences: true };
+    mount((host) => [host('c017')], 'operator', undefined, can);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expectItems(openActions(), ['Silence…', 'Expire silence…']);
+    cleanup();
+    mount(() => [], 'operator', undefined, can);
+    expect(screen.getAllByRole('button')).toEqual([
+      screen.getByRole('button', { name: 'Actions' }),
+    ]);
+    expect(screen.getByRole('button')).toBeDisabled();
   });
 
   it('Probe now sends at once, with no dialog, and reads Probing… while its job runs', () => {

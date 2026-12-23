@@ -14,7 +14,7 @@ export function ShortcutsHelp({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { canAct } = useRole();
+  const { canSilence } = useRole();
   const access = usePageAccess();
   // The presenter keys exist only where the simulator's Director does.
   const groups = useDirector() === null ? SHORTCUT_GROUPS : [...SHORTCUT_GROUPS, PRESENTER_GROUP];
@@ -30,11 +30,11 @@ export function ShortcutsHelp({
     >
       {groups.map(({ title, items }) => (
         <HelpOverlay.Section key={title} title={title}>
-          {/* Only the keys that do something here, for this role. */}
+          {/* Only the keys that do something here, for this role and this source. */}
           {items
             .filter(
-              ({ to, operator }) =>
-                (to === undefined || access(to) === 'open') && (canAct || operator !== true)
+              ({ to, silences }) =>
+                (to === undefined || access(to) === 'open') && (canSilence || silences !== true)
             )
             .map(({ keys, label }, i) => (
               <HelpOverlay.Shortcut key={`${label}-${i}`} keys={keys} description={label} />

@@ -1,6 +1,7 @@
 // The plan panel (spec §9): a plan's fields, its nodes and their state, its journal, and Cancel…
 // while it is scheduled or End now… while it runs, each with a reason. A viewer gets the states and
-// the names only (spec §12): no reason, no journal, and the buttons disabled.
+// the names only (spec §12): no reason, no journal, and the buttons disabled. Without a
+// store, the buttons are absent.
 import {
   DataTable,
   DescriptionList,
@@ -99,8 +100,8 @@ export function PlanPanel({ id, onClose }: { id: string; onClose(): void }) {
 }
 
 function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
-  const { user, canAct } = useRole();
-  const { store } = useSource();
+  const { user, canRead, canWrite } = useRole();
+  const { store, can } = useSource();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
@@ -157,7 +158,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   // A role that cannot write closes the question and sends nothing, and so does a plan that no
   // longer offers it (it started while Cancel… was open, or ended while End now… was). Set while
   // rendering, so it does not come back with the role, as the page does for its note dialog.
-  if (asked !== null && (!canAct || asked !== offer)) setAsked(null);
+  if (asked !== null && (!canWrite || asked !== offer)) setAsked(null);
   const name = planName(plan);
   const set = fold(plan.hosts);
 
@@ -212,19 +213,24 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
                 </DescriptionList.Item>
               )}
             </DescriptionList>
-            <PlanNodes plan={plan} canOpen={canAct} />
-            {canAct && <PlanJournal id={plan.id} />}
+            <PlanNodes plan={plan} canOpen={canRead} />
+            {canRead && <PlanJournal id={plan.id} />}
           </div>
         </Drawer.Body>
-        {offer !== null && (
+        {offer !== null && can.store && (
           <Drawer.Footer>
-            <OperatorButton ref={opener} variant="secondary" onClick={() => setAsked(offer)}>
+            <OperatorButton
+              needs="store"
+              ref={opener}
+              variant="secondary"
+              onClick={() => setAsked(offer)}
+            >
               {OFFERS[offer].label}
             </OperatorButton>
           </Drawer.Footer>
         )}
       </Drawer>
-      {asked !== null && canAct && (
+      {asked !== null && canWrite && (
         <ReasonDialog
           title={OFFERS[asked].title(name)}
           text={OFFERS[asked].text(plan, now)}

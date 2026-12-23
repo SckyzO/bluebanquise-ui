@@ -18,20 +18,20 @@ export type StoreWrite = <T>(
 
 /**
  * Runs a write to BBUI's store through one gate, as `useRunAction` does for the packs: a role that
- * lost the right to write sends nothing, even from a handler made before the role changed. On
- * success it says `done` in a toast; a write the store refuses (a text it does not take, an
- * unknown host) says why in a toast instead, and changes nothing.
+ * lost the right to write, or a source without a store, sends nothing, even from a handler made
+ * before the role changed. On success it says `done` in a toast; a write the store refuses (a text it
+ * does not take, an unknown host) says why in a toast instead, and changes nothing.
  */
 export function useStoreWrite(): StoreWrite {
-  const { canAct } = useRole();
+  const { canWrite } = useRole();
   // The role as of now, for a handler that outlived the render it was made in.
-  const canActNow = useRef(canAct);
+  const canWriteNow = useRef(canWrite);
   useEffect(() => {
-    canActNow.current = canAct;
-  }, [canAct]);
+    canWriteNow.current = canWrite;
+  }, [canWrite]);
 
   return useCallback<StoreWrite>((done, write) => {
-    if (!canActNow.current) return false;
+    if (!canWriteNow.current) return false;
     let result;
     try {
       result = write();

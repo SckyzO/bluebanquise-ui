@@ -3,7 +3,7 @@
 // and its claim, the host page's controls on the checked nodes, the nodes, what they have in
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
 // beside it. A viewer reads states and names only (spec §12): the public titles, the nodes as text,
-// no thread, and every action disabled.
+// no thread, and every action disabled. An action the source cannot do is absent.
 import {
   Avatar,
   Button,
@@ -169,7 +169,7 @@ function Nothing({ word }: { word: string }) {
 
 /**
  * The nodes, each with its cause, its Slurm state, its running jobs, its power and who holds it,
- * every node checked but `unchecked`. A Back row's nodes have no cause.
+ * every node checked but `unchecked` where they are `selectable`. A Back row's nodes have no cause.
  */
 function IssueNodes({
   item,
@@ -177,6 +177,7 @@ function IssueNodes({
   board,
   details,
   unchecked,
+  selectable,
   onUncheck,
 }: {
   item: Item | null;
@@ -184,9 +185,10 @@ function IssueNodes({
   board: Board;
   details: NowData['details'];
   unchecked: ReadonlySet<string>;
+  selectable: boolean;
   onUncheck(hosts: ReadonlySet<string>): void;
 }) {
-  const { canAct: canRead } = useRole();
+  const { canRead } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const { now } = snapshot;
   // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every
@@ -299,7 +301,7 @@ function IssueNodes({
         rows={rows}
         columns={columns}
         rowKey={(h) => h.name}
-        selectable
+        selectable={selectable}
         selection={selection}
         onSelectionChange={(kept) => onUncheck(new Set(hosts.filter((name) => !kept.has(name))))}
         card={false}
@@ -327,19 +329,20 @@ function IssueFacts({
   board: Board;
   onExpire(expire: MenuItem, opener: RefObject<HTMLElement | null>): void;
 }) {
-  const { role, canAct } = useRole();
+  const { role, canRead, canSilence } = useRole();
+  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const timeZone = useTimeZone();
   // Per snapshot, not per render: the Slurm fact expands every running job.
   const { facts, expire } = useMemo(() => {
-    const facts = factsOf(item, snapshot, items, board, canAct, timeZone);
-    if (!canAct || !facts.some((f) => f.kind === 'silence')) return { facts, expire: null };
+    const facts = factsOf(item, snapshot, items, board, canRead, timeZone);
+    if (!canSilence || !facts.some((f) => f.kind === 'silence')) return { facts, expire: null };
     const held = new Set(item.hosts);
     const nodes = snapshot.hosts.filter((h) => held.has(h.name));
-    const ctx = { role, sources: snapshot.sources, silences: snapshot.silences };
+    const ctx = { role, can, sources: snapshot.sources, silences: snapshot.silences };
     const expire = menuItems(nodes, ctx).find((i) => i.key === 'expireSilence') ?? null;
     return { facts, expire: expire?.disabled === null ? expire : null };
-  }, [item, snapshot, items, board, canAct, timeZone, role]);
+  }, [item, snapshot, items, board, canRead, canSilence, can, timeZone, role]);
   if (facts.length === 0) return null;
 
   return (
@@ -378,12 +381,13 @@ export function IssuePanel({
   ops: NowData;
   onClose(): void;
 }) {
-  const { user, canAct } = useRole();
   // Operators and admins read the free text; a viewer, states and names.
-  const canRead = canAct;
+  const { user, canRead, canWrite } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const timeZone = useTimeZone();
-  const { store } = useSource();
+  const { store, can } = useSource();
+  // With nothing to do on the nodes, the panel has no control and no box to check.
+  const controls = can.actions || can.silences || can.store;
   const storeWrite = useStoreWrite();
   const claim = useClaim();
   const { board } = ops;
@@ -510,7 +514,7 @@ export function IssuePanel({
   // place takes the focus, from the panel or from the question Take over… asked.
   const [askedOver, setAskedOver] = useState(false);
   const holders = askedOver && item !== null ? othersOn(item.hosts, board) : [];
-  if (askedOver && (!canAct || holders.length === 0)) setAskedOver(false);
+  if (askedOver && (!canWrite || holders.length === 0)) setAskedOver(false);
   const [claimed, setClaimed] = useState(0);
   useEffect(() => {
     if (claimed === 0) return;
@@ -567,30 +571,40 @@ export function IssuePanel({
                         : backLine(back!, now, timeZone)}
                     </span>
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item !== null && (
-                      <span ref={claimBox} className="contents">
-                        {mine.length > 0 && (
-                          <OperatorButton variant="secondary" onClick={() => release(mine)}>
-                            I'm done
-                          </OperatorButton>
+                  {controls && (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item !== null && (
+                          <span ref={claimBox} className="contents">
+                            {mine.length > 0 && (
+                              <OperatorButton
+                                needs="store"
+                                variant="secondary"
+                                onClick={() => release(mine)}
+                              >
+                                I'm done
+                              </OperatorButton>
+                            )}
+                            {free.length > 0 && (
+                              <OperatorButton needs="store" onClick={() => take(free, false)}>
+                                Take it
+                              </OperatorButton>
+                            )}
+                            {free.length === 0 && mine.length === 0 && (
+                              <OperatorButton needs="store" onClick={() => setAskedOver(true)}>
+                                Take over…
+                              </OperatorButton>
+                            )}
+                          </span>
                         )}
-                        {free.length > 0 && (
-                          <OperatorButton onClick={() => take(free, false)}>Take it</OperatorButton>
-                        )}
-                        {free.length === 0 && mine.length === 0 && (
-                          <OperatorButton onClick={() => setAskedOver(true)}>
-                            Take over…
-                          </OperatorButton>
-                        )}
-                      </span>
-                    )}
-                    {/* The claim button is the panel's one primary action (A2). */}
-                    <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
-                  </div>
-                  <p className="text-sm text-(--color-text-secondary)">
-                    {checkedLine(checked.map((h) => h.name))}
-                  </p>
+                        {/* The claim button is the panel's one primary action (A2). */}
+                        <NodeMenus hosts={checked} onOpen={open} probeVariant="secondary" />
+                      </div>
+                      <p className="text-sm text-(--color-text-secondary)">
+                        {checkedLine(checked.map((h) => h.name))}
+                      </p>
+                    </>
+                  )}
                 </div>
                 <IssueNodes
                   item={item}
@@ -598,6 +612,7 @@ export function IssuePanel({
                   board={board}
                   details={ops.details}
                   unchecked={off}
+                  selectable={controls}
                   onUncheck={(left) => setUnchecked({ node, hosts: left })}
                 />
                 {item !== null && (
@@ -640,7 +655,7 @@ export function IssuePanel({
         onSent={onSent}
         resultNote={note}
       />
-      {askedOver && holders.length > 0 && canAct && item !== null && (
+      {askedOver && holders.length > 0 && canWrite && item !== null && (
         <TakeOverDialog
           hosts={item.hosts}
           holders={holders}

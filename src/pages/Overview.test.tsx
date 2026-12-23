@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
-import { RoleContext, type Role } from '../app/role';
+import { RoleContext, roleValue, type Role } from '../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, type Config, type KpiKey } from '../config';
 import type { Series, Snapshot } from '../data/model';
 import { KPI_METRIC } from '../data/kpiMetric';
@@ -32,7 +33,7 @@ function Landed() {
 function renderOverview(role: Role = 'operator', source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         <MemoryRouter>
           <Routes>
             <Route path="/" element={<Overview />} />
@@ -65,7 +66,7 @@ function renderTiles({
   const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <MemoryRouter initialEntries={[url]}>
             <Overview />
           </MemoryRouter>
@@ -135,7 +136,7 @@ function renderSwitchable(initial: Role) {
       switchRole = set;
     }, [set]);
     return (
-      <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
         <MemoryRouter>
           <Overview />
         </MemoryRouter>
@@ -331,6 +332,12 @@ describe('Overview', () => {
     expect(screen.queryByRole('table', { name: 'Recent actions' })).toBeNull();
     expect(screen.queryByText(/need the operator level/)).toBeNull();
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
+  });
+
+  it('shows an operator Activity and Recent actions on a source that only reads', () => {
+    renderOverview('operator', { ...createSimulatorSource(), can: CAN_NOTHING });
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();
   });
 
   it('puts the handover line and the Operations tiles under the KPI row, before the source tiles', () => {

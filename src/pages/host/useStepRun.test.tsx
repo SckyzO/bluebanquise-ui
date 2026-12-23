@@ -2,7 +2,8 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, renderHook } from '@testing-library/react';
 import { useCallback, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { formatWhen } from '../../app/time';
 import type { Snapshot } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
@@ -72,7 +73,7 @@ function mount(source: DataSource, name: string, { strict = false, user = 'jdoe'
   let who = user;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: who, role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: who, role: 'operator' }, CAN_ALL, () => {})}>
         {children}
       </RoleContext>
     </DataSourceProvider>

@@ -1,19 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { RoleContext } from '../../app/role';
-import { DataSourceProvider, type DataSource } from '../../data/source';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { HandoverBand } from './HandoverBand';
 import type { Handover } from './handover';
 
-function renderBand(handover: Handover, canRead = true) {
+function renderBand(handover: Handover, canRead = true, can: Can = CAN_ALL) {
   const real = createSimulatorSource();
   const markRead = vi.fn(() => 0);
-  const source = { ...real, store: { ...real.store, markRead } } as DataSource;
+  const source = { ...real, can, store: { ...real.store, markRead } } as DataSource;
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
         <MemoryRouter>
           <HandoverBand handover={handover} canRead={canRead} />
         </MemoryRouter>
@@ -63,6 +64,12 @@ describe('HandoverBand', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
     expect(markRead).toHaveBeenCalledExactlyOnceWith('jdoe');
+  });
+
+  it('has no Mark as read on a source without a store, which keeps no visit', () => {
+    renderBand(base, true, CAN_NOTHING);
+    expect(screen.getByRole('link', { name: '3 notes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('a viewer gets plain text for notes and maintenances, and can mark as read', () => {

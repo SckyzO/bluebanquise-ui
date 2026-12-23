@@ -1,8 +1,9 @@
 import { Modal, RelativeTime } from '@sckyzo/cosmos-react';
 import { useEffect, useState, type ComponentProps, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
-import { useRole } from '../../app/role';
+import { allows, useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { needOf } from '../../components/actions/guards';
 import {
   NodeActionDialogs,
   type NodeActionRequest,
@@ -10,7 +11,7 @@ import {
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
-import { useSnapshot, useSource } from '../../data/source';
+import { useSnapshot, useSource, type Can } from '../../data/source';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
@@ -58,6 +59,12 @@ export type DialogRequest =
 
 const selectNow = (s: Snapshot) => s.now;
 
+/** What the source must do for what a dialog sends. */
+function needOfRequest(request: DialogRequest): keyof Can {
+  if (request.kind === 'item') return needOf(request.item.key);
+  return request.kind === 'run' ? 'actions' : 'store';
+}
+
 /** The steps back to production the run would send now: those not done. */
 const stepsLeft = (steps: ProductionStep[]): RunStepId[] =>
   steps.flatMap((s) => (s.id === 'record' || s.state === 'done' ? [] : [s.id]));
@@ -96,8 +103,8 @@ function GoneOpenerConfirm(props: ComponentProps<typeof Modal.Alert>) {
 /**
  * The page's one open dialog, whoever asked for it. The actions on the host go through the shared
  * dialogs, `NodeActionDialogs`, prefilled with `prefill`; the Confirm of Take out of production
- * starts the page's take-out run. It renders nothing while the role
- * cannot act, and a role that loses the right while it is open closes it: nothing is sent. The run's
+ * starts the page's take-out run. It renders nothing while the role or the source cannot do what it
+ * sends, and a role that loses the right while it is open closes it: nothing is sent. The run's
  * dialog always asks a reason, from the record step, reads `steps` and `record` as they are now,
  * and closes once no step is left; `onRun` starts the page's run with the reason given.
  */
@@ -122,7 +129,8 @@ export function HostActionDialogs({
   onClose: () => void;
   onRun: (kind: 'back' | 'takeOut', reason: string) => void;
 }) {
-  const { user, canAct } = useRole();
+  const role = useRole();
+  const { user } = role;
   const { store } = useSource();
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
@@ -146,11 +154,13 @@ export function HostActionDialogs({
     (request?.kind === 'item' && request.item.key === 'takeOut' && production !== 'in') ||
     (request?.kind === 'takeOver' && (claim === null || claim.by === user || claim.by !== holder));
 
-  useEffect(() => {
-    if ((!canAct || stale) && request !== null) onClose();
-  }, [canAct, stale, request, onClose]);
+  const refused = request !== null && !allows(role, needOfRequest(request));
 
-  if (!canAct || request === null || stale) return null;
+  useEffect(() => {
+    if ((refused || stale) && request !== null) onClose();
+  }, [refused, stale, request, onClose]);
+
+  if (refused || request === null || stale) return null;
 
   if (request.kind === 'item') {
     return (

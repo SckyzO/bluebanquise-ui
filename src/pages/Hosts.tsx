@@ -26,11 +26,11 @@ const selectHosts = (s: Snapshot) => s.hosts;
  */
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const [params, setParams] = useSearchParams();
-  const { groups, error, retry } = useProbeGroups(canAct);
-  const tab = TABS.of(canAct ? params.get('tab') : null);
-  const group = (canAct && params.get('group')) || null;
+  const { groups, error, retry } = useProbeGroups(canRead);
+  const tab = TABS.of(canRead ? params.get('tab') : null);
+  const group = (canRead && params.get('group')) || null;
   const stateParam = params.get('state');
   const states = useMemo(() => parseStates(stateParam), [stateParam]);
   const nodeParam = params.get('nodes');
@@ -69,7 +69,7 @@ export function Hosts() {
       ? `${shown.length} of ${total} hosts`
       : `${total} hosts`;
   const description = `${count}, ${attention} need a look${
-    canAct ? '' : '. Host pages need the operator level, as in the BlueBanquise packs.'
+    canRead ? '' : '. Host pages need the operator level, as in the BlueBanquise packs.'
   }`;
 
   const hostsTab = (
@@ -92,7 +92,7 @@ export function Hosts() {
         description={description}
         actions={<SavedFilters page="hosts" />}
       />
-      {canAct ? (
+      {canRead ? (
         <Tabs value={tab} onChange={setTab}>
           <Tabs.List>
             <Tabs.Trigger value="hosts" badge={total}>

@@ -64,7 +64,7 @@ export function HostsTab({
   error: string | null;
   onRetry: () => void;
 }) {
-  const { canAct } = useRole();
+  const { canRead } = useRole();
   const [params, setParams] = useSearchParams();
 
   const counts = useMemo(() => {
@@ -217,7 +217,7 @@ export function HostsTab({
           rows={shown ?? []}
           columns={columns}
           rowKey={(h) => h.name}
-          rowHref={canAct ? (h) => `/hosts/${h.name}` : undefined}
+          rowHref={canRead ? (h) => `/hosts/${h.name}` : undefined}
           searchValue={search}
           onSearchChange={setSearch}
           pageSize={50}

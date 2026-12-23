@@ -8,7 +8,8 @@ import { PreferencesContext } from '../../app/preferencesContext';
 import type { ClusterEvent, HostDetail, InventoryHost } from '../../data/model';
 import type { InventoryFact } from '../../data/inventoryFacts';
 import type { HostInput } from '../../data/production';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
@@ -44,7 +45,7 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
       }}
     >
       <DataSourceProvider source={source}>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           {children}
         </RoleContext>
       </DataSourceProvider>

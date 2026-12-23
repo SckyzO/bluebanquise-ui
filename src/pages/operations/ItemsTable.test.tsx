@@ -37,12 +37,12 @@ function renderTable(
   const onTake = vi.fn();
   const onTakeOver = vi.fn();
   const onOpen = vi.fn();
-  const canAct = role !== 'viewer';
+  const operator = role !== 'viewer';
   render(
     <ItemsTable
       rows={rows}
-      canAct={canAct}
-      canRead={canAct}
+      canWrite={operator}
+      canRead={operator}
       onTake={onTake}
       onTakeOver={onTakeOver}
       onOpen={onOpen}

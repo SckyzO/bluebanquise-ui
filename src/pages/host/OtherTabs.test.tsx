@@ -6,7 +6,8 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
-import { RoleContext } from '../../app/role';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { hostFixture } from '../../data/fixtures/hosts';
@@ -190,7 +191,7 @@ describe('JournalPage', () => {
     };
     render(
       <WithSource>
-        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
           <MemoryRouter>
             <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
           </MemoryRouter>

@@ -62,17 +62,17 @@ function Harness() {
     )
   )[0];
   return (
-    <RoleProvider>
-      <CustomizerContext value={{ openCustomizer: () => {} }}>
-        <PreferencesProvider>
-          <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
-            <DataSourceProvider source={source}>
+    <DataSourceProvider source={source}>
+      <RoleProvider>
+        <CustomizerContext value={{ openCustomizer: () => {} }}>
+          <PreferencesProvider>
+            <ConfigOverridesProvider loaded={{ config: DEFAULT_CONFIG, warning: null }}>
               <RouterProvider router={router} useTransitions={false} />
-            </DataSourceProvider>
-          </ConfigOverridesProvider>
-        </PreferencesProvider>
-      </CustomizerContext>
-    </RoleProvider>
+            </ConfigOverridesProvider>
+          </PreferencesProvider>
+        </CustomizerContext>
+      </RoleProvider>
+    </DataSourceProvider>
   );
 }
 
@@ -112,18 +112,23 @@ function Switch() {
 
 describe('a held switch', () => {
   it('is dropped when the guard unmounts, so a later guard opens no stale dialog', () => {
+    const source = createSimulatorSource();
     const view = render(
-      <RoleProvider>
-        <Switch />
-        <Guard />
-      </RoleProvider>
+      <DataSourceProvider source={source}>
+        <RoleProvider>
+          <Switch />
+          <Guard />
+        </RoleProvider>
+      </DataSourceProvider>
     );
     become('viewer');
     view.rerender(
-      <RoleProvider>
-        <Switch />
-        <Pending />
-      </RoleProvider>
+      <DataSourceProvider source={source}>
+        <RoleProvider>
+          <Switch />
+          <Pending />
+        </RoleProvider>
+      </DataSourceProvider>
     );
     expect(screen.getByTestId('pending').textContent).toBe('null');
   });

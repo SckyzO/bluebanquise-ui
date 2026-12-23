@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, type Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
@@ -297,7 +298,7 @@ describe('NowTab', () => {
     function Harness() {
       const [role, set] = useState<Role>('operator');
       return (
-        <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, set)}>
           <Operations />
           <button onClick={() => set('viewer')}>Be a viewer</button>
           <button onClick={() => set('operator')}>Be an operator</button>
@@ -324,6 +325,13 @@ describe('NowTab', () => {
       target: { value: 'flapping' },
     });
     expect(shown()).toEqual([]);
+  });
+
+  it('on a source without a store, an operator reads the reasons and has no Action column', () => {
+    renderNow('/operations', { source: { ...seededSource(), can: CAN_NOTHING } });
+    expect(rowOf('c098')).toHaveTextContent(/IB link flapping/);
+    expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
+    expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
   });
 
   it('a stale Slurm shows its notice, and no drain row', () => {

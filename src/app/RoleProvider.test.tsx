@@ -1,8 +1,10 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
+import { DataSourceProvider, type Can, type DataSource, type StoreRole } from '../data/source';
+import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { RoleProvider, RequireOperator } from './RoleProvider';
-import { useRole } from './role';
+import { roleValue, useRole } from './role';
 import type { Me, Session } from './session';
 
 function sessionOf(me: Me) {
@@ -23,10 +25,51 @@ function sessionOf(me: Me) {
   return { session, become };
 }
 
-const wrapped = (session?: Session) => ({
+/** A source as the provider reads it: what it can do, all of it by default, as the demo's. */
+function Source({ can = CAN_ALL, children }: { can?: Can; children: ReactNode }) {
+  return <DataSourceProvider source={{ can } as DataSource}>{children}</DataSourceProvider>;
+}
+
+const wrapped = (session?: Session, can?: Can) => ({
   wrapper: ({ children }: { children: ReactNode }) => (
-    <RoleProvider session={session}>{children}</RoleProvider>
+    <Source can={can}>
+      <RoleProvider session={session}>{children}</RoleProvider>
+    </Source>
   ),
+});
+
+const EVERYTHING = { canRead: true, canAct: true, canSilence: true, canWrite: true };
+const READING = { canRead: true, canAct: false, canSilence: false, canWrite: false };
+const NOTHING = { canRead: false, canAct: false, canSilence: false, canWrite: false };
+
+describe('roleValue', () => {
+  it.each<[StoreRole, string, Can, typeof EVERYTHING]>([
+    ['viewer', 'everything', CAN_ALL, NOTHING],
+    ['operator', 'everything', CAN_ALL, EVERYTHING],
+    ['admin', 'everything', CAN_ALL, EVERYTHING],
+    ['viewer', 'nothing', CAN_NOTHING, NOTHING],
+    ['operator', 'nothing', CAN_NOTHING, READING],
+    ['admin', 'nothing', CAN_NOTHING, READING],
+  ])('says what the %s may do on a source that can do %s', (role, _, can, may) => {
+    expect(roleValue({ user: 'akim', role }, can, null)).toEqual({
+      user: 'akim',
+      role,
+      setRole: null,
+      ...may,
+    });
+  });
+
+  it.each([
+    ['actions', 'canAct'],
+    ['silences', 'canSilence'],
+    ['store', 'canWrite'],
+  ] as const)('%s alone gives an operator %s', (part, field) => {
+    const can = { ...CAN_NOTHING, [part]: true };
+    expect(roleValue({ user: 'akim', role: 'operator' }, can, null)).toMatchObject({
+      ...READING,
+      [field]: true,
+    });
+  });
 });
 
 describe('RoleProvider', () => {
@@ -40,9 +83,23 @@ describe('RoleProvider', () => {
   it('is who the session says on a live site, with no role to switch', () => {
     const { session, become } = sessionOf({ user: 'akim', role: 'viewer' });
     const { result } = renderHook(useRole, wrapped(session));
-    expect(result.current).toEqual({ user: 'akim', role: 'viewer', setRole: null, canAct: false });
+    expect(result.current).toEqual({ user: 'akim', role: 'viewer', setRole: null, ...NOTHING });
     act(() => become({ user: 'akim', role: 'admin' }));
-    expect(result.current).toEqual({ user: 'akim', role: 'admin', setRole: null, canAct: true });
+    expect(result.current).toEqual({ user: 'akim', role: 'admin', setRole: null, ...EVERYTHING });
+  });
+});
+
+describe('RoleProvider on a source that only reads', () => {
+  it('leaves an operator of a live site the reading, and nothing else', () => {
+    const { session } = sessionOf({ user: 'akim', role: 'operator' });
+    const { result } = renderHook(useRole, wrapped(session, CAN_NOTHING));
+    expect(result.current).toEqual({ user: 'akim', role: 'operator', setRole: null, ...READING });
+  });
+
+  it('keeps its pages open to an operator', () => {
+    const { session } = sessionOf({ user: 'akim', role: 'operator' });
+    render(<RequireOperator what="Logs">the page</RequireOperator>, wrapped(session, CAN_NOTHING));
+    expect(screen.getByText('the page')).toBeInTheDocument();
   });
 });
 
@@ -52,10 +109,12 @@ describe('RequireOperator', () => {
   it('sends a viewer of the demo to the user menu', () => {
     const { result } = renderHook(useRole, {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <RoleProvider>
-          {page}
-          {children}
-        </RoleProvider>
+        <Source>
+          <RoleProvider>
+            {page}
+            {children}
+          </RoleProvider>
+        </Source>
       ),
     });
     expect(screen.getByText('the page')).toBeInTheDocument();
@@ -67,7 +126,7 @@ describe('RequireOperator', () => {
 
   it('locks the page of an operator whom a live site makes a viewer', () => {
     const { session, become } = sessionOf({ user: 'akim', role: 'operator' });
-    render(<RoleProvider session={session}>{page}</RoleProvider>);
+    render(page, wrapped(session));
     expect(screen.getByText('the page')).toBeInTheDocument();
     act(() => become({ user: 'akim', role: 'viewer' }));
     expect(screen.queryByText('the page')).toBeNull();
@@ -76,7 +135,7 @@ describe('RequireOperator', () => {
 
   it('tells a viewer of a live site where the role is set', () => {
     const { session } = sessionOf({ user: 'akim', role: 'viewer' });
-    render(<RoleProvider session={session}>{page}</RoleProvider>);
+    render(page, wrapped(session));
     expect(screen.getByText("Your role is set in the site's users file.")).toBeInTheDocument();
     expect(screen.queryByText(/user menu/)).toBeNull();
   });

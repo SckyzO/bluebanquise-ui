@@ -12,17 +12,17 @@ export const SILENCE_HOURS = 2;
 /** The comment of a one-click silence: Alertmanager requires one, and the page asks none. */
 export const SILENCE_COMMENT = 'silenced from BlueBanquise UI';
 
-// Says in a toast what the source did, or why it refused; a role that cannot act sends nothing.
-// `describe` words what the action gave back: the silence's id.
+// Says in a toast what the source did, or why it refused; sends nothing where the user cannot
+// silence. `describe` words what the action gave back: the silence's id.
 function attempt(
-  canAct: boolean,
+  canSilence: boolean,
   user: string,
   env: ReturnType<typeof runEnvOf>,
   title: string,
   request: ActionRequest,
   describe: (id: string) => string
 ): void {
-  if (!canAct) return;
+  if (!canSilence) return;
   let result: ReturnType<typeof runAction>;
   try {
     result = runAction(env, request, user);
@@ -41,7 +41,7 @@ function attempt(
  */
 export function useAlertActions() {
   const source = useSource();
-  const { user, canAct } = useRole();
+  const { user, canSilence } = useRole();
   return useMemo(() => {
     const env = runEnvOf(source);
     // SILENCE_HOURS from the snapshot's now, read when the silence is sent.
@@ -49,7 +49,7 @@ export function useAlertActions() {
     return {
       silence: (a: Alert) =>
         attempt(
-          canAct,
+          canSilence,
           user,
           env,
           `Silence ${a.name}`,
@@ -73,7 +73,7 @@ export function useAlertActions() {
         ),
       silenceHost: (host: string) =>
         attempt(
-          canAct,
+          canSilence,
           user,
           env,
           `Silence ${host}`,
@@ -88,7 +88,7 @@ export function useAlertActions() {
         ),
       expire: (s: Silence) =>
         attempt(
-          canAct,
+          canSilence,
           user,
           env,
           `Expire silence ${s.id}`,
@@ -110,5 +110,5 @@ export function useAlertActions() {
           () => 'The silence ends now'
         ),
     };
-  }, [source, user, canAct]);
+  }, [source, user, canSilence]);
 }
