@@ -1,0 +1,206 @@
+// From an alert rule of Prometheus to a line on a host's chart, and to the text beside the chart.
+import { durationText } from './age';
+import { parseMatchers, type AlertMatcher } from './matchers';
+import type { Alert, AlertRule, RuleAlert, Snapshot } from './model';
+import { isStale } from './rules';
+
+export type LineMetric = 'memory' | 'temperature';
+
+export interface RuleLine {
+  metric: LineMetric;
+  severity: 'warning' | 'critical';
+  /** In the chart's unit: 90 for "< 10 available", 92.5 for "< 7.5". Written with its own decimals. */
+  at: number;
+  /** `>=` or `<=` in the rule: the threshold itself counts as over. */
+  inclusive: boolean;
+  series: string;
+  /** `[]` for a series with no braces, or empty ones. */
+  matchers: AlertMatcher[];
+  /** The left side as written: one coverage query for each. */
+  selector: string;
+  rule: AlertRule;
+}
+
+// The series the charts can draw a threshold of, and the side of it that alerts.
+const SERIES = new Map<string, { metric: LineMetric; alertsWhen: '<' | '>' }>([
+  ['instance:node_memory_used:percent', { metric: 'memory', alertsWhen: '>' }],
+  // The chart draws the memory used: its threshold is 100 minus the rule's.
+  ['instance:node_memory_available:percent', { metric: 'memory', alertsWhen: '<' }],
+  ['node_hwmon_temp_celsius', { metric: 'temperature', alertsWhen: '>' }],
+]);
+
+// A series alone. `parseMatchers` refuses what is not matchers between the first and last brace.
+const SELECTOR = /^([\w:]+)\s*(?:\{(.*)\})?$/s;
+
+// Without the tail of a floating point subtraction: 100 - 92.3 is 7.700000000000003.
+const usedFrom = (available: number) => Number((100 - available).toPrecision(12));
+
+/** The line a rule draws on a chart, or null: BBUI draws only what it is sure to read. */
+export function lineOf(rule: AlertRule): RuleLine | null {
+  const { condition, severity } = rule;
+  if (condition === null || severity === 'info') return null;
+  const { measure, op, value } = condition;
+  const [, series = '', braces = ''] = SELECTOR.exec(measure) ?? [];
+  const drawn = SERIES.get(series);
+  if (drawn === undefined) return null;
+  const inclusive = op === `${drawn.alertsWhen}=`;
+  if (!inclusive && op !== drawn.alertsWhen) return null;
+  // `parseMatchers` gives null for no matcher too.
+  const matchers = braces.trim() === '' ? [] : parseMatchers(braces);
+  if (matchers === null) return null;
+  return {
+    metric: drawn.metric,
+    severity,
+    at: drawn.alertsWhen === '<' ? usedFrom(value) : value,
+    inclusive,
+    series,
+    matchers,
+    selector: measure,
+    rule,
+  };
+}
+
+export type Thresholds = {
+  /** The lowest line of each severity, among those whose selector covers the host. */
+  warning: RuleLine | null;
+  critical: RuleLine | null;
+  /** Every line that covers the host: an alert of any of them is said. */
+  covering: RuleLine[];
+};
+
+/** The thresholds of a host's chart. `covered` holds the selectors that have a sample of the host. */
+export function thresholdsOf(
+  lines: RuleLine[],
+  metric: LineMetric,
+  covered: ReadonlySet<string>
+): Thresholds {
+  const covering = lines.filter((l) => l.metric === metric && covered.has(l.selector));
+  // At the same number, the one that counts it as over is reached first.
+  const lowest = (severity: RuleLine['severity']) =>
+    covering
+      .filter((l) => l.severity === severity)
+      .sort((a, b) => a.at - b.at || Number(b.inclusive) - Number(a.inclusive))[0] ?? null;
+  return { warning: lowest('warning'), critical: lowest('critical'), covering };
+}
+
+/** Compares the whole unit shown, as the page writes it: "90 %" is not above "warning 90 %". */
+export function levelOf(t: Thresholds, value: number | undefined): 'warning' | 'critical' | null {
+  if (value === undefined) return null;
+  const shown = Number(value.toFixed(0));
+  const isOver = (line: RuleLine | null) =>
+    line !== null && (line.inclusive ? shown >= line.at : shown > line.at);
+  if (isOver(t.critical)) return 'critical';
+  return isOver(t.warning) ? 'warning' : null;
+}
+
+export type RuleNote = {
+  badge: 'Pending' | 'Firing' | 'Silenced' | 'Inhibited' | null;
+  /** The rule the text names, null when it names none. */
+  rule: string | null;
+  /** Follows the badge and the rule's name. */
+  text: string;
+};
+
+type Badge = NonNullable<RuleNote['badge']>;
+
+// What is said first, when a host has several alerts.
+const BADGE_ORDER: Record<Badge, number> = { Firing: 0, Silenced: 1, Inhibited: 1, Pending: 2 };
+const SEVERITY_ORDER: Record<RuleLine['severity'], number> = { critical: 0, warning: 1 };
+
+/** The state is Prometheus's. Alertmanager only says whether a firing alert is held back. */
+function badgeOf(alert: RuleAlert, alerts: Alert[]): Badge {
+  if (alert.state === 'pending') return 'Pending';
+  const states = alerts
+    .filter((a) => a.name === alert.name && a.severity === alert.severity && a.host === alert.host)
+    .map((a) => a.state);
+  // A rule can give one alert per sensor: one that still notifies is enough.
+  if (states.includes('firing')) return 'Firing';
+  if (states.includes('silenced')) return 'Silenced';
+  return states.includes('inhibited') ? 'Inhibited' : 'Firing';
+}
+
+const MINUTE_MS = 60_000;
+
+/** "in 2 min", rounded up, or "at the next evaluation" once the time has come. */
+function dueText(at: number, now: number): string {
+  if (at <= now) return 'at the next evaluation';
+  return `in ${settingText(Math.ceil((at - now) / MINUTE_MS) * MINUTE_MS)}`;
+}
+
+function alertText(alert: RuleAlert, { forMs, keepFiringMs }: AlertRule, now: number): string {
+  const firesAt = alert.activeAt + forMs;
+  if (alert.state === 'pending') return `, ${alert.severity}, fires ${dueText(firesAt, now)}`;
+  if (alert.keepFiringSince !== null) {
+    const ends = dueText(alert.keepFiringSince + keepFiringMs, now);
+    return `, ${alert.severity}: back under the threshold, ends ${ends}`;
+  }
+  return `, ${alert.severity}, for ${durationText(firesAt, now)}`;
+}
+
+/** What the page writes beside a chart: `<badge> <rule><text>`. */
+export function ruleNote({
+  thresholds,
+  ruleAlerts,
+  alerts,
+  alertsKnown,
+  now,
+}: {
+  thresholds: Thresholds;
+  /** Prometheus's alerts of this host. */
+  ruleAlerts: RuleAlert[];
+  /** Alertmanager's, for "Silenced" and "Inhibited". */
+  alerts: Alert[];
+  alertsKnown: boolean;
+  now: number;
+}): RuleNote {
+  const line = thresholds.warning ?? thresholds.critical;
+  if (line === null) {
+    return { badge: null, rule: null, text: 'No alert threshold to draw for this host' };
+  }
+
+  const [first] = thresholds.covering
+    .flatMap(({ rule, severity }) =>
+      ruleAlerts
+        .filter((a) => a.name === rule.name && a.severity === severity)
+        .map((alert) => ({ alert, rule, severity, badge: badgeOf(alert, alerts) }))
+    )
+    .sort(
+      (a, b) =>
+        BADGE_ORDER[a.badge] - BADGE_ORDER[b.badge] ||
+        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+        a.alert.activeAt - b.alert.activeAt
+    );
+  if (first !== undefined) {
+    const { alert, rule, badge } = first;
+    return { badge, rule: rule.name, text: alertText(alert, rule, now) };
+  }
+
+  const { name, forMs } = line.rule;
+  const fires = forMs === 0 ? 'at once' : `after ${settingText(forMs)}`;
+  // An alert BBUI cannot read may be there: do not say that all is well.
+  const unknown = alertsKnown ? '' : ', alert state unknown';
+  return { badge: null, rule: name, text: ` fires ${fires} above${unknown}` };
+}
+
+/**
+ * Whether Prometheus's alerts can be trusted: they answered, less than three periods ago. Not the
+ * tile's `state`, which a failed read can change while the last answer is still fresh.
+ */
+export function ruleAlertsKnown({ now, sources }: Pick<Snapshot, 'now' | 'sources'>): boolean {
+  const { asOf, refresh } = sources.prometheus;
+  return asOf > 0 && refresh !== null && !isStale(asOf, refresh, now);
+}
+
+/** A rule's own setting, exact: "15 s", "5 min", "1 h 30 min". */
+export function settingText(ms: number): string {
+  const seconds = ms / 1000;
+  const parts: [number, string][] = [
+    [Math.floor(seconds / 3600), 'h'],
+    [Math.floor((seconds % 3600) / 60), 'min'],
+    [seconds % 60, 's'],
+  ];
+  return parts
+    .filter(([count]) => count > 0)
+    .map(([count, unit]) => `${count} ${unit}`)
+    .join(' ');
+}
