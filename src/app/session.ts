@@ -119,16 +119,20 @@ export async function openSession({
     for (const listener of listeners) listener();
   };
   let minute: ReturnType<typeof setTimeout>;
+  let since = 0;
   // Whether a minute has passed that the hidden tab did not ask after.
   let due = false;
   const wait = () => {
+    since = Date.now();
     minute = setTimeout(() => {
       if (hidden.now()) due = true;
       else void askNow();
     }, SESSION_PERIOD_MS);
   };
   const unwatch = hidden.subscribe(() => {
-    if (due && !hidden.now()) void askNow();
+    // The time too: the timers of a hidden tab run late, and those of a machine that sleeps stop.
+    const passed = due || Date.now() - since >= SESSION_PERIOD_MS;
+    if (passed && !hidden.now()) void askNow();
   });
   const refuse = () => {
     if (refused) return;

@@ -6,7 +6,6 @@ import { createHttp, READ_TIMEOUT_MS, REFUSED_WAIT_MS, type LoginState } from '.
 const ALERTS = '/webui/bbui/relay/prometheus/api/v1/alerts';
 const HOSTS = '/webui/cluster/api/hosts';
 const DATE = 'Wed, 23 Dec 2026 10:00:00 GMT';
-const UNREADABLE = 'answered something BBUI cannot read';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { Date: DATE } });
@@ -22,6 +21,9 @@ const slow = (ms: number, response: () => Response) => (signal: AbortSignal) =>
       reject(signal.reason as Error);
     });
   });
+
+/** No answer at all, as while the browser's login window is open. */
+const hang = slow(24 * 3_600_000, () => json([]));
 
 /** Headers at once, and a body that never ends. */
 const endless = (signal: AbortSignal) =>
@@ -52,7 +54,7 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
     login: { refuse, check },
   });
   const read = (url: string, signal = new AbortController().signal) =>
-    http.json(url, isList, signal);
+    http.json('Prometheus', url, isList, signal);
   return { read, fetch, signals, heard, refuse, check };
 }
 
@@ -105,7 +107,7 @@ describe('an answer', () => {
     const { read } = setup(answer);
     await expect(read(ALERTS)).rejects.toMatchObject({
       kind: 'down',
-      message: 'answered HTTP 502',
+      message: 'Prometheus answered HTTP 502.',
     });
   });
 
@@ -115,12 +117,18 @@ describe('an answer', () => {
     ['nothing', () => new Response(null, { status: 204 })],
   ])('with %s is unreadable', async (_, answer) => {
     const { read } = setup(answer);
-    await expect(read(ALERTS)).rejects.toMatchObject({ kind: 'unreadable', message: UNREADABLE });
+    await expect(read(ALERTS)).rejects.toMatchObject({
+      kind: 'unreadable',
+      message: 'Prometheus answered something BBUI cannot read.',
+    });
   });
 
   it('that never comes, for want of a network, is a failure of kind down', async () => {
     const { read } = setup(() => Promise.reject(new TypeError('Failed to fetch')));
-    await expect(read(ALERTS)).rejects.toMatchObject({ kind: 'down', message: 'does not answer' });
+    await expect(read(ALERTS)).rejects.toMatchObject({
+      kind: 'down',
+      message: 'Prometheus does not answer.',
+    });
     expect(vi.getTimerCount()).toBe(0);
   });
 });
@@ -135,7 +143,10 @@ describe('the time limit', () => {
     const late = setup(slow(READ_TIMEOUT_MS, () => json(['a'])));
     const given = outcome(late.read(ALERTS));
     await pass(READ_TIMEOUT_MS);
-    expect(await given).toMatchObject({ kind: 'down', message: 'took more than 35 seconds' });
+    expect(await given).toMatchObject({
+      kind: 'down',
+      message: 'Prometheus took more than 35 seconds.',
+    });
     expect(late.signals[0]!.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -148,7 +159,20 @@ describe('the time limit', () => {
     await pass(READ_TIMEOUT_MS - 1);
     expect(settled).not.toHaveBeenCalled();
     await pass(1);
-    expect(await given).toMatchObject({ kind: 'down', message: 'took more than 35 seconds' });
+    expect(await given).toMatchObject({
+      kind: 'down',
+      message: 'Prometheus took more than 35 seconds.',
+    });
+  });
+
+  it.each<[string, string, Answer, number | undefined]>([
+    ['a pack before its headers, as its login window may be open', HOSTS, hang, REFUSED_WAIT_MS],
+    ['a pack during its body', HOSTS, endless, undefined],
+    ['the relay before its headers', ALERTS, hang, undefined],
+  ])('gives the wait of %s', async (_, url, answer, waitMs) => {
+    const given = outcome(setup(answer).read(url));
+    await pass(READ_TIMEOUT_MS);
+    expect(await given).toMatchObject({ kind: 'down', waitMs });
   });
 
   it('starts after the login is checked', async () => {
@@ -230,7 +254,7 @@ describe('the login', () => {
     const { read, fetch } = setup(() => json(['a']), 'unknown');
     await expect(read(HOSTS)).rejects.toMatchObject({
       kind: 'down',
-      message: 'was not asked: BBUI cannot check logins at the moment',
+      message: 'Prometheus was not asked: BBUI cannot check logins at the moment.',
       waitMs: undefined,
     });
     expect(fetch).not.toHaveBeenCalled();
@@ -240,7 +264,7 @@ describe('the login', () => {
     const { read, refuse } = setup(() => json({ error: 'Log in' }, 401));
     await expect(read(HOSTS)).rejects.toMatchObject({
       kind: 'down',
-      message: 'refused a login that BBUI accepts',
+      message: 'Prometheus refused a login that BBUI accepts.',
       waitMs: REFUSED_WAIT_MS,
     });
     expect(refuse).not.toHaveBeenCalled();
@@ -263,5 +287,15 @@ describe('the time of the server', () => {
     expect(heard).not.toHaveBeenCalled();
     await outcome(read(ALERTS));
     expect(heard.mock.calls).toEqual([[DATE]]);
+  });
+
+  it('that cannot be taken is a fault of BBUI, not a source that does not answer', async () => {
+    const { read, heard } = setup(() => json(['a']));
+    const fault = new TypeError('x is undefined');
+    heard.mockImplementation(() => {
+      throw fault;
+    });
+    expect(await outcome(read(ALERTS))).toBe(fault);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

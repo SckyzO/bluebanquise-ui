@@ -3,7 +3,7 @@ import { LoginRefused } from '../app/session';
 import { NO_PART } from '../data/normalize/parts';
 import { browserClock } from './clock';
 import { ReadError, REFUSED_WAIT_MS } from './http';
-import { createPoller, RETRY_MS } from './poller';
+import { createPoller, RETRY_MS, type Poller } from './poller';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
 const PERIOD = 10_000;
@@ -137,6 +137,26 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['a refresh', () => {}],
+    ['a restart', (poller: Poller<string>) => (poller.stop(), poller.start())],
+  ])('holds a costly read no longer than its wait when the clock goes back, %s', async (_, act) => {
+    const { poller, read } = setup(() => down('no', REFUSED_WAIT_MS));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => Promise.resolve('a'));
+    vi.setSystemTime(START - 3_600_000);
+    act(poller);
+    await pass(REFUSED_WAIT_MS - 1);
+    // Stopped and started again, it goes on with the wait and does not begin it anew.
+    act(poller);
+    expect(read).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(2);
+    poller.refresh();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it('reads at once on refresh, and counts the period again from there', async () => {
     const { poller, read } = setup(() => Promise.resolve('a'));
     poller.start();
@@ -208,7 +228,7 @@ describe('createPoller', () => {
     expect(error).toHaveBeenCalledWith(fault);
     expect(poller.part().failure).toMatchObject({
       kind: 'unreadable',
-      message: 'answered something BBUI cannot read',
+      message: 'BBUI failed to read the answer.',
     });
     await pass(PERIOD);
     expect(read).toHaveBeenCalledTimes(2);

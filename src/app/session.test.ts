@@ -328,6 +328,19 @@ describe('a hidden tab', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it('that slept past its minute asks once when it shows, before its timer', async () => {
+    const { hidden, hide } = tab();
+    const fetch = server(akim);
+    await openSession({ basePath: '/', fetch, onFailure: vi.fn(), hidden });
+    hide(true);
+    // The time goes on during a sleep, the timers do not.
+    vi.setSystemTime(Date.now() + SESSION_PERIOD_MS);
+    hide(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(SESSION_PERIOD_MS - 1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('that shows again within the minute waits for its end', async () => {
     const { hidden, hide } = tab();
     const fetch = server(akim);

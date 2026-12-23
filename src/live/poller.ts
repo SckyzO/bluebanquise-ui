@@ -2,7 +2,7 @@
 import { LoginRefused } from '../app/session';
 import { NO_PART, type Part } from '../data/normalize/parts';
 import type { Clock } from './clock';
-import { ReadError, UNREADABLE } from './http';
+import { ReadError } from './http';
 
 export type Poller<T> = {
   /** The same object until the next answer or failure. */
@@ -38,8 +38,11 @@ export function createPoller<T>({
   let state: 'stopped' | 'running' | 'over' = 'stopped';
   let reading: AbortController | null = null;
   let cancelNext = () => {};
-  // Until then a read costs the reader something: neither refresh() nor start() brings it forward.
-  let heldUntil = 0;
+  // For `ms` from `since` a read costs the reader something: neither refresh() nor start() brings
+  // it forward.
+  let hold = { since: 0, ms: 0 };
+  // Never more than the hold itself, even when the clock has gone back since.
+  const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
 
   const readAfter = (ms: number) => {
     cancelNext = clock.after(ms, () => void run());
@@ -50,19 +53,21 @@ export function createPoller<T>({
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
     const { kind, message, waitMs } =
-      error instanceof ReadError ? error : new ReadError('unreadable', UNREADABLE);
+      error instanceof ReadError
+        ? error
+        : new ReadError('unreadable', 'BBUI failed to read the answer.');
     const now = clock.now();
     const { since, count } = part.failure ?? { since: now, count: 0 };
     part = { ...part, failure: { kind, message, since, count: count + 1 } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
-    const held = Math.max(periodMs, waitMs);
-    heldUntil = now + held;
-    return held;
+    hold = { since: now, ms: Math.max(periodMs, waitMs) };
+    return hold.ms;
   }
 
   async function run(): Promise<void> {
     const mine = new AbortController();
     reading = mine;
+    hold = { since: 0, ms: 0 };
     let waitMs = periodMs;
     try {
       const data = await read(mine.signal);
@@ -86,9 +91,12 @@ export function createPoller<T>({
     start() {
       if (state !== 'stopped') return;
       state = 'running';
-      const held = heldUntil - clock.now();
-      if (held > 0) readAfter(held);
-      else void run();
+      const ms = heldMs();
+      if (ms > 0) {
+        // What is left counts from here: a clock that went back must not begin the hold anew.
+        hold = { since: clock.now(), ms };
+        readAfter(ms);
+      } else void run();
     },
     stop() {
       if (state !== 'running') return;
@@ -98,7 +106,7 @@ export function createPoller<T>({
       reading = null;
     },
     refresh() {
-      if (state !== 'running' || reading !== null || clock.now() < heldUntil) return;
+      if (state !== 'running' || reading !== null || heldMs() > 0) return;
       cancelNext();
       void run();
     },

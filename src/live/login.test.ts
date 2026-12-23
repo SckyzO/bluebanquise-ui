@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSession } from '../app/session';
 import { browserClock } from './clock';
-import { createHttp } from './http';
+import { createHttp, READ_TIMEOUT_MS } from './http';
 import { createPoller } from './poller';
 
 const ME = '/webui/bbui/api/v1/me';
@@ -18,18 +18,25 @@ const unchecked = () => json({ error: 'BBUI cannot check logins at the moment.' 
 const isList = (body: unknown): body is unknown[] => Array.isArray(body);
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
+type Answer = (signal: AbortSignal) => Response | Promise<Response>;
+/** A request that never answers: only its signal ends it. */
+const hang: Answer = (signal) =>
+  new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason as Error));
+  });
+
 /** A site whose session has just opened. `asked` is what was asked since, in order. */
 async function site() {
-  const answers: Record<string, () => Response> = {
+  const answers: Record<string, Answer> = {
     [ME]: () => json({ user: 'akim', role: 'viewer' }),
     [ALERTS]: () => json([]),
     [HOSTS]: () => json([]),
     [SLURM]: () => json([]),
   };
   const asked: string[] = [];
-  const fetch = ((url: string) => {
+  const fetch = ((url: string, init: RequestInit) => {
     asked.push(url);
-    return Promise.resolve(answers[url]!());
+    return Promise.resolve(answers[url]!(init.signal!));
   }) as typeof globalThis.fetch;
   const session = await openSession({
     basePath: '/webui/bbui/',
@@ -46,7 +53,7 @@ async function site() {
     login: session,
   });
   const poll = (url: string, periodMs: number) => {
-    const read = (signal: AbortSignal) => http.json(url, isList, signal);
+    const read = (signal: AbortSignal) => http.json("The cluster's host list", url, isList, signal);
     const poller = createPoller({ read, periodMs, clock: browserClock, changed: vi.fn() });
     poller.start();
     return poller;
@@ -116,6 +123,46 @@ describe('the reads of a login', () => {
     expect(asked).toEqual([ME, HOSTS, SLURM]);
   });
 
+  it.each<[string, string]>([
+    ['waits on /me', ME],
+    ['is in flight', HOSTS],
+  ])('stop while another read %s, and nothing goes out after', async (_, held) => {
+    const { answers, asked, session, poll } = await site();
+    const answer = answers[held]!;
+    let release = () => {};
+    answers[held] = (signal) => new Promise((resolve) => (release = () => resolve(answer(signal))));
+    const hosts = poll(HOSTS, RELAY_PERIOD);
+    await pass(0);
+    answers[ALERTS] = refused;
+    poll(ALERTS, RELAY_PERIOD);
+    await pass(0);
+    expect(session.refused()).toBe(true);
+    const before = [...asked];
+    expect(before.at(-1)).toBe(ALERTS);
+    release();
+    await pass(LONG);
+    hosts.refresh();
+    await pass(LONG);
+    expect(asked).toEqual(before);
+    expect(hosts.part().failure).toBeNull();
+  });
+
+  it('leave a federator alone for 10 minutes when its login window stays open', async () => {
+    const { answers, asked, poll } = await site();
+    answers[HOSTS] = hang;
+    const hosts = poll(HOSTS, RELAY_PERIOD);
+    const times = () => asked.filter((url) => url === HOSTS).length;
+    await pass(READ_TIMEOUT_MS);
+    expect(hosts.part().failure).toMatchObject({ kind: 'down', count: 1 });
+    hosts.refresh();
+    await pass(LONG - 1);
+    hosts.refresh();
+    await pass(0);
+    expect(times()).toBe(1);
+    await pass(1);
+    expect(times()).toBe(2);
+  });
+
   it('leave a federator that refuses an accepted login alone for 10 minutes', async () => {
     const { answers, asked, session, poll } = await site();
     answers[HOSTS] = refused;
@@ -123,7 +170,7 @@ describe('the reads of a login', () => {
     await pass(0);
     expect(hosts.part().failure).toMatchObject({
       kind: 'down',
-      message: 'refused a login that BBUI accepts',
+      message: "The cluster's host list refused a login that BBUI accepts.",
     });
     expect(session.refused()).toBe(false);
     await pass(LONG - 1);
