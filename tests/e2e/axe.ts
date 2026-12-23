@@ -2,15 +2,9 @@
 import { expect, type Page } from '@playwright/test';
 import axe from 'axe-core';
 
-// Two faults of Cosmos 0.17.0, not of the app: docs/cosmos-ports.md, "Still open", its bullets on
-// the hidden `Tooltip` and on the count of `Tabs`. Each is left out for its rule on its element only.
-const KNOWN = [
-  { rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' },
-  {
-    rule: 'color-contrast',
-    selector: 'html:not(.deep-blue) [role="tab"][aria-selected="false"] > span > bdi',
-  },
-];
+// A fault of Cosmos 0.18.1, not of the app: docs/cosmos-ports.md, "Still open", its bullet on the
+// hidden `Tooltip`. It is left out for its rule on its element only.
+const KNOWN = [{ rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' }];
 
 /** How many px of the page are below the fold. The app scrolls in `main` or in a box around it. */
 const belowFold = (page: Page) =>

@@ -43,7 +43,7 @@ export function NodeMapStyleSection({
             {
               value: 'own',
               label: 'My own style',
-              description: 'For you only, in this browser now, with your account later.',
+              description: 'For you only, in this browser now, with your account later',
             },
           ]}
         />
