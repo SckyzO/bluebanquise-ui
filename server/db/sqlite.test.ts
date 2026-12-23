@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import {
   chmodSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -339,11 +340,34 @@ describe('openSqlite', () => {
     utimesSync(join(dir, recent), later, later);
     utimesSync(join(dir, old), 1, 1);
     expect(await refusal(open([one]))).toBe(restore(1, recent));
-    // The highest schema this version reads comes before the most recent copy.
-    expect(await refusal(open([one, two]))).toBe(restore(2, 'bbui.db.schema-2.before-0.7.0'));
+    // The most recent copy this version reads, even with one at a higher schema.
+    expect(await refusal(open([one, two]))).toBe(restore(2, recent));
 
     for (const name of [recent, old, 'bbui.db.schema-1.before-0.6.0']) rmSync(join(dir, name));
     expect(await refusal(open([one]))).toBe(refused(1));
+  });
+
+  it('names the copy made after a rollback, not one of the history that was left', async () => {
+    const copy = (name: string) => join(dir, `bbui.db.schema-${name}`);
+    await start([one], '0.5.0');
+    await start([one, two], '0.6.0');
+    await start([one, two, three], '0.7.0');
+    utimesSync(copy('1.before-0.6.0'), 1, 1);
+    utimesSync(copy('2.before-0.7.0'), 2, 2);
+    // Back to schema 1, as the README says: the files beside the database go with it.
+    for (const end of ['', '-wal', '-shm']) rmSync(`${path}${end}`, { force: true });
+    copyFileSync(copy('1.before-0.6.0'), path);
+    const back = await open([one]);
+    await back.query('INSERT INTO one (value) VALUES ($1)', ['after the rollback']);
+    await back.close();
+    // An upgrade that skips 0.6.0.
+    await start([one, two, three], '0.7.0');
+
+    expect(await refusal(open([one, two]))).toMatch(
+      / or restore bbui\.db\.schema-1\.before-0\.7\.0$/
+    );
+    const db = await open([one], { at: copy('1.before-0.7.0') });
+    expect(await db.query('SELECT value FROM one')).toEqual([{ value: 'after the rollback' }]);
   });
 
   it('names no file that SQLite or a killed copy left beside one', async () => {
