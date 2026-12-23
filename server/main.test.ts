@@ -1,6 +1,7 @@
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -8,11 +9,17 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
-import { createServer, type AddressInfo } from 'node:net';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { main, type Io, type Paths } from './main';
+import { verifyPassword } from './auth/hash';
+import { createMetrics } from './http/metrics';
+import { createStartingHandler } from './http/starting';
+import { describeDatabase, main, type Io, type Paths } from './main';
+import { send } from './testing/http';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
 
@@ -21,8 +28,14 @@ let paths: Paths;
 let out: string[];
 let err: string[];
 
-function makeIo(waitForStop: () => Promise<void> = () => Promise.resolve()): Io {
-  return { out: (l) => out.push(l), err: (l) => err.push(l), waitForStop };
+const unread = () => Promise.reject(new Error('this command reads nothing'));
+const noInput: Io['input'] = { terminal: false, ask: unread, all: unread };
+
+function makeIo(
+  waitForStop: () => Promise<void> = () => Promise.resolve(),
+  input: Io['input'] = noInput
+): Io {
+  return { out: (l) => out.push(l), err: (l) => err.push(l), waitForStop, input };
 }
 
 beforeEach(() => {
@@ -43,10 +56,22 @@ afterEach(() => rmSync(appDir, { recursive: true, force: true }));
 
 const listen = (port: number) => ({ BBUI_LISTEN: `127.0.0.1:${port}` });
 
+/** Fails when something still listens on the port. */
+async function expectFree(port: number): Promise<void> {
+  const probe = createServer();
+  await new Promise<void>((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(port, '127.0.0.1', resolve);
+  });
+  probe.close();
+}
+
 describe('main', () => {
   it('refuses an unknown command with exit code 2', async () => {
     expect(await main(['nope'], {}, makeIo(), paths)).toBe(2);
-    expect(err).toEqual(['bbui: unknown command "nope": the commands are serve and healthcheck']);
+    expect(err).toEqual([
+      'bbui: unknown command "nope": the commands are serve, healthcheck, hash-password and backup',
+    ]);
   });
 
   it('reports a bad BBUI_LISTEN', async () => {
@@ -184,12 +209,142 @@ describe('main', () => {
     stop();
     expect(await serving).toBe(0);
     expect(await main(['healthcheck'], env, makeIo(), paths)).toBe(1);
-    const probe = createServer();
-    await new Promise<void>((resolve, reject) => {
-      probe.once('error', reject);
-      probe.listen(port, '127.0.0.1', resolve);
-    });
-    probe.close();
+    await expectFree(port);
+  });
+});
+
+describe('main hash-password', () => {
+  let prompts: string[];
+  beforeEach(() => void (prompts = []));
+
+  const piped = (text: string): Io['input'] => ({ ...noInput, all: () => Promise.resolve(text) });
+  const typed = (...answers: (string | null)[]): Io['input'] => ({
+    terminal: true,
+    ask: (prompt) => {
+      prompts.push(prompt);
+      const answer = answers.shift();
+      return answer === undefined ? unread() : Promise.resolve(answer);
+    },
+    all: unread,
+  });
+  const run = (input: Io['input']) => main(['hash-password'], {}, makeIo(undefined, input), paths);
+
+  async function printsTheHashOfA(): Promise<void> {
+    expect(out).toHaveLength(1);
+    expect(await verifyPassword(out[0]!, 'a', () => {})).toBe(true);
+    expect(err).toEqual([]);
+  }
+
+  it('asks twice in a terminal and prints the hash alone', async () => {
+    expect(await run(typed('a', 'a'))).toBe(0);
+    expect(prompts).toEqual(['Password: ', 'Again: ']);
+    await printsTheHashOfA();
+  });
+
+  it.each([
+    ['a line', 'a\n'],
+    ['a Windows line', 'a\r\n'],
+  ])('hashes the password of a pipe that holds %s', async (_, text) => {
+    expect(await run(piped(text))).toBe(0);
+    await printsTheHashOfA();
+  });
+
+  it.each([
+    ['the two passwords differ', 1, typed, ['a', 'b'], ['bbui: the two passwords differ']],
+    ['the person gives up', 130, typed, [null], []],
+    ['the person gives up the second time', 130, typed, ['a', null], []],
+    ['a terminal gives an empty password', 1, typed, [''], ['bbui: the password is empty']],
+    ['a pipe holds nothing', 1, piped, [''], ['bbui: the password is empty']],
+    ['a pipe holds an empty line', 1, piped, ['\n'], ['bbui: the password is empty']],
+    ['a pipe holds two lines', 1, piped, ['a\nb\n'], ['bbui: the password must be one line']],
+  ])('prints no hash when %s', async (_, code, from, given, lines) => {
+    const input = (from as (...answers: (string | null)[]) => Io['input'])(...given);
+    expect(await run(input)).toBe(code);
+    expect(out).toEqual([]);
+    expect(err).toEqual(lines);
+  });
+});
+
+describe('main backup', () => {
+  let database: string;
+  beforeEach(() => {
+    database = join(appDir, 'bbui.db');
+    const db = new DatabaseSync(database);
+    db.exec('CREATE TABLE kept (value TEXT) STRICT');
+    db.close();
+  });
+
+  // Nothing else of a live site is set: a backup works when its tools are misconfigured.
+  const run = (args: string[], url = `sqlite:${database}`) =>
+    main(['backup', ...args], { BBUI_MODE: 'live', BBUI_DATABASE_URL: url }, makeIo(), paths);
+
+  it('writes the backup and says where', async () => {
+    const file = join(appDir, 'kept.db');
+    expect(await run([file])).toBe(0);
+    expect(out).toEqual([`bbui: backup written to ${file}`]);
+    expect(err).toEqual([]);
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it('says in one line why there is no backup', async () => {
+    const file = join(appDir, 'kept.db');
+    writeFileSync(file, 'mine');
+    expect(await run([file])).toBe(1);
+    expect(err).toEqual([`bbui: ${file} already exists`]);
+    expect(readFileSync(file, 'utf8')).toBe('mine');
+  });
+
+  it('leaves PostgreSQL to pg_dump', async () => {
+    expect(await run([join(appDir, 'kept.db')], 'postgresql://bbui:secret@db/bbui')).toBe(1);
+    expect(err).toEqual(['bbui: backup copies a SQLite database: use pg_dump for PostgreSQL']);
+  });
+
+  it.each([[[]], [['a.db', 'b.db']], [['']]])('wants one file name, not %j', async (args) => {
+    expect(await run(args)).toBe(2);
+    expect(err).toEqual(['bbui: usage: bbui backup <file>']);
+    expect(out).toEqual([]);
+  });
+});
+
+describe('describeDatabase', () => {
+  it.each([
+    ['sqlite', { from: 0, schema: 1, copy: null }, 'new SQLite database at schema 1'],
+    ['sqlite', { from: 1, schema: 1, copy: null }, 'SQLite database at schema 1'],
+    [
+      'sqlite',
+      { from: 1, schema: 2, copy: 'bbui.db.before-0.6.0' },
+      'SQLite database moved from schema 1 to 2, copy in bbui.db.before-0.6.0',
+    ],
+    ['postgresql', { from: 0, schema: 1, copy: null }, 'new PostgreSQL database at schema 1'],
+    [
+      'postgresql',
+      { from: 1, schema: 2, copy: null },
+      'PostgreSQL database moved from schema 1 to 2',
+    ],
+  ] as const)('tells a %s database opened as %o', (engine, opened, line) => {
+    expect(describeDatabase({ engine, opened })).toBe(line);
+  });
+});
+
+describe('createStartingHandler', () => {
+  it('is alive, not ready, and asks for no login', async () => {
+    const server = createHttpServer(createStartingHandler({ metrics: createMetrics() }));
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    try {
+      expect((await send(server, '/healthz')).status).toBe(200);
+      for (const path of ['/readyz', '/', '/api/v1/me']) {
+        const res = await send(server, path);
+        expect(res.status).toBe(503);
+        expect(res.headers['www-authenticate']).toBeUndefined();
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(res.body.toString()).toBe('BBUI is starting\n');
+      }
+      const metrics = (await send(server, '/metrics')).body.toString();
+      expect(metrics).toContain('bbui_http_requests_total{route="readyz",code="503"} 1\n');
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
 
@@ -197,8 +352,10 @@ describe('main in live mode', () => {
   const USERS = join(import.meta.dirname, 'auth', 'fixtures', 'users', 'users.yml');
   let usersDir: string;
   let usersFile: string;
+  let database: string;
 
   beforeEach(() => {
+    database = join(appDir, 'bbui.db');
     usersDir = join(appDir, 'webui');
     mkdirSync(usersDir);
     usersFile = join(usersDir, 'users.yml');
@@ -210,6 +367,7 @@ describe('main in live mode', () => {
     BBUI_MODE: 'live',
     BBUI_BASE_PATH: '/webui/bbui/',
     BBUI_USERS_DIR: usersDir,
+    BBUI_DATABASE_URL: `sqlite:${database}`,
   });
   const login = (user: string, password = `${user}-pw`) => ({
     Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
@@ -225,6 +383,7 @@ describe('main in live mode', () => {
     users = 3
   ): Promise<void> {
     const port = await freePort();
+    const found = existsSync(database) ? 'SQLite' : 'new SQLite';
     let stop = () => {};
     const stopped = new Promise<void>((resolve) => (stop = resolve));
     const io = makeIo(() => stopped);
@@ -235,7 +394,7 @@ describe('main in live mode', () => {
       });
       await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
-        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s)`,
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 1`,
       ]);
       out = [];
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
@@ -256,6 +415,103 @@ describe('main in live mode', () => {
       expect(html).toContain('<meta name="bbui-tools" content="loki" />');
     });
     expect(err).toEqual([]);
+  });
+
+  it('opens its database, tells its status and closes it', async () => {
+    const headers = login('akim');
+    // The first start creates the database, the second finds it.
+    for (let start = 0; start < 2; start += 1) {
+      out = [];
+      await serving({}, async (get) => {
+        const status = await get('/api/v1/status', { headers });
+        expect(await status.json()).toEqual({
+          version: expect.stringMatching(/^\d+\.\d+\.\d+/),
+          schema: 1,
+          engine: 'sqlite',
+        });
+        expect(existsSync(`${database}-wal`)).toBe(true);
+      });
+      expect(existsSync(`${database}-wal`)).toBe(false);
+    }
+    expect(err).toEqual([]);
+  });
+
+  it('keeps its database open for the answers under way when it stops', async () => {
+    const { Authorization } = login('akim');
+    let rest: Promise<string> | undefined;
+    await serving({}, async (get) => {
+      const { port } = new URL((await get('/')).url);
+      const socket = connect(Number(port), '127.0.0.1');
+      // Sent together: once the first is answered, the server has the second, whose login takes longer.
+      socket.write(
+        'GET /healthz HTTP/1.1\r\nHost: bbui\r\n\r\n' +
+          `GET /webui/bbui/api/v1/me HTTP/1.1\r\nHost: bbui\r\nAuthorization: ${Authorization}\r\n\r\n`
+      );
+      await new Promise((resolve) => socket.once('readable', resolve));
+      rest = text(socket);
+    });
+    expect(await rest).toContain('{"user":"akim","role":"viewer","last_visit":null}');
+    expect(err).toEqual([]);
+  });
+
+  it('is alive but not ready while its database opens, and stops once it is open', async () => {
+    // Another start holds the lock: the switch to WAL waits for it, and lets the server answer.
+    const other = new DatabaseSync(database);
+    other.exec('BEGIN IMMEDIATE');
+    const port = await freePort();
+    let stop = () => {};
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    const running = main(
+      [],
+      liveEnv(port),
+      makeIo(() => stopped),
+      paths
+    );
+    const statusOf = (path: string) =>
+      fetch(`http://127.0.0.1:${port}${path}`).then(
+        (res) => res.status,
+        () => null
+      );
+    try {
+      await expect.poll(() => statusOf('/healthz')).toBe(200);
+      expect(await statusOf('/readyz')).toBe(503);
+      expect(await statusOf('/webui/bbui/')).toBe(503);
+      stop();
+      expect(await statusOf('/healthz')).toBe(200);
+      expect(out).toEqual([]);
+    } finally {
+      other.close();
+    }
+    expect(await running).toBe(0);
+    expect(out).toHaveLength(1);
+    expect(err).toEqual([]);
+    expect(existsSync(`${database}-wal`)).toBe(false);
+    await expectFree(port);
+  });
+
+  it('refuses to start without its database', async () => {
+    const missing = join(appDir, 'missing');
+    const port = await freePort();
+    const env = { ...liveEnv(port), BBUI_DATABASE_URL: `sqlite:${missing}/bbui.db` };
+    expect(await main([], env, makeIo(unread), paths)).toBe(1);
+    expect(err).toEqual([
+      `bbui: cannot open ${missing}/bbui.db: unable to open database file. Mount a directory that uid ${process.getuid?.()} can write at ${missing}, or set BBUI_DATABASE_URL`,
+    ]);
+    expect(out).toEqual([]);
+    await expectFree(port);
+  });
+
+  it('does not touch the database when its port is taken', async () => {
+    const holder = createServer();
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+    const { port } = holder.address() as AddressInfo;
+    try {
+      expect(await main([], liveEnv(port), makeIo(unread), paths)).toBe(1);
+      expect(err).toEqual([expect.stringContaining('is already taken')]);
+      expect(existsSync(database)).toBe(false);
+    } finally {
+      holder.close();
+    }
   });
 
   it("renders a mounted template with none of the demo's defaults", async () => {

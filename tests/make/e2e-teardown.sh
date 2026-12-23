@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# make test-e2e, test-e2e-image and test-screens, stopped while Playwright runs, must take their
-# containers with them: the machine lock is free again as soon as the target ends, and a container
-# left behind would run beside the next heavy run. Checked with a stand-in docker first in PATH, in
-# which a container is a file that outlives the client that started it, as a real one does.
+# make test-e2e, test-e2e-image, test-screens and test-pg, stopped while their tests run, must take their
+# containers with them, and so must docker/db-image.sh, which make test-e2e-image runs last: the
+# machine lock is free again as soon as the target ends, and a container left behind would run beside
+# the next heavy run. Checked with a stand-in docker first in PATH, in which a container is a file
+# that outlives the client that started it, as a real one does.
 # A run killed outright (SIGKILL) cannot clean up: the next one that takes the lock does, and leaves
 # every other container alone. (tests/make/lab.sh checks the same of make lab-test.) No docker is
 # needed. Conditions are polled with a deadline, no fixed sleep.
@@ -12,6 +13,8 @@ cd "$(dirname "$0")/../.."
 . tests/make/wait-for.sh
 
 dir=$(mktemp -d)
+# The scripts killed below cannot remove their own temporary directories: this test's cleanup does.
+export TMPDIR="$dir"
 pids=()
 cleanup() {
   for p in "${pids[@]}"; do kill "$p" 2> /dev/null || true; done
@@ -128,31 +131,40 @@ fresh() { # a new world for the stand-in
   # A lock per case: a client left behind keeps the lock it inherited.
   export E2E_LOCK="$FAKE/lock"
 }
+# What a case runs, in $command: a make target, or docker/db-image.sh, which the make target reaches
+# only once its Playwright run has ended.
+command_of() { # target or script
+  case "$1" in
+    *.sh) command=(tests/e2e-lock.sh "$1" image) ;;
+    *) command=(make -s --no-print-directory "$1") ;;
+  esac
+}
 left() { find "$FAKE/up" -type f -printf '%f '; }
 
 # 1. TERM to make, as a session that stops its run sends it: no container is left once make has
 #    ended, the lock is free and the exit status is not 0. The same when the signal comes before
-#    Playwright's container exists: a single removal finds nothing, and the container starts after it.
+#    the tests' container exists: a single removal finds nothing, and the container starts after it.
 make_ended() { ! kill -0 "$run" 2> /dev/null; }
 client_started() { [ -e "$FAKE/client" ]; }
-client_up() { [ -n "$(find "$FAKE/up" -name '*playwright*' -o -name 'anonymous-*')" ]; }
+client_up() { [ -n "$(find "$FAKE/up" -name '*playwright*' -o -name '*-vitest' -o -name '*-hash' -o -name 'anonymous-*')" ]; }
 lock_free() { flock -n "$E2E_LOCK" true; }
-for target in test-e2e test-e2e-image test-screens; do
+for target in test-e2e test-e2e-image test-screens test-pg docker/db-image.sh; do
+  command_of "$target"
   for late in 0 1; do
-    what="make $target, TERM $([ "$late" = 1 ] && echo before || echo while) Playwright runs"
-    fresh "$target-$late"
-    FAKE_BLOCK=1 FAKE_LATE="$late" make -s --no-print-directory "$target" > "$dir/out" 2>&1 &
+    what="$target, TERM $([ "$late" = 1 ] && echo before || echo while) its tests run"
+    fresh "${target##*/}-$late"
+    FAKE_BLOCK=1 FAKE_LATE="$late" "${command[@]}" > "$dir/out" 2>&1 &
     run=$!
     pids+=("$run")
     if [ "$late" = 1 ]; then started=client_started; else started=client_up; fi
-    if ! wait_for "$target to start Playwright" "$started"; then
+    if ! wait_for "$target to start its tests" "$started"; then
       kill -TERM "$run"
-      fail "$what: Playwright never started"
+      fail "$what: they never started"
       continue
     fi
     kill -TERM "$run"
-    if ! wait_for "make $target to end" make_ended; then
-      fail "$what: make does not end"
+    if ! wait_for "$target to end" make_ended; then
+      fail "$what: it does not end"
       rm -rf "$FAKE/up"
       continue
     fi
@@ -160,7 +172,7 @@ for target in test-e2e test-e2e-image test-screens; do
     wait "$run" || code=$?
     [ "$code" -ne 0 ] || fail "$what: exits 0"
     wait_for "the lock" lock_free || fail "$what: the lock is still held"
-    [ -z "$(left)" ] || fail "$what: still running after make ended: $(left)"
+    [ -z "$(left)" ] || fail "$what: still running after it ended: $(left)"
     # Lets a client that was left behind end.
     rm -rf "$FAKE/up"
   done
@@ -200,24 +212,25 @@ rm -rf "$FAKE/up"
 # 2. A run killed outright, client and all, leaves its containers: the next run that takes the lock,
 #    whichever it is, removes them before it starts, and says so. Containers that are not an e2e
 #    run's, or are that of a run under another lock, stay.
-for target in test-e2e test-e2e-image test-screens; do
-  fresh "$target-killed"
-  FAKE_BLOCK=1 setsid make -s --no-print-directory "$target" > "$dir/out" 2>&1 &
+for target in test-e2e test-e2e-image test-screens test-pg docker/db-image.sh; do
+  command_of "$target"
+  fresh "${target##*/}-killed"
+  FAKE_BLOCK=1 setsid "${command[@]}" > "$dir/out" 2>&1 &
   run=$!
   pids+=("$run")
-  if ! wait_for "$target to start Playwright" client_up; then
-    fail "make $target, then SIGKILL: Playwright never started"
+  if ! wait_for "$target to start its tests" client_up; then
+    fail "$target, then SIGKILL: its tests never started"
     continue
   fi
   kill -KILL -- "-$run"
   wait "$run" 2> /dev/null || true
-  [ -n "$(left)" ] || fail "make $target, then SIGKILL: nothing left, so this checks nothing"
+  [ -n "$(left)" ] || fail "$target, then SIGKILL: nothing left, so this checks nothing"
   : > "$FAKE/up/bbui-demo"
   echo "org.bluebanquise-ui.e2e-lock=" > "$FAKE/up/make-dev"
   echo "org.bluebanquise-ui.e2e-lock=$E2E_LOCK-other" > "$FAKE/up/other-lock"
-  tests/e2e-lock.sh sh -c 'ls "$FAKE/up" > "$FAKE/seen"' > "$dir/out" 2>&1 || fail "the run after a killed make $target fails"
-  [ "$(tr '\n' ' ' < "$FAKE/seen")" = "bbui-demo make-dev other-lock " ] || fail "the run after a killed make $target starts beside: $(tr '\n' ' ' < "$FAKE/seen")"
-  grep -q '^e2e-lock: removing the containers a killed e2e run left behind$' "$dir/out" || fail "the run after a killed make $target does not say what it removes"
+  tests/e2e-lock.sh sh -c 'ls "$FAKE/up" > "$FAKE/seen"' > "$dir/out" 2>&1 || fail "the run after a killed $target fails"
+  [ "$(tr '\n' ' ' < "$FAKE/seen")" = "bbui-demo make-dev other-lock " ] || fail "the run after a killed $target starts beside: $(tr '\n' ' ' < "$FAKE/seen")"
+  grep -q '^e2e-lock: removing the containers a killed e2e run left behind$' "$dir/out" || fail "the run after a killed $target does not say what it removes"
 done
 [ "$(grep -c "org.bluebanquise-ui.e2e-lock: '\${E2E_RUN_LOCK:-}'" docker-compose.yml)" -eq 2 ] || fail "docker-compose.yml does not label both services"
 
@@ -247,5 +260,5 @@ for tests in 0 1; do
   [ -z "$(left)" ] || fail "make test-e2e, the tests exit $tests: still running: $(left)"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image and test-screens leave no container behind when they are stopped, and the next run removes what a killed one left"
+[ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image, test-screens and test-pg, and docker/db-image.sh, leave no container behind when they are stopped, and the next run removes what a killed one left"
 exit "$status"

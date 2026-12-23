@@ -46,3 +46,13 @@ jobs:
           persist-credentials: false
       # install: the Playwright runner comes from node_modules; make test-e2e-image builds the image.
       - run: make build-image install test-e2e-image
+
+  test-pg:
+    name: make test-pg
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make build-image install test-pg

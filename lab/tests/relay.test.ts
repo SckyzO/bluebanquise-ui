@@ -48,7 +48,15 @@ describe('BBUI behind Apache', () => {
   it('says who is logged in', async () => {
     const res = await call(`${BBUI}api/v1/me`, akim);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ user: 'akim', role: 'viewer' });
+    expect(await res.json()).toEqual({ user: 'akim', role: 'viewer', last_visit: null });
+  });
+
+  it('gives its version, its schema and its engine', async () => {
+    const res = await call(`${BBUI}api/v1/status`, akim);
+    expect(res.status).toBe(200);
+    const status: unknown = await res.json();
+    expect(status).toMatchObject({ schema: 1, engine: 'sqlite' });
+    expect(status).toHaveProperty('version', expect.any(String));
   });
 
   it('gives a viewer Alertmanager and Prometheus, and refuses it Loki and the jobs', async () => {

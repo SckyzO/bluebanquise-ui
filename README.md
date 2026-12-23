@@ -37,7 +37,7 @@ Screens, as the demo has them:
 
 The image is on GHCR as `ghcr.io/sckyzo/bluebanquise-ui`, tagged with each release (`v0.1.0` is the first) and `latest`.
 
-The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only writable path:
+The image runs as an unprivileged user and works with a read-only root filesystem. `/tmp` is the only path the demo needs writable; a live site also writes its [data directory](#the-database):
 
 ```bash
 docker run --read-only --tmpfs /tmp -p 8080:8080 ghcr.io/sckyzo/bluebanquise-ui
@@ -203,6 +203,7 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 - **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change.
 - **A relay** to Alertmanager, Prometheus, Loki and slurmrestd, read only.
 - **The UI**, with the name and the role of whoever is logged in. Overview, Operations, Hosts, Slurm, Alerts and Logs say "Not connected yet" and name what they wait for. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
+- **A database** for what people will write in BBUI. It opens and migrates, and [nothing writes to it yet](#the-database).
 
 A live site never loads the simulator, so it has no Director. Settings is not there yet, and the settings that a demo saved in the same browser are ignored: the deployed ones apply. A site with no Loki set up has no Logs page.
 
@@ -210,12 +211,14 @@ A live site never loads the simulator, so it has no Director. Settings is not th
 
 BBUI speaks plain http and the login is Basic, so the password travels with every request. Put BBUI behind the site's TLS proxy, as the packs are, on the same origin, and let nothing but the proxy reach BBUI's own port: whoever connects to it directly sends their password in clear.
 
-This example runs it on the management host, beside Apache and the tools. No release has live mode yet, and an older image ignores `BBUI_MODE` and starts the demo, so build the image first with `make image`:
+This example runs it on the management host, beside Apache and the tools. No release has live mode yet, and an older image ignores `BBUI_MODE` and starts the demo, so build the image first with `make image`. As root, make the directory of [the database](#the-database), then start BBUI:
 
 ```bash
+install -d -o 1000 -g 1000 -m 0700 /var/lib/bluebanquise-ui
 docker run --read-only --tmpfs /tmp --network host --group-add 990 \
   -v /etc/bluebanquise/webui:/etc/bluebanquise/webui:ro \
   -v /etc/bluebanquise-ui:/etc/bluebanquise-ui:ro \
+  -v /var/lib/bluebanquise-ui:/var/lib/bluebanquise-ui \
   -e BBUI_MODE=live \
   -e BBUI_LISTEN=127.0.0.1:8099 \
   -e BBUI_BASE_PATH=/webui/bbui/ \
@@ -238,20 +241,22 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 - `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, and give every tool an address the container can reach, Alertmanager and Prometheus included.
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
 - `users.yml` holds the password hashes and the token file opens slurmrestd, so not everyone on the host may read them. Give the token file mode 0640 and a dedicated group, and pass its number to `--group-add` (990 here). The packs read `users.yml` too: leave its owner and mode as they are, and repeat the option with the number of the group that can read it.
-- The container runs as uid 1000, which may be somebody's account on the host. Do not make the files belong to it: that person could read them.
+- The container runs as uid 1000, which may be somebody's account on the host. Do not make the files belong to it: that person could read them. The data directory is the exception, since BBUI writes in it.
 - A `config.json` template of your own goes in `/etc/bluebanquise-ui` too, as `config.json.template`, since the example mounts the whole directory. Put every `${BBUI_...}` in quotes in it, the numbers too: in live mode a variable that is not set renders as nothing, and without its quotes the whole file is invalid.
 
-| Variable                     | Meaning                                                        | Default                   |
-| ---------------------------- | -------------------------------------------------------------- | ------------------------- |
-| `BBUI_MODE`                  | `demo` or `live`                                               | `demo`                    |
-| `BBUI_USERS_DIR`             | The directory of `users.yml` and `users.d/`                    | `/etc/bluebanquise/webui` |
-| `BBUI_ALERTMANAGER_API`      | Alertmanager, as the server reaches it                         | `http://127.0.0.1:9093`   |
-| `BBUI_PROMETHEUS_API`        | Prometheus, as the server reaches it; a path prefix is allowed | `http://127.0.0.1:9090`   |
-| `BBUI_LOKI_API`              | Loki. Not set: no Logs page                                    | none                      |
-| `BBUI_SLURMRESTD_API`        | slurmrestd. Not set: no Slurm jobs                             | none                      |
-| `BBUI_SLURMRESTD_VERSION`    | The API version in slurmrestd's paths                          | `v0.0.46`                 |
-| `BBUI_SLURMRESTD_USER`       | The Slurm account BBUI reads the jobs with                     | none                      |
-| `BBUI_SLURMRESTD_TOKEN_FILE` | The file that holds that account's token                       | none                      |
+| Variable                     | Meaning                                                                                    | Default                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| `BBUI_MODE`                  | `demo` or `live`                                                                           | `demo`                                    |
+| `BBUI_USERS_DIR`             | The directory of `users.yml` and `users.d/`                                                | `/etc/bluebanquise/webui`                 |
+| `BBUI_ALERTMANAGER_API`      | Alertmanager, as the server reaches it                                                     | `http://127.0.0.1:9093`                   |
+| `BBUI_PROMETHEUS_API`        | Prometheus, as the server reaches it; a path prefix is allowed                             | `http://127.0.0.1:9090`                   |
+| `BBUI_LOKI_API`              | Loki. Not set: no Logs page                                                                | none                                      |
+| `BBUI_SLURMRESTD_API`        | slurmrestd. Not set: no Slurm jobs                                                         | none                                      |
+| `BBUI_SLURMRESTD_VERSION`    | The API version in slurmrestd's paths                                                      | `v0.0.46`                                 |
+| `BBUI_SLURMRESTD_USER`       | The Slurm account BBUI reads the jobs with                                                 | none                                      |
+| `BBUI_SLURMRESTD_TOKEN_FILE` | The file that holds that account's token                                                   | none                                      |
+| `BBUI_DATABASE_URL`          | [The database](#the-database): `sqlite:/<path>` or `postgresql://<user>@<host>/<database>` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` |
+| `BBUI_DATABASE_URL_FILE`     | A file that holds that address, for one with a password                                    | none                                      |
 
 The variables of [Configuration](#configuration) work too, `BBUI_BASE_PATH` and `BBUI_LISTEN` with the same defaults. None of the demo's names and addresses reaches a live site: with no `BBUI_CLUSTER_NAME` the cluster is called "Cluster", and a link that is not set is not shown. The `…_URL` variables are the links people click; the `…_API` ones are what the server calls.
 
@@ -261,21 +266,27 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - `BBUI_LISTEN` is not `<host>:<port>`, or `BBUI_BASE_PATH` is not a plain path;
 - one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
+- `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address is not one of the two forms above or has an `@` after its host;
 - `users.yml` cannot be read or parsed (the line gives the reason);
 - the `config.json` template cannot be read;
-- BBUI cannot listen on `BBUI_LISTEN`: the port is taken, or is below 1024 with `--network host`, or the machine does not have the address.
+- BBUI cannot listen on `BBUI_LISTEN`: the port is taken, or is below 1024 with `--network host`, or the machine does not have the address;
+- the database does not open: the data directory is not mounted or does not belong to uid 1000, PostgreSQL does not answer, a migration fails, or a newer BBUI has already migrated it.
 
-An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 1` the first time, `SQLite database at schema 1` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
 
 ### Watching it
 
 Three paths stay outside the base path and need no login. Ask BBUI's own port for them, as in `http://127.0.0.1:8099/metrics`: through Apache, under `/webui/bbui/`, the same names give the HTML page.
 
-- `/healthz` answers 200 whenever the process answers. The image's health check uses it, so a container stays healthy with a `users.yml` it can no longer read.
-- `/readyz` answers 200 while `users.yml` can be read, and 503 otherwise. Watch this one.
+- `/healthz` answers 200 whenever the process answers. The image's health check uses it, so a container stays healthy with a `users.yml` it can no longer read, or a database that does not answer.
+- `/readyz` answers 200 while `users.yml` can be read and the database answers. Otherwise it answers 503 and says which: `users.yml cannot be read`, `the database does not answer`, or `BBUI is starting` while the database opens. Watch this one.
 - `/metrics` counts the requests, and the relay's answers by tool and status code.
 
 While `users.yml` cannot be read, a login that fails gets a 503 and not a 401, since it may be a good one. The pages already open stay as they are and ask again every minute. The accounts of `users.d` still work.
+
+While the database does not answer, the pages, the login and the relay still work. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
+
+`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":1,"engine":"sqlite"}`, or `postgresql`.
 
 A connection that stalls is cut after two to four minutes, in the demo too.
 
@@ -304,6 +315,93 @@ Check two things once, on the real slurmrestd. If one of them fails, leave `BBUI
 
 - **That the account sees everyone's jobs.** On a site that sets `PrivateData=jobs`, Slurm may give an account with no privilege an empty list, which would read as "no jobs".
 - **That slurmrestd's errors do not repeat the request's headers.** BBUI passes the body of most errors (400, 404, 422, 429 and 5xx) on to the reader as it is, and the token is in one of those headers.
+
+### The database
+
+BBUI keeps what people write in it in a database of its own. Today it only creates its tables: nothing writes to them yet. The notes, the claims, the logbook and the plans come next.
+
+By default it is a SQLite file, `/var/lib/bluebanquise-ui/bbui.db`, and there is nothing to install. The image has no such directory, on purpose: without the mount BBUI does not start, instead of keeping the data in a container that the next upgrade removes. Keep the directory on a local disk, not on NFS.
+
+PostgreSQL 15 or later works too. Create an empty database that belongs to BBUI's user, and give its address:
+
+```
+postgresql://bbui:<password>@db.example.org/bbui?sslmode=verify-full
+```
+
+- Put that line in a file and name it in `BBUI_DATABASE_URL_FILE`, not in `BBUI_DATABASE_URL`: `docker inspect` shows the variables. Give the file the group and the mode of slurmrestd's token.
+- In the password, write `%`, `@`, `/`, `?` and `#` as `%25`, `%40`, `%2F`, `%3F` and `%23`.
+- `sslmode=verify-full` encrypts the connection and checks the server's certificate. With a private CA, add `&sslrootcert=<path>`, a file the container can read. Today `require`, `prefer` and `verify-ca` do the same as `verify-full`, with a warning at the start. With no `sslmode`, nothing is encrypted, the data included.
+- The data directory is not needed then.
+
+#### Backups
+
+With SQLite, BBUI makes the copy, while it runs:
+
+```bash
+docker exec <container> node /app/dist-server/bbui.js backup /var/lib/bluebanquise-ui/backup.db
+```
+
+It prints `bbui: backup written to <file>`. The path is the container's, so write it in the data directory, then move the file to another machine. The data directory must be mounted writable, wherever the file goes: SQLite needs it to read a database in use. A name that is taken is refused, with `<file> already exists`, and a directory that does not exist gives `cannot write <file>: …`. Do not copy `bbui.db` itself while BBUI runs: the last writes may be in the file beside it, `bbui.db-wal`.
+
+To restore a backup, as root in the data directory:
+
+```bash
+docker stop <container> &&
+  cp <backup> restored.db &&
+  aside=$(mktemp -d aside.XXXXXX) &&
+  find . -maxdepth 1 \( -name bbui.db -o -name bbui.db-wal -o -name bbui.db-shm \) -exec mv -t "$aside" {} + &&
+  mv restored.db bbui.db &&
+  chown 1000:1000 bbui.db &&
+  docker start <container>
+```
+
+Each step runs only when the one before it worked. After a mistyped container name, nothing has moved and BBUI still runs. After a mistyped file name or a full disk, BBUI stays stopped, and the old database is where it was or in `aside.*`. `find` moves `bbui.db-wal` and `bbui.db-shm` too when they are there, since SQLite would replay an old one over the backup.
+
+With PostgreSQL, use `pg_dump` and your site's own restore. `backup` refuses.
+
+#### Upgrades
+
+`make image` gives the new image the name of the old one. Keep the old one under another name before you build, to be able to go back:
+
+```bash
+docker tag bluebanquise-ui:latest bluebanquise-ui:previous
+```
+
+A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
+
+With SQLite, BBUI first copies the database beside itself, as `bbui.db.before-<version>`, where the version is the new one. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
+
+An older image refuses a database that a newer one has migrated. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
+
+```bash
+docker stop <container> &&
+  cp bbui.db.before-<version> restored.db &&
+  aside=$(mktemp -d aside.XXXXXX) &&
+  find . -maxdepth 1 \( -name bbui.db -o -name bbui.db-wal -o -name bbui.db-shm \) -exec mv -t "$aside" {} + &&
+  mv restored.db bbui.db &&
+  chown 1000:1000 bbui.db &&
+  docker rm <container>
+```
+
+Then give the `docker run` of [Starting it](#starting-it) again, with `bluebanquise-ui:previous` in place of `bluebanquise-ui:latest`. Do not `docker start` the old container: it runs the newer image, which would migrate the copy again.
+
+With PostgreSQL, BBUI makes no copy. Run `pg_dump` before an upgrade.
+
+### Hashing a password
+
+`hash-password` makes the `password_hash` of an account in `users.yml`. It asks for the password twice and shows nothing of it:
+
+```bash
+docker run --rm -it bluebanquise-ui:latest hash-password
+```
+
+A script gives the password on one line through a pipe, with `-i` alone:
+
+```bash
+printf '%s\n' "$password" | docker run --rm -i bluebanquise-ui:latest hash-password
+```
+
+Do not send the output of the first form to a file: the questions would end up in it too.
 
 ## Presenter keys and the Director
 
@@ -383,9 +481,9 @@ On Operations, a viewer reads Now's states and names: who, when and the kind of 
 
 Container-first: the host needs `docker`, `make` and `git`. Nothing else is installed on it. Every target runs in a container as your UID/GID.
 
-One more tool, `flock` (util-linux, which Linux has): the heavy runs of one machine take turns under one lock. `make check`, the image builds (`make build-image`, `make image`, `make lab-image`, and the builds that `make run`, `make test-e2e-image` and the lab targets start with) and the test runs (`make test-e2e`, `make test-e2e-image`, `make test-screens`, `make lab-test`, `make lab-test-slow` and `make lab-packs`) take it themselves, and a second one waits for the first, printing a line to say so. What keeps running does not hold it: the server of `make run`, `make lab-up`, `make lab-packs-up` and `make dev`. `lab-down`, `lab-clean`, `lab-scenario`, `lab-reset`, `lab-logs`, `clean-lab-image`, `lab-packs-down` and `clean-lab-packs` do not take it. Run these targets as they are: inside an outer `flock` on the same file, a run would wait on itself, so it stops at once and says why. Other heavy work on the same machine can take its turn too, with `flock /tmp/bbui-e2e.lock <command>`. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
+One more tool, `flock` (util-linux, which Linux has): the heavy runs of one machine take turns under one lock. `make check`, the image builds (`make build-image`, `make image`, `make lab-image`, and the builds that `make run`, `make test-e2e-image` and the lab targets start with) and the test runs (`make test-e2e`, `make test-e2e-image`, `make test-pg`, `make test-screens`, `make lab-test`, `make lab-test-slow` and `make lab-packs`) take it themselves, and a second one waits for the first, printing a line to say so. What keeps running does not hold it: the server of `make run`, `make lab-up`, `make lab-packs-up` and `make dev`. `lab-down`, `lab-clean`, `lab-scenario`, `lab-reset`, `lab-logs`, `clean-lab-image`, `lab-packs-down` and `clean-lab-packs` do not take it. Run these targets as they are: inside an outer `flock` on the same file, a run would wait on itself, so it stops at once and says why. Other heavy work on the same machine can take its turn too, with `flock /tmp/bbui-e2e.lock <command>`. The lock file is `/tmp/bbui-e2e.lock`; `E2E_LOCK=<path>` moves it, for example `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
 
-Playwright starts one browser per two cores, 8 at most (`tests/workers.ts`): on a 32-core machine its default, 16, takes most of 16 GB of memory. A `make test-e2e`, `make test-e2e-image` or `make test-screens` that is stopped (Ctrl-C, `kill`) removes its containers before it gives the lock back. One killed with `kill -9` cannot: the next run that takes the lock removes what it left, and says so.
+Playwright starts one browser per two cores, 8 at most (`tests/workers.ts`): on a 32-core machine its default, 16, takes most of 16 GB of memory. A `make test-e2e`, `make test-e2e-image`, `make test-pg` or `make test-screens` that is stopped (Ctrl-C, `kill`) removes its containers before it gives the lock back. One killed with `kill -9` cannot: the next run that takes the lock removes what it left, and says so.
 
 `make install` installs exactly what `pnpm-lock.yaml` records (`pnpm install --frozen-lockfile`): it never rewrites the lockfile. After a merge that changes the lockfile, `make check` runs it first, since `node_modules` no longer matches. To change a dependency, `./devctl run pnpm up <package>@<version>` (or `pnpm add`) updates `package.json` and `pnpm-lock.yaml` together: commit both.
 
@@ -413,6 +511,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make format-check`    | Prettier, checks: fails on a file `make format` would change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `make typecheck`       | `tsc --noEmit`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `make test`            | Vitest                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `make test-pg`         | The database tests against PostgreSQL 15 and 18, on a private docker network. Takes the machine lock                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `make test-make`       | Checks that `make run` passes only the `BBUI_*` variables set in your shell, that the machine lock makes heavy runs take turns and never waits on itself, that `make check`, the image builds and the test runs hold it and no server does, that `make check` installs when `node_modules` is behind `pnpm-lock.yaml`, that a stopped or killed e2e run leaves no container beside the next one, the lab-test, lab-test-slow and lab-packs teardown, the lab-up guard, the SIGHUP order, `lab-check`, the tmpfs modes, the tools' healthchecks, `lab-down`, the guards and calls of `lab-scenario`, `lab-reset` and `lab-logs`, that the compose services never run as root, even with `UID` and `GID` unset, and that `make help` lists every target with a `##` description (no docker) |
 | `make build`           | Production build into `dist/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `make test-build`      | Checks that no JavaScript chunk in `dist/` passes 500 kB, the size above which Vite only warns, that the full icon set loads on demand, and that the simulator is in the demo's chunk alone, which a live site never loads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -422,7 +521,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make lab-test`        | The lab tests: the site's packs and BBUI through Apache, with Prometheus, Alertmanager and Alloy running on the rendered configuration and Loki on `lab/config/loki.yml`, then BBUI's pages in a browser, on a compose project of their own that publishes no port. Takes the machine lock, and tears the project down on every exit. About two minutes                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `make lab-test-slow`   | The slow lab tests: the scenarios that wait for the rules' real `for` delays and for `group_wait` (a dead BMC, the world and the chain agreeing, the rack chain, the per-host inhibition), a few minutes each, run like `make lab-test`. Takes the machine lock too                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `make lab-up`          | The lab, once its health answers; it prints the URLs. The ports and their variables are in [The lab](#the-lab). One per machine: a second worktree's `make lab-up` is refused until `make lab-down` runs in the first. Running it again reloads a configuration rendered again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `make lab-down`        | Stops the lab. The data of Prometheus, Alertmanager, Loki and Grafana stays in their volumes for the next `make lab-up`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `make lab-down`        | Stops the lab. The data of Prometheus, Alertmanager, Loki, Grafana and BBUI stays in their volumes for the next `make lab-up`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `make lab-scenario`    | `make lab-scenario S=gpu` (or `rack`, `plan`) plays the next step of that scenario on the running lab, and `AUTO=1` starts its autoplay. It selects the scenario first when another, or none, is selected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `make lab-reset`       | A new world on the running lab: the scenarios start again. The tools keep their data                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `make lab-logs`        | Follows the site's log, the audit lines and the errors, from its last 100 lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -436,7 +535,7 @@ make dev         # Vite dev server on http://localhost:5173
 | `make test-e2e`        | Playwright against the dev server (compose network, no host port needed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `make image`           | Runtime image `bluebanquise-ui:latest`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `make run`             | Run that image read-only on http://localhost:8080                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `make test-e2e-image`  | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `make test-e2e-image`  | Playwright against this worktree's own runtime image (`bluebanquise-ui:e2e-<hash>`, removed by `make clean-e2e-image`), on a private docker network. It also starts a second container with a broken `BBUI_CLUSTER_NAME` to check the warning banner. Then it checks the image in live mode with a database, SQLite and PostgreSQL                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `make test-screens`    | Proves that a change leaves every page as it was: pictures the pages on `SCREENS_BASE` (`origin/main` by default) and on the working tree, and fails on any pixel that differs. See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## The lab
@@ -462,7 +561,7 @@ The packs' addresses are APIs: the lab does not have the packs' web pages. After
 
 The lab never uses port 8080, which is the demo's (`make run`), and `make lab-up` refuses it for any of the four. The `make lab-test` runs publish nothing. One lab runs per machine.
 
-`make lab-down` keeps the data of Prometheus, Alertmanager, Loki and Grafana in four named volumes, so a restart picks up where the lab stopped. `make lab-clean` drops them. If you left a lab running from before the control page, its containers have anonymous volumes that the new `make lab-down` does not remove: run `make lab-clean` once.
+`make lab-down` keeps the data of Prometheus, Alertmanager, Loki, Grafana and BBUI in five named volumes, so a restart picks up where the lab stopped. `make lab-clean` drops them. If you left a lab running from before the control page, its containers have anonymous volumes that the new `make lab-down` does not remove: run `make lab-clean` once.
 
 ### Accounts
 
@@ -504,7 +603,7 @@ Prometheus evaluates seven files of production rules, copied unchanged from my a
 
 ### Memory and health
 
-The lab starts eight containers and sets a limit on each. Together they can use up to about 5.2 GiB, the sum of the limits. Grafana takes the largest share. After two hours, with the three scenarios run through, the seven other than BBUI used about 1.9 GiB. BBUI peaked at 259 MiB in a burst of logins and reads.
+The lab runs eight containers and sets a limit on each. A ninth gives BBUI its data directory, then ends. Together they can use up to about 5.2 GiB, the sum of the limits. Grafana takes the largest share. After two hours, with the three scenarios run through, the seven other than BBUI used about 1.9 GiB. BBUI peaked at 259 MiB in a burst of logins and reads.
 
 When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks the site, Prometheus with its targets and rules, Alertmanager, Loki, Alloy and BBUI, and says which one fails.
 
@@ -571,7 +670,7 @@ The limits of the comparison's containers add up to 1.5 GiB. The packs' containe
 
 ## CI and release
 
-- `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, three jobs: `make build-image install check`, `make image`, and `make build-image install test-e2e-image`.
+- `.github/workflows/ci.yml`, on pull requests to `main` and pushes to `main`, four jobs: `make build-image install check`, `make image`, `make build-image install test-e2e-image`, and `make build-image install test-pg`.
 - `.github/workflows/release.yml`, on `v*` tags: builds the image and pushes `ghcr.io/sckyzo/bluebanquise-ui` to GHCR, tagged with the Git tag and `latest`. While the UI runs on the simulator, `latest` follows every tag, pre-releases included; once real sources replace the simulator, it will follow final releases only.
 
 Changes reach `main` through pull requests, and I merge them once CI is green.
