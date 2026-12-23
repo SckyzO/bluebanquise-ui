@@ -349,12 +349,10 @@ To restore a backup, as root in the data directory:
 docker stop <container>
 cp <backup> restored.db
 mv bbui.db bbui.db-wal bbui.db-shm "$(mktemp -d aside.XXXXXX)"
-mv restored.db bbui.db
-chown 1000:1000 bbui.db
-docker start <container>
+mv restored.db bbui.db && chown 1000:1000 bbui.db && docker start <container>
 ```
 
-If `cp` fails, on a mistyped name for instance, stop there: nothing has moved yet, and going on would start BBUI on a new, empty database.
+If `cp` fails, on a mistyped name for instance, stop there: nothing has moved yet. The last line goes no further without the copy, so that BBUI never starts on a new, empty database.
 
 Move all three files: SQLite would replay an old `bbui.db-wal` over the backup. After a clean stop the last two are often gone, and `mv` says so: that is fine.
 
@@ -378,9 +376,7 @@ An older image refuses a database that a newer one has migrated. To go back, put
 docker stop <container>
 cp bbui.db.before-<version> restored.db
 mv bbui.db bbui.db-wal bbui.db-shm "$(mktemp -d aside.XXXXXX)"
-mv restored.db bbui.db
-chown 1000:1000 bbui.db
-docker rm <container>
+mv restored.db bbui.db && chown 1000:1000 bbui.db && docker rm <container>
 ```
 
 Here too, stop if `cp` fails. Then give the `docker run` of [Starting it](#starting-it) again, with `bluebanquise-ui:previous` in place of `bluebanquise-ui:latest`. Do not `docker start` the old container: it runs the newer image, which would migrate the copy again.
