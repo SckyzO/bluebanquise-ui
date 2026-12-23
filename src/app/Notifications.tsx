@@ -11,6 +11,7 @@ import { formatClock, useTimeZone, zoneSuffix } from './time';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
 const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
+const selectNoJobs = (s: Snapshot) => s.reads.packJobs.asOf === null;
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
 
@@ -30,6 +31,7 @@ export function Notifications() {
   const { canRead } = useRole();
   const alertsRead = useSnapshot(selectAlertsRead);
   const noAlerts = alertsRead.asOf === null;
+  const noJobs = useSnapshot(selectNoJobs);
   const timeZone = useTimeZone();
   const notifications = useMemo(
     () => (canRead ? all : all.filter((n) => n.kind === 'alert')),
@@ -100,7 +102,9 @@ export function Notifications() {
               subtitle={
                 noAlerts
                   ? noDataText({ read: alertsRead, source: 'Alertmanager' })
-                  : 'Alerts and finished jobs show up here.'
+                  : noJobs
+                    ? 'Alerts show up here.'
+                    : 'Alerts and finished jobs show up here.'
               }
             />
           ) : (

@@ -226,6 +226,14 @@ describe('the shell of a live site', () => {
     expect(screen.queryByText('See all 6')).toBeNull();
   });
 
+  it('does not promise finished jobs in the bell while the packs give none', async () => {
+    await openLive('/');
+    fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(
+      /No notificationAlerts show up here\.$/
+    );
+  });
+
   const search = (text: string) => {
     fireEvent.click(screen.getByRole('button', { name: /Search pages and hosts/ }));
     fireEvent.change(screen.getByPlaceholderText(/page or host/), {
