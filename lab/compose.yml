@@ -31,7 +31,8 @@
 # for 30 s (a new wrong password each time, as BBUI remembers a login that passes: 2346 checks). With
 # 4 loops of an operator's biggest reads through the relay beside the logins, for 30 s, under a limit
 # of 448m: 259 MiB, for 1353 rounds of reads. 2 x 259 rounds up to 576m. It was not measured over
-# hours of the demo.
+# hours of the demo. With its SQLite database (2026-12-23), 72 MiB after the tests of make lab-test,
+# 3 MiB more; the burst was not run again, and twice 259 + 3 MiB still fits.
 # The runners' limits are in compose.test.yml. Measure again after a change to the site or to BBUI's
 # server.
 services:
