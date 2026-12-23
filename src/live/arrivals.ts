@@ -47,17 +47,29 @@ function finderIn(alerts: Alert[]): (labels: Labels) => Alert | null {
   };
 }
 
-/** The `fp` of the alerts of Prometheus that Alertmanager holds, whatever their state there. */
-function heldOf(pending: Alert[], firing: Alert[], reached: Alert[]): string[] {
+/**
+ * The `fp` of the alerts of Prometheus that Alertmanager holds, whatever their state there.
+ * `matched` has the `fp` of the alerts of Alertmanager found by their labels so far, and takes the
+ * new ones.
+ */
+function heldOf(
+  pending: Alert[],
+  firing: Alert[],
+  reached: Alert[],
+  matched: Set<string>
+): string[] {
   const find = finderIn([...pending, ...firing]);
   const held: string[] = [];
   // A site can change a label on the way: what is found by no label is by its name and host. Not a
-  // pending alert: an old answer of Alertmanager would hide it behind its twin.
+  // pending alert: an old answer of Alertmanager would hide it behind its twin. Nor for one found by
+  // its labels before: nothing changes them, so it has resolved, and its twin is another alert.
   const others = new Set<string>();
   for (const alert of reached) {
     const found = find(alert.labels);
-    if (found === null) others.add(alertKey(alert));
-    else held.push(found.fp);
+    if (found !== null) {
+      held.push(found.fp);
+      matched.add(alert.fp);
+    } else if (!matched.has(alert.fp)) others.add(alertKey(alert));
   }
   return [...held, ...firing.filter((a) => others.has(alertKey(a))).map((a) => a.fp)];
 }
@@ -88,6 +100,8 @@ export function createArrivals(rules: AlertRules) {
    * Alertmanager that has it no more: the alert has resolved.
    */
   const held = new Set<string>();
+  /** The alerts that Alertmanager lists and that Prometheus had under the same labels. */
+  const matched = new Set<string>();
   let lastAnswer = 0;
   // Alertmanager holds an ignored alert too, and an external label can be what makes it one.
   const everything: AlertRules = { ...rules, ignore: null };
@@ -110,7 +124,9 @@ export function createArrivals(rules: AlertRules) {
     const pending = fromPromAlerts(data, rules, known);
     const firing = fromPromFiring(data, rules, known);
     const reached = fromAmAlerts(alertmanager.data ?? [], everything, known);
-    for (const fp of heldOf(pending, firing, reached)) held.add(fp);
+    const listedThere = new Set(reached.map((a) => a.fp));
+    for (const fp of matched) if (!listedThere.has(fp)) matched.delete(fp);
+    for (const fp of heldOf(pending, firing, reached, matched)) held.add(fp);
 
     const { failure } = alertmanager;
     const unknown = holds(failure) && failure.kind !== 'down';

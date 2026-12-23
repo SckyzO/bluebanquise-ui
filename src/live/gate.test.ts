@@ -71,6 +71,28 @@ describe('createGate', () => {
     expect(out()).toEqual(['a', 'b', 'e']);
   });
 
+  it.each<[string, (end: { answer(): void; fail(error: Error): void }) => void]>([
+    ['answers', (end) => end.answer()],
+    ['rejects a question', (end) => end.fail(new ReadError('rejected', 'Wrong question'))],
+  ])('asks those that wait when one fails while the tool %s', async (_, reply) => {
+    const { question, ends, out } = setup();
+    const [slow, , third, fourth] = ['a', 'b', 'c', 'd'].map((name) => question(name));
+    await settle();
+    reply(ends.b!);
+    await settle();
+    ends.a!.fail(new ReadError('down', 'Prometheus took more than 30 seconds.'));
+    await expect(slow).rejects.toThrow('30 seconds');
+    await settle();
+    expect(out()).toEqual(['a', 'b', 'c', 'd']);
+    // Nothing has answered since the third left: the tool hangs from here on.
+    const last = question('e');
+    const down = new ReadError('down', 'Prometheus does not answer.');
+    ends.c!.fail(down);
+    for (const asked of [third, last]) await expect(asked).rejects.toBe(down);
+    ends.d!.answer();
+    expect(await fourth).toBe('d');
+  });
+
   it('keeps no listener on the signal of a question that has ended', async () => {
     const { question, ends } = setup();
     const { signal } = new AbortController();

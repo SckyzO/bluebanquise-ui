@@ -1,6 +1,6 @@
 // One read of the live source, repeated: its last answer, the time of it, its failure.
 import { LoginRefused } from '../app/session';
-import { isSilence, NO_PART, type Part } from '../data/normalize/parts';
+import { holds, isSilence, NO_PART, type Part } from '../data/normalize/parts';
 import type { Clock } from './clock';
 import { ReadError } from './http';
 
@@ -22,6 +22,12 @@ export const RETRY_MS = 30_000;
  * nobody asked. The 5 s are for the timers that come late.
  */
 const NEXT_MS = RETRY_MS + 5_000;
+/**
+ * A question that ends later than that after it was due, or after it left, was not out all that
+ * time: the tab was hidden, or the machine slept. In minutes, since a hidden tab can slow the
+ * timers to one a minute, that of the question and that of its time limit.
+ */
+const GAP_MS = 180_000;
 
 /**
  * Repeats `read`, one period after the end of the one before, so never two at once. It ends for
@@ -52,6 +58,8 @@ export function createPoller<T>({
   let hold = { since: 0, ms: 0 };
   // Never more than the hold itself, even when the clock has gone back since.
   const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
+  /** When the read after the last failure was due, on the browser's clock. */
+  let dueAt = 0;
 
   const readAfter = (ms: number) => {
     cancelNext = clock.after(ms, () => void run());
@@ -60,11 +68,14 @@ export function createPoller<T>({
   /**
    * Since when a source gives nothing, at its first failure: its last answer, which is the time of
    * its tile, or else the question, `leftAt` on the browser's clock. The host list is read every
-   * ten minutes, and most reads stop while a tab is hidden or a machine sleeps.
+   * ten minutes, and most reads stop while a tab is hidden or a machine sleeps. When the machine
+   * slept on the question, it is the failure: nothing was known in between.
    */
   function silentSince(leftAt: number): number {
     // Both clocks can be set, or corrected, while the question is out.
-    const left = now() - Math.max(0, clock.now() - leftAt);
+    const outMs = Math.max(0, clock.now() - leftAt);
+    if (outMs > GAP_MS) return now();
+    const left = now() - outMs;
     const { at } = part;
     return at !== null && left >= at && left - at <= NEXT_MS ? at : left;
   }
@@ -78,10 +89,16 @@ export function createPoller<T>({
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
     // A tool that refused for an hour and goes silent has been silent for one read.
-    const { since, count } =
+    const row =
       part.failure !== null && isSilence(part.failure.kind) === isSilence(kind)
         ? part.failure
-        : { since: silentSince(leftAt), count: 0 };
+        : null;
+    // After a time when nobody asked, a row is dated anew. One that held still does: the banner of
+    // an outage must not go away when the reader comes back to the tab.
+    const { since, count } =
+      row !== null && clock.now() - dueAt <= GAP_MS
+        ? row
+        : { since: silentSince(leftAt), count: holds(row) ? row.count : 0 };
     // One that no second try will confirm soon counts for two: it shows at once (`holds`).
     const tries = waitMs === undefined ? 1 : 2;
     part = { ...part, failure: { kind, message, since, count: count + tries } };
@@ -107,6 +124,7 @@ export function createPoller<T>({
         return;
       }
       waitMs = fail(error, leftAt);
+      dueAt = clock.now() + waitMs;
     }
     reading = null;
     readAfter(waitMs);
