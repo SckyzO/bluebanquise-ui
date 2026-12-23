@@ -11,6 +11,7 @@ import { createLabDirector } from './director';
 import { createControlHandler } from './http/control';
 import { readPage } from './http/page';
 import { createNotifications } from './notifications';
+import { createProposed } from './proposed';
 import { createWorldRef, type WorldRef } from './world';
 
 const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'control');
@@ -33,6 +34,7 @@ beforeEach(async () => {
     createControlHandler({
       world: ref.get,
       director,
+      proposed: createProposed(true),
       notifications: createNotifications(),
       health: () => Promise.resolve({ ok: true, parts: [] }),
       stepAlert: () => Promise.reject(new Error('not used')),

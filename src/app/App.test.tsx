@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG } from '../config';
+import { DEFAULT_CONFIG, LIVE_DEFAULTS } from '../config';
 import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { App } from './App';
+import { DirectorProvider } from './directorContext';
 import { routes } from './routes';
 
 // The full icon set is about 2,500 modules (linkIcons.test.tsx loads it): one is enough here.
@@ -14,15 +15,21 @@ vi.mock('./lucideIcons.a-l', async () => {
 });
 vi.mock('./lucideIcons.m-z', () => ({ default: {} }));
 
-const renderAt = (path: string, config = DEFAULT_CONFIG) =>
-  render(
-    <DataSourceProvider source={createSimulatorSource()}>
-      <App
-        router={createMemoryRouter(routes, { initialEntries: [path] })}
-        loaded={{ config, warning: null }}
-      />
+// The demo's roles with no Director; `demo` renders with one. Shell.test.tsx renders a live site.
+const renderAt = (path: string, config = DEFAULT_CONFIG, { demo = false } = {}) => {
+  const source = createSimulatorSource();
+  const app = (
+    <App
+      router={createMemoryRouter(routes, { initialEntries: [path] })}
+      loaded={{ config, warning: null }}
+    />
+  );
+  return render(
+    <DataSourceProvider source={source}>
+      {demo ? <DirectorProvider director={source.director}>{app}</DirectorProvider> : app}
     </DataSourceProvider>
   );
+};
 
 describe('App', () => {
   afterEach(() => {
@@ -153,7 +160,7 @@ describe('App', () => {
   });
 
   it('orders the topbar: search, simulated cluster, customize, notifications, profile', () => {
-    renderAt('/');
+    renderAt('/', DEFAULT_CONFIG, { demo: true });
     const controls = [
       screen.getByRole('button', { name: /Search pages and hosts/ }),
       screen.getByText('Simulated cluster'),
@@ -213,6 +220,47 @@ describe('App', () => {
     expect(names.indexOf('Operations')).toBe(names.indexOf('Overview') + 1);
   });
 
+  describe('the tools', () => {
+    const TOOLS = ['Grafana', 'Alertmanager', 'Prometheus', 'Thanos', 'Loki'];
+    const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    const shown = () => TOOLS.filter((name) => sidebar().queryByRole('button', { name }) !== null);
+
+    it('leaves out a tool whose link is not set', () => {
+      renderAt('/', { ...DEFAULT_CONFIG, links: { ...DEFAULT_CONFIG.links, grafana: null } });
+      expect(shown()).toEqual(['Alertmanager', 'Prometheus', 'Thanos', 'Loki']);
+    });
+
+    it('has no Tools section when no link is set', () => {
+      renderAt('/', LIVE_DEFAULTS);
+      expect(shown()).toEqual([]);
+      expect(sidebar().queryByText('Tools')).toBeNull();
+      expect(sidebar().getByText('Monitoring')).toBeInTheDocument();
+    });
+
+    it('opens a tool and a custom link in a new tab without a Director', () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      renderAt('/', {
+        ...DEFAULT_CONFIG,
+        customLinks: [{ name: 'Wiki', url: 'https://wiki.example.org' }],
+      });
+      fireEvent.click(sidebar().getByRole('button', { name: 'Prometheus' }));
+      fireEvent.click(sidebar().getByRole('button', { name: 'Wiki' }));
+      expect(open.mock.calls).toEqual([
+        ['http://mg1:9090', '_blank', 'noopener,noreferrer'],
+        ['https://wiki.example.org', '_blank', 'noopener,noreferrer'],
+      ]);
+      expect(screen.queryByText(/Would open/)).toBeNull();
+    });
+
+    it('says where a tool would open in the demo, and opens nothing', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      renderAt('/', DEFAULT_CONFIG, { demo: true });
+      fireEvent.click(sidebar().getByRole('button', { name: 'Prometheus' }));
+      expect(await screen.findByText('Would open http://mg1:9090')).toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
+    });
+  });
+
   describe('custom links', () => {
     const withLinks = {
       ...DEFAULT_CONFIG,
@@ -236,7 +284,7 @@ describe('App', () => {
     });
 
     it('a click shows Would open {url} and does not navigate', async () => {
-      renderAt('/', withLinks);
+      renderAt('/', withLinks, { demo: true });
       fireEvent.click(sidebar().getByRole('button', { name: 'Wiki' }));
       expect(await screen.findByText('Would open https://wiki.example.org')).toBeInTheDocument();
       expect(sidebar().queryByRole('link', { name: 'Wiki' })).toBeNull();

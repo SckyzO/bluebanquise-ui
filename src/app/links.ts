@@ -1,9 +1,10 @@
-// Where every deep link leads, built from the links of config.json. The POC opens nothing: the
-// page shows the target in a toast.
+// Where every deep link leads, built from the links of config.json: null for a link that is not
+// set, and the page leaves out what would lead there.
 import type { Config } from '../config';
 
 /** The Grafana node dashboard, on the host. */
-export function grafanaUrl(links: Config['links'], host: string): string {
+export function grafanaUrl(links: Config['links'], host: string): string | null {
+  if (links.grafana === null) return null;
   const url = new URL(links.grafana);
   url.searchParams.set('var-host', host);
   return url.toString();
@@ -14,7 +15,8 @@ export function grafanaUrl(links: Config['links'], host: string): string {
  * `panes` is a JSON object of panes, `schemaVersion` is 1. The POC knows no datasource uid, so it
  * names the datasource `loki`. The range is the last hour.
  */
-export function exploreUrl(links: Config['links'], logql: string): string {
+export function exploreUrl(links: Config['links'], logql: string): string | null {
+  if (links.explore === null) return null;
   const url = new URL(links.explore);
   const datasource = { type: 'loki', uid: 'loki' };
   url.searchParams.set(
@@ -32,7 +34,8 @@ export function exploreUrl(links: Config['links'], logql: string): string {
 }
 
 /** The Alertmanager alert list, filtered on the host when there is one. */
-export function alertmanagerUrl(links: Config['links'], host?: string): string {
+export function alertmanagerUrl(links: Config['links'], host?: string): string | null {
+  if (links.alertmanager === null) return null;
   const base = links.alertmanager.replace(/\/+$/, '');
   if (host === undefined) return `${base}/#/alerts`;
   return `${base}/#/alerts?filter=${encodeURIComponent(`{host="${host}"}`)}`;
@@ -43,14 +46,16 @@ export function alertmanagerAlertUrl(
   links: Config['links'],
   name: string,
   host: string | null
-): string {
+): string | null {
+  if (links.alertmanager === null) return null;
   const base = links.alertmanager.replace(/\/+$/, '');
   const matchers = [`alertname="${name}"`, ...(host === null ? [] : [`host="${host}"`])];
   return `${base}/#/alerts?filter=${encodeURIComponent(`{${matchers.join(', ')}}`)}`;
 }
 
 /** The Prometheus expression browser on the series of the host. */
-export function prometheusUrl(links: Config['links'], host: string): string {
+export function prometheusUrl(links: Config['links'], host: string): string | null {
+  if (links.prometheus === null) return null;
   const base = links.prometheus.replace(/\/+$/, '');
   return `${base}/query?g0.expr=${encodeURIComponent(`{instance="${host}"}`)}`;
 }

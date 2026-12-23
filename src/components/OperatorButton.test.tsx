@@ -6,7 +6,9 @@ import { OperatorButton } from './OperatorButton';
 
 const as = (role: Role, ui: ReactElement) =>
   render(
-    <RoleContext.Provider value={{ role, setRole: () => undefined, canAct: role === 'operator' }}>
+    <RoleContext.Provider
+      value={{ user: 'jdoe', role, setRole: () => undefined, canAct: role === 'operator' }}
+    >
       {ui}
     </RoleContext.Provider>
   );

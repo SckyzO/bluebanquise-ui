@@ -36,7 +36,7 @@ function renderLine(
   const onTakeOver = vi.fn();
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
       </RoleContext>
     </DataSourceProvider>

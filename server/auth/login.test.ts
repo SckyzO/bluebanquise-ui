@@ -1,0 +1,152 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { UNKNOWN_USER_HASH, verifyPassword } from './hash';
+import { createLoginCache, LOGIN_TTL_MS } from './login';
+
+type Pending = { resolve(ok: boolean): void; reject(error: Error): void };
+
+let calls: number;
+let pending: Pending[];
+let now: number;
+let version: number;
+let cache: ReturnType<typeof createLoginCache>;
+
+beforeEach(() => {
+  calls = 0;
+  pending = [];
+  now = 1_000;
+  version = 1;
+  cache = createLoginCache({
+    verify: () => {
+      calls++;
+      return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+    },
+    now: () => now,
+    version: () => version,
+  });
+});
+
+/** Ends the oldest check still running. */
+function settle(ok: boolean): void {
+  pending.shift()!.resolve(ok);
+}
+
+/** Logs jdoe in, so that the pass is remembered. */
+async function pass(): Promise<void> {
+  const login = cache.verify('h', 'pw', 'jdoe');
+  settle(true);
+  expect(await login).toBe(true);
+}
+
+describe('a pass', () => {
+  it('is remembered for 5 minutes', async () => {
+    expect(LOGIN_TTL_MS).toBe(300_000);
+    await pass();
+    now += 299_999;
+    expect(await cache.verify('h', 'pw', 'jdoe')).toBe(true);
+    expect(calls).toBe(1);
+    now += 1;
+    void cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+  });
+
+  it('keeps two users apart, even with the same password and hash', async () => {
+    await pass();
+    void cache.verify('h', 'pw', 'akim');
+    expect(calls).toBe(2);
+  });
+
+  it('says nothing of another password or another hash', async () => {
+    await pass();
+    void cache.verify('h', 'other', 'jdoe');
+    void cache.verify('other', 'pw', 'jdoe');
+    expect(calls).toBe(3);
+  });
+
+  it('is forgotten when the users change', async () => {
+    await pass();
+    version++;
+    void cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+  });
+});
+
+describe('a check that does not pass', () => {
+  it('is never remembered when it fails', async () => {
+    const wrong = cache.verify('h', 'nope', 'jdoe');
+    settle(false);
+    expect(await wrong).toBe(false);
+    void cache.verify('h', 'nope', 'jdoe');
+    expect(calls).toBe(2);
+  });
+
+  it('reaches everyone who waits when it throws, and is not remembered', async () => {
+    const all = Array.from({ length: 3 }, () => cache.verify('h', 'pw', 'jdoe'));
+    const error = new Error('no thread');
+    pending.shift()!.reject(error);
+    expect(await Promise.allSettled(all)).toEqual(
+      Array(3).fill({ status: 'rejected', reason: error })
+    );
+    expect(calls).toBe(1);
+    void cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+  });
+});
+
+describe('requests that arrive together', () => {
+  it.each([true, false])('share one check that answers %s', async (ok) => {
+    const all = Array.from({ length: 10 }, () => cache.verify('h', 'pw', 'jdoe'));
+    settle(ok);
+    expect(await Promise.all(all)).toEqual(Array(10).fill(ok));
+    expect(calls).toBe(1);
+  });
+});
+
+describe('users that change during a check', () => {
+  it('forgets a check that began before', async () => {
+    const old = cache.verify('h', 'pw', 'jdoe');
+    version++;
+    settle(true);
+    expect(await old).toBe(true);
+    void cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+  });
+
+  it('forgets it too when another login has seen the change first', async () => {
+    const old = cache.verify('h', 'pw', 'jdoe');
+    version++;
+    void cache.verify('h', 'pw', 'akim');
+    settle(true);
+    expect(await old).toBe(true);
+    void cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(3);
+  });
+
+  it('gives a later caller a check of its own', async () => {
+    const before = cache.verify('h', 'pw', 'jdoe');
+    version++;
+    const after = cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+    settle(true);
+    expect(await before).toBe(true);
+    // The old check ended; the new one still runs and is still shared.
+    const joined = cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+    settle(false);
+    expect(await Promise.all([after, joined])).toEqual([false, false]);
+  });
+});
+
+it('never remembers an unknown name', async () => {
+  let checks = 0;
+  const real = createLoginCache({
+    verify: (hash, password) => {
+      checks++;
+      return verifyPassword(hash, password, () => {});
+    },
+    now: () => now,
+    version: () => version,
+  });
+  expect(await real.verify(UNKNOWN_USER_HASH, 'unknown user', 'mallory')).toBe(true);
+  expect(await real.verify(UNKNOWN_USER_HASH, 'unknown user', 'mallory')).toBe(true);
+  expect(checks).toBe(2);
+});

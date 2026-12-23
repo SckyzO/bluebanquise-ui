@@ -33,4 +33,22 @@ describe('createMetrics', () => {
     expect(lines[2]).toContain('code="200"');
     expect(lines[3]).toContain('code="404"');
   });
+
+  it('counts the relay apart, sorted by tool then code', () => {
+    const metrics = createMetrics();
+    metrics.count('page', 200);
+    metrics.countRelay('prometheus', 502);
+    metrics.countRelay('loki', 200);
+    metrics.countRelay('prometheus', 200);
+    metrics.countRelay('prometheus', 502);
+    expect(metrics.render()).toBe(
+      `${HEADER}\n` +
+        'bbui_http_requests_total{route="page",code="200"} 1\n' +
+        '# HELP bbui_relay_requests_total Requests to the relay, by tool and status code answered.\n' +
+        '# TYPE bbui_relay_requests_total counter\n' +
+        'bbui_relay_requests_total{tool="loki",code="200"} 1\n' +
+        'bbui_relay_requests_total{tool="prometheus",code="200"} 1\n' +
+        'bbui_relay_requests_total{tool="prometheus",code="502"} 2\n'
+    );
+  });
 });

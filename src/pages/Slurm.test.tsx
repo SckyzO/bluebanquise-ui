@@ -54,7 +54,7 @@ function renderSlurm(
   const ui = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter>
             <Slurm />
           </MemoryRouter>
@@ -470,7 +470,9 @@ describe('the partitions panel', () => {
         <ConfigContext value={{ config, warning: null }}>
           <PreferencesContext value={prefs}>
             <DataSourceProvider source={createSimulatorSource()}>
-              <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+              <RoleContext
+                value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}
+              >
                 <MemoryRouter>
                   <Slurm />
                 </MemoryRouter>
@@ -598,7 +600,7 @@ describe('the KPI row', () => {
     const page = (
       <ConfigContext value={{ config, warning: null }}>
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+          <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
             <MemoryRouter>
               <Slurm />
             </MemoryRouter>

@@ -25,8 +25,8 @@ COPY --from=build --chown=root:root /app/dist-lab /app/dist-lab
 COPY --chown=root:root lab/site/control/index.html lab/site/control/control.css lab/site/control/main.js lab/site/control/page.js lab/site/control/view.js /app/dist-lab/control/
 
 USER node
-# Supervision, Operation, Slurm, slurmrestd, then node, dcgm, ipmi, slurm and Supervision exporters, then the control API.
-EXPOSE 8091 8092 8095 6820 9100 9400 9290 9341 9810 8081
+# The federator, Supervision, Operation, Slurm, slurmrestd, then node, dcgm, ipmi, slurm and Supervision exporters, then the control API.
+EXPOSE 8090 8091 8092 8095 6820 9100 9400 9290 9341 9810 8081
 # Every check starts a Node process in the site's memory cgroup. During the start period the checks
 # run every --start-interval (1 s, so that up is quick), after it every --interval (30 s, so that
 # the steady cost is small). Needs Docker 25 or later.

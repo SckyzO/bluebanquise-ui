@@ -32,7 +32,7 @@ afterEach(() => {
 function renderMap(role: Role, map: ReactNode, source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter>
           <Routes>
             <Route path="/" element={map} />

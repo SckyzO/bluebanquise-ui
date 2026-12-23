@@ -10,7 +10,7 @@ import { useThread } from './useThread';
 function withSource(source: DataSource, role: Role = 'operator') {
   return ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         {children}
       </RoleContext>
     </DataSourceProvider>

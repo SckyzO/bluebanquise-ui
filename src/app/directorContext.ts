@@ -15,7 +15,7 @@ export function DirectorProvider({
   director,
   children,
 }: {
-  director: Director;
+  director: Director | null;
   children?: ReactNode;
 }) {
   return createElement(DirectorContext, { value: director }, children);

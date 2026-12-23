@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # `make run` must pass a BBUI_* variable to the container only when the caller set it. A bare
-# `docker run -e VAR` for an unset VAR removes VAR from the container, image default included,
-# and /config.json is then served with its ${BBUI_*} placeholders left in. Reads the command
-# line with `make -n`: nothing is built or run, docker is not needed.
+# `docker run -e VAR` for an unset VAR removes VAR from the container, image default included.
+# Reads the command line with `make -n`: nothing is built or run, docker is not needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-# Every BBUI_* variable the image gives a default to, read from the Dockerfile's ENV block, so a
-# variable added there and forgotten in the Makefile's BBUI_VARS fails here.
-mapfile -t vars < <(grep -o 'BBUI_[A-Z_]*=' Dockerfile | tr -d = | sort -u)
-if [ "${#vars[@]}" -eq 0 ]; then
-  echo "FAIL: no BBUI_* variable found in the Dockerfile's ENV block" >&2
+# Every BBUI_* variable that has a default, read from the Dockerfile's ENV and from the server's
+# DEMO_ENV, so a variable added there and forgotten in the Makefile's BBUI_VARS fails here.
+config=server/http/configJson.ts
+mapfile -t vars < <(
+  {
+    sed -nE 's/^(ENV)? +(BBUI_[A-Z_]+)=.*/\2/p' Dockerfile
+    sed -nE '/^export const DEMO_ENV/,/^}/s/^ +(BBUI_[A-Z_]+):.*/\1/p' "$config"
+  } | sort -u
+)
+# Ten in DEMO_ENV and BBUI_BASE_PATH: fewer means that one of the two is no longer read.
+if [ "${#vars[@]}" -lt 11 ]; then
+  echo "FAIL: ${#vars[@]} BBUI_* variables found in the Dockerfile's ENV and in DEMO_ENV ($config), not 11 or more" >&2
   exit 1
 fi
 # MAKEFLAGS and friends too: run from `make check BBUI_X=...`, they would hand BBUI_X to the sub-make.
@@ -25,7 +31,7 @@ fail() {
   status=1
 }
 
-# 1. Nothing set: no BBUI_* flag at all, the image defaults apply.
+# 1. Nothing set: no BBUI_* flag at all, the defaults apply.
 out=$(env "${clean_env[@]}" make -s -n run)
 grep -q -- '-e BBUI_' <<< "$out" && fail "no BBUI_* variable set, yet make run passes one" "$out"
 
@@ -38,10 +44,10 @@ grep -q -- '-e BBUI_GRAFANA_URL' <<< "$out" && fail "BBUI_GRAFANA_URL not set, y
 out=$(env "${clean_env[@]}" make -s -n run BBUI_GRAFANA_URL=http://grafana:3000)
 grep -q -- '-e BBUI_GRAFANA_URL' <<< "$out" || fail "BBUI_GRAFANA_URL set on the make command line, not passed" "$out"
 
-# 4. Every variable the image has a default for can be overridden: set alone, it is passed.
+# 4. Every variable that has a default can be overridden: set alone, it is passed.
 for v in "${vars[@]}"; do
   out=$(env "${clean_env[@]}" "$v=x" make -s -n run)
-  grep -q -- "-e $v\b" <<< "$out" || fail "$v has an image default but make run does not pass it" "$out"
+  grep -q -- "-e $v\b" <<< "$out" || fail "$v has a default but make run does not pass it" "$out"
 done
 
 [ "$status" -eq 0 ] && echo "ok: make run passes only the BBUI_* variables that are set"

@@ -23,7 +23,7 @@ function renderTab(
   prepare?.(source);
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter initialEntries={[url]}>
           <JournalTab />
           <Where />
@@ -253,7 +253,7 @@ describe('JournalTab', () => {
     const source = { ...real, queryJournal } as DataSource;
     render(
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <MemoryRouter>
             <JournalTab />
           </MemoryRouter>

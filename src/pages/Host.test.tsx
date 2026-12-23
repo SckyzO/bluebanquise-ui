@@ -136,7 +136,7 @@ function mount(
   function Harness() {
     const [r, setR] = useState<Role>(role);
     return (
-      <RoleContext value={{ role: r, setRole: setR, canAct: r !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role: r, setRole: setR, canAct: r !== 'viewer' }}>
         <button onClick={() => setR('viewer')}>Become viewer</button>
         {/* The Shell's batches, which the actions on nodes go through. */}
         <BatchRunner>

@@ -134,7 +134,7 @@ export function dialogSource(packs: Actions = stubAct()) {
         { source },
         createElement(
           RoleContext,
-          { value: { role, setRole: () => {}, canAct: role !== 'viewer' } },
+          { value: { user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' } },
           createElement(
             PreferencesContext,
             { value: UTC },

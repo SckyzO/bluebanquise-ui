@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 async function start(basePath: string): Promise<void> {
-  const site = loadSite(dir, basePath);
+  const site = loadSite(dir, { basePath, mode: 'demo', tools: ['loki', 'slurmrestd'] });
   const config = makeAsset(Buffer.from('{"clusterName":"zephyr"}'), 'application/json');
   server = createServer(createHandler({ site, config, basePath, metrics: createMetrics() }));
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));

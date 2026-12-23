@@ -121,6 +121,7 @@ async function run(opts: {
   prometheus?: string;
   loki?: string;
   alloy?: Routes;
+  bbui?: Routes;
   lag?: number;
   prodRules?: string[];
   timeoutMs?: number;
@@ -130,6 +131,7 @@ async function run(opts: {
   const loki =
     opts.loki ?? (await lokiStandIn({ values: [[`${NOW - 3000}000000`, 'a line']] })).url;
   const alloy = await standIn(opts.alloy ?? { '/-/ready': { body: 'ready' } });
+  const bbui = await standIn(opts.bbui ?? { '/readyz': { body: 'ok' } });
   return checkHealth({
     world: () => ({ now: NOW }) as never,
     now: () => NOW + (opts.lag ?? 300),
@@ -137,6 +139,7 @@ async function run(opts: {
     alertmanager,
     loki,
     alloy,
+    bbui,
     prodRules: opts.prodRules ?? ['ntp.yml'],
     timeoutMs: opts.timeoutMs,
   });
@@ -157,6 +160,7 @@ describe('checkHealth', () => {
       ['loki', true],
       ['logs', true],
       ['alloy', true],
+      ['bbui', true],
     ]);
     expect(part(report, 'site').detail).toBe('lag 300 ms');
     expect(part(report, 'targets').detail).toBe('2 targets');
@@ -197,6 +201,12 @@ describe('checkHealth', () => {
     expect(part(report, 'alloy').ok).toBe(false);
     expect(part(report, 'alloy').detail).toContain('503');
     expect(part(report, 'loki').ok).toBe(true);
+  });
+
+  it('fails BBUI when its /readyz answers 503', async () => {
+    const report = await run({ bbui: { '/readyz': { status: 503 } } });
+    expect(part(report, 'bbui')).toEqual({ name: 'bbui', ok: false, detail: 'status 503' });
+    expect(report.ok).toBe(false);
   });
 
   it('does not hang on a mute Loki', async () => {

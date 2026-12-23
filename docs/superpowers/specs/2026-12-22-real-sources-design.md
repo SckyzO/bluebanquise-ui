@@ -118,6 +118,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 **Logins.** Every path under the base path asks for the packs' Basic login (`server/auth/`), pages included.
 
 - A checked login is remembered for 5 minutes, keyed as the store spec says, and forgotten when a users file changes. Requests that arrive together with the same login share one check: a page load sends a dozen at once, and each check takes about 80 ms and 32 MiB.
+- **While `users.yml` cannot be read, a login that fails is a 503, not a 401** (added while building live mode). It may be a good one, and a 401 would tell every open page that its login is refused, and stop its reads until a reload. The answer is the same whether the name exists or not. A request with no login keeps its 401, so the accounts of `users.d` still get in. The packs answer 401 in both cases.
 - `GET <base>/api/v1/me` answers `{ user, role }`. S3 adds `last_visit`.
 - Anything else under `<base>/api/` is a JSON 404 in live mode.
 - **A refused write** (403, 415) prints an audit line with `pack="bbui"`, from PR 1, as the packs do. A method that a path does not take gets its 405 after the login, not before.
@@ -151,7 +152,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 
 `/metrics` gains `bbui_relay_requests_total{tool,code}`.
 
-**slurmrestd** (my call for the details). The server sends `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN`. It reads the token file again whenever it changes, because a token lives 30 minutes by default and the site renews it. One answer serves every reader for 15 s, so ten open tabs make one request to slurmctld. A reader who leaves does not stop that request, since others wait for it. A failure is shared by those who were waiting, then forgotten: the next reader asks again.
+**slurmrestd** (my call for the details). The server sends `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN`. It reads the token file again whenever it changes, because a token lives 30 minutes by default and the site renews it. It waits 3 s at most for that file, and never starts a second read while one is stuck: each stuck read holds one of Node's four threads, which the password checks need too. One answer serves every reader for 15 s, so ten open tabs make one request to slurmctld. A reader who leaves does not stop that request, since others wait for it. A failure is shared by those who were waiting, then forgotten: the next reader asks again.
 
 ### 3. The live source
 
@@ -281,7 +282,7 @@ max(
 ```
  ┌──────────────────────────────┐
  │  jdoe             [operator] │
- │  Signed in as jdoe           │
+ │  Signed in as jdoe (operator)│
  │  To sign out, close the      │
  │  browser.                    │
  │ ──────────────────────────── │

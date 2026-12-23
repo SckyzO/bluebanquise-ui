@@ -81,7 +81,7 @@ function providers(source: DataSource, role: Role, url = '/', times: TimeZonePre
   return function Providers({ children }: { children: ReactNode }) {
     return (
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <PreferencesContext value={preferences}>
             <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
           </PreferencesContext>
@@ -412,7 +412,7 @@ describe('PlanDialog', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
             <MemoryRouter initialEntries={['/operations?tab=planned']}>
               <PlannedTab />
               <button onClick={() => set('viewer')}>Be a viewer</button>

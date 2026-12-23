@@ -40,47 +40,68 @@ function usersPaths(dir: string): string[] {
   return [join(dir, 'users.yml'), ...extra];
 }
 
-/** `[path, mtimeNs, size]` of a file, or just its path when it does not exist. */
+/**
+ * `[path, mtimeNs, ctimeNs, size]` of a file, or its path and why there is nothing to stamp.
+ * ctime is what a `chmod` or a `chown` moves.
+ */
 function stamp(path: string): string {
-  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-  return st ? `${path}\0${st.mtimeNs}\0${st.size}` : `${path}\0missing`;
+  try {
+    const st = statSync(path, { bigint: true, throwIfNoEntry: false });
+    return st ? `${path}\0${st.mtimeNs}\0${st.ctimeNs}\0${st.size}` : `${path}\0missing`;
+  } catch (error) {
+    // A directory that cannot be entered: the read that follows logs it.
+    return `${path}\0${(error as NodeJS.ErrnoException).code}`;
+  }
 }
 
+export type UsersSource = {
+  users(): ReadonlyMap<string, StoredUser>;
+  /** Whether `users.yml` was read and parsed the last time the files changed. */
+  readable(): boolean;
+  /** Why it was not, on one line, or null. */
+  fault(): string | null;
+  /** Goes up by one each time the files are read again. */
+  version(): number;
+};
+
 /**
- * A reader of the users files. Each call looks at the files' mtime and size and reads them again
- * only when one changed, so a broken file is logged once and not on every request.
+ * The users files of a directory. Each call looks at the files' mtime, ctime and size and reads them
+ * again only when one changed, so a broken file is logged once and not on every request.
  */
-export function createUsersReader(
-  dir: string,
-  log: (line: string) => void
-): () => ReadonlyMap<string, StoredUser> {
+export function createUsersSource(dir: string, log: (line: string) => void): UsersSource {
   let signature: string | null = null;
   let users: ReadonlyMap<string, StoredUser> = new Map();
+  let fault: string | null = null;
+  let version = 0;
 
-  function readFile(path: string): unknown {
+  /** The parsed file, or why there is none: that is logged. */
+  function readFile(path: string): { data: unknown } | { why: string } {
+    const refuse = (why: string) => {
+      log(`Can not read WebUI users file ${path}: ${why}`);
+      return { why };
+    };
     let text: string;
     try {
       text = readFileSync(path, 'utf8');
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      log(`Can not read WebUI users file ${path}: ${code ?? String(error)}`);
-      return undefined;
+      return refuse((error as NodeJS.ErrnoException).code ?? String(error));
     }
     try {
       // PyYAML reads YAML 1.1 and keeps the last of two equal keys.
-      return parse(text, { version: '1.1', uniqueKeys: false });
+      return { data: parse(text, { version: '1.1', uniqueKeys: false }) };
     } catch (error) {
-      const first = (error instanceof Error ? error.message : String(error)).split('\n')[0];
-      log(`Can not read WebUI users file ${path}: ${first}`);
-      return undefined;
+      return refuse((error instanceof Error ? error.message : String(error)).split('\n')[0]);
     }
   }
 
   function load(paths: string[]): ReadonlyMap<string, StoredUser> {
     const found = new Map<string, StoredUser>();
-    for (const path of paths) {
-      const data = readFile(path);
-      const section = isMapping(data) ? data.users : undefined;
+    for (const [index, path] of paths.entries()) {
+      const read = readFile(path);
+      // The first path is users.yml.
+      if (index === 0) fault = 'why' in read ? read.why : null;
+      if ('why' in read) continue;
+      const section = isMapping(read.data) ? read.data.users : undefined;
       if (section === undefined || section === null) continue;
       if (!isMapping(section)) {
         log(`WebUI users file ${path}: "users" must be a mapping of user names`);
@@ -105,13 +126,40 @@ export function createUsersReader(
     return found;
   }
 
-  return () => {
+  function refresh(): void {
     const paths = usersPaths(dir);
     const next = paths.map(stamp).join('\n');
     if (next !== signature) {
       signature = next;
       users = load(paths);
+      version += 1;
     }
-    return users;
+  }
+
+  return {
+    users() {
+      refresh();
+      return users;
+    },
+    readable() {
+      refresh();
+      return fault === null;
+    },
+    fault() {
+      refresh();
+      return fault;
+    },
+    version() {
+      refresh();
+      return version;
+    },
   };
+}
+
+/** The users alone, for a caller that has no use for the rest of the source. */
+export function createUsersReader(
+  dir: string,
+  log: (line: string) => void
+): () => ReadonlyMap<string, StoredUser> {
+  return createUsersSource(dir, log).users;
 }

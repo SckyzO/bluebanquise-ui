@@ -1,4 +1,15 @@
-export type Settings = { host: string; port: number; basePath: string };
+import { USERS_DIR } from './auth/users';
+
+export type Address = { host: string; port: number; basePath: string };
+export type SlurmrestdSettings = { url: string; version: string; user: string; tokenFile: string };
+export type ToolSettings = {
+  alertmanager: string;
+  prometheus: string;
+  loki: string | null;
+  slurmrestd: SlurmrestdSettings | null;
+};
+export type LiveSettings = Address & { mode: 'live'; usersDir: string; tools: ToolSettings };
+export type Settings = (Address & { mode: 'demo' }) | LiveSettings;
 
 export class SettingsError extends Error {}
 
@@ -27,9 +38,70 @@ function readBasePath(value: string): string {
   return withSlash;
 }
 
-export function readSettings(env: NodeJS.ProcessEnv): Settings {
+export function readAddress(env: NodeJS.ProcessEnv): Address {
   return {
     ...readListen(env.BBUI_LISTEN ?? '0.0.0.0:8080'),
     basePath: readBasePath(env.BBUI_BASE_PATH ?? '/'),
+  };
+}
+
+/** The base URL of a tool, without its last slash. */
+function readUrl(name: string, value: string): string {
+  // Any "@", not only where the parser finds a login: it takes `http://user:12/secret@loki:3100`
+  // for the host "user". The value may hold a password: never quote it here.
+  if (value.includes('@')) throw new SettingsError(`${name} must not carry a login`);
+  let url: URL | null;
+  try {
+    url = new URL(value);
+  } catch {
+    url = null; // refused below
+  }
+  if (url === null || !['http:', 'https:'].includes(url.protocol) || url.search + url.hash !== '') {
+    throw new SettingsError(`${name} must be an http or https URL, got "${value}"`);
+  }
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+}
+
+function readSlurmrestd(env: NodeJS.ProcessEnv): SlurmrestdSettings | null {
+  const api = env.BBUI_SLURMRESTD_API;
+  if (!api) return null;
+  const url = readUrl('BBUI_SLURMRESTD_API', api);
+  const user = env.BBUI_SLURMRESTD_USER;
+  if (!user) throw new SettingsError('BBUI_SLURMRESTD_API needs BBUI_SLURMRESTD_USER');
+  const tokenFile = env.BBUI_SLURMRESTD_TOKEN_FILE;
+  if (!tokenFile) {
+    throw new SettingsError('BBUI_SLURMRESTD_API needs BBUI_SLURMRESTD_TOKEN_FILE');
+  }
+  const version = env.BBUI_SLURMRESTD_VERSION || 'v0.0.46';
+  // The version is spliced into the path of the request.
+  if (!/^v\d+\.\d+\.\d+$/.test(version)) {
+    throw new SettingsError(`BBUI_SLURMRESTD_VERSION must look like v0.0.46, got "${version}"`);
+  }
+  return { url, version, user, tokenFile };
+}
+
+export function readSettings(env: NodeJS.ProcessEnv): Settings {
+  const mode = env.BBUI_MODE || 'demo';
+  if (mode !== 'demo' && mode !== 'live') {
+    throw new SettingsError(`BBUI_MODE must be demo or live, got "${mode}"`);
+  }
+  const address = readAddress(env);
+  if (mode === 'demo') return { ...address, mode };
+  return {
+    ...address,
+    mode,
+    usersDir: env.BBUI_USERS_DIR || USERS_DIR,
+    tools: {
+      alertmanager: readUrl(
+        'BBUI_ALERTMANAGER_API',
+        env.BBUI_ALERTMANAGER_API || 'http://127.0.0.1:9093'
+      ),
+      prometheus: readUrl(
+        'BBUI_PROMETHEUS_API',
+        env.BBUI_PROMETHEUS_API || 'http://127.0.0.1:9090'
+      ),
+      loki: env.BBUI_LOKI_API ? readUrl('BBUI_LOKI_API', env.BBUI_LOKI_API) : null,
+      slurmrestd: readSlurmrestd(env),
+    },
   };
 }

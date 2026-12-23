@@ -46,7 +46,7 @@ function show(url: string, role: Role = 'operator') {
   const source = createSimulatorSource();
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <PreferencesProvider>
           <MemoryRouter initialEntries={[url]}>
             <LinkProvider component={AppLink}>

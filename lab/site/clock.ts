@@ -1,6 +1,6 @@
+import { oneLine } from '../../server/oneLine';
 import { catchUp, pumpDelay, TICK_MS } from '../../src/sim/drive';
 import { advance, type World } from '../../src/sim/world';
-import { oneLine } from './http/pack';
 
 // The site's world on the real clock, driven as the browser's simulator drives it (src/sim/index.ts):
 // a tick every second, and a pump for the work scheduled between two ticks. Unlike the browser, it

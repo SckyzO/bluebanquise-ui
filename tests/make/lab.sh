@@ -25,20 +25,20 @@ trap cleanup EXIT
 mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
-# The stand-in docker. `compose … up` answers FAKE_UP_STATUS, `run` FAKE_RUN_STATUS and `down`
-# FAKE_DOWN_STATUS (0 by default). FAKE_BLOCK names `up` or `run`: that command blocks until the
-# file FAKE_RELEASE exists, then logs "<command> returned". `down` creates the file: down ends a run
-# (it removes the runner's container), and an up that had created nothing yet goes on and starts
-# the lab after that down. A blocked command also ends once the check's files are gone, so that it
-# never outlives the check.
-# `exec` answers FAKE_EXEC_STATUS (0 by default), `kill` and `logs` 0.
+# The stand-in docker. `compose … up` answers FAKE_UP_STATUS, `run` FAKE_RUN_STATUS (of the browser
+# tests, FAKE_BROWSER_STATUS) and `down` FAKE_DOWN_STATUS (0 by default). FAKE_BLOCK names `up` or
+# `run`: that command blocks until the file FAKE_RELEASE exists, then logs "<command> returned".
+# `down` creates the file: down ends a run (it removes the runner's container), and an up that had
+# created nothing yet goes on and starts the lab after that down. A blocked command also ends once
+# the check's files are gone, so that it never outlives the check.
+# `exec` answers FAKE_EXEC_STATUS (0 by default), `kill`, `restart`, `logs` and `image rm` 0.
 # `ps` is the guard of lab-up: it answers FAKE_PS, the worktrees whose lab runs, and is not logged.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
   exit 0
 fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
-printf '%s\n' "${LAB_SITE_IMAGE-unset}" >> "$FAKE_ENV"
+printf '%s %s\n' "${LAB_SITE_IMAGE-unset}" "${LAB_BBUI_IMAGE-unset}" >> "$FAKE_ENV"
 for arg in "$@"; do
   case "$arg" in
     up | run)
@@ -47,12 +47,12 @@ for arg in "$@"; do
         echo "$arg returned" >> "$FAKE_LOG"
       fi
       if [ "$arg" = up ]; then exit "${FAKE_UP_STATUS:-0}"; fi
+      if [ "${!#}" = browser ]; then exit "${FAKE_BROWSER_STATUS:-0}"; fi
       exit "${FAKE_RUN_STATUS:-0}"
       ;;
     build) exit 0 ;;
     exec) exit "${FAKE_EXEC_STATUS:-0}" ;;
-    kill) exit 0 ;;
-    logs) exit 0 ;;
+    kill | restart | logs | rm) exit 0 ;;
     down)
       if [ -n "${FAKE_RELEASE:-}" ]; then : > "$FAKE_RELEASE"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
@@ -84,6 +84,7 @@ up="$compose up -d --wait --wait-timeout 60"
 wait_healthy="exec -T site node /app/dist-lab/main.js wait-healthy 60"
 exec="$compose $wait_healthy"
 run="$compose run --rm runner"
+browser="$compose run --rm browser"
 down="compose -p $project -f lab/compose.yml -f lab/compose.test.yml --profile runner down --volumes --remove-orphans"
 
 # expect_calls <failure> <line...>: the stand-in's log is exactly these lines.
@@ -106,12 +107,25 @@ term_during() {
   wait "$lab" || code=$?
 }
 
-# 1. The tests fail: their exit status is make's, after the lab is up, and the lab is torn down.
+# 1. The tests fail: their exit status is make's, after the lab is up, and the lab is torn down. The
+#    browser tests run all the same: one run of the lab tells all that is broken.
 : > "$FAKE_LOG"
 code=0
 FAKE_RUN_STATUS=3 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
 [ "$code" -eq 3 ] || fail "the tests exit 3, lab.sh exits $code"
-expect_calls "the tests exit 3: up, the health wait, run, then down, under -p $project" "$up" "$exec" "$run" "$down"
+expect_calls "the tests exit 3: up, the health wait, both runs, then down, under -p $project" "$up" "$exec" "$run" "$browser" "$down"
+
+# 1b. The browser tests fail: the lab is torn down, and the status is theirs, or the runner's when
+#     both fail: the first that failed.
+: > "$FAKE_LOG"
+code=0
+FAKE_BROWSER_STATUS=4 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 4 ] || fail "the browser tests exit 4, lab.sh exits $code"
+expect_calls "the browser tests exit 4: up, the health wait, both runs, then down" "$up" "$exec" "$run" "$browser" "$down"
+: > "$FAKE_LOG"
+code=0
+FAKE_RUN_STATUS=3 FAKE_BROWSER_STATUS=4 lab/lab.sh test > "$dir/out" 2>&1 || code=$?
+[ "$code" -eq 3 ] || fail "the tests exit 3 and the browser tests 4: lab.sh exits 3, not $code"
 
 # 2. The lab does not come up: no tests, the lab is torn down, and the exit status says so.
 : > "$FAKE_LOG"
@@ -155,7 +169,7 @@ else
 fi
 
 # 5b. test-slow is the same flow, with the slow config as the runner's command: the same teardown and
-#     the same exit status.
+#     the same exit status. No browser.
 slow_run="$run pnpm vitest run --config lab/tests/vitest.slow.config.ts"
 : > "$FAKE_LOG"
 code=0
@@ -184,15 +198,18 @@ for ps in "" "$here" "$(printf '%s\n%s' "$here" "$here")"; do
   code=0
   FAKE_PS="$ps" lab/lab.sh up > "$dir/out" 2>&1 || code=$?
   [ "$code" -eq 0 ] || fail "FAKE_PS='$ps': up exits 0, lab.sh exits $code"
-  # Up, then a reload of what the render rewrote, then the health wait (Review Focus 4).
-  expect_calls "FAKE_PS='$ps': up, SIGHUP, health wait under -p bbui-lab" \
-    "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" "$demo $wait_healthy"
+  # Up, then a reload of what the render rewrote and of BBUI's template, which it reads at its start
+  # only, then the health wait (Review Focus 4).
+  expect_calls "FAKE_PS='$ps': up, SIGHUP, BBUI restarted, health wait under -p bbui-lab" \
+    "$demo up -d --wait --wait-timeout 60" "$demo kill -s SIGHUP prometheus alertmanager alloy" \
+    "$demo restart bbui" "$demo $wait_healthy"
+  [ "$(head -n 1 "$dir/out")" = "BBUI: http://127.0.0.1:18080/webui/bbui/" ] || fail "FAKE_PS='$ps': BBUI is not the first line"
   grep -qF "http://127.0.0.1:18080/lab/api/health" "$dir/out" || fail "FAKE_PS='$ps': no health URL"
   for line in "Control page: http://127.0.0.1:18080/lab/" "Grafana: http://127.0.0.1:18300/" \
     "Prometheus: http://127.0.0.1:19090/" "Alertmanager: http://127.0.0.1:19093/" \
     "Supervision API: http://127.0.0.1:18080/webui/supervision/" \
     "Operation API: http://127.0.0.1:18080/webui/operation/" \
-    "Slurm API: http://127.0.0.1:18080/webui/slurm/"; do
+    "Slurm API: http://127.0.0.1:18080/webui/slurm/" "Federator API: http://127.0.0.1:18080/webui/cluster/"; do
     grep -qxF "$line" "$dir/out" || fail "FAKE_PS='$ps': no line '$line'"
   done
   grep -qF "Logins: lab/users/users.yml" "$dir/out" || fail "FAKE_PS='$ps': no logins line"
@@ -209,6 +226,7 @@ for var in LAB_HTTP_PORT LAB_GRAFANA_PORT LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_P
 done
 : > "$FAKE_LOG"
 LAB_HTTP_PORT=18090 lab/lab.sh up > "$dir/out" 2>&1 || fail "port 18090: up fails"
+grep -qxF "BBUI: http://127.0.0.1:18090/webui/bbui/" "$dir/out" || fail "port 18090: no BBUI URL"
 grep -qxF "Slurm API: http://127.0.0.1:18090/webui/slurm/" "$dir/out" || fail "port 18090: no slurm URL"
 grep -qxF "Control page: http://127.0.0.1:18090/lab/" "$dir/out" || fail "port 18090: no control page URL"
 : > "$FAKE_LOG"
@@ -225,27 +243,34 @@ expect_calls "down: a plain down, on the base files" "$demo_base down"
 lab/lab.sh clean > "$dir/out" 2>&1 || fail "clean fails"
 expect_calls "clean: down --volumes --remove-orphans, on the base files" "$demo_base down --volumes --remove-orphans"
 
-# 10. The site image is tagged per worktree, from the same 8 hex as the project, and the tag compose
-#     runs is the one lab-image builds (lab/lab.sh image). An override is honored end to end.
-tag="bluebanquise-ui-lab-site:$(printf '%s' "$(pwd -P)" | git hash-object --stdin | cut -c1-8)"
+# 10. The two images, the site's and BBUI's, are tagged per worktree, from the same 8 hex as the
+#     project, and the tags compose runs are the ones lab-image builds (lab/lab.sh image). An override
+#     is honored end to end. Every command of compose has both: compose.yml refuses to be read without.
+hash=$(printf '%s' "$(pwd -P)" | git hash-object --stdin | cut -c1-8)
+site_tag="bluebanquise-ui-lab-site:$hash"
+bbui_tag="bluebanquise-ui:lab-$hash"
+build_site="build -t $site_tag -f lab/site/Dockerfile ."
+build_bbui="build -t $bbui_tag ."
+for cmd in test up down clean; do
+  : > "$FAKE_LOG"
+  : > "$FAKE_ENV"
+  lab/lab.sh "$cmd" > "$dir/out" 2>&1 || fail "the image tags: $cmd fails"
+  [ "$(sort -u "$FAKE_ENV")" = "$site_tag $bbui_tag" ] || fail "$cmd: compose runs with $(sort -u "$FAKE_ENV" | tr '\n' ' '), not $site_tag $bbui_tag"
+done
 : > "$FAKE_LOG"
 : > "$FAKE_ENV"
-lab/lab.sh test > "$dir/out" 2>&1 || fail "the image tag: test fails"
-[ "$(sort -u "$FAKE_ENV")" = "$tag" ] || fail "test: compose runs with LAB_SITE_IMAGE=$(sort -u "$FAKE_ENV" | tr '\n' ' '), not $tag"
-: > "$FAKE_LOG"
-: > "$FAKE_ENV"
-lab/lab.sh up > "$dir/out" 2>&1 || fail "the image tag: up fails"
-[ "$(sort -u "$FAKE_ENV")" = "$tag" ] || fail "up: compose runs with LAB_SITE_IMAGE=$(sort -u "$FAKE_ENV" | tr '\n' ' '), not $tag"
-: > "$FAKE_LOG"
-: > "$FAKE_ENV"
-LAB_SITE_IMAGE=custom:x lab/lab.sh test > "$dir/out" 2>&1 || fail "the image override: test fails"
-[ "$(sort -u "$FAKE_ENV")" = "custom:x" ] || fail "override: compose runs with LAB_SITE_IMAGE=$(sort -u "$FAKE_ENV" | tr '\n' ' '), not custom:x"
+LAB_SITE_IMAGE=custom:x LAB_BBUI_IMAGE=custom:y lab/lab.sh test > "$dir/out" 2>&1 || fail "the image overrides: test fails"
+[ "$(sort -u "$FAKE_ENV")" = "custom:x custom:y" ] || fail "overrides: compose runs with $(sort -u "$FAKE_ENV" | tr '\n' ' '), not custom:x custom:y"
 : > "$FAKE_LOG"
 lab/lab.sh image > "$dir/out" 2>&1 || fail "image: fails"
-expect_calls "image: builds the per-worktree tag" "build -t $tag -f lab/site/Dockerfile ."
+expect_calls "image: builds both per-worktree tags" "$build_site" "$build_bbui"
 : > "$FAKE_LOG"
-LAB_SITE_IMAGE=custom:x lab/lab.sh image > "$dir/out" 2>&1 || fail "image override: fails"
-expect_calls "image: builds the override" "build -t custom:x -f lab/site/Dockerfile ."
+LAB_SITE_IMAGE=custom:x LAB_BBUI_IMAGE=custom:y lab/lab.sh image > "$dir/out" 2>&1 || fail "image overrides: fails"
+expect_calls "image: builds the overrides" "build -t custom:x -f lab/site/Dockerfile ." "build -t custom:y ."
+: > "$FAKE_LOG"
+lab/lab.sh clean-image > "$dir/out" 2>&1 || fail "clean-image: fails"
+expect_calls "clean-image: removes both tags and nothing else" "image rm $site_tag $bbui_tag"
+grep -q '^	-lab/lab\.sh clean-image$' Makefile || fail "make clean-lab-image fails when an image does not exist"
 
 # 11. check: promtool and amtool on the render, at the pinned versions and at the floors, then alloy
 #     validate on the render's config.alloy and loki -verify-config on lab/config/loki.yml, at the
@@ -323,6 +348,15 @@ for tool in prometheus alertmanager alloy; do
   printf '%s\n' "$block" | grep -qE '^      start_period: 60s$' || fail "compose.yml: the $tool healthcheck has no start_period: 60s"
   printf '%s\n' "$block" | grep -qE '^      start_interval: 1s$' || fail "compose.yml: the $tool healthcheck has no start_interval: 1s"
 done
+
+# 14b. BBUI: the same early checks, so that `up --wait` does not wait for the image's 10 s, and Apache
+#      waits for it. LAB_PROPOSED reaches the site, on by default (LAB_PROPOSED=0: today's packs).
+service() { awk -v t="  $1:" '$0 == t {f=1; next} f && /^  [a-z]/ {f=0} f' lab/compose.yml; }
+for line in "start_period: 30s" "start_interval: 1s" "interval: 30s"; do
+  service bbui | grep -qxF "      $line" || fail "compose.yml: bbui's healthcheck has no $line"
+done
+service apache | grep -A 1 -xF '      bbui:' | grep -qxF '        condition: service_healthy' || fail "compose.yml: apache does not wait for bbui"
+service site | grep -qxF '      LAB_PROPOSED: ${LAB_PROPOSED:-1}' || fail "compose.yml: the site does not get LAB_PROPOSED, 1 by default"
 
 # 15. scenario, reset and logs drive the running demo, on its compose client without the render. Each
 #     checks that this worktree's lab runs: none, or another worktree's, is refused with no compose.
@@ -412,5 +446,5 @@ done
 volumes=$(awk '/^volumes:/ {f=1; next} f && /^[a-z]/ {f=0} f' lab/compose.demo.yml | tr -d ' ' | sort | tr '\n' ' ')
 [ "$volumes" = "alertmanager:{} grafana:{} loki:{} prometheus:{} " ] || fail "compose.demo.yml: the named volumes are '$volumes'"
 
-[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
+[ "$status" -eq 0 ] && echo "ok: make lab-test tears its lab down on every exit and keeps the tests' exit status; lab-up keeps one lab per machine, and lab-test-slow, the browser tests, the two images, the SIGHUP order, lab-check, the tmpfs modes, the tools' healthchecks, lab-down, lab-scenario, lab-reset and lab-logs are checked"
 exit "$status"

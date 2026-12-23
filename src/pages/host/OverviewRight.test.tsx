@@ -43,7 +43,7 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
       }}
     >
       <DataSourceProvider source={source}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           {children}
         </RoleContext>
       </DataSourceProvider>

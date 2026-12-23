@@ -9,6 +9,18 @@ import { builtinModules } from 'node:module';
 // block repeats the pattern.
 const FIXTURES_FOR_TESTS = { group: ['**/fixtures/**'], message: 'Fixtures are for tests only.' };
 
+// A live site never loads the simulator: only the demo's own module does, and the rest of src/ knows
+// its types alone. The blocks below refuse its imports, and its import(), which
+// no-restricted-imports does not check.
+const DEMO_ONLY =
+  'Only src/app/startDemo.ts loads the simulator: a live site never does. Import its types with import type.';
+const SIM_FOLDER = '^\\.{1,2}/(?:.*/)?sim(?:/|$)';
+const SIM_FOR_DEMO = { regex: SIM_FOLDER, allowTypeImports: true, message: DEMO_ONLY };
+const SIM_ON_DEMAND = {
+  selector: `ImportExpression[source.value=/${SIM_FOLDER.replaceAll('/', '\\/')}/]`,
+  message: DEMO_ONLY,
+};
+
 // The simulator is deterministic: it runs on the world's clock, scheduler and seeded draws.
 // src/store/ is held to the same rules: its rules take now as an argument.
 const REAL_CLOCK =
@@ -139,6 +151,15 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/**/fixtures/**', 'src/sim/**', 'src/app/startDemo.ts'],
+    rules: {
+      // Flat config replaces a rule's options instead of merging them: repeat the block's above.
+      'no-restricted-imports': ['error', { patterns: [FIXTURES_FOR_TESTS, SIM_FOR_DEMO] }],
+      'no-restricted-syntax': ['error', SIM_ON_DEMAND],
+    },
+  },
+  {
     // index.ts holds the real clock and timers that drive the simulator, and the tests are left out.
     // src/store/ holds the rules the server shares: it takes the same rules, its tests left out too.
     files: ['src/sim/**/*.{ts,tsx}', 'src/store/**/*.{ts,tsx}'],
@@ -177,7 +198,9 @@ export default tseslint.config(
           selector: `CallExpression${DATE_CALLEE}`,
           message: "Format the world's time with new Date(at): Date() reads the real clock.",
         },
-        // no-restricted-imports checks static imports and exports only, not import().
+        // no-restricted-imports checks static imports and exports only, not import(). The store loads
+        // no simulator either: its static imports are refused below.
+        SIM_ON_DEMAND,
         ...SIM_MODULES.map(({ name, message }) => ({
           selector: `ImportExpression[source.value='${name}']`,
           message,

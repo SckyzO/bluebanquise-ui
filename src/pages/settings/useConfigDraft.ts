@@ -191,7 +191,7 @@ function appliedValues(config: Config, sources: Record<SourceKey, string>) {
   values[VERDICT_COLOR] = config.hosts.verdictColor;
   values[CUSTOM_LINKS] = trimmedCustomLinks(customLinksText(config.customLinks));
   for (const key of Object.keys(config.links) as (keyof Config['links'])[]) {
-    values[linkField(key)] = config.links[key];
+    values[linkField(key)] = config.links[key] ?? '';
   }
   for (const key of Object.keys(config.kpis) as KpiKey[]) {
     values[kpiField(key)] = config.kpis[key];

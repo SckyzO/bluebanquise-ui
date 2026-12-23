@@ -3,10 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import type { GpuSeries, HostGpu, InventoryHost, Series, Snapshot } from '../../data/model';
 import type { GpuRangeQuery, RangeQuery } from '../../data/range';
 import { DataSourceProvider, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import type { Director } from '../../sim/director';
 import { createWorld, host } from '../../sim/world';
 import { Gpus } from './Gpus';
 import { GPU_CHARTS, gpuColor } from './gpus';
@@ -62,21 +64,28 @@ const MIN = 60_000;
 // capped as on a GitHub runner (docker run --cpus=0.45), close to the default 5 s.
 const FIRST_DRAW_TIMEOUT = 7_000;
 
-/** g042's section, live; `pause` presses Pause, as the page's header does. */
+/**
+ * g042's section, live; `pause` presses Pause, as the page's header does. With a Director, it is the
+ * demo's.
+ */
 function mount(
   source: DataSource,
   over: Partial<InventoryHost> = {},
   url = '/?range=30m',
-  config = source.hostDetail('g042')!.supervision.config
+  config = source.hostDetail('g042')!.supervision.config,
+  director?: Director
 ) {
   const inventory = { ...source.hostDetail('g042')!.inventory, ...over };
-  const section = (paused: boolean) => (
-    <DataSourceProvider source={source}>
-      <MemoryRouter initialEntries={[url]}>
-        <Gpus host="g042" inventory={inventory} config={config} paused={paused} />
-      </MemoryRouter>
-    </DataSourceProvider>
-  );
+  const section = (paused: boolean) => {
+    const page = (
+      <DataSourceProvider source={source}>
+        <MemoryRouter initialEntries={[url]}>
+          <Gpus host="g042" inventory={inventory} config={config} paused={paused} />
+        </MemoryRouter>
+      </DataSourceProvider>
+    );
+    return director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page;
+  };
   const view = render(section(false));
   return { pause: () => view.rerender(section(true)) };
 }
@@ -577,7 +586,7 @@ describe('the GPUs section', () => {
   });
 
   it('shows the target of Open in Grafana in a toast', async () => {
-    mount(bent());
+    mount(bent(), undefined, undefined, undefined, createSimulatorSource().director);
     await drawn();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
     expect(toast).toHaveBeenCalledWith('Open in Grafana', {

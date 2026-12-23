@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | test-slow | up | check | scenario | reset | logs | down | clean
+# The lab's compose projects, driven by make. Usage: lab/lab.sh image | test | test-slow | up | check | scenario | reset | logs | down | clean | clean-image
 #
-#   image The site image built (make lab-image), under the tag compose runs.
+#   image The two images built (make lab-image), the site's and BBUI's, under the tags compose runs.
 #   test  The lab tests (make lab-test): the lab under a project of this worktree's own, its health
-#         awaited, the tests from the runner on its network, then the project down, whatever
-#         happened. The exit status is the tests', or that of the step that failed first.
+#         awaited, the tests from the runner on its network, then those in a browser, then the
+#         project down, whatever happened. The browser tests run even when the others failed. The
+#         exit status is that of the first that failed.
 #   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
-#         scenarios that wait for the rules' delays.
-#   up    The demo (make lab-up): the project bbui-lab, one per machine, with Apache, Grafana,
-#         Prometheus and Alertmanager on 127.0.0.1 (18080, 18300, 19090 and 19093, set again by
-#         LAB_HTTP_PORT, LAB_GRAFANA_PORT, LAB_PROMETHEUS_PORT and LAB_ALERTMANAGER_PORT, never to
-#         8080). A render written again is read by Prometheus, Alertmanager and Alloy (SIGHUP), and
-#         the lab's health awaited.
+#         scenarios that wait for the rules' delays, and no browser.
+#   up    The demo (make lab-up): the project bbui-lab, one per machine, with BBUI and the packs
+#         behind Apache, Grafana, Prometheus and Alertmanager on 127.0.0.1 (18080, 18300, 19090 and
+#         19093, set again by LAB_HTTP_PORT, LAB_GRAFANA_PORT, LAB_PROMETHEUS_PORT and
+#         LAB_ALERTMANAGER_PORT, never to 8080). A render written again is read by Prometheus,
+#         Alertmanager and Alloy (SIGHUP), an edited template by BBUI (a restart), and the lab's
+#         health is awaited.
 #   check The render checked (make lab-check) by promtool and amtool, at the versions the lab runs
 #         and at the floors (the oldest the rules and the configuration must still load in), then
 #         config.alloy by alloy validate and lab/config/loki.yml by loki -verify-config, at the
@@ -23,6 +25,8 @@
 #   down  The demo stopped, its volumes kept: the data of Prometheus, Alertmanager, Loki and Grafana
 #         (make lab-down).
 #   clean The demo stopped and its volumes dropped (make lab-clean).
+#   clean-image
+#         This worktree's two images removed (make clean-lab-image).
 #
 # The host needs docker and git.
 set -euo pipefail
@@ -32,11 +36,12 @@ cd "$(dirname "$0")/.."
 LAB_WORKTREE=$(pwd -P)
 LAB_UID=$(id -u)
 LAB_GID=$(id -g)
-# One tag per worktree (the 8 hex of its path, as the test project's name has), so that another
-# worktree's build never replaces the site this one runs. LAB_SITE_IMAGE overrides it. Git is a host
-# requirement, sha256sum is not.
+# One tag per worktree for each image, the site's and BBUI's (the 8 hex of its path, as the test
+# project's name has), so that another worktree's build never replaces what this one runs.
+# LAB_SITE_IMAGE and LAB_BBUI_IMAGE override them. Git is a host requirement, sha256sum is not.
 worktree_hash=$(printf '%s' "$LAB_WORKTREE" | git hash-object --stdin | cut -c1-8)
 LAB_SITE_IMAGE=${LAB_SITE_IMAGE:-bluebanquise-ui-lab-site:$worktree_hash}
+LAB_BBUI_IMAGE=${LAB_BBUI_IMAGE:-bluebanquise-ui:lab-$worktree_hash}
 # The tools' images, the ones the lab runs and the floors lab-check also loads the render in: one
 # place to bump them (Docker Hub, 2026-12-18).
 LAB_PROMETHEUS_IMAGE=prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
@@ -54,9 +59,9 @@ LAB_HTTP_PORT=${LAB_HTTP_PORT:-18080}
 LAB_GRAFANA_PORT=${LAB_GRAFANA_PORT:-18300}
 LAB_PROMETHEUS_PORT=${LAB_PROMETHEUS_PORT:-19090}
 LAB_ALERTMANAGER_PORT=${LAB_ALERTMANAGER_PORT:-19093}
-export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE LAB_PROMETHEUS_IMAGE LAB_ALERTMANAGER_IMAGE \
-  LAB_LOKI_IMAGE LAB_ALLOY_IMAGE LAB_GRAFANA_IMAGE LAB_HTTP_PORT LAB_GRAFANA_PORT \
-  LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_PORT
+export LAB_WORKTREE LAB_UID LAB_GID LAB_SITE_IMAGE LAB_BBUI_IMAGE LAB_PROMETHEUS_IMAGE \
+  LAB_ALERTMANAGER_IMAGE LAB_LOKI_IMAGE LAB_ALLOY_IMAGE LAB_GRAFANA_IMAGE LAB_HTTP_PORT \
+  LAB_GRAFANA_PORT LAB_PROMETHEUS_PORT LAB_ALERTMANAGER_PORT
 
 # The render (make lab-render): its compose file adds the site's host names. Up, run, exec and kill
 # read it; down does not, so that make lab-down and lab-clean work with no render.
@@ -82,7 +87,8 @@ spawn() {
 demo=(docker compose -p bbui-lab -f lab/compose.yml -f "$render_file" -f lab/compose.demo.yml)
 demo_down=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
-# lab_test [runner command...]: the runner's own command (the quick config) when none is given.
+# lab_test [runner command...]: the runner's own command (the quick config) and then the browser
+# tests when none is given.
 lab_test() {
   project="bbui-lab-test-$worktree_hash"
   compose=(docker compose -p "$project" -f lab/compose.yml -f "$render_file" -f lab/compose.test.yml)
@@ -95,6 +101,12 @@ lab_test() {
   spawn "${compose[@]}" "${wait_healthy[@]}" || exit
   local status=0
   spawn "${compose[@]}" run --rm runner "$@" || status=$?
+  # After a failure too: one run of the lab tells all that is broken. The first status stays.
+  if [ $# -eq 0 ]; then
+    local browser_status=0
+    spawn "${compose[@]}" run --rm browser || browser_status=$?
+    [ "$status" -ne 0 ] || status=$browser_status
+  fi
   exit "$status"
 }
 
@@ -140,11 +152,16 @@ lab_up() {
   # Alloy reads config.alloy again on SIGHUP once its first load is done, which its healthcheck,
   # and so the wait above, covers.
   "${demo[@]}" kill -s SIGHUP prometheus alertmanager alloy
+  # BBUI reads its template once, at its start, and compose does not recreate a container for a
+  # mounted file that changed. The health wait covers its new start.
+  "${demo[@]}" restart bbui
   "${demo[@]}" "${wait_healthy[@]}"
+  echo "BBUI: http://127.0.0.1:$LAB_HTTP_PORT/webui/bbui/"
   echo "Control page: http://127.0.0.1:$LAB_HTTP_PORT/lab/"
   echo "Supervision API: http://127.0.0.1:$LAB_HTTP_PORT/webui/supervision/"
   echo "Operation API: http://127.0.0.1:$LAB_HTTP_PORT/webui/operation/"
   echo "Slurm API: http://127.0.0.1:$LAB_HTTP_PORT/webui/slurm/"
+  echo "Federator API: http://127.0.0.1:$LAB_HTTP_PORT/webui/cluster/"
   echo "Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT/"
   echo "Prometheus: http://127.0.0.1:$LAB_PROMETHEUS_PORT/"
   echo "Alertmanager: http://127.0.0.1:$LAB_ALERTMANAGER_PORT/"
@@ -218,7 +235,10 @@ lab_check() {
 }
 
 case "${1:-}" in
-  image) docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile . ;;
+  image)
+    docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .
+    docker build -t "$LAB_BBUI_IMAGE" .
+    ;;
   test) lab_test ;;
   test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
   up) lab_up ;;
@@ -243,8 +263,10 @@ case "${1:-}" in
   # compose.demo.yml: down keeps them, clean drops them.
   down) "${demo_down[@]}" down ;;
   clean) "${demo_down[@]}" down --volumes --remove-orphans ;;
+  # docker removes the one that exists and exits 1 when the other does not.
+  clean-image) docker image rm "$LAB_SITE_IMAGE" "$LAB_BBUI_IMAGE" ;;
   *)
-    echo "usage: lab/lab.sh image | test | test-slow | up | check | scenario <id> [auto] | reset | logs | down | clean" >&2
+    echo "usage: lab/lab.sh image | test | test-slow | up | check | scenario <id> [auto] | reset | logs | down | clean | clean-image" >&2
     exit 2
     ;;
 esac

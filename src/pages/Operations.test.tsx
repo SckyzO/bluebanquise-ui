@@ -19,7 +19,7 @@ function renderPage(role: Role, config: Config = DEFAULT_CONFIG) {
   render(
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={createSimulatorSource()}>
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter>
             <Operations />
           </MemoryRouter>
@@ -93,7 +93,7 @@ describe('Operations', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
             <MemoryRouter>
               <Operations />
               <button onClick={() => set('viewer')}>Be a viewer</button>
@@ -128,7 +128,7 @@ describe('Operations', () => {
       const [role, set] = useState<Role>('operator');
       return (
         <DataSourceProvider source={source}>
-          <RoleContext value={{ role, setRole: set, canAct: role !== 'viewer' }}>
+          <RoleContext value={{ user: 'jdoe', role, setRole: set, canAct: role !== 'viewer' }}>
             <MemoryRouter>
               <Operations />
               <button onClick={() => set('viewer')}>Be a viewer</button>

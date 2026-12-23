@@ -21,7 +21,7 @@ function renderDialog(props: Partial<ComponentProps<typeof NoteDialog>> = {}) {
   const source = { ...real, store: { ...real.store, addNote } } as DataSource;
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <NoteDialog onClose={onClose} {...props} />
       </RoleContext>
     </DataSourceProvider>
@@ -100,7 +100,7 @@ describe('NoteDialog', () => {
     }
     render(
       <DataSourceProvider source={createSimulatorSource()}>
-        <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+        <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
           <Opener />
         </RoleContext>
       </DataSourceProvider>

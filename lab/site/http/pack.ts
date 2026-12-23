@@ -1,8 +1,13 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import { inspect } from 'node:util';
-import { checkRequest, WRITE_METHODS, type AuthDeps } from '../../../server/auth/check';
+import {
+  checkRequest,
+  WRITE_METHODS,
+  type AuthDeps,
+  type Refusal,
+} from '../../../server/auth/check';
 import { verifyPassword } from '../../../server/auth/hash';
 import type { StoredUser } from '../../../server/auth/users';
+import { oneLine } from '../../../server/oneLine';
 import { audit } from '../../../src/sim/jobs';
 import type { World } from '../../../src/sim/world';
 import { parseJson, readBody, send, sendJson } from './body';
@@ -15,11 +20,12 @@ import { matchRoute, type Reply, type Route } from './router';
 // pack has its web page, answers with a page of the lab's own (root.ts). Nothing a request does may
 // end the process: whatever throws is a 500 and one log line, and the site keeps serving.
 
-export type Pack = 'supervision' | 'operation' | 'slurm';
+export type Pack = 'cluster' | 'supervision' | 'operation' | 'slurm';
 
 export type PackDeps = {
   pack: Pack;
-  routes: readonly Route[];
+  /** The routes, read once by each request: the lab's switch may take some out between two. */
+  routes(): readonly Route[];
   /** The world, read once by each request as it starts: a reset may renew it between two. */
   world(): World;
   users(): ReadonlyMap<string, StoredUser>;
@@ -31,12 +37,6 @@ export type PackDeps = {
 /** The longest body a write may send: the packs' writes are a few hundred bytes. */
 const MAX_BODY = 64 * 1024;
 const TEXT_TYPE = { 'Content-Type': 'text/plain; charset=utf-8' };
-
-/** What was thrown, on one line. */
-export function oneLine(error: unknown): string {
-  const text = error instanceof Error ? `${error.name}: ${error.message}` : inspect(error);
-  return text.replace(/\s*[\r\n]\s*/g, ' ');
-}
 
 /**
  * Turns a rejection of `work`, an answer in the making, into a 500 (unless one was sent) and one
@@ -63,6 +63,23 @@ export function createPackHandler(deps: PackDeps): RequestListener {
   };
 
   /**
+   * Records a refused write: an AUDIT line of the journal, or for the federator, which the world's
+   * journal does not know, one line in the site's log.
+   */
+  function recordRefusal(
+    { user, action, message }: NonNullable<Refusal['audit']>,
+    world: World,
+    job: string
+  ): void {
+    if (deps.pack === 'cluster') {
+      deps.log(`${action} refused to ${user}: ${message}`);
+      return;
+    }
+    audit(world, { user, pack: deps.pack, action, hosts: [], result: 'refused', job, message });
+    deps.afterWrite();
+  }
+
+  /**
    * `path` is the path under the prefix, its `/` kept and nothing decoded, as waitress gives
    * PATH_INFO; null outside the prefix.
    */
@@ -78,7 +95,8 @@ export function createPackHandler(deps: PackDeps): RequestListener {
       send(res, 404, TEXT_TYPE, 'Not found\n');
       return;
     }
-    const match = matchRoute(deps.routes, method, path.slice(1));
+    const routes = deps.routes();
+    const match = matchRoute(routes, method, path.slice(1));
     // With no route for the method, the check still runs, with no level: 401 and 415 come first.
     const level = match !== null && 'route' in match ? match.route.level : null;
     const request = {
@@ -91,22 +109,14 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     if ('refusal' in checked) {
       const { refusal } = checked;
       if (refusal.audit !== null) {
-        audit(world, {
-          user: refusal.audit.user,
-          pack: deps.pack,
-          action: refusal.audit.action,
-          hosts: [],
-          result: 'refused',
-          job: req.headers['x-bluebanquise-job']?.toString() ?? '',
-          message: refusal.audit.message,
-        });
-        deps.afterWrite();
+        const job = req.headers['x-bluebanquise-job']?.toString() ?? '';
+        recordRefusal(refusal.audit, world, job);
       }
       send(res, refusal.status, refusal.headers, refusal.body);
       return;
     }
     if (path === '/' && method === 'GET') {
-      sendRoot(res, deps.pack, deps.routes);
+      sendRoot(res, deps.pack, routes);
       return;
     }
     if (match === null) {

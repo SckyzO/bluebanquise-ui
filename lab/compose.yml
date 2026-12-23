@@ -25,7 +25,15 @@
 # -m 1g, then a restart), 8 parallel `curl -u akim:akim-lab` on the three /webui/<pack>/api/summary,
 # rounds repeated for 30 s: memory.peak 220 MiB, all answers 200. 2 x 220 rounds up to 448m, above
 # the 320m that the demo's 159 MiB would give.
-# The runner's limit is in compose.test.yml. Measure again after a change to the site.
+# BBUI's limit is set by a login burst too, with reads beside it, measured on 2026-12-22 in projects
+# of their own, on the tests' profile. memory.peak, with the limit lifted to 1g: 56 MiB at rest, 69 MiB
+# after the tests of make lab-test, 189 MiB after 8 parallel loops of logins on /webui/bbui/api/v1/me
+# for 30 s (a new wrong password each time, as BBUI remembers a login that passes: 2346 checks). With
+# 4 loops of an operator's biggest reads through the relay beside the logins, for 30 s, under a limit
+# of 448m: 259 MiB, for 1353 rounds of reads. 2 x 259 rounds up to 576m. It was not measured over
+# hours of the demo.
+# The runners' limits are in compose.test.yml. Measure again after a change to the site or to BBUI's
+# server.
 services:
   # The site: the simulator on the real clock, answering as the packs and slurmrestd on mg1.
   site:
@@ -46,6 +54,9 @@ services:
       LAB_LOKI_URL: http://loki:3100
       LAB_ALLOY_URL: http://alloy:12345
       LAB_SYSLOG_ADDRESS: alloy:1514
+      LAB_BBUI_URL: http://bbui:8099
+      # 0 starts the site as today's packs, without what BBUI proposes upstream.
+      LAB_PROPOSED: ${LAB_PROPOSED:-1}
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
@@ -150,7 +161,40 @@ services:
     labels:
       org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
 
-  # Apache in front of the packs, configured as the pack roles render it.
+  # BBUI's runtime image in live mode, behind Apache and on the lab's tools. It takes its users and
+  # slurmrestd's token from the files the site reads, and its config.json from the template of
+  # config/bbui, whose links are the demo's ports (compose.demo.yml).
+  bbui:
+    image: ${LAB_BBUI_IMAGE:?}
+    # Built by make lab-image under a tag of this worktree's own, never pulled.
+    pull_policy: never
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 576m
+    volumes:
+      - ./users:/etc/bluebanquise/webui:ro
+      - ./config/bbui:/etc/bluebanquise-ui:ro
+    environment:
+      BBUI_MODE: live
+      BBUI_LISTEN: 0.0.0.0:8099
+      BBUI_BASE_PATH: /webui/bbui/
+      BBUI_CLUSTER_NAME: lab
+      BBUI_ALERTMANAGER_API: http://alertmanager:9093
+      BBUI_PROMETHEUS_API: http://prometheus:9090
+      BBUI_LOKI_API: http://loki:3100
+      BBUI_SLURMRESTD_API: http://mg1:6820
+      BBUI_SLURMRESTD_USER: bbui-reader
+      BBUI_SLURMRESTD_TOKEN_FILE: /etc/bluebanquise/webui/slurmrestd.token
+    # The image's own check runs every 10 s, the first included: up would wait for it. These are the
+    # site's timings (its Dockerfile).
+    healthcheck:
+      start_period: 30s
+      start_interval: 1s
+      interval: 30s
+    labels:
+      org.bluebanquise-ui.lab.worktree: ${LAB_WORKTREE:?}
+
+  # Apache in front of the packs, configured as the pack roles render it, and of BBUI.
   apache:
     image: httpd:2.4.72@sha256:9cf7522cf82993ba13c53f0a81ff3b4fff5ae2a7e50daaa95421fbf13f8ec82f
     # The runtime files go to /tmp (httpd.conf), so the root stays read-only.
@@ -162,6 +206,8 @@ services:
     command: [httpd-foreground, -f, conf/lab/httpd.conf]
     depends_on:
       site:
+        condition: service_healthy
+      bbui:
         condition: service_healthy
     # The image is Debian, with bash and no HTTP client: a TCP connect says Apache listens.
     healthcheck:

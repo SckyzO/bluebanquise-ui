@@ -1,4 +1,4 @@
-import type { Settings } from './settings';
+import type { Address } from './settings';
 
 // The address to probe: a wildcard listener answers on loopback.
 function target(host: string): string {
@@ -6,7 +6,7 @@ function target(host: string): string {
   return host.includes(':') ? `[${host}]` : host;
 }
 
-export async function healthcheck({ host, port }: Settings): Promise<boolean> {
+export async function healthcheck({ host, port }: Address): Promise<boolean> {
   try {
     const res = await fetch(`http://${target(host)}:${port}/healthz`, {
       signal: AbortSignal.timeout(2000),

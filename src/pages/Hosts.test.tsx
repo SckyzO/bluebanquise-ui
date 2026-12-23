@@ -30,7 +30,7 @@ function renderHosts(
 ) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+      <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/hosts" element={<Hosts />} />
@@ -357,7 +357,7 @@ describe('the tabs and the group filter', () => {
     const held = heldGroups();
     const page = (role: Role) => (
       <DataSourceProvider source={held.source}>
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           <MemoryRouter initialEntries={['/hosts?group=rack_g03']}>
             <Hosts />
           </MemoryRouter>

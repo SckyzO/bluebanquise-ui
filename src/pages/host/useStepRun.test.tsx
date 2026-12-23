@@ -71,7 +71,7 @@ function useRunOn(name: string) {
 function mount(source: DataSource, name: string, { strict = false } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         {children}
       </RoleContext>
     </DataSourceProvider>

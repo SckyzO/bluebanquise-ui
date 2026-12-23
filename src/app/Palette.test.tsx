@@ -112,7 +112,7 @@ function open(
           setAppearance: () => {},
         }}
       >
-        <RoleContext value={{ role, setRole: () => {}, canAct: role !== 'viewer' }}>
+        <RoleContext value={{ user: 'jdoe', role, setRole: () => {}, canAct: role !== 'viewer' }}>
           {guarded ? (
             // `useBlocker` needs a data router.
             <RouterProvider

@@ -10,7 +10,7 @@ import { SourceTiles } from './SourceTiles';
 function mount(source: DataSource = createSimulatorSource()) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={{ role: 'operator', setRole: () => {}, canAct: true }}>
+      <RoleContext value={{ user: 'jdoe', role: 'operator', setRole: () => {}, canAct: true }}>
         <MemoryRouter>
           <SourceTiles />
         </MemoryRouter>

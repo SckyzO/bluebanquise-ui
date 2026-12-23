@@ -42,7 +42,7 @@ describe('useIdentify', () => {
     const setIdentity = vi.spyOn(source.director, 'setIdentity');
     const { result } = mount(source, true);
     expect(setIdentity).toHaveBeenLastCalledWith({ user: 'jdoe', role: 'operator' });
-    act(() => result.current.setRole('viewer'));
+    act(() => result.current.setRole!('viewer'));
     expect(setIdentity).toHaveBeenLastCalledWith({ user: 'jdoe', role: 'viewer' });
   });
 
@@ -50,7 +50,7 @@ describe('useIdentify', () => {
     const source = createSimulatorSource();
     const setIdentity = vi.spyOn(source.director, 'setIdentity');
     const { result } = mount(source, false);
-    expect(() => act(() => result.current.setRole('viewer'))).not.toThrow();
+    expect(() => act(() => result.current.setRole!('viewer'))).not.toThrow();
     expect(setIdentity).not.toHaveBeenCalled();
   });
 
@@ -106,9 +106,9 @@ describe('useIdentify, against a page below it', () => {
         </DataSourceProvider>
       ),
     });
-    act(() => result.current.setRole('viewer'));
+    act(() => result.current.setRole!('viewer'));
     answers.length = 0;
-    act(() => result.current.setRole('operator'));
+    act(() => result.current.setRole!('operator'));
     expect(answers).toHaveLength(1);
     await expect(answers[0]).resolves.toMatchObject({ entries: expect.any(Array) });
   });

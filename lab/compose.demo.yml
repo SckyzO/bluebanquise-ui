@@ -17,6 +17,14 @@ services:
       LAB_LINK_PROMETHEUS: http://127.0.0.1:${LAB_PROMETHEUS_PORT:?}/
       LAB_LINK_ALERTMANAGER: http://127.0.0.1:${LAB_ALERTMANAGER_PORT:?}/
 
+  # Where the links of BBUI's pages go. The lab has no Thanos, so that link is absent.
+  bbui:
+    environment:
+      BBUI_GRAFANA_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/
+      BBUI_EXPLORE_URL: http://127.0.0.1:${LAB_GRAFANA_PORT:?}/explore
+      BBUI_ALERTMANAGER_URL: http://127.0.0.1:${LAB_ALERTMANAGER_PORT:?}/
+      BBUI_PROMETHEUS_URL: http://127.0.0.1:${LAB_PROMETHEUS_PORT:?}/
+
   prometheus:
     ports:
       - 127.0.0.1:${LAB_PROMETHEUS_PORT:?}:9090

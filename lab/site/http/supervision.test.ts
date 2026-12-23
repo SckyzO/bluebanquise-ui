@@ -14,7 +14,8 @@ import {
 import { advance, createWorld, type World } from '../../../src/sim/world';
 import { createPackHandler, type PackDeps } from './pack';
 import type { Route } from './router';
-import { SUPERVISION_ROUTES } from './supervision';
+import { supervisionRoutes } from './supervision';
+import { createProposed } from '../proposed';
 import { createWorldRef } from '../world';
 import { NOW, PASSWORDS, users, type Login } from './testing';
 
@@ -26,12 +27,13 @@ let w: World;
 let log: string[];
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let server: Server;
+const proposed = createProposed(true);
 
 async function listen(over: Partial<PackDeps> = {}): Promise<Server> {
   const s = createServer(
     createPackHandler({
       pack: 'supervision',
-      routes: SUPERVISION_ROUTES,
+      routes: () => supervisionRoutes(proposed),
       world: () => w,
       users,
       log: (line) => log.push(line),
@@ -50,6 +52,7 @@ function close(s: Server): Promise<void> {
 
 beforeEach(async () => {
   w = createWorld(NOW);
+  proposed.set(true);
   log = [];
   afterWrite = vi.fn();
   server = await listen();
@@ -372,6 +375,32 @@ describe('the probe configuration', () => {
   });
 });
 
+describe("today's packs, the proposals off", () => {
+  const ROUTES = ['api/hosts/g042/config', 'api/groups'];
+  beforeEach(() => proposed.set(false));
+
+  it.each(ROUTES)('has no %s, whatever the level, once logged in', async (path) => {
+    expect((await call('GET', path)).status).toBe(401);
+    for (const as of ['akim', 'jdoe'] as const) {
+      const res = await call('GET', path, { as });
+      expect(res.status, as).toBe(404);
+      expect(res.json()).toEqual({ error: 'Not found' });
+    }
+  });
+
+  it('leaves api/groups out of the page at the root', async () => {
+    const page = async () => (await call('GET', '', { as: 'akim' })).text;
+    expect(await page()).toContain('api/hosts');
+    expect(await page()).not.toContain('api/groups');
+    proposed.set(true);
+    expect(await page()).toContain('api/groups');
+  });
+
+  it('keeps the other routes', async () => {
+    expect((await call('GET', 'api/hosts/g042', { as: 'jdoe' })).status).toBe(200);
+  });
+});
+
 // Review Focus 1: a throw in a request listener would end the process, and every pack with it.
 describe('an unexpected error', () => {
   it('answers a route that throws with 500 and one log line, and keeps serving', async () => {
@@ -384,7 +413,7 @@ describe('an unexpected error', () => {
       },
     };
     await close(server);
-    server = await listen({ routes: [boom] });
+    server = await listen({ routes: () => [boom] });
 
     const first = await call('GET', 'api/boom', { as: 'akim' });
     expect(first.status).toBe(500);

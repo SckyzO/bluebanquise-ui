@@ -12,6 +12,7 @@ import type { HealthReport } from '../health';
 import type { StepAlertState } from '../step-alert';
 import type { StepAlert } from '../../../src/sim/scenarios';
 import { createNotifications } from '../notifications';
+import { createProposed, type Proposed } from '../proposed';
 import { createWorldRef, type WorldRef } from '../world';
 import { createControlHandler } from './control';
 import { readPage } from './page';
@@ -32,6 +33,7 @@ let logged: string[];
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let health: () => Promise<HealthReport>;
 let director: Director;
+let proposed: Proposed;
 let stepAlert: (alert: StepAlert) => Promise<StepAlertState>;
 let stepAlertCalls: StepAlert[];
 const LINKS = { grafana: 'http://127.0.0.1:18300', prometheus: null, alertmanager: null };
@@ -57,10 +59,12 @@ beforeEach(async () => {
   stepAlert = () => Promise.resolve(ALERT_STATE);
   const now = () => clock;
   director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
+  proposed = createProposed(true);
   server = createServer(
     createControlHandler({
       world: ref.get,
       director,
+      proposed,
       notifications: createNotifications(),
       health: () => health(),
       stepAlert: (alert) => {
@@ -345,6 +349,40 @@ describe('the state', () => {
       expect(res.status).toBe(400);
       expect(res.json()).toEqual({ error: 'on must be true or false' });
     }
+  });
+});
+
+describe('the proposals', () => {
+  it('says whether they are on, and switches them', async () => {
+    const first = await get('proposed');
+    expect(first.status).toBe(200);
+    expect(first.json()).toEqual({ on: true });
+    for (const on of [false, true]) {
+      const res = await post('proposed', { on });
+      expect(res.status).toBe(200);
+      expect(res.json()).toEqual({ on });
+      expect(proposed.on()).toBe(on);
+      expect((await get('proposed')).json()).toEqual({ on });
+    }
+  });
+
+  it.each([{}, { on: 'no' }, { on: 0 }, [], null])('refuses %j with 400', async (body) => {
+    const res = await post('proposed', body);
+    expect(res.status).toBe(400);
+    expect(res.json()).toEqual({ error: 'on must be true or false' });
+    expect(proposed.on()).toBe(true);
+  });
+
+  it('answers 405 with both methods to another one', async () => {
+    const res = await call('DELETE', 'proposed');
+    expect(res.status).toBe(405);
+    expect(res.headers.allow).toBe('GET, POST');
+  });
+
+  it('stay as they are through a reset', async () => {
+    await post('proposed', { on: false });
+    await post('reset');
+    expect((await get('proposed')).json()).toEqual({ on: false });
   });
 });
 
