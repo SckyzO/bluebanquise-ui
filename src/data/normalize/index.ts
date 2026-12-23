@@ -159,7 +159,7 @@ export function fromWire(
       packJobs: stateOf(parts.packJobs),
     },
     alerts: [...am, ...pending],
-    // It takes the time of each sight: the live source finds them (live/unreached.ts).
+    // It takes the time of each sight: the live source finds them (live/arrivals.ts).
     unreached: NONE_LOST,
     silences: read(parts.silences, fromSilences, []),
     logs,

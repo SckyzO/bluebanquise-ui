@@ -51,16 +51,27 @@ export const amAlert = (alertname: string, labels: Labels): AmAlertV2 => ({
   labels: { alertname, severity: 'critical', ...labels },
 });
 
+type Named = [alertname: string, labels: Labels];
+const answerWith =
+  (state: 'pending' | 'firing') =>
+  (...list: Named[]): PromAlertsResponse => ({
+    status: 'success',
+    data: {
+      alerts: list.map(([alertname, labels]) => ({
+        ...someAnswer.data.alerts[0]!,
+        state,
+        labels: { alertname, severity: 'critical', ...labels },
+      })),
+    },
+  });
 /** An answer of Prometheus with these alerts firing. */
-export const firing = (...list: [alertname: string, labels: Labels][]): PromAlertsResponse => ({
-  status: 'success',
-  data: {
-    alerts: list.map(([alertname, labels]) => ({
-      ...someAnswer.data.alerts[0]!,
-      state: 'firing',
-      labels: { alertname, severity: 'critical', ...labels },
-    })),
-  },
+export const firing = answerWith('firing');
+/** The same with these alerts pending. */
+export const pending = answerWith('pending');
+/** One answer with the alerts of both. */
+export const together = (a: PromAlertsResponse, b: PromAlertsResponse): PromAlertsResponse => ({
+  ...a,
+  data: { alerts: [...a.data.alerts, ...b.data.alerts] },
 });
 
 /**

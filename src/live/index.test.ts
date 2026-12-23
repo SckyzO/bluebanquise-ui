@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
+import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { GPU_INVENTORY } from '../data/promql';
 import type { Snapshot } from '../data/model';
 import type { DataSource } from '../data/source';
+import type { AmAlertV2 } from '../data/wire';
+import { createArrivals } from './arrivals';
 import { browserClock, type Clock } from './clock';
 import alerts from './fixtures/alerts.json';
 import error422 from './fixtures/error-422.json';
@@ -20,10 +23,12 @@ import {
   json,
   liveSite,
   PENDING,
+  pending,
   QUERY,
   RANGE,
   refuse,
   SILENCES,
+  together,
   type Answer,
 } from './fixtures/site';
 
@@ -608,19 +613,43 @@ describe('the alerts that did not reach Alertmanager', () => {
     for (const s of snapshots) expect(s.unreached).toEqual(LOST);
   });
 
-  it('are one for a name and a host, reached with one of them, silenced or not', async () => {
+  it('are one for a name and a host, each reached on its own, silenced or not', async () => {
     const two = firing(
       ['DiskFull', { host: 'c017', mount: '/' }],
       ['DiskFull', { host: 'c017', mount: '/var' }]
     );
+    const silenced = (mount: string) => {
+      const alert = amAlert('DiskFull', { host: 'c017', mount });
+      return { ...alert, status: { ...alert.status, state: 'suppressed', silencedBy: ['x'] } };
+    };
     const { answers, snapshot } = opened({ [PENDING]: () => json(two) });
     await pass(121 * SECOND);
     expect(snapshot().unreached).toEqual([{ name: 'DiskFull', host: 'c017' }]);
-    const root = amAlert('DiskFull', { host: 'c017', mount: '/' });
-    answers[ALERTS] = () =>
-      json([{ ...root, status: { ...root.status, state: 'suppressed', silencedBy: ['x'] } }]);
+    answers[ALERTS] = () => json([silenced('/')]);
+    await pass(11 * SECOND);
+    expect(snapshot().unreached).toEqual([{ name: 'DiskFull', host: 'c017' }]);
+    answers[ALERTS] = () => json([silenced('/'), silenced('/var')]);
     await pass(11 * SECOND);
     expect(snapshot().unreached).toEqual([]);
+  });
+
+  it('leave out one that the site ignores by a label Prometheus adds for Alertmanager', async () => {
+    const { snapshot, snapshots } = opened(
+      {
+        [PENDING]: () => json(NODE_DOWN),
+        [ALERTS]: () => json([amAlert('NodeDown', { host: 'c017', cluster: 'test' })]),
+      },
+      liveSite({
+        ...LIVE_DEFAULTS,
+        alerts: {
+          ...LIVE_DEFAULTS.alerts,
+          ignore: [{ name: 'cluster', op: '=', value: 'test' }],
+        },
+      })
+    );
+    await pass(3 * MINUTE);
+    expect(snapshot().alerts).toEqual([]);
+    for (const s of snapshots) expect(s.unreached).toEqual([]);
   });
 
   it('are told apart by their instance when their machines are not in the inventory', async () => {
@@ -708,6 +737,200 @@ describe('the alerts that did not reach Alertmanager', () => {
     source.subscribe(() => {});
     await pass(10 * SECOND);
     expect(snapshot().unreached).toEqual([]);
+  });
+});
+
+describe('an alert that goes from pending to firing', () => {
+  const HOST = { host: 'c017' };
+  const PENDING_ONE = pending(['NodeDown', HOST]);
+  const FIRING_ONE = firing(['NodeDown', HOST]);
+  // With the external label that Prometheus adds for Alertmanager.
+  const REACHED = amAlert('NodeDown', { ...HOST, cluster: 'atlas' });
+  const states = (s: Snapshot) => s.alerts.map((a) => a.state);
+
+  /** A site where the alert is pending, `after` some time: Alertmanager reads at 10 s, 20 s... */
+  async function pendingFor(after: number) {
+    const site = opened({ [ALERTS]: () => json([]), [PENDING]: () => json(PENDING_ONE) });
+    await pass(after);
+    expect(states(site.snapshot())).toEqual(['pending']);
+    site.snapshots.length = 0;
+    return site;
+  }
+
+  it.each([
+    // Prometheus reads at 15 s, 30 s...
+    ['Prometheus', 11 * SECOND],
+    ['Alertmanager', 16 * SECOND],
+  ])('is there once in every snapshot, %s read first', async (_, after) => {
+    const { answers, snapshot, snapshots } = await pendingFor(after);
+    answers[ALERTS] = () => json([REACHED]);
+    answers[PENDING] = () => json(FIRING_ONE);
+    await pass(MINUTE);
+    for (const s of snapshots) expect(s.alerts, String(s.now - START)).toHaveLength(1);
+    expect(snapshot().alerts[0]).toMatchObject({ fp: REACHED.fingerprint, state: 'firing' });
+    expect(snapshot().sources.prometheus.text).toBe('0 pending');
+    expect(snapshot().notifications.map((n) => n.title)).toEqual(['NodeDown firing']);
+  });
+
+  it('counts in the tile of Prometheus as long as it is listed as pending', async () => {
+    const { answers, snapshot } = await pendingFor(11 * SECOND);
+    const [before] = snapshot().alerts;
+    answers[PENDING] = () => json(FIRING_ONE);
+    await pass(5 * SECOND);
+    expect(snapshot().reads.pending.asOf).toBe(START + 15 * SECOND);
+    expect(snapshot().alerts).toEqual([before]);
+    expect(snapshot().sources.prometheus.text).toBe('1 pending');
+  });
+
+  it('is gone with no event when it resolves before it fires', async () => {
+    const { answers, snapshot } = await pendingFor(11 * SECOND);
+    answers[PENDING] = () => json(firing());
+    await pass(MINUTE);
+    expect(snapshot()).toMatchObject({ alerts: [], events: [], notifications: [] });
+  });
+
+  it('does not come back as pending when it resolves before Prometheus answers again', async () => {
+    const { answers, snapshot, snapshots } = await pendingFor(16 * SECOND);
+    answers[ALERTS] = () => json([REACHED]);
+    answers[PENDING] = hang;
+    await pass(10 * SECOND);
+    expect(states(snapshot())).toEqual(['firing']);
+    snapshots.length = 0;
+    answers[ALERTS] = () => json([]);
+    await pass(5 * SECOND);
+    expect(snapshot().reads.pending.asOf).toBe(START + 15 * SECOND);
+    expect(snapshot().alerts).toEqual([]);
+    for (const s of snapshots) expect(states(s)).not.toContain('pending');
+    expect(snapshot().events.map((e) => e.kind)).toEqual(['Resolved', 'Firing']);
+  });
+
+  it('is listed again when Prometheus says, later, that it is pending again', async () => {
+    const { answers, snapshot } = await pendingFor(16 * SECOND);
+    answers[ALERTS] = () => json([REACHED]);
+    await pass(5 * SECOND);
+    expect(states(snapshot())).toEqual(['firing']);
+    answers[ALERTS] = () => json([]);
+    await pass(25 * SECOND);
+    expect(states(snapshot())).toEqual(['pending']);
+  });
+
+  it('tells nothing when a silence holds it from the start', async () => {
+    const { answers, snapshot } = await pendingFor(11 * SECOND);
+    answers[PENDING] = () => json(FIRING_ONE);
+    answers[ALERTS] = () =>
+      json([{ ...REACHED, status: { ...REACHED.status, state: 'suppressed', silencedBy: ['x'] } }]);
+    await pass(MINUTE);
+    expect(states(snapshot())).toEqual(['silenced']);
+    expect(snapshot()).toMatchObject({ events: [], notifications: [] });
+  });
+
+  it('is told apart from its twin on the same host, which was firing', async () => {
+    const [root, data] = ['/', '/var'].map((mountpoint) => ({ ...HOST, mountpoint }));
+    const { answers, snapshot, snapshots } = opened({
+      [ALERTS]: () => json([amAlert('DiskFull', root!)]),
+      [PENDING]: () => json(together(firing(['DiskFull', root!]), pending(['DiskFull', data!]))),
+    });
+    await pass(11 * SECOND);
+    snapshots.length = 0;
+    answers[PENDING] = () => json(firing(['DiskFull', root!], ['DiskFull', data!]));
+    await pass(5 * SECOND);
+    answers[ALERTS] = () => json([amAlert('DiskFull', root!), amAlert('DiskFull', data!)]);
+    await pass(MINUTE);
+    for (const s of snapshots) {
+      expect(s.alerts.map((a) => a.labels.mountpoint).sort()).toEqual(['/', '/var']);
+    }
+    expect(states(snapshot())).toEqual(['firing', 'firing']);
+  });
+
+  it('is not the one whose labels are a part of its own', async () => {
+    const bmc = { ...HOST, collector: 'bmc' };
+    const { answers, snapshot } = opened({
+      [ALERTS]: () => json([amAlert('IpmiDown', bmc)]),
+      [PENDING]: () => json(together(pending(['IpmiDown', HOST]), firing(['IpmiDown', bmc]))),
+    });
+    await pass(SECOND);
+    expect(states(snapshot())).toEqual(['firing', 'pending']);
+    // The external labels do not hide which is which.
+    answers[ALERTS] = () => json([amAlert('IpmiDown', { ...bmc, cluster: 'atlas' })]);
+    await pass(11 * SECOND);
+    expect(states(snapshot())).toEqual(['firing', 'pending']);
+  });
+
+  it('stays through a severity that fires beside it', async () => {
+    const warning = { ...HOST, severity: 'warning' };
+    const { snapshot } = opened({
+      [ALERTS]: () => json([amAlert('LoadHigh', warning)]),
+      [PENDING]: () => json(together(firing(['LoadHigh', warning]), pending(['LoadHigh', HOST]))),
+    });
+    await pass(SECOND);
+    expect(snapshot().alerts.map((a) => [a.severity, a.state])).toEqual([
+      ['warning', 'firing'],
+      ['critical', 'pending'],
+    ]);
+  });
+
+  it('is found by its name and host when the site changes its labels on the way', async () => {
+    const { answers, snapshot, snapshots } = await pendingFor(11 * SECOND);
+    answers[PENDING] = () => json(FIRING_ONE);
+    answers[ALERTS] = () => json([amAlert('NodeDown', { instance: 'c017:9100' })]);
+    await pass(3 * MINUTE);
+    for (const s of snapshots) expect(s).toMatchObject({ unreached: [], alerts: [{}] });
+    expect(states(snapshot())).toEqual(['firing']);
+  });
+
+  it.each<[string, Answer]>([
+    ['never gets it', () => json([])],
+    ['is down', down],
+  ])('is pending two minutes, then late, when Alertmanager %s', async (_, answer) => {
+    const { answers, snapshot, snapshots } = await pendingFor(11 * SECOND);
+    answers[PENDING] = () => json(FIRING_ONE);
+    answers[ALERTS] = answer;
+    // It fires at 15 s.
+    await pass(123 * SECOND);
+    expect(states(snapshot())).toEqual(['pending']);
+    await pass(3 * SECOND);
+    expect(snapshot().alerts).toEqual([]);
+    expect(snapshot().unreached).toEqual([{ name: 'NodeDown', host: 'c017' }]);
+    await pass(MINUTE);
+    for (const s of snapshots) expect(s.alerts.length + s.unreached.length).toBe(1);
+  });
+
+  it('leaves after two minutes when Alertmanager refuses its alerts', async () => {
+    const { answers, snapshot } = await pendingFor(11 * SECOND);
+    answers[PENDING] = () => json(FIRING_ONE);
+    answers[ALERTS] = () => json({ error: 'Forbidden' }, 403);
+    await pass(2 * MINUTE);
+    expect(states(snapshot())).toEqual(['pending']);
+    await pass(10 * SECOND);
+    expect(snapshot()).toMatchObject({ alerts: [], unreached: [] });
+  });
+
+  it('is never pending when it fired before the page opened', async () => {
+    const { snapshots } = opened({ [ALERTS]: hang, [PENDING]: () => json(FIRING_ONE) });
+    await pass(MINUTE);
+    expect(snapshots.length).toBeGreaterThan(5);
+    for (const s of snapshots) expect(s.alerts).toEqual([]);
+  });
+
+  it('is found among a thousand of its name without comparing each with each', async () => {
+    const names = Array.from({ length: 1_000 }, (_, i) => ({ instance: `sw${i}:9116` }));
+    let looks = 0;
+    const counted = (labels: Record<string, string>) => {
+      const all = { alertname: 'TargetDown', severity: 'critical', ...labels };
+      return new Proxy(all, { get: (of, name) => ((looks += 1), Reflect.get(of, name)) });
+    };
+    const part = <T>(data: T) => ({ data, at: START, failure: null });
+    const [am] = alerts as unknown as [AmAlertV2];
+    const arrivals = createArrivals(DEFAULT_ALERT_RULES);
+    const { data } = pending(...names.map((n): [string, typeof n] => ['TargetDown', n]));
+    const { pending: left } = arrivals(
+      part({ status: 'success' as const, data }),
+      part(names.map((n) => ({ ...am, labels: counted({ ...n, cluster: 'atlas' }) }))),
+      null,
+      START
+    );
+    expect(left.data?.data.alerts).toEqual([]);
+    expect(looks).toBeLessThan(50 * names.length);
   });
 });
 

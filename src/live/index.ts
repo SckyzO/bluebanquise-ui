@@ -15,7 +15,7 @@ import { createPoller, type Poller } from './poller';
 import { createQueries } from './queries';
 import { ALERTMANAGER_PERIOD_MS, PROMETHEUS_PERIOD_MS, readsOf, type Read } from './reads';
 import { share } from './share';
-import { createUnreached } from './unreached';
+import { createArrivals } from './arrivals';
 
 const refuse = (): never => {
   throw new Error('BBUI only reads this site');
@@ -134,7 +134,7 @@ export function createLiveSource({
   const whileShown = [hosts, prometheusAlerts, gpus];
 
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
-  function inventory(): Part<readonly InventoryHost[]> {
+  function inventoryPart(): Part<readonly InventoryHost[]> {
     const part = hosts.part();
     if (part.data === null) return part;
     const list = fromFederator(part.data);
@@ -145,27 +145,20 @@ export function createLiveSource({
   }
 
   const feed = createFeed(FEED_CAPS);
-  const unreached = createUnreached(rules);
+  const arrivals = createArrivals(rules);
   function build(): Snapshot {
     const at = now();
+    const inventory = inventoryPart();
+    const known = inventory.data && new Set(inventory.data.map((h) => h.name));
+    const { pending, unreached } = arrivals(prometheusAlerts.part(), alerts.part(), known, at);
     const parts = {
       ...NO_PARTS,
-      inventory: inventory(),
+      inventory,
       alerts: alerts.part(),
       silences: silences.part(),
-      pending: prometheusAlerts.part(),
+      pending,
     };
-    const wire = fromWire(parts, at, REFRESH, rules);
-    const known = parts.inventory.data && new Set(parts.inventory.data.map((h) => h.name));
-    const reached = {
-      alerts: wire.alerts.filter((a) => a.state !== 'pending'),
-      failure: parts.alerts.failure,
-    };
-    return feed.observe({
-      ...wire,
-      unreached: unreached(parts.pending, reached, known, at),
-      board: NO_BOARD,
-    });
+    return feed.observe({ ...fromWire(parts, at, REFRESH, rules), unreached, board: NO_BOARD });
   }
 
   let snapshot = build();
