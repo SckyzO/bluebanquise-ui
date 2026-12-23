@@ -607,6 +607,53 @@ describe('the alert detail drawer', () => {
     expect(new URLSearchParams(search()!).get('alert')).toBe(alert.fp);
   });
 
+  describe('beside another alert of the same name and host', () => {
+    /** The drawer of the first of two, both in `state`. */
+    function openTwin(state: Alert['state']) {
+      const base = createSimulatorSource();
+      const { source, change } = controllable(base);
+      const { alert } = pick(base);
+      const [opened, other] = ['of-the-host', 'of-the-bmc'].map((fp) => ({ ...alert, fp, state }));
+      change(() => [opened!, other!]);
+      renderAlerts('operator', source, `/?alert=${opened!.fp}`);
+      expect(screen.queryByText(GONE)).not.toBeInTheDocument();
+      return { change, opened: opened!, other: other! };
+    }
+    const inUrl = () => new URLSearchParams(search()!).get('alert');
+
+    it('does not move to the one that stays when the open one resolves', () => {
+      const { change, opened, other } = openTwin('firing');
+      change(() => [other]);
+      expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
+      expect(inUrl()).toBe(opened.fp);
+      change(() => [{ ...other }]);
+      expect(inUrl()).toBe(opened.fp);
+    });
+
+    it('follows the open one when it fires while the other is still pending', () => {
+      const { change, opened, other } = openTwin('pending');
+      change(() => [other, { ...opened, fp: 'fired', state: 'firing' }]);
+      expect(within(screen.getByRole('dialog')).getByText('Firing')).toBeInTheDocument();
+      expect(inUrl()).toBe('fired');
+    });
+
+    it('does not guess which of two new ones it became', () => {
+      const { change, opened } = openTwin('pending');
+      change(() => ['one', 'two'].map((fp) => ({ ...opened, fp, state: 'firing' })));
+      expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
+      expect(inUrl()).toBe(opened.fp);
+    });
+
+    it('knows the other one even when it came after the drawer opened', () => {
+      const { change, opened, other } = openTwin('firing');
+      const late = { ...other, fp: 'late' };
+      change(() => [opened, late]);
+      change(() => [late]);
+      expect(within(screen.getByRole('dialog')).getByText(GONE)).toBeInTheDocument();
+      expect(inUrl()).toBe(opened.fp);
+    });
+  });
+
   it('shows the gone state when neither the fingerprint nor the alertname and host are left', () => {
     const base = createSimulatorSource();
     const { source, change } = controllable(base);

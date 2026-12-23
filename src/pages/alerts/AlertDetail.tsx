@@ -136,13 +136,20 @@ export function AlertDetail({
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   // A pending alert has its labels as `fp`, a firing one the Alertmanager fingerprint: when the
-  // `fp` is gone, the alert is the one with the key of the last one shown, unless several have it.
-  const [lastKey, setLastKey] = useState<string | null>(null);
+  // `fp` is gone, the alert is the new one with its key. Another alert can have the same key: one
+  // that was there beside it is not it, and nothing tells two new ones apart.
+  const [seen, setSeen] = useState<{ key: string; fps: string[] } | null>(null);
   const byFp = alerts.find((a) => a.fp === fp);
-  if (byFp !== undefined && alertKey(byFp) !== lastKey) setLastKey(alertKey(byFp));
-  const sameKey =
-    byFp !== undefined || lastKey === null ? [] : alerts.filter((a) => alertKey(a) === lastKey);
-  const alert = byFp ?? (sameKey.length === 1 ? sameKey[0] : undefined);
+  if (byFp !== undefined) {
+    const key = alertKey(byFp);
+    const fps = alerts.filter((a) => alertKey(a) === key).map((a) => a.fp);
+    if (seen?.key !== key || seen.fps.join() !== fps.join()) setSeen({ key, fps });
+  }
+  const successors =
+    byFp !== undefined || seen === null
+      ? []
+      : alerts.filter((a) => alertKey(a) === seen.key && !seen.fps.includes(a.fp));
+  const alert = byFp ?? (successors.length === 1 ? successors[0] : undefined);
   const renamed = alert !== undefined && alert.fp !== fp ? alert.fp : null;
   useEffect(() => {
     if (renamed !== null) onRename(renamed);
@@ -154,7 +161,7 @@ export function AlertDetail({
 
   if (alert === undefined) {
     // An alert that was never shown may still come with the answers.
-    const waiting = lastKey === null ? unanswered({ state: 'all' }, reads, 0) : null;
+    const waiting = seen === null ? unanswered({ state: 'all' }, reads, 0) : null;
     return (
       <Drawer open onClose={onClose} ariaLabel="Alert">
         <Drawer.Header title="Alert" onClose={onClose} />
