@@ -223,7 +223,7 @@ describe('the host metrics', () => {
     expect(within(card('Power (BMC)')).getByText('—')).toBeInTheDocument();
   });
 
-  it('keeps the curves of a host that has just died, and dates its last sample', async () => {
+  it('keeps the curves of a host that has just died, and dates the last point they draw', async () => {
     zone.forced = 'UTC';
     const source = createSimulatorSource(createWorld(NOW));
     const died = NOW - 10 * 60_000;
@@ -237,7 +237,7 @@ describe('the host metrics', () => {
     for (const title of TITLES) {
       const own = within(card(title));
       expect(own.getByText('—', { selector: 'b' })).toBeInTheDocument();
-      expect(own.getByText('last sample 08:50:00 UTC')).toBeInTheDocument();
+      expect(own.getByText('last point 08:50:00 UTC')).toBeInTheDocument();
       expect(own.getByText(metricOf(title).empty)).toBeInTheDocument();
       expect(own.getByText(/^min .* avg .* max /)).toBeInTheDocument();
       expect(chartOf(title).series[0]!.data.length, title).toBeGreaterThan(100);

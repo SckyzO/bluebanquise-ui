@@ -89,7 +89,7 @@ function MetricCard({
     `${formatAxis(t, spanMs, timeZone)}${zoneSuffix(timeZone)}`;
   const readAt =
     silent && lastDrawn !== undefined
-      ? `last sample ${at(lastDrawn, rangeMs)}`
+      ? `last point ${at(lastDrawn, rangeMs)}`
       : !paused && !old
         ? 'now'
         : end === null

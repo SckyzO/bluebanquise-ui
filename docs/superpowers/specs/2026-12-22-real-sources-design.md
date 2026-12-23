@@ -336,7 +336,7 @@ max(
 - **After a failure**, a read comes again after 30 s when its period is longer: the host list would otherwise be missing for 10 minutes.
 - **Gray follows the packs' own rule**, 3 × the `refresh` that the summary gives, counted from `as_of`. A site that probes every 30 minutes turns gray after 90, while the banner has been there since the first minute.
 - **A chart** whose query fails keeps its curve and says "Could not refresh" with the tool's own message. A 422 from Prometheus is a mistake in an expression, not an outage: it shows on the tile whose expression it is, and raises no banner.
-- **A value with no sample now** does not hide its past. A host that has just died keeps its curves, with "—" and the time of the last sample. The CPU and GPU tiles say "No sample now", and the GPU tile is absent only when its range has no sample either.
+- **A value with no sample now** does not hide its past. A host that has just died keeps its curves, with "—" and the time of the last point drawn: "last point 08:50:00 UTC". The CPU and GPU tiles say "No sample now", and the GPU tile is absent only when its range has no sample either.
 - **An open alert** that fires and does not reach Alertmanager is not over: its drawer says "This alert fires in Prometheus and has not reached Alertmanager".
 - **Notifications** start with the first answer of Alertmanager: what fires then was there before. A source that comes back does not replay what it already announced. A new alert is told by its name and host (`src/data/transitions.ts`), and the same fingerprint is the same alert even when its host changes, as it does when the host list arrives after the alerts.
 
