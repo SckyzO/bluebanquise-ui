@@ -369,13 +369,13 @@ docker tag bluebanquise-ui:latest bluebanquise-ui:previous
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
-With SQLite, BBUI first copies the database beside itself, as `bbui.db.before-<version>`, where the version is the new one. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
+With SQLite, BBUI first copies the database beside itself, as `bbui.db.schema-<n>.before-<version>`, where `<n>` is the schema the copy holds and `<version>` the new version. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
 
-An older image refuses a database that a newer one has migrated. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
+An older image refuses a database that a newer one has migrated, and names the copy it can read, when there is one. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
 
 ```bash
 docker stop <container> &&
-  cp bbui.db.before-<version> restored.db &&
+  cp bbui.db.schema-<n>.before-<version> restored.db &&
   aside=$(mktemp -d aside.XXXXXX) &&
   find . -maxdepth 1 \( -name bbui.db -o -name bbui.db-wal -o -name bbui.db-shm \) -exec mv -t "$aside" {} + &&
   mv restored.db bbui.db &&

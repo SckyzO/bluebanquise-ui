@@ -128,7 +128,7 @@ async function tables(db: Database): Promise<unknown[]> {
   return rows.map((row) => row.name);
 }
 
-const copies = () => readdirSync(dir).filter((name) => name.startsWith('bbui.db.before-'));
+const copies = () => readdirSync(dir).filter((name) => name.includes('.before-'));
 
 /**
  * Another BBUI at work: it takes the lock of the database, creates `schema_migrations` with version
@@ -195,21 +195,36 @@ describe('openSqlite', () => {
     expect(await start([one, two], '0.6.0')).toEqual({
       from: 1,
       schema: 2,
-      copy: 'bbui.db.before-0.6.0',
+      copy: 'bbui.db.schema-1.before-0.6.0',
     });
-    expect(copies()).toEqual(['bbui.db.before-0.6.0']);
-    const copy = await open([one], { at: join(dir, 'bbui.db.before-0.6.0') });
+    expect(copies()).toEqual(['bbui.db.schema-1.before-0.6.0']);
+    const copy = await open([one], { at: join(dir, 'bbui.db.schema-1.before-0.6.0') });
     expect(copy.opened.from).toBe(1);
     expect(await copy.query('SELECT value FROM one')).toEqual([{ value: 'kept' }]);
   });
 
+  it('two builds of one version keep a copy each', async () => {
+    await start([one], '0.5.0');
+    await start([one, two], '0.6.0');
+    await start([one, two, three], '0.6.0');
+    const [first, second] = ['bbui.db.schema-1.before-0.6.0', 'bbui.db.schema-2.before-0.6.0'];
+    expect(copies().sort()).toEqual([first, second]);
+    expect((await open([one], { at: join(dir, first) })).opened.from).toBe(1);
+    expect((await open([one, two], { at: join(dir, second) })).opened.from).toBe(2);
+  });
+
   it('keeps the last three copies', async () => {
     // Somebody's own, older than every copy.
-    const files = ['bbui.db.old', 'bbui.db.before-my-own-cleanup', 'bbui.db.before-0.4.0.bak'];
+    const files = [
+      'bbui.db.old',
+      'bbui.db.schema-1.before-mine',
+      'bbui.db.schema-1.before-0.4.0.bak',
+      'bbui.db.before-0.4.0',
+    ];
     for (const name of files) writeFileSync(join(dir, name), 'mine');
-    const folders = ['bbui.db.before-folder', 'bbui.db.before-0.3.0'];
-    for (const name of folders) mkdirSync(join(dir, name));
-    const own = [...files, ...folders];
+    const folder = 'bbui.db.schema-1.before-0.3.0';
+    mkdirSync(join(dir, folder));
+    const own = [...files, folder];
     for (const name of own) utimesSync(join(dir, name), 1, 1);
     const list = [one];
     await start(list, '0.5.0');
@@ -217,7 +232,9 @@ describe('openSqlite', () => {
       list.push(migration(list.length + 1, `m${minor}`));
       await start(list, `0.${minor}.0`);
     }
-    const kept = ['0.8.0', '0.9.0', '0.10.0'].map((version) => `bbui.db.before-${version}`);
+    const kept = ['3.before-0.8.0', '4.before-0.9.0', '5.before-0.10.0'].map(
+      (end) => `bbui.db.schema-${end}`
+    );
     expect(readdirSync(dir).sort()).toEqual(['bbui.db', ...own, ...kept].sort());
   });
 
@@ -234,9 +251,9 @@ describe('openSqlite', () => {
 
   it('changes nothing when the copy fails', async () => {
     await start([one], '0.5.0');
-    mkdirSync(join(dir, 'bbui.db.before-0.6.0'));
+    mkdirSync(join(dir, 'bbui.db.schema-1.before-0.6.0'));
     expect(await refusal(open([one, two], { appVersion: '0.6.0' }))).toContain(
-      `cannot copy ${path} to bbui.db.before-0.6.0: `
+      `cannot copy ${path} to bbui.db.schema-1.before-0.6.0: `
     );
     expect(readdirSync(dir).filter((name) => name.includes('.partial'))).toEqual([]);
     const db = await open([one]);
@@ -246,11 +263,11 @@ describe('openSqlite', () => {
 
   it('copies over what a killed copy left', async () => {
     await start([one], '0.5.0');
-    const copy = join(dir, 'bbui.db.before-0.6.0');
+    const copy = join(dir, 'bbui.db.schema-1.before-0.6.0');
     writeFileSync(`${copy}.partial`, readFileSync(path).subarray(0, 3000));
     writeFileSync(`${copy}.partial-journal`, 'left with it');
     expect((await start([one, two], '0.6.0')).schema).toBe(2);
-    expect(copies()).toEqual(['bbui.db.before-0.6.0']);
+    expect(copies()).toEqual(['bbui.db.schema-1.before-0.6.0']);
     const db = await open([one], { at: copy });
     expect(await db.query('PRAGMA quick_check')).toEqual([{ quick_check: 'ok' }]);
   });
@@ -269,7 +286,7 @@ describe('openSqlite', () => {
       // Room for half of the copy, which is more than SQLite keeps in memory.
       writeFileSync(join(small, 'ballast'), Buffer.alloc(freeSpace() - 3_000_000));
       expect(await refusal(open([one, two], { at, appVersion: '0.6.0' }))).toBe(
-        `cannot copy ${at} to bbui.db.before-0.6.0: Error: database or disk is full`
+        `cannot copy ${at} to bbui.db.schema-1.before-0.6.0: Error: database or disk is full`
       );
       expect(readdirSync(small).sort()).toEqual(['ballast', 'bbui.db']);
     } finally {
@@ -278,7 +295,7 @@ describe('openSqlite', () => {
   });
 
   it('replaces a copy together with the changes SQLite kept beside it', async () => {
-    const copy = join(dir, 'bbui.db.before-0.6.0');
+    const copy = join(dir, 'bbui.db.schema-1.before-0.6.0');
     const broken = { version: 2, name: 'broken', sql: 'CREATE TABLE (' };
     await start([one], '0.5.0');
     await refusal(open([one, broken], { appVersion: '0.6.0' }));
@@ -301,19 +318,32 @@ describe('openSqlite', () => {
     await start([one], '0.5.0');
     chmodSync(path, 0o600);
     await start([one, two], '0.6.0');
-    expect(statSync(join(dir, 'bbui.db.before-0.6.0')).mode & 0o777).toBe(0o600);
+    expect(statSync(join(dir, 'bbui.db.schema-1.before-0.6.0')).mode & 0o777).toBe(0o600);
   });
 
-  it('refuses a newer schema, and names the copy that this version can read', async () => {
+  it('refuses a newer schema, and names a copy this version reads', async () => {
     await start([one], '0.5.0');
     await start([one, two], '0.6.0');
     await start([one, two, three], '0.7.0');
-    const refused = 'the database is at schema 3, this BBUI knows up to 1: run a newer image';
-    expect(await refusal(open([one]))).toBe(`${refused}, or restore bbui.db.before-0.6.0`);
+    const refused = (known: number) =>
+      `the database is at schema 3, this BBUI knows up to ${known}: run a newer image`;
+    const restore = (known: number, name: string) => `${refused(known)}, or restore ${name}`;
+    expect(await refusal(open([one]))).toBe(restore(1, 'bbui.db.schema-1.before-0.6.0'));
     // The schema in the file's header (user_version) is still the newer one.
     expect(readFileSync(path).readUInt32BE(60)).toBe(3);
-    rmSync(join(dir, 'bbui.db.before-0.6.0'));
-    expect(await refusal(open([one]))).toBe(refused);
+
+    // Two more at schema 1: the most recent is named, whatever its version.
+    const [recent, old] = ['bbui.db.schema-1.before-0.5.1', 'bbui.db.schema-1.before-0.9.0'];
+    for (const name of [recent, old]) writeFileSync(join(dir, name), 'a copy');
+    const later = Date.now() / 1000 + 60;
+    utimesSync(join(dir, recent), later, later);
+    utimesSync(join(dir, old), 1, 1);
+    expect(await refusal(open([one]))).toBe(restore(1, recent));
+    // The highest schema this version reads comes before the most recent copy.
+    expect(await refusal(open([one, two]))).toBe(restore(2, 'bbui.db.schema-2.before-0.7.0'));
+
+    for (const name of [recent, old, 'bbui.db.schema-1.before-0.6.0']) rmSync(join(dir, name));
+    expect(await refusal(open([one]))).toBe(refused(1));
   });
 
   it('waits for a start that came first', async () => {
