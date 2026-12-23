@@ -1,6 +1,6 @@
 # bluebanquise-ui: working notes
 
-One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser. With `BBUI_MODE=live` the same image serves a real site: the packs' login and a read-only relay to the tools work, and the pages say "Not connected yet". Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.17.0). The README is the user-facing summary; read it first.
+One pane over a BlueBanquise cluster: the packs (Supervision, Operation, Slurm) next to Alertmanager, Prometheus and Loki, with the actions that go with them. Proof of concept on a simulated 488-host cluster, in the browser. With `BBUI_MODE=live` the same image serves a real site: the packs' login and a read-only relay to the tools work, and the pages say "Not connected yet". Built on the Cosmos design system (`@sckyzo/cosmos-*` 0.18.1). The README is the user-facing summary; read it first.
 
 ## Commands
 
@@ -39,7 +39,7 @@ Everything runs in containers. The host needs `docker`, `make`, `git` and `flock
 - Vitest's default timeout is 5 s. A test that runs the whole cluster for minutes of simulated time gets an explicit timeout as its third argument (`RACK_PLAY_TIMEOUT` in `src/sim/scenarios.test.ts`, `SOURCE_CHURN_TIMEOUT` in `src/sim/caps.test.ts`).
 - GitHub runners are about 2.2 times slower per core on the simulator tests. To reproduce a CI timeout locally, cap the CPU: `docker run --cpus=0.45 …` on the dev image with `pnpm vitest run <file>`. `--cpus=2` does not reproduce it.
 - End-to-end tests wait on conditions in the page, never on fixed sleeps.
-- `tests/e2e/axe.spec.ts` scans pages with axe-core, dark and light, desktop and phone, and fails on any violation of axe's default rules; `tests/e2e/axe.ts` names the Cosmos faults it leaves out.
+- `tests/e2e/axe.spec.ts` scans pages with axe-core, dark and light, desktop and phone, and fails on any violation of axe's default rules; `tests/e2e/axe.ts` names the Cosmos fault it leaves out.
 
 ## Git and GitHub
 
@@ -70,5 +70,5 @@ On the maintainer's machine the sessions also share a git-ignored folder: `.supe
 - Design spec: `docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md`. Plan: `docs/superpowers/plans/2026-12-11-bluebanquise-ui-poc.md`.
 - Sources spec, live mode and the real sources: `docs/superpowers/specs/2026-12-22-real-sources-design.md`. Plan: `docs/superpowers/plans/2026-12-22-real-sources.md`.
 - Local only (git-ignored): `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-rulings.md` (the decisions taken during the build, each with its cost if wrong) and `.superpowers/sdd/2026-12-11-bluebanquise-ui-poc-final-review.md` (the phase-2 backlog).
-- Cosmos 0.17.0 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.
+- Cosmos 0.18.1 gaps: README, "Known limitations", and `docs/cosmos-ports.md`.
 - User guide, at the end, once the UI is finished and not before: a Zensical site, simple and written as a person would write it. It lists everything the UI covers and has a screenshot of everything you can do. The screenshots come from a Playwright script driving the seeded simulator and the Director, so one command refreshes them.

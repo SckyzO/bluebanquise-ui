@@ -62,11 +62,10 @@ function expectChoices(group: string, choices: string[]) {
     'radio'
   );
   expect(options).toHaveLength(choices.length);
-  // Cosmos puts a choice's description in its label: the name starts with the choice.
-  options.forEach((el, i) => expect(el).toHaveAccessibleName(new RegExp(`^${choices[i]}`)));
+  options.forEach((el, i) => expect(el).toHaveAccessibleName(choices[i]));
 }
-/** "Until the maintenance ends", followed in its name by why it is disabled. */
-const until = () => within(dialog()).getByRole('radio', { name: /^Until the maintenance ends/ });
+/** "Until the maintenance ends", described by why it is disabled. */
+const until = () => radio('Until the maintenance ends');
 const titled = (name: string) => expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
 const matchers = () =>
   within(screen.getByRole('list', { name: 'Matchers' }))
@@ -169,16 +168,16 @@ describe('SilenceDialog', () => {
   it('that chip is disabled with "c301 is not in maintenance."', () => {
     mount(['c211', 'c301']);
     expect(until()).toBeDisabled();
-    expect(until()).toHaveAccessibleName(/c301 is not in maintenance\.$/);
+    expect(until()).toHaveAccessibleDescription('c301 is not in maintenance.');
     expect(radio('4 h')).toBeChecked();
     // The node out of maintenance goes: every node left is in it.
     fireEvent.click(screen.getByRole('button', { name: 'Remove c301' }));
     expect(until()).toBeEnabled();
-    expect(until()).toHaveAccessibleName('Until the maintenance ends');
+    expect(until()).not.toHaveAccessibleDescription();
     cleanup();
 
     mount(['c211', 'c301', 'c302', 'c303']);
-    expect(until()).toHaveAccessibleName(/c301 and 2 more are not in maintenance\.$/);
+    expect(until()).toHaveAccessibleDescription('c301 and 2 more are not in maintenance.');
   });
 
   it('Custom refuses 4 minutes and 31 days', () => {

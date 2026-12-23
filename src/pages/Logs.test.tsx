@@ -288,6 +288,7 @@ describe('the logs page', () => {
     const log = screen.getByRole('log', { name: 'Host logs' });
     // jsdom has no layout: say the log is taller than its view and the user is far from the end.
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5_000 });
+    log.scrollTop = 1_000;
     fireEvent.scroll(log);
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
     expect(status()).toHaveTextContent(/Stopped, 0 new lines since/);

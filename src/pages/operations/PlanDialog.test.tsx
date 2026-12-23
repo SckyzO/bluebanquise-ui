@@ -109,7 +109,7 @@ const field = (label: string | RegExp) => within(dialog()).getByLabelText(label)
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(field(label), { target: { value } });
 const submit = () => within(dialog()).getByRole('button', { name: 'Plan maintenance' });
-/** The message under the field `label`: its description, or its error. */
+/** What is said under the field `label`: its description, then its error. */
 const said = (label: string | RegExp) => {
   const ids = field(label).getAttribute('aria-describedby') ?? '';
   return ids
@@ -223,6 +223,16 @@ describe('PlanDialog', () => {
     expect(plan).not.toHaveBeenCalled();
   });
 
+  it('moves the end with a start that was emptied first, and keeps the length', () => {
+    renderDialog(NOW + 60 * MINUTE);
+    expect(field('Start time')).toHaveValue('10:00');
+    expect(field('End time')).toHaveValue('14:00');
+    type('Start time', '');
+    expect(submit()).toBeDisabled();
+    type('Start time', '16:00');
+    expect(field('End time')).toHaveValue('20:00');
+  });
+
   it('sends the end time it shows on the day Paris skips 02:00 to 03:00', () => {
     // Times in UTC, the browser in Paris: 02:30 does not exist there on 28 March 2027.
     const { plan } = renderDialog(Date.UTC(2027, 2, 27, 22, 30));
@@ -260,11 +270,16 @@ describe('PlanDialog', () => {
     const { plan, unmount } = renderDialog(null, { world });
     type(/^Reason/, 'BIOS 2.4');
     type('Nodes', 'c[030-033]');
-    expect(said('Nodes')).toBe('c033 is in "rack r02 firmware" on Sat 08:00 to 12:00 UTC.');
+    expect(said('Nodes')).toBe(
+      '4 nodes, 4 Slurm nodes, 2 running jobs (hroux, jgarnier) ' +
+        'c033 is in "rack r02 firmware" on Sat 08:00 to 12:00 UTC.'
+    );
     expect(submit()).toBeDisabled();
     // The window a plan holds runs from its drain.
     type('Nodes', 'c003');
-    expect(said('Nodes')).toBe('c003 is in "PSU swap" on Sat 04:00 to 12:00 UTC.');
+    expect(said('Nodes')).toBe(
+      '1 node, 1 Slurm node, no running job c003 is in "PSU swap" on Sat 04:00 to 12:00 UTC.'
+    );
     expect(submit()).toBeDisabled();
 
     // Saturday 13:00, drained at the start: after PSU swap, free.
@@ -274,7 +289,9 @@ describe('PlanDialog', () => {
     expect(submit()).toBeEnabled();
     // Its own window runs from its drain too: 4 h before is 09:00, inside PSU swap.
     type('Drain from', '4');
-    expect(said('Nodes')).toBe('c003 is in "PSU swap" on Sat 04:00 to 12:00 UTC.');
+    expect(said('Nodes')).toBe(
+      '1 node, 1 Slurm node, no running job c003 is in "PSU swap" on Sat 04:00 to 12:00 UTC.'
+    );
     expect(submit()).toBeDisabled();
     expect(plan).not.toHaveBeenCalled();
     unmount();
@@ -282,7 +299,10 @@ describe('PlanDialog', () => {
     // The browser's own zone, Paris: an hour ahead, and no zone said.
     renderDialog(null, { world, times: 'local' });
     type('Nodes', 'c[030-033]');
-    expect(said('Nodes')).toBe('c033 is in "rack r02 firmware" on Sat 09:00 to 13:00.');
+    expect(said('Nodes')).toBe(
+      '4 nodes, 4 Slurm nodes, 2 running jobs (hroux, jgarnier) ' +
+        'c033 is in "rack r02 firmware" on Sat 09:00 to 13:00.'
+    );
   });
 
   it('names the day and month of a plan that starts a week out or more', () => {
@@ -311,14 +331,14 @@ describe('PlanDialog', () => {
     const said17 = 'c003 is in "PSU swap" on Thu 08:00 to 12:00 UTC.';
     const said18 = 'c004 is in "Fan swap" on Fri 18 Dec 08:00 to 12:00 UTC.';
     const said24 = 'c005 is in "DIMM swap" on Thu 24 Dec 08:00 to 12:00 UTC.';
-    for (const [date, host, message] of [
-      [17, 'c003', said17],
-      [18, 'c004', said18],
-      [24, 'c005', said24],
+    for (const [date, host, jobs, message] of [
+      [17, 'c003', 'no running job', said17],
+      [18, 'c004', '1 running job (fpetit)', said18],
+      [24, 'c005', '1 running job (emoreau)', said24],
     ] as const) {
       const { unmount } = renderDialog(Date.UTC(2026, 11, date, 9), { world });
       type('Nodes', host);
-      expect(said('Nodes')).toBe(message);
+      expect(said('Nodes')).toBe(`1 node, 1 Slurm node, ${jobs} ${message}`);
       unmount();
     }
   });
@@ -347,7 +367,7 @@ describe('PlanDialog', () => {
     expect(submit()).toBeEnabled();
     type('Kind', 'drain');
     expect(said('Kind')).toBe('Drain, then resume at the end.');
-    expect(said('Nodes')).toBe('None of them is a Slurm node.');
+    expect(said('Nodes')).toBe('2 nodes, no Slurm node None of them is a Slurm node.');
     expect(submit()).toBeDisabled();
   });
 

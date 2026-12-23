@@ -184,7 +184,7 @@ describe('ActionDialog', () => {
     expect(screen.getByText('Operation')).toBeInTheDocument();
   });
 
-  it('is described by its impact while it asks, and by nothing once it shows the result', () => {
+  it('is described by its impact while it asks, and by who sent it once it shows the result', () => {
     const { source } = mount(itemOf('powerReset', ['c001']), { prefill: 'hung' });
     const [lead] = impactOf('powerReset', ['c001'], source.getSnapshot());
     const dialog = screen.getByRole('dialog', { name: 'Power reset c001' });
@@ -195,8 +195,8 @@ describe('ActionDialog', () => {
     );
     expect(dialog).toHaveAccessibleDescription(lead!.text);
     fireEvent.click(button('Power reset c001'));
-    expect(screen.getByRole('dialog', { name: /^Power reset c001: / })).not.toHaveAttribute(
-      'aria-describedby'
+    expect(screen.getByRole('dialog', { name: /^Power reset c001: / })).toHaveAccessibleDescription(
+      /^Sent at .+ by jdoe$/
     );
   });
 
