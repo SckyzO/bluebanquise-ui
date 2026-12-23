@@ -21,7 +21,7 @@ The maintainer's, 2026-12-23:
 Mine, to check while reading:
 
 4. **All pending migrations run in one transaction,** and the SQLite copy is made inside it from a second connection. The spec took a lock with one transaction and ran each migration in its own, which SQLite refuses. It is also safer: a migration that fails leaves the database as it was, so the previous image still runs on it.
-5. **The server listens before it migrates.** A second BBUI whose port is taken stops before it touches the schema that the running one uses, and `/healthz` answers during a long copy. It does not answer during a wait for SQLite's lock, 5 s at most, which blocks the process.
+5. **The server listens before it migrates.** A second BBUI whose port is taken stops before it touches the schema that the running one uses, and `/healthz` answers during a long copy. It does not answer during a wait for SQLite's lock, 5 s at most, which blocks the process. Meanwhile the container is healthy but not ready: whoever waits for BBUI asks `/readyz`, not the health check. A SIGTERM during the migration is acted on once it ends.
 6. **`/me` does not depend on the database.** When the database does not answer, `/me` still gives the user and the role, without `last_visit`. A database outage must not close the monitoring pages.
 7. **`last_visit` is null for everybody in S3.** Its writer, `PUT /me/last-visit`, is one of S4's endpoints. **`/status` has no `worker` in S3:** the field comes with the worker, in S5. v1 only grows, so adding it then breaks nobody.
 8. **S3 creates two tables:** `schema_migrations` and `users (name, last_visit)`. The column is `name`, not the spec's `user`, which is a reserved word in PostgreSQL. Each later table or column comes with the pull request that reads it.
@@ -37,6 +37,9 @@ In the dev image (Node 26.13.0), in throwaway folders:
 | `backup()` fails on the connection that holds a write transaction, and works from a second one in WAL mode | Task 3 |
 | `backup()` copies 100 pages at a time by default and starts again at each write by another connection. Under constant writes it did not end in 5 s (2339 restarts). In one step (`rate: 2 ** 31 - 1`), 10,564 pages took 145 ms, and the copy passed `quick_check` | Tasks 3 and 7 always pass that `rate` |
 | `PRAGMA journal_mode = WAL` does not wait for the busy timeout. With 10 processes starting at once on a new file, 25 starts of 1,910 failed with "database is locked". With a retry, none of 1,840 did | Task 3 retries it |
+| `backup()` onto a file that a killed copy left behind fails with "database disk image is malformed" | Tasks 3 and 7 remove the `.partial` file first |
+| A database file in mode 0444, already in WAL mode, passes `BEGIN IMMEDIATE`, `CREATE TABLE IF NOT EXISTS` and `COMMIT`. `PRAGMA user_version = <the same value>` fails on it with error 8. A directory in mode 0555 fails with 1544, whose low byte is 8 | Task 3 writes at every start, and compares `errcode & 0xff` |
+| With a PostgreSQL that is frozen, `pool.end()` resolves at once but its sockets keep the process alive. Destroying them after 1 s ends it in 1,002 ms; with a live server it takes 2 ms | Task 4, `close()` |
 | `node:sqlite` binds `$1`, `$2` from an object (`{ $1: 'a' }`), not from a list | The shared SQL uses `$n` on both engines |
 | `DatabaseSync` and `Database` are the same class, but `@types/node` 26.6.12, the latest, only types `DatabaseSync` | Import `DatabaseSync`, until the types have the other |
 | `pg` bundles with the settings of `vite.server.config.ts`, without `pg-native`, and queries a PostgreSQL 18 from a folder with no `node_modules` | No change to the build |
@@ -59,11 +62,11 @@ In the dev image (Node 26.13.0), in throwaway folders:
 
 ## Review Focus
 
-1. **Two BBUI start at once on one database.** One migrates, the other finds the work done, and neither fails. Tests: Task 3 "waits for a start that came first", Task 4 "two starts at once migrate once", Task 8 with two containers.
-2. **PostgreSQL goes away while BBUI runs, then comes back.** The process stays up, `/readyz` says 503 then 200, and `/me` keeps answering. Tests: Task 4 "survives a server that stops", Task 5.
-3. **The data directory is missing, read-only or someone else's, or the file is not a database.** One line, exit 1, nothing created. Tests: Task 3, Task 8.
+1. **Two BBUI start at once on one database.** One migrates and the other finds the work done. Only a migration that takes more than 5 s makes the second one stop, and its line says why. Tests: Task 3 "waits for a start that came first", Task 4 "two starts at once migrate once", Task 8 with two containers.
+2. **PostgreSQL goes away while BBUI runs, then comes back, or freezes.** The process stays up, `/readyz` says 503 then 200, `/me` keeps answering, and BBUI still stops when asked. Tests: Task 4 "survives a server that stops", Task 5, Task 8 with a paused server.
+3. **The data directory or the file is missing, read-only or someone else's,** as after a restore without a `chown`, **or the file is not a database.** One line, exit 1, nothing created. Tests: Task 3, Task 8.
 4. **A wrong PostgreSQL URL or password.** The message names the host and the reason, never the password. It is never empty either: Node gives an `AggregateError` with no message when `localhost` refuses on both its addresses. Tests: Tasks 2 and 4.
-5. **The disk fills up during the copy, or `bbui backup` runs while the server writes.** A copy that fails stops the migration before its first statement and leaves no file under the final name. A backup under writes ends, and it is whole. Tests: Tasks 3 and 7.
+5. **The disk fills up during the copy, or `bbui backup` runs while the server writes.** A copy that fails, or that a kill cuts short, stops the migration before its first statement, leaves no file under the final name and does not prevent the next start. A backup under writes ends, and it is whole. Tests: Tasks 3 and 7.
 
 ## Files
 
@@ -177,7 +180,13 @@ export interface Database {
 
 // server/db/migrations.ts
 export type Migration = { version: number; name: string; sql: string };
-export type OpenOptions = { migrations: Migration[]; appVersion: string; now(): number };
+export type OpenOptions = {
+  migrations: Migration[];
+  appVersion: string;
+  now(): number;
+  /** How long to wait for another start's lock: 5000 by default, shorter in the tests. */
+  lockWaitMs?: number;
+};
 /** `./migrations/0001_users.sqlite.sql` and the others, in order. */
 export function readMigrations(files: Record<string, string>): Migration[];
 export const SQLITE_MIGRATIONS: Migration[];
@@ -187,8 +196,8 @@ export type Session = {
   query(sql: string, params?: Value[]): Promise<Row[]>;
   /** Copies the database before a change and gives the copy's name; null when the engine makes none. */
   copy(): Promise<string | null>;
-  /** How to go back, for the refusal of a newer schema. */
-  goBack(): string;
+  /** How to go back, for the refusal of a newer schema, given the version of BBUI that first went past this one. */
+  goBack(appVersion: string): string;
 };
 export function migrate(session: Session, options: OpenOptions): Promise<Opened>;
 
@@ -218,19 +227,22 @@ CREATE TABLE users (
   - "keeps the last three copies": five upgrades leave the three most recent, and a file named `bbui.db.old` is not touched;
   - "changes nothing when a migration fails": `[one, two, broken]` from schema 1 rejects with a `DbError` that names `0003_broken`; the database is still at schema 1, without `two`'s table;
   - "changes nothing when the copy fails": a directory stands where the copy's file goes; rejects with a `DbError`, the schema is still 1 and no `.partial` file is left;
-  - "refuses a newer schema": a database at 3 opened with `[one, two]` rejects with `the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.before-0.6.0`, with the most recent copy's name, or without the last part when there is no copy;
+  - "copies over what a killed copy left": `bbui.db.before-0.6.0.partial` holds the first 3,000 bytes of a database; the upgrade passes and the copy is whole;
+  - "refuses a newer schema, and names the copy that this version can read": 0.5.0 creates schema 1, 0.6.0 moves it to 2, 0.7.0 to 3. Opened with `[one]`: `the database is at schema 3, this BBUI knows up to 1: run a newer image, or restore bbui.db.before-0.6.0`. Not `before-0.7.0`, the most recent, which is at schema 2 and would be refused too. The name comes from `app_version` of the first migration this version does not know. When that file is gone, the message stops after `run a newer image`;
   - "waits for a start that came first": the other start has to be another process, since SQLite's wait blocks this one. A child (`node -e`, plain `node:sqlite`) takes `BEGIN IMMEDIATE` on the new file, creates `schema_migrations` with version 1, says so on stdout, and commits 300 ms later. The open that follows gives `from: 1` and runs nothing. The file is not in WAL mode yet, and that is the point: without the retry of step 4, this case fails every time with "database is locked";
   - "refuses a directory it cannot use", for a missing one: `cannot open /…/none/bbui.db: unable to open database file. Mount a directory that uid <uid> can write at /…/none, or set BBUI_DATABASE_URL`;
+  - "refuses a database it cannot write", at a schema that is up to date: the file in mode 0444, then the directory in mode 0555: `cannot open …/bbui.db: attempt to write a readonly database. The file and its directory must belong to uid <uid>`. Skipped for root, as the file's other permission test is;
+  - "says that another BBUI may be at work": a child holds the lock and the open is given a wait of 200 ms: `cannot open …: database is locked. Another BBUI may be migrating it`;
   - "refuses a file that is not a database": `cannot open …: file is not a database`, without the advice to mount;
   - "closes the file": after `close()`, no `-wal` and no `-shm`.
 - [ ] **Step 3: Run them.** Expected: FAIL, the modules do not exist.
 - [ ] **Step 4: Implement.** The order in `openSqlite`:
-  1. open with `timeout: 5000`. Nobody is served yet, so blocking the process is fine here;
-  2. `PRAGMA journal_mode = WAL`, tried again every 50 ms for 5 s while the error's `errcode` is 5: this statement does not wait by itself;
-  3. `BEGIN IMMEDIATE`, then `migrate`, then `COMMIT`, or `ROLLBACK` and close on any error;
+  1. open with `timeout: lockWaitMs`. Nobody is served yet, so blocking the process is fine here;
+  2. `PRAGMA journal_mode = WAL`, tried again every 50 ms for `lockWaitMs` while `errcode & 0xff` is 5: this statement does not wait by itself;
+  3. `BEGIN IMMEDIATE`, then `migrate`, then `PRAGMA user_version = <schema>`, then `COMMIT`, or `ROLLBACK` and close on any error. Nothing reads `user_version`: it is a real write at every start, the only way to see that the file is read-only before S4's first note is lost;
   4. `PRAGMA busy_timeout = 1000`: from here on a wait blocks every request.
 
-  `migrate` reads the versions applied, refuses a newer one, calls `copy()` once when something is pending and `from` is above 0, then runs and records each migration. The copy opens a second, `readOnly` connection and calls `backup(source, '<file>.partial', { rate: 2 ** 31 - 1 })`, then renames it: a file with the final name is always whole. The file names come through `import.meta.glob('./migrations/*.sqlite.sql', { query: '?raw', import: 'default', eager: true })`, typed by `/// <reference types="vite/types/importMeta.d.ts" />`.
+  `migrate` reads the versions applied, refuses a newer one, calls `copy()` once when something is pending and `from` is above 0, then runs and records each migration. The copy removes a `.partial` file left by a killed one, opens a second, `readOnly` connection and calls `backup(source, '<file>.partial', { rate: 2 ** 31 - 1 })`, then renames it: a file with the final name is always whole. The file names come through `import.meta.glob('./migrations/*.sqlite.sql', { query: '?raw', import: 'default', eager: true })`, typed by `/// <reference types="vite/types/importMeta.d.ts" />`.
 - [ ] **Step 5: Run again, then** `make typecheck`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(server): open a SQLite database and migrate it after a copy`.
 
@@ -255,11 +267,14 @@ CREATE TABLE users (
   - "two starts at once migrate once", with `Promise.all`;
   - "gives numbers for BIGINT": a `last_visit` of `1766000000000` comes back as that number;
   - "has the same schema as SQLite": the tables, and for each its columns' names, nullability and primary key, from `information_schema` and from `PRAGMA table_info`, are equal once `bigint` and `integer` both read as `INTEGER`, and `text` as `TEXT`;
-  - "says why in one line, without the password", for a wrong password, a database that does not exist, a closed port on `localhost` and a name that does not resolve: the message starts with `cannot open the PostgreSQL database on <host>:<port>: `, goes on with a reason that is not empty, and does not contain the password;
-  - "survives a server that stops": `pg_terminate_backend` on every connection of the database. The process gets no uncaught error, `log` gets one line, and the next `query` answers.
+  - "says why in one line, without the password", for a wrong password, a database that does not exist, a closed port on `localhost`, a name that does not resolve and an `sslrootcert` that names no file (`new Client()` itself throws then): the message starts with `cannot open the PostgreSQL database on <host>:<port>: `, goes on with a reason that is not empty, and does not contain the password;
+  - "survives a server that stops": `pg_terminate_backend` on every connection of the database. The process gets no uncaught error, `log` gets one line per connection lost, and the next `query` answers;
+  - "says that another BBUI may be at work": the lock held by another connection and a wait of 200 ms: the message ends with `Another BBUI may be migrating it`.
 - [ ] **Step 4: Add to `migrations.test.ts`** (it runs in `make check`): both lists have the same versions and names, and the `BEGIN`/`COMMIT` rule holds for both.
 - [ ] **Step 5: Run** `make test-pg`. Expected: FAIL.
-- [ ] **Step 6: Implement `openPostgres`.** One `Client` migrates, with `connectionTimeoutMillis: 3000`: `BEGIN`, `SET LOCAL lock_timeout = '5s'`, `SELECT pg_advisory_xact_lock(<a constant of ours>)`, `migrate`, `COMMIT`. Then a `Pool` with `max: 5`, `connectionTimeoutMillis: 3000` and `query_timeout: 3000`, so that a silent server costs a reader 6 s at most, under the 10 s the page waits for `/me`. Both read type 20 (`int8`) as a number. The pool has an `error` listener that logs one line: without one, Node ends the process. The reason in a message is the error's `message`, or its `code` when the message is empty.
+- [ ] **Step 6: Implement `openPostgres`.** One `Client` migrates, with `connectionTimeoutMillis: 3000`: `BEGIN`, `SET LOCAL lock_timeout` to `lockWaitMs`, `SELECT pg_advisory_xact_lock(<a constant of ours>)`, `migrate`, `COMMIT`. Then a `Pool` with `max: 5`, `connectionTimeoutMillis: 3000` and `query_timeout: 3000`, so that a silent server costs a reader 6 s at most, under the 10 s the page waits for `/me`. Both read type 20 (`int8`) as a number. The pool has an `error` listener that logs one line: without one, Node ends the process. The reason in a message is the error's `message`, or its `code` when the message is empty. The `try` that writes it covers `new Client()` too.
+
+  `close()` calls `pool.end()`, then waits 1 s at most for the sockets to close and destroys the others. The pool gets its sockets from us through `pg`'s `stream` option, a function that makes a `net.Socket` and keeps it in a set, so nothing private of `pg` is read.
 - [ ] **Step 7: Run** `make test-pg`, then `make check`. Expected: PASS.
 - [ ] **Step 8: Add the CI job** `test-pg`, on the model of `e2e-image`: `make build-image install test-pg`, 10 minutes at most.
 - [ ] **Step 9: Commit** `feat(server): open a PostgreSQL database`.
@@ -283,7 +298,8 @@ export type Repository = {
   /** Rejects when the database does not answer. */
   check(): Promise<void>;
 };
-export function createRepository(db: Database): Repository;
+/** `log` gets one line when the database stops answering, and one when it answers again. */
+export function createRepository(db: Database, log: (line: string) => void): Repository;
 
 // server/http/live.ts: Deps gains
 repository: Repository;
@@ -293,7 +309,7 @@ status: { version: string; schema: number; engine: 'sqlite' | 'postgresql' };
 export function createStartingHandler(deps: { metrics: Metrics }): RequestListener;
 ```
 
-- [ ] **Step 1: Write the failing tests.** `repository.test.ts`, on a SQLite file: null for a name with no row, the number for one with a row, null for a row whose `last_visit` is null; `check()` resolves, and rejects once the database is closed.
+- [ ] **Step 1: Write the failing tests.** `repository.test.ts`, on a SQLite file: null for a name with no row, the number for one with a row, null for a row whose `last_visit` is null; `check()` resolves, and rejects once the database is closed. Over a stand-in database that fails three times then answers: two lines in all, `the database does not answer: <reason>` and `the database answers again`.
 
 `live.test.ts` (its `start` gains a repository that answers null, and `status: { version: '0.5.0', schema: 1, engine: 'sqlite' }`):
 
@@ -301,7 +317,7 @@ export function createStartingHandler(deps: { metrics: Metrics }): RequestListen
 |---|---|
 | `GET api/v1/me` | `{"user":"akim","role":"viewer","last_visit":null}` |
 | the same, `lastVisit` gives `1766000000000` | `"last_visit":"2025-12-17T19:33:20.000Z"` |
-| the same, `lastVisit` rejects | 200, `{"user":"akim","role":"viewer"}`, and one log line that starts `last visit of akim not read: ` |
+| the same, `lastVisit` rejects | 200, `{"user":"akim","role":"viewer"}`. The log line is the repository's: every open page asks each minute |
 | `GET api/v1/status` as a viewer | 200, `{"version":"0.5.0","schema":1,"engine":"sqlite"}` |
 | `HEAD`, and `POST` as JSON, on `api/v1/status` | 200 with no body; 405 with `Allow: GET, HEAD` |
 | `api/v1/status` without a login | 401 (add it to the list of `is asked for on %s`) |
@@ -358,6 +374,7 @@ export function createStartingHandler(deps: { metrics: Metrics }): RequestListen
 - [ ] **Step 1: Write the failing tests:**
   - a backup of an open database holds its last committed row, and `PRAGMA quick_check` says `ok`;
   - "ends while the server writes": a second connection inserts a row every millisecond during the copy of a database of 2,000 pages or more. The backup resolves within 5 s. With the default `rate` it does not;
+  - a truncated `<file>.partial` does not prevent the backup;
   - a file that exists is refused and keeps its content: `bbui: <file> already exists`;
   - a directory that does not exist: `bbui: cannot write <file>: unable to open database file`, and nothing is left behind;
   - no database at the address: `bbui: cannot open <path>: …`, and no empty database is created;
@@ -379,7 +396,7 @@ export function createStartingHandler(deps: { metrics: Metrics }): RequestListen
   4. `docker exec … node /app/dist-server/bbui.js backup /var/lib/bluebanquise-ui/b.db` succeeds, and a second time fails;
   5. two containers started together on one new directory both reach `/readyz` 200, and exactly one log says `new SQLite database`;
   6. after `docker restart`, `/readyz` is 200 and the log says `, SQLite database at schema 1`;
-  7. `docker stop` ends with status 0 in under 5 s;
+  7. `docker stop` ends with status 0 in under 5 s, on SQLite and, after `docker pause` of the server, on PostgreSQL;
   8. with a row `999` added to `schema_migrations` by the image's own Node, the start ends with status 1 and `run a newer image`;
   9. on PostgreSQL 18, with `BBUI_DATABASE_URL_FILE`: `/api/v1/status` says `postgresql`. This is what proves that `pg` survives the bundle;
   10. `printf 'pw\n' | docker run --rm -i <image> hash-password` prints a line that starts `scrypt:32768:8:1$`.
@@ -419,6 +436,7 @@ export function createStartingHandler(deps: { metrics: Metrics }): RequestListen
 | What | Where it comes |
 |---|---|
 | The writes, `PUT /me/last-visit`, the transactions, the `revision` table and `bbui_store_revision`; the contract suite over HTTP on both engines; `make test-pg` then runs it too | S4 |
+| Foreign keys and migrations. Rebuilding a parent table inside the transaction (create, copy, `DROP`, rename) empties its children through `ON DELETE CASCADE`, with no error. Before the first foreign key, `openSqlite` migrates with `foreign_keys` off, runs `PRAGMA foreign_key_check` before `COMMIT`, then turns them on | S4, which brings `entry_hosts` and `claim_hosts` |
 | "Write, restart, read again" in the lab | S4, the first write |
 | `worker` in `/status`, the worker's part of `/readyz`, the leader lock | S5 |
 | The preferences' columns of `users` | S6 |

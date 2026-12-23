@@ -503,9 +503,9 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 **Automatic at start** (maintainer):
 
 1. The server listens, answering 503 to everything but `/healthz` and `/metrics`, then takes the migration lock: a `BEGIN IMMEDIATE` transaction on SQLite, a transaction with an advisory lock on PostgreSQL. Everything below happens in that transaction. A server whose port is taken stops before it.
-2. If the database holds a migration this version does not know, it refuses to start: "The database is at schema 12, this BBUI knows up to 10: run a newer image, or restore bbui.db.before-0.5.0".
+2. If the database holds a migration this version does not know, it refuses to start: "The database is at schema 12, this BBUI knows up to 10: run a newer image, or restore bbui.db.before-0.5.0". The copy it names is the one this version can read, made by the first version that went past it, and not the most recent one.
 3. If migrations are pending on SQLite, it first copies the database with `backup()` to `bbui.db.before-<app version>`, next to it. The copy is made in one step from a second connection, as the one that holds the lock cannot. The last three copies are kept.
-4. It applies each migration and records it, then commits them all at once. If one fails, the database stays as it was, and the version before still runs on it.
+4. It applies each migration and records it, then commits them all at once. If one fails, the database stays as it was, and the version before still runs on it. It writes to the database at every start, migration or not, so that a read-only file is refused there and not at the first note.
 
 **On PostgreSQL** the site makes its own copy with `pg_dump`. The release notes of a version that migrates say so first (my call).
 
