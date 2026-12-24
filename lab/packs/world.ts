@@ -54,7 +54,10 @@ export function metrics(
   });
 }
 
-/** A new world. Its events are numbered from 1 again. */
+/**
+ * A new world. Its events are numbered from 1 again: a client that forgot events must call
+ * `rememberEvents` after it.
+ */
 export const reset = (): Promise<void> => post(`${CONTROL}reset`, {}, 200);
 
 /** Selects the scenario, before its first step. */

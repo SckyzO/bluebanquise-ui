@@ -28,11 +28,12 @@ class Bmc(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     # Seconds a connection may stay silent, its TLS handshake included, before its thread ends.
     timeout = 30
-    # The host whose BMC is asked, once a request is read.
+    # The host whose BMC is asked and the body it is sent, once a request is read.
     host = '?'
+    data = b''
 
     def play(self):
-        data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        self.data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         self.host = self.headers.get('Host', '').split(':')[0].removesuffix('-bmc')
         while self.fault() == 'slow':
             # A client that waits for its answer sends nothing: a readable connection is one it has closed.
@@ -42,7 +43,7 @@ class Bmc(BaseHTTPRequestHandler):
         if self.fault() == 'dead':
             self.close_connection = True
             return
-        self.answer(*self.redfish(self.path.rstrip('/'), data))
+        self.answer(*self.redfish(self.path.rstrip('/')))
 
     do_GET = do_PATCH = do_POST = play
 
@@ -53,8 +54,8 @@ class Bmc(BaseHTTPRequestHandler):
         except FileNotFoundError:
             return None
 
-    def redfish(self, path, data):
-        """The status and the JSON body of an answer to `data`, None for no body."""
+    def redfish(self, path):
+        """The status and the JSON body of the answer, None for no body."""
         call = f'{self.command} {path}'
         # The one resource that Redfish serves without a login.
         if call == f'GET {ROOT}':
@@ -76,15 +77,15 @@ class Bmc(BaseHTTPRequestHandler):
                 'Status': {'Health': 'OK', 'HealthRollup': 'OK'},
             }
         if call == f'PATCH {SYSTEM}':
-            device = text_in(data, 'Boot', 'BootSourceOverrideTarget')
-            if device is None:
-                return 400, not_played(call, data)
+            device = text_in(self.data, 'Boot', 'BootSourceOverrideTarget')
+            if not device:
+                return 400, not_played(call, self.data)
             system['boot'] = device
             return 200, {}
         if call == f'POST {RESET}':
-            reset = text_in(data, 'ResetType')
+            reset = text_in(self.data, 'ResetType')
             if reset not in RESETS:
-                return 400, not_played(call, data)
+                return 400, not_played(call, self.data)
             system['power'] = RESETS[reset]
             return 204, None
         return 404, error(f'not played: {call}')
@@ -101,7 +102,8 @@ class Bmc(BaseHTTPRequestHandler):
     def log_request(self, code, size=None):
         # Refusals only: the worker reads every power state every 3 seconds.
         if int(code) >= 400:
-            self.log_message('%s-bmc: "%s" %s', self.host, self.requestline, code)
+            body = self.data.decode(errors='replace')
+            self.log_message('%s-bmc: "%s" %s, body %r', self.host, self.requestline, code, body)
 
 
 def text_in(data, *names):
