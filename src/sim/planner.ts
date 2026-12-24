@@ -7,6 +7,7 @@ import { actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { drainFrom, type PlanInput } from '../data/plans';
 import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
+import { NO_FIELDS } from '../store/entries';
 import { StoreError } from '../store/errors';
 import {
   PLAN_USER,
@@ -64,9 +65,7 @@ function record(
     hosts: [...hosts],
     action,
     text,
-    part: null,
-    serial: null,
-    ticket: null,
+    ...NO_FIELDS,
     by,
     at,
     plan: plan.id,

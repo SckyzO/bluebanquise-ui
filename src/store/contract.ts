@@ -8,6 +8,7 @@ import { fold } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
 import type { Identity } from '../data/source';
+import { NO_FIELDS } from './entries';
 import { StoreError, type RefusalKind } from './errors';
 import type { Awaitable, PlanOperations, StoreOperations } from './operations';
 
@@ -120,8 +121,6 @@ const pduSwap = (now: number, hosts: string[]): PlanInput => ({
   endsAt: now + 2 * HOUR,
   assignee: 'jdoe',
 });
-
-const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
 
 // The board of `who`, today being midnight UTC of the store's day.
 async function readBoard(h: StoreHarness, who: StoreOperations) {
