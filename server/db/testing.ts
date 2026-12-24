@@ -285,3 +285,39 @@ export function testWrites(open: () => Promise<Database>): void {
     expect(await readCounters(await open())).toEqual([5, 5]);
   });
 }
+
+/** What BBUI's own tables refuse on both engines. `open` gives a database with them. */
+export function testTables(open: () => Promise<Database>): void {
+  async function expectRefused(asked: Promise<unknown>, reason: RegExp): Promise<void> {
+    const error = await failure(asked);
+    expect(error).not.toBeInstanceOf(Outage);
+    expect(error).toHaveProperty('message', expect.stringMatching(reason));
+  }
+
+  it('refuses a host in two claims', async () => {
+    const db = await open();
+    const claim = async (author: string) => {
+      const sql = 'INSERT INTO claims (author, since) VALUES ($1, 1) RETURNING id';
+      const [row] = await db.query(sql, [author]);
+      await db.query('INSERT INTO claim_hosts (host, claim_id) VALUES ($1, $2)', [
+        'c017',
+        row?.id ?? null,
+      ]);
+    };
+    await claim('akim');
+    await expectRefused(claim('alice'), /unique/i);
+  });
+
+  it('refuses the host of no entry', async () => {
+    const db = await open();
+    const sql = "INSERT INTO entry_hosts (entry_id, host) VALUES (1, 'c017')";
+    await expectRefused(db.query(sql), /foreign key/i);
+  });
+
+  it('starts at revision 0, in the only row there can be', async () => {
+    const db = await open();
+    expect(await db.query('SELECT id, value FROM revision')).toEqual([{ id: 1, value: 0 }]);
+    await expectRefused(db.query('INSERT INTO revision (id, value) VALUES (1, 5)'), /unique/i);
+    await expectRefused(db.query('INSERT INTO revision (id, value) VALUES (2, 5)'), /check/i);
+  });
+}

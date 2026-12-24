@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommitUnknown, openDatabase, Outage, type Database } from '../database';
+import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
 import {
   counters,
@@ -18,6 +19,7 @@ import {
   refusal,
   Refused,
   setCounter,
+  testTables,
   testWrites,
   three,
   two,
@@ -512,6 +514,7 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(await refusal(open([one], { at }))).toContain('timeout');
     });
 
+    testTables(() => open(POSTGRES_MIGRATIONS));
     testWrites(() => open([counters]));
 
     it('a connection lost as the write gets it', async () => {

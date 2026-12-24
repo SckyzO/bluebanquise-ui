@@ -1,6 +1,7 @@
 -- What the team writes: notes, logbook entries, actions and claims. Every time is in ms, UTC.
 
--- The journal, in one list: the notes and the logbook of a host are queries on it.
+-- The journal, in one list: the notes and the logbook of a host are queries on it. `hosts` is the
+-- node set as it was written, folded (`c[001-004]`), empty for an action on no host.
 CREATE TABLE entries (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -17,7 +18,7 @@ CREATE TABLE entries (
 );
 CREATE INDEX entries_created_at ON entries (created_at, id);
 
--- The hosts of an entry, one by one, to find the entries on a host.
+-- The same hosts, one per row, for the search by host.
 CREATE TABLE entry_hosts (
   entry_id BIGINT NOT NULL REFERENCES entries (id),
   host TEXT NOT NULL,

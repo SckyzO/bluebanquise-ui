@@ -32,6 +32,7 @@ import {
   readCounters,
   refusal,
   Refused,
+  testTables,
   testWrites,
   three,
   two,
@@ -521,6 +522,10 @@ describe('openSqlite', () => {
     await db.close();
     expect(readdirSync(dir)).toEqual(['bbui.db']);
   });
+});
+
+describe("BBUI's tables on SQLite", () => {
+  testTables(() => open(SQLITE_MIGRATIONS));
 });
 
 describe('write on SQLite', () => {
