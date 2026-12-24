@@ -277,14 +277,22 @@ describe('a site without every pack, before every answer', () => {
     ]);
   });
 
-  it.each(['Supervision', 'Slurm'])('says no data for %s while it has never answered', (source) => {
-    const reads = { ...snapshot.reads, supervisionSummary: never, slurmSummary: never };
-    const c001 = { ...host('c001'), packs: { supervision: 'unknown' }, slurm: null } as const;
-    expect(hostRows(c001, { ...snapshot, reads })).toContainEqual({
-      source,
-      text: 'No data yet',
-    });
-  });
+  it.each(['Supervision', 'Operation', 'Slurm'])(
+    'says no data for %s while it has never answered',
+    (source) => {
+      const reads = {
+        ...snapshot.reads,
+        supervisionSummary: never,
+        operationSummary: never,
+        slurmSummary: never,
+      };
+      const c001 = { ...host('c001'), packs: { supervision: 'unknown' }, slurm: null } as const;
+      expect(hostRows(c001, { ...snapshot, reads })).toContainEqual({
+        source,
+        text: 'No data yet',
+      });
+    }
+  );
 
   it('says no data for the alerts, not "None", while Alertmanager has never answered', () => {
     const waiting = { ...snapshot, reads: { ...snapshot.reads, alerts: never }, alerts: [] };

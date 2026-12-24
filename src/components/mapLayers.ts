@@ -273,9 +273,11 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
       // The same verdict as the cell: no data is "Unknown or old data", not a power state.
       source: 'Operation',
       text:
-        cellState(host, 'power', snapshot) === 'unknown'
-          ? 'Unknown or old data'
-          : POWER_LABEL[host.power],
+        reads.operationSummary.asOf === null
+          ? 'No data yet'
+          : cellState(host, 'power', snapshot) === 'unknown'
+            ? 'Unknown or old data'
+            : POWER_LABEL[host.power],
     });
   }
   if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) {
