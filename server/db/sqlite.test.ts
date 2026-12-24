@@ -19,9 +19,10 @@ import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DbError, type Database } from './database';
-import { SQLITE_MIGRATIONS, type Migration } from './migrations';
+import type { Database } from './database';
+import { SQLITE_MIGRATIONS } from './migrations';
 import { backupSqlite, openSqlite } from './sqlite';
+import { createOpener, migration, one, refusal, three, two } from './testing';
 
 /** What a test makes of the file system under a backup. */
 const fileSystem = vi.hoisted(() => ({
@@ -50,15 +51,6 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-const migration = (version: number, name: string): Migration => ({
-  version,
-  name,
-  sql: `CREATE TABLE ${name} (value TEXT NOT NULL) STRICT;`,
-});
-const one = migration(1, 'one');
-const two = migration(2, 'two');
-const three = migration(3, 'three');
-
 const uid = process.getuid?.();
 /** 64 MB in a container, unless it is started with another size. */
 const SMALL_VOLUME = '/dev/shm';
@@ -66,7 +58,6 @@ function freeSpace(): number {
   const { bavail, bsize } = statfsSync(SMALL_VOLUME);
   return bavail * bsize;
 }
-const databases: Database[] = [];
 const children: ChildProcess[] = [];
 let dir: string;
 let path: string;
@@ -83,46 +74,12 @@ afterEach(async () => {
     child.kill('SIGKILL');
     await once(child, 'exit');
   }
-  for (const db of databases.splice(0)) await db.close();
+  await closeAll();
   chmodSync(dir, 0o755);
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** Opens the database; the test, or the end of it, closes it. */
-async function open(
-  migrations: Migration[],
-  { appVersion = '0.5.0', at = path, lockWaitMs = 5000 } = {}
-): Promise<Database> {
-  const now = () => 1_766_000_000_000;
-  const db = await openSqlite(at, { migrations, appVersion, now, lockWaitMs });
-  let closed = false;
-  const opened: Database = {
-    ...db,
-    close: async () => {
-      if (!closed) await db.close();
-      closed = true;
-    },
-  };
-  databases.push(opened);
-  return opened;
-}
-
-/** One start of BBUI, from its open to its stop. */
-async function start(migrations: Migration[], appVersion: string) {
-  const db = await open(migrations, { appVersion });
-  await db.close();
-  return db.opened;
-}
-
-/** Why the database does not open, or is not copied. Anything but a DbError fails the test. */
-async function refusal(opening: Promise<unknown>): Promise<string> {
-  const error = await opening.then(
-    () => null,
-    (reason: unknown) => reason
-  );
-  expect(error).toBeInstanceOf(DbError);
-  return (error as DbError).message;
-}
+const { open, start, closeAll } = createOpener((at, options) => openSqlite(at ?? path, options));
 
 async function tables(db: Database): Promise<unknown[]> {
   const rows = await db.query("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name");

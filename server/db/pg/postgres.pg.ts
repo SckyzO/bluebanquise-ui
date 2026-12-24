@@ -5,32 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DbError, openDatabase, type Database } from '../database';
-import type { Migration } from '../migrations';
+import { openDatabase, type Database } from '../database';
 import { openPostgres } from '../postgres';
+import { createOpener, now, one, refusal, three, two } from '../testing';
 
 const servers = (process.env.BBUI_TEST_PG ?? '').split(' ').filter((url) => url !== '');
 if (servers.length === 0) throw new Error('BBUI_TEST_PG names no server: run make test-pg');
-
-const migration = (version: number, name: string): Migration => ({
-  version,
-  name,
-  sql: `CREATE TABLE ${name} (value TEXT NOT NULL);`,
-});
-const one = migration(1, 'one');
-const two = migration(2, 'two');
-const three = migration(3, 'three');
-const now = () => 1_766_000_000_000;
-
-/** Why the database does not open. Anything but a DbError fails the test. */
-async function refusal(opening: Promise<Database>): Promise<string> {
-  const error = await opening.then(
-    () => null,
-    (reason: unknown) => reason
-  );
-  expect(error).toBeInstanceOf(DbError);
-  return (error as DbError).message;
-}
 
 async function tables(db: Database): Promise<unknown[]> {
   const rows = await db.query(
@@ -155,7 +135,6 @@ describe('openPostgres on a server of ours', () => {
 describe.each(servers.map((url) => [new URL(url).hostname, url]))(
   'openPostgres on %s',
   (_, server) => {
-    const databases: Database[] = [];
     const proxies: Proxy[] = [];
     let admin: Client;
     let name: string;
@@ -175,7 +154,7 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       logs = [];
     });
     afterEach(async () => {
-      for (const db of databases.splice(0)) await db.close();
+      await closeAll();
       for (const proxy of proxies.splice(0)) proxy.close();
     });
 
@@ -184,32 +163,9 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       return Object.assign(new URL(server), parts).href;
     }
 
-    /** Opens the database; the test, or the end of it, closes it. */
-    async function open(
-      migrations: Migration[],
-      { appVersion = '0.5.0', at = url, lockWaitMs = 5000, clock = now } = {}
-    ): Promise<Database> {
-      const log = (line: string) => logs.push(line);
-      const options = { migrations, appVersion, now: clock, lockWaitMs, log };
-      const db = await openPostgres(at, options);
-      let closed = false;
-      const opened: Database = {
-        ...db,
-        close: async () => {
-          if (!closed) await db.close();
-          closed = true;
-        },
-      };
-      databases.push(opened);
-      return opened;
-    }
-
-    /** One start of BBUI, from its open to its stop. */
-    async function start(migrations: Migration[], appVersion: string) {
-      const db = await open(migrations, { appVersion });
-      await db.close();
-      return db.opened;
-    }
+    const { keep, open, start, closeAll } = createOpener((at, options) =>
+      openPostgres(at ?? url, { ...options, log: (line) => logs.push(line) })
+    );
 
     /** Ends every connection to the database, as a server that stops does, and gives their number. */
     async function terminate(): Promise<number> {
@@ -326,11 +282,8 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
     });
 
     it('gives numbers for BIGINT', async () => {
-      const db = await openDatabase(
-        { engine: 'postgresql', url },
-        { appVersion: '0.5.0', now, log: () => {} }
-      );
-      databases.push(db);
+      const deps = { appVersion: '0.5.0', now, log: () => {} };
+      const db = keep(await openDatabase({ engine: 'postgresql', url }, deps));
       const visit = 1_766_000_000_000;
       await db.query('INSERT INTO users (name, last_visit) VALUES ($1, $2)', ['akim', visit]);
       expect(await db.query('SELECT * FROM users')).toEqual([{ name: 'akim', last_visit: visit }]);
@@ -347,8 +300,7 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
            WHERE t.type = 'table' ORDER BY t.name, c.cid`
         );
         await sqlite.close();
-        const postgres = await openDatabase({ engine: 'postgresql', url }, deps);
-        databases.push(postgres);
+        const postgres = keep(await openDatabase({ engine: 'postgresql', url }, deps));
         const inPostgres = await postgres.query(
           `SELECT c.table_name AS "table", c.column_name AS "column",
              CASE c.data_type WHEN 'bigint' THEN 'INTEGER' ELSE upper(c.data_type) END AS type,
