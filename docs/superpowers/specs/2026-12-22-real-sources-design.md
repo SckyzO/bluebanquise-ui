@@ -175,7 +175,8 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 | Alertmanager alerts and silences | 10 s | viewer |
 | Prometheus alerts | 15 s | viewer |
 | Prometheus, the Overview's numbers | 30 s | viewer |
-| Supervision `api/hosts`, Slurm `api/hosts` | 30 s | operator |
+| Slurm `api/hosts` | 30 s | operator |
+| Supervision `api/hosts` | 2 min, and at once when a summary changes the state or the text of a host | operator |
 | Operation and Slurm `api/jobs` | 30 s | operator |
 | Loki, the packs' audit lines | 30 s | operator |
 | Loki, the names of the units | 10 min | operator |
@@ -184,6 +185,7 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 
 - **No general log lines in the snapshot.** `Snapshot.logs` goes: the host page's log card and section, and the Logs page, each run their own query (`queryLogs`), and the unit filter reads the names above. Loki's tile counts the pack events of the last 24 hours.
 - **By role.** The source starts after `/me` and never asks for what the role cannot read, so a 403 is a real surprise and not a normal answer.
+- **The packs' reads, corrected with PR 3's plan.** Prometheus gets 3 connections, its polls and the charts together; the packs and the federator 2 in all, and 1 each. That leaves 1 for Alertmanager and `/me`. `/me` is asked before a pack's read only when its last answer is more than 5 s old. When one read of a pack has to wait, the others of that pack wait with it.
 - **One failure stays alone.** Each read has its own timer, its own last answer and its own error. A read never starts while the one before is still running. A failure is dated from the last answer, the time its tile shows, or from its own question when that left more than 35 s later: a host list read every 10 minutes has not been silent for ten.
 - **The questions of a page** (added while building the live source), its charts and the GPUs table, go to Prometheus three at a time, and the others wait for their turn. The read of the alert rules, which came with the thresholds of a host's charts, takes its turn with them. Over HTTP/1.1 a browser keeps six connections to a site, so a Prometheus that hangs would else hold them all, and the alerts of Alertmanager would come late. A page that is left gives its questions up. When one finds Prometheus down, those that wait fail with it.
 - **A hidden tab** keeps Alertmanager only, for the notifications. The rest stops, the charts of the page included, and runs at once when the tab shows again.
@@ -238,7 +240,7 @@ max(
 
 - **Alertmanager is the list.** Prometheus adds the pending ones, as today.
 - **From pending to firing** (added while building the live source): the two tools are read apart, so an alert that fires would be missing until Alertmanager's next answer, or be there twice until Prometheus'. An alert seen pending stays listed as pending until Alertmanager has it, for 2 minutes at most, and leaves the pending ones as soon as Alertmanager does. It is not shown as firing before: Prometheus knows no silence, and a silenced alert would be notified. Alertmanager's alert is the one of Prometheus whose labels it all has, the most labels first. When a site changes a label on the way, it is the firing one with the same name and the same host.
-- **Three site settings** take Prometheus matchers (`alertname=~"HostInstanceDown|DemoHostDown", job=~".+_node_exporter"`): `alerts.hostDown` (default `alertname="NodeDown"`), `alerts.bmcDown` (`alertname="NodeBMCUnreachable"`), `alerts.ignore` (none). Both name an alert, and the host still comes from its labels. They replace the names written in `operations/issues.ts` and `actions/impact.ts`. A matcher that does not parse is refused with the configuration warning, and the default applies.
+- **Two site settings** take Prometheus matchers (`alertname=~"HostInstanceDown|DemoHostDown", job=~".+_node_exporter"`): `alerts.hostDown` (default `alertname="NodeDown"`) and `alerts.ignore` (none). The first names an alert, and the host still comes from its labels. It replaces the name written in `operations/issues.ts` and `actions/impact.ts`. A matcher that does not parse is refused with the configuration warning, and the default applies.
 - **Hosts are counted, not alerts,** wherever BBUI says how many hosts or BMCs are down: one mute BMC can fire several alerts.
 - **An alert about the whole cluster** can carry a host's name all the same: the lab's `SlurmJobsPendingHigh` has only `instance="mg1:9341"`, the machine that measures it. `alerts.clusterWide` lists such alerts by name (maintainer), none by default. They have no host, whatever their labels, and silencing mg1 leaves them alone (section 11). It is a list of names, not a matcher, because a silence has to leave them out (my call).
 - **An ignored alert** is nowhere in BBUI: no count, no list, no notification.
@@ -259,19 +261,19 @@ max(
 | Settings | Admin only, read only |
 | Profile | As in the demo: the preferences stay in the browser until #135 |
 
-**The host page** reads what no list gives, while it is open and every 30 s: Supervision's `hosts/<host>`, its `/events` and its `/config`, the federator's host. The Console tab reads the console every 5 s, from the last offset.
+**The host page** reads what no list gives, while it is open: Supervision's `hosts/<host>` and its `/events` every 30 s, its `/config` and the federator's host every 10 minutes. The Console tab reads the console every 5 s, from the last offset.
 
-- `DataSource` gains `watchHosts(names): () => void`. The page declares the hosts it shows, the source reads them until the page leaves, and `hostDetail(name)` stays a plain read of what has arrived. It gives `{ status: 'loading' }`, a detail, or null for a host the inventory does not have.
+- `DataSource` gains `watchHosts(names): () => void`. The page declares the hosts it shows, the source reads them until the page leaves, and `hostDetail(name)` stays a plain read of what has arrived. It gives `{ status: 'loading' }` until the host list answers, then a detail whose parts may each be missing, or null for a host the inventory does not have. So the charts never wait for a pack.
 - **"Back to production"** stays. In the read lot it is a list to read, since BBUI cannot act on the packs yet: its buttons come back with the packs' actions (PR 5), for an operator, whether or not anyone has taken the issue. Until the store, it has no step 2, "Repair it, then write down what was done", since the note is in the store. Five steps are left, numbered 1 to 5.
 - **A pack without `/config`** answers 404 (every pack today). The Probes tab then lists the probes of the last pass, with their arguments, and "Where the probes come from" is absent. The Groups tab of Hosts is absent too when `api/groups` answers 404. The source asks again once an hour, not every 30 s.
-- **The Groups tab of Hosts** (`queryProbeGroups`) gets what a real request needs (my call): it stops after 30 s, so the tab offers its Retry instead of loading forever, and the source keeps the answer for 10 minutes, so a visit to Hosts does not ask for all of it again. A refusal shows on the Hosts list too, not only as a missing count.
+- **The Groups tab of Hosts** (`queryProbeGroups`) gets what a real request needs (my call): it stops after 35 s, as every read, so the tab offers its Retry instead of loading forever, and the source keeps the answer for 10 minutes, so a visit to Hosts does not ask for all of it again. A refusal shows on the Hosts list too, not only as a missing count.
 
 **Operations > Now without the store** (maintainer: Now stays, the rest is hidden):
 
 - Detected and In maintenance. Taken and Back today are absent, since both come from the store. So are the handover band, the claim buttons, "Add a note", "Plan a maintenance", the Journal and Planned tabs, the All, Mine and Unclaimed filter, and "Group by person". The Action column is absent until the actions come. With one tab left there is no tab bar. A link to `?tab=journal` opens Now.
 - Who: the person who started the maintenance. Last update: the steps back to production, without "Write down what was done", which the store holds.
 - An issue whose cause has no time of its own shows no age, as Now already does when it has none.
-- **The hosts in maintenance** need their detail and events: who, why, which step. `watchHosts` reads them 4 at a time, and again only when their summary changes or after 5 minutes. Past 100 hosts, the rest show the state without the person, and the table says so.
+- **The hosts in maintenance** need their detail and events: who, why, which step. `watchHosts` reads them one at a time (section 3), and again only when their summary changes or after 5 minutes. A viewer may not read them: the state shows without the person. Past 100 hosts, the rest show the state without the person, and the table says so.
 
 **The event feed** has the audit lines, so every action made through a pack, by anyone. It does not have Supervision's own "Error" events: the pack gives those host by host. A failing host still shows through its state and its alerts. The host page has both.
 
@@ -316,7 +318,9 @@ max(
 | Two answers in a row that BBUI cannot read | The same banner, which then says "Alertmanager has given no answer BBUI can read for 40 seconds." The tile gives its last text and its age, then what came in place of the data: "3 firing, 2 minutes ago. Alertmanager answered something BBUI cannot read." |
 | Three refresh periods without a new answer | The tile says "Stale". A pack's hosts turn gray |
 | No answer since the page opened | "No data yet" on the tile; the pages say which source they wait for |
-| A pack's summary is a 404 | "Not installed on this site": no banner, and its columns and pages are absent |
+| A pack's summary is a 404, twice in a row when it had answered before | "Not installed on this site": no banner, and its columns and pages are absent. The summary alone is still read, so a pack installed later appears. A summary that then gets no answer (a hang, a 502) changes nothing; a 401, a 403 or a 500 says that the pack is there |
+| A pack or the federator does not answer within 35 s | The banner at once, and the next try 2 minutes later: the request may be a login window left open, and each try can open another |
+| HTTP 500 | Something answered, with nothing BBUI can read: the banner says so, not "has not answered" |
 | 403 | "Your account cannot read <source>." Never an outage |
 | Alertmanager starts to answer 403, 404 or 400 | No banner. The alerts and the silences stay, under "Could not refresh: Alertmanager answered HTTP 404." |
 | Prometheus starts to answer one of these | No banner. The Alerts page says the same of Prometheus, under Pending, and under All when it has nothing to say of Alertmanager |
@@ -400,7 +404,7 @@ Each pull request leaves a working app. `#132` is the store spec's S3.
 | 0 | `fix(logs): read audit lines that end with a line feed` | The shared trim of section 8, with a test that fails first | Nothing | A turn on `src/data/normalize/{audit,loki}.ts` |
 | 1 | `feat(server): live mode with the packs' login and the relay` | Sections 1, 2, 10 and 12; `/me`, the user menu; every page "Not connected yet" | `BBUI_MODE=live`, the guard on pages and API, the login cache, `/me`, the user menu | Nothing in `server/` and `lab/`. For the lab's `groups` field, #122's second pull request |
 | 2 | `feat(live): read Prometheus and Alertmanager` | `src/live/` with its poller; `fromWire` by parts; the federator's host list; sections 4, 5 and 6; the banner; Alerts, the Overview's charts and tiles, the host's Metrics tab and GPUs | Nothing | PR 1, #122's three pull requests |
-| 3 | `feat(live): read the packs` | Section 7: the map, Hosts, the host page, Slurm, Now; `watchHosts`; a pack without `/config` | Nothing | PR 2 |
+| 3 | `feat(live): read the packs` and two more, in `2026-12-24-real-sources-packs.md` | Section 7. 3a: the map, Hosts, Slurm. 3b: the host page, Now, `watchHosts`, a pack without `/config`. 3c: Settings, read only | Nothing | PR 2 |
 | 4 | `feat(live): read Loki and slurmrestd` | Section 8, the event feed, the jobs; "Not connected yet" removed; the README | Nothing | PR 3 |
 | 5 | `feat(live): act on the packs` | Section 11, the packs | Nothing | PR 4 |
 | 6 | `feat(live): create and expire silences` | Section 11, the silences | BBUI's audit line format in use (`pack="bbui"`) | PR 5 |
