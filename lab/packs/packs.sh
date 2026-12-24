@@ -6,6 +6,7 @@
 #         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both
 #         and of the BMCs, the report (report.ts), then everything down, whatever happened. What each
 #         side gave stays in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
+#         It also fails when the packs or the BMCs have stopped, even with every answer in.
 #   up    The real packs, their three nodes and the BMCs, without the lab's side (make lab-packs-up),
 #         on 127.0.0.1:18180, one per machine. The probe daemon and Operation's worker start once the
 #         nodes answer.
@@ -93,7 +94,7 @@ packs_test() {
   # A run killed outright left its containers, and its faults in their volume.
   "${compose_down[@]}"
 
-  local status=0
+  local status=0 stopped=0
   if ! spawn "${compose[@]}" up -d --wait --wait-timeout 60; then
     local service
     for service in packs bmc; do
@@ -103,20 +104,36 @@ packs_test() {
     exit 1
   fi
   spawn "${compose[@]}" run --rm runner node lab/packs/ask.ts || status=$?
-  packs_ended
+  still_running || stopped=1
   "${compose[@]}" logs --no-color --no-log-prefix packs > "$LAB_PACKS_RESULTS/packs.log"
   "${compose[@]}" logs --no-color --no-log-prefix bmc > "$LAB_PACKS_RESULTS/bmc.log"
   "${compose[@]}" logs --no-color --no-log-prefix site > "$LAB_PACKS_RESULTS/site.log"
   # After a side that stopped too: the report says what is missing.
   spawn "${compose[@]}" run --rm runner node lab/packs/report.ts dist-lab/packs || status=$?
+  # Last, or the report would hide it. It fails nothing: a refused call that changes an answer is in
+  # the report.
+  if [ -s "$LAB_PACKS_RESULTS/bmc.log" ]; then
+    echo "lab-packs: the log of the BMCs is not empty. They write the calls that they refuse (upstream may ask for something new) and their own errors:" >&2
+    cat "$LAB_PACKS_RESULTS/bmc.log" >&2
+  fi
+  # Every answer may be in: a daemon can crash after the last request.
+  [ "$status" -ne 0 ] || status=$stopped
   exit "$status"
 }
 
-# The last lines of the packs' log, when a daemon that ended has stopped their container.
-packs_ended() {
-  [ -z "$("${compose[@]}" ps --status running --services packs)" ] || return 0
-  echo "lab-packs: the packs' container has stopped, its last lines:" >&2
-  tail_of packs
+# Whether the packs and the BMCs still run, with the last lines of the one that does not. A daemon
+# that ends stops the packs' container.
+still_running() {
+  local running service all=0
+  running=$("${compose[@]}" ps --status running --services packs bmc) || running=
+  for service in packs bmc; do
+    if ! grep -qxF "$service" <<< "$running"; then
+      echo "lab-packs: the container of $service has stopped, its last lines:" >&2
+      tail_of "$service"
+      all=1
+    fi
+  done
+  return "$all"
 }
 
 # Never fails: the caller has an error of its own to give.

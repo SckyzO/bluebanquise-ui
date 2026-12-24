@@ -33,7 +33,8 @@ cat > "$dir/bin/docker" << 'EOF'
 # The stand-in docker. `ps` answers FAKE_PS, the worktrees whose packs are published, and is not
 # logged. Every other call is logged, with PACKS_PROBES and the images' tags beside it. `up` answers
 # FAKE_UP_STATUS, the runner FAKE_ASK_STATUS and FAKE_REPORT_STATUS, by the program it runs, and `down`
-# FAKE_DOWN_STATUS (0 by default); `ps --status` of compose names FAKE_RUNNING, `packs` by default.
+# FAKE_DOWN_STATUS (0 by default); `ps --status` of compose names FAKE_RUNNING, `packs` and `bmc` by
+# default. The log of a service is a line that names it, that of `bmc` FAKE_BMC_LOG when it is set.
 # FAKE_BLOCK names `up` or `run`: that command blocks until the file FAKE_RELEASE exists, which a
 # `down` that comes after it creates, then logs "<command> returned". A blocked command also ends with the check's files.
 if [ "${1:-}" = ps ]; then
@@ -59,11 +60,15 @@ for arg in "$@"; do
       exit "${FAKE_ASK_STATUS:-0}"
       ;;
     ps)
-      echo "${FAKE_RUNNING-packs}"
+      printf '%s\n' "${FAKE_RUNNING-packs bmc}" | tr ' ' '\n'
       exit 0
       ;;
     logs)
-      echo "the log of ${!#}"
+      if [ "${!#}" != bmc ] || [ -z "${FAKE_BMC_LOG+set}" ]; then
+        echo "the log of ${!#}"
+      elif [ -n "$FAKE_BMC_LOG" ]; then
+        echo "$FAKE_BMC_LOG"
+      fi
       exit 0
       ;;
     down)
@@ -202,7 +207,7 @@ compose="compose -p $project -f lab/packs/compose.yml"
 down="$compose --profile runner down --volumes --remove-orphans"
 up="$compose up -d --wait --wait-timeout 60"
 ask="$compose run --rm runner node lab/packs/ask.ts"
-running="$compose ps --status running --services packs"
+running="$compose ps --status running --services packs bmc"
 logs_packs="$compose logs --no-color --no-log-prefix packs"
 logs_bmc="$compose logs --no-color --no-log-prefix bmc"
 logs_site="$compose logs --no-color --no-log-prefix site"
@@ -220,8 +225,24 @@ FAKE_ASK_STATUS=1 packs 1 test
 expect_calls "test, a side stops: the report still runs" "${whole[@]}"
 FAKE_UP_STATUS=1 packs 1 test
 expect_calls "test, up fails: no request, the last lines of packs and of bmc, running or not, and down" "$down" "$up" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$compose logs --no-color --no-log-prefix --tail 20 bmc" "$down"
-FAKE_RUNNING='' packs 0 test
-expect_calls "test, the packs stopped: their last lines are shown" "$down" "$up" "$ask" "$running" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$logs_packs" "$logs_bmc" "$logs_site" "$report" "$down"
+# A container that has stopped fails the run, after the report, even when every answer is in: a worker
+# may crash after the last request.
+stops() { # <service> <what still runs>
+  FAKE_RUNNING="$2" packs 1 test
+  expect_calls "test, $1 stopped: its last lines are shown, and the report still runs" "$down" "$up" "$ask" "$running" "$compose logs --no-color --no-log-prefix --tail 20 $1" "$logs_packs" "$logs_bmc" "$logs_site" "$report" "$down"
+  grep -qxF "lab-packs: the container of $1 has stopped, its last lines:" "$dir/out" || fail "test, $1 stopped: no message naming it"
+}
+stops packs bmc
+stops bmc packs
+# The status of a run that fails already is kept.
+FAKE_RUNNING=packs FAKE_REPORT_STATUS=3 packs 3 test
+# What the BMCs have refused is shown, and does not fail the run.
+bmc_log="lab-packs: the log of the BMCs is not empty."
+FAKE_BMC_LOG='c001-bmc: "GET /redfish/v1/New HTTP/1.1" 404' packs 0 test
+grep -qF "$bmc_log" "$dir/out" || fail "test, the BMCs refused a call: no message"
+grep -qxF 'c001-bmc: "GET /redfish/v1/New HTTP/1.1" 404' "$dir/out" || fail "test, the BMCs refused a call: it is not shown"
+FAKE_BMC_LOG='' packs 0 test
+grep -qF "$bmc_log" "$dir/out" && fail "test, the BMCs refused nothing: a message all the same"
 FAKE_DOWN_STATUS=1 packs 1 test
 grep -qF "could not tear down $project" "$dir/out" || fail "test, down fails: no message naming $project"
 PACKS_DIR="$clone" packs 0 test
