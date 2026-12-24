@@ -56,7 +56,11 @@ function routeOf(rel: string): Route {
  * the path, its method and its answer. Nothing a request does may end the process: whatever throws
  * is a 500 and one log line.
  */
-export function createLiveHandler(deps: Deps): RequestListener {
+export function createLiveHandler(deps: Deps): {
+  handler: RequestListener;
+  /** Resolves once no request is being handled, its reader gone or not. */
+  idle(): Promise<void>;
+} {
   const { site, config, basePath, metrics, users, repository, log } = deps;
   const front = createFront({ basePath, metrics });
   const pages = createPages({ site, config, metrics, assets: 'private' });
@@ -216,20 +220,32 @@ export function createLiveHandler(deps: Deps): RequestListener {
     if (rel !== null) await guarded(req, res, rel, target.search.slice(1));
   }
 
-  return (req, res) => {
+  // The work of each request, not its connection: a write goes on without its reader.
+  const underWay = new Set<Promise<void>>();
+  const handler: RequestListener = (req, res) => {
     const target = readTarget(req.url ?? '');
     if (target === null) {
       front.badRequest(req, res);
       return;
     }
     // A throw in a request listener ends the process: answer() turns every one into a rejection.
-    answer(req, res, target).catch((error: unknown) => {
-      const { path } = target;
-      const shown = path.startsWith(basePath) ? path.slice(basePath.length - 1) : path;
-      log(`${req.method} ${shown} failed: ${oneLine(error)}`);
-      // Too late for a 500: a cut connection tells the reader that the answer is not whole.
-      if (res.headersSent) res.destroy();
-      else json(req, res, routeOf(shown), 500, { error: 'Internal error' });
-    });
+    const work = answer(req, res, target)
+      .catch((error: unknown) => {
+        const { path } = target;
+        const shown = path.startsWith(basePath) ? path.slice(basePath.length - 1) : path;
+        log(`${req.method} ${shown} failed: ${oneLine(error)}`);
+        // Too late for a 500: a cut connection tells the reader that the answer is not whole.
+        if (res.headersSent) res.destroy();
+        else json(req, res, routeOf(shown), 500, { error: 'Internal error' });
+      })
+      .finally(() => underWay.delete(work));
+    underWay.add(work);
+  };
+
+  return {
+    handler,
+    async idle() {
+      while (underWay.size > 0) await Promise.all(underWay);
+    },
   };
 }

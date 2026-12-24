@@ -31,6 +31,8 @@ type Deps = Parameters<typeof createLiveHandler>[0];
 let dir: string;
 let usersFile: string;
 let server: Server;
+/** The handler's own: resolves once it handles no request. */
+let idle: () => Promise<void>;
 let audits: string[];
 let logs: string[];
 /** What the relay was asked, and the signal it was given. */
@@ -89,7 +91,9 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     asked.push({ tool: route.tool, path: route.path, query, signal });
     return relay(route, query, signal);
   };
-  server = createServer(createLiveHandler(deps));
+  const live = createLiveHandler(deps);
+  idle = live.idle;
+  server = createServer(live.handler);
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
 }
 
@@ -561,6 +565,43 @@ describe('under /webui/bbui/', () => {
       expect(audits[0]).toContain('result="ok"');
       expect(await metricsText()).not.toContain('route="api"');
       expect(logs).toEqual([]);
+    });
+
+    it.each([
+      ['ends', () => note, 'result="ok"', []],
+      [
+        'fails',
+        () => Promise.reject(new Error('null value')),
+        undefined,
+        ['POST /api/v1/notes failed: Error: null value'],
+      ],
+    ])('is idle once a write whose reader has left %s', async (_, end, line, logged) => {
+      const writes: ((entry: StoreEntry | Promise<StoreEntry>) => void)[] = [];
+      addNote.mockImplementation(() => new Promise((resolve) => writes.push(resolve)));
+      await serve();
+      await idle();
+      const closed = new Promise<void>((resolve) =>
+        server.once('request', (_req, res) => res.once('close', resolve))
+      );
+      const socket = await raw(head(`Content-Length: ${NOTE.length}`));
+      socket.write(NOTE);
+      await vi.waitFor(() => expect(writes).toHaveLength(1));
+      const other = write('jdoe');
+      await vi.waitFor(() => expect(writes).toHaveLength(2));
+      socket.destroy();
+      await closed;
+      let isIdle = false;
+      const waiting = idle().then(() => (isIdle = true));
+      // One of the two has ended, and its answer has come: the other still counts.
+      writes[1]!(note);
+      expect((await other).status).toBe(201);
+      expect(isIdle).toBe(false);
+      audits = [];
+      writes[0]!(end());
+      await waiting;
+      // Its line is out: nothing of it is left to do.
+      expect(audits).toEqual(line === undefined ? [] : [expect.stringContaining(line)]);
+      expect(logs).toEqual(logged);
     });
   });
 

@@ -1,11 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
-import type { RequestListener } from 'node:http';
 import { join } from 'node:path';
 import { hashPassword, verifyPassword } from './auth/hash';
 import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
 import { DbError, openDatabase, type Database } from './db/database';
-import { createRepository } from './db/repository';
+import { createRepository, type Repository } from './db/repository';
 import { backupSqlite } from './db/sqlite';
 import { healthcheck } from './healthcheck';
 import {
@@ -82,12 +81,38 @@ function openUsers(dir: string, log: (line: string) => void): UsersSource {
   return users;
 }
 
+/**
+ * The repository, which shows in the metrics each revision that is read: at the start, by the board,
+ * then after each write. A write does not wait for that read, which may fail without it.
+ */
+function showRevision(repository: Repository, metrics: Metrics, stop: AbortSignal): Repository {
+  const revision = async () => {
+    const value = await repository.revision();
+    metrics.setRevision(value);
+    return value;
+  };
+  const show = () => {
+    // During the stop, the database may close first.
+    if (!stop.aborted) revision().catch(() => {}); // The repository has logged why.
+  };
+  show();
+  return {
+    ...repository,
+    revision,
+    async write(work) {
+      const result = await repository.write(work);
+      show();
+      return result;
+    },
+  };
+}
+
 function liveHandler(
   { basePath, packsUrl, tools }: LiveSettings,
   parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   stop: AbortSignal,
   io: Io
-): RequestListener {
+): ReturnType<typeof createLiveHandler> {
   const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
   // A clock set back must not make a login, or Slurm's jobs, live longer.
@@ -107,7 +132,7 @@ function liveHandler(
       tokenTimeoutMs: TOKEN_TIMEOUT_MS,
       stop,
     });
-  const repository = createRepository(database, log);
+  const repository = showRevision(createRepository(database, log), served.metrics, stop);
   const inventory = createInventory({ packsUrl, fetch, now, log });
   const timeOfDay = () => Date.now();
   return createLiveHandler({
@@ -140,6 +165,20 @@ export function describeDatabase({
 
 const where = ({ host, basePath }: Address, { port }: Running) =>
   `on ${host}:${port} under ${basePath}`;
+
+/** How long a stop waits for the requests that go on without their reader. */
+const IDLE_WAIT_MS = 3000;
+
+/** Waits for `work`, for `ms` at most. */
+async function atMost(ms: number, work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)));
+  try {
+    await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function serveDemo(address: Address, dist: string, config: Asset, io: Io): Promise<void> {
   const { basePath } = address;
@@ -179,7 +218,8 @@ async function serveLive(
   }
   const stop = new AbortController();
   const parts = { site, config, metrics, users, database };
-  handler = liveHandler(settings, parts, stop.signal, io);
+  const live = liveHandler(settings, parts, stop.signal, io);
+  handler = live.handler;
   // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
   const logins = `${users.users().size} WebUI user(s)`;
   io.out(
@@ -189,7 +229,9 @@ async function serveLive(
   // Before the server's own stop, which waits for the readers this lets go.
   stop.abort();
   await running.stop();
-  // After it: the answers under way may still read the database.
+  // The server waits for its connections: a write whose reader has left still needs the database.
+  // With the server's 5 s and the close, this stays under the 10 s that Docker gives.
+  await atMost(IDLE_WAIT_MS, live.idle());
   await database.close();
 }
 
