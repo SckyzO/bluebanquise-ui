@@ -1,7 +1,9 @@
 // The packs that make lab-packs compares, in the order it asks them. A new one is an entry here.
-import { askPack, type PackCases } from './cases/situation.ts';
+import { SITUATIONS as OPERATION_SITUATIONS, withoutConsoles } from './cases/operation.ts';
+import { askPack, expectedCases, type PackCases } from './cases/situation.ts';
 import { expectedOf, SITUATIONS } from './cases/supervision.ts';
-import { SUPERVISION } from './exceptions.ts';
+import { Client } from './client.ts';
+import { OPERATION, SUPERVISION } from './exceptions.ts';
 import type { Side } from './seen.ts';
 import { SupervisionClient } from './supervision.ts';
 
@@ -26,5 +28,14 @@ export const PACKS: readonly PackCases[] = [
       ),
     expected: expectedOf(SITUATIONS),
     exceptions: SUPERVISION,
+  },
+  {
+    pack: 'operation',
+    ask: async (side) => {
+      const client = new Client(side, `${WEBUI[side]}/operation`);
+      return withoutConsoles(await askPack('operation', client, OPERATION_SITUATIONS));
+    },
+    expected: expectedCases(OPERATION_SITUATIONS),
+    exceptions: OPERATION,
   },
 ];

@@ -37,7 +37,22 @@ export function nodesetSize(text: string): number | null {
   return total;
 }
 
-/** The hosts of the body's `hosts`, each one the pack knows, or the 400 message. */
+/** What comes before the number a name ends with, if any, and that number. */
+const PREFIX_AND_NUMBER = /^(.*\D)?(\d*)$/;
+
+/** ClusterShell's order, in which the packs handle hosts: by prefix, then by number, the shorter ones first. */
+function byPrefixThenNumber(a: string, b: string): number {
+  const [, prefixA = '', numberA] = PREFIX_AND_NUMBER.exec(a)!;
+  const [, prefixB = '', numberB] = PREFIX_AND_NUMBER.exec(b)!;
+  if (prefixA !== prefixB) return prefixA < prefixB ? -1 : 1;
+  if (numberA.length !== numberB.length) return numberA.length - numberB.length;
+  return numberA === numberB ? 0 : numberA < numberB ? -1 : 1;
+}
+
+/**
+ * The hosts of the body's `hosts`, each one the pack knows, in ClusterShell's order whatever that of
+ * the text, or the 400 message.
+ */
 export function readHosts(
   body: Record<string, unknown>,
   known: readonly string[],
@@ -61,7 +76,7 @@ export function readHosts(
   }
   let names: string[];
   try {
-    names = expand(text);
+    names = expand(text).sort(byPrefixThenNumber);
   } catch (error) {
     if (error instanceof NodesetError) {
       return { error: `hosts is not a valid nodeset: ${error.message}` };
