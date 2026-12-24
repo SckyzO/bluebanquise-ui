@@ -96,7 +96,9 @@ function timeOf(text: string, name: string): number {
   return at;
 }
 
+/** The nodes of a set, none for an empty one: whether that is enough is the store's to say. */
 function nodesOf(text: string): string[] {
+  if (text.trim() === '') return [];
   let hosts: string[];
   try {
     hosts = expandBounded(text);
@@ -111,22 +113,16 @@ function nodesOf(text: string): string[] {
   return hosts;
 }
 
-const isBlank = (text: string) => text.trim() === '';
-
-/** The nodes of what needs one at least. */
-function someNodes(text: string, what: string): string[] {
-  if (isBlank(text)) throw invalid(`${what} needs a node.`);
-  return nodesOf(text);
-}
-
-/** The parameters of a query, null for one that is absent or empty. */
+/** The parameters of a query. */
 function paramsOf(query: string) {
   const params = new URLSearchParams(query);
+  /** null for one that is absent or empty. */
   const get = (name: string) => params.get(name) || null;
   return {
     get,
+    /** One that must be there. */
     need(name: string): string {
-      const text = get(name);
+      const text = params.get(name);
       if (text === null) throw missing(name);
       return text;
     },
@@ -181,10 +177,8 @@ function optionalText(fields: Fields, name: string): string | null {
 
 /** The action of a body, field by field: nothing else of it reaches the store. */
 function actionOf(fields: Fields): ActionRecord {
-  const hosts = textIn(fields, 'hosts');
   const record: ActionRecord = {
-    // A silence may match no node.
-    hosts: isBlank(hosts) ? [] : nodesOf(hosts),
+    hosts: nodesOf(textIn(fields, 'hosts')),
     action: textIn(fields, 'action'),
     text: textIn(fields, 'text'),
   };
@@ -219,12 +213,11 @@ function journalQuery(query: string): JournalQuery {
   if (chip !== null && !JOURNAL_CHIPS.includes(chip as JournalChip)) {
     throw invalid(`The chip is one of ${JOURNAL_CHIPS.join(', ')}.`);
   }
-  const hosts = params.get('hosts');
   const since = params.get('since');
   return {
     text: params.get('q') ?? '',
     chip: chip as JournalChip | null,
-    hosts: hosts === null ? [] : nodesOf(hosts),
+    hosts: nodesOf(params.get('hosts') ?? ''),
     by: params.get('by'),
     plan: params.get('plan'),
     since: since === null ? 0 : timeOf(since, 'since'),
@@ -375,14 +368,14 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
 
   async function thread({ who, query }: ApiRequest): Promise<ApiAnswer> {
     const params = paramsOf(query);
-    const hosts = someNodes(params.need('hosts'), 'A thread');
+    const hosts = nodesOf(params.need('hosts'));
     const since = timeOf(params.need('since'), 'since');
     return { status: 200, body: await store.thread(who, hosts, since) };
   }
 
   async function addNote(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
-    const hosts = someNodes(textIn(fields, 'hosts'), 'A note');
+    const hosts = nodesOf(textIn(fields, 'hosts'));
     const text = textIn(fields, 'text');
     return adding(
       request.who,
@@ -413,7 +406,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
 
   async function claim(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
-    const hosts = someNodes(textIn(fields, 'hosts'), 'A claim');
+    const hosts = nodesOf(textIn(fields, 'hosts'));
     const takeOver = field(fields, 'take_over', isBoolean, 'true or false');
     const action = takeOver ? 'claim.take-over' : 'claim.take';
     return audited(request.who, action, hosts, async () => {
@@ -427,7 +420,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   }
 
   async function release(request: ApiRequest): Promise<ApiAnswer> {
-    const hosts = someNodes(textIn(await fieldsOf(request), 'hosts'), 'A release');
+    const hosts = nodesOf(textIn(await fieldsOf(request), 'hosts'));
     return audited(request.who, 'claim.release', hosts, async () => ({
       answer: { status: 204 },
       hosts: await store.release(request.who, hosts),

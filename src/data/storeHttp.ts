@@ -158,8 +158,6 @@ export function createStoreHttp(send: Send): StoreOperations {
     },
 
     async claim(hosts, takeOver) {
-      // The server asks for a node: with none, there is nothing to take.
-      if (hosts.length === 0) return [];
       const answer = await write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver });
       const taken = await bodyOf<BbuiBoard['claims'][number] | null>(answer);
       return taken === null ? [] : expand(taken.hosts);

@@ -259,9 +259,14 @@ describe('the reads', () => {
     expect(await call('GET /thread', { query: 'hosts=c001' })).toEqual(
       invalid('"since" is missing.')
     );
-    expect(await call('GET /thread', { query: `hosts=%20&since=${AT}` })).toEqual(
-      invalid('A thread needs a node.')
-    );
+  });
+
+  it('/thread takes an empty set, which is no node', async () => {
+    for (const hosts of ['', '%20']) {
+      const { status } = await call('GET /thread', { query: `hosts=${hosts}&since=${AT}` });
+      expect(status).toBe(200);
+    }
+    expect(store.thread.mock.calls.map(([, hosts]) => hosts)).toEqual([[], []]);
   });
 
   // PostgreSQL takes no null character: the read would be a 500.
@@ -421,17 +426,23 @@ describe('the writes', () => {
     ]);
   });
 
-  it('POST /journal alone takes no node', async () => {
+  it('an empty set is no node: the store says whether it needs one', async () => {
     store.recordAction.mockResolvedValue(entry({ id: 'j-9', kind: 'action', hosts: [] }));
-    const answer = await call('POST /journal', { body: { ...ACTION, hosts: '' } });
-    expect(answer).toMatchObject({ status: 201, body: { hosts: '' }, audit: { hosts: '' } });
+    const none = async (route: string, body: object, hosts = '') =>
+      call(route, { body: { ...body, hosts } });
+    const recorded = await none('POST /journal', ACTION);
+    expect(recorded).toMatchObject({ status: 201, body: { hosts: '' }, audit: { hosts: '' } });
     expect(store.recordAction.mock.calls[0]![1].hosts).toEqual([]);
 
-    const none = async (route: string, body: object) =>
-      call(route, { body: { ...body, hosts: '' } });
-    expect(await none('POST /notes', NOTE)).toEqual(invalid('A note needs a node.'));
-    expect(await none('PUT /claims', TAKE)).toEqual(invalid('A claim needs a node.'));
+    store.addNote.mockRejectedValue(new StoreError('invalid', 'A note needs a node.'));
+    expect(await none('POST /notes', NOTE, ' ')).toEqual(invalid('A note needs a node.'));
+    expect(store.addNote.mock.calls[0]![1]).toEqual([]);
+    store.release.mockRejectedValue(new StoreError('invalid', 'A release needs a node.'));
     expect(await none('POST /claims/release', {})).toEqual(invalid('A release needs a node.'));
+    expect(store.release.mock.calls[0]![1]).toEqual([]);
+    store.claim.mockResolvedValue(null);
+    expect(await none('PUT /claims', TAKE)).toEqual({ status: 200, body: null });
+    expect(store.claim.mock.calls[0]![1]).toEqual([]);
   });
 
   it('PUT /claims', async () => {

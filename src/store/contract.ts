@@ -370,6 +370,13 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await revision()).toBe(before);
     });
 
+    it('a claim on no node takes nothing, and is no refusal', async () => {
+      const before = await revision();
+      expect(await op.claim([], false)).toEqual([]);
+      expect(await op.claim([], true)).toEqual([]);
+      expect(await revision()).toBe(before);
+    });
+
     it("releases the user's own nodes, and refuses none, no claim and another's", async () => {
       await op.claim([a], false);
       await other.claim([b], false);
@@ -492,6 +499,12 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
+    it('the thread of no node is empty', async () => {
+      const since = h.now();
+      await op.addNote([a], 'Fan noisy');
+      expect(await op.thread([], since)).toEqual({ entries: [], more: false });
+    });
+
     it("a viewer's board has no text, no title and no first-seen time", async () => {
       const now = h.now();
       const key = `${a}|slurm:drain:fan`;
@@ -584,6 +597,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await refusal(() => viewer.addLogbookEntry(h.unknown, blank))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.recordAction(nameless))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.claim([h.unknown], false))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.claim([], false))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.release([]))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.reportFirstSeen(h.now(), ['\0']))).toEqual(TOO_LOW);
     });

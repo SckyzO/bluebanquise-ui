@@ -142,10 +142,10 @@ describe('an answer that is no success', () => {
 });
 
 describe('a claim', () => {
-  it('on no node asks nothing', async () => {
-    const { store, sent } = over();
+  it('on no node takes nothing', async () => {
+    const { store, sent } = over({ status: 200, body: null });
     expect(await store.claim([], false)).toEqual([]);
-    expect(sent).toEqual([]);
+    expect(bodyOf(sent[0])).toEqual({ hosts: '', take_over: false });
   });
 
   it('answered null took no node', async () => {
