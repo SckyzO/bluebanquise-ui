@@ -125,6 +125,15 @@ const visits: Visit[] = [
     },
   },
   {
+    name: 'alert-rules',
+    url: '/alerts?tab=rules',
+    ready: async (page) => {
+      // Exact: the link to its alerts has the name too.
+      const rules = page.getByRole('table', { name: 'Rules' });
+      await expect(rules.getByText('NodeDown', { exact: true })).toBeVisible();
+    },
+  },
+  {
     name: 'logs',
     url: '/logs',
     ready: heading('Logs'),
@@ -209,6 +218,24 @@ test('a source tile shows its summary whole at 390 px', async ({ page }) => {
       .map((li) => li.querySelector('[data-source-title]')!.textContent)
   );
   expect(cutTitles).toEqual([]);
+});
+
+// The table scrolls in its own box, so the test above does not see an expression that is too wide.
+test('a long expression of the Rules tab wraps in its column at 390 px', async ({ page }) => {
+  await page.goto('/alerts?tab=rules&q=HostInstanceFlapping');
+  const measure = page.getByRole('cell', { name: /^changes\(/ });
+  await expect(measure).toBeVisible();
+  const { width, cut, lines } = await measure.evaluate((td) => {
+    const text = td.querySelector('span')!;
+    return {
+      width: td.clientWidth,
+      cut: td.scrollWidth > td.clientWidth,
+      lines: text.getClientRects().length,
+    };
+  });
+  expect(width).toBeLessThan(WIDTH);
+  expect(cut).toBe(false);
+  expect(lines).toBeGreaterThan(1);
 });
 
 test('the Probes badge stays on one line at 390 px', async ({ page }) => {

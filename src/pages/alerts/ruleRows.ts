@@ -119,6 +119,12 @@ export function delayText({ conditions }: RuleRow, delay: 'forMs' | 'keepFiringM
 
 export type RuleChip = 'all' | 'firing' | AlertRule['severity'];
 
+export const RULE_CHIPS: readonly RuleChip[] = ['all', 'firing', ...SEVERITIES];
+
+/** The chip of `?rule=`: none, or an unknown one, is All. */
+export const ruleChipOf = (param: string | null): RuleChip =>
+  RULE_CHIPS.find((chip) => chip === param) ?? 'all';
+
 /** The rows of a chip: a rule of both severities is under Critical and under Warning. */
 export function filterRows(rows: RuleRow[], chip: RuleChip): RuleRow[] {
   if (chip === 'all') return rows;

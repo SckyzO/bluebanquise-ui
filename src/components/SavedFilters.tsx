@@ -25,6 +25,8 @@ const KEEPS: Record<FilterPage, string> = {
   hosts: 'the states, the group, the node set and the search',
   logs: 'the filters and the time range',
 };
+// The Rules tab of Alerts has its own.
+const RULES_KEEPS = 'the chip and the search of the rules';
 // A viewer may not read the groups: the Hosts page ignores their `?group=`.
 const VIEWER_HOSTS_KEEPS = 'the states, the node set and the search';
 
@@ -112,6 +114,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const { canRead } = useRole();
   const noGroup = page === 'hosts' && !canRead;
   const applied = noGroup ? withParams(params, ['group'], new URLSearchParams()) : params;
+  const onRules = page === 'alerts' && params.get('tab') === 'rules';
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
     <div className="flex items-center gap-2">
@@ -137,7 +140,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
       {saving && (
         <SaveDialog
           page={page}
-          keeps={noGroup ? VIEWER_HOSTS_KEEPS : KEEPS[page]}
+          keeps={noGroup ? VIEWER_HOSTS_KEEPS : onRules ? RULES_KEEPS : KEEPS[page]}
           search={pageSearch(page, applied, range, known)}
           returnFocus={saveButton}
           onClose={() => setSaving(false)}

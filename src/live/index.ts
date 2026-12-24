@@ -321,6 +321,7 @@ export function createLiveSource({
         return () => rulesListeners.delete(listener);
       },
       get: alertRules.part,
+      refresh: alertRules.refresh,
     },
     queryJournal: notConnected,
     queryThread: notConnected,

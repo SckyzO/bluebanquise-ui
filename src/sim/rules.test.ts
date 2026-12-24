@@ -119,6 +119,20 @@ describe("the demo's rules", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('are read anew at once on refresh, which tells it', () => {
+    const { source } = site();
+    const heard = vi.fn();
+    const leave = source.rules.subscribe(heard);
+    vi.advanceTimersByTime(10_000);
+    const first = source.rules.get();
+    expect(first.at).toBe(NOW);
+    heard.mockClear();
+    source.rules.refresh();
+    expect(heard).toHaveBeenCalledOnce();
+    expect(source.rules.get()).toEqual({ data: first.data, at: NOW + 10_000, failure: null });
+    leave();
+  });
+
   it('do not take the snapshot away from a listener of both that leaves one', () => {
     const { source } = site();
     const heard = vi.fn();

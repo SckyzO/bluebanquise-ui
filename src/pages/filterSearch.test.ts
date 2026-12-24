@@ -15,6 +15,16 @@ describe('pageSearch', () => {
     ).toBe('host=cn01&range=1h');
   });
 
+  it('a filter of the rules keeps its tab, the chip and the search', () => {
+    const rules = (url: string) => pageSearch('alerts', new URLSearchParams(url), '30m', known);
+    expect(rules('q=memory&foo=1&state=firing&rule=critical&tab=rules')).toBe(
+      'tab=rules&rule=critical&q=memory'
+    );
+    expect(rules('tab=rules&rule=bogus&q=')).toBe('tab=rules');
+    // The chip belongs to the rules, and another tab is the first one.
+    expect(rules('tab=bogus&rule=critical&state=firing')).toBe('state=firing');
+  });
+
   it('a Hosts filter keeps the node set, folded', () => {
     expect(
       pageSearch('hosts', new URLSearchParams('nodes=c001,c002,c003&state=error&q=cn'), '1h', known)

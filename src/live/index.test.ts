@@ -1240,6 +1240,27 @@ describe('the alert rules', () => {
     expect(get().data).toBe(data);
   });
 
+  it('are read at once on refresh, after a failure too, and not twice', async () => {
+    const { answers, asked, source, get } = rulesOpened();
+    const good = answers[RULES]!;
+    answers[RULES] = down;
+    await pass(SECOND);
+    expect(get()).toMatchObject({ data: null, failure: { count: 1 } });
+    answers[RULES] = good;
+    source.rules.refresh();
+    source.rules.refresh();
+    await pass(0);
+    expect(times(asked, RULES)).toBe(2);
+    expect(get()).toMatchObject({ at: START + SECOND, failure: null });
+  });
+
+  it('are not read by a refresh when nobody listens', async () => {
+    const { asked, source } = liveSite();
+    source.rules.refresh();
+    await pass(SECOND);
+    expect(asked).toEqual([]);
+  });
+
   it.each([
     [{ status: 'success', data: {} }],
     [
