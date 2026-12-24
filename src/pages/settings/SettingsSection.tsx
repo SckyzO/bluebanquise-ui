@@ -60,9 +60,8 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
 export type SectionIdentity = { id: string; title: string };
 
 /**
- * One section of a Settings tab: a Cosmos `SectionCard` with its title, and an `id` that names it
- * (it picks the icon, and is the id of the card). Its rows are Cosmos `FormRow`s, which this frame
- * separates with a line.
+ * One section of Settings or Profile: a Cosmos `SectionCard` with its title, and an `id` that names
+ * it (it picks the icon, and is the id of the card). A line separates its children.
  */
 export function SettingsSection({
   id,

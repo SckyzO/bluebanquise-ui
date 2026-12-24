@@ -214,7 +214,7 @@ In the Metrics section, a text beside the min, average and max names the rule an
 | `ageRedMin`        | `120`   | 2 to 2880                    | Age, in minutes, at which an item turns red                          |
 | `noUpdateMin`      | `120`   | 10 to 2880                   | Minutes without an update after which an item is flagged             |
 
-There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and an admin can change them in Settings, Operations, then download the file.
+There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and in the demo an admin can change them in Settings, Operations, then download the file.
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -229,7 +229,7 @@ There is no `BBUI_*` variable for them: a deployment sets `operations` in its ow
 
 `config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want them, an `icon` and `operatorsOnly: true`, which hides the link from viewers. It only hides it on screen: `config.json` is the same for everyone, so a viewer can still read the address there. These are the only keys an entry accepts. The `icon` is a [lucide](https://lucide.dev/icons/) icon name in kebab-case, such as `book-open`; with none, or one this build does not know, the link shows the `link` icon. There can be at most 20. A bad entry shows the warning banner and is left out.
 
-There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or in Settings, General, where an admin adds and removes links under "Custom links", picks each one's icon (30 at hand, every lucide icon behind All icons) and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
+There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or, in the demo, in Settings, General, where an admin adds and removes links under "Custom links", picks each one's icon (30 at hand, every lucide icon behind All icons) and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
 
 <!-- prettier-ignore -->
 ```jsonc

@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, validateConfig } from '../config';
-import { HOSTS, json } from '../live/fixtures/site';
+import { down, hang, HOSTS, json } from '../live/fixtures/site';
 import { openLive } from './fixtures/livePage';
 
 beforeEach(() => {
@@ -80,6 +80,8 @@ describe('the settings of a live site', () => {
     expect(main()).toHaveTextContent(
       "These settings come from the site's config.json. To change one, edit its template on the server."
     );
+    // A fixed sentence: a screen reader does not announce it.
+    expect(within(main()).queryByRole('alert')).toBeNull();
     expect(cards()).toEqual([
       'General',
       'Pages',
@@ -195,6 +197,14 @@ describe('the settings of a live site', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download config.json' }));
     const file = JSON.parse(await (create.mock.calls[0]![0] as Blob).text()) as unknown;
     expect(validateConfig(file, LIVE_DEFAULTS)).toEqual({ config: CONFIG, warning: null });
+  });
+
+  it.each([
+    ['has not answered yet', hang],
+    ['does not answer', down],
+  ])('keeps the rack threshold while the federator %s', async (_, answer) => {
+    await openLive('/settings', { [HOSTS]: answer }, 'admin');
+    expect(rows('Operations')).toContainEqual(['Name a group by its rack past', '75 %']);
   });
 
   it('leaves the rack threshold out when no host has a rack', async () => {

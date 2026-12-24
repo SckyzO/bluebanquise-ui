@@ -26,18 +26,23 @@ import { SettingsSection } from './SettingsSection';
 export function ReadOnlySettings() {
   const { clusterName, links, customLinks, slurm, hosts, kpis, alerts, operations, nodeMapStyle } =
     useConfig();
-  const racks = useSnapshot((s) => s.hosts.some((h) => h.rack !== null));
+  // Only an inventory that has answered can say that the site has no rack.
+  const noRack = useSnapshot(
+    (s) => s.reads.inventory.asOf !== null && s.hosts.every((h) => h.rack === null)
+  );
   // With no rack, no group of alerts can take the name of one.
-  const thresholds = [...GROUPING, ...AGES].filter((t) => racks || t.key !== 'stormRackPercent');
+  const thresholds = [...GROUPING, ...AGES].filter((t) => !noRack || t.key !== 'stormRackPercent');
   return (
     <PageContainer>
       <div className="flex flex-col gap-4">
         <PageHeader as="h1" title="Settings" />
-        <AlertBanner intent="info">
+        {/* A fixed sentence: the default role, `alert`, would announce it. */}
+        <AlertBanner intent="info" role="none">
           These settings come from the site&apos;s <code>config.json</code>. To change one, edit its
           template on the server.
         </AlertBanner>
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+        {/* Columns, not a grid, whose rows would leave a hole under each shorter card. */}
+        <div className="gap-6 xl:columns-2 [&>*]:break-inside-avoid [&>:not(:last-child)]:mb-6">
           <ValuesCard id="general" title="General">
             <DescriptionList.Item label="Cluster name">{clusterName}</DescriptionList.Item>
             {SERVICES.map(({ key, label }) => (
