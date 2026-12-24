@@ -938,7 +938,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and shows only what the packs, Alertmanager, Prometheus and the federator give. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
-- On a live site, while a list of a pack hangs, that pack's summary is read about every 2 min 30, not every 30 s, so its hosts can turn gray in between.
+- On a live site, while a list of a pack hangs, that pack's summary is read about every 2 min 30, not every 30 s: with one of Slurm's lists, whose pack refreshes every 30 s, its nodes are then gray about half of the time, for more than a minute at a stretch.
 - BBUI reads the summary of a pack every 30 seconds, and a host turns gray once its data is older than three refresh periods of its pack. With a refresh period under about 15 seconds, hosts can turn gray between two reads.
 - Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
