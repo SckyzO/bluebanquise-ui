@@ -151,9 +151,10 @@ On Memory used and Temperature, as in the mockup:
 | No line to draw on this host | No alert threshold to draw for this host |
 | The rules never answered | Thresholds unknown: Prometheus did not give its rules |
 | The rules answered, the alerts did not | `HostOutOfMemory` fires after 5 min above, alert state unknown |
+| Nothing wrong, but Prometheus cannot evaluate one of the rules of the chart (my call) | The lines stay. The same text: `HostOutOfMemory` fires after 5 min above, alert state unknown |
 
 - **The state is Prometheus's own**, from `GET /api/v1/alerts`, which gives the pending and the firing alerts with the time each became active. BBUI already reads this route, and keeps only the pending ones today. Alertmanager says whether the alert is silenced or inhibited. Reading "firing" from Alertmanager alone would leave a hole: for some seconds, or for good when Prometheus cannot reach it, an alert is no longer pending and not there yet, and the text would say that all is well.
-- BBUI never decides by itself that an alert should fire. With several, the worst severity that fires is shown, then the worst pending. When a rule gives one alert per sensor, the oldest counts.
+- BBUI never decides by itself that an alert should fire. With several, the worst severity that fires is shown, then the worst pending. When a rule gives one alert per sensor, one still above the threshold comes before a held one, then the oldest counts. When all are held, the last one to end counts: until then, the rule still fires on the host. I decided this on 2026-12-24.
 - **"For 3 min"** counts from the end of the rule's `for`.
 - **"Fires in"** is the pending alert's start plus `for`. Past that time, the text says "fires at the next evaluation" (my call).
 - **"Held"** is when Prometheus gives the alert a `keepFiringSince`, the time its condition ended. "Ends in" is that time plus `keep_firing_for`. Past it, the text says "ends at the next evaluation" (my call).
@@ -246,7 +247,7 @@ I first meant to start A after PR 2a. PR 2b edits the same three files of the ho
 
 ## Unverified
 
-- That `present_over_time` on a recording rule's series costs little on a large Prometheus: one host at a time, but up to 7 days. The lab test measures it.
+- That `present_over_time` on a recording rule's series costs little on a large Prometheus: one host at a time, but up to 7 days. The lab cannot say: its Prometheus starts empty.
 - The recording rule `instance:node_memory_available:percent` exists on sites that use the role's memory rules. Another site may have written the ratio in full in its alert: no line there.
 
 ## Tests
