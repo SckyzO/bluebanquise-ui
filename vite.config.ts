@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
@@ -57,6 +58,10 @@ export default defineConfig({
   // The e2e runner reaches the dev server over the compose network (docker-compose.yml).
   server: { allowedHosts: ['bluebanquise-ui'] },
   test: {
+    // Vitest's own default outside watch mode, one worker per core but one, and 8 at most, as for
+    // Playwright (tests/workers.ts): on 32 cores the default took 11 GB, and 8 take 4. The projects
+    // share these workers.
+    maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
     // The e2e specs (tests/e2e) are Playwright's. Inline projects inherit this config.
     projects: [
       {
