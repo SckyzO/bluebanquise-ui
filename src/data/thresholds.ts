@@ -144,12 +144,13 @@ const MINUTE_MS = 60_000;
 
 /**
  * When a delay that started at `since` ends: "in 2 min", rounded up, or "at the next evaluation"
- * once it is over. Never more than the delay: the browser's clock can be behind Prometheus's.
+ * once it is over. Never more than the delay: the browser's clock can be behind Prometheus's, and a
+ * delay of 30 s has no whole minute.
  */
 function dueText(since: number, delayMs: number, now: number): string {
   const left = Math.min(since + delayMs - now, delayMs);
   if (left <= 0) return 'at the next evaluation';
-  return `in ${settingText(Math.ceil(left / MINUTE_MS) * MINUTE_MS)}`;
+  return `in ${settingText(Math.min(Math.ceil(left / MINUTE_MS) * MINUTE_MS, delayMs))}`;
 }
 
 function alertText({ alert, rule }: Said, now: number): string {

@@ -318,6 +318,16 @@ describe('ruleNote', () => {
       expect(note({ ruleAlerts: [pending(-2 * SECOND)] }).text).toBe(', warning, fires in 5 min');
     });
 
+    it.each([
+      [30, 0, 'in 30 s'],
+      [90, 0, 'in 1 min 30 s'],
+      [90, 45, 'in 1 min'],
+    ])('never says more than a `for` of %i s, after %i s', (duration, active, due) => {
+      const short = covered(line(`${AVAILABLE} < 10`, { duration }));
+      const { text } = note({ thresholds: short, ruleAlerts: [pending(active * SECOND)] });
+      expect(text).toBe(`, warning, fires ${due}`);
+    });
+
     it('writes the hours of a long time left', () => {
       const long = covered(line(`${AVAILABLE} < 10`, { duration: 7200 }));
       const { text } = note({ thresholds: long, ruleAlerts: [pending(1790 * SECOND)] });
