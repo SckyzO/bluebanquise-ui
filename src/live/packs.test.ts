@@ -33,7 +33,7 @@ import {
   type Answer,
 } from './fixtures/site';
 import { HUNG_WAIT_MS, READ_TIMEOUT_MS, REFUSED_WAIT_MS, type Http } from './http';
-import { ABSENT_MS, createPacks, LISTS_AFTER_MS } from './packs';
+import { ABSENT_MS, ABSENT_ONCE_MS, createPacks, LISTS_AFTER_MS } from './packs';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
 const SECOND = 1_000;
@@ -581,18 +581,45 @@ describe('the groups of Supervision', () => {
     expect(timesOf(site, PROBE_GROUPS)).toHaveLength(2);
   });
 
-  it('of a pack without the route are absent, and asked again an hour later', async () => {
+  /** Asks for the groups, which are not there, `after` this time. `sent` is how many requests left. */
+  async function expectAbsent(site: Site, after: number, sent: number) {
+    await pass(after);
+    await expect(site.source.queryProbeGroups()).rejects.toMatchObject({ kind: 'absent' });
+    expect(timesOf(site, PROBE_GROUPS)).toHaveLength(sent);
+  }
+
+  it('of a pack without the route are asked again a minute later, then every hour', async () => {
     const site = openedBy('operator', { [PROBE_GROUPS]: absent });
-    await pass(SECOND);
-    const gone = { kind: 'absent' };
-    await expect(site.source.queryProbeGroups()).rejects.toMatchObject(gone);
-    await pass(ABSENT_MS - SECOND);
-    await expect(site.source.queryProbeGroups()).rejects.toMatchObject(gone);
-    expect(timesOf(site, PROBE_GROUPS)).toEqual([1]);
-    await pass(SECOND);
-    await expect(site.source.queryProbeGroups()).rejects.toMatchObject(gone);
-    expect(timesOf(site, PROBE_GROUPS)).toHaveLength(2);
+    await expectAbsent(site, SECOND, 1);
+    await expectAbsent(site, ABSENT_ONCE_MS - SECOND, 1);
+    await expectAbsent(site, SECOND, 2);
+    await expectAbsent(site, ABSENT_MS - SECOND, 2);
+    await expectAbsent(site, SECOND, 3);
+    await expectAbsent(site, ABSENT_MS - SECOND, 3);
     expect(site.snapshot().sources.supervision.failure).toBeNull();
+  });
+
+  it('come back a minute after a 404 of Apache that reloads, and a later one is a first', async () => {
+    const site = openedBy('operator', { [PROBE_GROUPS]: absent });
+    await expectAbsent(site, SECOND, 1);
+    const { [PROBE_GROUPS]: reloading } = site.answers;
+    site.answers[PROBE_GROUPS] = () => json({ groups: [] });
+    await pass(ABSENT_ONCE_MS);
+    await expect(site.source.queryProbeGroups()).resolves.toEqual([]);
+    site.answers[PROBE_GROUPS] = reloading!;
+    await expectAbsent(site, 10 * MINUTE, 3);
+    await expectAbsent(site, ABSENT_ONCE_MS, 4);
+  });
+
+  it('count two 404 in a row only', async () => {
+    const site = openedBy('operator', { [PROBE_GROUPS]: absent });
+    await expectAbsent(site, SECOND, 1);
+    site.answers[PROBE_GROUPS] = down;
+    await pass(ABSENT_ONCE_MS);
+    await expect(site.source.queryProbeGroups()).rejects.toMatchObject({ kind: 'down' });
+    site.answers[PROBE_GROUPS] = absent;
+    await expectAbsent(site, 0, 3);
+    await expectAbsent(site, ABSENT_ONCE_MS, 4);
   });
 
   it('are asked again at once after another failure', async () => {

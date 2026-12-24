@@ -9,7 +9,11 @@ import type { Http } from './http';
 
 export type PackServer = PackId | 'cluster';
 
-/** How long a proposed route that is a 404 is left alone: a site gains one when its role runs. */
+/**
+ * How long a proposed route is left alone after a 404, and after two in a row. The first may come
+ * from Apache while it reloads; a site without the route gains it when its role runs.
+ */
+export const ABSENT_ONCE_MS = 60_000;
 export const ABSENT_MS = 3_600_000;
 
 /** How many reads of all these servers are out at once. */

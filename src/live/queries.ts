@@ -19,7 +19,7 @@ import { readable, resultOf } from './checks';
 import type { Clock } from './clock';
 import type { Gate } from './gate';
 import type { Http } from './http';
-import { ABSENT_MS } from './packs';
+import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
 import type { Read } from './reads';
 
 const isMatrix = readable(resultOf('matrix'), (r: PromQueryRangeResponse) => [
@@ -162,7 +162,7 @@ export function createQueries({
 /**
  * The groups of Supervision's configuration: one request for the visits that come together, and its
  * answer for those of the next minutes. The route is one proposed to the pack: a site without it is
- * not asked again soon.
+ * not asked again soon, once a second 404 in a row has said so.
  */
 export function createProbeGroups({
   http,
@@ -179,6 +179,8 @@ export function createProbeGroups({
     since: number;
     ms: number;
   } | null = null;
+  /** How many 404 in a row the last answers were. */
+  let absences = 0;
 
   return (signal) => {
     // Either way: the browser's clock can be set back. One given up may not have ended yet.
@@ -190,9 +192,14 @@ export function createProbeGroups({
     kept = asked;
     const keep = (ms: number) => Object.assign(asked, { since: clock.now(), ms });
     groups.then(
-      () => keep(periodMs),
-      (error: unknown) =>
-        keep(error instanceof ReadError && error.kind === 'absent' ? ABSENT_MS : 0)
+      () => {
+        absences = 0;
+        keep(periodMs);
+      },
+      (error: unknown) => {
+        absences = error instanceof ReadError && error.kind === 'absent' ? absences + 1 : 0;
+        keep(absences === 0 ? 0 : absences === 1 ? ABSENT_ONCE_MS : ABSENT_MS);
+      }
     );
     return groups;
   };

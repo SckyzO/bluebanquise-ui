@@ -124,7 +124,7 @@ export function Hosts() {
       reads={reads}
       waiting={waiting}
       error={group === null ? null : problem}
-      // A route that is not there is not asked again for an hour: a retry would do nothing.
+      // A route that is not there is not asked again at once: a retry would do nothing.
       onRetry={absent ? undefined : retry}
       notice={group === null && error?.kind === 'refused' ? problem : null}
     />
