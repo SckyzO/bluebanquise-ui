@@ -6,7 +6,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 - **Exists:** the `prometheus` or `loki` role has the variable today.
 - **Planned:** the rewrite of the `prometheus` role plans it.
-- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, proposal 6 adds two routes to it, and proposal 7 adds a field to an answer of the federator: none of the three is a variable.
+- **Proposed:** the lab proposes it, in proposals 1 to 4 below. Proposal 5 changes a probe of the Supervision pack, proposal 6 adds two routes to it, proposal 7 adds a field to an answer of the federator, and proposal 8 changes the status of a refusal of the Operation pack: none of the four is a variable.
 - **Lab:** only the lab uses it, and it is not proposed.
 
 ## The files
@@ -41,7 +41,7 @@ The comments in `prometheus.yml`, `prometheus_alerts.yml` and `alertmanager.yml`
 
 ## The proposals
 
-Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does. Proposal 7 adds one field to the federator's list of hosts, and lets a viewer read the groups of every host.
+Proposals 1 to 4 are items for the pull request of the rewrite that owns each one. None of them changes `instance` or a job name, by the rewrite's own non-regression rule. Proposals 1, 3 and 4 are off by default. Proposal 2 changes the role's default inhibition rule: it changes nothing where alerts carry no `host`, and its section says who sees a difference. Proposal 5 changes a probe of the Supervision pack, outside the rewrite. It changes what the probe finds on a node with several GPUs, and its section says how. Proposal 6 adds two read routes to the pack and changes no existing answer. It also makes `hosts.yml` larger, which `check_bmc` must be changed to read quickly, and lets operators read `on_fail`. Its section gives the cost of the first, and says what a site with a secret in `on_fail` does. Proposal 7 adds one field to the federator's list of hosts, and lets a viewer read the groups of every host. Proposal 8 fixes an error of the Operation pack, which no page of the pack causes.
 
 ### 1. Inventory labels on every target (the labels and file_sd PR)
 
@@ -354,6 +354,25 @@ The role's template does not change: `hosts.yml` already holds the groups of eac
 **The lab already does it.** `lab/site/http/federator.ts` plays both routes, with `groupsOf` (`src/sim/checks.ts`) for the groups. With `LAB_PROPOSED=0` at the start of the site, or `{"on": false}` posted to `/lab/api/proposed` while it runs, the field is left out and the two routes of proposal 6 are a 404, as on today's packs.
 
 **What changes for a site.** The answer is longer, and nothing it holds today changes: a client that does not know the field ignores it.
+
+### 8. A negative `offset` of a console is refused (an Operation pack PR)
+
+**What the pack does today.** `GET /webui/operation/api/hosts/<host>/console?offset=-1&inode=<inode>`, with the inode of the host's log, answers a 500 and Flask's error page. `get_host_console` (`collections/management/roles/bluebanquise_operation/files/bluebanquise-operation-api`) takes any whole number, and `read_console` (`files/lib/common.py`) then seeks before the start of the file, which Python refuses. With another inode, the log is read again from its start and the offset does not matter.
+
+**The change.** The answer that an offset such as `x` already gets, a 400 with `offset and inode must be numbers`. One more condition, in the block that reads both:
+
+```python
+offset = int(request.args.get('offset'))
+inode = int(request.args.get('inode'))
+if offset < 0:
+    raise ValueError
+```
+
+**Why.** A 500 tells the operator that the pack is broken, and writes a traceback in the journal, for a mistake of the caller.
+
+**The lab does not do it.** It gives the whole log again, as for an offset past the end. `make lab-packs` holds an exception for the difference (`lab/packs/exceptions.ts`), to look at again the day the pack takes this proposal.
+
+**What changes for a site.** Nothing for the pack's page or for BBUI: both send back the offset of the last answer, which is never negative.
 
 ## What only the lab uses
 

@@ -29,7 +29,8 @@ function consoleOf({ world, params, query }: Ctx): Reply {
   if (h === undefined)
     return { status: 404, body: { error: `${host} has no BMC in the inventory` } };
   const [offset, inode] = [query.get('offset'), query.get('inode')];
-  if (offset === null && inode === null) return ok(consoleWire(h));
+  // As in the pack, an inode alone is not read.
+  if (offset === null) return ok(consoleWire(h));
   if (!isInteger(offset) || !isInteger(inode)) {
     return { status: 400, body: { error: 'offset and inode must be numbers' } };
   }

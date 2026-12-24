@@ -1,12 +1,15 @@
 # The three nodes of the real packs, with the probes the lab gives a compute node and a GPU node
 # (GROUP_CHECKS in src/sim/checks.ts), function and hardware groups together. The arguments keep the
-# type an administrator would write. No check_bmc and no on_fail yet: exceptions.ts says so.
+# type an administrator would write. Their BMCs, with the login they ask for, are played by
+# lab/packs/node/bmc.py. No on_fail yet: exceptions.ts says so.
 all:
   vars:
     # Longer than any run: only the probes a case asks for run.
     bluebanquise_supervision_loop_interval: 86400
     # The runner reads the exporter over the network.
     bluebanquise_supervision_exporter_bind: 0.0.0.0
+    # Short, so that a case does not wait for the power state it changed.
+    bluebanquise_operation_status_interval: 3
     # The accounts are those of lab/users/, mounted over what the role writes.
     bluebanquise_webui_users: []
     bluebanquise_supervision_checks:
@@ -29,9 +32,11 @@ all:
         drift_check: true
       hw_supermicro_as2125:
         probes:
+          check_bmc:
           ssh_check_disk_smart:
       hw_dell_xe8640:
         probes:
+          check_bmc:
           ssh_check_pcie_aer_errors:
           ssh_check_disk_smart:
   children:
@@ -40,22 +45,24 @@ all:
         mg1:
     fn_compute:
       hosts:
-        c001:
-        c002:
+        c001: { bmc: { name: c001-bmc } }
+        c002: { bmc: { name: c002-bmc } }
     fn_gpu:
       hosts:
-        g001:
+        g001: { bmc: { name: g001-bmc } }
     hw_supermicro_as2125:
       hosts:
         c001:
         c002:
       vars:
+        hw_board_authentication: [{ protocol: REDFISH, user: admin, password: admin-lab }]
         hw_specs:
           cpu: { architecture: x86_64, sockets: 2, cores_per_socket: 64, threads_per_core: 1 }
     hw_dell_xe8640:
       hosts:
         g001:
       vars:
+        hw_board_authentication: [{ protocol: REDFISH, user: admin, password: admin-lab }]
         hw_specs:
           cpu: { architecture: x86_64, sockets: 2, cores_per_socket: 48, threads_per_core: 1 }
           gpu:

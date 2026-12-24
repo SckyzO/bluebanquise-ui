@@ -51,11 +51,20 @@ describe('the console', () => {
     });
   });
 
-  it('answers 400 for an offset that is not a number', async () => {
-    const res = await pack.call('GET', 'api/hosts/c001/console?offset=x&inode=1');
-    expect(res.status).toBe(400);
-    expect(res.json()).toEqual({ error: 'offset and inode must be numbers' });
+  it('takes an inode without an offset for a first call', async () => {
+    const res = await pack.call('GET', 'api/hosts/c001/console?inode=1');
+    expect(res.status).toBe(200);
+    expect(res.json()).toEqual(consoleWire(pack.world.byName.get('c001')!));
   });
+
+  it.each(['offset=x&inode=1', 'offset=&inode=1', 'offset=1.5&inode=1', 'offset=1'])(
+    'answers 400 for ?%s',
+    async (query) => {
+      const res = await pack.call('GET', `api/hosts/c001/console?${query}`);
+      expect(res.status).toBe(400);
+      expect(res.json()).toEqual({ error: 'offset and inode must be numbers' });
+    }
+  );
 
   it('answers 404 for a host with no BMC', async () => {
     const res = await pack.call('GET', 'api/hosts/nope/console');
@@ -65,6 +74,12 @@ describe('the console', () => {
 });
 
 describe('power', () => {
+  it('starts the job on the hosts in the order of ClusterShell', async () => {
+    const json = { hosts: 'g001,c001', action: 'on' };
+    const res = await pack.call('POST', 'api/power', { json });
+    expect((res.json() as { message: string }).message).toBe('power on requested on c001,g001');
+  });
+
   const reset = { hosts: 'c[001-002]', action: 'reset' };
 
   it('starts a job, then refuses a busy host with 409 and not 500 (Review Focus 1)', async () => {

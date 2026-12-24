@@ -47,6 +47,18 @@ describe('drain and resume', () => {
     expect(list.jobs.map((j) => j.job)).toEqual([job]);
   });
 
+  it('drains the nodes in the order of ClusterShell, whatever the order of the request', async () => {
+    const res = await pack.call('POST', 'api/drain', {
+      json: { hosts: 'g001,c002,c001', reason: 'disk swap' },
+    });
+    const { job, message } = res.json() as { job: string; message: string };
+    expect(message).toBe('drain requested on c[001-002],g001');
+    expect(pack.lines()[0]).toContain('hosts="c[001-002],g001"');
+    const one = (await pack.call('GET', `api/jobs/${job}`)).json() as { hosts: string };
+    expect(one.hosts).toBe('c[001-002],g001');
+    expect(pack.world.actions[0].hosts).toEqual(['c001', 'c002', 'g001']);
+  });
+
   it('resumes a node that no job holds', async () => {
     const res = await pack.call('POST', 'api/resume', { json: { hosts: 'c001' } });
     expect(res.status).toBe(202);

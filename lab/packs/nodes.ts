@@ -1,11 +1,12 @@
-// The real nodes' faults. Each node reads its folder of a shared volume: the stand-ins of
-// node/bin/ answer as a healthy node when there is nothing in it.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+// The faults of the real nodes and of their BMCs, their console logs, and the start of the two daemons
+// that wait for the runner. Each node reads its folder of a shared volume: the stand-ins of node/bin/
+// and the BMC (node/bmc.py) answer as healthy ones when there is nothing in it.
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { until } from './client.ts';
 
-export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh';
+export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh' | 'bmc';
 
 const FOLDER = '/faults';
 const START_MS = 60_000;
@@ -18,6 +19,30 @@ export function setFault(host: string, fault: Fault, text: string, folder = FOLD
 
 export function clearFaults(host: string, folder = FOLDER): void {
   rmSync(join(folder, host), { recursive: true, force: true });
+}
+
+/** Where the pack reads the log of a host: /var/log/conman is a link to the folder. */
+const consoleOf = (host: string, folder: string) => join(folder, 'console', `${host}.log`);
+
+/**
+ * Writes the console log of a host as conmand, which does not run here, does: its notes, then lines
+ * with the date in front. It ends with a prompt still open.
+ */
+export function openConsole(host: string, folder = FOLDER): void {
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const lines = [
+    '',
+    `<ConMan> Console [${host}] log opened at ${now} UTC.`,
+    '',
+    `<ConMan> Console [${host}] connected to "ssh.exp" (pid 1106).`,
+    `${now} Rocky Linux 9.6`,
+    `${now} ${host} login: `,
+  ];
+  writeFileSync(consoleOf(host, folder), lines.join('\r\n'));
+}
+
+export function addToConsole(host: string, text: string, folder = FOLDER): void {
+  appendFileSync(consoleOf(host, folder), text);
 }
 
 /** Whether the node sends the first line of an SSH server. */
@@ -55,4 +80,9 @@ export async function startProbes({
   for (const { host } of nodes) {
     await until(`the first probe of ${host}`, () => probed(host), START_MS);
   }
+}
+
+/** Lets Operation's worker start. It then reads every power state, and does the jobs asked for. */
+export function startWorker(folder = FOLDER): void {
+  writeFileSync(join(folder, 'start-worker'), '');
 }

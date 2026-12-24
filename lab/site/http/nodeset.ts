@@ -37,7 +37,26 @@ export function nodesetSize(text: string): number | null {
   return total;
 }
 
-/** The hosts of the body's `hosts`, each one the pack knows, or the 400 message. */
+/** What comes before the number a name ends with, if any, and that number. */
+const PREFIX_AND_NUMBER = /^(.*\D)?(\d*)$/;
+
+/**
+ * ClusterShell's order, in which the packs handle hosts: by prefix, then by number, the shorter ones
+ * first. It holds for names that end with their only number, as the lab's do. ClusterShell compares
+ * the other numbers of a name as numbers too: r01c2n1 before r01c10n1, c2-ib before c10-ib.
+ */
+function byPrefixThenNumber(a: string, b: string): number {
+  const [, prefixA = '', numberA] = PREFIX_AND_NUMBER.exec(a)!;
+  const [, prefixB = '', numberB] = PREFIX_AND_NUMBER.exec(b)!;
+  if (prefixA !== prefixB) return prefixA < prefixB ? -1 : 1;
+  if (numberA.length !== numberB.length) return numberA.length - numberB.length;
+  return numberA === numberB ? 0 : numberA < numberB ? -1 : 1;
+}
+
+/**
+ * The hosts of the body's `hosts`, each one the pack knows, once and in ClusterShell's order whatever
+ * the text, or the 400 message. The count takes each name as often as the text gives it, as the packs do.
+ */
 export function readHosts(
   body: Record<string, unknown>,
   known: readonly string[],
@@ -61,7 +80,7 @@ export function readHosts(
   }
   let names: string[];
   try {
-    names = expand(text);
+    names = [...new Set(expand(text))].sort(byPrefixThenNumber);
   } catch (error) {
     if (error instanceof NodesetError) {
       return { error: `hosts is not a valid nodeset: ${error.message}` };

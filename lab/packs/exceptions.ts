@@ -27,7 +27,7 @@ const on = (part: Part, cases: string[], path: string, real: string, lab: string
   lab,
 });
 
-/** Paths outside the routes, and routes asked with a method they do not have. */
+/** Of Supervision: paths outside the routes, and routes asked with a method they do not have. */
 const NO_ROUTE = [
   'protocol/path-unknown',
   'protocol/path-unknown-write',
@@ -44,25 +44,30 @@ const NO_ROUTE = [
 ];
 const HTML_TYPE = '"text/html; charset=utf-8"';
 const JSON_TYPE = '"application/json"';
+const NOT_FOUND = '"Not found"';
 const HOT_GPU = 'body.probes.probes.ssh_check_gpu_nvidia';
 const HOST_ENTRY = 'body.hosts.<host>';
 const gpuSeries = (name: string, label = '') =>
   `body.bluebanquise_supervision_${name}{host="<host>",group="fn_gpu"${label}}`;
 
+// The reasons that several packs share, and what they cover in each.
+const NOT_SERVED = 'The lab serves what BBUI reads: neither this route nor the page';
+const FLASK_PAGE = 'A 404 or a 405 of Flask is a page: to have in mind in #262';
+const FLASK_METHODS = 'BBUI sends neither HEAD nor OPTIONS, which Flask adds to every route';
+/** Of the cases `protocol/page` and `protocol/css`, but for their status and the lab's error. */
+const PAGES: Covered[] = [
+  on('answer', ['protocol/page'], 'headers.content-type', HTML_TYPE, JSON_TYPE),
+  on('answer', ['protocol/page'], 'body', 'HTML', 'object'),
+  on('answer', ['protocol/css'], 'headers.content-type', '"text/css; charset=utf-8"', JSON_TYPE),
+  on('answer', ['protocol/css'], 'headers.cache-control', '"no-cache"', 'missing'),
+  on('answer', ['protocol/css'], 'body', 'string', 'object'),
+];
+const LAB_ROOT = because("The root is a page of the lab's own", [
+  on('answer', ['protocol/root'], 'headers.cache-control', 'missing', '"no-cache"'),
+]);
+
 export const SUPERVISION: Exception[] = [
   // Until the next packs of #272.
-  ...because('The real nodes have no BMC, and no check_bmc, before Operation joins', [
-    on('answer', ['*/host'], 'body.probes.probes.check_bmc', 'missing', 'object'),
-    ...['fn_compute', 'fn_gpu'].map((group) =>
-      on(
-        'series',
-        ['*/exporter'],
-        `body.bluebanquise_supervision_probe_ok{host="<host>",group="${group}",probe="check_bmc"}`,
-        'missing',
-        '"1"'
-      )
-    ),
-  ]),
   ...because('The real nodes have no on_fail, and no Action event, before Slurm joins', [
     on(
       'events',
@@ -70,6 +75,7 @@ export const SUPERVISION: Exception[] = [
         'klog/events',
         'no-ssh/events',
         'over/events',
+        'bmc/events',
         'gpu-hot/events',
         'gpu-xid/events',
         'gpu-lost/events',
@@ -121,7 +127,7 @@ export const SUPERVISION: Exception[] = [
       ),
     ]
   ),
-  ...because('The lab serves what BBUI reads: neither this route nor the page', [
+  ...because(NOT_SERVED, [
     on(
       'answer',
       ['protocol/host-summary', 'protocol/page', 'protocol/css', 'protocol/notes'],
@@ -129,28 +135,16 @@ export const SUPERVISION: Exception[] = [
       '200',
       '404'
     ),
-    on(
-      'answer',
-      ['protocol/host-summary', 'protocol/notes'],
-      'body.error',
-      'missing',
-      '"Not found"'
-    ),
+    on('answer', ['protocol/host-summary', 'protocol/notes'], 'body.error', 'missing', NOT_FOUND),
     // as_of, contract and refresh, last_probe, failed, latched, state and text, url.
     ...['number', 'ISO time with an offset', 'empty list', 'false', '"ok"', '"hosts/<host>"'].map(
       (real) => on('answer', ['protocol/host-summary'], 'body.*', real, 'missing')
     ),
     on('answer', ['protocol/notes'], 'body.message', '"Note added to <host>"', 'missing'),
     on('audit', ['protocol/notes'], 'body.0', 'object', 'missing'),
-    on('answer', ['protocol/page'], 'headers.content-type', HTML_TYPE, JSON_TYPE),
-    on('answer', ['protocol/page'], 'body', 'HTML', 'object'),
-    on('answer', ['protocol/css'], 'headers.content-type', '"text/css; charset=utf-8"', JSON_TYPE),
-    on('answer', ['protocol/css'], 'headers.cache-control', '"no-cache"', 'missing'),
-    on('answer', ['protocol/css'], 'body', 'string', 'object'),
+    ...PAGES,
   ]),
-  ...because("The root is a page of the lab's own", [
-    on('answer', ['protocol/root'], 'headers.cache-control', 'missing', '"no-cache"'),
-  ]),
+  ...LAB_ROOT,
 
   // Not read, or read both ways.
   ...because('The normalizer takes a number, a null and a string', [
@@ -161,7 +155,7 @@ export const SUPERVISION: Exception[] = [
     on('answer', ['*/host'], 'body.probes.probes.*.stdout', 'string', 'empty string'),
     on(
       'answer',
-      ['klog/host', 'gpu-hot/host', 'gpu-xid/host', 'gpu-lost/host'],
+      ['klog/host', 'bmc/host', 'gpu-hot/host', 'gpu-xid/host', 'gpu-lost/host'],
       'body.probes.probes.*.stderr',
       'empty string',
       'string'
@@ -170,7 +164,7 @@ export const SUPERVISION: Exception[] = [
   ...because('The exit code of a probe is not read', [
     on(
       'answer',
-      ['klog/host', 'gpu-xid/host', 'gpu-lost/host'],
+      ['klog/host', 'bmc/host', 'gpu-xid/host', 'gpu-lost/host'],
       'body.probes.probes.*.exit_code',
       '2',
       '1'
@@ -210,11 +204,11 @@ export const SUPERVISION: Exception[] = [
     ),
     on('events', ['*/events'], 'body.0.time', 'ISO time with an offset', 'ISO time with Z'),
   ]),
-  ...because('A 404 or a 405 of Flask is a page: to have in mind in #262', [
+  ...because(FLASK_PAGE, [
     on('answer', NO_ROUTE, 'headers.content-type', HTML_TYPE, JSON_TYPE),
     on('answer', NO_ROUTE, 'body', 'HTML', 'object'),
   ]),
-  ...because('BBUI sends neither HEAD nor OPTIONS, which Flask adds to every route', [
+  ...because(FLASK_METHODS, [
     on('answer', ['protocol/hosts-head', 'protocol/hosts-options'], 'status', '200', '405'),
     on('answer', ['protocol/hosts-head'], 'headers.allow', 'missing', '"GET"'),
     on(
@@ -244,6 +238,7 @@ export const SUPERVISION: Exception[] = [
   ...because('No page reads the probes of a host that was never probed', [
     ...[
       'ssh',
+      'check_bmc',
       'ssh_check_disk_smart',
       'ssh_check_dmesg_errors',
       'ssh_check_fs_usage',
@@ -261,6 +256,172 @@ export const SUPERVISION: Exception[] = [
         '"1"'
       )
     ),
+  ]),
+];
+
+/** Of Operation: paths outside the routes, and routes asked with a method they do not have. */
+const NO_OPERATION_ROUTE = [
+  'protocol/path-unknown',
+  'protocol/path-unknown-write',
+  'protocol/summary-post',
+  'protocol/console-post',
+  'protocol/jobs-post',
+  'protocol/job-delete',
+  'protocol/power-get',
+  'protocol/boot-put',
+  'protocol/summary-options',
+];
+/** What the real pack says of the host in each situation that reads it: its state, the text and the power. */
+const POWER_STATES = [
+  ['never', '"unknown"', '"power state not read yet"', 'null'],
+  ['healthy', '"ok"', '"on"', '"on"'],
+  ['off', '"ok"', '"off"', '"off"'],
+  ['bmc', '"error"', '"BMC error: could not discover Redfish system"', 'null'],
+];
+const badNodeset = (name: string, real: string, lab: string): Covered =>
+  on(
+    'answer',
+    [`protocol/hosts-${name}`],
+    'body.error',
+    JSON.stringify(`hosts is not a valid nodeset: ${real}`),
+    JSON.stringify(`hosts is not a valid nodeset: ${lab}`)
+  );
+
+export const OPERATION: Exception[] = [
+  // On purpose.
+  ...because(NOT_SERVED, [
+    on(
+      'answer',
+      ['*/host', '*/host-summary', 'power/log', 'protocol/hosts', 'protocol/page', 'protocol/css'],
+      'status',
+      '200',
+      '404'
+    ),
+    on(
+      'answer',
+      ['*/host', '*/host-summary', 'power/log', 'protocol/hosts'],
+      'body.error',
+      'missing',
+      NOT_FOUND
+    ),
+    ...['bmc', 'group', 'host', 'protocol'].map((field) =>
+      on('answer', ['*/host'], `body.${field}`, 'string', 'missing')
+    ),
+    on('answer', ['*/host', '*/host-summary'], 'body.refresh', 'number', 'missing'),
+    on('answer', ['*/host-summary'], 'body.contract', 'number', 'missing'),
+    on('answer', ['*/host-summary'], 'body.url', '"hosts/<host>"', 'missing'),
+    on('answer', ['never/host'], 'body.as_of', 'null', 'missing'),
+    on(
+      'answer',
+      ['healthy/host', 'off/host', 'bmc/host', '*/host-summary'],
+      'body.as_of',
+      'number',
+      'missing'
+    ),
+    ...POWER_STATES.flatMap(([situation, state, text, power]) => {
+      const cases = [`${situation}/host`, `${situation}/host-summary`];
+      return [
+        on('answer', cases, 'body.state', state, 'missing'),
+        on('answer', cases, 'body.text', text, 'missing'),
+        on('answer', cases, 'body.power', power, 'missing'),
+      ];
+    }),
+    on('answer', ['power/log'], 'body.text', '"the log of the reset"', 'missing'),
+    on('answer', ['protocol/hosts'], 'body.hosts', 'object', 'missing'),
+    on('answer', ['protocol/hosts'], 'body.counts', 'object', 'missing'),
+    on('answer', ['protocol/hosts'], 'body.refresh', 'number', 'missing'),
+    ...PAGES,
+  ]),
+  ...LAB_ROOT,
+  ...because('The simulated site has read every power state when it starts', [
+    on('answer', ['never/summary'], `${HOST_ENTRY}.state`, '"unknown"', '"ok"'),
+    on('answer', ['never/summary'], `${HOST_ENTRY}.text`, '"power state not read yet"', '"on"'),
+  ]),
+  ...because('Every host of the simulated site has a console log', [
+    on('answer', ['never/console'], 'status', '404', '200'),
+    on(
+      'answer',
+      ['never/console'],
+      'body.error',
+      '"No console log for <host>: /var/log/conman/<host>.log does not exist (is the host in conman.conf, is conman running?)"',
+      'missing'
+    ),
+    on('answer', ['never/console'], 'body.offset', 'missing', 'number'),
+    on('answer', ['never/console'], 'body.inode', 'missing', 'number'),
+    on('answer', ['never/console'], 'body.reset', 'missing', 'true'),
+    on('answer', ['never/console'], 'body.text', 'missing', '"from the start"'),
+  ]),
+  ...because('Each side counts its own hosts', [
+    on(
+      'answer',
+      ['protocol/hosts-too-many'],
+      'body.error',
+      '"hosts gives 99999999 hosts, this pack knows 3"',
+      '"hosts gives 99999999 hosts, this pack knows 488"'
+    ),
+  ]),
+  ...because("The job that keeps the lab's host busy must outlast the requests", [
+    on('answer', ['busy/jobs'], 'body.jobs.0.hosts', '"<host>,g001"', '"c[001,033-160]"'),
+  ]),
+
+  // BBUI never sends it.
+  ...because(
+    'BBUI sends back the offset it was given, never a negative one: proposal 8 of lab/reference/README.md',
+    [
+      on('answer', ['console/negative'], 'status', '500', '200'),
+      on('answer', ['console/negative'], 'headers.content-type', HTML_TYPE, JSON_TYPE),
+      on('answer', ['console/negative'], 'body', 'HTML', 'object'),
+    ]
+  ),
+  ...because(
+    'BBUI builds the nodeset itself: what follows the refusal is the words of its reader',
+    [
+      badNodeset(
+        'backwards',
+        'bad range: "invalid values in range : "005-002""',
+        'The range 005-002 goes backwards in "c[005-002]"'
+      ),
+      badNodeset('open-bracket', 'missing bracket: "c[001"', 'c[001'),
+      badNodeset(
+        'empty-element',
+        'missing nodeset operand with \',\' operator: "<host>"',
+        'Empty element in "<host>,"'
+      ),
+    ]
+  ),
+  ...because(FLASK_METHODS, [
+    on('answer', ['protocol/summary-head', 'protocol/summary-options'], 'status', '200', '405'),
+    on('answer', ['protocol/summary-head'], 'headers.allow', 'missing', '"GET"'),
+    on(
+      'answer',
+      [
+        'protocol/summary-post',
+        'protocol/console-post',
+        'protocol/jobs-post',
+        'protocol/job-delete',
+        'protocol/summary-options',
+      ],
+      'headers.allow',
+      '"GET, HEAD, OPTIONS"',
+      '"GET"'
+    ),
+    on(
+      'answer',
+      ['protocol/power-get', 'protocol/boot-put'],
+      'headers.allow',
+      '"OPTIONS, POST"',
+      '"POST"'
+    ),
+  ]),
+
+  // Not read.
+  ...because('The command line of a job is not read', [
+    on('job', ['*/*'], 'body.command', 'string', 'missing'),
+    on('answer', ['*/jobs'], 'body.jobs.0.command', 'string', 'missing'),
+  ]),
+  ...because(FLASK_PAGE, [
+    on('answer', NO_OPERATION_ROUTE, 'headers.content-type', HTML_TYPE, JSON_TYPE),
+    on('answer', NO_OPERATION_ROUTE, 'body', 'HTML', 'object'),
   ]),
 ];
 

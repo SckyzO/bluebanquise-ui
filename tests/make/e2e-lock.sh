@@ -109,6 +109,8 @@ if flock -n "$E2E_LOCK" true; then state=free; else state=held; fi
 printf '%s | %s\n' "$state" "$*" >> "$FAKE_LOG"
 # The containers a script starts and waits for are up at once.
 [ "$1" = inspect ] && echo healthy
+# packs.sh asks which of its containers still run after the requests: all of them.
+[[ "$*" == *" ps --status running --services "* ]] && printf '%s\n' packs bmc
 if [ -n "${FAKE_FAIL:-}" ] && grep -qE -- "$FAKE_FAIL" <<< "$*"; then exit 1; fi
 if [ -n "${FAKE_HOLD:-}" ]; then
   mkdir -p "$FAKE_HOLD"
