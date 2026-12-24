@@ -1,131 +1,56 @@
-import { PageHeader } from '@sckyzo/cosmos-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { useRole } from '../app/role';
+import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
+import { useSyncExternalStore } from 'react';
+import { useSearchParams } from 'react-router';
+import { alertmanagerUrl, prometheusAlertsUrl } from '../app/links';
+import { RULES_KEYS, RULES_TAB } from '../app/rulesTab';
+import { withParams } from '../app/withParams';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
-import { NoDataYet } from '../components/NoDataYet';
-import { Panel } from '../components/Panel';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
 import type { Snapshot } from '../data/model';
-import { readRefreshError } from '../data/refreshError';
 import { useSnapshot, useSource } from '../data/source';
-import { AlertDetail } from './alerts/AlertDetail';
-import { AlertFilters } from './alerts/AlertFilters';
-import { AlertGroups } from './alerts/AlertGroups';
-import {
-  ALERT_FILTER_KEYS,
-  alertFilterFromParams,
-  alertFilterToParams,
-} from './alerts/filterParams';
-import { filterAlerts, groupAlerts, type AlertFilter } from './alerts/groups';
-import { Routing } from './alerts/Routing';
-import { Silences } from './alerts/Silences';
-import { unanswered } from './alerts/unanswered';
-import { Unreached } from './alerts/Unreached';
-import { useAlertActions } from './alerts/useAlertActions';
-import { alertmanagerUrl } from '../app/links';
-import { withParams } from '../app/withParams';
+import { AlertsTab } from './alerts/AlertsTab';
+import { ALERT_FILTER_KEYS } from './alerts/filterParams';
+import { RulesTab } from './alerts/RulesTab';
+import { defineTabs } from './tabParam';
+
+const TABS = defineTabs(['alerts', RULES_TAB]);
+
+/** What each tab keeps in the address, both of them `q`: none of it follows into the other. */
+const TAB_PARAMS = {
+  alerts: [...ALERT_FILTER_KEYS, 'alert'],
+  [RULES_TAB]: RULES_KEYS,
+};
 
 const selectAlerts = (s: Snapshot) => s.alerts;
-const selectSilences = (s: Snapshot) => s.silences;
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectNow = (s: Snapshot) => s.now;
-const selectReads = (s: Snapshot) => s.reads;
-const selectUnreached = (s: Snapshot) => s.unreached;
+const selectAnswered = (s: Snapshot) => s.reads.alerts.asOf !== null;
 
+const notRead = () => () => {};
+
+/**
+ * The alerts and, in a second tab, the alert rules Prometheus runs, for every role. The rules are
+ * read while their tab is open; over the alerts, their count is that of the last answer.
+ */
 export function Alerts() {
   const alerts = useSnapshot(selectAlerts);
-  const silences = useSnapshot(selectSilences);
-  const hosts = useSnapshot(selectHosts);
-  const now = useSnapshot(selectNow);
-  const reads = useSnapshot(selectReads);
-  const unreached = useSnapshot(selectUnreached);
-  const { can } = useSource();
+  const answered = useSnapshot(selectAnswered);
+  const { rules: source } = useSource();
   const { links } = useConfig();
-  const { canSilence } = useRole();
-  const actions = useAlertActions();
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { state } = useLocation() as { state: { alertDrawer?: boolean } | null };
-  // An empty ?alert= is a closed drawer.
-  const openFp = params.get('alert') || null;
-  // The entry that opened the drawer from the list carries a marker, so that Close can go back
-  // to the list; an entry from a link (?alert= on load) has none and Close replaces it.
-  const marked = state?.alertDrawer === true;
-  // The filters live in the URL, next to ?alert=: a reload or a shared link keeps them. A change
-  // replaces the entry (typing is not a step to go back through) and keeps its marker.
-  const paramsKey = params.toString();
-  const filter = useMemo(() => alertFilterFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
-  const setFilter = useCallback(
-    (next: AlertFilter) =>
-      setParams((current) => withParams(current, ALERT_FILTER_KEYS, alertFilterToParams(next)), {
-        replace: true,
-        state,
-      }),
-    [setParams, state]
-  );
-  // Sets or clears ?alert=; the other parameters stay as they are.
-  const setAlert = useCallback(
-    (fp: string | null, options: { replace: boolean; state?: unknown }) =>
-      setParams((current) => {
-        const next = new URLSearchParams(current);
-        if (fp === null) next.delete('alert');
-        else next.set('alert', fp);
-        return next;
-      }, options),
-    [setParams]
-  );
-  // From the list: one new entry, marked. Back from the drawer then returns to the list.
-  const open = useCallback(
-    (fp: string) => setAlert(fp, { replace: false, state: { alertDrawer: true } }),
-    [setAlert]
-  );
-  // From the drawer (a related alert, or the same alert under a new fingerprint): the entry is
-  // replaced and keeps its marker. `instance` remounts the drawer for a related alert, so that
-  // the focus starts again inside it when the clicked button goes away; a rename keeps it.
-  const [instance, setInstance] = useState(0);
-  const replaceWith = useCallback(
-    (fp: string) => setAlert(fp, { replace: true, state }),
-    [setAlert, state]
-  );
-  const openRelated = useCallback(
-    (fp: string) => {
-      setInstance((n) => n + 1);
-      replaceWith(fp);
-    },
-    [replaceWith]
-  );
-  const close = useCallback(() => {
-    if (marked) void navigate(-1);
-    else setAlert(null, { replace: true, state });
-  }, [marked, navigate, setAlert, state]);
-  // When the drawer closes, the focus goes to the row of the alert it showed last (after related
-  // navigation that is not always the row it was opened from), if that row is still there. This
-  // matters most for a deep link, where nothing was focused before the drawer.
-  const lastFp = useRef<string | null>(null);
-  useEffect(() => {
-    if (openFp !== null) {
-      lastFp.current = openFp;
-      return;
-    }
-    if (lastFp.current === null) return;
-    document.querySelector<HTMLElement>(`[data-alert-fp="${CSS.escape(lastFp.current)}"]`)?.focus();
-    lastFp.current = null;
-  }, [openFp]);
-  const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
-  const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
-  const groups = useMemo(() => groupAlerts(shown), [shown]);
-  const waiting = unanswered(filter, reads, shown.length);
-  // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
-  // others.
-  const pendingError =
-    filter.state === 'pending' || filter.state === 'all'
-      ? readRefreshError(reads.pending, 'Prometheus')
-      : null;
-  const refreshError =
-    (filter.state === 'pending' ? null : readRefreshError(reads.alerts, 'Alertmanager')) ??
-    pendingError;
+  const tab = TABS.of(params.get('tab'));
+  const onRules = tab === RULES_TAB;
+  const rules = useSyncExternalStore(onRules ? source.subscribe : notRead, source.get);
+
+  // Alerts, the first tab, has no parameter. A tab change replaces the entry, as on Hosts.
+  const setTab = (value: string) => {
+    const next = TABS.of(value);
+    if (next === tab) return;
+    const named = new URLSearchParams(next === TABS.keys[0] ? {} : { tab: next });
+    setParams((current) => withParams(current, ['tab', ...TAB_PARAMS[tab]], named), {
+      replace: true,
+    });
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -135,55 +60,33 @@ export function Alerts() {
         actions={
           <>
             <SavedFilters page="alerts" />
-            <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />
+            {onRules ? (
+              <ExternalLinkButton label="Prometheus" url={prometheusAlertsUrl(links)} />
+            ) : (
+              <ExternalLinkButton label="Alertmanager" url={alertmanagerUrl(links)} />
+            )}
           </>
         }
       />
-      <AlertFilters filter={filter} onChange={setFilter} />
-      <Unreached unreached={unreached} />
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {waiting === null ? (
-          <AlertGroups
-            groups={groups}
-            hosts={byName}
-            now={now}
-            total={shown.length}
-            pendingOnly={reads.alerts.asOf === null}
-            pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
-            refreshError={refreshError}
-            onOpen={open}
-            silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
-          />
-        ) : (
-          <Panel title="Alerts" flush>
-            <NoDataYet waiting={waiting} />
-          </Panel>
-        )}
-        <div className="flex flex-col gap-6">
-          {reads.silences.asOf === null ? (
-            <Panel title="Silences" flush>
-              <NoDataYet waiting={{ read: reads.silences, source: 'Alertmanager' }} />
-            </Panel>
-          ) : (
-            <Silences
-              silences={silences}
-              now={now}
-              refreshError={readRefreshError(reads.silences, 'Alertmanager')}
-              onExpire={canSilence ? actions.expire : null}
-            />
-          )}
-          {can.routing && <Routing />}
-        </div>
-      </div>
-      {openFp !== null && (
-        <AlertDetail
-          key={instance}
-          fp={openFp}
-          onClose={close}
-          onOpen={openRelated}
-          onRename={replaceWith}
-        />
-      )}
+      <Tabs value={tab} onChange={setTab}>
+        <Tabs.List>
+          <Tabs.Trigger value="alerts" badge={answered ? alerts.length : undefined}>
+            Alerts
+          </Tabs.Trigger>
+          <Tabs.Trigger
+            value={RULES_TAB}
+            badge={rules.data === null ? undefined : new Set(rules.data.map((r) => r.name)).size}
+          >
+            Rules
+          </Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Panel value="alerts">
+          <AlertsTab />
+        </Tabs.Panel>
+        <Tabs.Panel value={RULES_TAB}>
+          <RulesTab rules={rules} onRetry={source.refresh} />
+        </Tabs.Panel>
+      </Tabs>
     </div>
   );
 }

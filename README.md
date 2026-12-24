@@ -28,7 +28,7 @@ Screens, as the demo has them:
   - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A click on a row, or Enter, opens its **issue panel** beside the table, kept in the URL as `?issue=<node>`. The panel lists the item's nodes (cause, Slurm state, jobs, power, who holds each), what they have in common, and a thread of what was done on them since the issue began, where a comment can be added. Probe now, Power and Actions act on the nodes checked in it, and an action takes the free nodes for you, except Probe now, Silence, Expire silence and Add note. A Back today row opens the same panel, with the time out, and its actions take nothing: its nodes are back in production. A band under the header says what changed since your last visit, until Mark as read.
   - **Planned**: the planned maintenances in a calendar colored by kind (Maintenance, Drain only, Update), in the zone of Profile, Time. It shows a week by default, kept in the URL, and a month or a day on demand; below `md`, a list of the next 7 days. A plan opens its panel: what it holds, its nodes and their state, its journal, and Cancel… while it is scheduled or End now… while it runs, each with a reason. **Plan a maintenance**, from the header or from an empty slot of the calendar, asks the kind, the nodes, a reason, the start and the end, when to drain and who intervenes, and refuses a node another plan holds at that time. At its times the plan drains the Slurm nodes and starts their maintenance, as `bbui`, then probes them at its end and brings back those whose checks pass, on its signed reason (a Drain only plan drains, then resumes). The others stay in maintenance and show in Now as "Plan ended: still fails" and the check. A viewer sees the kind and the nodes of each plan, not its reason, and cannot plan, cancel or end a plan.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
-- **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label.
+- **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label. A second tab, [Rules](#the-rules-tab), lists every alert rule Prometheus runs, for every role.
 - **Logs**: Loki, with filters and a live view.
 - **Profile** (user menu or command palette), for every role: six tabs, each at its own URL (`/profile?tab=`). Account has the photo (cropped to a square and kept in this browser only), the username and, in the demo, the role switch. Appearance applies the theme at once, with a button that opens the Customize drawer. Preferences hold Time, Notifications and Keyboard. Node map is your own node map style, Saved filters lists yours with Open, Rename and Delete, and Browser data resets your preferences and forgets the stored records. A tab switch asks nothing; leaving the page with an unsaved own style does.
 - **Settings** (the admin's, from the bottom of the sidebar or the command palette): the site configuration in five tabs, General, Pages, Node map, Operations and Data & deployment, with Save and Discard in the page header. Anyone else who opens it lands on Profile, and an old link to a section lands on its tab.
@@ -159,12 +159,12 @@ There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own temp
 
 BBUI looks for the host of an alert in its labels: `host`, then `node`, then `instance` without its port. When `instance` is the name of a BMC, the host is the one the BMC belongs to. A name that is not in the inventory is no host, and the alert then counts for the whole cluster. Four keys of `config.json` change this for a site that labels its alerts otherwise:
 
-| Key                  | Default            | What it sets                                                                                                                |
-| -------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `hosts.labels`       | `["host", "node"]` | The labels that name the host, in order: the first one the alert has decides. `instance` comes after them                   |
-| `hosts.bmcName`      | `{host}-bmc`       | How `instance` names a BMC, with `{host}` once, where the host's name goes, and no colon                                    |
-| `alerts.ignore`      | none               | The alerts BBUI leaves out everywhere, lists, counts and notifications: Prometheus matchers, written as `hostDown` is above |
-| `alerts.clusterWide` | `[]`               | The names of the alerts that are about no host, though a label names the machine that measures                              |
+| Key                  | Default            | What it sets                                                                                                                                                                             |
+| -------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hosts.labels`       | `["host", "node"]` | The labels that name the host, in order: the first one the alert has decides. `instance` comes after them                                                                                |
+| `hosts.bmcName`      | `{host}-bmc`       | How `instance` names a BMC, with `{host}` once, where the host's name goes, and no colon                                                                                                 |
+| `alerts.ignore`      | none               | The alerts BBUI leaves out of its lists, counts and notifications: Prometheus matchers, written as `hostDown` is above. A host's charts and the Rules tab say "Ignored by BBUI" for them |
+| `alerts.clusterWide` | `[]`               | The names of the alerts that are about no host, though a label names the machine that measures                                                                                           |
 
 A wrong value shows the warning banner, and the default applies. The demo reads its simulated alerts with the defaults, whatever these keys say. There is no `BBUI_*` variable for them, and no field in Settings: a deployment sets them in its own template, mounted as for `kpis` above, and "Download config.json" writes the values in use. On a live site, Settings shows them.
 
@@ -180,7 +180,7 @@ A wrong value shows the warning banner, and the default applies. The demo reads 
 
 ### The thresholds of a host's charts
 
-The Memory and Temperature charts of a host, and their tiles on its Overview, draw the thresholds of the alert rules your Prometheus runs: amber for a warning, red for a critical one. BBUI reads the rules every minute while one of these charts is open. No threshold is written in BBUI, and there is none to set in it: change the rule, and the line follows. In the demo, the rules are the simulator's.
+The Memory and Temperature charts of a host, and their tiles on its Overview, draw the thresholds of the alert rules your Prometheus runs: amber for a warning, red for a critical one. BBUI reads the rules every minute while one of these charts, or [the Rules tab](#the-rules-tab), is open. No threshold is written in BBUI, and there is none to set in it: change the rule, and the line follows. In the demo, the rules are the simulator's.
 
 BBUI knows three series. A rule draws a line when it compares one of them, with or without matchers, to a number:
 
@@ -196,11 +196,32 @@ BBUI asks Prometheus which of these rules cover the host, by the labels of [the 
 
 The Temperature chart draws the hottest sensor of the host. When a rule leaves that sensor out, the value can turn amber or red with no alert.
 
-In the Metrics section, a text beside the min, average and max names the rule and says where its alert stands on this host, for example "Pending HostOutOfMemory, warning, fires in 2 min". Three other texts can stand there:
+In the Metrics section, a text beside the min, average and max names the rule, with a link to its row in the Rules tab, and says where its alert stands on this host, for example "Pending HostOutOfMemory, warning, fires in 2 min". Three other texts can stand there:
 
 - **"No alert threshold to draw for this host"**: no rule that BBUI can draw covers it.
 - **"Thresholds unknown: Prometheus did not give its rules"**: the rules never answered, or Prometheus did not say which ones cover the host. The chart has no line and the value no colour.
-- **"…, alert state unknown"**, after the rule and its delay: BBUI has no recent answer about the alerts, or Prometheus cannot evaluate one of the rules. The lines stay.
+- **"…, alert state unknown"**, after the rule and its delay: BBUI has no recent answer about the alerts, or Prometheus cannot evaluate one of the rules, or has not done it yet. The lines stay.
+
+An alert that `alerts.ignore` leaves out still has its text there, with the badge "Ignored by BBUI".
+
+### The Rules tab
+
+The Rules tab of Alerts (`/alerts?tab=rules`) lists the alert rules your Prometheus runs, those that draw no line too. It is read only: to change a rule, change its file. Rules of the same name share a row, so a warning and a critical stand side by side.
+
+- **Thresholds and Measure**: the rule's expression in two parts, when it compares one thing to a number. Any other expression is written whole, with the severity alone under Thresholds.
+- **Fires after** is the rule's `for`, and **Then held** its `keep_firing_for`.
+- **Now** says on how many hosts the rule fires, and which ones. A host counts once, even with several alerts of the rule, and an alert that is about no host adds one. When nothing fires, it counts the pending alerts the same way, then the silenced ones, then the inhibited ones. A click leads to the alerts of the rule.
+
+Four other words can stand under Now:
+
+- **"Quiet"**: Prometheus evaluated the rule, and it has no alert.
+- **"Unknown"**: BBUI has no recent answer about the alerts, or Prometheus has not evaluated the rule yet.
+- **"Ignored by BBUI"**: `alerts.ignore` leaves its alerts out. It also stands when that leaves out only some of the rule's alerts and the rule has no other now.
+- **"Error"**: Prometheus cannot evaluate the rule. Its message shows on hover and on keyboard focus. The alerts of the rule, and those of the other rules of its name, do not show under Now; if one of them fires, the row is still under the "Firing now" chip.
+
+"Firing now" has no count while BBUI does not know every rule that fires: it has no recent answer about the alerts, or Prometheus has not evaluated every rule yet.
+
+When Prometheus stops giving its rules, the last ones stay, with their age.
 
 ### Operations thresholds
 
@@ -249,14 +270,14 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 
 - **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change.
 - **A relay** to Alertmanager, Prometheus, Loki and slurmrestd, read only.
-- **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. BBUI notifies of an alert that fires while a page is open.
+- **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab lists [your alert rules](#the-rules-tab). BBUI notifies of an alert that fires while a page is open.
 - **Overview**: the firing alerts, the CPU allocated, GPU allocated and Cluster power tiles, the Cluster power chart, and the state of Alertmanager and Prometheus.
 - **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, with [the thresholds of your alert rules](#the-thresholds-of-a-hosts-charts), and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
 - **Settings**, for an admin only: the values of the site's `config.json` in use, read only. To change one, edit its template or the `BBUI_*` variables on the server, then restart BBUI ([Configuration](#configuration)). "Download config.json" writes them as plain values: once you mount that file as the template, the `BBUI_*` variables no longer apply to them.
 - **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
 - **BBUI's store**: the notes, the claims, the logbook of each node and the journal, in [a database](#the-database) of its own. Only [scripts](#the-api-for-scripts) write to it for now. No page shows it yet: the pages come next.
 
-The pages of a live site are read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, its alert rules every minute while a host's charts are open, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
+The pages of a live site are read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, its alert rules every minute while a host's charts or the Rules tab are open, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
 
 The list of hosts comes from the BlueBanquise federator, at `/webui/cluster/api/hosts` on the address BBUI is served from. Until it answers, any name that an alert gives counts as a host, and a host's page has no GPUs.
 
@@ -605,9 +626,9 @@ The Director also opens at load with `http://localhost:8080/?director=1`. The sh
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
 
-Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. The saved filters are also in the command palette (Ctrl + K) and in Profile, Saved filters, with Open, Rename and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Profile still lists it, so it can be deleted.
+Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. On Alerts, a filter saved on the Rules tab opens that tab. The saved filters are also in the command palette (Ctrl + K) and in Profile, Saved filters, with Open, Rename and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Profile still lists it, so it can be deleted.
 
 The time range is one value shared by Overview, Host and Logs, from 5 minutes to 7 days. The page header picks it, and it stays in the URL (`?range=`): a reload or a shared link keeps it, a page you reach after picking one opens at it, and a range that arrives in a link becomes the range of the session. The default (30 minutes, or the default chart range of Profile, Time) never goes into the URL. Logs opens at that default range too. A saved Logs filter always keeps the range in effect.
 

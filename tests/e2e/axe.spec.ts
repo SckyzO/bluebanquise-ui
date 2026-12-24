@@ -20,6 +20,10 @@ const PAGES = [
     url: '/hosts/mg1/metrics',
     ready: (page: Page) => page.getByText(/^(Pending|Firing) HostOutOfMemory, warning, /),
   },
+  {
+    url: '/alerts?tab=rules',
+    ready: (page: Page) => page.getByRole('link', { name: /^Alerts of NodeDown: / }),
+  },
 ];
 
 const VIEWPORTS = [

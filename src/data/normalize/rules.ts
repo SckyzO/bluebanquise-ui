@@ -1,6 +1,7 @@
 // The alert rules of Prometheus.
+import { matches, type AlertMatcher } from '../matchers';
 import type { AlertRule, RuleCondition } from '../model';
-import type { PromRulesResponse } from '../wire';
+import type { PromAlertingRule, PromRulesResponse } from '../wire';
 import { severityOf } from './alerts';
 
 // What `conditionOf` looks at, the rest is skipped: a quoted string, which can hold anything, a
@@ -37,8 +38,21 @@ export function conditionOf(query: string): RuleCondition | null {
   return { measure: query.slice(0, index).trim(), op, value: Number(right) };
 }
 
-/** The alert rules of `GET /api/v1/rules`, one for each rule, ignored alerts included. */
-export function fromRules(r: PromRulesResponse): AlertRule[] {
+/**
+ * Whether the site ignores every alert of a rule. An alert also has the labels of its series, and
+ * those the rule writes with a template: a matcher on one of them proves nothing here.
+ */
+function isIgnored({ name, labels }: PromAlertingRule, ignore: AlertMatcher[] | null): boolean {
+  const known: Record<string, string> = { ...labels, alertname: name };
+  const isKnown = (label: string) => Object.hasOwn(known, label) && !known[label].includes('{{');
+  return ignore !== null && ignore.every((m) => isKnown(m.name)) && matches(ignore, known);
+}
+
+/**
+ * The alert rules of `GET /api/v1/rules`, one for each rule. Those whose alerts the site ignores
+ * stay, flagged.
+ */
+export function fromRules(r: PromRulesResponse, ignore: AlertMatcher[] | null = null): AlertRule[] {
   return r.data.groups
     .flatMap((group) => group.rules)
     .filter((rule) => rule.type === 'alerting')
@@ -48,8 +62,10 @@ export function fromRules(r: PromRulesResponse): AlertRule[] {
       query: rule.query,
       forMs: rule.duration * 1000,
       keepFiringMs: (rule.keepFiringFor ?? 0) * 1000,
+      evaluated: rule.health !== 'unknown',
       // Never empty: a test of its truth must not take the rule for a healthy one.
       error: rule.health === 'err' ? rule.lastError || 'Prometheus gave no reason' : null,
       condition: conditionOf(rule.query),
+      ignored: isIgnored(rule, ignore),
     }));
 }

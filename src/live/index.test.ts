@@ -609,6 +609,23 @@ describe('the alerts of the rules', () => {
     ]);
   });
 
+  it('keep those the site ignores, flagged, which the list of alerts leaves out', async () => {
+    const alerts = {
+      ...LIVE_DEFAULTS.alerts,
+      ignore: [{ name: 'alertname', op: '=' as const, value: 'Watchdog' }],
+    };
+    const { snapshot } = opened(
+      { [PENDING]: () => json(together(firing(['Watchdog', {}]), pending(['Watchdog', {}]))) },
+      liveSite({ ...LIVE_DEFAULTS, alerts })
+    );
+    await pass(SECOND);
+    expect(snapshot().alerts.map((a) => a.name)).not.toContain('Watchdog');
+    expect(snapshot().ruleAlerts.map((a) => [a.name, a.ignored])).toEqual([
+      ['Watchdog', true],
+      ['Watchdog', true],
+    ]);
+  });
+
   it('are the same object while Prometheus says the same, in any order', async () => {
     const a = firing(['NodeDown', { host: 'c017' }]);
     const b = firing(['NodeDown', { host: 'c018' }]);
@@ -1130,6 +1147,18 @@ describe('the alert rules', () => {
     expect(times(asked, RULES)).toBe(4);
   });
 
+  it('are flagged when the site ignores their alerts', async () => {
+    const alerts = {
+      ...LIVE_DEFAULTS.alerts,
+      ignore: [{ name: 'alertname', op: '=' as const, value: 'HostOutOfMemory' }],
+    };
+    const { get } = rulesOpened(liveSite({ ...LIVE_DEFAULTS, alerts }));
+    await pass(0);
+    const ignored = get().data!.filter((r) => r.ignored);
+    expect([...new Set(ignored.map((r) => r.name))]).toEqual(['HostOutOfMemory']);
+    expect(get().data!.length).toBeGreaterThan(ignored.length);
+  });
+
   it('start no other read, and make no snapshot', async () => {
     const { asked, source, hide } = rulesOpened();
     const snapshot = source.getSnapshot();
@@ -1209,6 +1238,27 @@ describe('the alert rules', () => {
       failure: { kind: 'down', message: 'The tool does not answer' },
     });
     expect(get().data).toBe(data);
+  });
+
+  it('are read at once on refresh, after a failure too, and not twice', async () => {
+    const { answers, asked, source, get } = rulesOpened();
+    const good = answers[RULES]!;
+    answers[RULES] = down;
+    await pass(SECOND);
+    expect(get()).toMatchObject({ data: null, failure: { count: 1 } });
+    answers[RULES] = good;
+    source.rules.refresh();
+    source.rules.refresh();
+    await pass(0);
+    expect(times(asked, RULES)).toBe(2);
+    expect(get()).toMatchObject({ at: START + SECOND, failure: null });
+  });
+
+  it('are not read by a refresh when nobody listens', async () => {
+    const { asked, source } = liveSite();
+    source.rules.refresh();
+    await pass(SECOND);
+    expect(asked).toEqual([]);
   });
 
   it.each([

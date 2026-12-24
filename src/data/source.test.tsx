@@ -31,7 +31,7 @@ function fakeSource(first: Snapshot) {
     queryRange: () => Promise.resolve({ name: '', points: [] }),
     queryGpuRange: () => Promise.resolve([]),
     queryGpus: () => Promise.resolve([]),
-    rules: { subscribe: () => () => {}, get: () => NO_PART },
+    rules: { subscribe: () => () => {}, get: () => NO_PART, refresh: () => {} },
     queryCovered: () => Promise.resolve(new Set()),
     act: {
       ack: unused,

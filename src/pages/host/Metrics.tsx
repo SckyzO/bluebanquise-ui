@@ -1,5 +1,5 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
-import { Badge, ErrorState } from '@sckyzo/cosmos-react';
+import { Badge, ErrorState, Link } from '@sckyzo/cosmos-react';
 import { useCallback, useContext, useMemo } from 'react';
 import { LoginRefusedContext } from '../../app/role';
 import type { Snapshot } from '../../data/model';
@@ -7,6 +7,7 @@ import { refreshErrorOf } from '../../data/refreshError';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { levelOf, ruleAlertsKnown, ruleNote } from '../../data/thresholds';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import { rulesParams } from '../../app/rulesTab';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { formatAxis, useTimeZone, zoneSuffix } from '../../app/time';
@@ -43,9 +44,10 @@ const KEYS = {
 };
 
 /**
- * Which rule watches the chart, and what Prometheus says of its alert on this host. It reads the
- * snapshot by itself: "fires in 2 min" counts down between two answers of the chart, which does not
- * draw again. `held` is the snapshot of the pause, null while live.
+ * Which rule watches the chart, with a link to its row in the Rules tab, and what Prometheus says of
+ * its alert on this host. It reads the snapshot by itself: "fires in 2 min" counts down between two
+ * answers of the chart, which does not draw again. `held` is the snapshot of the pause, null while
+ * live.
  */
 function RuleText({
   host,
@@ -79,7 +81,11 @@ function RuleText({
           </Badge>{' '}
         </>
       )}
-      {rule}
+      {rule !== null && (
+        <Link href={`/alerts?${rulesParams({ q: rule })}`} className="text-xs">
+          {rule}
+        </Link>
+      )}
       {text}
     </>
   );

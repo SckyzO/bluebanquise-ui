@@ -1,5 +1,7 @@
+import { onRulesTab, rulesParams } from '../app/rulesTab';
 import type { FilterPage } from '../app/savedFilters';
 import { alertFilterFromParams, alertFilterToParams } from './alerts/filterParams';
+import { ruleChipOf } from './alerts/ruleRows';
 import { statesParam } from '../app/watchList';
 import { fold } from '../data/nodeset';
 import { inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
@@ -16,8 +18,9 @@ function foldedNodes(param: string | null, known: ReadonlySet<string>): string |
  * The filters of `current` that belong to `page`, written as the page writes them: the page's own
  * parameters only, in their canonical form. An open `?alert=` or a parameter that is not a filter
  * never gets in. A Logs filter keeps `range`, the range in effect (the URL's, the session's or the
- * Charts default), since the URL may carry none. `known` is the inventory's host names: a Hosts
- * node set that names another host is no filter.
+ * Charts default), since the URL may carry none. A filter of the alert rules keeps their tab, which
+ * tells it from one of the alerts. `known` is the inventory's host names: a Hosts node set that names
+ * another host is no filter.
  */
 export function pageSearch(
   page: FilterPage,
@@ -25,6 +28,11 @@ export function pageSearch(
   range: string,
   known: ReadonlySet<string>
 ): string {
+  if (page === 'alerts' && onRulesTab(current)) {
+    const chip = ruleChipOf(current.get('rule'));
+    const rule = chip === 'all' ? '' : chip;
+    return rulesParams({ rule, q: current.get('q') ?? '' }).toString();
+  }
   if (page === 'alerts') return alertFilterToParams(alertFilterFromParams(current)).toString();
   if (page === 'logs') {
     const { filters } = logFiltersFromParams(current);

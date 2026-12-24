@@ -91,7 +91,9 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       // A Prometheus that does not know `exclude_alerts` sends the alerts too: nothing reads them.
       url: `${prometheus}rules?type=alert&exclude_alerts=true`,
       periodMs: RULES_PERIOD_MS,
-      check: readable(listAt('data', 'groups'), fromRules),
+      check: readable(listAt('data', 'groups'), (r: PromRulesResponse) =>
+        fromRules(r, rules.ignore)
+      ),
     },
   };
 }

@@ -1,3 +1,4 @@
+import { onRulesTab } from './rulesTab';
 import { rangePhrase } from './timeRange';
 
 export type FilterPage = 'alerts' | 'hosts' | 'logs';
@@ -79,21 +80,28 @@ export const filterUrl = (f: Pick<SavedFilter, 'page' | 'search'>) =>
 export const removeFilter = (list: readonly SavedFilter[], id: string): SavedFilter[] =>
   list.filter((s) => s.id !== id);
 
-/** A name for the filters of `search`: "Critical + warning, firing", "Host cn01, last hour". */
+/**
+ * A name for the filters of `search`: "Critical + warning, firing", "Host cn01, last hour", or
+ * "Rules: critical" for those of the alert rules, the one tab that a search names.
+ */
 export function defaultFilterName(page: FilterPage, search: string): string {
   let range: string | null = null;
   const parts: string[] = [];
-  for (const [key, value] of new URLSearchParams(search)) {
+  const params = new URLSearchParams(search);
+  const ofRules = onRulesTab(params);
+  params.delete('tab');
+  for (const [key, value] of params) {
     if (key === 'range') range = rangePhrase(value);
     else if (key === 'q' || key === 'contains') parts.push(`"${value}"`);
     // No severity picked is written `severity=`.
     else if (key === 'severity' && value === '') parts.push('No severity');
-    else if (key === 'severity' || key === 'state' || key === 'level') {
+    else if (key === 'severity' || key === 'state' || key === 'level' || key === 'rule') {
       parts.push(value.replace(/,/g, ' + '));
     } else parts.push(`${key} ${value}`);
   }
   // The range alone is not a name: "All logs, last 30 minutes".
-  if (parts.length === 0) parts.push(`All ${page}`);
+  if (parts.length === 0) parts.push(`All ${ofRules ? 'rules' : page}`);
+  else if (ofRules) parts[0] = `Rules: ${parts[0]}`;
   if (range !== null) parts.push(range);
   const name = parts.join(', ');
   return (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, NAME_MAX);

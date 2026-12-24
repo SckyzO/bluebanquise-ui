@@ -29,7 +29,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>) {
     queryRange,
     queryGpuRange: () => Promise.resolve([]),
     queryGpus: () => Promise.resolve([]),
-    rules: { subscribe: () => () => {}, get: () => NO_PART },
+    rules: { subscribe: () => () => {}, get: () => NO_PART, refresh: () => {} },
     queryCovered: () => Promise.resolve(new Set()),
     act: {
       ack: unused,

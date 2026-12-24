@@ -8,6 +8,7 @@ import {
   alertmanagerUrl,
   exploreUrl,
   grafanaUrl,
+  prometheusAlertsUrl,
   prometheusUrl,
 } from './links';
 
@@ -131,6 +132,14 @@ describe('alertmanagerAlertUrl', () => {
   });
 });
 
+describe('prometheusAlertsUrl', () => {
+  it('opens the alerts page of Prometheus, whatever ends the link', () => {
+    expect(prometheusAlertsUrl(links)).toBe('http://mg1:9090/alerts');
+    const under = { ...links, prometheus: 'https://mg1/prometheus/' };
+    expect(prometheusAlertsUrl(under)).toBe('https://mg1/prometheus/alerts');
+  });
+});
+
 describe('prometheusUrl', () => {
   const expected = `http://mg1:9090/query?g0.expr=${encodeURIComponent(
     '{host="c017"} or {host="",node="c017"} or {host="",node="",instance=~"c017(-bmc)?(:[0-9]+)?"}'
@@ -156,6 +165,7 @@ describe('a link that is not set', () => {
     expect(alertmanagerHostUrl(none, 'c017', [alert], DEFAULT_ALERT_RULES)).toBeNull();
     expect(alertmanagerAlertUrl(none, alert, DEFAULT_ALERT_RULES)).toBeNull();
     expect(prometheusUrl(none, 'c017', DEFAULT_ALERT_RULES)).toBeNull();
+    expect(prometheusAlertsUrl(none)).toBeNull();
     const noAlertmanager = { ...links, alertmanager: null };
     expect(prometheusUrl(noAlertmanager, 'c017', DEFAULT_ALERT_RULES)).toBe(
       prometheusUrl(links, 'c017', DEFAULT_ALERT_RULES)
