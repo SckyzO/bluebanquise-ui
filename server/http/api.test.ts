@@ -280,6 +280,12 @@ describe('a time', () => {
     '2026-13-24T09:30:12Z',
     'yesterday',
     '2026-12-24T09:30:12 01:00',
+    // Days that do not exist, which Date.parse reads as days of the next month.
+    '2026-02-30T00:00:00Z',
+    '2026-02-29T00:00:00Z',
+    '1900-02-29T00:00:00+01:00',
+    '2026-04-31T09:30:12.345Z',
+    '2026-01-00T00:00:00Z',
   ])('is refused as %s', async (since) => {
     const query = `hosts=c001&since=${encodeURIComponent(since)}`;
     const refused = (name: string) =>
@@ -304,6 +310,16 @@ describe('a time', () => {
     expect(await call('POST /journal', { body: { ...ACTION, out_since: NOW + 0.5 } })).toEqual(
       invalid('"out_since" must be a string or null.')
     );
+  });
+
+  it.each([
+    '2028-02-29T00:00:00Z',
+    '2000-02-29T23:30:00-01:00',
+    '2026-01-01T00:30:00+01:00',
+    '2026-12-31T23:59:59.999Z',
+  ])('is taken as %s, on a day that exists', async (since) => {
+    await call('GET /thread', { query: `hosts=c001&since=${encodeURIComponent(since)}` });
+    expect(store.thread.mock.calls[0]![2]).toBe(Date.parse(since));
   });
 
   it('may have a zone, and digits beyond the millisecond', async () => {

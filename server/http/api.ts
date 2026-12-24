@@ -15,6 +15,7 @@ import { CommitUnknown, Outage, type Database } from '../db/database';
 import { NoInventory, type Inventory } from '../store/inventory';
 import type { Caller, ServerStore } from '../store/store';
 import { BadBody } from './body';
+import { opaqueTags } from './pages';
 
 export type ApiRequest = {
   who: Caller;
@@ -79,9 +80,15 @@ function hostOf(segment: string): string | null {
 // With its zone: without one, it would be read in the server's.
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
 
+/** Whether the day exists: `Date.parse` reads 30 February as 2 March. */
+function isDay(day: string): boolean {
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(midnight) && iso(midnight).startsWith(day);
+}
+
 function timeOf(text: string, name: string): number {
   const at = TIME.test(text) ? Date.parse(text) : NaN;
-  if (Number.isNaN(at)) {
+  if (Number.isNaN(at) || !isDay(text.slice(0, 10))) {
     throw invalid(`"${name}" is not a time in ISO 8601, as 2026-12-24T09:30:00Z.`);
   }
   return at;
@@ -143,22 +150,31 @@ async function fieldsOf(request: ApiRequest): Promise<Fields> {
   return body as Fields;
 }
 
-const isString = (value: unknown) => typeof value === 'string';
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const isStringOrNull = (value: unknown): value is string | null =>
+  value === null || isString(value);
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isString);
 
-function field<T>(fields: Fields, name: string, is: (value: unknown) => boolean, kind: string): T {
+function field<T>(
+  fields: Fields,
+  name: string,
+  is: (value: unknown) => value is T,
+  kind: string
+): T {
   const value = fields[name];
   if (value === undefined) throw missing(name);
   if (!is(value)) throw invalid(`"${name}" must be ${kind}.`);
-  return value as T;
+  return value;
 }
 
-const textIn = (fields: Fields, name: string) => field<string>(fields, name, isString, 'a string');
+const textIn = (fields: Fields, name: string) => field(fields, name, isString, 'a string');
 
 /** A text that may be null, or left out. */
 function optionalText(fields: Fields, name: string): string | null {
-  const isText = (value: unknown) => value === null || isString(value);
   if (fields[name] === undefined) return null;
-  return field<string | null>(fields, name, isText, 'a string or null');
+  return field(fields, name, isStringOrNull, 'a string or null');
 }
 
 /** The action of a body, field by field: nothing else of it reaches the store. */
@@ -183,8 +199,7 @@ function actionOf(fields: Fields): ActionRecord {
 }
 
 function keysOf(fields: Fields): string[] {
-  const areStrings = (value: unknown) => Array.isArray(value) && value.every(isString);
-  const keys = field<string[]>(fields, 'keys', areStrings, 'a list of strings');
+  const keys = field(fields, 'keys', isStrings, 'a list of strings');
   if (keys.length > MAX_KEYS) {
     throw invalid(`A report has at most ${MAX_KEYS} keys: this one has ${keys.length}.`);
   }
@@ -260,13 +275,7 @@ function logbookOf(entry: StoreEntry): BbuiLogbookEntry {
 
 /** Whether `If-None-Match` has the tag. Apache's mod_deflate gives it back with `-gzip` at its end. */
 const hasTag = (header: string | undefined, etag: string): boolean =>
-  (header ?? '').split(',').some(
-    (tag) =>
-      tag
-        .trim()
-        .replace(/^W\//, '')
-        .replace(/-gzip"$/, '"') === etag
-  );
+  opaqueTags(header).some((tag) => tag.replace(/-gzip"$/, '"') === etag);
 
 export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   /** What answers `rel`, the path under the base, or null when it is no route. */
@@ -401,8 +410,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   async function claim(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
     const hosts = someNodes(textIn(fields, 'hosts'), 'A claim');
-    const isBoolean = (value: unknown) => typeof value === 'boolean';
-    const takeOver = field<boolean>(fields, 'take_over', isBoolean, 'true or false');
+    const takeOver = field(fields, 'take_over', isBoolean, 'true or false');
     const action = takeOver ? 'claim.take-over' : 'claim.take';
     return audited(request.who, action, hosts, async () => {
       const taken = await store.claim(request.who, hosts, takeOver);
