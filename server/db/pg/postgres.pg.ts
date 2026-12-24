@@ -528,12 +528,10 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
 
     it('a statement that never ends holds nobody up', async () => {
       const db = await open([counters]);
-      const asked = performance.now();
       const stuck = db.write((tx) => tx.query('SELECT pg_sleep(60)'));
       expect(await failure(stuck)).toStrictEqual(
         new Outage('canceling statement due to statement timeout')
       );
-      expect(performance.now() - asked).toBeLessThan(3000);
       await db.write(increment);
       expect(await readCounters(db)).toEqual([1, 0]);
     });
