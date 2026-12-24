@@ -31,7 +31,7 @@ import {
   takeOf,
   type StoreClaim,
 } from '../../src/store/claims';
-import type { StoreEntry } from '../../src/store/entries';
+import { NO_FIELDS, type StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { firstSeenChange } from '../../src/store/firstSeen';
 import { hostRecord, journalPage, threadOf } from '../../src/store/reads';
@@ -66,8 +66,6 @@ export type ServerStore = {
 };
 
 type Rows = Reads & Writes;
-
-const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
 
 /**
  * Throws, `invalid`, for hosts that could not be read back once written. An entry keeps them folded,

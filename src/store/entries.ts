@@ -27,6 +27,9 @@ export interface StoreEntry {
   plan?: string;
 }
 
+/** What an entry other than a logbook entry has for its part, serial and ticket. */
+export const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
+
 /** The prefix of an entry's id, by its kind. */
 export const ENTRY_PREFIX: Record<StoreEntry['kind'], string> = {
   note: 'n',

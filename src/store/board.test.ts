@@ -235,6 +235,45 @@ describe('the board', () => {
     expect(oldest(entries.slice(0, 2))).toBeNull();
   });
 
+  it('is the same from the entries that boardFrom and oldestTimeOut name as from all of them', () => {
+    const visit = NOW - 10 * DAY;
+    const out = NOW - 60 * DAY;
+    const returned = did('j-9', 'c1', 'End maintenance', 'done', HOUR, out);
+    // On each boundary, and a millisecond before it.
+    const around = (id: number, time: number, change: Partial<StoreEntry>) => [
+      entry(`n-${id + 1}`, { ...change, text: 'on it', at: time }),
+      entry(`n-${id}`, { ...change, text: 'before it', at: time - 1 }),
+    ];
+    const week = around(7, NOW - 7 * DAY, { hosts: ['c2'] });
+    const visited = around(5, visit, { hosts: ['c3'] });
+    const wentOut = around(3, out, { kind: 'logbook' });
+    const older = entry('l-2', { kind: 'logbook', text: 'older', at: NOW - 90 * DAY });
+    const check = (entries: StoreEntry[], last: number | null) => {
+      const lastVisit = new Map(last === null ? [] : [['jdoe', last]]);
+      const from = boardFrom(last, NOW);
+      const recent = entries.filter((e) => e.at >= from);
+      const since = Math.min(from, oldestTimeOut(recent, last, TODAY, NOW) ?? from);
+      const read = entries.filter((e) => e.at >= since);
+      const board = (some: StoreEntry[]) =>
+        buildBoard(store({ entries: some, lastVisit }), JDOE, TODAY, NOW);
+      expect(board(read)).toEqual(board(entries));
+      return { read: read.length, board: board(read) };
+    };
+
+    const all = [returned, ...week, ...visited, ...wentOut, older];
+    for (const last of [visit, null]) {
+      const { read, board } = check(all, last);
+      // Up to the entry written as the node went out, whose text titles its return.
+      expect(read).toBe(6);
+      expect(board.back.map((e) => e.title)).toEqual(['on it']);
+      expect(Object.keys(board.last_updates)).toEqual(['c1', 'c2']);
+    }
+    // With no return, the visit says how far, or the 7 days without one.
+    const quiet = [...week, ...visited, ...wentOut, older];
+    expect(check(quiet, visit).read).toBe(3);
+    expect(check(quiet, null).read).toBe(1);
+  });
+
   it('news is what others wrote strictly after the last visit', () => {
     const visit = NOW - 2 * HOUR;
     const s = store({

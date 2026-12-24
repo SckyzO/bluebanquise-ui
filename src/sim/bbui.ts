@@ -20,7 +20,7 @@ import {
   needUser,
 } from '../store/checks';
 import { RELEASE, claimEvent, endedClaims, leave, releaseOf, takeOf } from '../store/claims';
-import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
+import { ENTRY_PREFIX, NO_FIELDS, type StoreEntry } from '../store/entries';
 import { StoreError } from '../store/errors';
 import { firstSeenChange } from '../store/firstSeen';
 import { expireSilence, silenceState } from './alerts';
@@ -51,8 +51,6 @@ export function write(w: World, entry: Omit<StoreEntry, 'id'>): StoreEntry {
   w.bbui.revision++;
   return made;
 }
-
-const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
 
 /**
  * Adds a note on hosts, one entry for all of them. Throws, and changes nothing, for no host, an unknown host,

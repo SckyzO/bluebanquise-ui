@@ -1,7 +1,7 @@
 // The store's claims and their rules: what a user takes, what they let go of, and when a claim
 // ends. They read the claims as given: the caller keeps them and writes the entries they call for.
 import { fold } from '../data/nodeset';
-import type { StoreEntry } from './entries';
+import { NO_FIELDS, type StoreEntry } from './entries';
 import { StoreError } from './errors';
 
 /** A claim (`c-`): the nodes one user took together. */
@@ -28,9 +28,7 @@ export const claimEvent = (
   hosts: [...hosts],
   action,
   text,
-  part: null,
-  serial: null,
-  ticket: null,
+  ...NO_FIELDS,
   by,
   at,
 });
