@@ -658,15 +658,15 @@ describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) 
     const { answers } = await openLive('/', silent, role);
     // One failure says nothing yet: the second in a row does, and it goes on being said.
     expect(screen.queryByRole('alert')).toBeNull();
-    await pass(40 * SECOND);
-    for (let minutes = 0; minutes < 4; minutes++) {
+    // After the second failure, then after the third.
+    for (let failures = 2; failures <= 3; failures++) {
+      await pass(31 * SECOND);
       expect(screen.getByRole('alert')).toHaveTextContent('Supervision has not answered');
       expect(sourceTile('Supervision')).toHaveTextContent(/^SupervisionNo answerNo data yet/);
       expect(tile('Hosts OK')).toHaveTextContent('No data yetThe tool does not answer');
-      await pass(60 * SECOND);
     }
     answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
-    await pass(60 * SECOND);
+    await pass(31 * SECOND);
     expect(screen.queryByText(/has not answered/)).toBeNull();
     expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
     expect(seeAll()).toHaveAttribute('href', '/hosts?state=error,unknown,maintenance');
@@ -702,7 +702,8 @@ describe('the map of a live site', () => {
     const { answers } = await openLive('/');
     layer('power');
     answers[SUMMARIES.operation] = absent;
-    await pass(150 * SECOND);
+    // Two 404 in a row, 30 s apart.
+    await pass(62 * SECOND);
     expect(layers()).toEqual(['Federated', 'Supervision', 'Slurm', 'Alerts']);
     expect(screen.getByRole('combobox', { name: 'Map layer' })).toHaveValue('fed');
     expect(map()).toHaveTextContent('the most important state given by the packs');
