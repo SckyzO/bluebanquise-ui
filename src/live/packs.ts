@@ -65,11 +65,10 @@ export function createPacks({
     }
 
     return (first) => ({
-      async json(name, url, check, signal) {
-        checkWait(first);
+      json(name, url, check, signal) {
         // Its server's place first: the read that waits for one of all holds it.
         const ask = async () => {
-          // The read before it may have begun a wait.
+          // Here and not before its turn: the read before it may have begun a wait.
           checkWait(first);
           try {
             return await places(signal, () => http.json(name, url, check, signal));
