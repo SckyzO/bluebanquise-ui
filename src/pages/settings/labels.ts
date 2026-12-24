@@ -1,0 +1,48 @@
+// What the settings are called, for the admin's form and for the read-only page of a live site.
+import type { Config, KpiKey, OperationsConfig, PartitionsLayoutSetting } from '../../config';
+import type { VerdictColor } from '../../data/verdict';
+
+export const SERVICES: { key: keyof Config['links']; label: string }[] = [
+  { key: 'grafana', label: 'Grafana' },
+  { key: 'explore', label: 'Explore' },
+  { key: 'alertmanager', label: 'Alertmanager' },
+  { key: 'prometheus', label: 'Prometheus' },
+  { key: 'thanos', label: 'Thanos' },
+];
+
+export const LAYOUTS: { value: PartitionsLayoutSetting; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'cards', label: 'Cards' },
+  { value: 'table', label: 'Table' },
+];
+
+export const VERDICT_COLOR_OPTIONS: { value: VerdictColor; label: string }[] = [
+  { value: 'risk', label: 'By risk' },
+  { value: 'amber', label: 'Always amber' },
+  { value: 'worst', label: 'Worst system' },
+];
+
+// `rule`: what the range alone does not say.
+export type Threshold = {
+  key: keyof OperationsConfig;
+  label: string;
+  unit: 'min' | '%';
+  rule?: string;
+};
+
+export const GROUPING: Threshold[] = [
+  { key: 'stormWindowMin', label: 'Group the same cause within', unit: 'min' },
+  { key: 'stormRackPercent', label: 'Name a group by its rack past', unit: '%' },
+];
+
+export const AGES: Threshold[] = [
+  { key: 'ageAmberMin', label: 'Age turns amber at', unit: 'min', rule: 'below the red age' },
+  { key: 'ageRedMin', label: 'Age turns red at', unit: 'min' },
+  { key: 'noUpdateMin', label: 'No update after', unit: 'min' },
+];
+
+export const TILES: { key: KpiKey; label: string }[] = [
+  { key: 'cpuAllocated', label: 'CPU allocated' },
+  { key: 'gpuAllocated', label: 'GPU allocated' },
+  { key: 'clusterPower', label: 'Cluster power' },
+];

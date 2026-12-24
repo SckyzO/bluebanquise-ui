@@ -79,11 +79,7 @@ export const routes: RouteObject[] = [
       { path: 'profile', element: <Profile />, handle: titled('Profile') },
       {
         path: 'settings',
-        element: (
-          <OnSite to="/settings">
-            <Settings />
-          </OnSite>
-        ),
+        element: <Settings />,
         handle: titled('Settings'),
       },
       { path: '*', element: <NotFound />, handle: titled('Not found') },

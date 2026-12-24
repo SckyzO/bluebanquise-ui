@@ -708,6 +708,9 @@ describe('the Settings page', () => {
   it('Download config.json waits for a save, and says so', () => {
     show('admin', '/settings?tab=data');
     const download = screen.getByRole('button', { name: 'Download config.json' });
+    const card = download.closest('section')!;
+    expect(card).toHaveTextContent('The file a real deployment reads');
+    expect(card).toHaveTextContent('The values saved here, in the shape of the deployed file');
     expect(download).toBeEnabled();
     type('Cluster power', 'sum(my_watts)');
     expect(download).toBeDisabled();

@@ -31,7 +31,7 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: SitePart[] = ['supervision', 'operation', 'slurm', 'loki', 'slurmrestd', 'settings'];
+const PARTS: SitePart[] = ['supervision', 'operation', 'slurm', 'loki', 'slurmrestd'];
 
 /**
  * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
@@ -343,11 +343,30 @@ describe('a site with no Loki', () => {
   });
 });
 
-describe('Settings, while it is missing', () => {
-  it('is neither in the sidebar nor in the palette, and its route is the Not found page', () => {
-    live(ALICE, '/settings');
+describe('Settings on a live site', () => {
+  it('is in the sidebar and in the palette of an admin, and opens from both', () => {
+    const { path } = live(ALICE);
+    fireEvent.click(sidebar().getByRole('link', { name: 'Settings' }));
+    expect(path()).toBe('/settings');
+    expect(within(main()).getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
+    expect(main()).toHaveTextContent("These settings come from the site's config.json.");
+    fireEvent.click(sidebar().getByRole('link', { name: 'Overview' }));
+    expect(path()).toBe('/');
+    openPalette();
+    fireEvent.click(screen.getByRole('option', { name: /Settings/ }));
+    expect(path()).toBe('/settings');
+  });
+
+  it.each([JDOE, AKIM])('is in neither for the $role, whom its route sends to Profile', (me) => {
+    const { path } = live(me, '/settings');
+    expect(path()).toBe('/profile');
     expect(pages()).not.toContain('Settings');
-    expect(main()).toHaveTextContent('Page not found');
     expect(openPalette().filter((o) => o?.includes('Settings'))).toEqual([]);
+  });
+
+  it('leaves the page of an admin whom the site makes an operator', () => {
+    const { path, login } = live(ALICE, '/settings');
+    login({ user: 'alice', role: 'operator' });
+    expect(path()).toBe('/profile');
   });
 });

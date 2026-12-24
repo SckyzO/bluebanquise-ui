@@ -1,35 +1,20 @@
 import { Badge, Button, FormRow, Modal } from '@sckyzo/cosmos-react';
-import { Download, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useState, type Ref } from 'react';
-import { configFile } from '../../../app/configOverrides';
 import { useDirector } from '../../../app/directorContext';
 import { SOURCES, type SourceKey } from '../../../app/sources';
-import { DEFAULT_KPI_EXPRESSIONS, useConfig, type KpiKey } from '../../../config';
+import { DEFAULT_KPI_EXPRESSIONS } from '../../../config';
+import { ConfigFileCard } from '../ConfigFileCard';
 import type { SettingsFields } from '../fields';
+import { TILES } from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import { kpiField, sourceField } from '../useConfigDraft';
-
-const KPIS: { key: KpiKey; label: string }[] = [
-  { key: 'cpuAllocated', label: 'CPU allocated' },
-  { key: 'gpuAllocated', label: 'GPU allocated' },
-  { key: 'clusterPower', label: 'Cluster power' },
-];
 
 const PHASE_2 = (
   <Badge intent="info" size="sm">
     Phase 2
   </Badge>
 );
-
-function download(content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'config.json';
-  link.click();
-  // The browser starts the download after the click returns: revoke once it has.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 /**
  * Where the data comes from, and the deployment: the tile expressions, the data sources, the
@@ -51,7 +36,6 @@ export function DataTab({
   latencies: Partial<Record<SourceKey, number>>;
   onTested: (key: SourceKey, latencyMs: number) => void;
 }) {
-  const config = useConfig();
   const director = useDirector();
   const { draft, errors, text } = fields;
   const [askBack, setAskBack] = useState(false);
@@ -64,7 +48,7 @@ export function DataTab({
         badge={PHASE_2}
         headingRef={headingRef}
       >
-        {KPIS.map(({ key, label }) => {
+        {TILES.map(({ key, label }) => {
           const description = `The default is ${DEFAULT_KPI_EXPRESSIONS[key]}`;
           return (
             <FormRow key={key} label={label} description={description}>
@@ -115,34 +99,11 @@ export function DataTab({
           );
         })}
       </SettingsSection>
-      <SettingsSection
-        id="config-file"
-        title="config.json"
+      <ConfigFileCard
         description="The file a real deployment reads"
-      >
-        <FormRow
-          label="Download config.json"
-          description="The values saved here, in the shape of the deployed file"
-        >
-          <div className="flex flex-col items-start gap-1 sm:items-end">
-            {/* The file holds what is saved: with a draft open, it would not be what is on screen. */}
-            <Button
-              icon={Download}
-              variant="secondary"
-              disabled={dirty}
-              aria-describedby={dirty ? 'download-reason' : undefined}
-              onClick={() => download(configFile(config))}
-            >
-              Download config.json
-            </Button>
-            {dirty && (
-              <p id="download-reason" className="text-xs text-(--color-text-secondary)">
-                Save first: the file holds the saved configuration
-              </p>
-            )}
-          </div>
-        </FormRow>
-      </SettingsSection>
+        holds="The values saved here, in the shape of the deployed file"
+        dirty={dirty}
+      />
       <SettingsSection
         id="reset"
         title="Reset"
