@@ -46,7 +46,7 @@ const MAX_BODY = 1_048_576;
 const NOT_ALLOWED = { error: 'Method not allowed' };
 const UNCHECKED = 'BBUI cannot check logins at the moment. Try again later.';
 const BUSY = 'BBUI is checking too many logins at once. Try again in a few seconds.';
-/** In seconds. A full line of password checks empties in under 2 s. */
+/** In seconds. A line that stays full frees a place every 40 ms or so. */
 const BUSY_RETRY = '5';
 
 /** What an answer of this file counts as. The pages count their own. */

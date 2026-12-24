@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -338,6 +338,33 @@ describe('under /webui/bbui/', () => {
       ends.shift()!(true);
       expect((await again).status).toBe(200);
     });
+  });
+
+  it.each([
+    ['is removed', () => ''],
+    [
+      'has another password',
+      (line: string) => line.replace('jZBW9B7tF51phc47', 'aZBW9B7tF51phc47'),
+    ],
+  ])('forgets at once a login renewed many times, once its account %s', async (_, change) => {
+    let now = 0;
+    const verify = vi.fn((hash: string, password: string) =>
+      verifyPassword(hash, password, () => {})
+    );
+    const users = createUsersSource(dir, () => {});
+    const cache = createLoginCache({ verify, now: () => now, version: () => users.version() });
+    await start('/webui/bbui/', { users, verify: cache.verify });
+    for (let minutes = 0; minutes <= 20; minutes += 4) {
+      now = minutes * 60_000;
+      expect((await as('jdoe', '/webui/bbui/api/v1/me')).status).toBe(200);
+    }
+    expect(verify).toHaveBeenCalledTimes(1);
+    const before = readFileSync(usersFile, 'utf8');
+    const after = before.replace(/^ {2}"jdoe".*\n/m, change);
+    expect(after).not.toBe(before);
+    writeFileSync(usersFile, after);
+    expect((await as('jdoe', '/webui/bbui/api/v1/me')).status).toBe(401);
+    expect((await as('alice', '/webui/bbui/api/v1/me')).status).toBe(200);
   });
 
   it('answers a login that fails by the users file it was checked against', async () => {

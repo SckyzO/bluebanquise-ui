@@ -10,8 +10,13 @@ export const LOGIN_TTL_MS = 300_000;
 /** Half of the four threads of Node's pool: name lookups and slurmrestd's token file need some too. */
 export const LOGIN_CHECKS_AT_ONCE = 2;
 
-/** How many checks wait behind those. At 80 ms each, two at a time, the last one starts after 1.3 s. */
-export const LOGIN_QUEUE = 32;
+/**
+ * How many checks wait behind those. Long, since a script that is refused at once comes back at once
+ * and takes each place that frees up: with 32, forty connections were enough to keep new logins out.
+ * At 80 ms each, two at a time, the last one still ends within 9 s, under the 10 s that a page gives
+ * its first `/me` (src/app/session.ts). One that waits costs an open request, not yet its 32 MiB.
+ */
+export const LOGIN_QUEUE = 200;
 
 /** The line is full: this login was not checked, and may well be a good one. */
 export class TooManyLogins extends Error {
