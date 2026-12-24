@@ -2,17 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { formatAxis } from '../../app/time';
 import { RANGES } from '../../app/timeRange';
 import { stepFor } from '../../data/range';
+import { lineOf, type Thresholds } from '../../data/thresholds';
 import {
   axisCategories,
   axisFloor,
+  bands,
   formatTick,
+  limitsOf,
   METRICS,
-  overThreshold,
   rangeStats,
   smooth,
   tileScaleOf,
   timeTicks,
-  warnBand,
 } from './metrics';
 
 describe('smooth', () => {
@@ -43,53 +44,67 @@ describe('smooth', () => {
   });
 });
 
-describe('overThreshold', () => {
-  const by = (key: string) => METRICS.find((m) => m.key === key)!;
+const metric = (key: string) => METRICS.find((m) => m.key === key)!;
 
-  it('Memory: the value as shown, rounded, above 85', () => {
-    expect(overThreshold(by('memory'), 85)).toBe(false);
-    expect(overThreshold(by('memory'), 85.4)).toBe(false);
-    expect(overThreshold(by('memory'), 85.5)).toBe(true);
+describe('limitsOf', () => {
+  /** The line of a rule on the memory available, under `value`. */
+  const line = (severity: 'warning' | 'critical', value: number) =>
+    lineOf({
+      name: 'HostOutOfMemory',
+      severity,
+      query: '',
+      forMs: 0,
+      keepFiringMs: 0,
+      error: null,
+      condition: { measure: 'instance:node_memory_available:percent', op: '<', value },
+    })!;
+  const thresholds = (warning: number | null, critical: number | null): Thresholds => ({
+    warning: warning === null ? null : line('warning', warning),
+    critical: critical === null ? null : line('critical', critical),
+    covering: [],
   });
 
-  it('Temperature: above 80', () => {
-    expect(overThreshold(by('temperature'), 80)).toBe(false);
-    expect(overThreshold(by('temperature'), 80.6)).toBe(true);
+  it('gives the warning, then the critical, each as the page writes it', () => {
+    expect(limitsOf(metric('memory'), thresholds(10, 5))).toEqual([
+      { level: 'warning', intent: 'warning', at: 90, text: 'warning 90 %' },
+      { level: 'critical', intent: 'danger', at: 95, text: 'critical 95 %' },
+    ]);
   });
 
-  it('Load and Power have no threshold, and no value is none', () => {
-    expect(overThreshold(by('cpu'), 1e6)).toBe(false);
-    expect(overThreshold(by('powerW'), 1e6)).toBe(false);
-    expect(overThreshold(by('memory'), undefined)).toBe(false);
+  it('writes a threshold with its own decimals, which a value has not', () => {
+    const [limit] = limitsOf(metric('memory'), thresholds(7.5, null));
+    expect(limit!.text).toBe('warning 92.5 %');
+    expect(metric('memory').format(92.5)).toBe('93 %');
+  });
+
+  it('gives one for one severity, and nothing for none', () => {
+    expect(limitsOf(metric('memory'), thresholds(null, 5)).map((l) => l.text)).toEqual([
+      'critical 95 %',
+    ]);
+    expect(limitsOf(metric('memory'), thresholds(null, null))).toEqual([]);
+    expect(limitsOf(metric('memory'), null)).toEqual([]);
   });
 });
 
 describe('tileScaleOf', () => {
   // A sparkline does not draw a reference line outside its scale, and a scale fitted to the data
   // would leave the threshold out on a host that runs cool.
-  it('pins the tile of every threshold around it, so its line is always drawn', () => {
-    for (const m of METRICS.filter((m) => m.warnAbove !== undefined)) {
-      const { min, max } = tileScaleOf(m);
-      expect(min, m.key).toBeDefined();
-      expect(max, m.key).toBeDefined();
-      expect(m.warnAbove!, m.key).toBeGreaterThan(min!);
-      expect(m.warnAbove!, m.key).toBeLessThan(max!);
-    }
-  });
-
   it("reads Temperature's tile on 20 to 90 °C, and leaves the Metrics section's scale to the data", () => {
-    const temperature = METRICS.find((m) => m.key === 'temperature')!;
-    expect(tileScaleOf(temperature)).toEqual({ min: 20, max: 90 });
+    const temperature = metric('temperature');
+    expect(tileScaleOf(temperature, [])).toEqual({ min: 20, max: 90 });
+    expect(tileScaleOf(temperature, [75, 85])).toEqual({ min: 20, max: 90 });
     expect([temperature.min, temperature.max]).toEqual([undefined, undefined]);
   });
 
+  it('is widened to hold its highest line', () => {
+    expect(tileScaleOf(metric('temperature'), [75, 95])).toEqual({ min: 20, max: 95 });
+  });
+
   it("is the metric's own scale otherwise", () => {
-    expect(tileScaleOf(METRICS.find((m) => m.key === 'memory')!)).toEqual({ min: 0, max: 100 });
-    expect(tileScaleOf(METRICS.find((m) => m.key === 'cpu')!)).toEqual({});
+    expect(tileScaleOf(metric('memory'), [90, 95])).toEqual({ min: 0, max: 100 });
+    expect(tileScaleOf(metric('cpu'), [])).toEqual({});
   });
 });
-
-const metric = (key: string) => METRICS.find((m) => m.key === key)!;
 
 describe('rangeStats', () => {
   it('gives the lowest, the average and the highest point', () => {
@@ -103,43 +118,67 @@ describe('rangeStats', () => {
 
 describe('axisFloor', () => {
   it('starts Temperature and Power one step under their lowest point, rounded down to the step', () => {
-    expect(axisFloor(metric('temperature'), [54, 60])).toBe(40);
-    expect(axisFloor(metric('powerW'), [782, 900])).toBe(700);
+    expect(axisFloor(metric('temperature'), [54, 60], [])).toBe(40);
+    expect(axisFloor(metric('powerW'), [782, 900], [])).toBe(700);
   });
 
   it('starts Load and Memory at 0', () => {
-    expect(axisFloor(metric('cpu'), [117])).toBe(0);
-    expect(axisFloor(metric('memory'), [88])).toBe(0);
+    expect(axisFloor(metric('cpu'), [117], [])).toBe(0);
+    expect(axisFloor(metric('memory'), [88], [90, 95])).toBe(0);
   });
 
-  it('keeps the threshold a step above the bottom of a host that runs at or past it', () => {
-    // 90 °C or more used to start the axis on the 80 °C line or above it, which hid the line.
-    expect(axisFloor(metric('temperature'), [90, 93])).toBe(70);
-    expect(axisFloor(metric('temperature'), [95, 99])).toBe(70);
-    expect(axisFloor(metric('temperature'), [101, 105])).toBe(70);
-    // Just under the threshold, the lowest point already puts the axis a step under it.
-    expect(axisFloor(metric('temperature'), [79, 99])).toBe(60);
+  it('keeps the lowest line a step above the bottom of a host that runs at or past it', () => {
+    // From the points alone, 90 °C or more would start the axis on the 80 °C line or above it.
+    expect(axisFloor(metric('temperature'), [90, 93], [80, 90])).toBe(70);
+    expect(axisFloor(metric('temperature'), [101, 105], [80, 90])).toBe(70);
+    // Just under the line, the lowest point already puts the axis a step under it.
+    expect(axisFloor(metric('temperature'), [79, 99], [80, 90])).toBe(60);
   });
 
   it('is 0 with no point, and never under 0', () => {
-    expect(axisFloor(metric('temperature'), [])).toBe(0);
-    expect(axisFloor(metric('temperature'), [5])).toBe(0);
+    expect(axisFloor(metric('temperature'), [], [75])).toBe(0);
+    expect(axisFloor(metric('temperature'), [5], [75])).toBe(0);
   });
 });
 
-describe('warnBand', () => {
-  it('runs from the threshold to the top of the warning zone', () => {
-    expect(warnBand(metric('memory'), [88])).toEqual({ from: 85, to: 100 });
-    expect(warnBand(metric('temperature'), [60])).toEqual({ from: 80, to: 90 });
+describe('bands', () => {
+  it('runs in amber from the warning to the critical, then in red to the top', () => {
+    expect(bands(metric('memory'), [88], { warning: 90, critical: 95 })).toEqual([
+      { from: 90, to: 95, intent: 'warning' },
+      { from: 95, to: 100, intent: 'danger' },
+    ]);
   });
 
-  it('reaches the highest point when it is higher, so a host that overheats is in it whole', () => {
-    expect(warnBand(metric('temperature'), [60, 95])).toEqual({ from: 80, to: 95 });
+  it('ends one step above the highest line, for a metric with no maximum', () => {
+    expect(bands(metric('temperature'), [60], { warning: 75, critical: 95 })).toEqual([
+      { from: 75, to: 95, intent: 'warning' },
+      { from: 95, to: 105, intent: 'danger' },
+    ]);
   });
 
-  it('is none for a metric with no threshold', () => {
-    expect(warnBand(metric('cpu'), [117])).toBeNull();
-    expect(warnBand(metric('powerW'), [800])).toBeNull();
+  it('ends no lower than the top of the zone, nor than the highest point', () => {
+    const low = { warning: 60, critical: 70 };
+    expect(bands(metric('temperature'), [50], low).at(-1)!.to).toBe(90);
+    expect(bands(metric('temperature'), [50, 107], low).at(-1)!.to).toBe(107);
+  });
+
+  it('is one band for one severity, up to the top', () => {
+    expect(bands(metric('memory'), [88], { warning: 90, critical: null })).toEqual([
+      { from: 90, to: 100, intent: 'warning' },
+    ]);
+    expect(bands(metric('memory'), [88], { warning: null, critical: 95 })).toEqual([
+      { from: 95, to: 100, intent: 'danger' },
+    ]);
+  });
+
+  it('has no amber unless the warning is below the critical', () => {
+    const red = [{ from: 90, to: 100, intent: 'danger' }];
+    expect(bands(metric('memory'), [88], { warning: 90, critical: 90 })).toEqual(red);
+    expect(bands(metric('memory'), [88], { warning: 95, critical: 90 })).toEqual(red);
+  });
+
+  it('is none without a threshold', () => {
+    expect(bands(metric('cpu'), [117], { warning: null, critical: null })).toEqual([]);
   });
 });
 

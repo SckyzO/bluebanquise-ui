@@ -107,7 +107,7 @@ export function gpuTempThreshold(config: ProbeConfig): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/** The whole degree shown is above the threshold, as `overThreshold` reads it. */
+/** The whole degree shown is above the threshold, as `levelOf` reads a host's. */
 export function overGpuThreshold(v: number | null, threshold: number | null): boolean {
   return v !== null && threshold !== null && Number(v.toFixed(0)) > threshold;
 }

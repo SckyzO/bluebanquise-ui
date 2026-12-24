@@ -1,6 +1,7 @@
 import { formatAxis } from '../../app/time';
 import { wallClock } from '../../data/day';
 import type { HostMetric } from '../../data/range';
+import type { Thresholds } from '../../data/thresholds';
 
 // The four series of the Metrics section and of the Overview tiles: one list for both.
 export type Metric = {
@@ -12,11 +13,11 @@ export type Metric = {
   max?: number;
   /** Said when the series has no point. */
   empty: string;
-  /** The value above which the host is worth a look, in the unit of `format`. */
-  warnAbove?: number;
+  /** The unit of its thresholds, for a metric the alert rules can set some on. */
+  unit?: string;
   /**
-   * The scale of the Overview tile, when the metric's own does not hold its threshold: a sparkline
-   * leaves out a reference line outside its scale. A value beyond it widens it.
+   * The scale of the Overview tile, when the metric's own does not hold its thresholds: a sparkline
+   * leaves out a reference line outside its scale. A threshold or a value beyond it widens it.
    */
   tileScale?: { min: number; max: number };
   /**
@@ -24,7 +25,7 @@ export type Metric = {
    * no `min`: from 0, its line would be flat.
    */
   axisStep?: number;
-  /** The top of the warning zone the Metrics section tints, for a metric with no `max`. */
+  /** The lowest top of the zone the Metrics section tints, for a metric with no `max`. */
   warnTop?: number;
 };
 
@@ -37,14 +38,14 @@ export const METRICS: Metric[] = [
     min: 0,
     max: 100,
     empty: 'No sample',
-    warnAbove: 85,
+    unit: '%',
   },
   {
     key: 'temperature',
     title: 'Temperature',
     format: (v) => `${v.toFixed(0)} °C`,
     empty: 'No sample',
-    warnAbove: 80,
+    unit: '°C',
     // The mockup's scale. The Metrics section keeps its scale fitted to the data.
     tileScale: { min: 20, max: 90 },
     axisStep: 10,
@@ -59,18 +60,34 @@ export const METRICS: Metric[] = [
   },
 ];
 
-/** Whether the value, as a tile shows it (a whole unit), is above the metric's threshold. */
-export function overThreshold(metric: Metric, value: number | undefined): boolean {
-  return (
-    metric.warnAbove !== undefined &&
-    value !== undefined &&
-    Number(value.toFixed(0)) > metric.warnAbove
-  );
+/** A threshold as a chart draws it: where, in which colour, and how the page writes it. */
+export type Limit = {
+  level: 'warning' | 'critical';
+  intent: 'warning' | 'danger';
+  at: number;
+  /** "warning 90 %", with the decimals of the rule: a value is rounded, not its threshold. */
+  text: string;
+};
+
+/** The thresholds of a metric's chart, the warning first; none while they are not known. */
+export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | null): Limit[] {
+  const levels = [
+    { level: 'warning', intent: 'warning' },
+    { level: 'critical', intent: 'danger' },
+  ] as const;
+  return levels.flatMap(({ level, intent }) => {
+    const at = thresholds?.[level]?.at;
+    return at === undefined ? [] : [{ level, intent, at, text: `${level} ${at} ${metric.unit}` }];
+  });
 }
 
-/** The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`. */
-export function tileScaleOf(metric: Metric): { min?: number; max?: number } {
-  return metric.tileScale ?? { min: metric.min, max: metric.max };
+/**
+ * The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`,
+ * widened to hold the highest of `lines`.
+ */
+export function tileScaleOf(metric: Metric, lines: number[]): { min?: number; max?: number } {
+  const { min, max } = metric.tileScale ?? metric;
+  return { min, max: max === undefined ? undefined : Math.max(max, ...lines) };
 }
 
 /** The lowest point, the average and the highest point of a series; nothing for no point. */
@@ -90,32 +107,48 @@ export function rangeStats(values: number[]): { min: number; avg: number; max: n
 /**
  * Where the Metrics section's value axis starts: the metric's `min`, else one `axisStep` under the
  * lowest point, rounded down to the step and never under 0, else 0 (`LineAreaChart`'s own start).
- * The threshold counts as a point, so a host that runs past it still has its line on the chart.
+ * The lines count as points, so a host that runs past them still has them on the chart.
  */
 export function axisFloor(
-  metric: Pick<Metric, 'min' | 'axisStep' | 'warnAbove'>,
-  values: number[]
+  metric: Pick<Metric, 'min' | 'axisStep'>,
+  values: number[],
+  lines: number[]
 ): number {
   if (metric.min !== undefined) return metric.min;
   const stats = rangeStats(values);
   if (metric.axisStep === undefined || stats === null) return 0;
   const step = metric.axisStep;
-  const lowest = Math.min(stats.min, metric.warnAbove ?? Infinity);
+  const lowest = Math.min(stats.min, ...lines);
   return Math.max(0, Math.floor(lowest / step) * step - step);
 }
 
 /**
- * The warning zone the Metrics section tints: from the threshold to the top of the zone (`max`,
- * else `warnTop`), or to the highest point when it is higher, so a host past the zone's top is in
- * it whole. None for a metric with no threshold.
+ * The zones a chart tints: amber from the warning to the critical, red from the critical to the top.
+ * The top is the metric's `max`, else the highest of `warnTop`, one `axisStep` above the highest
+ * threshold, and the highest point, so a host that runs past it is in the zone whole.
  */
-export function warnBand(
-  metric: Pick<Metric, 'warnAbove' | 'max' | 'warnTop'>,
-  values: number[]
-): { from: number; to: number } | null {
-  if (metric.warnAbove === undefined) return null;
-  const top = metric.max ?? metric.warnTop ?? metric.warnAbove;
-  return { from: metric.warnAbove, to: Math.max(top, rangeStats(values)?.max ?? top) };
+export function bands(
+  metric: Pick<Metric, 'max' | 'warnTop' | 'axisStep'>,
+  values: number[],
+  { warning, critical }: { warning: number | null; critical: number | null }
+): { from: number; to: number; intent: 'warning' | 'danger' }[] {
+  const highest = Math.max(warning ?? -Infinity, critical ?? -Infinity);
+  const top =
+    metric.max ??
+    Math.max(
+      metric.warnTop ?? -Infinity,
+      highest + (metric.axisStep ?? 0),
+      rangeStats(values)?.max ?? -Infinity
+    );
+  const amberTop = critical ?? top;
+  return [
+    ...(warning !== null && warning < amberTop
+      ? [{ from: warning, to: amberTop, intent: 'warning' as const }]
+      : []),
+    ...(critical !== null && critical < top
+      ? [{ from: critical, to: top, intent: 'danger' as const }]
+      : []),
+  ];
 }
 
 const DAY_MS = 86_400_000;

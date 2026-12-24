@@ -127,7 +127,7 @@ export function GpuTable({
                 <TableCell numeric>
                   <Toned intent={hot ? 'warning' : undefined}>
                     {fixed(g.temperature, 0, ' °C')}
-                    {hot && <AboveThreshold />}
+                    {hot && <AboveThreshold level="warning" />}
                   </Toned>
                 </TableCell>
                 <TableCell numeric>{fixed(g.memoryTemperature, 0, ' °C')}</TableCell>

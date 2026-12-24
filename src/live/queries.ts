@@ -1,5 +1,5 @@
 // The questions a page asks Prometheus: the charts of the cluster, of a host and of its GPUs, the
-// GPUs table, and the hosts a rule covers.
+// GPUs table, and which rules cover a host.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
 import type { HostGpu } from '../data/model';

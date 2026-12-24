@@ -1,8 +1,11 @@
 import { LineAreaChart } from '@sckyzo/cosmos-charts';
-import { ErrorState } from '@sckyzo/cosmos-react';
+import { Badge, ErrorState } from '@sckyzo/cosmos-react';
 import { useCallback, useContext, useMemo } from 'react';
 import { LoginRefusedContext } from '../../app/role';
+import type { Snapshot } from '../../data/model';
 import { refreshErrorOf } from '../../data/refreshError';
+import { useSnapshot, useSource } from '../../data/source';
+import { levelOf, ruleAlertsKnown, ruleNote } from '../../data/thresholds';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
@@ -17,21 +20,77 @@ import { AboveThreshold } from './AboveThreshold';
 import {
   axisCategories,
   axisFloor,
+  bands,
   formatTick,
+  limitsOf,
   METRICS,
-  overThreshold,
   rangeStats,
   timeTicks,
-  warnBand,
   type Metric,
 } from './metrics';
+import { useAtPause, useThresholds, type HostThresholds } from './useThresholds';
 
 const DAY_MS = 86_400_000;
 
+const TONES = {
+  warning: 'text-amber-700 dark:text-amber-400',
+  danger: 'text-red-700 dark:text-red-400',
+};
+// The colours the chart gives its lines.
+const KEYS = {
+  warning: 'border-(--color-status-warn)',
+  danger: 'border-(--color-status-crit)',
+};
+
+const selectSnapshot = (s: Snapshot) => s;
+
 /**
- * One series of the section: its title, its threshold when it has one, and the newest sample, then
- * the min, average and max over the range, then the chart, with its axes, and the threshold as a
- * dashed line over the band it starts.
+ * Which rule watches the chart, and what Prometheus says of its alert on this host. It reads the
+ * snapshot by itself: "fires in 2 min" counts down between two answers of the chart, which does not
+ * draw again. `held` is the snapshot of the pause, null while live.
+ */
+function RuleText({
+  host,
+  answer,
+  held,
+}: {
+  host: string;
+  answer: HostThresholds;
+  held: Snapshot | null;
+}) {
+  const live = useSnapshot(selectSnapshot);
+  if (answer.state === 'unknown') return 'Thresholds unknown: Prometheus did not give its rules';
+  const s = held ?? live;
+  const { badge, rule, text } = ruleNote({
+    thresholds: answer.thresholds,
+    ruleAlerts: s.ruleAlerts.filter((a) => a.host === host),
+    alerts: s.alerts,
+    alertsKnown: ruleAlertsKnown(s),
+    now: s.now,
+  });
+  return (
+    <>
+      {badge !== null && (
+        <>
+          <Badge
+            intent={badge === 'Firing' ? 'danger' : 'neutral'}
+            appearance="outline"
+            className="me-0.75"
+          >
+            {badge}
+          </Badge>{' '}
+        </>
+      )}
+      {rule}
+      {text}
+    </>
+  );
+}
+
+/**
+ * One series of the section: its title, its thresholds when alert rules set some, and the newest
+ * sample, then the min, average and max over the range with what the rules say of the host, then the
+ * chart, with its axes, and each threshold as a dashed line over the band it starts.
  */
 function MetricCard({
   metric,
@@ -74,7 +133,14 @@ function MetricCard({
     [ticks]
   );
   const last = current.series?.points.at(-1)?.v;
-  const over = overThreshold(metric, last);
+  const source = useSource();
+  // Held here and not by the text, which goes away while a new range is asked.
+  const held = useAtPause(source.getSnapshot, paused);
+  const answer = useThresholds(host, metric.key, chart, rangeMs, paused);
+  const thresholds = answer?.state === 'known' ? answer.thresholds : null;
+  const limits = limitsOf(metric, thresholds);
+  const level = thresholds && levelOf(thresholds, last);
+  const intent = limits.find((l) => l.level === level)?.intent;
   const stats = rangeStats(data);
   // The value answered with no point: a host that has just died still has the curve of its past.
   const silent = current.series !== null && last === undefined;
@@ -83,7 +149,6 @@ function MetricCard({
   // any answer.
   const chartError = chart.series === null ? chart.error : null;
   const valueError = current.series === null ? current.error : null;
-  const band = warnBand(metric, data);
   // Paused, the time the chart ends at, which the value is read up to; nothing before the chart's
   // first answer, as there is no such time yet. A value that could not be refreshed, or that stays
   // after a refused login, has its own.
@@ -109,21 +174,24 @@ function MetricCard({
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-base font-semibold text-(--color-text-primary)">{metric.title}</h3>
-        {metric.warnAbove !== undefined && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-(--color-text-secondary)">
-            <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-amber-500" />
-            {`warn above ${f(metric.warnAbove)}`}
+        {limits.map((l) => (
+          <span
+            key={l.level}
+            className="inline-flex items-center gap-1.5 text-xs text-(--color-text-secondary)"
+          >
+            <span aria-hidden="true" className={`w-4 border-t-2 border-dashed ${KEYS[l.intent]}`} />
+            {l.text}
           </span>
-        )}
+        ))}
         <span className="ms-auto flex items-baseline gap-1.5">
           <b
-            data-intent={over ? 'warning' : undefined}
+            data-intent={intent}
             className={`text-2xl font-semibold tabular-nums ${
-              over ? 'text-amber-700 dark:text-amber-400' : 'text-(--color-text-primary)'
+              intent === undefined ? 'text-(--color-text-primary)' : TONES[intent]
             }`}
           >
             {last === undefined ? '—' : f(last)}
-            {over && <AboveThreshold />}
+            {level && <AboveThreshold level={level} />}
           </b>
           {readAt !== null && (
             <span className="text-xs text-(--color-text-secondary)">{readAt}</span>
@@ -131,9 +199,17 @@ function MetricCard({
         </span>
       </div>
       {stats !== null && (
-        <p className="mt-1 text-xs text-(--color-text-secondary) tabular-nums">
-          {`min ${f(stats.min)} · avg ${f(stats.avg)} · max ${f(stats.max)}`}
-        </p>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-(--color-text-secondary)">
+          <p className="tabular-nums">
+            {`min ${f(stats.min)} · avg ${f(stats.avg)} · max ${f(stats.max)}`}
+          </p>
+          {answer !== null && !silent && (
+            // The badge is taller than the line: the margins keep the chart where it is without one.
+            <p className="-my-1">
+              <RuleText host={host} answer={answer} held={held} />
+            </p>
+          )}
+        </div>
       )}
       <RefreshError
         // With no curve either, the error in its place says it.
@@ -155,23 +231,24 @@ function MetricCard({
                 formatXTick={formatXTick}
                 variant="area"
                 height={240}
-                min={axisFloor(metric, data)}
+                min={axisFloor(
+                  metric,
+                  data,
+                  limits.map((l) => l.at)
+                )}
                 max={metric.max}
                 formatValue={f}
                 xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
-                referenceLines={
-                  metric.warnAbove === undefined
-                    ? undefined
-                    : [
-                        {
-                          value: metric.warnAbove,
-                          label: `warn above ${f(metric.warnAbove)}`,
-                          intent: 'warning',
-                          dashed: true,
-                        },
-                      ]
-                }
-                referenceBands={band === null ? undefined : [{ ...band, intent: 'warning' }]}
+                // No label: the legend names the lines, which can be too close for two.
+                referenceLines={limits.map(({ at, intent }) => ({
+                  value: at,
+                  intent,
+                  dashed: true,
+                }))}
+                referenceBands={bands(metric, data, {
+                  warning: thresholds?.warning?.at ?? null,
+                  critical: thresholds?.critical?.at ?? null,
+                })}
                 ariaLabel={`${metric.title}, ${phrase}`}
               />
             </div>

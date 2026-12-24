@@ -45,7 +45,7 @@ export function GpuLegend({
               }`}
             >
               {value === null ? 'no sample' : chart.format(value)}
-              {warn && <AboveThreshold />}
+              {warn && <AboveThreshold level="warning" />}
             </b>
           </li>
         );
