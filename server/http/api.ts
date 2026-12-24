@@ -321,23 +321,24 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   match(method: string, rel: string): ApiMatch | null;
 } {
   /**
-   * The hosts of a line about a write that was lost. The store checks them as it writes, so these
-   * may be anything that was typed: only the names the cluster has are given, the others counted.
+   * The hosts of a line about a write whose names the store may not have checked: it was lost, or no
+   * host list was ever read. They may be anything that was typed, so only the names the cluster has
+   * are given, the others counted.
    */
   async function namedOf(who: Caller, sent: readonly string[]) {
     const names = [...new Set(sent)];
-    if (names.length === 0) return { hosts: '', others: '' };
+    if (names.length === 0) return { hosts: [], others: '' };
     const count = (n: number) => `, ${n} name${n === 1 ? '' : 's'} not`;
     let known: (host: string) => boolean;
     try {
       known = await inventory.knows(names, who.authorization);
     } catch (error) {
       if (!(error instanceof NoInventory)) throw error;
-      return { hosts: '', others: `${count(names.length)} checked` };
+      return { hosts: [], others: `${count(names.length)} checked` };
     }
     const kept = names.filter(known);
     const left = names.length - kept.length;
-    return { hosts: fold(kept), others: left === 0 ? '' : `${count(left)} in the inventory` };
+    return { hosts: kept, others: left === 0 ? '' : `${count(left)} in the inventory` };
   }
 
   /**
@@ -364,7 +365,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
         : 'the database does not answer';
       const named = await namedOf(who, hosts);
       const message = reason + named.others;
-      return { ...refusal, audit: { action, hosts: named.hosts, result: 'failed', message } };
+      return { ...refusal, audit: { action, hosts: fold(named.hosts), result: 'failed', message } };
     }
   }
 
@@ -378,8 +379,9 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   ) =>
     audited(who, action, hosts, async () => {
       const entry = await add();
-      const message = `${entry.id}, ${lengthOf(entry.text)}`;
-      return { answer: { status: 201, body: toBody(entry) }, message };
+      const named = await namedOf(who, hosts);
+      const message = `${entry.id}, ${lengthOf(entry.text)}${named.others}`;
+      return { answer: { status: 201, body: toBody(entry) }, hosts: named.hosts, message };
     });
 
   async function me({ who: { user, role } }: ApiRequest): Promise<ApiAnswer> {
