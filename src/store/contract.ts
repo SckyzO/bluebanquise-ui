@@ -1,7 +1,8 @@
 // The store's contract: what any store answers to the operations of operations.ts, as the lab's
-// accounts call them. src/sim/store.test.ts runs it on the simulated store, and phase 2's server
-// runs it over HTTP. The plans have a suite of their own, which a store without them leaves out. It
-// reads no clock of its own: every time comes from the harness.
+// accounts call them. src/sim/store.test.ts runs it on the simulated store,
+// server/http/store.test.ts over HTTP on SQLite, and server/db/pg/contract.pg.ts on PostgreSQL. The
+// plans have a suite of their own, which a store without them leaves out. It reads no clock of its
+// own: every time comes from the harness.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
 import { fold } from '../data/nodeset';

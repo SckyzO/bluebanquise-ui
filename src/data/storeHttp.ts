@@ -55,9 +55,11 @@ function keysToSend(keys: string[]): string[] {
 
 /** What a call that did not succeed rejects with. */
 async function failureOf(answer: Answer): Promise<Error> {
+  // Outside the try: a connection cut here is its own error.
+  const text = await answer.text();
   let sentence: unknown;
   try {
-    sentence = (JSON.parse(await answer.text()) as { error?: unknown } | null)?.error;
+    sentence = (JSON.parse(text) as { error?: unknown } | null)?.error;
   } catch {
     // Not the server's JSON: the login's page, or a proxy's.
   }
@@ -167,7 +169,10 @@ export function createStoreHttp(send: Send): StoreOperations {
 
     async markRead() {
       const answer = await write('PUT', 'me/last-visit');
-      return Date.parse((await bodyOf<{ last_visit: string }>(answer)).last_visit);
+      const visit = (await bodyOf<{ last_visit?: unknown } | null>(answer))?.last_visit;
+      const at = typeof visit === 'string' ? Date.parse(visit) : NaN;
+      if (Number.isNaN(at)) throw new Error(`BBUI answered ${answer.status}`);
+      return at;
     },
 
     reportFirstSeen: (at, keys) =>

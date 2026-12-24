@@ -117,6 +117,24 @@ describe('an answer that is no success', () => {
     expect(error).toMatchObject({ message });
   });
 
+  it('gives the cause when the connection is cut while the error is read', async () => {
+    const cut = new Error('cut');
+    const store = createStoreHttp(async () => ({
+      status: 500,
+      etag: null,
+      text: () => Promise.reject(cut),
+    }));
+    await expect(store.addNote(['c001'], 'Fan')).rejects.toBe(cut);
+  });
+
+  it.each([{}, null, { last_visit: null }, { last_visit: 'today' }])(
+    'a visit answered %j is an error',
+    async (body) => {
+      const { store } = over({ status: 200, body });
+      await expect(store.markRead()).rejects.toThrow('BBUI answered 200');
+    }
+  );
+
   it('a 200 where nothing was to be answered is an error', async () => {
     const { store } = over({ status: 200, text: '<html>' });
     await expect(store.release(['c001'])).rejects.toThrow('BBUI answered 200');
