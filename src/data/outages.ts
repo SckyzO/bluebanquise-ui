@@ -9,8 +9,8 @@ export type Outage = {
   /** The host list first, then in the order of the source tiles. */
   names: string[];
   /**
-   * Since when the one that has been quiet the longest gives nothing, in ms: its last answer, or its
-   * first question that failed.
+   * Since when the one that has been quiet the longest gives nothing, in ms: its last answer, or
+   * its first question that failed.
    */
   since: number;
   /** When it last answered, for one source alone; null when it never did, and for several. */

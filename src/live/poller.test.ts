@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
-import { holds, NO_PART } from '../data/normalize/parts';
-import { browserClock } from './clock';
 import summarySlurm from '../data/fixtures/summary-slurm.json';
 import { fromWire } from '../data/normalize';
-import { NO_PARTS } from '../data/normalize/parts';
+import { holds, NO_PART, NO_PARTS } from '../data/normalize/parts';
 import { outagesOf } from '../data/outages';
 import { isInstalled } from '../data/packs';
 import { ReadError } from '../data/readError';
 import type { SummaryV1 } from '../data/wire';
+import { browserClock } from './clock';
 import { REFUSED_WAIT_MS } from './http';
 import { createPoller, RETRY_MS, type Poller } from './poller';
 
@@ -552,6 +551,25 @@ describe("createPoller, for a pack's read", () => {
     expect(poller.part()).toMatchObject({ data: SUMMARY, failure: null });
     await pass(PACK_PERIOD);
     expect(poller.part().failure).toMatchObject({ kind: 'absent', count: 2 });
+    poller.stop();
+  });
+
+  it.each([
+    ['one failure, which starts over', 1, null, 1],
+    ['an outage, which still holds', 2, 2, 3],
+  ])('dates %s, anew through a lone 404 after such a time', async (_, failures, kept, count) => {
+    const { poller, read } = await play(200, ...Array<503>(failures).fill(503));
+    await pass(2 * HOUR);
+    const back = Date.now();
+    read.mockRejectedValueOnce(fails[404]).mockRejectedValueOnce(fails[503]);
+    poller.start();
+    await pass(0);
+    // The banner that is there would tell the two hours too.
+    const { failure } = poller.part();
+    if (kept === null) expect(failure).toBeNull();
+    else expect(failure).toMatchObject({ kind: 'down', since: back, count: kept });
+    await pass(PACK_PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'down', since: back, count });
     poller.stop();
   });
 });

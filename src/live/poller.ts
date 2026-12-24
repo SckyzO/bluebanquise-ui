@@ -116,6 +116,11 @@ export function createPoller<T>({
       part.failure?.kind !== 'absent'
     ) {
       absentSince = silentSince(leftAt);
+      // The row from before a time when nobody asked is dated here: the next question comes on time.
+      if (!asked) {
+        const { failure } = part;
+        part = { ...part, failure: holds(failure) ? { ...failure, since: absentSince } : null };
+      }
       return Math.min(periodMs, RETRY_MS);
     }
     // A tool that refused for an hour and goes silent has been silent for one read.
