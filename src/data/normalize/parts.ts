@@ -32,8 +32,8 @@ export function firstFailure(reads: Part<unknown>[]): ReadFailure | null {
 }
 
 /**
- * What `fromWire` reads. The summaries and the jobs are one read per pack, the cluster series one per
- * query.
+ * What `fromWire` reads. The summaries and the jobs are one read per pack, the cluster series one
+ * per query.
  */
 export type WireParts = Omit<
   { [K in keyof WireBundle]: Part<WireBundle[K]> },

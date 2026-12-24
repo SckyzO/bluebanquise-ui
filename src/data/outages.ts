@@ -45,8 +45,8 @@ const PACK_READS: Partial<Record<SourceId, { summary: ReadId; lists: ReadId[] }>
 
 /** The sources that give BBUI no good answer, by a failure that `holds`; null for none. */
 export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
-  // The tile of a source with several reads holds one failure for them all, the oldest, which can be
-  // a refusal that hides the silence of another: each is read on its own.
+  // The tile of a source with several reads holds one failure for them all, the oldest, which can
+  // be a refusal that hides the silence of another: each is read on its own.
   const readsOf = (id: SourceId): ReadState[] => {
     if (id === 'alertmanager') return [reads.alerts, reads.silences];
     const pack = PACK_READS[id];
