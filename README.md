@@ -217,7 +217,9 @@ Four other words can stand under Now:
 - **"Quiet"**: Prometheus evaluated the rule, and it has no alert.
 - **"Unknown"**: BBUI has no recent answer about the alerts, or Prometheus has not evaluated the rule yet.
 - **"Ignored by BBUI"**: `alerts.ignore` leaves its alerts out.
-- **"Error"**: Prometheus cannot evaluate the rule. Its message shows on hover and on keyboard focus.
+- **"Error"**: Prometheus cannot evaluate the rule. Its message shows on hover and on keyboard focus. The alerts of the rule, and those of the other rules of its name, do not show under Now; if one of them fires, the row is still under the "Firing now" chip.
+
+"Firing now" has no count while BBUI does not know every rule that fires: it has no recent answer about the alerts, or Prometheus has not evaluated every rule yet.
 
 When Prometheus stops giving its rules, the last ones stay, with their age.
 

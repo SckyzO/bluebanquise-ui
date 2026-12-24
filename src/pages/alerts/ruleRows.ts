@@ -28,6 +28,11 @@ export interface RuleRow {
   /** The title of the host's chart the rule can draw a line on, null when it draws none. */
   chart: string | null;
   now: RuleNow;
+  /**
+   * The worst severity that fires, null when none is known to. Apart from `now`: Prometheus keeps
+   * the alerts of a rule it can no longer evaluate, and `now` then has the error.
+   */
+  firing: AlertRule['severity'] | null;
 }
 
 type Said = { alert: RuleAlert; badge: ReturnType<typeof badgeOf> };
@@ -57,6 +62,9 @@ function nowOf(rules: AlertRule[], said: Said[], known: boolean): RuleNow {
   return { kind: known && rules.every((r) => r.evaluated) ? 'quiet' : 'unknown' };
 }
 
+/** 0 for the worst severity that fires, and the last for a row that does not fire. */
+const firingRank = ({ firing }: RuleRow) => (firing === null ? SEVERITIES.length : rankOf(firing));
+
 /**
  * One row for each rule name: those that fire first, by the worst severity that fires, then by name.
  * `alerts` is Alertmanager's list, for "silenced" and "inhibited"; `known` says whether
@@ -71,16 +79,15 @@ export function ruleRows(
   const alertsOf = byName(alerts);
   const ruleAlertsOf = byName(ruleAlerts);
   return [...byName(rules)]
-    .map(([name, named]) => {
+    .map(([name, named]): RuleRow => {
       const sorted = named.sort((a, b) => rankOf(b.severity) - rankOf(a.severity));
       const said = (ruleAlertsOf.get(name) ?? []).map((alert) => ({
         alert,
         badge: badgeOf(alert, alertsOf.get(name) ?? []),
       }));
-      const now = nowOf(sorted, said, known);
-      const firing = now.kind === 'firing' ? said.filter((s) => s.badge === 'Firing') : [];
+      const fires = new Set(said.filter((s) => s.badge === 'Firing').map((s) => s.alert.severity));
       const [metric] = sorted.flatMap((r) => lineOf(r)?.metric ?? []);
-      const row: RuleRow = {
+      return {
         name,
         conditions: sorted.map(({ severity, condition, forMs, keepFiringMs }) => ({
           severity,
@@ -90,13 +97,11 @@ export function ruleRows(
         })),
         measures: [...new Set(sorted.map((r) => r.condition?.measure ?? r.query))],
         chart: METRICS.find((m) => m.key === metric)?.title ?? null,
-        now,
+        now: nowOf(sorted, said, known),
+        firing: SEVERITIES.find((severity) => fires.has(severity)) ?? null,
       };
-      const rank = Math.min(SEVERITIES.length, ...firing.map((s) => rankOf(s.alert.severity)));
-      return { row, rank };
     })
-    .sort((a, b) => a.rank - b.rank || (a.row.name < b.row.name ? -1 : 1))
-    .map(({ row }) => row);
+    .sort((a, b) => firingRank(a) - firingRank(b) || (a.name < b.name ? -1 : 1));
 }
 
 /**
@@ -128,6 +133,6 @@ export const ruleChipOf = (param: string | null): RuleChip =>
 /** The rows of a chip: a rule of both severities is under Critical and under Warning. */
 export function filterRows(rows: RuleRow[], chip: RuleChip): RuleRow[] {
   if (chip === 'all') return rows;
-  if (chip === 'firing') return rows.filter((row) => row.now.kind === 'firing');
+  if (chip === 'firing') return rows.filter((row) => row.firing !== null);
   return rows.filter((row) => row.conditions.some((c) => c.severity === chip));
 }

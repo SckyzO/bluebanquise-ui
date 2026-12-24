@@ -245,6 +245,15 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
     [rules.data, ruleAlerts, alerts, known]
   );
   const shown = useMemo(() => filterRows(rows ?? [], chip), [rows, chip]);
+  /**
+   * Why more rules may fire than those BBUI knows of, null when it knows them all. From the rules:
+   * a row can say "Error" or "Pending" and have another rule that is not evaluated yet.
+   */
+  const unsure = !known
+    ? "It has no recent answer about Prometheus's alerts."
+    : rules.data?.some((r) => !r.evaluated && !r.ignored)
+      ? 'Prometheus has not evaluated every rule yet.'
+      : null;
 
   /** An empty value leaves the address. */
   const set = (next: RulesFilter) =>
@@ -262,12 +271,14 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
 
   const counted = (of: RuleChip) => {
     const { label } = CHIPS[of];
-    if (rows === null || (of === 'firing' && !known)) return label;
+    if (rows === null || (of === 'firing' && unsure !== null)) return label;
     return `${label} (${filterRows(rows, of).length})`;
   };
   const { at, failure } = rules;
   const why = failure && (refusalText(failure, 'Prometheus') ?? failure.message);
   const none = rows?.length === 0;
+  // With a row that fires, it is the search that hides it.
+  const noneFires = chip === 'firing' && shown.length === 0 ? unsure : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -319,8 +330,16 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
           labels={{ searchPlaceholder: 'Search rules and measures…' }}
           pagination={false}
           loading={rows === null}
-          emptyTitle={none ? 'Prometheus runs no alert rule.' : 'No rule matches.'}
-          emptyDescription={none ? undefined : 'Clear the search or the chip to see more.'}
+          emptyTitle={
+            none
+              ? 'Prometheus runs no alert rule.'
+              : noneFires === null
+                ? 'No rule matches.'
+                : 'BBUI does not know which rules fire.'
+          }
+          emptyDescription={
+            none ? undefined : (noneFires ?? 'Clear the search or the chip to see more.')
+          }
           // The table offers it by itself for a search alone: it does not know the chip.
           emptyAction={
             none ? undefined : (

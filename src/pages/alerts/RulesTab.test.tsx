@@ -83,7 +83,7 @@ function open(
     },
   };
   const onRetry = vi.fn();
-  render(
+  const { unmount } = render(
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
         <RulesTab rules={rules} onRetry={onRetry} />
@@ -93,6 +93,7 @@ function open(
   );
   return {
     onRetry,
+    unmount,
     publish: (next: Partial<Snapshot>) =>
       act(() => {
         snapshot = { ...snapshot, ...next };
@@ -341,6 +342,66 @@ describe('when nothing matches', () => {
     open(answered([]), {}, '/alerts?tab=rules&rule=firing');
     expect(screen.getByText('Prometheus runs no alert rule.')).toBeInTheDocument();
     expect(screen.queryByText('No rule matches.')).toBeNull();
+  });
+});
+
+describe('Firing now', () => {
+  const URL = '/alerts?tab=rules&rule=firing';
+  const UNSURE = 'BBUI does not know which rules fire.';
+  const none = { ruleAlerts: [] as RuleAlert[], alerts: [] as Alert[] };
+
+  it('does not say that no rule fires without the alerts of Prometheus', () => {
+    open(answered([rule('Calm')]), { ...none, ...unknownAlerts() }, URL);
+    expect(screen.getByText(UNSURE)).toBeInTheDocument();
+    const why = "It has no recent answer about Prometheus's alerts.";
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByText('No rule matches.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(now('Calm')).toHaveTextContent(/^Unknown$/);
+    expect(url()).toBe('?tab=rules');
+  });
+
+  it('nor while Prometheus has not evaluated one of its rules', () => {
+    open(answered([rule('Calm'), rule('Unread', { evaluated: false })]), none);
+    expect(chips()[1]).toBe('Firing now');
+    fireEvent.click(chip('Firing now'));
+    expect(url()).toBe('?tab=rules&rule=firing');
+    expect(screen.getByText(UNSURE)).toBeInTheDocument();
+    const why = 'Prometheus has not evaluated every rule yet.';
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByText('No rule matches.')).toBeNull();
+  });
+
+  it('nor when another word hides a rule not evaluated yet, unless the site ignores it', () => {
+    const unread = rule('Broken', { evaluated: false });
+    const rules = (over: Partial<AlertRule>) =>
+      answered([rule('Broken', { error: 'many-to-many' }), { ...unread, ...over }]);
+    const { unmount } = open(rules({}), none, URL);
+    expect(chips()[1]).toBe('Firing now');
+    expect(screen.getByText(UNSURE)).toBeInTheDocument();
+    unmount();
+    open(rules({ ignored: true }), none, URL);
+    expect(chips()[1]).toBe('Firing now (0)');
+    expect(screen.getByText('No rule matches.')).toBeInTheDocument();
+  });
+
+  it('has a rule in error whose alert still fires, which says "Error"', () => {
+    const rules = ['Calm', 'Broken'].map((name) => rule(name, { error: 'many-to-many' }));
+    open(answered(rules), { ruleAlerts: [alert('Broken', 'c017')], alerts: [] }, URL);
+    expect(chips()[1]).toBe('Firing now (1)');
+    expect(names()).toEqual(['Broken']);
+    expect(within(now('Broken')).getByText('Error')).toBeInTheDocument();
+  });
+
+  it('shows what is known to fire, with no count, while another rule is unknown', () => {
+    const rules = [rule('Fires'), rule('Unread', { evaluated: false })];
+    open(answered(rules), { ruleAlerts: [alert('Fires', 'c017')], alerts: [] }, URL);
+    expect(chips()[1]).toBe('Firing now');
+    expect(names()).toEqual(['Fires']);
+    // Here the search is what hides the row.
+    search('nothing');
+    expect(screen.getByText('No rule matches.')).toBeInTheDocument();
+    expect(screen.queryByText(UNSURE)).toBeNull();
   });
 });
 

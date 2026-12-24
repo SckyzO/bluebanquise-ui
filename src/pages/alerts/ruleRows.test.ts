@@ -87,8 +87,24 @@ describe('ruleRows', () => {
         measures: [AVAILABLE],
         chart: 'Memory used',
         now: { kind: 'quiet' },
+        firing: null,
       },
     ]);
+  });
+
+  it('gives the worst severity that fires, apart from what the row says', () => {
+    const rules = rulesOf({ health: 'err' }, { labels: CRITICAL });
+    const firingOf = (ruleAlerts: RuleAlert[], alerts: Alert[] = [], known = true) => {
+      const { now, firing } = only(ruleRows(rules, ruleAlerts, alerts, known));
+      expect(now.kind).toBe('error');
+      return firing;
+    };
+    const both = [alert(), alert({ severity: 'critical' })];
+    expect(firingOf(both)).toBe('critical');
+    expect(firingOf(both, [], false)).toBe('critical');
+    expect(firingOf(both, [am('silenced', { severity: 'critical' })])).toBe('warning');
+    expect(firingOf([alert()], [am('silenced')])).toBeNull();
+    expect(firingOf([alert({ state: 'pending' }), alert({ ignored: true })])).toBeNull();
   });
 
   it('keeps both rules of a name and severity, with their two measures', () => {
@@ -233,6 +249,7 @@ describe('ruleRows', () => {
     const rules = rulesOf(
       ...['Quiet', 'FiresWarning', 'AlsoWarning', 'FiresCritical', 'Pending'].flatMap(both),
       { name: 'Broken', health: 'err' },
+      { name: 'BrokenQuiet', health: 'err' },
       { name: 'FiresInfo', labels: { severity: 'info' } }
     );
     const ruleAlerts = [
@@ -243,15 +260,17 @@ describe('ruleRows', () => {
       alert({ name: 'AlsoWarning', severity: 'critical' }),
       alert({ name: 'FiresCritical', severity: 'critical' }),
       alert({ name: 'Pending', severity: 'critical', state: 'pending' }),
+      // Its rule is in error now, and it still fires.
       alert({ name: 'Broken', severity: 'critical' }),
     ];
     const alerts = [am('silenced', { name: 'AlsoWarning', severity: 'critical' })];
     expect(ruleRows(rules, ruleAlerts, alerts, true).map((r) => r.name)).toEqual([
+      'Broken',
       'FiresCritical',
       'AlsoWarning',
       'FiresWarning',
       'FiresInfo',
-      'Broken',
+      'BrokenQuiet',
       'Pending',
       'Quiet',
     ]);
