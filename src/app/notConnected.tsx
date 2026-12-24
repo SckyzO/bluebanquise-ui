@@ -4,10 +4,7 @@ import { useContext, type ReactNode } from 'react';
 import { Panel } from '../components/Panel';
 import { MissingContext, type SitePart } from './site';
 
-/** A part that data comes from. Settings is not one. */
-type SourcePart = Exclude<SitePart, 'settings'>;
-
-const NAMES: Record<SourcePart, string> = {
+const NAMES: Record<SitePart, string> = {
   supervision: 'the Supervision pack',
   operation: 'the Operation pack',
   slurm: 'the Slurm pack',
@@ -30,7 +27,7 @@ export function Needs({
   instead,
   children,
 }: {
-  part: SourcePart;
+  part: SitePart;
   heading?: string;
   title?: string;
   fill?: boolean;

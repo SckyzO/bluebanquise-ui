@@ -10,7 +10,7 @@ import {
 import { useContext } from 'react';
 import type { OptionalTool } from './mode';
 import { useRole } from './role';
-import { MissingContext, ToolsContext } from './site';
+import { ToolsContext } from './site';
 
 type Page = {
   label: string;
@@ -39,14 +39,10 @@ export type PageAccess = 'open' | 'locked' | 'absent';
  * sidebar, the palette, the shortcuts and their help, the saved filters and the routes.
  */
 export function usePageAccess(): (to: string) => PageAccess {
-  const missing = useContext(MissingContext);
   const tools = useContext(ToolsContext);
   const { role, canRead } = useRole();
   return (to) => {
-    if (to === '/settings') {
-      if (missing.includes('settings')) return 'absent';
-      return role === 'admin' ? 'open' : 'locked';
-    }
+    if (to === '/settings') return role === 'admin' ? 'open' : 'locked';
     const page = PAGES.find((p) => p.to === to);
     if (page?.tool !== undefined && !tools.has(page.tool)) return 'absent';
     return page?.operatorOnly === true && !canRead ? 'locked' : 'open';

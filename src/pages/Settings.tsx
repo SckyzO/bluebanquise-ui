@@ -2,8 +2,10 @@ import { AlertBanner, PageContainer, PageHeader, Tabs } from '@sckyzo/cosmos-rea
 import { Database, Gauge, LayoutGrid, PanelsTopLeft, Settings2 } from 'lucide-react';
 import type { ElementType } from 'react';
 import { Navigate, useLocation } from 'react-router';
+import { useConfigOverrides } from '../app/configOverridesContext';
 import { useRole } from '../app/role';
 import { LeaveGuard } from './settings/LeaveGuard';
+import { ReadOnlySettings } from './settings/ReadOnlySettings';
 import { SaveControls } from './settings/SaveControls';
 import { SettingsForm } from './settings/SettingsForm';
 import {
@@ -25,11 +27,19 @@ const TAB_ICONS: Record<SettingsTab, ElementType> = {
   data: Database,
 };
 
-/**
- * The site configuration, for the admin: five tabs over one draft, which lives here so that a
- * tab switch keeps it. An old link lands on its tab, and anyone else lands on Profile.
- */
+/** The site configuration, for the admin: a form in the demo, and what the server has on a live site. */
 export function Settings() {
+  const { editable } = useConfigOverrides();
+  const { role } = useRole();
+  if (editable) return <EditableSettings />;
+  return role === 'admin' ? <ReadOnlySettings /> : <Navigate to="/profile" replace />;
+}
+
+/**
+ * Five tabs over one draft, which lives here so that a tab switch keeps it. An old link lands on
+ * its tab, and anyone but the admin lands on Profile.
+ */
+function EditableSettings() {
   const { role } = useRole();
   const { search, hash } = useLocation();
   const [tab, setTab] = useTabParam(SETTINGS_TABS);

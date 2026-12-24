@@ -5,6 +5,7 @@ import {
   Database,
   FileJson,
   Filter,
+  Gauge,
   HardDrive,
   Hourglass,
   Keyboard,
@@ -12,11 +13,13 @@ import {
   Link,
   ListPlus,
   Palette,
+  PanelsTopLeft,
   RotateCcw,
   Server,
   Settings2,
   Sigma,
   SquareStack,
+  TriangleAlert,
   UserRound,
   Workflow,
 } from 'lucide-react';
@@ -46,6 +49,11 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   reset: [RotateCcw, 'red'],
   account: [UserRound, 'brand'],
   'browser-data': [HardDrive, 'gray'],
+  general: [Settings2, 'brand'],
+  pages: [PanelsTopLeft, 'blue'],
+  'node-map': [LayoutGrid, 'green'],
+  operations: [Gauge, 'amber'],
+  'alerts-and-hosts': [TriangleAlert, 'red'],
 };
 
 /** What a tab says once about a section: its card takes the `id` and the title. */
