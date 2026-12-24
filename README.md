@@ -340,7 +340,7 @@ The browser gets the tools' data through BBUI, under `relay/<tool>/` in the base
 | `loki`         | `loki/api/v1/query_range`, `loki/api/v1/label/<name>/values` | operator |
 | `slurmrestd`   | `jobs`                                                       | operator |
 
-The user's login stays in BBUI: no tool receives it. A tool has 30 seconds to answer.
+The relay gives the user's login to no tool. Only [the packs](#the-packs-address) receive it, when BBUI checks a node. A tool has 30 seconds to answer.
 
 ### The slurmrestd account
 
@@ -357,7 +357,7 @@ Check two things once, on the real slurmrestd. If one of them fails, leave `BBUI
 
 ### The packs' address
 
-A write in BBUI's store names nodes, and BBUI checks first that the cluster has them. It reads the federator's list, at `cluster/api/hosts` under `BBUI_PACKS_URL`, with the login of whoever writes, and keeps it for 10 minutes. The default, `http://127.0.0.1/webui`, is Apache on the same machine with `--network host`.
+A write in BBUI's store names nodes, and BBUI checks first that the cluster has them. It reads the federator's list, at `cluster/api/hosts` under `BBUI_PACKS_URL`, with the login of whoever writes, or asks for a node's record (`GET api/v1/hosts/<name>`), and keeps it for 10 minutes. The default, `http://127.0.0.1/webui`, is Apache on the same machine with `--network host`.
 
 - **The address must reach Apache from inside the container.** Without `--network host`, `127.0.0.1` is the container itself.
 - **On a site in https, set `https://<name>/webui`,** where `<name>` is the one the certificate was made for. The default often gets a redirect to https there, and BBUI refuses to follow it: it would send the login to an address you did not give.
@@ -453,7 +453,9 @@ api=http://127.0.0.1:18080/webui/bbui/api/v1
 json='Content-Type: application/json'
 ```
 
-On a site, `-u` would show the password to everyone who can list the processes. Put `machine <name> login <user> password <password>` in a file that only the script's user can read, and replace `-u …` with `--netrc-file <file>`.
+On a site, put its `https://` address in `api`, since the login goes with every request. `-u` would show the password to everyone who can list the processes: put `machine <name> login <user> password <password>` in a file that only the script's user can read, and replace `-u …` with `--netrc-file <file>`.
+
+curl exits 0 even when BBUI refuses. In a script, add `--fail-with-body` (curl 7.76 or later): it still prints the reason, and exits 22.
 
 **A note**, on one node or several:
 
@@ -498,14 +500,14 @@ curl -u jdoe:jdoe-lab -H "$json" -d '{"text": "GPU 2 swapped", "serial": "1652GP
 **The journal** has all of these, the newest first:
 
 ```bash
-curl -u jdoe:jdoe-lab "$api/journal?hosts=c017&limit=1"
+curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/journal
 ```
 
 ```text
 {"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
 ```
 
-`total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
+curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. The other addresses are for BBUI's own pages, and [`src/data/wire.ts`](src/data/wire.ts) describes them all.
 
@@ -519,7 +521,7 @@ The limits:
 | A note or a repair     | 1000 characters, on one line                       |
 | A part, serial, ticket | 100 characters each, on one line                   |
 
-A refusal says why, in `{"error": "…"}`. Only the 401 and `BBUI is starting` are plain text.
+BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML.
 
 | Status | Meaning                                                          |
 | ------ | ---------------------------------------------------------------- |
@@ -531,6 +533,7 @@ A refusal says why, in `{"error": "…"}`. Only the 401 and `BBUI is starting` a
 | 409    | A release of nodes that are not yours                            |
 | 413    | The body is over 1 MiB                                           |
 | 415    | A write without `Content-Type: application/json`                 |
+| 500    | `Internal error`: a fault of BBUI's. Its log says more           |
 | 503    | BBUI cannot answer now. What to do depends on the message, below |
 
 The messages of a 503:
@@ -541,7 +544,7 @@ The messages of a 503:
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
 - `BBUI is starting`: wait a few seconds.
 
-Each write that changes something prints an `AUDIT` line in BBUI's output, as the packs do. It has the id and the length of the text, never the text.
+Each of these writes, when it changes something, prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release. Two other writes print a line, which says why: one refused with a 403 or a 415 (`result="refused"`), and one that the database lost (`result="failed"`). No line ever holds a text.
 
 ### Hashing a password
 
@@ -743,7 +746,7 @@ make lab-scenario S=gpu AUTO=1 # autoplay
 make lab-logs                  # follow the site's log
 ```
 
-Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. The GPU scenario also writes in BBUI's store, as `jdoe`: step 5 takes `g042`, and step 6 writes the swap in its logbook. `make lab-reset` leaves both there, and nothing ends the claim: [release it](#the-api-for-scripts) to start again without it. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for a pack or Loki.
+Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. The GPU scenario also writes in BBUI's store, as `jdoe`: step 5 takes `g042`, unless someone holds it already, and step 6 writes the swap in its logbook. `make lab-reset` leaves both there, and nothing ends the claim: [release it](#the-api-for-scripts) to start again without it. The site's log says when BBUI refuses one of them, or when there was nothing to take. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for a pack or Loki.
 
 ### Today's packs
 
