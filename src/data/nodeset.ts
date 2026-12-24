@@ -115,7 +115,8 @@ export function fold(names: string[]): string {
   const groups = new Map<string, { prefix: string; width: number; numbers: number[] } | null>();
   for (const name of names) {
     const match = /^(.*?)(\d+)$/.exec(name);
-    if (!match) {
+    // Beyond 2^53 a number would come back as another one.
+    if (!match || !Number.isSafeInteger(Number(match[2]))) {
       groups.set(`=${name}`, null);
       continue;
     }
