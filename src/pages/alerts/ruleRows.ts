@@ -65,6 +65,18 @@ function nowOf(rules: AlertRule[], said: Said[], known: boolean): RuleNow {
   return { kind: rules.every((r) => r.evaluated) ? 'quiet' : 'unknown' };
 }
 
+/** The alerts of each host, so that thousands of one name are not gone through for each other. */
+function byHost(alerts: Alert[]): Map<string, Alert[]> {
+  const on = new Map<string, Alert[]>();
+  for (const alert of alerts) {
+    if (alert.host === null) continue;
+    const same = on.get(alert.host);
+    if (same === undefined) on.set(alert.host, [alert]);
+    else same.push(alert);
+  }
+  return on;
+}
+
 /** 0 for the worst severity that fires, and the last for a row that does not fire. */
 const firingRank = ({ firing }: RuleRow) => (firing === null ? SEVERITIES.length : rankOf(firing));
 
@@ -84,9 +96,12 @@ export function ruleRows(
   return [...byName(rules)]
     .map(([name, named]): RuleRow => {
       const sorted = named.sort((a, b) => rankOf(b.severity) - rankOf(a.severity));
+      const there = alertsOf.get(name) ?? [];
+      const onHost = byHost(there);
       const said = (ruleAlertsOf.get(name) ?? []).map((alert) => ({
         alert,
-        badge: badgeOf(alert, alertsOf.get(name) ?? []),
+        // One with no host is told apart by its labels, among all those of its name.
+        badge: badgeOf(alert, alert.host === null ? there : (onHost.get(alert.host) ?? [])),
       }));
       const fires = new Set(said.filter((s) => s.badge === 'Firing').map((s) => s.alert.severity));
       const [metric] = sorted.flatMap((r) => lineOf(r)?.metric ?? []);

@@ -172,6 +172,11 @@ describe('ruleRows', () => {
         expect(found).toEqual({ kind: 'inhibited', count: 1, hosts: [] });
       });
 
+      it('one whose twin was read with a host is silenced with it', () => {
+        const alerts = [{ ...there('silenced', pdu('pdu1')), host: 'pdu1' }];
+        expect(nowOf(two.slice(0, 1), alerts)).toMatchObject({ kind: 'silenced' });
+      });
+
       it('one with no severity is not the silenced critical of its name', () => {
         const rules = rulesOf({ labels: {} }, { labels: CRITICAL });
         const plain = { alertname: 'HostOutOfMemory' };
