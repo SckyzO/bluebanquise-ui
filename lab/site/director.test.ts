@@ -24,9 +24,9 @@ let sent: unknown[][];
 let logged: string[];
 
 const bbui = (user: string): BbuiWrites => ({
-  async claim(...claim) {
-    sent.push([user, 'claim', ...claim]);
-    return [];
+  async claim(hosts, takeOver) {
+    sent.push([user, 'claim', hosts, takeOver]);
+    return hosts;
   },
   async addLogbookEntry(...entry) {
     sent.push([user, 'logbook', ...entry]);
@@ -92,6 +92,16 @@ describe('the lab store', () => {
     expect(logged.toSorted()).toEqual([
       "BBUI did not take jdoe's claim on g042: g042 is not in the inventory",
       "BBUI did not take jdoe's logbook entry on g042: fetch failed: connect ECONNREFUSED",
+    ]);
+  });
+
+  it('logs a claim that takes nothing, and not one that does', async () => {
+    const held = (user: string): BbuiWrites => ({ ...bbui(user), claim: async () => [] });
+    labStore(ref.get, bbui, log).claim(['g041'], 'jdoe', false);
+    labStore(ref.get, held, log).claim(['g042'], 'jdoe', false);
+    await vi.waitFor(() => expect(logged).not.toEqual([]));
+    expect(logged).toEqual([
+      "BBUI took nothing for jdoe's claim on g042: someone holds it already",
     ]);
   });
 

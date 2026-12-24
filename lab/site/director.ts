@@ -39,7 +39,8 @@ export function labActions(world: () => World): Actions {
   };
 }
 
-const BBUI_TIMEOUT_MS = 5000;
+// Past the 5 s that BBUI gives the packs, so that its own answer says why.
+const BBUI_TIMEOUT_MS = 10_000;
 
 /** What the scenarios write in BBUI. */
 export type BbuiWrites = Pick<StoreOperations, 'claim' | 'addLogbookEntry'>;
@@ -64,8 +65,9 @@ export const bbuiStore = (url: string) => (user: string) =>
 
 /**
  * The scenarios' store writes. The claim and the logbook entry go to BBUI, as the user `bbui` is
- * given. A step does not wait: they are sent, what they give is not known yet, and a refusal is one
- * line of the log. The plan stays in the world's simulated store: BBUI has none yet.
+ * given. A step does not wait: they are sent, what they give is not known yet, and a refusal, or a
+ * claim that takes nothing, is one line of the log. The plan stays in the world's simulated store:
+ * BBUI has none yet.
  */
 export function labStore(
   world: () => World,
@@ -81,7 +83,11 @@ export function labStore(
   }
   return {
     claim(hosts, user, takeOver) {
-      void send(`${user}'s claim on ${fold(hosts)}`, () => bbui(user).claim(hosts, takeOver));
+      const what = `${user}'s claim on ${fold(hosts)}`;
+      void send(what, async () => {
+        const taken = await bbui(user).claim(hosts, takeOver);
+        if (taken.length === 0) log(`BBUI took nothing for ${what}: someone holds it already`);
+      });
       return [];
     },
     addLogbookEntry(host, entry, user) {
