@@ -108,21 +108,17 @@ export function bootSequence(
   return up;
 }
 
-// The device of the next boot, as the result says it.
-const BOOT_DEVICES: Record<'pxe' | 'disk' | 'bios', string> = {
-  pxe: 'the network (PXE)',
-  disk: 'the disk',
-  bios: 'the BIOS setup',
-};
+/** What bluebanquise-power says of a BMC that does not answer it. */
+export const NO_BMC = 'could not discover Redfish system';
 
 // What bluebanquise-power does to one host, and what it reports (`detail`): what it did, or that
 // there was nothing to do, after the host's name in the result.
 function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail: string } {
-  if (h.power.state === 'bmc') return { ok: false, detail: 'BMC error: no answer' };
+  if (h.power.state === 'bmc') return { ok: false, detail: NO_BMC };
   // The summary tells the state as the host is now, unless the worker is stuck: then it reads nothing.
   if (!w.packs.operation.frozen) w.packs.operation.asOf = w.now;
   if (action === 'pxe' || action === 'disk' || action === 'bios') {
-    return { ok: true, detail: `next boot set to ${BOOT_DEVICES[action]}` };
+    return { ok: true, detail: `next boot: ${action}` };
   }
   const was = h.power.state;
   if (action === 'off' && h.power.state !== 'off') {
@@ -141,7 +137,7 @@ function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail
       });
     }
   }
-  if (action === 'reset') return { ok: true, detail: 'reset sent, booting' };
+  if (action === 'reset') return { ok: true, detail: 'reset' };
   return { ok: true, detail: was === action ? `already ${action}` : `powered ${action}` };
 }
 

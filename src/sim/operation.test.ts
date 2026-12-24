@@ -3,9 +3,10 @@ import { readWire } from '../data/fixtures/snapshot';
 import { expand } from '../data/nodeset';
 import type { PowerAction } from '../data/model';
 import { powerPackState } from '../data/rules';
-import { bootSequence, consoleOf, power } from './operation';
+import { bootSequence, consoleOf, NO_BMC, power } from './operation';
 import { serialize } from './serialize';
 import { consoleWire } from './serialize/console';
+import { operationSummary } from './serialize/operation';
 import { slurmState } from './slurm';
 import { resume } from './slurm-actions';
 import { advance, createWorld, freezeOperation, host, type World } from './world';
@@ -201,7 +202,7 @@ describe('boot device', () => {
 });
 
 describe('the job', () => {
-  it('reports each host in a sentence: what it did, or that nothing was to do', () => {
+  it('reports each host as the worker does: what it did, or that nothing was to do', () => {
     const w = createWorld(NOW);
     // c001 is on, c212 is off.
     const detailsOf = (action: PowerAction) => {
@@ -209,27 +210,22 @@ describe('the job', () => {
       run(w);
       return [job.results.c001.detail, job.results.c212.detail];
     };
-    expect(detailsOf('pxe')).toEqual([
-      'next boot set to the network (PXE)',
-      'next boot set to the network (PXE)',
-    ]);
-    expect(detailsOf('disk')).toEqual(['next boot set to the disk', 'next boot set to the disk']);
-    expect(detailsOf('bios')).toEqual([
-      'next boot set to the BIOS setup',
-      'next boot set to the BIOS setup',
-    ]);
+    expect(detailsOf('pxe')).toEqual(['next boot: pxe', 'next boot: pxe']);
+    expect(detailsOf('disk')).toEqual(['next boot: disk', 'next boot: disk']);
+    expect(detailsOf('bios')).toEqual(['next boot: bios', 'next boot: bios']);
     expect(detailsOf('on')).toEqual(['already on', 'powered on']);
     expect(detailsOf('off')).toEqual(['powered off', 'powered off']);
     expect(detailsOf('off')).toEqual(['already off', 'already off']);
-    expect(detailsOf('reset')).toEqual(['reset sent, booting', 'reset sent, booting']);
+    expect(detailsOf('reset')).toEqual(['reset', 'reset']);
   });
 
-  it('a BMC error host fails the job with "BMC error: no answer"', () => {
+  it('a BMC error host fails the job with what the BMC answered', () => {
     const w = createWorld(NOW);
     const job = power(w, ['c001', 'c330'], 'on', 'jdoe');
     run(w);
     expect(job.state).toBe('failed');
-    expect(job.results.c330).toEqual({ ok: false, detail: 'BMC error: no answer' });
+    expect(NO_BMC).toBe('could not discover Redfish system');
+    expect(job.results.c330).toEqual({ ok: false, detail: NO_BMC });
     expect(job.results.c001.ok).toBe(true);
     expect(hostOf(w, 'c330').power).toBe('bmc');
   });
@@ -280,6 +276,18 @@ describe('the job', () => {
     });
   });
 
+  it('shows no result while it runs, as the worker writes them once every host is done', () => {
+    const w = createWorld(NOW);
+    const job = power(w, expand('c[001-033]'), 'off', 'jdoe');
+    const wire = () => serialize(w, w.now).packJobs.operation[0];
+    run(w);
+    expect(job).toMatchObject({ state: 'running', done: 16 });
+    expect(wire().results).toEqual({});
+    run(w, 2600);
+    expect(job.state).toBe('success');
+    expect(Object.keys(wire().results!)).toHaveLength(33);
+  });
+
   it('says how many hosts failed, as the worker does', () => {
     const w = createWorld(NOW);
     power(w, ['c001', 'c002', 'c330'], 'on', 'jdoe');
@@ -313,6 +321,15 @@ describe('the job', () => {
     );
     run(w);
     expect(() => power(w, ['c001'], 'on', 'jdoe')).not.toThrow();
+  });
+});
+
+describe('the summary', () => {
+  it('says why a BMC is in error', () => {
+    const w = createWorld(NOW);
+    expect(operationSummary(w, w.now).hosts.c330.text).toBe(
+      'BMC error: could not discover Redfish system'
+    );
   });
 });
 

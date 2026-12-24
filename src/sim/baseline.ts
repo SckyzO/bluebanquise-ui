@@ -8,7 +8,7 @@ import { HOUR } from '../data/validate';
 import { computeAlerts } from './alerts';
 import { addLogbookEntry, addNote, claimHosts, markRead, recordAction } from './bbui';
 import { genLogs } from './logs';
-import { initialConsole } from './operation';
+import { initialConsole, NO_BMC } from './operation';
 import { createPlan } from './planner';
 import { uuid, uuidFromSix } from './rng';
 import { forMs } from './rules';
@@ -324,7 +324,7 @@ export function baseline(w: World, now: number): void {
   });
 
   const bmc = required(host(w, 'c330').inv.bmcIp, 'the BMC address of c330');
-  host(w, 'c330').power = { state: 'bmc', detail: 'Redfish timeout after 10 s' };
+  host(w, 'c330').power = { state: 'bmc', detail: NO_BMC };
   latch(
     w,
     'c330',
