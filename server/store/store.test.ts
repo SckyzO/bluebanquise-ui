@@ -168,7 +168,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(await failure(store.host(AKIM, 'c004'))).toMatchObject({ kind: 'unknown' });
   });
 
-  it('with no host list, a host has its record and no write that names one passes', async () => {
+  it('with no host list, a host has its record, and no write that names one passes but a release', async () => {
     await store.claim(JDOE, ['c001'], false);
     cluster = null;
     expect((await store.host(JDOE, 'c001')).claim?.user).toBe('jdoe');
@@ -179,7 +179,18 @@ describe('createServerStore on a SQLite file', () => {
       logbook: [],
     });
     expect(await failure(store.addNote(JDOE, ['c001'], 'x'))).toBeInstanceOf(NoInventory);
-    expect(await failure(store.release(JDOE, ['c001']))).toBeInstanceOf(NoInventory);
+    expect(await failure(store.claim(ALICE, ['c001'], true))).toBeInstanceOf(NoInventory);
+    // Whoever holds a host can let go of it, whatever the packs answer.
+    expect(await failure(store.release(ALICE, ['c001']))).toMatchObject({
+      kind: 'conflict',
+      message: 'jdoe is on c001, not alice.',
+    });
+    expect(await store.release(JDOE, ['c001', 'c002'])).toEqual(['c001']);
+    expect((await store.host(JDOE, 'c001')).claim).toBeNull();
+    expect(await failure(store.release(JDOE, ['c001']))).toMatchObject({
+      kind: 'conflict',
+      message: 'There is no claim on c001.',
+    });
   });
 
   it("asks the packs with the writer's login, and nothing for a viewer", async () => {

@@ -364,7 +364,7 @@ A write in BBUI's store names nodes, and BBUI checks first that the cluster has 
 - **If a private authority signed the certificate,** mount its own certificate, in PEM, as a file that uid 1000 can read, and name it: `-e NODE_EXTRA_CA_CERTS=/etc/bluebanquise-ui/ca.pem`. BBUI reads it when it starts.
 - **Use plain http only when Apache is on the same machine.** The login goes with the request, so over a network anyone on the way could read it.
 
-Until BBUI has read the list once since its start, a write that names a node gets a 503, and BBUI's log says why, for example `the packs answered 302: check BBUI_PACKS_URL`. After that, BBUI keeps the last list when the packs stop answering.
+Until BBUI has read the list once since its start, a write that names a node gets a 503, except a release, which always lets go of what you hold. BBUI's log says why, for example `the packs answered 302: check BBUI_PACKS_URL`. After that, BBUI keeps the last list when the packs stop answering.
 
 ### The database
 

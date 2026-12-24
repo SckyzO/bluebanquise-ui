@@ -45,7 +45,8 @@ export type Caller = { user: string; role: StoreRole; authorization: string };
 /**
  * The store as `src/store/operations.ts` describes it, for the caller of each operation. A refusal
  * rejects with a `StoreError`, and changes nothing. Every operation may reject with an `Outage`;
- * a write also with a `CommitUnknown`, and one that names a host with a `NoInventory`.
+ * a write also with a `CommitUnknown`, and one that names a host, but for a release, with a
+ * `NoInventory`.
  */
 export type ServerStore = {
   revision(): Promise<number>;
@@ -98,6 +99,16 @@ export function createServerStore(deps: {
   const { repository, inventory, now } = deps;
 
   /**
+   * Which hosts the cluster has, or every one when no list was ever read: for what must go on though
+   * the packs are down.
+   */
+  const knownOrAny = (hosts: string[], authorization: string): ReturnType<Inventory['knows']> =>
+    inventory.knows(hosts, authorization).catch((error: unknown) => {
+      if (error instanceof NoInventory) return () => true;
+      throw error;
+    });
+
+  /**
    * A write on hosts, `known` saying which the cluster has. The role comes first: a write
    * that will be refused asks the packs nothing. They are asked before the transaction, which
    * holds up the other writes.
@@ -105,7 +116,8 @@ export function createServerStore(deps: {
   async function writeOn<T>(
     who: Caller,
     hosts: string[],
-    work: (rows: Rows, known: (host: string) => boolean, at: number) => Promise<T>
+    work: (rows: Rows, known: (host: string) => boolean, at: number) => Promise<T>,
+    ask = inventory.knows
   ): Promise<T> {
     needWriter(who);
     let known = (_: string) => false;
@@ -113,7 +125,7 @@ export function createServerStore(deps: {
     // has gone, whatever the packs answer.
     if (hosts.length > 0) {
       needReadable(hosts);
-      known = await inventory.knows(hosts, who.authorization);
+      known = await ask(hosts, who.authorization);
     }
     return repository.write((rows) => work(rows, known, now()));
   }
@@ -128,11 +140,8 @@ export function createServerStore(deps: {
     revision: () => repository.revision(),
 
     async host(who, name) {
-      const known = await inventory.knows([name], who.authorization).catch((error: unknown) => {
-        // A host page opens though the packs are down.
-        if (error instanceof NoInventory) return () => true;
-        throw error;
-      });
+      // A host page opens though the packs are down.
+      const known = await knownOrAny([name], who.authorization);
       const entries = await repository.entriesOn([name]);
       const claims = await repository.claims();
       // A host that left the cluster keeps what was written about it.
@@ -226,16 +235,22 @@ export function createServerStore(deps: {
       }),
 
     release: (who, hosts) =>
-      writeOn(who, hosts, async (rows, known, at) => {
-        const held = await rows.claims();
-        // A host may have left the cluster while somebody held it.
-        const claimed = new Set(held.flatMap((claim) => claim.hosts));
-        checkRelease(hosts, who.user, (host) => known(host) || claimed.has(host));
-        const mine = releaseOf(held, hosts, who.user);
-        await leaveClaims(rows, held, mine);
-        await add(rows, claimEvent(mine, RELEASE, '', who.user, at));
-        return mine;
-      }),
+      writeOn(
+        who,
+        hosts,
+        async (rows, known, at) => {
+          const held = await rows.claims();
+          // A host may have left the cluster while somebody held it.
+          const claimed = new Set(held.flatMap((claim) => claim.hosts));
+          checkRelease(hosts, who.user, (host) => known(host) || claimed.has(host));
+          const mine = releaseOf(held, hosts, who.user);
+          await leaveClaims(rows, held, mine);
+          await add(rows, claimEvent(mine, RELEASE, '', who.user, at));
+          return mine;
+        },
+        // Whoever holds a host can always let go of it.
+        knownOrAny
+      ),
 
     // A viewer has a last visit too.
     async markRead(who) {
