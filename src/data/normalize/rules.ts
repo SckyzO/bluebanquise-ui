@@ -62,6 +62,7 @@ export function fromRules(r: PromRulesResponse, ignore: AlertMatcher[] | null = 
       query: rule.query,
       forMs: rule.duration * 1000,
       keepFiringMs: (rule.keepFiringFor ?? 0) * 1000,
+      evaluated: rule.health !== 'unknown',
       // Never empty: a test of its truth must not take the rule for a healthy one.
       error: rule.health === 'err' ? rule.lastError || 'Prometheus gave no reason' : null,
       condition: conditionOf(rule.query),

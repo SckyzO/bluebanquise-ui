@@ -2,9 +2,12 @@
 import type { Alert, AlertRule, RuleAlert } from '../../data/model';
 import { badgeOf, lineOf, settingText } from '../../data/thresholds';
 import { METRICS } from '../host/metrics';
-import { SEVERITIES } from './groups';
+import { byName, rankOf, SEVERITIES } from './groups';
 
-/** What Prometheus says of a rule's alerts. `hosts` is `[]` for the whole cluster. */
+/**
+ * What Prometheus says of a rule's alerts. `count` is the hosts and the alerts that have none:
+ * `hosts` is `[]` when no alert has a host, and is shorter than `count` when only some do.
+ */
 export type RuleNow =
   | { kind: 'error'; message: string }
   | { kind: 'firing' | 'pending' | 'silenced' | 'inhibited'; count: number; hosts: string[] }
@@ -25,18 +28,6 @@ export interface RuleRow {
   /** The title of the host's chart the rule can draw a line on, null when it draws none. */
   chart: string | null;
   now: RuleNow;
-}
-
-const rankOf = (severity: AlertRule['severity']) => SEVERITIES.indexOf(severity);
-
-function byName<T extends { name: string }>(list: T[]): Map<string, T[]> {
-  const named = new Map<string, T[]>();
-  for (const one of list) {
-    const same = named.get(one.name);
-    if (same === undefined) named.set(one.name, [one]);
-    else same.push(one);
-  }
-  return named;
 }
 
 type Said = { alert: RuleAlert; badge: ReturnType<typeof badgeOf> };
@@ -63,7 +54,7 @@ function nowOf(rules: AlertRule[], said: Said[], known: boolean): RuleNow {
   }
   // The alerts left are ignored ones. Before "unknown": the rules say it with no alert at all.
   if (said.length > 0 || rules.every((r) => r.ignored)) return { kind: 'ignored' };
-  return { kind: known ? 'quiet' : 'unknown' };
+  return { kind: known && rules.every((r) => r.evaluated) ? 'quiet' : 'unknown' };
 }
 
 /**
@@ -108,13 +99,20 @@ export function ruleRows(
     .map(({ row }) => row);
 }
 
-/** "5 min", "At once" or "No" for 0, or "5 min, critical 10 min" when the severities differ. */
+/**
+ * "5 min", "At once" or "No" for 0, or "5 min, critical 10 min" when the severities differ. The first
+ * delay is that of each severity not named: one that is named has all of its delays written.
+ */
 export function delayText({ conditions }: RuleRow, delay: 'forMs' | 'keepFiringMs'): string {
   const none = delay === 'forMs' ? 'At once' : 'No';
   const textOf = (ms: number) => (ms === 0 ? none : settingText(ms));
   const [first, ...others] = conditions;
+  const differs = (c: RuleRow['conditions'][number]) => c[delay] !== first[delay];
+  const named = new Set(others.filter(differs).map((c) => c.severity));
+  // The first delay is written already for its own severity.
+  named.delete(first.severity);
   const different = others
-    .filter((c) => c[delay] !== first[delay])
+    .filter((c) => differs(c) || named.has(c.severity))
     .map((c) => `${c.severity} ${textOf(c[delay]).toLowerCase()}`);
   return [textOf(first[delay]), ...new Set(different)].join(', ');
 }

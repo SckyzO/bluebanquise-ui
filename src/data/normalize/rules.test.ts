@@ -60,6 +60,7 @@ describe('fromRules', () => {
         query: 'instance:node_memory_available:percent < 10',
         forMs: 300_000,
         keepFiringMs: 600_000,
+        evaluated: true,
         error: null,
         condition: { measure: 'instance:node_memory_available:percent', op: '<', value: 10 },
         ignored: false,
@@ -86,6 +87,11 @@ describe('fromRules', () => {
   it('keeps the error of a rule Prometheus cannot evaluate', () => {
     expect(one({ health: 'err', lastError: 'many-to-many' }).error).toBe('many-to-many');
     expect(one({ health: 'unknown' }).error).toBeNull();
+  });
+
+  it('says of a rule whether Prometheus has evaluated it', () => {
+    const health = ['ok', 'err', 'unknown'] as const;
+    expect(health.map((h) => one({ health: h }).evaluated)).toEqual([true, true, false]);
   });
 
   it.each([undefined, ''])('gives a text to an error with the reason %j', (lastError) => {

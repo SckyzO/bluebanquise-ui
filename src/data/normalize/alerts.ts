@@ -128,6 +128,7 @@ export function fromRuleAlerts(
         activeAt: Date.parse(alert.activeAt),
         keepFiringSince: ended > 0 ? ended : null,
         ignored: !kept(alert),
+        labels,
       };
       return { id: labelSetId(labels), found };
     })

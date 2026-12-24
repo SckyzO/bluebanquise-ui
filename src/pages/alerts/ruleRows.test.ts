@@ -41,7 +41,7 @@ const rulesOf = (...list: Partial<PromAlertingRule>[]): AlertRule[] =>
   });
 const MEMORY = rulesOf({ query: `${AVAILABLE} < 5`, labels: CRITICAL }, {});
 
-/** An alert as Prometheus holds it. */
+/** An alert as Prometheus holds it. Its labels only count when it has no host. */
 const alert = (over: Partial<RuleAlert> = {}): RuleAlert => ({
   name: 'HostOutOfMemory',
   severity: 'warning',
@@ -50,6 +50,7 @@ const alert = (over: Partial<RuleAlert> = {}): RuleAlert => ({
   activeAt: NOW,
   keepFiringSince: null,
   ignored: false,
+  labels: {},
   ...over,
 });
 /** The same, as Alertmanager has it. */
@@ -130,6 +131,38 @@ describe('ruleRows', () => {
       expect(nowOf([cluster, alert()])).toEqual({ kind: 'firing', count: 2, hosts: ['mg1'] });
     });
 
+    describe('of alerts with no host, told apart by their labels', () => {
+      const pdu = (device: string) => ({ alertname: 'HostOutOfMemory', device });
+      const there = (state: Alert['state'], labels: Record<string, string>) =>
+        // With the external label that Prometheus adds on the way.
+        am(state, { host: null, labels: { ...labels, cluster: 'atlas' } });
+      const two = [pdu('pdu1'), pdu('pdu2')].map((labels) => alert({ host: null, labels }));
+
+      it('one that Alertmanager does not have yet fires beside a silenced one', () => {
+        const alerts = [there('silenced', pdu('pdu1'))];
+        expect(nowOf(two, alerts)).toEqual({ kind: 'firing', count: 1, hosts: [] });
+      });
+
+      it('one that notifies does not make the silenced one fire', () => {
+        const alerts = [there('silenced', pdu('pdu1')), there('firing', pdu('pdu2'))];
+        expect(nowOf(two, alerts)).toEqual({ kind: 'firing', count: 1, hosts: [] });
+        expect(nowOf(two.slice(0, 1), alerts)).toEqual({ kind: 'silenced', count: 1, hosts: [] });
+      });
+
+      it('one that has a part of the labels of another is not taken for it', () => {
+        const part = { alertname: 'HostOutOfMemory' };
+        const alerts = [there('silenced', pdu('pdu1')), there('inhibited', part)];
+        const found = nowOf([alert({ host: null, labels: part })], alerts);
+        expect(found).toEqual({ kind: 'inhibited', count: 1, hosts: [] });
+      });
+
+      it('a silenced one that the list still shows as pending is silenced', () => {
+        const labels = pdu('pdu1');
+        const alerts = [am('pending', { host: null, labels }), there('silenced', labels)];
+        expect(nowOf(two.slice(0, 1), alerts)).toMatchObject({ kind: 'silenced' });
+      });
+    });
+
     it('that it fires, before Alertmanager has it', () => {
       expect(nowOf([alert()], [])).toMatchObject({ kind: 'firing', count: 1 });
     });
@@ -160,6 +193,14 @@ describe('ruleRows', () => {
     it('nothing sure without the alerts of Prometheus, but for those it had', () => {
       expect(nowOf([], [], false)).toEqual({ kind: 'unknown' });
       expect(nowOf([alert()], [], false)).toMatchObject({ kind: 'firing', count: 1 });
+    });
+
+    it('nothing sure while Prometheus has not evaluated one of its rules yet', () => {
+      const rules = rulesOf({}, { labels: CRITICAL, health: 'unknown' });
+      expect(nowOf([], [], true, rules)).toEqual({ kind: 'unknown' });
+      expect(nowOf([alert()], [], true, rules)).toMatchObject({ kind: 'firing', count: 1 });
+      const ignored = rules.map((r) => ({ ...r, ignored: true }));
+      expect(nowOf([], [], true, ignored)).toEqual({ kind: 'ignored' });
     });
 
     it('that the site ignores it, by an alert or by the rules', () => {
@@ -231,6 +272,14 @@ describe('delayText', () => {
   it('says a different delay once', () => {
     const slow = { duration: 600, labels: CRITICAL };
     expect(delayText(rowOf({}, slow, slow), 'forMs')).toBe('5 min, critical 10 min');
+  });
+
+  it('writes every delay of a severity that has a different one', () => {
+    const critical = (duration: number) => ({ duration, labels: CRITICAL });
+    const both = '5 min, critical 10 min, critical 5 min';
+    expect(delayText(rowOf({}, critical(600), critical(300)), 'forMs')).toBe(both);
+    const second = rowOf({}, { duration: 600 }, critical(300));
+    expect(delayText(second, 'forMs')).toBe('5 min, warning 10 min');
   });
 
   it('names the severity of a second rule of the same one', () => {

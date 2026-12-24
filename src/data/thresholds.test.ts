@@ -195,6 +195,7 @@ describe('ruleNote', () => {
     activeAt: NOW - activeMs,
     keepFiringSince: null,
     ignored: false,
+    labels: {},
     ...over,
   });
   const pending = (activeMs: number, over: Partial<RuleAlert> = {}) =>
@@ -261,6 +262,15 @@ describe('ruleNote', () => {
       expect(note({ thresholds: covered(warning, broken) }).text).toBe(
         ' fires after 5 min above, alert state unknown'
       );
+    });
+
+    it('nor for one it has not evaluated yet, as after a restart', () => {
+      const unread = line(`${AVAILABLE} < 5`, { ...CRITICAL, health: 'unknown' });
+      expect(note({ thresholds: covered(warning, unread) }).text).toBe(
+        ' fires after 5 min above, alert state unknown'
+      );
+      const ruleAlerts = [active(8 * MINUTE)];
+      expect(note({ thresholds: covered(warning, unread), ruleAlerts }).badge).toBe('Firing');
     });
 
     it('uses the `for` of the rule that covers the host, among two of one name', () => {

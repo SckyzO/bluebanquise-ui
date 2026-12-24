@@ -855,6 +855,7 @@ describe('the thresholds of the alert rules', () => {
           activeAt: NOW - 11 * MINUTE,
           keepFiringSince: null,
           ignored: false,
+          labels: {},
         },
       ],
     });

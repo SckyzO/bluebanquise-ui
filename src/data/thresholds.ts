@@ -117,15 +117,34 @@ const BADGE_ORDER: Record<Badge, number> = {
 const SEVERITY_ORDER: Record<RuleLine['severity'], number> = { critical: 0, warning: 1 };
 
 /**
+ * The alerts of Alertmanager for one of Prometheus. On a host, all those of its name and severity.
+ * With no host, the labels alone tell two apart: Alertmanager's has all of them, and the external
+ * ones that Prometheus adds. A twin with more labels has them too, so the fewest win.
+ */
+function pairedWith(alert: RuleAlert, alerts: Alert[]): Alert[] {
+  // The pending ones of the list come from Prometheus.
+  const there = alerts.filter((a) => a.state !== 'pending');
+  if (alert.host !== null) {
+    return there.filter(
+      (a) => a.name === alert.name && a.severity === alert.severity && a.host === alert.host
+    );
+  }
+  const labels = Object.entries(alert.labels);
+  const size = (a: Alert) => Object.keys(a.labels).length;
+  return there
+    .filter((a) => labels.every(([name, value]) => a.labels[name] === value))
+    .sort((a, b) => size(a) - size(b))
+    .slice(0, 1);
+}
+
+/**
  * The state is Prometheus's. Alertmanager only says whether a firing alert is held back. `alerts`
  * never has one the site ignores.
  */
 export function badgeOf(alert: RuleAlert, alerts: Alert[]): Badge {
   if (alert.ignored) return 'Ignored by BBUI';
   if (alert.state === 'pending') return 'Pending';
-  const states = alerts
-    .filter((a) => a.name === alert.name && a.severity === alert.severity && a.host === alert.host)
-    .map((a) => a.state);
+  const states = pairedWith(alert, alerts).map((a) => a.state);
   // A rule can give one alert per sensor: one that still notifies is enough.
   if (states.includes('firing')) return 'Firing';
   if (states.includes('silenced')) return 'Silenced';
@@ -214,8 +233,9 @@ export function ruleNote({
 
   const { name, forMs } = line.rule;
   const fires = forMs === 0 ? 'at once' : `after ${settingText(forMs)}`;
-  // No alert proves nothing when BBUI cannot read them, or Prometheus cannot evaluate a rule.
-  const proven = alertsKnown && thresholds.covering.every(({ rule }) => rule.error === null);
+  // No alert proves nothing when BBUI cannot read them, or Prometheus did not evaluate a rule.
+  const proven =
+    alertsKnown && thresholds.covering.every(({ rule }) => rule.evaluated && rule.error === null);
   const unknown = proven ? '' : ', alert state unknown';
   return { badge: null, rule: name, text: ` fires ${fires} above${unknown}` };
 }

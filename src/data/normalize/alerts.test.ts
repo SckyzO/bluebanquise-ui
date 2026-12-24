@@ -257,6 +257,7 @@ describe('fromRuleAlerts', () => {
         activeAt: Date.parse('2026-11-15T12:29:20.123Z'),
         keepFiringSince: Date.parse('2026-11-15T12:40:00.987Z'),
         ignored: false,
+        labels: { alertname: 'HostOutOfMemory', host: 'c017', severity: 'critical' },
       },
     ]);
   });
