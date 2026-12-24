@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19, TypeScript, Vitest, Playwright, the lab, the packs' APIs at `bluebanquise/bluebanquise` `dfaa2f15`.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-real-sources-design.md`, called "the spec" below, sections 1, 3, 4, 7, 9 and 10. Mockup: `mockup/real-sources.html`, its screens Now, host and Overview. Issue #262 and its comments. The order of the pull requests is in `2026-12-22-real-sources.md`. Where this plan and `main` differ, `main` is right: it was written on `5c17cfc`, before #122 lot 2, S4b and S4c.
+**Spec:** `docs/superpowers/specs/2026-12-22-real-sources-design.md`, called "the spec" below, sections 1, 3, 4, 7, 9 and 10. Mockup: `mockup/real-sources.html`, its screens Now, host and Overview. Issue #262 and its comments. The order of the pull requests is in `2026-12-22-real-sources.md`. Where this plan and `main` differ, `main` is right: it was written on `5c17cfc` and read again on `eab7ffb`, with S4b in, but before #122 lot 2, #272's 2a and S4c. The plan of #272's Operation, `2026-12-24-real-packs-operation.md`, says what 2a changes.
 
 ## #262 is three pull requests
 
@@ -17,7 +17,7 @@ One would touch about 90 files and could not be reviewed as a whole. Each of the
 | PR | Title | Waits on | Tasks |
 |---|---|---|---|
 | 3a | `feat(live): read the packs` | S4c | 1 to 6 |
-| 3b | `feat(live): show a host and what needs a hand` | 3a | 7 to 12 |
+| 3b | `feat(live): show a host and what needs a hand` | 3a, and #272's 2a for the console | 7 to 12 |
 | 3c | `feat(settings): show a live site its settings` | Nothing | 13 |
 
 - **3a** connects the map, the Overview's host tiles and recent actions, the watch list, Hosts and Slurm. Operations, the host page and the two Operations tiles still say "Not connected yet": they need each host's own routes.
@@ -26,12 +26,12 @@ One would touch about 90 files and could not be reviewed as a whole. Each of the
 
 ## Decisions
 
-Mine, to check while reading. The first four are for the maintainer to confirm.
+I settled the first four on 2026-12-24, and approved the plan with them: one subagent per task, a review after each. The others are choices of detail made while writing it.
 
 1. **Three pull requests**, as above.
-2. **`alerts.bmcDown` leaves the spec.** Nothing in BBUI reads a BMC alert by name: a mute BMC comes from Operation's own state. A setting with no reader would be dead code.
+2. **`alerts.bmcDown` leaves the spec.** Nothing in BBUI reads a BMC alert by name: a mute BMC comes from Operation's own state. A setting with no reader would be dead code. The specs are corrected with this plan.
 3. **A pack that hangs is asked again after 2 minutes, not 10.** The 10 minutes protect the reader from the browser's login window, and a request that hangs may be that window left open. For a pack read every 30 s, 10 blind minutes cost more than one more window every 2. A pack that answers 401 to a good login still waits 10 minutes.
-4. **The build does not wait for #272.** Only Supervision has been compared with the real pack. I read the sources of the other three at the pinned commit for this plan, and "Read in the packs" has what differs.
+4. **The build does not wait for #272's comparisons.** Supervision has been compared with the real pack, and Operation tried for the plan of its own comparison. For Slurm and the federator I read the sources at the pinned commit. "Read in the packs" has what differs. The one part to wait for is 2a, a fix of the console that 3b reads.
 5. **Connections.** A browser keeps 6 to one origin over HTTP/1.1. Prometheus gets 3 (the charts, #122's coverage questions and every poll together), the packs and the federator 2 in all and 1 each, which leaves 1 for Alertmanager and `/me`. So the hosts of `watchHosts` are read one at a time, not 4 as the spec says.
 6. **A pack's reads stop together.** When one of them has to wait (a 401, a hang), the others of that pack fail with the same sentence and send nothing. Each would open a login window of its own.
 7. **`/me` is asked before a pack's read only if its last answer is more than 5 s old.** A hundred hosts in maintenance would otherwise mean two hundred `/me`.
@@ -48,7 +48,7 @@ Mine, to check while reading. The first four are for the maintainer to confirm.
 
 ## Read in the packs
 
-In the sources at `dfaa2f15`, not seen on a site:
+In the sources at `dfaa2f15`, not seen on a site. The rows on the console come from #272's trial of the real Operation, which did not see the 256 KiB limit:
 
 | Fact | Consequence |
 |---|---|
@@ -57,7 +57,9 @@ In the sources at `dfaa2f15`, not seen on a site:
 | A route that does not exist is a 404 in HTML. A host the pack does not have is a 404 in JSON, on every route of that host, `/config` included | Tasks 2 and 8: the route is missing only when the same host's detail has just answered |
 | Until Slurm's worker has read Slurm once, `api/hosts` is a 200 with `hosts: []`, `cpus: {}`, `jobs: {}` and `as_of: null`. The summary has no host, and the current time as `as_of` | Task 1: `as_of: null` is no answer yet, or the page would say "Every node is in production" |
 | When its worker cannot read Slurm, the summary is still a 200: `state: "error"`, text `Slurm not read: <why>`, and an `as_of` that ages | The tile shows the text. Hosts turn gray by the rule that exists |
-| The console's first answer holds the last 64 KiB, the next ones 256 KiB at most. A host with no log is a 404 whose `error` says which file is missing | Tasks 8 and 9 |
+| The console's first answer holds the last 64 KiB, the next ones 256 KiB at most. A host with no log is a 404: `No console log for c001: /var/log/conman/c001.log does not exist (is the host in conman.conf, is conman running?)` | Tasks 8 and 9. The lab never gives that 404: a fixture does |
+| The console's `offset` counts the bytes of the file, not those of `text`, which has lost its carriage returns and its colors | Task 8 sends back the one it received, and never computes it |
+| Each console line starts with its date, and the notes of `conmand` with `<ConMan>`. A color cut between two answers leaves a few characters such as `[32m` | 2a settles the tones. The characters stay: BBUI cannot tell them from the text |
 | `GET api/jobs` exists in Operation and Slurm: the last 50 jobs of the cluster, or of one host with `?host=`. Supervision has none | Task 2, decision 17 |
 | Each API is one process, and each request costs a password hash | Decision 5 |
 
@@ -86,24 +88,25 @@ In the sources at `dfaa2f15`, not seen on a site:
 
 | PR | Files |
 |---|---|
-| 3a | **New:** `src/data/{readError,packs}.ts`, `src/live/packs.ts`, `src/live/fixtures/{supervision,operation,slurm}*.json`, `lab/tests/browser/packs.spec.ts`. **Data:** `src/config.ts`, `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs,metrics}.ts`, `src/data/fixtures/snapshot.ts`, `src/sim/index.ts`, `src/sim/serialize/{index,metrics}.ts`. **Live:** `src/live/{index,reads,queries,http,poller,gate}.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site,pages,routes}.ts*`, `src/app/{notConnected,hostRoute,Palette,WatchList,Notifications}.tsx`. **Components:** `src/components/{eventLooks.ts,mapLayers.ts,ClusterMap.tsx,ActionsTable.tsx}`. **Pages:** `src/pages/{Overview,Hosts,Slurm}.tsx`, `src/pages/overview/{Kpis,MapCard,RecentActions,SourceTiles}.tsx`, `src/pages/hosts/{HostsTab,GroupsTab}.tsx`, `src/pages/hosts/useProbeGroups.ts`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/pages/alerts/unanswered.ts`, `src/pages/host/ChartsOnly.tsx`, `src/pages/fixtures/livePage.tsx`, `src/pages/operations/fixtures/ops.ts`. **Lab and docs:** `lab/tests/browser/live-mode.spec.ts`, `lab/config/bbui/config.json.template`, `README.md`, `docs/monitoring-requirements.md` |
-| 3b | **New:** `src/live/{hosts,console}.ts`, `src/data/{hostEvents,probeOutput}.ts`, `src/data/useConsole.ts`, `src/live/fixtures/host*.json`, `lab/tests/browser/{host,now}.spec.ts`. **Deleted:** `src/pages/host/ChartsOnly.tsx`. **Data:** `src/data/{model,source,production,hostJournal,verdict,systemStates,runAction}.ts`, `src/data/normalize/{index,supervision,console}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`. **Live:** `src/live/index.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site}.ts`, `src/app/{notConnected,hostRoute,routes,Shell}.tsx`. **Pages:** `src/pages/{Host,Operations,Overview}.tsx`, `src/components/Console.tsx`, `src/pages/host/{sections.ts,production.ts,attention.ts,HostActionDialogs,HostPageHeader,SectionLinks,SectionPage,OverviewTab,JobsTab,HostLogs,Probes,ProbesSummary,ProbeSources,Drift,IdentityCard,Inventory,InventoryTab,GpusCard,JobsCard,HostJobs,LatestLogs,JournalCard,JournalPage,JournalLines,TodoCard,NextLine}*`, `src/pages/operations/{useOperations,issues,stages,facts,params}.ts`, `src/pages/operations/{NowTab,StageCounters,StaleNotices,ItemsTable,IssuePanel}.tsx`, `src/pages/overview/OperationsTiles.tsx`, `src/pages/operations/fixtures/{ops,source}.ts`, `src/pages/fixtures/livePage.tsx`. **Lab and docs:** `lab/tests/browser/{alerts,live-mode}.spec.ts`, `README.md`, `docs/monitoring-requirements.md` |
+| 3a | **New:** `src/data/{readError,packs}.ts`, `src/live/packs.ts`, `src/live/fixtures/{supervision,operation,slurm}*.json`, `lab/tests/browser/packs.spec.ts`. **Data:** `src/config.ts`, `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs,metrics}.ts`, `src/data/fixtures/snapshot.ts`, `src/sim/index.ts`, `src/sim/serialize/{index,metrics}.ts`. **Live:** `src/live/{index,reads,queries,http,poller,gate}.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site,pages,routes}.ts*`, `src/app/{notConnected,hostRoute,Palette,WatchList,Notifications}.tsx`. **Components:** `src/components/{eventLooks.ts,mapLayers.ts,ClusterMap.tsx,ActionsTable.tsx}`. **Pages:** `src/pages/{Overview,Hosts,Slurm}.tsx`, `src/pages/overview/{Kpis,MapCard,RecentActions,SourceTiles}.tsx`, `src/pages/hosts/{HostsTab,GroupsTab}.tsx`, `src/pages/hosts/useProbeGroups.ts`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/pages/alerts/unanswered.ts`, `src/pages/host/ChartsOnly.tsx`, `src/pages/fixtures/livePage.tsx`, `src/pages/operations/fixtures/ops.ts`. **Lab and docs:** `lab/tests/browser/live-mode.spec.ts`, `lab/config/bbui/config.json.template`, `README.md`, `CLAUDE.md`, `docs/monitoring-requirements.md` |
+| 3b | **New:** `src/live/{hosts,console}.ts`, `src/data/{hostEvents,probeOutput}.ts`, `src/data/useConsole.ts`, `src/live/fixtures/host*.json`, `lab/tests/browser/{host,now}.spec.ts`. **Deleted:** `src/pages/host/ChartsOnly.tsx`. **Data:** `src/data/{model,source,production,hostJournal,verdict,systemStates,runAction}.ts`, `src/data/normalize/{index,supervision,console}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/{index,operation}.ts`. **Live:** `src/live/index.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site}.ts`, `src/app/{notConnected,hostRoute,routes,Shell}.tsx`. **Pages:** `src/pages/{Host,Operations,Overview}.tsx`, `src/components/Console.tsx`, `src/pages/host/{sections.ts,production.ts,attention.ts,HostActionDialogs,HostPageHeader,SectionLinks,SectionPage,OverviewTab,JobsTab,HostLogs,Probes,ProbesSummary,ProbeSources,Drift,IdentityCard,Inventory,InventoryTab,GpusCard,JobsCard,HostJobs,LatestLogs,JournalCard,JournalPage,JournalLines,TodoCard,NextLine}*`, `src/pages/operations/{useOperations,issues,stages,facts,params}.ts`, `src/pages/operations/{NowTab,StageCounters,StaleNotices,ItemsTable,IssuePanel}.tsx`, `src/pages/overview/OperationsTiles.tsx`, `src/pages/operations/fixtures/{ops,source}.ts`, `src/pages/fixtures/livePage.tsx`. **Lab and docs:** `lab/tests/browser/{alerts,live-mode}.spec.ts`, `README.md`, `CLAUDE.md`, `docs/monitoring-requirements.md` |
 | 3c | **New:** `src/pages/settings/{ReadOnlySettings,ConfigFileCard}.tsx`. `src/pages/Settings.tsx`, `src/pages/settings/tabs/DataTab.tsx`, `src/app/configOverridesContext.ts`, `src/app/{startLive,site,pages}.ts`, `src/app/notConnected.tsx`, `src/pages/fixtures/livePage.tsx`, `lab/tests/browser/settings.spec.ts` (new), `README.md` |
 
 The test beside each file is part of its row.
 
 | With | 3a | 3b | 3c |
 |---|---|---|---|
-| **#122 lot 2** (PR A, then PR B) | `src/data/{model,wire}.ts`, `src/data/normalize/index.ts`, `src/sim/index.ts`, `src/live/{index,reads,queries}.ts`, `src/live/fixtures/site.ts`, `src/pages/operations/fixtures/ops.ts`, `README.md`, `docs/monitoring-requirements.md` | `src/data/{model,source}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/live/fixtures/site.ts`, `src/pages/host/GpusCard.tsx`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Host.test.tsx`, `src/pages/host/*.test.tsx`, `README.md` | `README.md` |
-| **S4b** (#133) | `src/data/wire.ts`, `src/sim/index.ts`, `README.md` | `src/sim/index.ts`, `README.md` | `README.md` |
+| **#122 lot 2** (PR A, then PR B) | `src/data/{model,wire}.ts`, `src/data/normalize/index.ts`, `src/sim/index.ts`, `src/live/{index,reads,queries}.ts`, `src/live/fixtures/site.ts`, `src/pages/operations/fixtures/ops.ts`, `README.md`, `docs/monitoring-requirements.md` | `src/data/{model,source}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/live/fixtures/site.ts`, `src/pages/host/GpusCard.tsx`, `src/pages/operations/fixtures/ops.ts`, `src/data/systemStates.test.ts`, `src/pages/operations/IssuePanel.test.tsx`, `src/pages/Host.test.tsx`, `src/pages/host/*.test.tsx`, `README.md` | `README.md` |
+| **#272 2a** | `src/sim/index.test.ts` | `src/data/normalize/console.ts` and its test, `src/sim/operation.ts`, `src/sim/index.test.ts` | None |
+| **#272 2b** | `README.md`, `CLAUDE.md` | `README.md`, `CLAUDE.md`, and the path of `lab/packs/recorded/real.json` | `README.md` |
 | **S4c** (#133) | `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Slurm.test.tsx`, `src/app/Palette.test.tsx` | `src/data/{source,runAction}.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/{NowTab,IssuePanel}.tsx`, `src/pages/operations/fixtures/`, `src/pages/host/HostActionDialogs.tsx`, `src/pages/Host.test.tsx` | None |
 | **S4d** (#133), after 3b | `src/live/{index,reads,http}.ts` | `src/live/index.ts`, `src/data/source.ts`, `src/sim/index.ts`, `src/pages/Operations.tsx`, `src/pages/operations/NowTab.tsx`, `src/pages/overview/OperationsTiles.tsx`, the host page | `README.md` |
 | **#263**, after 3b | Nearly all of `src/data` and `src/live`, `src/pages/{Overview,Slurm}.tsx`, `src/pages/slurm/{Kpis,Jobs}.tsx`, `src/app/{startLive,site,notConnected}*` | `src/data/hostJournal.ts`, `src/pages/host/{LatestLogs,JobsCard,JournalCard}.tsx`, `src/pages/host/SectionPage.tsx` | `src/app/{startLive,site,notConnected}*` |
 | **#268** | `README.md` | `README.md` | `README.md` |
 
-- **The order stands:** #122 PR A, S4b, #122 PR B, S4c, 3a, 3b, S4d, #263. 3c fits anywhere.
-- **If S4c is late, 3a can go before it.** They share `src/sim/index.ts`, `src/live/index.ts` and the fixture `ops.ts`, in different functions, and two tests. 3b cannot: S4c rewrites the calls of the pages it changes.
-- **3a's first task needs #122 PR A merged,** which changes `fromWire` and the reads.
+- **The order:** #122 PR A (#287), then #272's 2a and #122 PR B side by side, S4c, 3a, 3b, S4d, #263. 3c can start at any time.
+- **Why it holds:** 3a's first task needs #122 PR A, which changes `fromWire` and the reads. 3b needs 2a, which settles the console's text, and S4c, which rewrites the calls of the pages it changes.
+- **2b comes after 2a, when its files are free.** It renames `recorded/real.json` to `recorded/supervision.real.json`: of 2b and 3b, the second to merge corrects the path.
 
 ---
 
@@ -305,7 +308,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 - [ ] **Step 2: Correct** `live-mode.spec.ts`: Hosts and Slurm show their content, Operations and Logs "Not connected yet".
 - [ ] **Step 3: Run** `make lab-test`. Expected: PASS.
 - [ ] **Step 4: Compare** Overview with the mockup at 2560 x 1440 on the running lab (**ask the Tech Lead before `make lab-up`**). With the packs' four reads added, count the browser's requests over a minute, and stop one pack's API to see the banner and the other tiles.
-- [ ] **Step 5: Write** the README (what a live site shows now, `slurm.timeZone`) and `docs/monitoring-requirements.md`.
+- [ ] **Step 5: Write** the README (what a live site shows now, `slurm.timeZone`), `docs/monitoring-requirements.md`, and the two places of `CLAUDE.md` that say what a live site reads: its first paragraph and the line on `src/live/`.
 - [ ] **Step 6: Commit** `test(lab): read the lab's packs in a browser`.
 
 ---
@@ -316,7 +319,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 
 **Files:**
 - Create: `src/data/hostEvents.ts`, `src/data/useConsole.ts`
-- Modify: `src/data/{model,source,runAction}.ts`, `src/data/normalize/{index,supervision,console}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/components/Console.tsx`, `src/pages/Host.tsx`, `src/pages/operations/useOperations.ts`, `src/pages/operations/fixtures/{ops,source}.ts`, what the compiler names, and the tests that build a `DataSource`
+- Modify: `src/data/{model,source,runAction}.ts`, `src/data/normalize/{index,supervision,console}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/{index,operation}.ts`, `src/live/index.ts`, `src/components/Console.tsx`, `src/pages/Host.tsx`, `src/pages/operations/useOperations.ts`, `src/pages/operations/fixtures/{ops,source}.ts`, what the compiler names, and the tests that build a `DataSource`
 - Test: `src/data/{source,hostEvents}.test.ts*`, `src/data/normalize/{supervision,console}.test.ts`, `src/sim/index.test.ts`
 
 **Interfaces — produces:**
@@ -363,11 +366,12 @@ export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail):
 ```
 
 - `HostDetail.console` goes: the Console section uses `useConsole(host)`, over `tailConsole`.
+- **`appendConsole` replaces `fromConsole`,** in the simulator's `consoleOf` too, and keeps `toneOf` as 2a leaves it, with the tests of both. A line that goes on takes its tone from its whole text: `[  O` then `K  ] Started` is `ok`.
 - **With no `config`,** the checks are those of the last pass: `ssh` first when `probes.ssh` is not null, the probes in the pack's order with the arguments the pass gives, `drift` last when it is there.
 - The simulator gives every part, `reads` at `w.now`, `events` as the snapshot has them, `watchHosts` does nothing, and `tailConsole` calls back at once and when the text changes.
 - The live source gives `loading`, then `supervision: null` and `store: null`, until Task 8.
 
-- [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/real.json` (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
+- [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/real.json`, or `supervision.real.json` once 2b is in (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change, and a dated line cut in the middle of its `[  OK  ]`; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/sim/index.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement,** then follow the compiler. Callers that need a detail test `detail?.status === 'ready'`.
 - [ ] **Step 4: Run** `make check` and `make test-screens`. Expected: PASS, no picture differs.
@@ -413,7 +417,7 @@ export const MAINTENANCE_MAX = 100;
 - A console answer after the section has gone is dropped. A failure keeps the lines.
 - The first answer starts in the middle of a line when the log is longer than its 64 KiB: with `offset` above 65,536, its first line is dropped. Not after a later `reset`, which reads from the start of a new file.
 
-- [ ] **Step 1: Write the failing tests** on the fakes: each row of the table over 11 minutes; 120 hosts in maintenance make 200 requests, one at a time, and the summary is still read every 30 s meanwhile; one of them changes state and is read again alone; the page and Now both watch c017; c017 then c018 within 100 ms, with c017's answer last; the two meanings of a 404 on `/config`; the console: offsets sent back, a first answer with `offset` 70,000 and one with 60,000, a `reset`, the 404 "No console log for c017: …" as its failure; a viewer's `watchHosts` sends nothing.
+- [ ] **Step 1: Write the failing tests** on the fakes: each row of the table over 11 minutes; 120 hosts in maintenance make 200 requests, one at a time, and the summary is still read every 30 s meanwhile; one of them changes state and is read again alone; the page and Now both watch c017; c017 then c018 within 100 ms, with c017's answer last; the two meanings of a 404 on `/config`; the console: offsets sent back, a first answer with `offset` 70,000 and one with 60,000, a `reset`, the 404 of a host with no log, with the pack's whole sentence as its failure; a viewer's `watchHosts` sends nothing.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/live`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run it again.** Expected: PASS.
@@ -500,10 +504,10 @@ An alert whose machine is not in the inventory is already counted among those th
 
 **Files:** `lab/tests/browser/{host,now}.spec.ts` (new), `lab/tests/browser/{alerts,live-mode}.spec.ts`, `README.md`, `docs/monitoring-requirements.md`.
 
-- [ ] **Step 1: Write the lab tests.** Put c017 in maintenance as jdoe through the pack, with a reason: Now shows who and why within 35 s, and its Events tab the event. Its Console tab shows lines. `/hosts/g042/gpus` has its GPUs, `/hosts/c017/metrics` its charts (`alerts.spec.ts` looks for them on the Overview address: move it). With the proposed routes off: the Probes tab lists the checks, without "Where the probes come from". An `afterEach` ends the maintenance and switches the routes back on. As akim: Now has the host, with "—" under Who, and no request to `hosts/<host>`.
+- [ ] **Step 1: Write the lab tests.** Put c017 in maintenance as jdoe through the pack, with a reason: Now shows who and why within 35 s, and its Events tab the event. Its Console tab shows lines. After the test resets a node that runs no job through Operation, that node's Console keeps the lines it had and adds those of the boot, and the test waits until the node is up again. `/hosts/g042/gpus` has its GPUs, `/hosts/c017/metrics` its charts (`alerts.spec.ts` looks for them on the Overview address: move it). With the proposed routes off: the Probes tab lists the checks, without "Where the probes come from". An `afterEach` ends the maintenance and switches the routes back on. As akim: Now has the host, with "—" under Who, and no request to `hosts/<host>`.
 - [ ] **Step 2: Run** `make lab-test`. Expected: PASS.
 - [ ] **Step 3: Compare** Now and the host page with the mockup at 2560 x 1440 on the running lab (**ask the Tech Lead first**). What waits for #263 is the only difference allowed.
-- [ ] **Step 4: Write** the README and `docs/monitoring-requirements.md`.
+- [ ] **Step 4: Write** the README, `docs/monitoring-requirements.md` and the same two places of `CLAUDE.md`.
 - [ ] **Step 5: Commit** `test(lab): follow a host of the lab in a browser`.
 
 ---
@@ -548,13 +552,13 @@ The mockup has no Settings screen. The pull request shows pictures of the page a
 |---|---|
 | #263 | The audit lines repeat some of a host's events (a maintenance, an acknowledge): `hostEvents` drops doubles by id only. `Needs` and `SitePart` go |
 | #265 | A row of Now that holds host-down alerts of several names is silenced by one name |
-| #264 | The buttons of the steps, "Probe now", drain and resume; the entries BBUI keeps itself in `Snapshot.actions` |
+| #264 | A power job says `Waiting for the worker` for up to a second, and its `results` stay `{}` until it ends. The buttons of the steps, "Probe now", drain and resume; the entries BBUI keeps itself in `Snapshot.actions` |
 | S4d | With Prometheus and two packs hung, the store's requests share the last connection with Alertmanager. `store` is no longer null: the record step, the Journal's name and Now's hidden parts come back by themselves. The age of a failed check, from `firstSeen` |
-| #272 | The comparison with the real Operation, Slurm and federator |
+| #272 | The comparison with the real Operation (2b), Slurm and federator |
 
 ## Not checked
 
-- No route of Operation, Slurm or the federator has been asked for real: I read their sources.
+- No route of Slurm or the federator has been asked for real: I read their sources. Operation's were, in #272's trial, on 3 nodes with simulated BMCs.
 - Whether a browser gives a second login window when a request that waits behind the first is given up after 35 s. The 2 minutes of decision 3 rest on it.
-- The console's `offset`: the lab gives the whole text again, with `reset: true`, whenever it changes. Only unit tests follow a log that grows.
+- A console log that rotates, one longer than 64 KiB, and an answer of 256 KiB: the lab keeps 400 lines and never rotates, so only fixtures test them.
 - The time to read 100 hosts in maintenance one at a time. At 53 ms a password check (measured by Base BBUI), 200 requests take 11 s at least.
