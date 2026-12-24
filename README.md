@@ -144,7 +144,7 @@ The value is what goes between the braces of a PromQL selector: one or more matc
 
 The browser's regex engine reads the pattern, not Prometheus' own. A form it does not know is refused with the banner, even if Prometheus takes it: POSIX classes such as `[[:alpha:]]`, `\A` and `\z`, a leading `(?i)`, or a backslash before a character that needs none, as in `node\-down`.
 
-There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own template, mounted as for `kpis` above, with each quote written as `\"` and each backslash as `\\`. Settings has no field for it, but "Download config.json" writes the value in use. With two matchers, for two alert names and the node exporters only:
+There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own template, mounted as for `kpis` above, with each quote written as `\"` and each backslash as `\\`. Settings has no field for it, but "Download config.json" writes the value in use, and on a live site Settings shows it. With two matchers, for two alert names and the node exporters only:
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -166,7 +166,7 @@ BBUI looks for the host of an alert in its labels: `host`, then `node`, then `in
 | `alerts.ignore`      | none               | The alerts BBUI leaves out of its lists, counts and notifications: Prometheus matchers, written as `hostDown` is above. A host's charts and the Rules tab say "Ignored by BBUI" for them |
 | `alerts.clusterWide` | `[]`               | The names of the alerts that are about no host, though a label names the machine that measures                                                                                           |
 
-A wrong value shows the warning banner, and the default applies. The demo reads its simulated alerts with the defaults, whatever these keys say. There is no `BBUI_*` variable for them, and no field in Settings: a deployment sets them in its own template, mounted as for `kpis` above, and "Download config.json" writes the values in use.
+A wrong value shows the warning banner, and the default applies. The demo reads its simulated alerts with the defaults, whatever these keys say. There is no `BBUI_*` variable for them, and no field in Settings: a deployment sets them in its own template, mounted as for `kpis` above, and "Download config.json" writes the values in use. On a live site, Settings shows them.
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -235,7 +235,7 @@ When Prometheus stops giving its rules, the last ones stay, with their age.
 | `ageRedMin`        | `120`   | 2 to 2880                    | Age, in minutes, at which an item turns red                          |
 | `noUpdateMin`      | `120`   | 10 to 2880                   | Minutes without an update after which an item is flagged             |
 
-There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and an admin can change them in Settings, Operations, then download the file.
+There is no `BBUI_*` variable for them: a deployment sets `operations` in its own template, mounted as for `kpis` above, and in the demo an admin can change them in Settings, Operations, then download the file.
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -250,7 +250,7 @@ There is no `BBUI_*` variable for them: a deployment sets `operations` in its ow
 
 `config.json` also takes a `customLinks` list: more links for the Tools of the sidebar, after the five services. Each is a `name` (1 to 40 characters), a `url` (`http` or `https` only) and, if you want them, an `icon` and `operatorsOnly: true`, which hides the link from viewers. It only hides it on screen: `config.json` is the same for everyone, so a viewer can still read the address there. These are the only keys an entry accepts. The `icon` is a [lucide](https://lucide.dev/icons/) icon name in kebab-case, such as `book-open`; with none, or one this build does not know, the link shows the `link` icon. There can be at most 20. A bad entry shows the warning banner and is left out.
 
-There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or in Settings, General, where an admin adds and removes links under "Custom links", picks each one's icon (30 at hand, every lucide icon behind All icons) and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
+There is no `BBUI_*` variable for them. Set them in your own template, mounted as for `kpis` above, or, in the demo, in Settings, General, where an admin adds and removes links under "Custom links", picks each one's icon (30 at hand, every lucide icon behind All icons) and then downloads the file. In the demo, a click shows a "Would open" toast, as the services do.
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -273,6 +273,7 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 - **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab lists [your alert rules](#the-rules-tab). BBUI notifies of an alert that fires while a page is open.
 - **Overview**: the firing alerts, the CPU allocated, GPU allocated and Cluster power tiles, the Cluster power chart, and the state of Alertmanager and Prometheus.
 - **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, with [the thresholds of your alert rules](#the-thresholds-of-a-hosts-charts), and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
+- **Settings**, for an admin only: the values of the site's `config.json` in use, read only. To change one, edit its template or the `BBUI_*` variables on the server, then restart BBUI ([Configuration](#configuration)). "Download config.json" writes them as plain values: once you mount that file as the template, the `BBUI_*` variables no longer apply to them.
 - **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
 - **BBUI's store**: the notes, the claims, the logbook of each node and the journal, in [a database](#the-database) of its own. Only [scripts](#the-api-for-scripts) write to it for now. No page shows it yet: the pages come next.
 
@@ -282,7 +283,7 @@ The list of hosts comes from the BlueBanquise federator, at `/webui/cluster/api/
 
 BBUI finds a site's hosts, alerts and metrics by their names, so check these settings of `config.json` against yours: [which host an alert is about](#which-host-an-alert-is-about), and [the expressions of the tiles](#tile-expressions). What a site must run is in [docs/monitoring-requirements.md](docs/monitoring-requirements.md).
 
-A live site never loads the simulator, so it has no Director. Settings is not there yet, and the settings that a demo saved in the same browser are ignored: the deployed ones apply. A site with no Loki set up has no Logs page.
+A live site never loads the simulator, so it has no Director. The settings that a demo saved in the same browser are ignored: the deployed ones apply. A site with no Loki set up has no Logs page.
 
 ### Starting it
 
@@ -680,7 +681,7 @@ Roles (in the demo, switched in the user menu; on a live site, the level in `use
 | operator | Everything per host and per node, every action, but power on, off and reset on more than one node                                                                                                                                                                                                                                               |
 | admin    | Same as operator, plus power on, off and reset on more than one node, access to Settings and an "Edit inventory" button that is disabled ("Coming next")                                                                                                                                                                                        |
 
-On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and the admin also sets its thresholds in Settings, Operations.
+On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and in the demo the admin also sets its thresholds in Settings, Operations.
 
 ## Development
 

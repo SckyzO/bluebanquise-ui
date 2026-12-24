@@ -5,6 +5,7 @@ import {
   Database,
   FileJson,
   Filter,
+  Gauge,
   HardDrive,
   Hourglass,
   Keyboard,
@@ -12,11 +13,13 @@ import {
   Link,
   ListPlus,
   Palette,
+  PanelsTopLeft,
   RotateCcw,
   Server,
   Settings2,
   Sigma,
   SquareStack,
+  TriangleAlert,
   UserRound,
   Workflow,
 } from 'lucide-react';
@@ -46,15 +49,19 @@ const SECTION_ICONS: Record<string, [CardIcon, CardTone]> = {
   reset: [RotateCcw, 'red'],
   account: [UserRound, 'brand'],
   'browser-data': [HardDrive, 'gray'],
+  general: [Settings2, 'brand'],
+  pages: [PanelsTopLeft, 'blue'],
+  'node-map': [LayoutGrid, 'green'],
+  operations: [Gauge, 'amber'],
+  'alerts-and-hosts': [TriangleAlert, 'red'],
 };
 
 /** What a tab says once about a section: its card takes the `id` and the title. */
 export type SectionIdentity = { id: string; title: string };
 
 /**
- * One section of a Settings tab: a Cosmos `SectionCard` with its title, and an `id` that names it
- * (it picks the icon, and is the id of the card). Its rows are Cosmos `FormRow`s, which this frame
- * separates with a line.
+ * One section of Settings or Profile: a Cosmos `SectionCard` with its title, and an `id` that names
+ * it (it picks the icon, and is the id of the card). A line separates its children.
  */
 export function SettingsSection({
   id,

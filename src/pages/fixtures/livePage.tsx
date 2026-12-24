@@ -29,7 +29,6 @@ export const NOT_READ: readonly SitePart[] = [
   'slurm',
   'loki',
   'slurmrestd',
-  'settings',
 ];
 
 export const SECOND = 1000;
@@ -70,9 +69,10 @@ export const ALL_DOWN = { [HOSTS]: down, ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOW
 export async function openLive(
   path: string,
   first: Record<string, Answer> = {},
-  role: Role = 'operator'
+  role: Role = 'operator',
+  config = LIVE_DEFAULTS
 ) {
-  const site = liveSite();
+  const site = liveSite(config);
   Object.assign(site.answers, { [RANGE]: figures }, first);
   const me = { user: 'jdoe', role };
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -81,7 +81,7 @@ export async function openLive(
       <MissingContext value={NOT_READ}>
         <App
           router={router}
-          loaded={{ config: LIVE_DEFAULTS, warning: null }}
+          loaded={{ config, warning: null }}
           session={{ ...site.session, get: () => me }}
         />
       </MissingContext>

@@ -29,6 +29,7 @@ export function ConfigOverridesProvider({
   );
   const value = useMemo<ConfigOverridesContextValue>(
     () => ({
+      editable: true,
       overrides,
       setOverrides: (o) => {
         saveOverrides(o);

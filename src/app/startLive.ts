@@ -9,14 +9,7 @@ import type { SitePart } from './site';
 import type { Started } from './started';
 
 // A part leaves the list with the code that reads it.
-const MISSING: readonly SitePart[] = [
-  'supervision',
-  'operation',
-  'slurm',
-  'loki',
-  'slurmrestd',
-  'settings',
-];
+const MISSING: readonly SitePart[] = ['supervision', 'operation', 'slurm', 'loki', 'slurmrestd'];
 
 /**
  * A live site: it starts once the server has said who is logged in, and `onFailure` is called at
