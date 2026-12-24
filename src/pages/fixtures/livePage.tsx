@@ -24,13 +24,7 @@ import {
 } from '../../live/fixtures/site';
 
 /** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = [
-  'supervision',
-  'operation',
-  'slurm',
-  'loki',
-  'slurmrestd',
-];
+export const NOT_READ: readonly SitePart[] = ['hostDetails', 'loki', 'slurmrestd'];
 
 export const SECOND = 1000;
 export const pass = (ms: number) =>
@@ -64,7 +58,7 @@ export const webPage: Answer = () => new Response('<!doctype html><title>Sign in
 
 export const ALERTMANAGER_DOWN = { [ALERTS]: down, [SILENCES]: down };
 export const PROMETHEUS_DOWN = { [PENDING]: down, [QUERY]: down, [RANGE]: down };
-const PACKS_DOWN = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, down]));
+export const PACKS_DOWN = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, down]));
 export const ALL_DOWN = {
   [HOSTS]: down,
   ...PACKS_DOWN,

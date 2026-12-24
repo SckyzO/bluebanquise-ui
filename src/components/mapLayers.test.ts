@@ -259,3 +259,29 @@ describe('hostRows', () => {
     expect(hostRows(host('mg1'), snapshot).map((r) => r.source)).not.toContain('Slurm');
   });
 });
+
+describe('a site without every pack, before every answer', () => {
+  const never = { asOf: null, failure: null };
+  const absent = {
+    ...snapshot.sources.operation,
+    asOf: 0,
+    failure: { kind: 'absent', message: '', since: 0, count: 1, refusedLogin: false },
+  } as const;
+
+  it('leaves the pack that is not installed out of the tooltip', () => {
+    const without = { ...snapshot, sources: { ...snapshot.sources, operation: absent } };
+    expect(hostRows(host('c001'), without).map((r) => r.source)).toEqual([
+      'Supervision',
+      'Slurm',
+      'Alerts',
+    ]);
+  });
+
+  it('says no data for the alerts, not "None", while Alertmanager has never answered', () => {
+    const waiting = { ...snapshot, reads: { ...snapshot.reads, alerts: never }, alerts: [] };
+    expect(hostRows(host('c001'), waiting)).toContainEqual({
+      source: 'Alerts',
+      text: 'No data yet',
+    });
+  });
+});

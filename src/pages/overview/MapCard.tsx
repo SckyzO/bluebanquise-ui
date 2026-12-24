@@ -2,11 +2,10 @@ import { Card, SegmentedControl, Select } from '@sckyzo/cosmos-react';
 import { useId, useState } from 'react';
 import { ClusterMap } from '../../components/ClusterMap';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
+import { hasOperation, hasSlurm, hasSupervision } from '../../data/packs';
+import { useSnapshot } from '../../data/source';
 
-const OPTIONS = (Object.keys(LAYER_LABELS) as Layer[]).map((value) => ({
-  value,
-  label: LAYER_LABELS[value],
-}));
+const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
 
 const SUBTITLES: Record<Layer, string> = {
   fed: 'One mark per host, the most important state given by the packs',
@@ -17,8 +16,19 @@ const SUBTITLES: Record<Layer, string> = {
 };
 
 export function MapCard() {
-  const [layer, setLayer] = useState<Layer>('fed');
+  const [picked, setLayer] = useState<Layer>('fed');
   const id = useId();
+  // A layer made of a pack is there only where the pack is.
+  const installed: Partial<Record<Layer, boolean>> = {
+    sup: useSnapshot(hasSupervision),
+    power: useSnapshot(hasOperation),
+    slurm: useSnapshot(hasSlurm),
+  };
+  const options = LAYERS.filter((value) => installed[value] !== false).map((value) => ({
+    value,
+    label: LAYER_LABELS[value],
+  }));
+  const layer = installed[picked] === false ? 'fed' : picked;
   // A region named by its title, as a Panel is.
   return (
     <section aria-labelledby={id}>
@@ -35,7 +45,7 @@ export function MapCard() {
             <div className="w-full sm:hidden">
               <Select
                 aria-label="Map layer"
-                options={OPTIONS}
+                options={options}
                 value={layer}
                 onChange={(e) => setLayer(e.target.value as Layer)}
               />
@@ -44,7 +54,7 @@ export function MapCard() {
               <SegmentedControl
                 aria-label="Map layer"
                 size="sm"
-                options={OPTIONS}
+                options={options}
                 value={layer}
                 onChange={setLayer}
               />

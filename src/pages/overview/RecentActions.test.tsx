@@ -52,6 +52,15 @@ describe('RecentActions', () => {
   beforeEach(() => localStorage.clear());
   afterEach(cleanup);
 
+  it('names Supervision too on a source that can act', () => {
+    renderRecent();
+    expect(
+      screen.getByText(
+        'Jobs of the Supervision, Operation and Slurm packs, with who asked for them'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('shows 10 rows by default', () => {
     renderRecent();
     expect(dataRows()).toBe(10);

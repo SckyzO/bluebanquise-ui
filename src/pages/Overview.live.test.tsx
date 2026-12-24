@@ -8,6 +8,7 @@ import {
   hang,
   HOSTS,
   json,
+  absent,
   OPERATION_JOBS,
   PENDING,
   QUERY,
@@ -15,6 +16,7 @@ import {
   refuse,
   SILENCES,
   SLURM_JOBS,
+  SUMMARIES,
   type Answer,
 } from '../live/fixtures/site';
 import {
@@ -24,6 +26,7 @@ import {
   forbidden,
   notFound,
   openLive,
+  PACKS_DOWN,
   pass,
   PROMETHEUS_DOWN,
   SECOND,
@@ -43,20 +46,32 @@ afterEach(() => {
 });
 
 const main = () => screen.getByRole('main');
-const TILES = ['Firing alerts', 'CPU allocated', 'GPU allocated', 'Cluster power'];
+const TILES = [
+  'Hosts OK',
+  'Firing alerts',
+  'CPU allocated',
+  'GPU allocated',
+  'Cluster power',
+  'Power state',
+];
 /** The tile of a label: as far up as it holds no other. */
 function tile(label: string): HTMLElement {
   let node = screen
     .getAllByText(label)
     .find((el) => el.closest('h2') === null && el.closest('a') === null)!;
-  const alone = (el: HTMLElement) =>
-    TILES.every((other) => other === label || !el.textContent.includes(other)) &&
-    !el.textContent.includes('Hosts OK');
+  // The sparkline of the Power state tile is named "Cluster power".
+  const others = TILES.filter(
+    (other) => other !== label && !(label === 'Power state' && other === 'Cluster power')
+  );
+  const alone = (el: HTMLElement) => others.every((other) => !el.textContent.includes(other));
   while (alone(node.parentElement!)) node = node.parentElement!;
   return node;
 }
 /** What only an answer can say. */
-const NONE = /(?<!\.)\b0 |No alert is firing|No event yet|BMC not answering|need a look/;
+const NONE = /(?<!\.)\b0 |No alert is firing|No event yet|No action yet/;
+
+/** For the tests of the tools' power tile: with the Operation pack, the tile is its power state. */
+const NO_OPERATION = { [SUMMARIES.operation]: absent };
 
 /** The shell around the page too, for its sidebar. */
 const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
@@ -70,11 +85,8 @@ describe('the overview of a live site', () => {
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
     for (const [title, part] of [
-      ['Hosts OK', 'the Supervision pack'],
-      ['Operations', 'the Supervision pack'],
-      ['Cluster map', 'the Supervision pack'],
+      ['Operations', 'the details of each host'],
       ['Activity', 'Loki'],
-      ['Recent actions', 'the Operation pack'],
     ] as const) {
       expect(screen.getByRole('region', { name: title })).toHaveTextContent(
         `Not connected yetThis card needs ${part}. It comes with a next version.`
@@ -83,15 +95,9 @@ describe('the overview of a live site', () => {
     expectNoNone();
   });
 
-  it('gives the power of the cluster while the Operation pack is not read', async () => {
-    await openLive('/');
-    expect(tile('Cluster power')).toHaveTextContent(/532\.0 kWsum of the BMC readings/);
-    expect(screen.queryByText('Power state')).toBeNull();
-  });
-
   it('hides from a viewer what it hides in the demo', async () => {
     await openLive('/', {}, 'viewer');
-    expect(screen.getByRole('region', { name: 'Hosts OK' })).toBeVisible();
+    expect(tile('Hosts OK')).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Recent actions' })).toBeNull();
   });
@@ -198,7 +204,7 @@ describe('the overview of a live site', () => {
           : flat(0.5)(query, signal);
 
     it('now, keeps the CPU and the GPU tiles with their past, and says so', async () => {
-      await openLive('/', { [RANGE]: stopped((seconds) => seconds <= 30) });
+      await openLive('/', { ...NO_OPERATION, [RANGE]: stopped((seconds) => seconds <= 30) });
       for (const label of ['CPU allocated', 'GPU allocated']) {
         expect(tile(label)).toHaveTextContent(/—No sample now/);
         expect(within(tile(label)).getByRole('img', { name: /^.PU allocated, / })).toBeVisible();
@@ -211,7 +217,7 @@ describe('the overview of a live site', () => {
     });
 
     it('over the whole range either, takes the site for one with no GPU', async () => {
-      await openLive('/', { [RANGE]: stopped(() => true) });
+      await openLive('/', { ...NO_OPERATION, [RANGE]: stopped(() => true) });
       expect(tile('CPU allocated')).toHaveTextContent(/—No sample now/);
       expect(screen.queryByText('GPU allocated')).toBeNull();
     });
@@ -230,7 +236,7 @@ describe('the overview of a live site', () => {
       ['a read of Alertmanager', ALERTS],
       ['a chart', RANGE],
     ])('by %s, keeps the values and says so in the banner alone', async (_, url) => {
-      const { answers } = await openLive('/');
+      const { answers } = await openLive('/', NO_OPERATION);
       expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument();
       answers[url] = refuse;
       for (let s = 0; s < 80; s += 5) {
@@ -248,10 +254,13 @@ describe('the overview of a live site', () => {
       await openLive('/', { [RANGE]: refuse });
       for (let s = 0; s < 40; s += 5) {
         expectOnlyTheBanner();
-        for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
+        for (const label of ['CPU allocated', 'GPU allocated']) {
           expect(tile(label)).toHaveTextContent('—');
           expect(tile(label)).not.toHaveTextContent(/\d/);
         }
+        // The refusal stops the reads before Operation has answered.
+        expect(tile('Power state')).toHaveTextContent('No dataOperation has not answered');
+        expect(tile('Power state')).not.toHaveTextContent(/\d/);
         await pass(5 * SECOND);
       }
     });
@@ -271,7 +280,7 @@ describe('the overview of a live site', () => {
       ['the headline', (seconds: number) => seconds <= 30],
       ['the sparkline', (seconds: number) => seconds > 30],
     ])('gives its sentence on the tile, and no banner: %s', async (_, rejects) => {
-      await openLive('/', { [RANGE]: rejecting(rejects) });
+      await openLive('/', { ...NO_OPERATION, [RANGE]: rejecting(rejects) });
       for (const label of ['CPU allocated', 'GPU allocated', 'Cluster power']) {
         expect(tile(label)).toHaveTextContent('No data');
         expect(tile(label)).toHaveTextContent(`The query failed${error422.error}`);
@@ -284,7 +293,7 @@ describe('the overview of a live site', () => {
 
 describe('the shell of a live site', () => {
   it('has no watch list while no pack says how the hosts are', async () => {
-    await openLive('/');
+    await openLive('/', PACKS_DOWN);
     expect(screen.queryByText('Watch list')).toBeNull();
     expect(screen.queryByText('See all 6')).toBeNull();
   });
@@ -312,8 +321,8 @@ describe('the shell of a live site', () => {
     });
   };
 
-  it('finds a host in the palette by the inventory, with no state', async () => {
-    await openLive('/');
+  it('finds a host in the palette by the inventory, with no state while no pack answers', async () => {
+    await openLive('/', PACKS_DOWN);
     search('c017');
     expect(screen.getAllByRole('option')[0]).toHaveTextContent(/^c017r01$/);
   });
@@ -323,5 +332,180 @@ describe('the shell of a live site', () => {
     search('c017');
     expect(screen.getByText('No page matches. No answer yet from the host list.')).toBeVisible();
     expect(screen.queryByText('Nothing matches.')).toBeNull();
+  });
+});
+
+// The tiles of the sources, by name.
+const sourceTile = (name: string) =>
+  within(screen.getByRole('list', { name: 'Data sources' }))
+    .getAllByRole('listitem')
+    .find((li) => li.textContent.startsWith(name))!;
+const layer = (value: string) =>
+  fireEvent.change(screen.getByRole('combobox', { name: 'Map layer' }), { target: { value } });
+const layers = () =>
+  within(screen.getByRole('combobox', { name: 'Map layer' }))
+    .getAllByRole('option')
+    .map((o) => o.textContent);
+const map = () => screen.getByRole('region', { name: 'Cluster map' });
+const host = (name: string) => within(map()).getByRole('button', { name: new RegExp(`^${name},`) });
+const recent = () => screen.queryByRole('heading', { name: 'Recent actions' });
+const pressKeys = (...keys: string[]) => {
+  for (const key of keys) fireEvent.keyDown(document.body, { key });
+};
+const sidebarLink = (name: string) => screen.queryByRole('link', { name });
+const palette = (text: string) => {
+  fireEvent.click(screen.getByRole('button', { name: /Search pages and hosts/ }));
+  fireEvent.change(screen.getByPlaceholderText(/page/), { target: { value: text } });
+};
+
+const SUPERVISION_ONLY = { [SUMMARIES.operation]: absent, [SUMMARIES.slurm]: absent };
+
+describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s', (role) => {
+  const operates = role === 'operator';
+
+  it('counts the hosts and their power, and lists those that need a look', async () => {
+    await openLive('/', {}, role);
+    expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
+    expect(tile('Hosts OK')).toHaveTextContent('3 need a look');
+    expect(tile('Power state')).toHaveTextContent('4 on1 off, 1 BMC not answering');
+    expect(sourceTile('Supervision')).toHaveTextContent('3 ok, 2 error, 1 maintenance');
+    expect(layers()).toEqual(['Federated', 'Supervision', 'Power', 'Slurm', 'Alerts']);
+    expect(host('c330')).toHaveAccessibleName('c330, Error');
+    expect(screen.getByText('Watch list')).toBeInTheDocument();
+    expect(screen.getByText('See all 3')).toBeInTheDocument();
+    if (!operates) return expect(recent()).toBeNull();
+    const card = recent()!.parentElement!;
+    expect(card).toHaveTextContent(
+      'Jobs of the Operation and Slurm packs, with who asked for them'
+    );
+    expect(screen.getByRole('table', { name: 'Recent actions' })).toHaveTextContent('c[211-212]');
+  });
+
+  it('shows a site with Supervision only as that', async () => {
+    await openLive('/', SUPERVISION_ONLY, role);
+    for (const name of ['Operation', 'Slurm']) {
+      const li = sourceTile(name);
+      expect(li).toHaveTextContent(new RegExp(`^${name}Not installed on this site$`));
+      expect(within(li).queryByRole('button')).toBeNull();
+    }
+    expect(within(sourceTile('Supervision')).getByRole('button', { name: 'Hosts' })).toBeVisible();
+    expect(screen.queryByText('Power state')).toBeNull();
+    expect(tile('Cluster power')).toHaveTextContent(/532\.0 kWsum of the BMC readings/);
+    expect(layers()).toEqual(['Federated', 'Supervision', 'Alerts']);
+    expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
+    expect(recent()).toBeNull();
+    expect(sidebarLink('Slurm')).toBeNull();
+  });
+
+  it('states nothing of the hosts with every pack down since the page opened', async () => {
+    await openLive('/', PACKS_DOWN, role);
+    await pass(40 * SECOND);
+    expect(tile('Hosts OK')).toHaveTextContent('No data yetThe tool does not answer');
+    expect(tile('Power state')).toHaveTextContent('No dataOperation has not answered');
+    for (const name of ['Supervision', 'Operation', 'Slurm']) {
+      expect(sourceTile(name)).not.toHaveTextContent(/OK|Not installed/);
+    }
+    layer('sup');
+    expect(host('c017')).toHaveAccessibleName('c017, No data yet');
+    expect(map()).not.toHaveTextContent('Never probed');
+    layer('slurm');
+    expect(host('c017')).toHaveAccessibleName('c017, Unknown or old data');
+    expect(screen.queryByText('Watch list')).toBeNull();
+    // No element of the page says any of these: the tiles of the tools that answer keep their "OK".
+    for (const text of ['None', 'Never probed', '0 need a look', 'No action yet']) {
+      expect(within(main()).queryByText(text)).toBeNull();
+    }
+    expect(main()).not.toHaveTextContent(/Never probed|0 need a look|No action yet/);
+    if (!operates) return expect(recent()).toBeNull();
+    expect(screen.getByText('No data yet from Operation')).toBeVisible();
+  });
+
+  it('says on the tile of a pack that the account cannot read it', async () => {
+    await openLive('/', { [SUMMARIES.supervision]: forbidden }, role);
+    expect(sourceTile('Supervision')).toHaveTextContent('Your account cannot read Supervision.');
+    layer('sup');
+    expect(host('c017')).toHaveAccessibleName('c017, No data yet');
+  });
+
+  it('says no data on the alerts layer while Alertmanager has never answered', async () => {
+    await openLive('/', ALERTMANAGER_DOWN, role);
+    layer('alerts');
+    expect(host('c212')).toHaveAccessibleName('c212, No data yet');
+    expect(map()).not.toHaveTextContent('No alert');
+  });
+
+  it('counts no power state before the host list has answered', async () => {
+    await openLive('/', { [HOSTS]: hang }, role);
+    expect(tile('Hosts OK')).toHaveTextContent('No data yetNo answer yet from the host list.');
+    expect(tile('Power state')).toHaveTextContent('No dataNo answer yet from the host list.');
+  });
+});
+
+describe('the recent actions of a live site', () => {
+  const none = () => json({ jobs: [] });
+
+  it.each([
+    [
+      'both job lists',
+      { [OPERATION_JOBS]: none, [SLURM_JOBS]: none },
+      'No action yetJobs of the Operation and Slurm packs show up here once someone runs one.',
+    ],
+    [
+      'the one pack that is installed',
+      { [SUMMARIES.slurm]: absent, [OPERATION_JOBS]: none },
+      'No action yetJobs of the Operation pack show up here once someone runs one.',
+    ],
+  ])('says that there is no action once it has heard from %s', async (_, answers, text) => {
+    await openLive('/', answers);
+    expect(main()).toHaveTextContent(text);
+  });
+
+  it.each([
+    ['the list of Slurm', { [OPERATION_JOBS]: none, [SLURM_JOBS]: down }, 'Slurm'],
+    ['Slurm, alone', { [SUMMARIES.operation]: absent, [SUMMARIES.slurm]: down }, 'Slurm'],
+  ])('waits for %s', async (_, answers, pack) => {
+    await openLive('/', answers);
+    expect(screen.getByText(`No data yet from ${pack}`)).toBeVisible();
+    expect(screen.queryByText('No action yet')).toBeNull();
+  });
+
+  it('shows the jobs of the pack that answered', async () => {
+    await openLive('/', { [SLURM_JOBS]: down });
+    expect(screen.getByRole('table', { name: 'Recent actions' })).toHaveTextContent('c212');
+  });
+});
+
+describe('the way to Slurm on a live site', () => {
+  const noSlurm = { [SUMMARIES.slurm]: absent };
+
+  it('is in the sidebar, the palette and the shortcuts while the pack has not answered', async () => {
+    await openLive('/', { [SUMMARIES.slurm]: down });
+    expect(sidebarLink('Slurm')).toBeInTheDocument();
+    pressKeys('g', 's');
+    await pass(SECOND);
+    expect(screen.getByRole('heading', { level: 1, name: /Slurm/ })).toBeInTheDocument();
+  });
+
+  it('is gone from them on a site without the pack', async () => {
+    const { router } = await openLive('/', noSlurm);
+    expect(sidebarLink('Slurm')).toBeNull();
+    pressKeys('g', 's');
+    await pass(SECOND);
+    expect(router.state.location.pathname).toBe('/');
+    pressKeys('?');
+    expect(screen.queryByText('Go to Slurm')).toBeNull();
+    expect(screen.getByText('Go to Alerts')).toBeInTheDocument();
+  });
+
+  it('is not in the palette of a site without the pack', async () => {
+    await openLive('/', noSlurm);
+    palette('slurm');
+    expect(screen.queryByRole('option', { name: /Slurm/ })).toBeNull();
+  });
+
+  it.each(['operator', 'viewer'] as const)('ends on Not found at /slurm, as %s', async (role) => {
+    await openLive('/slurm', noSlurm, role);
+    expect(main()).toHaveTextContent('Page not found');
+    expect(main()).not.toHaveTextContent(/operator level|Not connected yet/);
   });
 });

@@ -5,9 +5,7 @@ import { Panel } from '../components/Panel';
 import { MissingContext, type SitePart } from './site';
 
 const NAMES: Record<SitePart, string> = {
-  supervision: 'the Supervision pack',
-  operation: 'the Operation pack',
-  slurm: 'the Slurm pack',
+  hostDetails: 'the details of each host',
   loki: 'Loki',
   slurmrestd: 'slurmrestd',
 };

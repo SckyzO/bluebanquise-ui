@@ -18,7 +18,7 @@ export const hostRoute: RouteObject = {
   path: 'hosts/:name',
   element: (
     <RequireOperator what="Host pages">
-      <Needs part="supervision" instead={<ChartsOnly />}>
+      <Needs part="hostDetails" instead={<ChartsOnly />}>
         <Host />
       </Needs>
     </RequireOperator>

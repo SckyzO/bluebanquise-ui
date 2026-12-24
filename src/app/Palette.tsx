@@ -12,7 +12,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { menuLabel, type NodeActionKey } from '../components/actionAsks';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
@@ -21,6 +21,7 @@ import { useNodeAction } from '../components/actions/useNodeAction';
 import type { Snapshot } from '../data/model';
 import { noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
+import { packAnswered } from '../data/packs';
 import { useSnapshot, useSource } from '../data/source';
 import { parseNodeset } from '../data/validate';
 import { focusPageHeading } from './focus';
@@ -29,7 +30,6 @@ import { PAGES, usePageAccess } from './pages';
 import { usePreferences } from './preferencesContext';
 import { FILTER_PAGE_LABELS, FILTER_PATHS, filterUrl } from './savedFilters';
 import { useRole } from './role';
-import { MissingContext } from './site';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectSources = (s: Snapshot) => s.sources;
@@ -66,8 +66,8 @@ export function Palette({
   const sources = useSnapshot(selectSources);
   const silences = useSnapshot(selectSilences);
   const inventoryRead = useSnapshot(selectInventoryRead);
-  // Without the packs a host has no state to give.
-  const noState = useContext(MissingContext).includes('supervision');
+  // Until a pack has answered, a host has no state to give.
+  const answered = useSnapshot(packAnswered);
   const { role, canRead, canAct } = useRole();
   const { can } = useSource();
   const access = usePageAccess();
@@ -214,7 +214,7 @@ export function Palette({
                   // The bare name: cmdk ranks by score, and an exact name scores 1.0, above "<set> probe"
                   // (0.99), so Enter on a typed host opens it whatever the order of the groups.
                   value={h.name}
-                  meta={[h.rack, noState ? null : h.fed].filter((m) => m !== null).join(', ')}
+                  meta={[h.rack, answered ? h.fed : null].filter((m) => m !== null).join(', ')}
                   onSelect={() => go(`/hosts/${h.name}`)}
                 >
                   {h.name}

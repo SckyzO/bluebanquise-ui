@@ -18,6 +18,7 @@ import {
   LAYER_LABELS,
   LAYER_MARKERS,
   mapGroups,
+  unansweredState,
   type Layer,
 } from './mapLayers';
 import { layerStates } from './nodeMapStyle';
@@ -104,7 +105,15 @@ export function ClusterMap({ layer, groups, onHostClick }: ClusterMapProps) {
       })),
     [looks]
   );
-  const states = useMemo(() => layerStates(style, layer), [style, layer]);
+  const selectWaiting = useCallback((s: Snapshot) => unansweredState(layer, s), [layer]);
+  const waiting = useSnapshot(selectWaiting);
+  const states = useMemo(
+    () =>
+      layerStates(style, layer).map((state) =>
+        state.id === waiting ? { ...state, label: 'No data yet' } : state
+      ),
+    [style, layer, waiting]
+  );
 
   const onNodeSelect = useCallback(
     ({ id: name }: NodeGridNode) => {

@@ -30,13 +30,13 @@ function Charts({ name }: { name: string }) {
       {inventory !== undefined && hostHasGpus(inventory.gpus, null) && (
         <Gpus host={name} inventory={inventory} config={null} paused={paused} />
       )}
-      <Needs part="supervision" title="BlueBanquise packs" />
+      <Needs part="hostDetails" title="BlueBanquise packs" />
     </div>
   );
 }
 
 /**
- * The host page while BBUI does not read the packs: what Prometheus has of the host, at the address
+ * The host page while BBUI does not read the details of each host: what Prometheus has of the host, at the address
  * of every section. The charts do not wait for the inventory: only its answer tells an unknown host.
  */
 export function ChartsOnly() {

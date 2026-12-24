@@ -1,11 +1,10 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Sparkline } from '@sckyzo/cosmos-charts';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { memo, useContext, type ElementType, type ReactNode } from 'react';
-import { Needs } from '../../app/notConnected';
-import { MissingContext } from '../../app/site';
+import { memo, type ElementType, type ReactNode } from 'react';
 import type { KpiKey } from '../../config';
-import { noDataText } from '../../data/noData';
+import { noDataText, type Unanswered } from '../../data/noData';
+import { hasOperation, waitingForPacks } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
@@ -20,6 +19,7 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobs = (s: Snapshot) => s.jobs;
 const selectReads = (s: Snapshot) => s.reads;
+const selectSources = (s: Snapshot) => s.sources;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
 
@@ -29,8 +29,19 @@ function KpiVisual({ children }: { children: ReactNode }) {
   return <div className="h-16">{children}</div>;
 }
 
+/** The host list, which every count of hosts needs, while it has not answered. */
+function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
+  return reads.inventory.asOf === null ? { read: reads.inventory, source: 'the host list' } : null;
+}
+
 function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
+  const reads = useSnapshot(selectReads);
+  const sources = useSnapshot(selectSources);
+  const waiting = waitingForHosts(reads) ?? waitingForPacks({ sources, reads });
+  if (waiting !== null) {
+    return <KpiCard label="Hosts OK" icon={Server} value="No data yet" sub={noDataText(waiting)} />;
+  }
   const counts = countStates(hosts);
   const parts: ProgressBarSegment[] = [
     { label: 'OK', value: counts.ok, intent: 'success' },
@@ -242,7 +253,9 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
   // Old Operation data is not the power state of the cluster: the map greys it, so does the KPI.
   const fresh = freshness(operation, now);
   const stale = fresh === 'stale';
-  const none = fresh === 'none';
+  // With no host list there is no host to count, whatever Operation says.
+  const waiting = waitingForHosts(useSnapshot(selectReads));
+  const none = fresh === 'none' || waiting !== null;
   const bmc = hosts.filter((h) => h.power === 'bmc').length;
   const off = hosts.filter((h) => h.power === 'off').length;
   return (
@@ -258,8 +271,10 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
       intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
       sub={
         <>
-          {none ? (
+          {fresh === 'none' ? (
             'Operation has not answered'
+          ) : waiting !== null ? (
+            noDataText(waiting)
           ) : stale ? (
             'Operation data is stale'
           ) : tile.failure !== null ? (
@@ -290,12 +305,10 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
   // does not shift on load, and a range change does not touch it.
   const gpu = useTile('gpuAllocated', paused, 100);
   // Without the Operation pack there is no state to count: the tile gives the power alone.
-  const noPowerState = useContext(MissingContext).includes('operation');
+  const powerState = useSnapshot(hasOperation);
   return (
     <KpiGrid>
-      <Needs part="supervision" title="Hosts OK" fill>
-        <HostsKpi />
-      </Needs>
+      <HostsKpi />
       <AlertsKpi />
       <CpuKpi paused={paused} />
       {!gpu.absent && (
@@ -308,7 +321,9 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
           sub="of the Slurm GPUs"
         />
       )}
-      {noPowerState ? (
+      {powerState ? (
+        <PowerStateKpi tile={power} />
+      ) : (
         <MetricKpi
           label="Cluster power"
           icon={Power}
@@ -317,8 +332,6 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
           unit="kW"
           sub="sum of the BMC readings"
         />
-      ) : (
-        <PowerStateKpi tile={power} />
       )}
     </KpiGrid>
   );

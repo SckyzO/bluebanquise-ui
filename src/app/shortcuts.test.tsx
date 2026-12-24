@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { DirectorHost } from './DirectorHost';
 import { DirectorProvider } from './directorContext';
@@ -34,18 +35,20 @@ function show(
 ) {
   const source = createSimulatorSource();
   const page = (
-    <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
-      <PreferencesProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <Keys />
-          <DirectorHost director={source.director} />
-          <input aria-label="Field" />
-          {bareFilter && <input aria-label="Page filter" data-shortcut-filter="" />}
-          {extra}
-          <Where />
-        </MemoryRouter>
-      </PreferencesProvider>
-    </RoleContext>
+    <DataSourceProvider source={source}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
+        <PreferencesProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <Keys />
+            <DirectorHost director={source.director} />
+            <input aria-label="Field" />
+            {bareFilter && <input aria-label="Page filter" data-shortcut-filter="" />}
+            {extra}
+            <Where />
+          </MemoryRouter>
+        </PreferencesProvider>
+      </RoleContext>
+    </DataSourceProvider>
   );
   render(
     withDirector ? <DirectorProvider director={source.director}>{page}</DirectorProvider> : page

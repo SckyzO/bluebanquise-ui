@@ -63,7 +63,7 @@ describe('a live site that starts', () => {
     expect(screen.queryByText('BBUI does not answer')).toBeNull();
     // Who is logged in, and that no source is connected yet.
     expect(screen.getByRole('button', { name: /akim/ })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('This card needs the Supervision pack.');
+    expect(screen.getByRole('main')).toHaveTextContent('This card needs the details of each host.');
   });
 
   it('reads from the page which optional tools the site has', async () => {

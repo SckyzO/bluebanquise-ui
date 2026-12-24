@@ -50,15 +50,13 @@ export function Overview() {
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
       <Kpis paused={paused} power={power} />
-      <Needs part="supervision" title="Operations">
+      <Needs part="hostDetails" title="Operations">
         <OperationsTiles />
       </Needs>
       <SourceTiles />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">
-          <Needs part="supervision" title="Cluster map">
-            <MapCard />
-          </Needs>
+          <MapCard />
           <PowerChart tile={power} />
         </div>
         {/* From xl the left column sets the row height and this one fills it, scrolling inside its
@@ -86,11 +84,7 @@ export function Overview() {
           </div>
         </div>
       </div>
-      {canRead && (
-        <Needs part="operation" title="Recent actions">
-          <RecentActions />
-        </Needs>
-      )}
+      {canRead && <RecentActions />}
     </div>
   );
 }
