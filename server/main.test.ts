@@ -18,9 +18,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifyPassword } from './auth/hash';
+import type { Repository } from './db/repository';
 import { createMetrics } from './http/metrics';
 import { createStartingHandler } from './http/starting';
-import { describeDatabase, main, type Io, type Paths } from './main';
+import { describeDatabase, main, showRevision, type Io, type Paths } from './main';
 import { send } from './testing/http';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
@@ -329,6 +330,33 @@ describe('describeDatabase', () => {
     ],
   ] as const)('tells a %s database opened as %o', (engine, opened, line) => {
     expect(describeDatabase({ engine, opened })).toBe(line);
+  });
+});
+
+describe('showRevision', () => {
+  it('shows the answer to the last read, whatever the order they come in', async () => {
+    const answers: ((value: number) => void)[] = [];
+    const repository = {
+      revision: () => new Promise<number>((resolve) => answers.push(resolve)),
+    } as Repository;
+    const metrics = createMetrics();
+    const { signal } = new AbortController();
+    // The first read, at the start.
+    const { revision } = showRevision(repository, metrics, signal, (line) => err.push(line));
+    const [second, third] = [revision(), revision()];
+    answers[2]!(8);
+    expect(await third).toBe(8);
+    answers[1]!(7);
+    answers[0]!(6);
+    // The reader still gets the answer to its own read.
+    expect(await second).toBe(7);
+    expect(metrics.render()).toContain('bbui_store_revision 8\n');
+    // The database was restored to an older revision.
+    const fourth = revision();
+    answers[3]!(3);
+    await fourth;
+    expect(metrics.render()).toContain('bbui_store_revision 3\n');
+    expect(err).toEqual([]);
   });
 });
 
@@ -719,30 +747,38 @@ describe('main in live mode', () => {
 
     it('stops though a write never ends, which then fails in one line', async () => {
       // The read of the hosts gives up by itself after 5 s.
-      const timeout = vi
-        .spyOn(AbortSignal, 'timeout')
-        .mockReturnValue(new AbortController().signal);
+      vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
       try {
         let began: Promise<number> | undefined;
+        let left = false;
         await serving(env, async (get) => {
+          const added = addNote(get);
+          await expect.poll(() => owed, { timeout: 4000 }).toHaveLength(1);
+          giveHosts();
+          expect((await added).status).toBe(201);
+          out = [];
+          // The list is too old for the next write, which reads it again, and keeps it if it must.
+          const { now } = performance;
+          vi.spyOn(performance, 'now').mockImplementation(() => now.call(performance) + 660_000);
           const { closed } = await leaveDuringWrite(get);
+          owed[0]!.once('close', () => (left = true));
           began = closed.then(() => performance.now());
         });
         const waited = performance.now() - (await began!);
         // Less than 3000: a timer may be a little early.
         expect(waited).toBeGreaterThan(2900);
         expect(waited).toBeLessThan(5000);
-        expect([out, err]).toEqual([[], []]);
         expect(existsSync(`${database}-wal`)).toBe(false);
 
-        giveHosts();
+        // The packs never answer: a read left open would hold the process.
+        await expect.poll(() => left, { timeout: 4000 }).toBe(true);
         await expect.poll(() => out, { timeout: 4000 }).toHaveLength(1);
         expect(out[0]).toContain('hosts="c017" result="failed"');
         expect(out[0]).toContain('message="the database does not answer"');
         expect(err).toEqual(['the database does not answer: database is not open']);
-        expect(notes()).toEqual([]);
+        expect(notes()).toHaveLength(1);
       } finally {
-        timeout.mockRestore();
+        vi.restoreAllMocks();
       }
     }, 20_000);
 
@@ -770,11 +806,26 @@ describe('main in live mode', () => {
         await expect.poll(() => revision(get)).toBe(1);
         onFile((db) => db.exec('UPDATE revision SET value = 40'));
         expect(await revision(get)).toBe(1);
-        expect((await get(board, { headers: JDOE })).status).toBe(200);
+        const read = await get(board, { headers: JDOE });
+        expect(read.status).toBe(200);
         expect(await revision(get)).toBe(40);
+
+        // The tag of the next revision, now or in a minute, for a 304 that has something to show.
+        onFile((db) => db.exec('UPDATE revision SET value = 41'));
+        const [, rest, minute] = /^"40(-.*-)(\d+)"$/.exec(read.headers.get('etag')!)!;
+        const tags = [0, 1].map((later) => `"41${rest}${Number(minute) + later}"`).join(', ');
+        const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+        try {
+          const same = await get(board, { headers: { ...JDOE, 'If-None-Match': tags } });
+          expect(same.status).toBe(304);
+          expect(await revision(get)).toBe(41);
+          expect(prepare.mock.calls).toEqual([['SELECT value FROM revision']]);
+        } finally {
+          prepare.mockRestore();
+        }
       });
       out = [];
-      await serving(env, (get) => expect.poll(() => revision(get)).toBe(40));
+      await serving(env, (get) => expect.poll(() => revision(get)).toBe(41));
       expect(err).toEqual([]);
     });
 
@@ -783,12 +834,15 @@ describe('main in live mode', () => {
       await serving({}, async () => {});
       out = [];
       onFile((db) => db.exec('DELETE FROM revision'));
+      const unread = expect.stringMatching(/^cannot read the store's revision: TypeError: .+$/);
       await serving(env, async (get) => {
+        await expect.poll(() => err).toEqual([unread]);
         expect((await addNote(get)).status).toBe(201);
+        // The read that follows the write has come back too.
+        await expect.poll(() => err).toEqual([unread, unread]);
         expect(await revision(get)).toBeNull();
       });
       expect(notes()).toHaveLength(1);
-      expect(err).toEqual([]);
     });
   });
 

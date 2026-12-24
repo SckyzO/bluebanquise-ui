@@ -55,6 +55,8 @@ type Deps = {
   fetch: typeof globalThis.fetch;
   now(): number;
   log(line: string): void;
+  /** Gives up the read under way, and any later one. Nothing is logged then: BBUI stops. */
+  stop?: AbortSignal;
 };
 
 function isHostList(answer: unknown): answer is FederatorHosts {
@@ -62,7 +64,7 @@ function isHostList(answer: unknown): answer is FederatorHosts {
   return Array.isArray(hosts) && hosts.every((entry) => typeof entry?.host === 'string');
 }
 
-export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory {
+export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inventory {
   let list: ReadonlySet<string> | null = null;
   let listAt = 0;
   /** When the last read ended, whether it worked or failed. */
@@ -73,7 +75,8 @@ export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory 
 
   /** The names, or the log line that says why there are none. */
   async function ask(authorization: string): Promise<Set<string> | string> {
-    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
     try {
       const response = await fetch(`${packsUrl}/cluster/api/hosts`, {
         // Followed, a redirect would take the writer's login to an address nobody configured.
@@ -93,7 +96,7 @@ export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory 
       if (answer.hosts.length === 0) return 'the packs gave an empty host list';
       return new Set(answer.hosts.map(({ host }) => host));
     } catch (error) {
-      return failureLine(error, signal.aborted);
+      return failureLine(error, timeout.aborted);
     }
   }
 
@@ -102,7 +105,7 @@ export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory 
     readAt = now();
     if (typeof answer === 'string') {
       // The old list stays, whatever its age.
-      if (answer !== logged) log(answer);
+      if (answer !== logged && !stop?.aborted) log(answer);
       logged = answer;
       return;
     }

@@ -13,16 +13,18 @@ const status = (code: number) => () => new Response('no', { status: code });
 function setup(answer: () => Response | Promise<Response> = () => list('c001', 'c002')) {
   const site = { at: 0, packs: answer, lines: [] as string[] };
   const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => site.packs());
+  const stop = new AbortController();
   const inventory = createInventory({
     packsUrl: 'http://packs/webui',
     fetch,
     now: () => site.at,
     log: (line) => site.lines.push(line),
+    stop: stop.signal,
   });
   /** Which of `names` a write may name. */
   const ask = async (names: string[], authorization = AUTH) =>
     names.filter(await inventory.knows(names, authorization));
-  return { site, fetch, inventory, ask };
+  return { site, fetch, inventory, ask, stop };
 }
 
 const errno = (code: string, message: string) => Object.assign(new Error(message), { code });
@@ -199,20 +201,41 @@ describe('createInventory', () => {
     expect(site.lines.join()).not.toContain(AUTH);
   });
 
+  /** A fetch that only its signal ends. */
+  const unanswered = (_url: string | URL | Request, init?: RequestInit) =>
+    new Promise<Response>((_, reject) =>
+      init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))
+    );
+
   it('gives the packs 5 seconds', async () => {
     const time = new AbortController();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(time.signal);
     const { site, fetch, inventory } = setup();
-    fetch.mockImplementation(
-      (_url, init) =>
-        new Promise((_, reject) =>
-          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))
-        )
-    );
+    fetch.mockImplementation(unanswered);
     const asked = inventory.knows(['c001'], AUTH);
     expect(timeout).toHaveBeenCalledWith(5000);
     time.abort(new DOMException('too slow', 'TimeoutError'));
     await expect(asked).rejects.toThrow(NONE);
     expect(site.lines).toEqual(['the packs did not answer in 5 seconds: check BBUI_PACKS_URL']);
+  });
+
+  it('gives up a read when it is stopped, without a line, and keeps the old list', async () => {
+    const { site, fetch, ask, stop } = setup();
+    await ask(['c001']);
+    site.at = 10 * MINUTE;
+    fetch.mockImplementation(unanswered);
+    const asked = ask(['c001', 'c009']);
+    stop.abort();
+    expect(await asked).toEqual(['c001']);
+    expect(site.lines).toEqual([]);
+  });
+
+  it('says that it has no list when its first read is stopped, without a line', async () => {
+    const { site, fetch, ask, stop } = setup();
+    fetch.mockImplementation(unanswered);
+    const asked = ask(['c001']);
+    stop.abort();
+    await expect(asked).rejects.toThrow(NoInventory);
+    expect(site.lines).toEqual([]);
   });
 });
