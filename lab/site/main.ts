@@ -24,8 +24,9 @@ import { createWorldRef } from './world';
 // slurmrestd's, the exporters' and the control API's; `healthcheck` is the image's health check;
 // `wait-healthy <seconds>` waits for the control API's health to be 200.
 
-// The listeners go up first: as PID 1, Node drops a SIGTERM that arrives while the site starts,
-// and `docker stop` right after `docker run` would end in a kill (exit 137).
+// The listeners go up first: as PID 1, Node drops a SIGTERM that nothing listens to, and
+// `docker stop` while the site starts would end in a kill (exit 137). Before this line, while Node
+// itself starts and loads the modules, a signal is still lost: only `docker run --init` covers that.
 const stopped = new Promise<void>((resolve) => {
   process.once('SIGTERM', () => resolve());
   process.once('SIGINT', () => resolve());

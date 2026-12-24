@@ -111,7 +111,8 @@ const copies = () => readdirSync(dir).filter((name) => name.includes('.before-')
 async function otherProcess(sql: string, holdMs: number | null): Promise<void> {
   const script = `
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(process.argv[1]);
+    // The start under test reads the file while it waits, and a COMMIT with no timeout fails on that.
+    const db = new DatabaseSync(process.argv[1], { timeout: 5000 });
     db.exec('BEGIN IMMEDIATE;' + process.argv[2]);
     process.stdin.on('end', () => process.exit()).resume();
     console.log('locked');
