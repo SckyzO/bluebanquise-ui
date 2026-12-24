@@ -11,11 +11,11 @@
 # BMCs 23 MiB, a node 23 MiB, the site 147 MiB, Apache 26 MiB, the runner 71 MiB. A node had reached
 # 35 MiB on 2026-12-23, and keeps the limit of that day. The packs' limit is set by a login burst
 # instead: 256 MiB after 200 logins to Operation, 8 at a time, on make lab-packs-up, and 267 MiB after
-# 200 more. More logins at a time wait their turn: waitress serves each API with its default of 4
-# threads, and a password check holds 32 MiB (scrypt 32768:8:1, lab/users/users.yml). So the checks of
-# one pack hold 128 MiB at most, and those of both packs at once, which the burst did not try, twice
-# that. memory.peak also counts the page cache. The site's limit is the one of lab/compose.yml, for the
-# same reason.
+# 200 more. Past 4 at a time on one pack, logins wait their turn: waitress serves each API with its
+# default of 4 threads, and a password check holds 32 MiB (scrypt 32768:8:1, lab/users/users.yml). So
+# the checks of one pack hold 128 MiB at most, and those of both packs at once, which the burst did not
+# try, twice that. memory.peak also counts the page cache. The site's limit is the one of
+# lab/compose.yml, set by a login burst too.
 services:
   # The packs' daemons and their Apache, as on a management host.
   packs:
