@@ -446,8 +446,14 @@ function driven() {
 }
 const answered = (data: AlertRule[], at = NOW): RulesPart => ({ data, at, failure: null });
 
-/** The page of a host, which a test takes to another one, pauses, or opens over 6 hours. */
-function open(source: DataSource, host: string, url = '/?range=30m') {
+/** Lets every answer on its way come. No test here polls: a busy machine can outlast `waitFor`. */
+const settled = () => act(async () => {});
+
+/**
+ * The page of a host, which a test takes to another one, pauses, or opens over 6 hours. Each step
+ * ends once what it asked has answered.
+ */
+async function open(source: DataSource, host: string, url = '/?range=30m') {
   const page = (host: string, paused: boolean) => (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[url]}>
@@ -457,13 +463,19 @@ function open(source: DataSource, host: string, url = '/?range=30m') {
     </DataSourceProvider>
   );
   const view = render(page(host, false));
+  await settled();
   return {
-    show: (next: string, paused = false) => view.rerender(page(next, paused)),
-    over6Hours: () => fireEvent.click(screen.getByRole('link', { name: 'over 6 hours' })),
+    show(next: string, paused = false) {
+      view.rerender(page(next, paused));
+      return settled();
+    },
+    over6Hours() {
+      fireEvent.click(screen.getByRole('link', { name: 'over 6 hours' }));
+      return settled();
+    },
   };
 }
 
-const chartsDrawn = () => waitFor(() => expect(charts.size).toBe(4));
 /** What the card says of the rules, at the right of the min, the average and the max. */
 const beside = (title: string) => {
   const [stats, note, ...more] = card(title).querySelectorAll('p');
@@ -481,8 +493,7 @@ describe('the thresholds of the alert rules', () => {
     async () => {
       vi.useFakeTimers({ now: NOW });
       try {
-        open(createSimulatorSource(createWorld(NOW)), 'mg1');
-        await act(async () => {});
+        await open(createSimulatorSource(createWorld(NOW)), 'mg1');
         const memory = within(card('Memory used'));
         expect(memory.getByText('warning 90 %')).toBeVisible();
         expect(memory.getByText('critical 95 %')).toBeVisible();
@@ -514,9 +525,9 @@ describe('the thresholds of the alert rules', () => {
 
   it('draws none on the Memory of a compute node, and two on its Temperature', async () => {
     const { source, queryCovered } = driven();
-    open(source, 'c001');
-    await chartsDrawn();
-    await waitFor(() => expect(beside('Memory used')).toBe(NO_THRESHOLD));
+    await open(source, 'c001');
+    expect(charts.size).toBe(4);
+    expect(beside('Memory used')).toBe(NO_THRESHOLD);
     expect(within(card('Memory used')).queryByText(/^(warning|critical) /)).toBeNull();
     expect(linesOf('Memory used')).toEqual([]);
     expect(chartOf('Memory used').referenceBands).toEqual([]);
@@ -539,8 +550,8 @@ describe('the thresholds of the alert rules', () => {
   it('colours the value in red above the critical threshold, and says so', async () => {
     const { source, now } = driven();
     now.level = 97;
-    open(source, 'mg1');
-    await waitFor(() => expect(value('Memory used')).toHaveAttribute('data-intent', 'danger'));
+    await open(source, 'mg1');
+    expect(value('Memory used')).toHaveAttribute('data-intent', 'danger');
     expect(value('Memory used')).toHaveClass('text-red-700', 'dark:text-red-400');
     expect(value('Memory used')).toHaveTextContent('97 %, above the critical threshold');
   });
@@ -548,8 +559,8 @@ describe('the thresholds of the alert rules', () => {
   it('draws one line, one band and one name for one severity', async () => {
     const { source, rules, demo } = driven();
     rules(answered(demo.filter((r) => r.severity === 'critical')));
-    open(source, 'mg1');
-    await waitFor(() => expect(linesOf('Memory used')).toEqual([95]));
+    await open(source, 'mg1');
+    expect(linesOf('Memory used')).toEqual([95]);
     expect(chartOf('Memory used').referenceBands).toEqual([
       { from: 95, to: 100, intent: 'danger' },
     ]);
@@ -562,7 +573,7 @@ describe('the thresholds of the alert rules', () => {
     const { source, rules, now, queryCovered } = driven();
     now.level = 97;
     rules({ data: null, at: null, failure: DOWN });
-    open(source, 'mg1');
+    await open(source, 'mg1');
     await screen.findByText('97 %');
     for (const title of WITH_LINES) {
       expect(beside(title), title).toBe(UNKNOWN);
@@ -579,8 +590,8 @@ describe('the thresholds of the alert rules', () => {
     let resolve = (_: ReadonlySet<string>) => {};
     const answer = new Promise<ReadonlySet<string>>((r) => (resolve = r));
     queryCovered.mockReturnValue(answer);
-    open(source, 'c001');
-    await chartsDrawn();
+    await open(source, 'c001');
+    expect(charts.size).toBe(4);
     for (const title of WITH_LINES) expect(beside(title), title).toBeNull();
     await read(answered(demo));
     expect(queryCovered).toHaveBeenCalledTimes(2);
@@ -605,23 +616,23 @@ describe('the thresholds of the alert rules', () => {
         };
       });
     });
-    const { show } = open(source, 'mg1');
-    await waitFor(() => expect(signals).toHaveLength(2));
-    show('c001');
+    const { show } = await open(source, 'mg1');
+    expect(signals).toHaveLength(2);
+    await show('c001');
     expect(signals.map((s) => s.aborted)).toEqual([true, true]);
-    await waitFor(() => expect(beside('Memory used')).toBe(NO_THRESHOLD));
+    expect(beside('Memory used')).toBe(NO_THRESHOLD);
     await act(async () => release());
     expect(beside('Memory used')).toBe(NO_THRESHOLD);
     expect(linesOf('Memory used')).toEqual([]);
   });
 
-  it('asks the coverage again for another range, up to the end of its chart', async () => {
+  it('asks the coverage again for another range', async () => {
     const { source, queryCovered } = driven();
-    const { over6Hours } = open(source, 'mg1');
-    await waitFor(() => expect(linesOf('Memory used')).toEqual([90, 95]));
+    const { over6Hours } = await open(source, 'mg1');
+    expect(linesOf('Memory used')).toEqual([90, 95]);
     expect(queryCovered.mock.calls.map(([q]) => q.rangeMs)).toEqual([30 * MINUTE, 30 * MINUTE]);
-    over6Hours();
-    await waitFor(() => expect(queryCovered).toHaveBeenCalledTimes(4));
+    await over6Hours();
+    expect(queryCovered).toHaveBeenCalledTimes(4);
     for (const [q] of queryCovered.mock.calls.slice(2)) {
       expect(q).toMatchObject({ host: 'mg1', rangeMs: 360 * MINUTE, end: NOW });
     }
@@ -629,8 +640,8 @@ describe('the thresholds of the alert rules', () => {
 
   it('moves the lines with the numbers of the next read, and asks nothing for the same selectors', async () => {
     const { source, read, demo, queryCovered } = driven();
-    open(source, 'mg1');
-    await waitFor(() => expect(linesOf('Memory used')).toEqual([90, 95]));
+    await open(source, 'mg1');
+    expect(linesOf('Memory used')).toEqual([90, 95]);
     const lower = demo.map((r) =>
       r.name === 'HostOutOfMemory'
         ? { ...r, condition: { ...r.condition!, value: r.condition!.value + 2.5 } }
@@ -645,8 +656,8 @@ describe('the thresholds of the alert rules', () => {
 
   it('keeps the lines when the rules answered, then failed', async () => {
     const { source, read, demo } = driven();
-    open(source, 'mg1');
-    await waitFor(() => expect(linesOf('Memory used')).toEqual([90, 95]));
+    await open(source, 'mg1');
+    expect(linesOf('Memory used')).toEqual([90, 95]);
     await read({ data: demo, at: NOW, failure: DOWN });
     expect(linesOf('Memory used')).toEqual([90, 95]);
     expect(beside('Memory used')).toMatch(/^Pending HostOutOfMemory/);
@@ -659,10 +670,10 @@ describe('the thresholds of the alert rules', () => {
     queryCovered.mockImplementation((q) =>
       broken && q.lines[0]!.metric === 'memory' ? Promise.reject(new Error('down')) : sim(q)
     );
-    open(source, 'mg1');
-    await waitFor(() => expect(beside('Memory used')).toBe(UNKNOWN));
+    await open(source, 'mg1');
+    expect(beside('Memory used')).toBe(UNKNOWN);
     // That chart alone.
-    await waitFor(() => expect(linesOf('Temperature')).toEqual([75, 85]));
+    expect(linesOf('Temperature')).toEqual([75, 85]);
     // Not asked at each snapshot, and a second failure waits for the read after it.
     await publish({ now: NOW + 1000 });
     expect(queryCovered).toHaveBeenCalledTimes(2);
@@ -681,17 +692,17 @@ describe('the thresholds of the alert rules', () => {
   it('says nothing of a coverage the server refused with the login: the banner does', async () => {
     const { source, queryCovered } = driven();
     queryCovered.mockRejectedValue(new LoginRefused());
-    open(source, 'mg1');
-    await waitFor(() => expect(queryCovered).toHaveBeenCalledTimes(2));
+    await open(source, 'mg1');
+    expect(queryCovered).toHaveBeenCalledTimes(2);
     await act(async () => {});
     for (const title of WITH_LINES) expect(beside(title), title).toBeNull();
   });
 
   it("says that the alert state is unknown once Prometheus's alerts are stale", async () => {
     const { source, publish, snapshot } = driven();
-    open(source, 'mg1');
+    await open(source, 'mg1');
     const quiet = 'HostPhysicalComponentTooHot fires after 15 min above';
-    await waitFor(() => expect(beside('Temperature')).toBe(quiet));
+    expect(beside('Temperature')).toBe(quiet);
     const { prometheus } = snapshot().sources;
     await publish({ now: NOW + 3 * prometheus.refresh! * 1000 + 1000 });
     expect(beside('Temperature')).toBe(`${quiet}, alert state unknown`);
@@ -707,8 +718,7 @@ describe('the thresholds of the alert rules', () => {
         const series = await sim(q);
         return { ...series, points: points(series.points) };
       });
-      open(source, 'mg1');
-      await act(async () => {});
+      await open(source, 'mg1');
       expect(card('Memory used')).toHaveTextContent('Memory used—nowNo sample');
       expect(queryCovered).not.toHaveBeenCalled();
       points = (all) => all;
@@ -731,8 +741,8 @@ describe('the thresholds of the alert rules', () => {
 
   it('counts down over 24 hours, whose chart is asked again every 4 minutes only', async () => {
     const { source, publish, queryRange } = driven();
-    open(source, 'mg1', '/?range=24h');
-    await waitFor(() => expect(beside('Memory used')).toMatch(/fires in 2 min$/));
+    await open(source, 'mg1', '/?range=24h');
+    expect(beside('Memory used')).toMatch(/fires in 2 min$/);
     const asked = queryRange.mock.calls.length;
     await publish({ now: NOW + 50_000 });
     expect(beside('Memory used')).toMatch(/fires in 1 min$/);
@@ -740,11 +750,11 @@ describe('the thresholds of the alert rules', () => {
   });
 
   it('keeps its text on pause, whatever starts then, and shows it on resume', async () => {
-    const { source, publish, read, demo, snapshot } = driven();
-    const { show, over6Hours } = open(source, 'mg1');
+    const { source, publish, read, demo, snapshot, queryCovered } = driven();
+    const { show, over6Hours } = await open(source, 'mg1');
     const pending = 'Pending HostOutOfMemory, warning, fires in 2 min';
-    await waitFor(() => expect(beside('Memory used')).toBe(pending));
-    show('mg1', true);
+    expect(beside('Memory used')).toBe(pending);
+    await show('mg1', true);
     const { ruleAlerts, sources } = snapshot();
     const later = NOW + 5 * MINUTE;
     await publish({
@@ -771,22 +781,35 @@ describe('the thresholds of the alert rules', () => {
     frozen();
     // A range picked while paused is drawn up to the same instant, and so is its text.
     charts.clear();
-    over6Hours();
-    await chartsDrawn();
-    await waitFor(frozen);
+    queryCovered.mockClear();
+    await over6Hours();
+    expect(charts.size).toBe(4);
+    frozen();
+    // Prometheus is asked which rules cover the host then, not 5 minutes later, as the clock says.
+    expect(queryCovered.mock.calls.map(([q]) => q.end)).toEqual([NOW, NOW]);
     await read(answered(demo));
-    show('mg1', false);
-    await waitFor(() =>
-      expect(beside('Memory used')).toMatch(/^Firing HostOutOfMemory, warning, for 3 min/)
-    );
+    await show('mg1', false);
+    expect(beside('Memory used')).toMatch(/^Firing HostOutOfMemory, warning, for 3 min/);
     expect(beside('Temperature')).toBe('Firing HostPhysicalComponentTooHot, critical, for 1 min');
+  });
+
+  it('holds the first rules that answer during a pause, until its end', async () => {
+    const { source, rules, read, demo } = driven();
+    rules({ data: null, at: null, failure: null });
+    const { show } = await open(source, 'mg1');
+    expect(charts.size).toBe(4);
+    await show('mg1', true);
+    await read(answered(demo));
+    expect(linesOf('Memory used')).toEqual([90, 95]);
+    await read(answered(demo.filter((r) => r.severity === 'critical')));
+    expect(linesOf('Memory used')).toEqual([90, 95]);
+    await show('mg1', false);
+    expect(linesOf('Memory used')).toEqual([95]);
   });
 
   it('reads the alerts of this host alone', async () => {
     const { source } = driven();
-    open(source, 'mg2');
-    await waitFor(() =>
-      expect(beside('Memory used')).toBe('HostOutOfMemory fires after 5 min above')
-    );
+    await open(source, 'mg2');
+    expect(beside('Memory used')).toBe('HostOutOfMemory fires after 5 min above');
   });
 });

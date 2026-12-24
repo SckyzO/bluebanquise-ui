@@ -4,7 +4,7 @@ import { useCallback, useContext, useMemo } from 'react';
 import { LoginRefusedContext } from '../../app/role';
 import type { Snapshot } from '../../data/model';
 import { refreshErrorOf } from '../../data/refreshError';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { levelOf, ruleAlertsKnown, ruleNote } from '../../data/thresholds';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { rangePhrase } from '../../app/timeRange';
@@ -41,8 +41,6 @@ const KEYS = {
   warning: 'border-(--color-status-warn)',
   danger: 'border-(--color-status-crit)',
 };
-
-const selectSnapshot = (s: Snapshot) => s;
 
 /**
  * Which rule watches the chart, and what Prometheus says of its alert on this host. It reads the

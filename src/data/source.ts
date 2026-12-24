@@ -291,7 +291,8 @@ export function useSnapshot<T>(select: (s: Snapshot) => T): T {
   return useSyncExternalStore(source.subscribe, get);
 }
 
-const selectSnapshot = (s: Snapshot) => s;
+/** The whole snapshot, for `useSnapshot`: the component renders again at each change of it. */
+export const selectSnapshot = (s: Snapshot) => s;
 
 /**
  * The detail of a host, read again after each change of the snapshot: the source builds the series

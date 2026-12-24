@@ -16,15 +16,23 @@ export type HostThresholds =
 
 /**
  * What `read` gives at the start of a pause, until its end; null while live. A page that opens
- * paused, or a new run of the demo, reads it then.
+ * paused, or a new run of the demo, reads it then. What is not `answered` yet at the start is read
+ * again until it is.
  */
-export function useAtPause<T>(read: () => T, paused: boolean): T | null {
+export function useAtPause<T>(
+  read: () => T,
+  paused: boolean,
+  answered: (value: T) => boolean = () => true
+): T | null {
   const run = useRun();
   const take = () => ({ paused, run, value: paused ? read() : null });
   const [held, setHeld] = useState(take);
-  if (held.paused !== paused || held.run !== run) setHeld(take());
+  const late = held.value !== null && !answered(held.value) && answered(read());
+  if (held.paused !== paused || held.run !== run || late) setHeld(take());
   return held.value;
 }
+
+const haveRules = (part: Part<AlertRule[]>) => part.data !== null;
 
 /**
  * The thresholds the alert rules of Prometheus set for this host on the chart of `metric`: null
@@ -42,8 +50,9 @@ export function useThresholds(
 ): HostThresholds | null {
   const source = useSource();
   const part = useRules();
-  // The lines stay where they were on pause, as the curve does.
-  const atPause = useAtPause(source.rules.get, paused);
+  // The lines stay where they were on pause, as the curve does, or where the first rules to answer
+  // during it put them.
+  const atPause = useAtPause(source.rules.get, paused, haveRules);
   const rules = atPause?.data ?? part.data;
   const lines = useMemo(
     () => rules?.flatMap((rule) => lineOf(rule) ?? []).filter((l) => l.metric === metric) ?? null,
