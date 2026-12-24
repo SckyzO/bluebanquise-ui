@@ -8,7 +8,7 @@
 
 **Tech Stack:** React 19, TypeScript, Vitest, Playwright, the lab, the packs' APIs at `bluebanquise/bluebanquise` `dfaa2f15`.
 
-**Spec:** `docs/superpowers/specs/2026-12-22-real-sources-design.md`, called "the spec" below, sections 1, 3, 4, 7, 9 and 10. Mockup: `mockup/real-sources.html`, its screens Now, host and Overview. Issue #262 and its comments. The order of the pull requests is in `2026-12-22-real-sources.md`. Where this plan and `main` differ, `main` is right: it was written on `5c17cfc` and read again on `eab7ffb`, with S4b in, but before #122 lot 2, #272's 2a and S4c. The plan of #272's Operation, `2026-12-24-real-packs-operation.md`, says what 2a changes.
+**Spec:** `docs/superpowers/specs/2026-12-22-real-sources-design.md`, called "the spec" below, sections 1, 3, 4, 7, 9 and 10. Mockup: `mockup/real-sources.html`, its screens Now, host and Overview. Issue #262 and its comments. The order of the pull requests is in `2026-12-22-real-sources.md`. Where this plan and `main` differ, `main` is right: it was written on `5c17cfc` and read again on `747ae5d`, with S4b and #122's PR A in, but before its PR B, #272's 2a and S4c. The plan of #272's Operation, `2026-12-24-real-packs-operation.md`, says what 2a changes.
 
 ## #262 is three pull requests
 
@@ -96,7 +96,7 @@ The test beside each file is part of its row.
 
 | With | 3a | 3b | 3c |
 |---|---|---|---|
-| **#122 lot 2** (PR A, then PR B) | `src/data/{model,wire}.ts`, `src/data/normalize/index.ts`, `src/sim/index.ts`, `src/live/{index,reads,queries}.ts`, `src/live/fixtures/site.ts`, `src/pages/operations/fixtures/ops.ts`, `README.md`, `docs/monitoring-requirements.md` | `src/data/{model,source}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/live/fixtures/site.ts`, `src/pages/host/GpusCard.tsx`, `src/pages/operations/fixtures/ops.ts`, `src/data/systemStates.test.ts`, `src/pages/operations/IssuePanel.test.tsx`, `src/pages/Host.test.tsx`, `src/pages/host/*.test.tsx`, `README.md` | `README.md` |
+| **#122 PR B** | `src/data/model.ts`, `src/live/index.ts`, `src/sim/index.ts`, `README.md` | `src/data/{model,source}.ts`, `src/live/index.ts`, `src/sim/index.ts`, `README.md` | `README.md` |
 | **#272 2a** | `src/sim/index.test.ts` | `src/data/normalize/console.ts` and its test, `src/sim/operation.ts`, `src/sim/index.test.ts` | None |
 | **#272 2b** | `README.md`, `CLAUDE.md` | `README.md`, `CLAUDE.md`, and the path of `lab/packs/recorded/real.json` | `README.md` |
 | **S4c** (#133) | `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Slurm.test.tsx`, `src/app/Palette.test.tsx` | `src/data/{source,runAction}.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/{NowTab,IssuePanel}.tsx`, `src/pages/operations/fixtures/`, `src/pages/host/HostActionDialogs.tsx`, `src/pages/Host.test.tsx` | None |
@@ -104,8 +104,8 @@ The test beside each file is part of its row.
 | **#263**, after 3b | Nearly all of `src/data` and `src/live`, `src/pages/{Overview,Slurm}.tsx`, `src/pages/slurm/{Kpis,Jobs}.tsx`, `src/app/{startLive,site,notConnected}*` | `src/data/hostJournal.ts`, `src/pages/host/{LatestLogs,JobsCard,JournalCard}.tsx`, `src/pages/host/SectionPage.tsx` | `src/app/{startLive,site,notConnected}*` |
 | **#268** | `README.md` | `README.md` | `README.md` |
 
-- **The order:** #122 PR A (#287), then #272's 2a and #122 PR B side by side, S4c, 3a, 3b, S4d, #263. 3c can start at any time.
-- **Why it holds:** 3a's first task needs #122 PR A, which changes `fromWire` and the reads. 3b needs 2a, which settles the console's text, and S4c, which rewrites the calls of the pages it changes.
+- **The order:** #122 PR A (#287) is in. Then #272's 2a and #122 PR B side by side, S4c, 3a, 3b, S4d, #263. 3c can start at any time.
+- **Why it holds:** 3a and #122 PR B both change `src/live/index.ts`, and so does S4c. 3b needs 2a, which settles the console's text, and S4c, which rewrites the calls of the pages it changes.
 - **2b comes after 2a, when its files are free.** It renames `recorded/real.json` to `recorded/supervision.real.json`: of 2b and 3b, the second to merge corrects the path.
 
 ---
@@ -222,9 +222,9 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 - **A pack's other reads** start with the first answer of its summary, and stop while that is a 404.
 - **Supervision's list follows its summary** (decision 16): each answer of the summary is compared with the one before, by the `state` and the `text` of each host, a host that comes or goes included. `as_of` does not count: it moves at each pass. One difference or a hundred, the list is read again once, through the `refresh` of its poller. That does nothing while the list waits for its turn, and it need not: the pack answers one request at a time, so the list leaves after the summary. Nor does it while the pack is left alone, or for a viewer.
 - **Not installed lasts** (decision 8): from the 404 that settles it, `fromWire` gets the summary's part as that 404 left it, while the failures are `down` without `refusedLogin`. Any other answer ends this, and the data from before the 404 does not come back with it.
-- **By role:** the operator's reads run while `session.get().role` is not `viewer`, and follow `session.subscribe`. For a viewer their parts are `NO_PART`, whatever was read before.
+- **By role:** `wanted()` of `src/live/index.ts` names the reads to run, so the role goes there. The operator's reads run while `session.get().role` is not `viewer`, and follow `session.subscribe`. For a viewer their parts are `NO_PART`, whatever was read before.
 - **Hidden tab:** the packs stop, as Prometheus does.
-- **Every poll of Prometheus** goes through the gate of the charts, with `first`: the alerts, the GPUs, and the rules that #122 PR A adds. So does its `queryCovered`, without `first`.
+- **Every poll of Prometheus** goes through the gate of the charts, with `first`: the alerts, the GPUs, and the alert rules, which already go through it since #287, without `first`. `queryCovered` stays as it is. The gate is made in `src/live/index.ts`, whose `AT_ONCE` and its comment then count every read of Prometheus.
 - **`queryProbeGroups`:** visits together share one request. A 404 rejects with the kind `absent`, and is remembered for an hour.
 
 - [ ] **Step 1: Write the failing tests** on the fake clock and the fake `fetch`:
