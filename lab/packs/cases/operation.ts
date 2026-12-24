@@ -89,7 +89,10 @@ const newestJob = async (c: Client, host: string): Promise<Job | undefined> =>
 
 const clearNodes = (): void => NODES.forEach((host) => clearFaults(host));
 
-/** The three real nodes with no fault and their power on, whatever the case before left. */
+/**
+ * The three real nodes with no fault, once the summary says `on` of each. It switches none on: a
+ * situation that switches a node off switches it on again.
+ */
 async function cleanNodes(c: Client): Promise<void> {
   clearNodes();
   for (const host of NODES) await says(c, host, 'on');
@@ -361,7 +364,9 @@ export function withoutConsoles(run: Run): Run {
     const { body, host } = one;
     if (typeof body !== 'object' || body === null || !('reset' in body && 'text' in body))
       return one;
-    return { ...one, body: { ...body, text: placeInConsole(String(body.text), host) } };
+    // Anything but a string stays, for `compare` to show.
+    if (typeof body.text !== 'string') return one;
+    return { ...one, body: { ...body, text: placeInConsole(body.text, host) } };
   });
   return { ...run, seen };
 }

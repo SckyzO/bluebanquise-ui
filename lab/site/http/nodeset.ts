@@ -50,8 +50,8 @@ function byPrefixThenNumber(a: string, b: string): number {
 }
 
 /**
- * The hosts of the body's `hosts`, each one the pack knows, in ClusterShell's order whatever that of
- * the text, or the 400 message.
+ * The hosts of the body's `hosts`, each one the pack knows, once and in ClusterShell's order whatever
+ * the text, or the 400 message. The count takes each name as often as the text gives it, as the packs do.
  */
 export function readHosts(
   body: Record<string, unknown>,
@@ -76,7 +76,7 @@ export function readHosts(
   }
   let names: string[];
   try {
-    names = expand(text).sort(byPrefixThenNumber);
+    names = [...new Set(expand(text))].sort(byPrefixThenNumber);
   } catch (error) {
     if (error instanceof NodesetError) {
       return { error: `hosts is not a valid nodeset: ${error.message}` };

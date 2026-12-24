@@ -67,6 +67,8 @@ it('replaces the text of each console of a run, and nothing else', () => {
     side: 'lab',
     seen: [
       answer({ offset: 7, inode: 1, reset: false, text: 'Rocky' }),
+      // A text that is none is left as it is, for the comparison to show.
+      answer({ offset: 7, inode: 1, reset: false, text: null }),
       answer({ error: 'No console log' }),
       answer({ text: 'the log of a job' }),
       answer('a page'),

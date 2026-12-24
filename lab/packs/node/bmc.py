@@ -44,6 +44,8 @@ class Bmc(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         self.answer(*self.redfish(self.path.rstrip('/')))
+        # The next request of the connection may be refused before its body is read, and logged.
+        self.data = b''
 
     do_GET = do_PATCH = do_POST = play
 
