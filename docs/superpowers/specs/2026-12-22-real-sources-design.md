@@ -176,7 +176,7 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 | Prometheus alerts | 15 s | viewer |
 | Prometheus, the Overview's numbers | 30 s | viewer |
 | Slurm `api/hosts` | 30 s | operator |
-| Supervision `api/hosts` | 2 min | operator |
+| Supervision `api/hosts` | 2 min, and at once when a summary changes the state or the text of a host | operator |
 | Operation and Slurm `api/jobs` | 30 s | operator |
 | Loki, the packs' audit lines | 30 s | operator |
 | Loki, the names of the units | 10 min | operator |
@@ -318,7 +318,7 @@ max(
 | Two answers in a row that BBUI cannot read | The same banner, which then says "Alertmanager has given no answer BBUI can read for 40 seconds." The tile gives its last text and its age, then what came in place of the data: "3 firing, 2 minutes ago. Alertmanager answered something BBUI cannot read." |
 | Three refresh periods without a new answer | The tile says "Stale". A pack's hosts turn gray |
 | No answer since the page opened | "No data yet" on the tile; the pages say which source they wait for |
-| A pack's summary is a 404, twice in a row when it had answered before | "Not installed on this site": no banner, and its columns and pages are absent. The summary alone is still read, so a pack installed later appears |
+| A pack's summary is a 404, twice in a row when it had answered before | "Not installed on this site": no banner, and its columns and pages are absent. The summary alone is still read, so a pack installed later appears. Until it answers, no other failure changes this |
 | A pack or the federator does not answer within 35 s | The banner at once, and the next try 2 minutes later: the request may be a login window left open, and each try can open another |
 | HTTP 500 | Something answered, with nothing BBUI can read: the banner says so, not "has not answered" |
 | 403 | "Your account cannot read <source>." Never an outage |

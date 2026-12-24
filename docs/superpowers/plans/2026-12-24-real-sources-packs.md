@@ -35,7 +35,7 @@ Mine, to check while reading. The first four are for the maintainer to confirm.
 5. **Connections.** A browser keeps 6 to one origin over HTTP/1.1. Prometheus gets 3 (the charts, #122's coverage questions and every poll together), the packs and the federator 2 in all and 1 each, which leaves 1 for Alertmanager and `/me`. So the hosts of `watchHosts` are read one at a time, not 4 as the spec says.
 6. **A pack's reads stop together.** When one of them has to wait (a 401, a hang), the others of that pack fail with the same sentence and send nothing. Each would open a login window of its own.
 7. **`/me` is asked before a pack's read only if its last answer is more than 5 s old.** A hundred hosts in maintenance would otherwise mean two hundred `/me`.
-8. **A pack is "not installed" when its summary is a 404:** at once if it never answered, after two in a row if it did, since Apache may give one while it reloads. Its old data goes then. Its summary is still read every 30 s, its other routes are not. Apache answers that 404, so it costs no password check, and a pack installed later appears by itself.
+8. **A pack is "not installed" when its summary is a 404:** at once if it never answered, after two in a row if it did, since Apache may give one while it reloads. Its old data goes then. Its summary is still read every 30 s, its other routes are not. Apache answers that 404, so it costs no password check, and a pack installed later appears by itself. It stays "not installed" until its summary answers: a hang or a 502 after the 404 changes nothing, or a site without Slurm would show its page, and one without Supervision only unknown hosts, at each hiccup of the proxy.
 9. **Until an installed Supervision has answered, every host is unknown.** Today a host reads OK when the other packs say so, while Supervision is silent.
 10. **A viewer's failed checks come from the summary's text** (`failed: ssh_check_gpu_nvidia`, `error not acknowledged`), which the pack writes for everyone. Otherwise a viewer's Now would show no Supervision error at all. For an operator too, the summary says what fails now, and the list adds what its text cannot say (decision 16).
 11. **A viewer never sees who started a maintenance, nor why:** those routes need the operator level. The hosts in maintenance make one row, "In maintenance", with "—" under Who.
@@ -43,8 +43,7 @@ Mine, to check while reading. The first four are for the maintainer to confirm.
 13. **The host page reads each part on its own.** The charts never wait for Supervision. The configuration and the network interfaces are read once and every 10 minutes, not every 30 s.
 14. **The Slurm page's CPU and GPU tiles ask the site's `kpis` expressions,** as the Overview's do, and `Snapshot.metrics` goes with `NO_SERIES`. This also settles the GPU tile that hid when nothing answered.
 15. **Settings on a live site is one page to read, not the demo's form with its fields locked.** The form edits a draft kept in the browser, which a live site has not. #135 will bring editing, and decide the form then.
-
-16. **Supervision's `api/hosts` is read every 2 minutes, its summary every 30 s.** Both read every host's events again, in one process. Base BBUI measured one such answer with 488 hosts and made-up data: 0.14 s with 4 events a host, 0.42 s with 40, 1.8 s with 200, and the pack never purges them. The summary gives the state and the failed checks of a host out of maintenance. The list adds whether an error is acknowledged when a check fails too, and what fails under a maintenance: these may be 2 minutes old.
+16. **Supervision's `api/hosts` is read every 2 minutes, its summary every 30 s.** Both read every host's events again, in one process. Base BBUI measured one such answer with 488 hosts and made-up data: 0.14 s with 4 events a host, 0.42 s with 40, 1.8 s with 200, and the pack never purges them. The summary gives the state and the failed checks of a host out of maintenance. The list adds whether an error is acknowledged when a check fails too, and what fails under a maintenance. **It is read again at once when a summary changes the state or the text of a host,** or it would contradict the summary for 2 minutes: a check that has just failed would read as acknowledged, and an error would be missing under a maintenance started right after it. That is once per summary at most, so every 30 s at worst, the period the spec had. What the summary's text does not tell may still be 2 minutes old: an acknowledge while the check goes on failing, and a check that changes under a maintenance.
 17. **The host page does not ask `api/jobs?host=`.** It would be two more requests every 30 s for jobs older than the cluster's last 50. #264 may want it, to follow an action.
 
 ## Read in the packs
@@ -77,7 +76,7 @@ In the sources at `dfaa2f15`, not seen on a site:
 ## Review Focus
 
 1. **One pack hangs while the others answer.** Alertmanager's lists stay fresh, the other packs too, and no login window opens in a loop. Test: Task 2.
-2. **A site without Slurm.** No Slurm page, no Slurm column, no "0 / 0", no step on Slurm, no banner. Test: Tasks 3, 4 and 5.
+2. **A site without Slurm.** No Slurm page, no Slurm column, no "0 / 0", no step on Slurm, no banner, and its hosts are in production all the same. Test: Tasks 2, 3, 4, 5 and 9.
 3. **Supervision never answered.** No "Every host is OK", "Never probed", "Nothing to handle" or "Every node is in production" anywhere. Test: Tasks 3, 5, 9 and 11.
 4. **The reader goes from one host to another quickly.** The page never shows the first host's probes or console under the second one's name. Test: Task 8.
 5. **A role that changes while the page is open.** A new viewer loses the operator's data and its reads stop; a new operator gets them without a reload. Test: Task 2.
@@ -87,15 +86,15 @@ In the sources at `dfaa2f15`, not seen on a site:
 
 | PR | Files |
 |---|---|
-| 3a | **New:** `src/data/{readError,packs}.ts`, `src/live/packs.ts`, `src/live/fixtures/{supervision,operation,slurm}*.json`, `lab/tests/browser/packs.spec.ts`. **Data:** `src/config.ts`, `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs,metrics}.ts`, `src/data/fixtures/snapshot.ts`, `src/sim/{index,metrics}.ts`, `src/sim/serialize/{index,metrics}.ts`. **Live:** `src/live/{index,reads,queries,http,poller,gate}.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site,pages,routes}.ts*`, `src/app/{notConnected,hostRoute,Palette,WatchList,Notifications}.tsx`. **Components:** `src/components/{eventLooks.ts,mapLayers.ts,ClusterMap.tsx,ActionsTable.tsx}`. **Pages:** `src/pages/{Overview,Hosts,Slurm}.tsx`, `src/pages/overview/{Kpis,MapCard,RecentActions,SourceTiles}.tsx`, `src/pages/hosts/{HostsTab,GroupsTab}.tsx`, `src/pages/hosts/useProbeGroups.ts`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/pages/alerts/unanswered.ts`, `src/pages/host/ChartsOnly.tsx`, `src/pages/fixtures/livePage.tsx`, `src/pages/operations/fixtures/ops.ts`. **Lab and docs:** `lab/tests/browser/live-mode.spec.ts`, `lab/config/bbui/config.json.template`, `README.md`, `docs/monitoring-requirements.md` |
-| 3b | **New:** `src/live/{hosts,console}.ts`, `src/data/{hostEvents,probeOutput}.ts`, `src/data/useConsole.ts`, `src/live/fixtures/host*.json`, `lab/tests/browser/{host,now}.spec.ts`. **Deleted:** `src/pages/host/ChartsOnly.tsx`. **Data:** `src/data/{model,source,production,hostJournal,verdict,systemStates,runAction}.ts`, `src/data/normalize/{index,supervision,console}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`. **Live:** `src/live/index.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site}.ts`, `src/app/{notConnected,hostRoute,routes,Shell}.tsx`. **Pages:** `src/pages/{Host,Operations,Overview}.tsx`, `src/components/Console.tsx`, `src/pages/host/{sections.ts,production.ts,HostActionDialogs,HostPageHeader,SectionLinks,SectionPage,OverviewTab,JobsTab,HostLogs,Probes,ProbesSummary,ProbeSources,Drift,IdentityCard,Inventory,GpusCard,JobsCard,HostJobs,LatestLogs,JournalCard,JournalPage,JournalLines,TodoCard,NextLine}*`, `src/pages/operations/{useOperations,issues,stages,facts,params}.ts`, `src/pages/operations/{NowTab,StageCounters,StaleNotices,ItemsTable,IssuePanel}.tsx`, `src/pages/overview/OperationsTiles.tsx`, `src/pages/operations/fixtures/{ops,source}.ts`, `src/pages/fixtures/livePage.tsx`. **Lab and docs:** `lab/tests/browser/{alerts,live-mode}.spec.ts`, `README.md`, `docs/monitoring-requirements.md` |
+| 3a | **New:** `src/data/{readError,packs}.ts`, `src/live/packs.ts`, `src/live/fixtures/{supervision,operation,slurm}*.json`, `lab/tests/browser/packs.spec.ts`. **Data:** `src/config.ts`, `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs,metrics}.ts`, `src/data/fixtures/snapshot.ts`, `src/sim/index.ts`, `src/sim/serialize/{index,metrics}.ts`. **Live:** `src/live/{index,reads,queries,http,poller,gate}.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site,pages,routes}.ts*`, `src/app/{notConnected,hostRoute,Palette,WatchList,Notifications}.tsx`. **Components:** `src/components/{eventLooks.ts,mapLayers.ts,ClusterMap.tsx,ActionsTable.tsx}`. **Pages:** `src/pages/{Overview,Hosts,Slurm}.tsx`, `src/pages/overview/{Kpis,MapCard,RecentActions,SourceTiles}.tsx`, `src/pages/hosts/{HostsTab,GroupsTab}.tsx`, `src/pages/hosts/useProbeGroups.ts`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/pages/alerts/unanswered.ts`, `src/pages/host/ChartsOnly.tsx`, `src/pages/fixtures/livePage.tsx`, `src/pages/operations/fixtures/ops.ts`. **Lab and docs:** `lab/tests/browser/live-mode.spec.ts`, `lab/config/bbui/config.json.template`, `README.md`, `docs/monitoring-requirements.md` |
+| 3b | **New:** `src/live/{hosts,console}.ts`, `src/data/{hostEvents,probeOutput}.ts`, `src/data/useConsole.ts`, `src/live/fixtures/host*.json`, `lab/tests/browser/{host,now}.spec.ts`. **Deleted:** `src/pages/host/ChartsOnly.tsx`. **Data:** `src/data/{model,source,production,hostJournal,verdict,systemStates,runAction}.ts`, `src/data/normalize/{index,supervision,console}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`. **Live:** `src/live/index.ts`, `src/live/fixtures/site.ts`. **App:** `src/app/{startLive,site}.ts`, `src/app/{notConnected,hostRoute,routes,Shell}.tsx`. **Pages:** `src/pages/{Host,Operations,Overview}.tsx`, `src/components/Console.tsx`, `src/pages/host/{sections.ts,production.ts,attention.ts,HostActionDialogs,HostPageHeader,SectionLinks,SectionPage,OverviewTab,JobsTab,HostLogs,Probes,ProbesSummary,ProbeSources,Drift,IdentityCard,Inventory,InventoryTab,GpusCard,JobsCard,HostJobs,LatestLogs,JournalCard,JournalPage,JournalLines,TodoCard,NextLine}*`, `src/pages/operations/{useOperations,issues,stages,facts,params}.ts`, `src/pages/operations/{NowTab,StageCounters,StaleNotices,ItemsTable,IssuePanel}.tsx`, `src/pages/overview/OperationsTiles.tsx`, `src/pages/operations/fixtures/{ops,source}.ts`, `src/pages/fixtures/livePage.tsx`. **Lab and docs:** `lab/tests/browser/{alerts,live-mode}.spec.ts`, `README.md`, `docs/monitoring-requirements.md` |
 | 3c | **New:** `src/pages/settings/{ReadOnlySettings,ConfigFileCard}.tsx`. `src/pages/Settings.tsx`, `src/pages/settings/tabs/DataTab.tsx`, `src/app/configOverridesContext.ts`, `src/app/{startLive,site,pages}.ts`, `src/app/notConnected.tsx`, `src/pages/fixtures/livePage.tsx`, `lab/tests/browser/settings.spec.ts` (new), `README.md` |
 
 The test beside each file is part of its row.
 
 | With | 3a | 3b | 3c |
 |---|---|---|---|
-| **#122 lot 2** (PR A, then PR B) | `src/data/{model,wire}.ts`, `src/data/normalize/index.ts`, `src/sim/{index,metrics}.ts`, `src/live/{index,reads,queries}.ts`, `src/live/fixtures/site.ts`, `src/pages/operations/fixtures/ops.ts`, `README.md`, `docs/monitoring-requirements.md` | `src/data/{model,source}.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/live/fixtures/site.ts`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Host.test.tsx`, `src/pages/host/*.test.tsx`, `README.md` | `README.md` |
+| **#122 lot 2** (PR A, then PR B) | `src/data/{model,wire}.ts`, `src/data/normalize/index.ts`, `src/sim/index.ts`, `src/live/{index,reads,queries}.ts`, `src/live/fixtures/site.ts`, `src/pages/operations/fixtures/ops.ts`, `README.md`, `docs/monitoring-requirements.md` | `src/data/{model,source}.ts`, `src/data/fixtures/hosts.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/live/fixtures/site.ts`, `src/pages/host/GpusCard.tsx`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Host.test.tsx`, `src/pages/host/*.test.tsx`, `README.md` | `README.md` |
 | **S4b** (#133) | `src/data/wire.ts`, `src/sim/index.ts`, `README.md` | `src/sim/index.ts`, `README.md` | `README.md` |
 | **S4c** (#133) | `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Slurm.test.tsx`, `src/app/Palette.test.tsx` | `src/data/{source,runAction}.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/{NowTab,IssuePanel}.tsx`, `src/pages/operations/fixtures/`, `src/pages/host/HostActionDialogs.tsx`, `src/pages/Host.test.tsx` | None |
 | **S4d** (#133), after 3b | `src/live/{index,reads,http}.ts` | `src/live/index.ts`, `src/data/source.ts`, `src/sim/index.ts`, `src/pages/Operations.tsx`, `src/pages/operations/NowTab.tsx`, `src/pages/overview/OperationsTiles.tsx`, the host page | `README.md` |
@@ -114,7 +113,7 @@ The test beside each file is part of its row.
 
 **Files:**
 - Create: `src/data/readError.ts`, `src/data/packs.ts`
-- Modify: `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs}.ts`, `src/components/eventLooks.ts`, `src/config.ts`, `src/live/{http,poller,gate}.ts` (imports), `src/sim/index.ts`
+- Modify: `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs}.ts`, `src/components/eventLooks.ts`, `src/config.ts`, `src/live/{http,poller,gate}.ts` (imports), `src/sim/index.ts`, `src/data/fixtures/snapshot.ts`, `src/app/Notifications.tsx` (it reads `packJobs`: "no data yet" is now while neither Operation nor Slurm has answered)
 - Test: beside each
 
 **Interfaces — produces:**
@@ -173,7 +172,7 @@ expect(failuresOf('error not acknowledged')).toEqual({ failed: [], latched: true
 expect(failuresOf('ok')).toEqual({ failed: [], latched: false });
 ```
 
-  And: a summary with a 404 gives no key, no state and a tile that `isInstalled` refuses, without earlier data, and at the second one with some; an installed Supervision that never answered makes a host that Slurm calls OK unknown; a host the summary calls OK has no failed check, whatever an older list says; one the summary finds failing takes the checks of the text and `latched` of the list; one in maintenance takes both from the list; an `api/hosts` of Slurm with `as_of: null` leaves `reads.slurmHosts.asOf` null; an event of kind `Note` and one of kind `Reboot` are drawn by `Feed` without an error; `validateConfig` refuses `slurm.timeZone: 'Paris'` with "slurm.timeZone must be a time zone, such as Europe/Paris" and keeps null; `outagesOf` names Supervision when its summary answers and its list fails twice, and finds no outage for a viewer whose lists were never asked; the sentence of a refused login, by the field and with another text.
+  And: a summary with a 404 gives no key, no state and a tile that `isInstalled` refuses, without earlier data, and at the second one with some; an installed Supervision that never answered makes a host that Slurm calls OK unknown; a host the summary calls OK has no failed check and no error to acknowledge, whatever an older list says; one the summary finds failing takes the checks of the text and `latched` of the list; one in maintenance takes both from the list; an `api/hosts` of Slurm with `as_of: null` leaves `reads.slurmHosts.asOf` null; an event of kind `Note` and one of kind `Reboot` are drawn by `Feed` without an error; `validateConfig` refuses `slurm.timeZone: 'Paris'` with "slurm.timeZone must be a time zone, such as Europe/Paris" and keeps null; `outagesOf` names Supervision when its summary answers and its list fails twice, and finds no outage for a viewer whose lists were never asked; the sentence of a refused login, by the field and with another text.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/components src/config.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The offset of a zone comes from `Intl.DateTimeFormat`, computed twice: once for the time read as UTC, once for the result.
 - [ ] **Step 4: Run** the same with `src/live src/sim src/pages`. Expected: PASS.
@@ -209,13 +208,15 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 |---|---|---|---|
 | Summaries | `/webui/<pack>/api/summary` | 30 s | viewer |
 | Slurm's nodes | `/webui/slurm/api/hosts` | 30 s | operator |
-| Supervision's hosts | `/webui/supervision/api/hosts` | 2 min | operator |
+| Supervision's hosts | `/webui/supervision/api/hosts` | 2 min, and when a summary changes a host | operator |
 | Operation's and Slurm's jobs | `/webui/<pack>/api/jobs` | 30 s | operator |
 | `queryProbeGroups` | `/webui/supervision/api/groups` | When asked, kept 10 min | operator |
 
 - **Two gates, one in the other:** each pack has its own, of 1, where the reads that wait fail with the one that found the pack down. The common one, of 2, only counts: Slurm's read that waits there while Operation hangs goes out when a place is free, and never fails with Operation's sentence.
 - **A summary is checked:** `contract` is 1, `pack` is the one asked, `hosts` is an object, then its normalizer. Another pack's summary is `unreadable`.
 - **A pack's other reads** start with the first answer of its summary, and stop while that is a 404.
+- **Supervision's list follows its summary** (decision 16): each answer of the summary is compared with the one before, by the `state` and the `text` of each host, a host that comes or goes included. `as_of` does not count: it moves at each pass. One difference or a hundred, the list is read again once, through the `refresh` of its poller. That does nothing while the list waits for its turn, and it need not: the pack answers one request at a time, so the list leaves after the summary. Nor does it while the pack is left alone, or for a viewer.
+- **Not installed lasts** (decision 8): from the 404 that settles it, `fromWire` gets the summary's part as that 404 left it, until an answer.
 - **By role:** the operator's reads run while `session.get().role` is not `viewer`, and follow `session.subscribe`. For a viewer their parts are `NO_PART`, whatever was read before.
 - **Hidden tab:** the packs stop, as Prometheus does.
 - **Every poll of Prometheus** goes through the gate of the charts, with `first`: the alerts, the GPUs, and the rules that #122 PR A adds. So does its `queryCovered`, without `first`.
@@ -229,6 +230,9 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
   - a 401 of Slurm's summary to a good login: one request to Slurm in 10 minutes, all its reads fail with "refused a login that BBUI accepts", and `refusedLogin` is true;
   - ten pack reads in 5 s ask `/me` once; one 6 s later asks again;
   - Slurm's summary is a 404 in HTML: no request to its other routes; when it answers 200, they start;
+  - Slurm's summary is a 404, then hangs, then is a 502 twice: `isInstalled` stays false and no outage names Slurm. The same for Supervision: no host turns unknown;
+  - Supervision's summary takes c017 from `ok` to `failed: check_ping`: `api/hosts` is asked at once, and the host is `latched` with its answer. The next summary is the same but for its `as_of`: nothing more until 2 minutes after that answer. Three hosts that change in one summary make one request;
+  - for a viewer, a summary that changes asks for nothing;
   - an operator becomes a viewer: `failed` comes from the summary's text, `slurmReason` is empty, no request to an operator's route; back to operator, they run at once;
   - Operation's jobs answer with three jobs that had ended before the page opened, then Slurm's a minute later with two: no notification. A Slurm job that ends after that makes one, while Operation is silent;
   - Supervision answers with `pack: "slurm"`: `unreadable`.
@@ -249,11 +253,11 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 | A pack's tile | Not installed: "Not installed on this site", no badge, no age, no button. Refused: "Your account cannot read Supervision." |
 | Hosts OK | "No data yet" until the inventory and one installed pack have answered |
 | Power state | Absent when Operation is not installed: the tile gives the power alone |
-| The map | No layer for a pack that is not installed. The alerts' layer says "No data yet", not "No alert", while Alertmanager never answered |
-| Recent actions | The jobs of the packs that answered. Empty: "No data yet from Operation", or the pack it waits for. Absent when neither Operation nor Slurm is installed |
+| The map | No layer for a pack that is not installed. The legend of Supervision's layer says "No data yet", not "Never probed", until the pack has answered. The alerts' layer says "No data yet", not "No alert", while Alertmanager never answered |
+| Recent actions | The jobs of the packs that answered. Empty: "No data yet from Operation", or the pack it waits for. Absent when neither Operation nor Slurm is installed. Its subtitle and its empty text name the installed packs, and Supervision only with `can.actions`: that pack keeps no list of its jobs, so only those BBUI starts can show |
 | The watch list, the palette | No state beside a host until a pack has answered |
 
-- [ ] **Step 1: Write the failing tests** with `openLive`, as operator and as viewer: each row above; a site with Supervision only; every pack down since the page opened, where no element reads "OK", "None", "0 need a look" or "No action yet"; the sidebar, the palette, `g s` and `/slurm` without Slurm.
+- [ ] **Step 1: Write the failing tests** with `openLive`, as operator and as viewer: each row above; a site with Supervision only; every pack down since the page opened, where no element reads "OK", "None", "Never probed", "0 need a look" or "No action yet"; the sidebar, the palette, `g s` and `/slurm` without Slurm.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/app src/pages/overview src/pages/Overview.live.test.tsx src/components`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run it again,** with `src/pages/Overview.test.tsx`. Expected: PASS.
@@ -276,9 +280,9 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 
 ### Task 5: Slurm
 
-**Files:** `src/pages/Slurm.tsx`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/data/{model,wire}.ts`, `src/data/normalize/{index,parts,metrics}.ts`, `src/sim/{index,metrics}.ts`, `src/sim/serialize/metrics.ts`, their tests and a new `src/pages/Slurm.live.test.tsx`.
+**Files:** `src/pages/Slurm.tsx`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/data/{model,wire}.ts`, `src/data/normalize/{index,parts,metrics}.ts`, `src/sim/serialize/{index,metrics}.ts`, their tests and a new `src/pages/Slurm.live.test.tsx`.
 
-- "CPUs allocated" and "GPUs allocated" use `useTile` of the Overview: a failure says so, and the GPU tile is absent only when the series is (`absent`). `Snapshot.metrics`, `WireParts.metrics`, `ClusterMetricsWire`, `fromClusterMetrics` and `NO_SERIES` go, with what only they used in `src/sim/`: `clusterMetrics` goes, `clusterSeries` and its scales stay, since `queryRange` reads them.
+- "CPUs allocated" and "GPUs allocated" use `useTile` of the Overview: a failure says so, and the GPU tile is absent only when the series is (`absent`). `Snapshot.metrics`, `WireParts.metrics`, `ClusterMetricsWire`, `fromClusterMetrics` and `NO_SERIES` go, with what only they used in `src/sim/`: `clusterMetrics` goes, `clusterSeries` and its scales stay in `src/sim/metrics.ts`, since `queryRange` reads them.
 - The tiles and lists of the pack say "No data yet" until `reads.slurmHosts` has answered: no "0 / 0", "0 partitions", "Every node is in production". A stale summary gives no count.
 - "No partition in the Slurm data" names the Slurm pack, not slurmrestd. The header's period comes from the summary's `refresh`.
 - Jobs: the card is `Needs part="slurmrestd"`, and its tile is absent, until #263.
@@ -415,12 +419,19 @@ export const MAINTENANCE_MAX = 100;
 
 ### Task 9: The host page
 
-**Files:** those of 3b's row under `src/pages/Host.tsx` and `src/pages/host/`, but `TodoCard`, `NextLine` and `production.ts`; `src/data/{probeOutput,hostJournal,verdict,systemStates}.ts`; `src/app/{hostRoute,routes,Shell}.tsx`. Delete `ChartsOnly.tsx` and its test. New: `src/pages/Host.live.test.tsx`.
+**Files:** those of 3b's row under `src/pages/Host.tsx` and `src/pages/host/`, but `TodoCard`, `NextLine` and `production.ts`; `src/data/{probeOutput,hostJournal,verdict,systemStates}.ts`, and `isStale`, `productionOf`, `dataAt` and `noFreshData` of `src/data/production.ts`; `src/app/{hostRoute,routes,Shell}.tsx`. Delete `ChartsOnly.tsx` and its test. New: `src/pages/Host.live.test.tsx`.
 
 - `Host` calls `watchHosts([name], 'page')`. It draws the header, the charts and the sections at once. "No host named X" comes only once the inventory has answered.
 
+The verdict, the four system tiles, the attention rows and the steps all read a pack's silence in `production.ts`, so it is settled there:
+
+- **A pack that is not installed is never stale.** Today a pack with no answer is stale on every host, so a site without Slurm would have no host in production, and two unknown steps on each.
+- **`productionOf` without Supervision installed:** Slurm alone tells. A host that Slurm does not list either is "State unknown", with "No pack says whether it is in production". With Supervision installed, its silence still makes the state unknown, as today.
+- **`noFreshData` for Supervision** says "Never probed" only when the pack has answered for this host. Before, it says "No data yet from Supervision"; for a host the pack does not have, "Supervision does not watch this host".
+
 | Part | On a live site |
 |---|---|
+| The four system tiles | A pack that is not installed: "None", "Not installed on this site", as Slurm says "None", "Not a Slurm node" |
 | Probes, its summary, Drift | "No data yet from Supervision" until it has answered; "Supervision does not watch this host" for its 404; the tab is absent when Supervision is not installed. "Never probed" only when the pack says so, and "Probe now runs its checks" only with `canAct` |
 | Where the probes come from | Absent when `config` is null, and the checks take the whole width |
 | The collapsed line of a failed probe | `causeOf(output)`: the first line that starts with `CRITICAL`, `ERROR`, `FAIL` or `WARNING`, in any case; else the first that starts with neither `Checking` nor `OK`; else the first |
@@ -433,7 +444,7 @@ export const MAINTENANCE_MAX = 100;
 | "Open in" | Absent when none of the four links is set |
 | GPUs | The threshold of the probe is absent without `config` |
 
-- [ ] **Step 1: Write the failing tests** with `openLive`: each row, with and without `/config`; Supervision down, where the charts draw and nothing says "Never probed"; `causeOf` on the two real outputs of the issue (`CRITICAL: Xid GPU errors detected in dmesg`, `CRITICAL: dmesg contains entries at level 'crit'`), on `Skipped: SSH connection to the host failed`, on the demo's outputs, whose line does not change, and on an empty one.
+- [ ] **Step 1: Write the failing tests** with `openLive`: each row, with and without `/config`; Supervision down, where the charts draw and nothing says "Never probed", the verdict and the reason typed for the reader included; a site without Slurm, where a host that Supervision calls OK is "In production"; a site without Supervision, with a node that Slurm calls idle and a host it does not list; `causeOf` on the two real outputs of the issue (`CRITICAL: Xid GPU errors detected in dmesg`, `CRITICAL: dmesg contains entries at level 'crit'`), on `Skipped: SSH connection to the host failed`, on the demo's outputs, whose line does not change, and on an empty one.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/host src/pages/Host.live.test.tsx src/pages/Host.test.tsx src/data`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run it again.** Expected: PASS.
@@ -445,7 +456,7 @@ export const MAINTENANCE_MAX = 100;
 
 - `productionSteps` has no `record` step when `detail.store` is null, so the steps read 1 to 5 on a Slurm node and 1 to 3 elsewhere. `productionRecord` is null then, and the probes' step does not wait for it.
 - `runBlockedReason` says nothing of a step that is not there. Today it would say "step 0".
-- With `supervision` null, Supervision's three steps are `unknown`; they are absent for a host that the pack does not watch (no `packs.supervision`). Slurm's two are absent when Slurm is not installed.
+- With `supervision` null, Supervision's three steps are `unknown`; they are absent for a host that the pack does not watch (no `packs.supervision`). Slurm's two are absent when Slurm is not installed, which follows from Task 9's `isStale`.
 - `TodoCard` draws a button only with `canAct`: the steps' own, "Run the remaining steps" and "Start maintenance…". The states, the blocked reasons and the links stay.
 - On Now, "Ready to finish" no longer needs a record when there is no store.
 
