@@ -17,6 +17,7 @@ import {
 import { NO_PARTS, type Part } from '../data/normalize/parts';
 import type { Actions, DataSource, StoreActions } from '../data/source';
 import type { Clock } from './clock';
+import { createGate } from './gate';
 import type { Http } from './http';
 import { createPoller, type Poller } from './poller';
 import { createQueries } from './queries';
@@ -87,6 +88,12 @@ const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
 /** Ticks further apart than this: the machine slept, or the browser held the page still. */
 const ASLEEP_MS = 30_000;
+/**
+ * How many questions of the pages are out at once, the read of the alert rules being one of them.
+ * Over HTTP/1.1 a browser keeps six connections to a site: while Prometheus hangs, the snapshot's
+ * two reads of it can hold two more, and one is left for Alertmanager.
+ */
+const AT_ONCE = 3;
 
 /** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
 function tell(listeners: ReadonlySet<() => void>) {
@@ -144,12 +151,13 @@ export function createLiveSource({
   const gpus = poll(reads.gpus);
   const always = [alerts, silences];
   const whileShown = [hosts, prometheusAlerts, gpus];
+  const gate = createGate(AT_ONCE);
   // Apart from the snapshot: the pages that do not show the rules do not pay for them.
   const rulesListeners = new Set<() => void>();
   const alertRules = createPoller({
     read: async (signal) => {
       const { name, url, check } = reads.alertRules;
-      return fromRules(await http.json(name, url, check, signal));
+      return fromRules(await gate(signal, () => http.json(name, url, check, signal)));
     },
     periodMs: reads.alertRules.periodMs,
     clock,
@@ -304,7 +312,7 @@ export function createLiveSource({
     hostDetail: () => null,
     queryLogs: notConnected,
     tailLogs: () => () => {},
-    ...createQueries({ http, basePath, config, signal: over.signal, hasHost }),
+    ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),
     rules: {
       subscribe(listener) {
         rulesListeners.add(listener);

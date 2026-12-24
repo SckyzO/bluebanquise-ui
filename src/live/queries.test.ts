@@ -16,9 +16,11 @@ import {
   hang,
   json,
   liveSite,
+  PENDING,
   QUERY,
   RANGE,
   refuse,
+  RULES,
   type Answer,
 } from './fixtures/site';
 import { READ_TIMEOUT_MS } from './http';
@@ -362,6 +364,41 @@ describe('the questions of a page, all at once', () => {
     await pass(READ_TIMEOUT_MS);
     expect(ended).toEqual(Array(6).fill(LATE));
     expect(queries).toHaveLength(3);
+  });
+
+  it('leave a connection to Alertmanager with every read of Prometheus out, the rules too', async () => {
+    const { source, answers, asked } = liveSite(config);
+    let out = 0;
+    let most = 0;
+    const held: Answer = async (query, signal) => {
+      most = Math.max(most, ++out);
+      try {
+        return await hang(query, signal);
+      } finally {
+        out -= 1;
+      }
+    };
+    for (const url of [PENDING, QUERY, RANGE, RULES]) answers[url] = held;
+    source.subscribe(() => {});
+    source.rules.subscribe(() => {});
+    for (const metric of METRICS) {
+      source.queryRange({ metric, host: 'c017', ...window }).catch(() => {});
+    }
+    await pass(30_000);
+    expect(asked).toContain(RULES);
+    // A browser has six for a site.
+    expect(most).toBe(5);
+    expect(asked.filter((url) => url === ALERTS)).toHaveLength(4);
+  });
+
+  it('go before a read of the rules that comes after them, which fails with them', async () => {
+    const { source, asked } = await sixCharts(hang);
+    source.rules.subscribe(() => {});
+    await pass(READ_TIMEOUT_MS - 1_000);
+    expect(asked).not.toContain(RULES);
+    await pass(1_000);
+    expect(source.rules.get()).toMatchObject({ failure: { kind: 'down', message: LATE } });
+    expect(asked).not.toContain(RULES);
   });
 
   it('take their turn, each with its own time limit', async () => {

@@ -14,15 +14,8 @@ import {
   type PromQueryResponse,
 } from '../data/wire';
 import { readable, resultOf } from './checks';
-import { createGate } from './gate';
+import type { Gate } from './gate';
 import type { Http } from './http';
-
-/**
- * How many questions of the pages are out at once. Over HTTP/1.1 a browser keeps six connections to
- * a site: while Prometheus hangs, its two reads (reads.ts) can hold two more, and one is left for
- * Alertmanager.
- */
-const AT_ONCE = 3;
 
 const isMatrix = readable(resultOf('matrix'), (r: PromQueryRangeResponse) => [
   fromPromRange(r),
@@ -45,6 +38,7 @@ export function createQueries({
   basePath,
   config: { hosts: rules, kpis },
   signal: over,
+  gate,
   hasHost,
 }: {
   http: Http;
@@ -52,11 +46,12 @@ export function createQueries({
   config: Pick<Config, 'hosts' | 'kpis'>;
   /** Ends every question when the login is refused. */
   signal: AbortSignal;
+  /** Where each question waits for its turn. */
+  gate: Gate;
   /** False once the inventory has answered without this host. */
   hasHost(name: string): boolean;
 }): Pick<DataSource, 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
   const api = `${basePath}relay/prometheus/api/v1/`;
-  const gate = createGate(AT_ONCE);
 
   /** One question, until its answer, the refusal of the login, or `signal`: nobody waits for it. */
   async function ask<T>(
