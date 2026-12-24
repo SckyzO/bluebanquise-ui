@@ -5,6 +5,7 @@ import {
   Pool,
   TypeOverrides,
   type ClientConfig,
+  type PoolClient,
   type QueryResult,
 } from 'pg';
 import { reason } from '../oneLine';
@@ -25,6 +26,11 @@ const LOCK_WAIT_MS = 5000;
 const TIMEOUT_MS = 3000;
 /** Less than TIMEOUT_MS, so that a write hears that it did not get the lock. */
 const WRITE_LOCK_WAIT_MS = 2000;
+/**
+ * For a statement of a write, on the server: it would go on with one that BBUI gave up on, and keep
+ * the lock. Between the two others, so that BBUI hears of each.
+ */
+const WRITE_STATEMENT_MS = 2500;
 /**
  * Between two statements of a migration or of a write. Less than LOCK_WAIT_MS, so that the next
  * start gets the lock.
@@ -167,6 +173,19 @@ async function answerOf<T>(asking: Promise<T>): Promise<T> {
   }
 }
 
+/** A client of the pool, which takes its own `error` listener off it at that very moment. */
+function lend(pool: Pool, onError: (error: Error) => void): Promise<PoolClient> {
+  return new Promise((resolve, reject) => {
+    pool.connect((error, client) => {
+      if (!client) return reject(asOutage(error));
+      // Not once the promise resolves: an error may come before. With no listener, Node ends the
+      // process.
+      client.on('error', onError);
+      resolve(client);
+    });
+  });
+}
+
 async function write<T>(pool: Pool, work: (tx: Statements) => Promise<T>): Promise<T> {
   let lost: Outage | null = null;
   const checkLost = () => {
@@ -175,9 +194,7 @@ async function write<T>(pool: Pool, work: (tx: Statements) => Promise<T>): Promi
   const onError = (error: Error) => {
     lost ??= new Outage(reason(error));
   };
-  const client = await answerOf(pool.connect());
-  // The pool takes its own listener off a client it lends. Without one, Node ends the process.
-  client.on('error', onError);
+  const client = await lend(pool, onError);
   const run = async (sql: string, params?: Value[]): Promise<QueryResult> => {
     checkLost();
     try {
@@ -194,6 +211,7 @@ async function write<T>(pool: Pool, work: (tx: Statements) => Promise<T>): Promi
     await run(
       `BEGIN ISOLATION LEVEL READ COMMITTED;
        SET LOCAL lock_timeout = ${WRITE_LOCK_WAIT_MS};
+       SET LOCAL statement_timeout = ${WRITE_STATEMENT_MS};
        SET LOCAL idle_in_transaction_session_timeout = ${IDLE_MS};
        SELECT pg_advisory_xact_lock(${WRITE_LOCK})`
     );

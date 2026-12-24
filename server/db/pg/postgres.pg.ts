@@ -39,6 +39,7 @@ class Proxy {
   private readonly near = new Set<Socket>();
   private readonly server: Server;
   private lastWords: string | null = null;
+  private afterLogin: Buffer | null = null;
 
   constructor(target: URL) {
     this.server = createServer({ allowHalfOpen: true }, (near) => {
@@ -47,7 +48,17 @@ class Proxy {
         port: Number(target.port),
         allowHalfOpen: true,
       });
+      // On both sides of the pipe, so that the two leave in one packet.
+      far.on('data', () => this.afterLogin && near.cork());
       near.pipe(far).pipe(near);
+      far.on('data', (chunk: Buffer) => {
+        if (this.afterLogin === null) return;
+        if (chunk.includes(ready)) {
+          near.write(this.afterLogin);
+          this.afterLogin = null;
+        }
+        near.uncork();
+      });
       // After the pipe, which has already forwarded it.
       near.on('data', (chunk: Buffer) => {
         if (this.lastWords !== null && chunk.includes(this.lastWords)) this.silence();
@@ -77,6 +88,11 @@ class Proxy {
     this.lastWords = words;
   }
 
+  /** Sends these bytes to BBUI with the end of the next login. */
+  sayAfterLogin(bytes: Buffer): void {
+    this.afterLogin = bytes;
+  }
+
   /** Sends these bytes to BBUI, on every connection. */
   say(bytes: Buffer): void {
     for (const socket of this.near) socket.write(bytes);
@@ -102,7 +118,9 @@ function authentication(code: number): Buffer {
   return message('R', body);
 }
 
-const loggedIn = Buffer.concat([authentication(0), message('Z', Buffer.from('I'))]);
+const ready = message('Z', Buffer.from('I'));
+const goodbye = message('E', Buffer.from('SFATAL\0C57P01\0Mgoing away\0\0'));
+const loggedIn = Buffer.concat([authentication(0), ready]);
 const done = Buffer.concat([message('C', Buffer.from('OK\0')), message('Z', Buffer.from('T'))]);
 const gssapi = authentication(7);
 const badRows = message('T', Buffer.from([0xff, 0xff]));
@@ -495,6 +513,27 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
     });
 
     testWrites(() => open([counters]));
+
+    it('a connection lost as the write gets it', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([counters], { at });
+      proxy.sayAfterLogin(goodbye);
+      expect(await failure(db.write(increment))).toStrictEqual(new Outage('going away'));
+      await db.write(increment);
+      expect(await readCounters(db)).toEqual([1, 0]);
+    });
+
+    it('a statement that never ends holds nobody up', async () => {
+      const db = await open([counters]);
+      const asked = performance.now();
+      const stuck = db.write((tx) => tx.query('SELECT pg_sleep(60)'));
+      expect(await failure(stuck)).toStrictEqual(
+        new Outage('canceling statement due to statement timeout')
+      );
+      expect(performance.now() - asked).toBeLessThan(3000);
+      await db.write(increment);
+      expect(await readCounters(db)).toEqual([1, 0]);
+    });
 
     it('a connection lost between two statements', async () => {
       const db = await open([counters]);
