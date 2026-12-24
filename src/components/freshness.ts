@@ -9,7 +9,8 @@ export function freshness(tile: SourceTile, now: number): Freshness {
   return isStale(tile.asOf, tile.refresh, now) ? 'stale' : 'ok';
 }
 
-function every(refresh: number): string {
+/** A refresh period in words, after "every". */
+export function every(refresh: number): string {
   if (refresh < 60) return `${refresh} s`;
   const minutes = Math.round(refresh / 60);
   return minutes === 1 ? 'minute' : `${minutes} minutes`;

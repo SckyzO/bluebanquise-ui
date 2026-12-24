@@ -8,9 +8,11 @@ import { DIRECT_ASKS, requestOf } from '../../components/actionAsks';
 import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
+import { NoDataYet } from '../../components/NoDataYet';
 import { useRunAction } from '../../components/useRunAction';
 import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { selectNodesState } from './selectors';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
@@ -22,6 +24,7 @@ const selectNow = (s: Snapshot) => s.now;
 export function OutOfProduction() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
+  const { waiting, stale, notRead } = useSnapshot(selectNodesState);
   const run = useRunAction();
   const { user, canAct } = useRole();
   const rows = useMemo(
@@ -118,18 +121,27 @@ export function OutOfProduction() {
       <Panel
         title="Out of production"
         sub="Drained and down nodes, with the reason Slurm keeps and when it set it."
-        flush
+        flush={waiting === null}
       >
-        <DataTable
-          aria-label="Out of production"
-          rows={rows}
-          columns={columns}
-          rowKey={(h) => h.name}
-          emptyTitle="Every node is in production"
-          emptyDescription="No node is drained or down in Slurm."
-          pagination="auto"
-          card={false}
-        />
+        {waiting !== null ? (
+          <NoDataYet waiting={waiting} />
+        ) : (
+          <DataTable
+            aria-label="Out of production"
+            rows={rows}
+            columns={columns}
+            rowKey={(h) => h.name}
+            // Old data cannot say that no node is out.
+            emptyTitle={stale ? 'Slurm data is stale' : 'Every node is in production'}
+            emptyDescription={
+              stale
+                ? (notRead ?? 'No node can be called in production from old data.')
+                : 'No node is drained or down in Slurm.'
+            }
+            pagination="auto"
+            card={false}
+          />
+        )}
       </Panel>
     </div>
   );

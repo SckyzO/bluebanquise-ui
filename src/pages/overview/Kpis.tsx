@@ -1,6 +1,6 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { noDataText, refusalText, type Unanswered } from '../../data/noData';
+import { noDataText, refusalText, waitingForHosts } from '../../data/noData';
 import { hasOperation, waitingForPacks } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
@@ -19,11 +19,6 @@ const selectReads = (s: Snapshot) => s.reads;
 const selectSources = (s: Snapshot) => s.sources;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
-
-/** The host list, which every count of hosts needs, while it has not answered. */
-function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
-  return reads.inventory.asOf === null ? { read: reads.inventory, source: 'the host list' } : null;
-}
 
 function HostsKpi() {
   const hosts = useSnapshot(selectHosts);

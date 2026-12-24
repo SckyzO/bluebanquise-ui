@@ -12,9 +12,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import { useConfig } from '../../config';
 import { legendStates } from '../../components/mapLayers';
+import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { lookOf as styleLook } from '../../components/nodeMapStyle';
 import { StateMark } from '../../components/StateMark';
+import type { Unanswered } from '../../data/noData';
 import type { PartitionRow } from './partitions';
 import {
   loadLayoutChoice,
@@ -128,7 +130,13 @@ const columnsFor = (lookOf: (id: string) => MarkStyle): ColumnDef<PartitionRow>[
 ];
 
 /** The partitions as cards or as a table: the site's setting, until the user's switch says otherwise. */
-export function Partitions({ rows }: { rows: PartitionRow[] }) {
+export function Partitions({
+  rows,
+  waiting,
+}: {
+  rows: PartitionRow[];
+  waiting: Unanswered | null;
+}) {
   const { slurm } = useConfig();
   const { style } = useNodeMapStyle();
   const lookOf = useCallback((id: string) => styleLook(style, 'slurm', id), [style]);
@@ -144,22 +152,26 @@ export function Partitions({ rows }: { rows: PartitionRow[] }) {
       title="Partitions"
       sub="Nodes by Slurm state"
       action={
-        <SegmentedControl
-          aria-label="Partitions layout"
-          size="sm"
-          options={OPTIONS}
-          value={layout}
-          onChange={choose}
-        />
+        waiting === null ? (
+          <SegmentedControl
+            aria-label="Partitions layout"
+            size="sm"
+            options={OPTIONS}
+            value={layout}
+            onChange={choose}
+          />
+        ) : undefined
       }
-      flush={layout === 'table' && rows.length > 0}
+      flush={waiting === null && layout === 'table' && rows.length > 0}
     >
-      {rows.length === 0 ? (
+      {waiting !== null ? (
+        <NoDataYet waiting={waiting} />
+      ) : rows.length === 0 ? (
         <EmptyState
           compact
           icon={Layers}
           title="No partition in the Slurm data"
-          description="slurmrestd lists no partition for this cluster."
+          description="The Slurm pack lists no partition for this cluster."
         />
       ) : layout === 'cards' ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">

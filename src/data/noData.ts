@@ -1,5 +1,5 @@
 // What a screen says of a source that has given it nothing.
-import type { FailureKind, ReadState } from './model';
+import type { FailureKind, ReadState, Snapshot } from './model';
 import { holds } from './normalize/parts';
 
 /** What a source that refuses a read, or the question in it, says; null for any other failure. */
@@ -23,4 +23,9 @@ export function noDataText({ read: { failure }, source }: Unanswered): string {
   if (failure?.kind === 'down' && holds(failure)) return failure.message;
   if (failure?.kind === 'absent' || failure?.kind === 'unreadable') return failure.message;
   return refusalText(failure, source) ?? `No answer yet from ${source}.`;
+}
+
+/** The host list, which every count of hosts needs, while it has not answered. */
+export function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
+  return reads.inventory.asOf === null ? { read: reads.inventory, source: 'the host list' } : null;
 }

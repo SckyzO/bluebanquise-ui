@@ -1,102 +1,93 @@
 import { Badge, KpiCard, KpiGrid } from '@sckyzo/cosmos-react';
 import { Activity, CircleCheck, CircleX, Cpu, CirclePause, Gpu, TriangleAlert } from 'lucide-react';
-import { useMemo, type ElementType } from 'react';
-import { ExpressionNote } from '../../components/ExpressionNote';
-import type { KpiKey } from '../../config';
+import { useMemo } from 'react';
+import { Needs } from '../../app/notConnected';
 import type { Snapshot } from '../../data/model';
+import { noDataText } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
+import { MetricKpi } from '../overview/MetricKpi';
+import { useTile } from '../overview/useTile';
+import { selectNodesState } from './selectors';
 import { countSlurm } from './stats';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectJobs = (s: Snapshot) => s.jobs;
-const selectCpu = (s: Snapshot) => s.metrics.cpuAllocRatio;
-const selectGpu = (s: Snapshot) => s.metrics.gpuAllocRatio;
 
-// A tile of a Prometheus figure: the badge and the help right after the label.
-function ExpressionKpi({
-  label,
-  icon,
-  kpi,
-  ratio,
-  sub,
-}: {
-  label: string;
-  icon: ElementType;
-  kpi: KpiKey;
-  ratio: number | undefined;
-  sub: string;
-}) {
+function JobsKpi() {
+  const jobs = useSnapshot(selectJobs);
+  const requeued = jobs.pending.filter((j) => j.reason === 'Requeued').length;
   return (
     <KpiCard
-      label={label}
-      icon={icon}
-      labelTrailing={<ExpressionNote kpi={kpi} />}
-      value={ratio === undefined ? '—' : `${(ratio * 100).toFixed(1)} %`}
-      sub={sub}
+      label="Jobs"
+      icon={Activity}
+      value={`${jobs.running.length} running`}
+      sub={`${jobs.pending.length} pending, ${requeued} requeued`}
     />
   );
 }
 
 export function Kpis() {
   const hosts = useSnapshot(selectHosts);
-  const jobs = useSnapshot(selectJobs);
-  const cpu = useSnapshot(selectCpu);
-  const gpu = useSnapshot(selectGpu);
+  const { waiting, stale, notRead } = useSnapshot(selectNodesState);
+  const cpu = useTile('cpuAllocated', false, 100);
+  const gpu = useTile('gpuAllocated', false, 100);
   const counts = useMemo(() => countSlurm(hosts), [hosts]);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const production = counts.idle + counts.mix + counts.alloc;
-  const requeued = jobs.pending.filter((j) => j.reason === 'Requeued').length;
-  // An empty series is no figure: a tile of 0 % would say the CPUs are idle.
-  const ratio = cpu.points.at(-1)?.v;
-  // No series is a cluster with no GPU: a tile of 0 % would say the GPUs are idle.
-  const gpuRatio = gpu.points.at(-1)?.v;
+  // In the place of a count: no answer yet, or a summary too old to count from.
+  const none = waiting !== null ? 'No data yet' : stale ? 'Stale' : null;
+  const why =
+    notRead ?? (waiting !== null ? noDataText(waiting) : stale ? 'Slurm data is stale' : null);
   return (
     <KpiGrid>
       <KpiCard
         label="In production"
         icon={CircleCheck}
-        value={`${production} / ${total}`}
-        sub={`${counts.idle} idle, ${counts.mix} mixed, ${counts.alloc} allocated`}
+        value={none ?? `${production} / ${total}`}
+        sub={why ?? `${counts.idle} idle, ${counts.mix} mixed, ${counts.alloc} allocated`}
       />
       <KpiCard
         label="Out of production"
         icon={CirclePause}
-        value={counts.drain + counts.down}
-        intent={counts.down > 0 ? 'danger' : 'neutral'}
+        value={none ?? counts.drain + counts.down}
+        intent={none === null && counts.down > 0 ? 'danger' : 'neutral'}
         delta={
-          <span className="flex flex-wrap gap-1.5">
-            <Badge intent="warning" size="sm" icon={TriangleAlert}>
-              {counts.drain} drained
-            </Badge>
-            <Badge intent="danger" size="sm" icon={CircleX}>
-              {counts.down} down
-            </Badge>
-          </span>
+          none === null ? (
+            <span className="flex flex-wrap gap-1.5">
+              <Badge intent="warning" size="sm" icon={TriangleAlert}>
+                {counts.drain} drained
+              </Badge>
+              <Badge intent="danger" size="sm" icon={CircleX}>
+                {counts.down} down
+              </Badge>
+            </span>
+          ) : undefined
         }
-        sub="Drained and down nodes"
+        sub={none === null ? 'Drained and down nodes' : why}
       />
-      <ExpressionKpi
+      <MetricKpi
         label="CPUs allocated"
         icon={Cpu}
         kpi="cpuAllocated"
-        ratio={ratio}
-        sub={`of the CPUs of ${total} Slurm nodes`}
+        tile={cpu}
+        unit="%"
+        sub={none === null ? `of the CPUs of ${total} Slurm nodes` : 'of the Slurm CPUs'}
+        spark={false}
       />
-      {gpuRatio !== undefined && (
-        <ExpressionKpi
+      {!gpu.absent && (
+        <MetricKpi
           label="GPUs allocated"
           icon={Gpu}
           kpi="gpuAllocated"
-          ratio={gpuRatio}
+          tile={gpu}
+          unit="%"
           sub="of the Slurm GPUs"
+          spark={false}
         />
       )}
-      <KpiCard
-        label="Jobs"
-        icon={Activity}
-        value={`${jobs.running.length} running`}
-        sub={`${jobs.pending.length} pending, ${requeued} requeued`}
-      />
+      <Needs part="slurmrestd" instead={null}>
+        <JobsKpi />
+      </Needs>
     </KpiGrid>
   );
 }

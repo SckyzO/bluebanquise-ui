@@ -406,7 +406,7 @@ describe('the partitions panel', () => {
     [
       'Partitions',
       'No partition in the Slurm data',
-      'slurmrestd lists no partition for this cluster.',
+      'The Slurm pack lists no partition for this cluster.',
     ],
     ['Running jobs', 'No running job', 'Slurm runs no job right now.'],
     ['Pending jobs', 'No pending job', 'Every job submitted has started.'],
@@ -597,30 +597,22 @@ describe('the partitions panel', () => {
 });
 
 describe('the KPI row', () => {
-  function renderKpis({
+  /** `gpu` and `cpu` false: Prometheus answers that series with no point. */
+  async function renderKpis({
     gpu = true,
     cpu = true,
     kpis = {},
     director = true,
   }: { gpu?: boolean; cpu?: boolean; kpis?: Partial<Config['kpis']>; director?: boolean } = {}) {
     const sim = createSimulatorSource();
-    let last: { from: Snapshot; to: Snapshot } | null = null;
+    const answered = { cpuAllocRatio: cpu, gpuAllocRatio: gpu, clusterPowerW: true };
     const source: DataSource = {
       ...sim,
-      getSnapshot: () => {
-        const from = sim.getSnapshot();
-        if (last?.from !== from) {
-          const empty = (series: Snapshot['metrics']['cpuAllocRatio']) => ({
-            ...series,
-            points: [],
-          });
-          const metrics = {
-            cpuAllocRatio: cpu ? from.metrics.cpuAllocRatio : empty(from.metrics.cpuAllocRatio),
-            gpuAllocRatio: gpu ? from.metrics.gpuAllocRatio : empty(from.metrics.gpuAllocRatio),
-          };
-          last = { from, to: { ...from, metrics } };
-        }
-        return last.to;
+      queryRange: async (q) => {
+        const series = await sim.queryRange(q);
+        return q.host === undefined && !answered[q.metric as keyof typeof answered]
+          ? { ...series, points: [] }
+          : series;
       },
     };
     const config = { ...DEFAULT_CONFIG, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
@@ -635,9 +627,8 @@ describe('the KPI row', () => {
         </DataSourceProvider>
       </ConfigContext>
     );
-    return render(
-      director ? <DirectorProvider director={sim.director}>{page}</DirectorProvider> : page
-    );
+    render(director ? <DirectorProvider director={sim.director}>{page}</DirectorProvider> : page);
+    await act(async () => {});
   }
   const labels = () => [
     ...new Set(
@@ -647,8 +638,8 @@ describe('the KPI row', () => {
     ),
   ];
 
-  it('puts GPUs allocated after CPUs allocated', () => {
-    renderKpis();
+  it('puts GPUs allocated after CPUs allocated', async () => {
+    await renderKpis();
     expect(labels()).toEqual([
       'In production',
       'Out of production',
@@ -659,36 +650,37 @@ describe('the KPI row', () => {
     expect(screen.getByText('of the Slurm GPUs')).toBeInTheDocument();
   });
 
-  it('hides GPUs allocated when the series is empty, and keeps four tiles', () => {
-    renderKpis({ gpu: false });
+  it('hides GPUs allocated when the series is empty, and keeps four tiles', async () => {
+    await renderKpis({ gpu: false });
     expect(screen.queryByText('GPUs allocated')).toBeNull();
     expect(labels()).toEqual(['In production', 'Out of production', 'CPUs allocated', 'Jobs']);
   });
 
-  it('shows a dash, not 0.0 %, when the CPU series is empty', () => {
-    renderKpis({ cpu: false });
+  it('shows a dash, not 0.0 %, when the CPU series is empty', async () => {
+    await renderKpis({ cpu: false });
     const label = screen.getByText('CPUs allocated');
     const card = label.closest('[class*="rounded"]') as HTMLElement;
     expect(within(card).getByText('—')).toBeInTheDocument();
+    expect(card).toHaveTextContent('No sample now');
     expect(screen.queryByText('0.0 %')).toBeNull();
   });
 
-  it('badges both tiles whose expression is not the default', () => {
-    renderKpis({ kpis: { cpuAllocated: 'sum(a)', gpuAllocated: 'sum(b)' } });
+  it('badges both tiles whose expression is not the default', async () => {
+    await renderKpis({ kpis: { cpuAllocated: 'sum(a)', gpuAllocated: 'sum(b)' } });
     expect(screen.getAllByText('Simulated')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /would run: sum\(b\)/ })).toBeInTheDocument();
   });
 
-  it('shows the default expressions in the tooltips, with no badge', () => {
-    renderKpis();
+  it('shows the default expressions in the tooltips, with no badge', async () => {
+    await renderKpis();
     expect(screen.queryByText('Simulated')).toBeNull();
     expect(
       screen.getByRole('button', { name: /sum\(slurm_cpus_alloc\) \/ sum\(slurm_cpus_total\)/ })
     ).toBeInTheDocument();
   });
 
-  it("a tile's help and Simulated badge sit right after its label", () => {
-    renderKpis({ kpis: { cpuAllocated: 'sum(a)', gpuAllocated: 'sum(b)' } });
+  it("a tile's help and Simulated badge sit right after its label", async () => {
+    await renderKpis({ kpis: { cpuAllocated: 'sum(a)', gpuAllocated: 'sum(b)' } });
     for (const label of ['CPUs allocated', 'GPUs allocated']) {
       const trailing = screen.getByText(label).parentElement!.nextElementSibling as HTMLElement;
       expect(within(trailing).getByText('Simulated')).toBeVisible();
@@ -696,8 +688,8 @@ describe('the KPI row', () => {
     }
   });
 
-  it('shows no badge without a Director', () => {
-    renderKpis({ director: false, kpis: { cpuAllocated: 'sum(a)' } });
+  it('shows no badge without a Director', async () => {
+    await renderKpis({ director: false, kpis: { cpuAllocated: 'sum(a)' } });
     expect(screen.queryByText('Simulated')).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ export function Failure({ title, message }: { title: string; message: string }) 
   );
 }
 
-// One metric of Prometheus: the newest value, and the sparkline of the range.
+// One metric of Prometheus: the newest value, and the sparkline of the range unless `spark` is false.
 export function MetricKpi({
   label,
   icon,
@@ -66,6 +66,7 @@ export function MetricKpi({
   tile,
   unit,
   sub,
+  spark = true,
 }: {
   label: string;
   icon: ElementType;
@@ -73,6 +74,7 @@ export function MetricKpi({
   tile: Tile;
   unit: string;
   sub: string;
+  spark?: boolean;
 }) {
   return (
     <KpiCard
@@ -102,14 +104,16 @@ export function MetricKpi({
         </>
       }
       chart={
-        <TileVisual
-          data={tile.data}
-          points={tile.points}
-          pausedAt={tile.pausedAt}
-          label={label}
-          unit={unit}
-          ariaLabel={`${label}, ${tile.phrase}`}
-        />
+        spark ? (
+          <TileVisual
+            data={tile.data}
+            points={tile.points}
+            pausedAt={tile.pausedAt}
+            label={label}
+            unit={unit}
+            ariaLabel={`${label}, ${tile.phrase}`}
+          />
+        ) : undefined
       }
     />
   );
