@@ -4,6 +4,7 @@ import { amPost, PASSWORDS } from '../lab';
 /** The accounts the browser logs in with. */
 export const JDOE = { username: 'jdoe', password: PASSWORDS.jdoe };
 export const AKIM = { username: 'akim', password: PASSWORDS.akim };
+export const ALICE = { username: 'alice', password: PASSWORDS.alice };
 
 /** Fires alerts in Alertmanager as a Prometheus would, since a minute ago and for ten more. */
 export const fire = (alerts: { labels: Record<string, string>; summary: string }[]) => {
