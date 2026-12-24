@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { UNKNOWN_USER_HASH, verifyPassword } from './hash';
-import { createLoginCache, LOGIN_TTL_MS } from './login';
+import {
+  createLoginCache,
+  LOGIN_CHECKS_AT_ONCE,
+  LOGIN_QUEUE,
+  LOGIN_TTL_MS,
+  TooManyLogins,
+} from './login';
 
 type Pending = { resolve(ok: boolean): void; reject(error: Error): void };
 
@@ -133,6 +139,78 @@ describe('users that change during a check', () => {
     expect(calls).toBe(2);
     settle(false);
     expect(await Promise.all([after, joined])).toEqual([false, false]);
+  });
+});
+
+describe('many logins at once', () => {
+  /** A script that tries `count` passwords, all wrong. */
+  const flood = (count: number) =>
+    Array.from({ length: count }, (_, i) => cache.verify('h', `guess ${i}`, 'mallory'));
+  /** Ends every check, those in line included. */
+  async function settleAll(ok: boolean): Promise<void> {
+    while (pending.length > 0) {
+      settle(ok);
+      await new Promise((done) => setImmediate(done));
+    }
+  }
+
+  it('are checked two at a time, in the order they came', async () => {
+    expect(LOGIN_CHECKS_AT_ONCE).toBe(2);
+    const [first, second, third, fourth] = flood(4);
+    expect(calls).toBe(2);
+    settle(false);
+    expect(await first).toBe(false);
+    expect(calls).toBe(3);
+    settle(false);
+    settle(true);
+    expect(await Promise.all([second, third])).toEqual([false, true]);
+    expect(calls).toBe(4);
+    settle(false);
+    expect(await fourth).toBe(false);
+  });
+
+  it('let one that is remembered pass at once, even with the line full', async () => {
+    await pass();
+    const wrong = flood(LOGIN_CHECKS_AT_ONCE + LOGIN_QUEUE);
+    expect(await cache.verify('h', 'pw', 'jdoe')).toBe(true);
+    await settleAll(false);
+    await Promise.all(wrong);
+  });
+
+  it('are refused past the end of the line, with no check', async () => {
+    const wrong = flood(LOGIN_CHECKS_AT_ONCE + LOGIN_QUEUE);
+    await expect(cache.verify('h', 'pw', 'jdoe')).rejects.toBeInstanceOf(TooManyLogins);
+    await settleAll(false);
+    expect(await Promise.all(wrong)).toEqual(Array(wrong.length).fill(false));
+    expect(calls).toBe(wrong.length);
+  });
+
+  it('share a check that is in line, even with the line full', async () => {
+    const wrong = flood(LOGIN_CHECKS_AT_ONCE + LOGIN_QUEUE);
+    const last = cache.verify('h', `guess ${wrong.length - 1}`, 'mallory');
+    await settleAll(false);
+    expect(await last).toBe(false);
+    expect(calls).toBe(wrong.length);
+  });
+
+  it('leave the line empty behind them, for one refused before too', async () => {
+    void Promise.allSettled(flood(LOGIN_CHECKS_AT_ONCE + LOGIN_QUEUE));
+    await expect(cache.verify('h', 'pw', 'jdoe')).rejects.toBeInstanceOf(TooManyLogins);
+    await settleAll(false);
+    calls = 0;
+    await pass();
+    void Promise.allSettled(flood(LOGIN_CHECKS_AT_ONCE + LOGIN_QUEUE));
+    expect(calls).toBe(1 + LOGIN_CHECKS_AT_ONCE);
+    await expect(cache.verify('h', 'one more', 'mallory')).rejects.toBeInstanceOf(TooManyLogins);
+  });
+
+  it('go on after a check that throws', async () => {
+    const [first, second, third] = flood(3);
+    pending.shift()!.reject(new Error('no thread'));
+    await expect(first).rejects.toThrow('no thread');
+    expect(calls).toBe(3);
+    await settleAll(false);
+    expect(await Promise.all([second, third])).toEqual([false, false]);
   });
 });
 

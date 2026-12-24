@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { verifyPassword } from '../auth/hash';
-import { createLoginCache } from '../auth/login';
+import { createLoginCache, LOGIN_CHECKS_AT_ONCE, LOGIN_QUEUE } from '../auth/login';
 import { createUsersSource } from '../auth/users';
 import type { RelayAnswer } from '../relay/relay';
 import type { ServerStore } from '../store/store';
@@ -236,6 +236,107 @@ describe('under /webui/bbui/', () => {
       copyFileSync(FIXTURES, usersFile);
       const res = await send(server, '/webui/bbui/', { headers: login('alice', 'wrong') });
       expect(res.status).toBe(401);
+    });
+  });
+
+  describe('the login while too many are being checked', () => {
+    const BUSY = 'BBUI is checking too many logins at once. Try again in a few seconds.';
+    const NOTES = '/webui/bbui/api/v1/notes';
+    const NOTE = { method: 'POST', headers: JSON_TYPE, body: '{"hosts":"c017","text":"Fan"}' };
+    const addNote = vi.fn<ServerStore['addNote']>();
+    /** Ends the oldest check still running. */
+    let ends: ((ok: boolean) => void)[];
+    let wrong: Promise<RawResponse>[];
+
+    /** alice is logged in, then wrong passwords fill the line. */
+    beforeEach(async () => {
+      ends = [];
+      addNote.mockReset();
+      addNote.mockRejectedValue(new StoreError('unknown', 'c017 is not in the inventory'));
+      let arrived = 0;
+      const cache = createLoginCache({
+        verify: () => new Promise((resolve) => ends.push(resolve)),
+        now: () => 0,
+        version: () => 1,
+      });
+      await start('/webui/bbui/', {
+        verify: (...given) => {
+          arrived++;
+          return cache.verify(...given);
+        },
+        store: { addNote } as Partial<ServerStore> as ServerStore,
+      });
+      const first = as('alice', '/webui/bbui/api/v1/me');
+      await vi.waitFor(() => expect(ends).toHaveLength(1));
+      ends.shift()!(true);
+      expect((await first).status).toBe(200);
+      const count = LOGIN_CHECKS_AT_ONCE + LOGIN_QUEUE;
+      wrong = Array.from({ length: count }, (_, i) =>
+        send(server, '/webui/bbui/', { headers: login('alice', `guess ${i}`) })
+      );
+      await vi.waitFor(() => expect(arrived).toBe(1 + count));
+    });
+    async function settleAll(): Promise<void> {
+      while (ends.length > 0) {
+        ends.shift()!(false);
+        await new Promise((done) => setImmediate(done));
+      }
+    }
+    // A test that fails must not leave the line full: the server would wait for it to close.
+    afterEach(async () => {
+      await settleAll();
+      await Promise.allSettled(wrong);
+    });
+
+    it('is a 503 that says when to come back, in JSON on the API and the relay', async () => {
+      for (const path of ['api/v1/me', 'api/v1/nope', 'relay/prometheus/api/v1/query']) {
+        const res = await as('jdoe', `/webui/bbui/${path}`);
+        expect(res.status).toBe(503);
+        expect(res.headers['retry-after']).toBe('5');
+        expect(res.headers['content-type']).toBe('application/json');
+        expect(res.headers['www-authenticate']).toBeUndefined();
+        expectOwnHeaders(res);
+        expect(textOf(res)).toBe(JSON.stringify({ error: BUSY }));
+      }
+      const page = await as('jdoe', '/webui/bbui/hosts/c017');
+      expect(page.status).toBe(503);
+      expect(page.headers['retry-after']).toBe('5');
+      expect(page.headers['content-type']).toBe('text/plain; charset=utf-8');
+      expect(textOf(page)).toBe(`${BUSY}\n`);
+      expect(asked).toEqual([]);
+      expect(logs).toEqual([]);
+    });
+
+    it('stops a write too, with nothing written nor audited', async () => {
+      const res = await as('jdoe', NOTES, NOTE);
+      expect(res.status).toBe(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(textOf(res)).toBe(JSON.stringify({ error: BUSY }));
+      expect(addNote).not.toHaveBeenCalled();
+      expect(audits).toEqual([]);
+    });
+
+    it('lets those already logged in read and write', async () => {
+      expect((await as('alice', '/webui/bbui/')).status).toBe(200);
+      // The store is asked, and its refusal comes back.
+      expect((await as('alice', NOTES, NOTE)).status).toBe(404);
+      expect(addNote).toHaveBeenCalledTimes(1);
+    });
+
+    it('still asks for a login when there is none', async () => {
+      expect((await send(server, '/webui/bbui/')).status).toBe(401);
+    });
+
+    it('works again once the line has emptied', async () => {
+      expect((await as('jdoe', '/webui/bbui/')).status).toBe(503);
+      await settleAll();
+      expect((await Promise.all(wrong)).map(({ status }) => status)).toEqual(
+        Array(wrong.length).fill(401)
+      );
+      const again = as('jdoe', '/webui/bbui/');
+      await vi.waitFor(() => expect(ends).toHaveLength(1));
+      ends.shift()!(true);
+      expect((await again).status).toBe(200);
     });
   });
 
