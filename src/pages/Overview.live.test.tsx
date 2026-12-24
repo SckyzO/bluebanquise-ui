@@ -564,6 +564,46 @@ describe.each(BOTH)('a pack that refuses the account, as %s', (role) => {
   });
 });
 
+describe.each(BOTH)('an Operation that refuses the account after it answered, as %s', (role) => {
+  const COUNTS = '4 on1 off, 1 BMC not answering';
+  const REFUSED = 'Could not refresh: Your account cannot read Operation.';
+  /** What the Power state tile says is old, line by line. */
+  const oldLines = () =>
+    within(tile('Power state'))
+      .queryAllByText(/^Could not refresh/)
+      .map((line) => line.textContent);
+
+  it('has its power state said to be old', async () => {
+    const { answers } = await openLive('/', {}, role);
+    expect(oldLines()).toEqual([]);
+    answers[SUMMARIES.operation] = forbidden;
+    await pass(31 * SECOND);
+    expect(tile('Power state')).toHaveTextContent(`${COUNTS}${REFUSED}`);
+    expect(oldLines()).toEqual([REFUSED]);
+  });
+
+  it('has it said apart from the curve that could not refresh either', async () => {
+    const { answers } = await openLive('/', {}, role);
+    answers[RANGE] = () => json(error422, 422);
+    await pass(31 * SECOND);
+    const curve = `Could not refresh: ${error422.error}`;
+    expect(oldLines()).toEqual([curve]);
+    answers[SUMMARIES.operation] = forbidden;
+    await pass(31 * SECOND);
+    // Under the counts first, then the curve: two lines, each once.
+    expect(tile('Power state')).toHaveTextContent(`${COUNTS}${REFUSED}${curve}`);
+    expect(oldLines()).toEqual([REFUSED, curve]);
+  });
+
+  it('has nothing said to be old while there is no host to count', async () => {
+    const { answers } = await openLive('/', { [HOSTS]: hang }, role);
+    answers[SUMMARIES.operation] = forbidden;
+    await pass(31 * SECOND);
+    expect(tile('Power state')).toHaveTextContent('No dataNo answer yet from the host list.');
+    expect(oldLines()).toEqual([]);
+  });
+});
+
 describe.each(BOTH)('a pack that gives something else than its summary, as %s', (role) => {
   it('is not said to be silent by the power state', async () => {
     await openLive('/', { [SUMMARIES.operation]: webPage }, role);
@@ -579,7 +619,9 @@ it('leaves a silence of the packs that answered to the banner', async () => {
   Object.assign(answers, PACKS_DOWN);
   await pass(62 * SECOND);
   expect(screen.getByRole('alert')).toHaveTextContent('have not answered');
-  expect(tile('Hosts OK')).not.toHaveTextContent('Could not refresh');
+  for (const label of ['Hosts OK', 'Power state']) {
+    expect(tile(label)).not.toHaveTextContent('Could not refresh');
+  }
 });
 
 describe('the recent actions of a pack that gives no summary', () => {

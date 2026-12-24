@@ -175,6 +175,8 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
           ) : (
             `${off} off, ${bmc} BMC not answering`
           )}
+          {/* The counts are Operation's and the curve Prometheus': each says when it is old. */}
+          {!none && <RefreshError error={readRefreshError(reads.operationSummary, 'Operation')} />}
           <RefreshError error={tile.refreshError} />
         </>
       }
