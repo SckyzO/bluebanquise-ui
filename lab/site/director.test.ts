@@ -1,15 +1,44 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StoreError } from '../../src/store/errors';
 import { createWorld } from '../../src/sim/world';
 import { startClock } from './clock';
-import { createLabDirector, LAB_AUTOPLAY_MS, labActions, labStore } from './director';
+import {
+  bbuiStore,
+  createLabDirector,
+  LAB_AUTOPLAY_MS,
+  labActions,
+  labStore,
+  type BbuiWrites,
+} from './director';
 import { createWorldRef, type WorldRef } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
+const SWAP = { text: 'GPU 2 swapped', part: null, serial: null, ticket: 'RMA #4471' };
+
 let ref: WorldRef;
+/** What BBUI was sent, by whom. */
+let sent: unknown[][];
+let logged: string[];
+
+const bbui = (user: string): BbuiWrites => ({
+  async claim(...claim) {
+    sent.push([user, 'claim', ...claim]);
+    return [];
+  },
+  async addLogbookEntry(...entry) {
+    sent.push([user, 'logbook', ...entry]);
+    return 'l-1';
+  },
+});
+const log = (line: string) => void logged.push(line);
 
 beforeEach(() => {
   ref = createWorldRef(createWorld(NOW));
+  sent = [];
+  logged = [];
 });
 
 describe('the lab actions', () => {
@@ -37,8 +66,78 @@ describe('the lab actions', () => {
 });
 
 describe('the lab store', () => {
-  it('claims hosts in the simulated store', () => {
-    expect(labStore(ref.get).claim(['c001'], 'jdoe', false)).toEqual(['c001']);
+  it('sends the claim and the logbook entry to BBUI, as their user, and not to the world', () => {
+    const { bbui: before } = structuredClone({ bbui: ref.get().bbui });
+    const store = labStore(ref.get, bbui, log);
+    store.claim(['g042'], 'jdoe', false);
+    store.addLogbookEntry('g042', SWAP, 'mlefevre');
+    expect(sent).toEqual([
+      ['jdoe', 'claim', ['g042'], false],
+      ['mlefevre', 'logbook', 'g042', SWAP],
+    ]);
+    expect(ref.get().bbui).toEqual(before);
+  });
+
+  it('logs a refusal in one line, and the step goes on', async () => {
+    const refusing = (): BbuiWrites => ({
+      claim: () => Promise.reject(new StoreError('unknown', 'g042 is not in the inventory')),
+      addLogbookEntry() {
+        throw new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') });
+      },
+    });
+    const store = labStore(ref.get, refusing, log);
+    expect(() => store.claim(['g042'], 'jdoe', false)).not.toThrow();
+    expect(() => store.addLogbookEntry('g042', SWAP, 'jdoe')).not.toThrow();
+    await vi.waitFor(() => expect(logged).toHaveLength(2));
+    expect(logged.toSorted()).toEqual([
+      "BBUI did not take jdoe's claim on g042: g042 is not in the inventory",
+      "BBUI did not take jdoe's logbook entry on g042: fetch failed: connect ECONNREFUSED",
+    ]);
+  });
+
+  it('keeps the plan in the simulated store', () => {
+    const hour = 3_600_000;
+    const startsAt = NOW + hour;
+    const id = labStore(ref.get, bbui, log).plan(
+      {
+        kind: 'update',
+        hosts: ['c065'],
+        reason: 'BIOS 2.19 update',
+        drainAt: startsAt,
+        startsAt,
+        endsAt: startsAt + hour,
+        assignee: 'jdoe',
+      },
+      'jdoe'
+    );
+    expect(ref.get().bbui.plans.some((plan) => plan.id === id)).toBe(true);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("BBUI's store for the lab", () => {
+  let server: Server;
+  let asked: { url?: string; method?: string; authorization?: string }[];
+
+  beforeEach(async () => {
+    asked = [];
+    server = createServer((req, res) => {
+      const { url, method, headers } = req;
+      asked.push({ url, method, authorization: headers.authorization });
+      req.resume();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"id":"c-1","hosts":"g042","user":"jdoe","since":"2026-12-11T09:00:00.000Z"}');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  });
+  afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  it("logs in with the user's lab password, under BBUI's base path", async () => {
+    const { port } = server.address() as AddressInfo;
+    const store = bbuiStore(`http://127.0.0.1:${port}`)('jdoe');
+    expect(await store.claim(['g042'], false)).toEqual(['g042']);
+    const authorization = `Basic ${btoa('jdoe:jdoe-lab')}`;
+    expect(asked).toEqual([{ url: '/webui/bbui/api/v1/claims', method: 'PUT', authorization }]);
   });
 });
 
@@ -57,7 +156,8 @@ describe('the lab Director', () => {
       () => {}
     );
     try {
-      const director = createLabDirector({ ref, now: Date.now, afterWrite: clock.rearm });
+      const store = labStore(ref.get, bbui, log);
+      const director = createLabDirector({ ref, now: Date.now, store, afterWrite: clock.rearm });
       director.select('rack');
       director.autoplay(true);
       expect(director.getState().step).toBe(0);
@@ -71,11 +171,24 @@ describe('the lab Director', () => {
   });
 
   it('rebuilds the world through the reference, at now', () => {
-    const director = createLabDirector({ ref, now: Date.now, afterWrite: () => {} });
+    const store = labStore(ref.get, bbui, log);
+    const director = createLabDirector({ ref, now: Date.now, store, afterWrite: () => {} });
     const before = ref.get();
     vi.setSystemTime(NOW + 5000);
     director.reset();
     expect(ref.get()).not.toBe(before);
     expect(ref.get().runStart).toBe(NOW + 5000);
+  });
+
+  it('writes the gpu scenario to BBUI: the claim, then the swap', () => {
+    const store = labStore(ref.get, bbui, log);
+    const director = createLabDirector({ ref, now: Date.now, store, afterWrite: () => {} });
+    director.select('gpu');
+    for (let step = 0; step < 6; step++) director.next();
+    expect(director.getState()).toMatchObject({ step: 5, error: null });
+    expect(sent.map(([user, what, on]) => [user, what, on])).toEqual([
+      ['jdoe', 'claim', ['g042']],
+      ['jdoe', 'logbook', 'g042'],
+    ]);
   });
 });

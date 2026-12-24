@@ -5,7 +5,7 @@ import { createUsersReader, USERS_DIR } from '../../server/auth/users';
 import { createWorld } from '../../src/sim/world';
 import { printLine, resetCommand, scenarioCommand } from './cli';
 import { startClock } from './clock';
-import { createLabDirector } from './director';
+import { bbuiStore, createLabDirector, labStore } from './director';
 import { createControlHandler } from './http/control';
 import { checkHealth, unhealthyMessage, waitHealthy } from './health';
 import { readLinks } from './links';
@@ -100,7 +100,8 @@ async function serve(): Promise<number> {
   const proposed = createProposed(process.env.LAB_PROPOSED !== '0');
   // Read before any listener starts: a missing file stops the site here, not at the first request.
   const page = readPage(fileURLToPath(new URL('./control/', import.meta.url)));
-  const director = createLabDirector({ ref, now: Date.now, afterWrite });
+  const store = labStore(world, bbuiStore(bbui), log);
+  const director = createLabDirector({ ref, now: Date.now, store, afterWrite });
   const control = createControlHandler({
     world,
     director,

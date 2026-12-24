@@ -1,5 +1,6 @@
+import { fold } from '../../src/data/nodeset';
 import type { Actions } from '../../src/data/source';
-import { claimHosts, addLogbookEntry } from '../../src/sim/bbui';
+import { createStoreHttp } from '../../src/data/storeHttp';
 import { createDirector, type Director } from '../../src/sim/director';
 import { power } from '../../src/sim/operation';
 import { createPlan } from '../../src/sim/planner';
@@ -7,6 +8,8 @@ import type { ScenarioStore } from '../../src/sim/scenarios';
 import { drain, resume } from '../../src/sim/slurm-actions';
 import { ack, maintStart, maintStop, probe } from '../../src/sim/supervision';
 import type { World } from '../../src/sim/world';
+import type { StoreOperations } from '../../src/store/operations';
+import { describeError } from './health';
 import type { WorldRef } from './world';
 
 // The lab's Director: the simulator's, with the lab's environment. A step is applied to the world as
@@ -36,11 +39,56 @@ export function labActions(world: () => World): Actions {
   };
 }
 
-/** The scenarios' store writes, to the world's simulated store, which nobody reads in the lab. */
-export function labStore(world: () => World): ScenarioStore {
+const BBUI_TIMEOUT_MS = 5000;
+
+/** What the scenarios write in BBUI. */
+export type BbuiWrites = Pick<StoreOperations, 'claim' | 'addLogbookEntry'>;
+
+/**
+ * The store of the BBUI at `url` (compose.yml gives its base path), as a user of lab/users, whose
+ * password is their name and `-lab`.
+ */
+export const bbuiStore = (url: string) => (user: string) =>
+  createStoreHttp(async (path, init) => {
+    const response = await fetch(`${url}/webui/bbui/api/v1/${path}`, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Basic ${btoa(`${user}:${user}-lab`)}` },
+      signal: AbortSignal.timeout(BBUI_TIMEOUT_MS),
+    });
+    return {
+      status: response.status,
+      etag: response.headers.get('etag'),
+      text: () => response.text(),
+    };
+  });
+
+/**
+ * The scenarios' store writes. The claim and the logbook entry go to BBUI, as the user `bbui` is
+ * given. A step does not wait: they are sent, what they give is not known yet, and a refusal is one
+ * line of the log. The plan stays in the world's simulated store: BBUI has none yet.
+ */
+export function labStore(
+  world: () => World,
+  bbui: (user: string) => BbuiWrites,
+  log: (line: string) => void
+): ScenarioStore {
+  async function send(what: string, write: () => unknown): Promise<void> {
+    try {
+      await write();
+    } catch (error) {
+      log(`BBUI did not take ${what}: ${describeError(error, BBUI_TIMEOUT_MS)}`);
+    }
+  }
   return {
-    claim: (hosts, user, takeOver) => claimHosts(world(), hosts, user, takeOver),
-    addLogbookEntry: (host, entry, user) => addLogbookEntry(world(), host, entry, user).id,
+    claim(hosts, user, takeOver) {
+      void send(`${user}'s claim on ${fold(hosts)}`, () => bbui(user).claim(hosts, takeOver));
+      return [];
+    },
+    addLogbookEntry(host, entry, user) {
+      const write = () => bbui(user).addLogbookEntry(host, entry);
+      void send(`${user}'s logbook entry on ${host}`, write);
+      return '';
+    },
     plan: (input, user) => createPlan(world(), input, user).id,
   };
 }
@@ -48,16 +96,17 @@ export function labStore(world: () => World): ScenarioStore {
 type Deps = {
   ref: WorldRef;
   now(): number;
+  store: ScenarioStore;
   /** The world changed: arm the clock, print the new lines. */
   afterWrite(): void;
 };
 
-export function createLabDirector({ ref, now, afterWrite }: Deps): Director {
+export function createLabDirector({ ref, now, store, afterWrite }: Deps): Director {
   return createDirector(
     {
       world: ref.get,
       run: (request) => request.send(labActions(ref.get)),
-      store: labStore(ref.get),
+      store,
       publish: afterWrite,
       rebuild() {
         ref.renew(now());
