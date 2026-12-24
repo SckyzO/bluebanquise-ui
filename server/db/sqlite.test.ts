@@ -31,6 +31,7 @@ import {
   one,
   readCounters,
   refusal,
+  Refused,
   testWrites,
   three,
   two,
@@ -514,6 +515,24 @@ describe('openSqlite', () => {
 
 describe('write on SQLite', () => {
   testWrites(() => open([counters]));
+
+  it('a rollback that fails does not hide why it was asked', async () => {
+    const db = await open([counters]);
+    const refused = new Refused();
+    const exec = vi.spyOn(DatabaseSync.prototype, 'exec');
+    try {
+      const writing = db.write(() => {
+        exec.mockImplementationOnce(() => {
+          throw new Error('disk I/O error');
+        });
+        return Promise.reject(refused);
+      });
+      expect(await failure(writing)).toBe(refused);
+      expect(exec).toHaveBeenLastCalledWith('ROLLBACK');
+    } finally {
+      exec.mockRestore();
+    }
+  });
 
   // Node gives it the code of a closed database.
   it('a parameter too many is a refusal', async () => {

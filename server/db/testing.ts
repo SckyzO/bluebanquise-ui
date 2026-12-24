@@ -102,6 +102,19 @@ export async function increment(tx: Statements): Promise<void> {
 /** A refusal of the store's rules, which the database knows nothing of. */
 export class Refused extends Error {}
 
+/** A value that neither driver can send: it fails before the database hears of it. */
+const unsendable = (() => {
+  const loop: Record<string, unknown> = {};
+  loop.loop = loop;
+  return loop as unknown as Value;
+})();
+
+/** A branch of `work` that still has statements to send when the other one ends. */
+async function slowBranch(tx: Statements): Promise<void> {
+  for (let read = 0; read < 10; read += 1) await readCounters(tx);
+  await setCounter(tx, 1, 5);
+}
+
 /** What `write` and `query` do on both engines. `open` gives a database with `counters`. */
 export function testWrites(open: () => Promise<Database>): void {
   it('commits what `work` wrote', async () => {
@@ -176,17 +189,48 @@ export function testWrites(open: () => Promise<Database>): void {
     expect(await readCounters(db)).toEqual([0, 0]);
   });
 
-  it('a statement that failed fails the write, though `work` did not wait for it', async () => {
+  it.each<[string, string, Value[]]>([
+    ['refused by the database', 'SELECT * FROM nowhere', []],
+    ['that the driver could not send', 'SELECT $1 AS a', [unsendable]],
+  ])(
+    'a statement %s fails the write, though `work` did not wait for it',
+    async (_, sql, params) => {
+      const db = await open();
+      let unawaited: Promise<unknown> | undefined;
+      const writing = db.write(async (tx) => {
+        await setCounter(tx, 1, 5);
+        unawaited = failure(tx.query(sql, params));
+      });
+      const error = await failure(writing);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toBe(await unawaited);
+      expect(await readCounters(db)).toEqual([0, 0]);
+    }
+  );
+
+  it('a statement sent after `work` has failed is refused', async () => {
     const db = await open();
-    let unawaited: Promise<unknown> | undefined;
-    const writing = db.write(async (tx) => {
-      await setCounter(tx, 1, 5);
-      unawaited = failure(tx.query('SELECT * FROM nowhere'));
+    const refused = new Refused();
+    let late: Promise<unknown> | undefined;
+    const writing = db.write((tx) => {
+      const branch = slowBranch(tx);
+      late = failure(branch);
+      return Promise.all([branch, Promise.reject(refused)]);
     });
-    const error = await failure(writing);
-    expect(error).toBeInstanceOf(Error);
-    expect(error).toBe(await unawaited);
+    expect(await failure(writing)).toBe(refused);
+    expect(await late).toEqual(new Error('the write is over'));
     expect(await readCounters(db)).toEqual([0, 0]);
+  });
+
+  it('a statement sent after `work` has ended is refused', async () => {
+    const db = await open();
+    let late: Promise<unknown> | undefined;
+    await db.write(async (tx) => {
+      await setCounter(tx, 2, 5);
+      late = failure(slowBranch(tx));
+    });
+    expect(await late).toEqual(new Error('the write is over'));
+    expect(await readCounters(db)).toEqual([0, 5]);
   });
 
   it('a refusal thrown by `work` comes out as it is', async () => {
@@ -203,14 +247,12 @@ export function testWrites(open: () => Promise<Database>): void {
 
   it('tells an outage from a refused statement', async () => {
     const db = await open();
-    const loop: Record<string, unknown> = {};
-    loop.loop = loop;
     const insert = 'INSERT INTO counters (id, value) VALUES ($1, $2)';
     const refused: [string, Value[]][] = [
       ['SELECT * FROM nowhere', []],
       [insert, [1, 5]], // the id is taken
       [insert, ['one', 5]],
-      [insert, [loop as unknown as Value, 5]], // fails before it is sent
+      [insert, [unsendable, 5]],
     ];
     for (const [sql, params] of refused) {
       const errors = [

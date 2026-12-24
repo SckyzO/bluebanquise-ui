@@ -12,6 +12,8 @@ export class DbError extends Error {}
 /**
  * The database failed to answer, rather than refused the statement. `query` and `write` reject with
  * it. It keeps the message of the error it stands for and not the error, which may hold the URL.
+ * After one from `query`, a statement that changes something may have been committed all the same:
+ * writes go through `write`, which tells.
  */
 export class Outage extends Error {}
 
@@ -40,30 +42,43 @@ export interface Database extends Statements {
 }
 
 /**
- * The `tx` of a write, which keeps the first failure: the statements after it fail with it too.
- * SQLite may have rolled back already, and would commit each of them on its own.
+ * What `work` resolves with, once it has settled and its statements have too. `run` gets them one
+ * by one, and none after a failure, which fails the write even if `work` did not see it: SQLite may
+ * have rolled back already, and would commit each of them on its own. A branch of `work` left
+ * behind gets an error: its statements would run after the transaction, or in the next one.
  */
-export function createTransaction(run: Statements['query']) {
+export async function perform<T>(
+  run: Statements['query'],
+  work: (tx: Statements) => Promise<T>
+): Promise<T> {
   let failure: { error: unknown } | null = null;
-  const fail = (error: unknown) => {
-    failure ??= { error };
-  };
-  /** Throws the first failure, if there is one. */
+  let isOver = false;
+  let last: Promise<unknown> = Promise.resolve();
   const check = () => {
     if (failure) throw failure.error;
   };
   const tx: Statements = {
-    query: async (sql, params) => {
-      check();
-      try {
-        return await run(sql, params);
-      } catch (error) {
-        fail(error);
-        throw error;
-      }
+    query: (sql, params) => {
+      if (isOver) return Promise.reject(new Error('the write is over'));
+      const answer = last.then(() => {
+        check();
+        return run(sql, params);
+      });
+      last = answer.catch((error: unknown) => {
+        failure ??= { error };
+      });
+      return answer;
     },
   };
-  return { tx, fail, check };
+  let result: T;
+  try {
+    result = await work(tx);
+  } finally {
+    isOver = true;
+    await last;
+  }
+  check();
+  return result;
 }
 
 /** Opens the database of the settings with BBUI's own migrations. */

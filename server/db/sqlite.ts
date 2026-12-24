@@ -4,9 +4,9 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { oneLine, reason } from '../oneLine';
 import {
-  createTransaction,
   DbError,
   Outage,
+  perform,
   type Database,
   type Row,
   type Statements,
@@ -260,18 +260,18 @@ function serve(db: DatabaseSync): Pick<Database, 'query' | 'write' | 'close'> {
     }
   };
   async function transact<T>(work: (tx: Statements) => Promise<T>): Promise<T> {
-    const { tx, check } = createTransaction(async (sql, params) =>
-      run(() => select(db, sql, params))
-    );
     run(() => db.exec('BEGIN IMMEDIATE'));
     try {
-      const result = await work(tx);
-      check();
+      const result = await perform(async (sql, params) => run(() => select(db, sql, params)), work);
       run(() => db.exec('COMMIT'));
       return result;
     } catch (error) {
-      // SQLite has already rolled back after some errors, a full disk among them.
-      if (db.isTransaction) db.exec('ROLLBACK');
+      try {
+        // SQLite has already rolled back after some errors, a full disk among them.
+        if (db.isTransaction) db.exec('ROLLBACK');
+      } catch {
+        // What went wrong first says more.
+      }
       throw error;
     }
   }
@@ -282,7 +282,7 @@ function serve(db: DatabaseSync): Pick<Database, 'query' | 'write' | 'close'> {
   };
 }
 
-/** A row that refers to one that does not exist: nothing checked them while the migrations ran. */
+/** Refuses a row that refers to none: nothing checked them while the migrations ran. */
 function refuseOrphans(db: DatabaseSync, path: string): void {
   const [orphan] = select(db, 'PRAGMA foreign_key_check');
   if (!orphan) return;

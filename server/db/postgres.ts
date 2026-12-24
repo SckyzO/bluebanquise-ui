@@ -10,9 +10,9 @@ import {
 import { reason } from '../oneLine';
 import {
   CommitUnknown,
-  createTransaction,
   DbError,
   Outage,
+  perform,
   type Database,
   type Opened,
   type Statements,
@@ -168,25 +168,25 @@ async function answerOf<T>(asking: Promise<T>): Promise<T> {
 }
 
 async function write<T>(pool: Pool, work: (tx: Statements) => Promise<T>): Promise<T> {
+  let lost: Outage | null = null;
+  const checkLost = () => {
+    if (lost) throw lost;
+  };
+  const onError = (error: Error) => {
+    lost ??= new Outage(reason(error));
+  };
   const client = await answerOf(pool.connect());
-  let isLost = false;
+  // The pool takes its own listener off a client it lends. Without one, Node ends the process.
+  client.on('error', onError);
   const run = async (sql: string, params?: Value[]): Promise<QueryResult> => {
+    checkLost();
     try {
       return await answerOf(client.query(sql, params));
     } catch (error) {
-      isLost ||= error instanceof Outage;
+      if (error instanceof Outage) lost ??= error;
       throw error;
     }
   };
-  const { tx, fail, check } = createTransaction(
-    async (sql, params) => (await run(sql, params)).rows
-  );
-  // The pool takes its own listener off a client it lends. Without one, Node ends the process.
-  const onError = (error: Error) => {
-    isLost = true;
-    fail(new Outage(reason(error)));
-  };
-  client.on('error', onError);
   try {
     // READ COMMITTED by name, as a site may have another default: a write that waited for the lock
     // must see what the others did. A BBUI cut from the network says nothing to the server, which
@@ -197,25 +197,23 @@ async function write<T>(pool: Pool, work: (tx: Statements) => Promise<T>): Promi
        SET LOCAL idle_in_transaction_session_timeout = ${IDLE_MS};
        SELECT pg_advisory_xact_lock(${WRITE_LOCK})`
     );
-    const result = await work(tx);
-    check();
+    const result = await perform(async (sql, params) => (await run(sql, params)).rows, work);
+    // An outage before the COMMIT is sent leaves no doubt.
+    checkLost();
     const { command } = await run('COMMIT').catch((error: unknown) => {
       throw error instanceof Outage ? new CommitUnknown(error.message) : error;
     });
-    if (command !== 'COMMIT') {
-      // It answers ROLLBACK, with no error, after a statement that failed while nobody waited for it.
-      check();
-      throw new Error(`PostgreSQL answered ${command} to a COMMIT`);
-    }
+    // PostgreSQL answers ROLLBACK, with no error, when a statement of the transaction has failed.
+    if (command !== 'COMMIT') throw new Error(`PostgreSQL answered ${command} to a COMMIT`);
     return result;
   } catch (error) {
     // What went wrong matters more than a rollback that fails: that one loses the connection too.
-    if (!isLost) await run('ROLLBACK').catch(() => {});
+    if (!lost) await run('ROLLBACK').catch(() => {});
     throw error;
   } finally {
     client.off('error', onError);
-    // A lost one is destroyed: the server may still be at work on its last statement.
-    client.release(isLost);
+    // A lost one is destroyed, and its transaction with it.
+    client.release(lost !== null);
   }
 }
 
