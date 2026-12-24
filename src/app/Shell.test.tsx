@@ -94,11 +94,12 @@ function live(
 }
 
 const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+// The brand and the watch list's "No data yet" (no pack has answered here) are links too.
 const pages = () =>
   sidebar()
     .getAllByRole('link')
     .map((link) => link.textContent)
-    .filter((name) => !name.includes('BlueBanquise'));
+    .filter((name) => !name.includes('BlueBanquise') && name !== 'No data yet');
 const main = () => screen.getByRole('main');
 const openMenu = (user: string) => {
   fireEvent.click(screen.getByRole('button', { name: new RegExp(user) }));

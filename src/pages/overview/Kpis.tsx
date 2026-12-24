@@ -3,7 +3,7 @@ import { Sparkline } from '@sckyzo/cosmos-charts';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
 import { memo, type ElementType, type ReactNode } from 'react';
 import type { KpiKey } from '../../config';
-import { noDataText, type Unanswered } from '../../data/noData';
+import { noDataText, refusalText, type Unanswered } from '../../data/noData';
 import { hasOperation, waitingForPacks } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
@@ -38,7 +38,10 @@ function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
   const sources = useSnapshot(selectSources);
-  const waiting = waitingForHosts(reads) ?? waitingForPacks({ sources, reads });
+  const packs = waitingForPacks({ sources, reads });
+  // With no pack, nothing will ever say that a host is OK.
+  if (packs === 'noPack') return null;
+  const waiting = waitingForHosts(reads) ?? packs;
   if (waiting !== null) {
     return <KpiCard label="Hosts OK" icon={Server} value="No data yet" sub={noDataText(waiting)} />;
   }
@@ -272,7 +275,7 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
       sub={
         <>
           {fresh === 'none' ? (
-            'Operation has not answered'
+            (refusalText(operation.failure, 'Operation') ?? 'Operation has not answered')
           ) : waiting !== null ? (
             noDataText(waiting)
           ) : stale ? (

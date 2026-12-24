@@ -36,8 +36,9 @@ function Charts({ name }: { name: string }) {
 }
 
 /**
- * The host page while BBUI does not read the details of each host: what Prometheus has of the host, at the address
- * of every section. The charts do not wait for the inventory: only its answer tells an unknown host.
+ * The host page while BBUI does not read the details of each host: what Prometheus has of the host,
+ * at the address of every section. The charts do not wait for the inventory: only its answer tells
+ * an unknown host.
  */
 export function ChartsOnly() {
   const { name = '' } = useParams();

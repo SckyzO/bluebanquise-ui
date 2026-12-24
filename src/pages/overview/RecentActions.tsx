@@ -7,14 +7,12 @@ import { PACK_NAMES } from '../../data/actionNames';
 import type { Snapshot } from '../../data/model';
 import { noDataText } from '../../data/noData';
 import { hasOperation, hasSlurm, hasSupervision } from '../../data/packs';
+import { joinNames } from '../../data/production';
 import { useSnapshot, useSource } from '../../data/source';
 
 const selectActions = (s: Snapshot) => s.actions;
 const selectNow = (s: Snapshot) => s.now;
 const selectReads = (s: Snapshot) => s.reads;
-
-/** "Operation", "Operation and Slurm", "Supervision, Operation and Slurm". */
-const listed = (names: string[]) => names.join(', ').replace(/, (?=[^,]*$)/, ' and ');
 
 export function RecentActions() {
   const actions = useSnapshot(selectActions);
@@ -34,8 +32,11 @@ export function RecentActions() {
   ];
   if (listing.length === 0) return null;
   const named = [...(supervision && can.actions ? (['supervision'] as const) : []), ...listing];
-  const packs = `${listed(named.map((p) => PACK_NAMES[p]))} ${named.length === 1 ? 'pack' : 'packs'}`;
+  const packs = `${joinNames(named.map((p) => PACK_NAMES[p]))} ${named.length === 1 ? 'pack' : 'packs'}`;
   const waited = listing.find((pack) => reads[`${pack}Jobs`].asOf === null);
+  // A list is not asked before its pack has answered: until then, the summary says why.
+  const summary = waited && reads[`${waited}Summary`];
+  const read = summary && (summary.asOf === null ? summary : reads[`${waited}Jobs`]);
   return (
     <Card padding="none">
       <Card.Header>
@@ -50,13 +51,10 @@ export function RecentActions() {
         rows={rows}
         now={now}
         label="Recent actions"
-        {...(waited !== undefined
+        {...(waited && read
           ? {
               emptyTitle: `No data yet from ${PACK_NAMES[waited]}`,
-              emptyDescription: noDataText({
-                read: reads[`${waited}Jobs`],
-                source: PACK_NAMES[waited],
-              }),
+              emptyDescription: noDataText({ read, source: PACK_NAMES[waited] }),
             }
           : {
               // With all three, the table's own words.

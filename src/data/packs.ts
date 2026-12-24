@@ -17,16 +17,20 @@ export const hasSlurm = (s: Snapshot) => isInstalled(s.sources.slurm);
 const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 
 /**
- * What a screen that gives the state of the hosts waits for: until a pack has answered, nothing
- * says how one is. It names the first installed pack; null once any has answered.
+ * What a screen that gives the state of the hosts waits for; null once it can give it. Supervision,
+ * while it is installed, must have answered: without it no host reads OK. Else one pack that
+ * answered is enough. `noPack` on a site with none: no state will ever come.
  */
 export function waitingForPacks({
   sources,
   reads,
-}: Pick<Snapshot, 'sources' | 'reads'>): Unanswered | null {
-  if (PACKS.some((pack) => reads[`${pack}Summary`].asOf !== null)) return null;
-  const pack = PACKS.find((p) => isInstalled(sources[p])) ?? 'supervision';
+}: Pick<Snapshot, 'sources' | 'reads'>): Unanswered | 'noPack' | null {
+  const unprobed = reads.supervisionSummary.asOf === null && isInstalled(sources.supervision);
+  if (!unprobed && PACKS.some((pack) => reads[`${pack}Summary`].asOf !== null)) return null;
+  const pack = PACKS.find((p) => isInstalled(sources[p]));
+  if (pack === undefined) return 'noPack';
   return { read: reads[`${pack}Summary`], source: PACK_NAMES[pack] };
 }
 
 export const packAnswered = (s: Snapshot): boolean => waitingForPacks(s) === null;
+export const hasNoPack = (s: Snapshot): boolean => waitingForPacks(s) === 'noPack';

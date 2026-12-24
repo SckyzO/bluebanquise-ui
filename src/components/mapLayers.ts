@@ -7,7 +7,7 @@
 // danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
-import { hasOperation, hasSupervision } from '../data/packs';
+import { hasOperation, hasSlurm, hasSupervision } from '../data/packs';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
 
@@ -242,7 +242,12 @@ const SLURM_LABEL = {
 
 /** The tooltip of a host: what each source says about it. */
 export function hostRows(host: Host, snapshot: Snapshot): { source: string; text: string }[] {
-  const supervision = PACK_LABEL[host.packs.supervision ?? 'unknown'];
+  const { reads } = snapshot;
+  // Before a pack's first answer the tooltip says so: "Unknown", or no row, would state something.
+  const supervision =
+    reads.supervisionSummary.asOf === null
+      ? 'No data yet'
+      : PACK_LABEL[host.packs.supervision ?? 'unknown'];
   const firing = snapshot.alerts.filter((a) => a.state === 'firing' && a.host === host.name);
   const rows: { source: string; text: string }[] = [];
   if (hasSupervision(snapshot)) {
@@ -261,7 +266,9 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
           : POWER_LABEL[host.power],
     });
   }
-  if (host.slurm !== null) {
+  if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) {
+    rows.push({ source: 'Slurm', text: 'No data yet' });
+  } else if (host.slurm !== null) {
     rows.push({
       source: 'Slurm',
       text:
@@ -273,7 +280,7 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
   rows.push({
     source: 'Alerts',
     text:
-      snapshot.reads.alerts.asOf === null
+      reads.alerts.asOf === null
         ? 'No data yet'
         : firing.length === 0
           ? 'None'

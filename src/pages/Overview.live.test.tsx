@@ -17,6 +17,7 @@ import {
   SILENCES,
   SLURM_JOBS,
   SUMMARIES,
+  summaryNow,
   type Answer,
 } from '../live/fixtures/site';
 import {
@@ -292,10 +293,10 @@ describe('the overview of a live site', () => {
 });
 
 describe('the shell of a live site', () => {
-  it('has no watch list while no pack says how the hosts are', async () => {
+  it('lists no host to watch while no pack says how they are, and says why', async () => {
     await openLive('/', PACKS_DOWN);
-    expect(screen.queryByText('Watch list')).toBeNull();
-    expect(screen.queryByText('See all 6')).toBeNull();
+    expect(sidebarLink('No data yet')).toBeInTheDocument();
+    expect(screen.queryByText(/^See all/)).toBeNull();
   });
 
   it('does not promise finished jobs in the bell while the packs give none', async () => {
@@ -410,7 +411,8 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(map()).not.toHaveTextContent('Never probed');
     layer('slurm');
     expect(host('c017')).toHaveAccessibleName('c017, Unknown or old data');
-    expect(screen.queryByText('Watch list')).toBeNull();
+    expect(sidebarLink('No data yet')).toBeInTheDocument();
+    expect(screen.queryByText(/^See all/)).toBeNull();
     // No element of the page says any of these: the tiles of the tools that answer keep their "OK".
     for (const text of ['None', 'Never probed', '0 need a look', 'No action yet']) {
       expect(within(main()).queryByText(text)).toBeNull();
@@ -507,5 +509,120 @@ describe('the way to Slurm on a live site', () => {
     await openLive('/slurm', noSlurm, role);
     expect(main()).toHaveTextContent('Page not found');
     expect(main()).not.toHaveTextContent(/operator level|Not connected yet/);
+  });
+});
+
+const BOTH = ['operator', 'viewer'] as const;
+// A viewer's row of the watch list leads nowhere: it is a button.
+const watched = (role: 'operator' | 'viewer', name: string) =>
+  screen.queryByRole(role === 'viewer' ? 'button' : 'link', {
+    name: new RegExp(`^${name}\\s*(Error|Maint|Unknown)`),
+  });
+const seeAll = () => screen.getByRole('link', { name: /^See all/ });
+
+describe.each(BOTH)('a pack that refuses the account, as %s', (role) => {
+  it('is not said to be silent by the power state', async () => {
+    await openLive('/', { [SUMMARIES.operation]: forbidden }, role);
+    expect(tile('Power state')).toHaveTextContent('No dataYour account cannot read Operation.');
+    expect(main()).not.toHaveTextContent('has not answered');
+  });
+});
+
+describe('the recent actions of a pack that gives no summary', () => {
+  it.each([
+    ['refuses the account', forbidden, 'Your account cannot read Operation.'],
+    ['is down', down, 'The tool does not answer'],
+  ])('say why when it %s', async (_, answer, reason) => {
+    // With no job of Slurm either, the table is empty.
+    const none = () => json({ jobs: [] });
+    await openLive('/', { [SUMMARIES.operation]: answer, [SLURM_JOBS]: none });
+    await pass(40 * SECOND);
+    expect(main()).toHaveTextContent(`No data yet from Operation${reason}`);
+  });
+});
+
+describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) => {
+  const silent = { [SUMMARIES.supervision]: down };
+
+  it('counts no host OK, and watches only those another pack puts aside', async () => {
+    await openLive('/', silent, role);
+    expect(tile('Hosts OK')).toHaveTextContent('No data yetNo answer yet from Supervision.');
+    for (const name of ['c330', 'c017', 'c212']) expect(watched(role, name)).toBeInTheDocument();
+    for (const name of ['c018', 'g042', 'mg1']) expect(watched(role, name)).toBeNull();
+    expect(seeAll()).toHaveAccessibleName('See all 3');
+    expect(seeAll()).toHaveAttribute('href', '/hosts?state=error,maintenance');
+    expect(sidebarLink('No data yet')).toBeNull();
+    // The palette lists no host for a viewer.
+    if (role === 'viewer') return;
+    palette('c018');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(/^c018r01$/);
+  });
+
+  it('is said not to answer for as long as it does not, and all comes back with it', async () => {
+    const { answers } = await openLive('/', silent, role);
+    // One failure says nothing yet: the second in a row does, and it goes on being said.
+    expect(screen.queryByRole('alert')).toBeNull();
+    await pass(40 * SECOND);
+    for (let minutes = 0; minutes < 4; minutes++) {
+      expect(screen.getByRole('alert')).toHaveTextContent('Supervision has not answered');
+      expect(sourceTile('Supervision')).toHaveTextContent(/^SupervisionNo answerNo data yet/);
+      expect(tile('Hosts OK')).toHaveTextContent('No data yetThe tool does not answer');
+      await pass(60 * SECOND);
+    }
+    answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    await pass(60 * SECOND);
+    expect(screen.queryByText(/has not answered/)).toBeNull();
+    expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
+    expect(seeAll()).toHaveAttribute('href', '/hosts?state=error,unknown,maintenance');
+    if (role === 'viewer') return;
+    palette('c018');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('r01, ok');
+  });
+
+  it('or that refuses the account, is said to refuse it', async () => {
+    await openLive('/', { [SUMMARIES.supervision]: forbidden }, role);
+    expect(tile('Hosts OK')).toHaveTextContent('No data yetYour account cannot read Supervision.');
+    expect(watched(role, 'c330')).toBeInTheDocument();
+    expect(watched(role, 'c018')).toBeNull();
+  });
+});
+
+describe.each(BOTH)('a site with no pack at all, as %s', (role) => {
+  it('has no count of the hosts OK, and awaits no pack', async () => {
+    await openLive('/', { ...SUPERVISION_ONLY, [SUMMARIES.supervision]: absent }, role);
+    expect(screen.queryByText('Hosts OK')).toBeNull();
+    expect(screen.queryByText('Watch list')).toBeNull();
+    expect(document.body).not.toHaveTextContent(
+      /(No data yet|No answer yet) from (Supervision|Operation|Slurm)|HTTP 404/
+    );
+    expect(layers()).toEqual(['Federated', 'Alerts']);
+  });
+});
+
+describe('the map of a live site', () => {
+  it('falls back to Federated when the pack of the layer picked goes away', async () => {
+    const { answers } = await openLive('/');
+    layer('power');
+    answers[SUMMARIES.operation] = absent;
+    await pass(150 * SECOND);
+    expect(layers()).toEqual(['Federated', 'Supervision', 'Slurm', 'Alerts']);
+    expect(screen.getByRole('combobox', { name: 'Map layer' })).toHaveValue('fed');
+    expect(map()).toHaveTextContent('the most important state given by the packs');
+  });
+});
+
+describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
+  it('draws what Slurm says, and nothing of the other packs', async () => {
+    await openLive('/', { [SUMMARIES.supervision]: absent, [SUMMARIES.operation]: absent }, role);
+    for (const name of ['Supervision', 'Operation']) {
+      expect(sourceTile(name)).toHaveTextContent(`${name}Not installed on this site`);
+    }
+    expect(layers()).toEqual(['Federated', 'Slurm', 'Alerts']);
+    // c018, c330 and g042 take jobs; mg1 is not a Slurm node, so nothing says how it is.
+    expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
+    expect(seeAll()).toHaveAccessibleName('See all 3');
+    expect(screen.queryByText('Power state')).toBeNull();
+    if (role === 'viewer') return expect(recent()).toBeNull();
+    expect(main()).toHaveTextContent('Jobs of the Slurm pack, with who asked for them');
   });
 });
