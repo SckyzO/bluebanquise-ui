@@ -637,6 +637,9 @@ describe('the recent actions of a pack that gives no summary', () => {
   });
 });
 
+/** For a test that plays an outage and its end: over 3 s on a slow machine. */
+const OUTAGE_TIMEOUT = 15_000;
+
 describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) => {
   const silent = { [SUMMARIES.supervision]: down };
 
@@ -654,26 +657,30 @@ describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) 
     expect(screen.getAllByRole('option')[0]).toHaveTextContent(/^c018r01$/);
   });
 
-  it('is said not to answer for as long as it does not, and all comes back with it', async () => {
-    const { answers } = await openLive('/', silent, role);
-    // One failure says nothing yet: the second in a row does, and it goes on being said.
-    expect(screen.queryByRole('alert')).toBeNull();
-    // After the second failure, then after the third.
-    for (let failures = 2; failures <= 3; failures++) {
+  it(
+    'is said not to answer for as long as it does not, and all comes back with it',
+    async () => {
+      const { answers } = await openLive('/', silent, role);
+      // One failure says nothing yet: the second in a row does, and it goes on being said.
+      expect(screen.queryByRole('alert')).toBeNull();
+      // After the second failure, then after the third.
+      for (let failures = 2; failures <= 3; failures++) {
+        await pass(31 * SECOND);
+        expect(screen.getByRole('alert')).toHaveTextContent('Supervision has not answered');
+        expect(sourceTile('Supervision')).toHaveTextContent(/^SupervisionNo answerNo data yet/);
+        expect(tile('Hosts OK')).toHaveTextContent('No data yetThe tool does not answer');
+      }
+      answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
       await pass(31 * SECOND);
-      expect(screen.getByRole('alert')).toHaveTextContent('Supervision has not answered');
-      expect(sourceTile('Supervision')).toHaveTextContent(/^SupervisionNo answerNo data yet/);
-      expect(tile('Hosts OK')).toHaveTextContent('No data yetThe tool does not answer');
-    }
-    answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
-    await pass(31 * SECOND);
-    expect(screen.queryByText(/has not answered/)).toBeNull();
-    expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
-    expect(seeAll()).toHaveAttribute('href', '/hosts?state=error,unknown,maintenance');
-    if (role === 'viewer') return;
-    palette('c018');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('r01, ok');
-  });
+      expect(screen.queryByText(/has not answered/)).toBeNull();
+      expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
+      expect(seeAll()).toHaveAttribute('href', '/hosts?state=error,unknown,maintenance');
+      if (role === 'viewer') return;
+      palette('c018');
+      expect(screen.getAllByRole('option')[0]).toHaveTextContent('r01, ok');
+    },
+    OUTAGE_TIMEOUT
+  );
 
   it('or that refuses the account, is said to refuse it', async () => {
     await openLive('/', { [SUMMARIES.supervision]: forbidden }, role);
