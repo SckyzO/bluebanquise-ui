@@ -26,11 +26,11 @@ export function noDataText({ read: { failure }, source }: Unanswered): string {
 }
 
 /**
- * Which read says why a list of a pack has not come: the list's own when it has failed. With no
- * failure, the summary's while it has not answered, since the list is not asked before it.
+ * Which read says why a list of a pack has not come: the list's own when it has a failure that
+ * counts. With none, the summary's while it has not answered, since the list is not asked before it.
  */
 export function reasonOf(summary: ReadState, list: ReadState): ReadState {
-  return list.failure === null && summary.asOf === null ? summary : list;
+  return !holds(list.failure) && summary.asOf === null ? summary : list;
 }
 
 /** The host list, which every count of hosts needs, while it has not answered. */
