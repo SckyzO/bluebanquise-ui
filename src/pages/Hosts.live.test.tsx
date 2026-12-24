@@ -151,6 +151,14 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(description()).toBe(header('6 hosts'));
   });
 
+  it('speaks of no state chip where there is none', async () => {
+    const none = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, absent]));
+    await openLive('/hosts?q=zzz', none, role);
+    expect(main()).toHaveTextContent(
+      'No host matches these filtersClear the search, the node set or the column filters to see more.'
+    );
+  });
+
   it.each([
     ['Supervision', SUMMARIES.supervision],
     ['Operation', SUMMARIES.operation],

@@ -315,7 +315,7 @@ export function HostsTab({
           emptyTitle={awaited === null ? 'No host matches these filters' : 'No data yet'}
           emptyDescription={
             awaited === null
-              ? `Clear the search, ${group === null ? '' : 'the group, '}the node set, the state chips or the column filters to see more.`
+              ? `Clear the search, ${group === null ? '' : 'the group, '}the node set${noPack ? '' : ', the state chips'} or the column filters to see more.`
               : noDataText(awaited)
           }
         />
