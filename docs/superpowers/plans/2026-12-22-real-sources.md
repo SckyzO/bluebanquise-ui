@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-22-real-sources-design.md`, called "the spec" below. Mockup: `mockup/real-sources.html`. Read both before any task.
 
-This file holds the order of the whole build, then the tasks of PR 0 and PR 1. PR 2a and PR 2b are in `2026-12-22-real-sources-read.md`. PR 3 to PR 6 get their plan when the pull request before them merges: their tasks depend on interfaces that PR 2b settles.
+This file holds the order of the whole build, then the tasks of PR 0 and PR 1. PR 2a and PR 2b are in `2026-12-22-real-sources-read.md`. PR 3 is in `2026-12-24-real-sources-packs.md`, as three pull requests. PR 4 to PR 6 get their plan when the pull request before them merges: their tasks depend on interfaces that PR 2b settles.
 
 ## The order
 
