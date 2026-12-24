@@ -1,7 +1,7 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { noDataText, refusalText, waitingForHosts } from '../../data/noData';
-import { hasOperation, waitingForStates } from '../../data/packs';
+import { noDataText, waitingForHosts } from '../../data/noData';
+import { hasNoPack, hasOperation, SUMMARY_READS, waitingForStates } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
@@ -25,9 +25,8 @@ function HostsKpi() {
   const reads = useSnapshot(selectReads);
   const sources = useSnapshot(selectSources);
   const waiting = waitingForStates({ sources, reads });
-  // With no pack, nothing will ever say that a host is OK.
-  if (waiting === 'noPack') return null;
-  if (waiting !== null) {
+  // `Kpis` leaves this tile out of a site with no pack.
+  if (waiting !== null && waiting !== 'noPack') {
     return <KpiCard label="Hosts OK" icon={Server} value="No data yet" sub={noDataText(waiting)} />;
   }
   const counts = countStates(hosts);
@@ -44,7 +43,14 @@ function HostsKpi() {
       icon={Server}
       value={`${counts.ok} / ${hosts.length}`}
       intent={counts.error > 0 ? 'danger' : 'neutral'}
-      sub={`${hosts.length - counts.ok} need a look`}
+      sub={
+        <>
+          {`${hosts.length - counts.ok} need a look`}
+          {SUMMARY_READS.map(({ key, source }) => (
+            <RefreshError key={key} error={readRefreshError(reads[key], source)} />
+          ))}
+        </>
+      }
       chart={
         <KpiVisual>
           <ProgressBar
@@ -140,7 +146,8 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
   const fresh = freshness(operation, now);
   const stale = fresh === 'stale';
   // With no host list there is no host to count, whatever Operation says.
-  const waiting = waitingForHosts(useSnapshot(selectReads));
+  const reads = useSnapshot(selectReads);
+  const waiting = waitingForHosts(reads);
   const none = fresh === 'none' || waiting !== null;
   const bmc = hosts.filter((h) => h.power === 'bmc').length;
   const off = hosts.filter((h) => h.power === 'off').length;
@@ -158,7 +165,7 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
       sub={
         <>
           {fresh === 'none' ? (
-            (refusalText(operation.failure, 'Operation') ?? 'Operation has not answered')
+            noDataText({ read: reads.operationSummary, source: 'Operation' })
           ) : waiting !== null ? (
             noDataText(waiting)
           ) : stale ? (
@@ -192,9 +199,12 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
   const gpu = useTile('gpuAllocated', paused, 100);
   // Without the Operation pack there is no state to count: the tile gives the power alone.
   const powerState = useSnapshot(hasOperation);
+  // With no pack, nothing will ever say that a host is OK. Asked here: the grid keeps a cell for a
+  // child that draws nothing.
+  const noPack = useSnapshot(hasNoPack);
   return (
     <KpiGrid>
-      <HostsKpi />
+      {!noPack && <HostsKpi />}
       <AlertsKpi />
       <CpuKpi paused={paused} />
       {!gpu.absent && (

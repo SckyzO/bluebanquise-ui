@@ -66,6 +66,9 @@ export const ALL_DOWN = {
   ...PROMETHEUS_DOWN,
 };
 
+/** The cells of the first row of tiles: Cosmos gives one to a child that draws nothing too. */
+export const tileCells = () => [...document.querySelector('[style*="--kpi-grid-cols-"]')!.children];
+
 /** The page at `path`, one second after it opened, with `first` among its first answers. */
 export async function openLive(
   path: string,

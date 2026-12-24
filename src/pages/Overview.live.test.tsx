@@ -32,6 +32,7 @@ import {
   pass,
   PROMETHEUS_DOWN,
   SECOND,
+  tileCells,
   webPage,
 } from './fixtures/livePage';
 
@@ -261,7 +262,7 @@ describe('the overview of a live site', () => {
           expect(tile(label)).not.toHaveTextContent(/\d/);
         }
         // The refusal stops the reads before Operation has answered.
-        expect(tile('Power state')).toHaveTextContent('No dataOperation has not answered');
+        expect(tile('Power state')).toHaveTextContent('No dataNo answer yet from Operation.');
         expect(tile('Power state')).not.toHaveTextContent(/\d/);
         await pass(5 * SECOND);
       }
@@ -369,6 +370,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     await openLive('/', {}, role);
     expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
     expect(tile('Hosts OK')).toHaveTextContent('3 need a look');
+    expect(tileCells()).toHaveLength(5);
     expect(tile('Power state')).toHaveTextContent('4 on1 off, 1 BMC not answering');
     expect(sourceTile('Supervision')).toHaveTextContent('3 ok, 2 error, 1 maintenance');
     expect(layers()).toEqual(['Federated', 'Supervision', 'Power', 'Slurm', 'Alerts']);
@@ -403,7 +405,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     await openLive('/', PACKS_DOWN, role);
     await pass(40 * SECOND);
     expect(tile('Hosts OK')).toHaveTextContent('No data yetThe tool does not answer');
-    expect(tile('Power state')).toHaveTextContent('No dataOperation has not answered');
+    expect(tile('Power state')).toHaveTextContent('No dataThe tool does not answer');
     for (const name of ['Supervision', 'Operation', 'Slurm']) {
       expect(sourceTile(name)).not.toHaveTextContent(/OK|Not installed/);
     }
@@ -546,6 +548,38 @@ describe.each(BOTH)('a pack that refuses the account, as %s', (role) => {
     expect(tile('Power state')).toHaveTextContent('No dataYour account cannot read Operation.');
     expect(main()).not.toHaveTextContent('has not answered');
   });
+
+  it.each([
+    ['Supervision', SUMMARIES.supervision],
+    ['Operation', SUMMARIES.operation],
+    ['Slurm', SUMMARIES.slurm],
+  ])('has the count of the hosts said to be old, once it is %s', async (pack, url) => {
+    const { answers } = await openLive('/', {}, role);
+    expect(tile('Hosts OK')).not.toHaveTextContent('Could not refresh');
+    answers[url] = forbidden;
+    await pass(31 * SECOND);
+    expect(tile('Hosts OK')).toHaveTextContent(
+      `3 / 63 need a lookCould not refresh: Your account cannot read ${pack}.`
+    );
+  });
+});
+
+describe.each(BOTH)('a pack that gives something else than its summary, as %s', (role) => {
+  it('is not said to be silent by the power state', async () => {
+    await openLive('/', { [SUMMARIES.operation]: webPage }, role);
+    await pass(31 * SECOND);
+    const sentence = 'Operation answered something BBUI cannot read.';
+    expect(screen.getByRole('alert')).toHaveTextContent('Operation has given no answer BBUI can');
+    expect(tile('Power state')).toHaveTextContent(`No data${sentence}`);
+  });
+});
+
+it('leaves a silence of the packs that answered to the banner', async () => {
+  const { answers } = await openLive('/');
+  Object.assign(answers, PACKS_DOWN);
+  await pass(62 * SECOND);
+  expect(screen.getByRole('alert')).toHaveTextContent('have not answered');
+  expect(tile('Hosts OK')).not.toHaveTextContent('Could not refresh');
 });
 
 describe('the recent actions of a pack that gives no summary', () => {
@@ -611,6 +645,8 @@ describe.each(BOTH)('a site with no pack at all, as %s', (role) => {
   it('has no count of the hosts OK, and awaits no pack', async () => {
     await openLive('/', { ...SUPERVISION_ONLY, [SUMMARIES.supervision]: absent }, role);
     expect(screen.queryByText('Hosts OK')).toBeNull();
+    // Firing alerts, CPU, GPU and Cluster power, with no hole before them.
+    expect(tileCells()).toHaveLength(4);
     expect(screen.queryByText('Watch list')).toBeNull();
     expect(document.body).not.toHaveTextContent(
       /(No data yet|No answer yet) from (Supervision|Operation|Slurm)|HTTP 404/
