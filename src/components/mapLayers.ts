@@ -130,6 +130,22 @@ export function slurmCellState(host: Host): SlurmState | 'unknown' | 'none' {
 }
 
 /**
+ * The same, as a cell of the map or of a table says it: before Slurm's first answer no host has a
+ * state of Slurm, which says nothing of its nodes.
+ */
+export function shownSlurmState(host: Host, { reads }: Pick<Snapshot, 'reads'>) {
+  return reads.slurmSummary.asOf === null ? 'unknown' : slurmCellState(host);
+}
+
+/**
+ * No data from Operation (host absent from the pack, data gone stale, power not read yet) is
+ * unknown: not a power state to trust.
+ */
+export function powerCellState(host: Host): Host['power'] {
+  return (host.packs.operation ?? 'unknown') === 'unknown' ? 'unknown' : host.power;
+}
+
+/**
  * The state a layer draws every host in while its source has never answered, when the legend's word
  * for it would state something: "Never probed", "No alert". Null otherwise.
  */
@@ -146,16 +162,12 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
       return host.fed;
     case 'sup':
       return host.packs.supervision ?? 'unknown';
-    case 'power':
-      // No data from Operation (host absent from the pack, data gone stale, power not read yet):
-      // grey, not a power state to trust. The same as Supervision on its layer.
-      if ((host.packs.operation ?? 'unknown') === 'unknown' || host.power === 'unknown') {
-        return 'unknown';
-      }
-      return host.power === 'bmc' ? 'error' : host.power === 'off' ? 'off' : 'ok';
+    case 'power': {
+      const power = powerCellState(host);
+      return power === 'bmc' ? 'error' : power === 'on' ? 'ok' : power;
+    }
     case 'slurm':
-      // Before Slurm's first answer no host has a state of Slurm, which says nothing of its nodes.
-      return snapshot.reads.slurmSummary.asOf === null ? 'unknown' : slurmCellState(host);
+      return shownSlurmState(host, snapshot);
     case 'alerts':
       return alertState(host.name, snapshot.alerts);
   }

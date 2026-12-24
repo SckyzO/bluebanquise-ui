@@ -1,16 +1,20 @@
+import type { InventoryFact } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
 import type { Unanswered } from '../../data/noData';
 import { FILTER_LABELS, type AlertFilter } from './groups';
 
 /**
  * The read the list still waits for, when what it shows would read as an answer: Alertmanager gives
- * the alerts, Prometheus the pending ones, and the host list what the label filters read. `shown` is
- * how many alerts it has. null for a list that says what it knows.
+ * the alerts, Prometheus the pending ones, the host list what the label filters read and the Slurm
+ * pack the partitions, which it gives an operator only. `shown` is how many alerts the list has.
+ * null for a list that says what it knows.
  */
 export function unanswered(
   filter: Omit<AlertFilter, 'severities' | 'query'>,
   reads: Snapshot['reads'],
-  shown: number
+  shown: number,
+  canRead: boolean,
+  slurmInstalled: boolean
 ): Unanswered | null {
   const { state } = filter;
   if (state !== 'pending' && reads.alerts.asOf === null) {
@@ -23,5 +27,34 @@ export function unanswered(
   if (reads.inventory.asOf === null && FILTER_LABELS.some((l) => filter[l] !== undefined)) {
     return { read: reads.inventory, source: 'the host list' };
   }
+  const partitions = filter.partition !== undefined && canRead && slurmInstalled;
+  if (partitions && reads.slurmHosts.asOf === null) {
+    return { read: reads.slurmHosts, source: 'the Slurm pack' };
+  }
   return null;
+}
+
+/**
+ * Why a label filter matches nothing on this site, for a list that waits for nothing (`unanswered`
+ * said null) and has no alert: nothing gives what it reads. null when it is just that none matches.
+ */
+export function unknownLabel(
+  filter: Pick<AlertFilter, 'rack' | 'hw' | 'partition'>,
+  reads: Snapshot['reads'],
+  known: ReadonlySet<InventoryFact>,
+  shown: number
+): string | null {
+  if (shown > 0) return null;
+  const facts =
+    filter.rack !== undefined && !known.has('rack')
+      ? 'racks'
+      : filter.hw !== undefined && !known.has('hw')
+        ? 'hardware groups'
+        : // Still unread: nobody will read them here, or this list would wait for them.
+          filter.partition !== undefined && reads.slurmHosts.asOf === null
+          ? 'partitions'
+          : null;
+  return facts === null
+    ? null
+    : `The ${facts} of the hosts are not known here: this filter matches nothing.`;
 }

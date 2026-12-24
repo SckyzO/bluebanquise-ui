@@ -5,6 +5,8 @@ import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
 import { SavedFilters } from '../components/SavedFilters';
 import type { Snapshot } from '../data/model';
+import { noDataText, refusalText } from '../data/noData';
+import { waitingForPacks } from '../data/packs';
 import { useSnapshot } from '../data/source';
 import { GroupsTab } from './hosts/GroupsTab';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
@@ -14,7 +16,11 @@ import { defineTabs } from './tabParam';
 
 const TABS = defineTabs(['hosts', 'groups']);
 
+const VIEWER_NOTE = 'Host pages need the operator level, as in the BlueBanquise packs.';
+
 const selectHosts = (s: Snapshot) => s.hosts;
+const selectReads = (s: Snapshot) => s.reads;
+const selectSources = (s: Snapshot) => s.sources;
 
 /**
  * Every host of the cluster and, in a second tab, the inventory groups that have a
@@ -22,14 +28,23 @@ const selectHosts = (s: Snapshot) => s.hosts;
  * The `state` parameter holds the picked federated states (the watch list links here with the
  * states that need a look), `group` the inventory group whose hosts are listed. A viewer gets the
  * list, which says no more than the map, but may not read the groups: no tabs, and `tab` and
- * `group` do nothing.
+ * `group` do nothing. A site with no probe groups has no tabs either. Nothing is counted before the
+ * host list answers, and no host that needs a look while the packs are waited for.
  */
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
   const { canRead } = useRole();
   const [params, setParams] = useSearchParams();
   const { groups, error, retry } = useProbeGroups(canRead);
-  const tab = TABS.of(canRead ? params.get('tab') : null);
+  const reads = useSnapshot(selectReads);
+  const sources = useSnapshot(selectSources);
+  const listRead = reads.inventory.asOf !== null;
+  const waiting = waitingForPacks({ sources, reads });
+  const absent = error?.kind === 'absent';
+  const tabbed = canRead && !absent;
+  const problem =
+    error === null ? null : (refusalText(error, "the groups' probes") ?? error.message);
+  const tab = TABS.of(tabbed ? params.get('tab') : null);
   const group = (canRead && params.get('group')) || null;
   const stateParam = params.get('state');
   const states = useMemo(() => parseStates(stateParam), [stateParam]);
@@ -68,9 +83,21 @@ export function Hosts() {
     tab === 'hosts' && filtered && group === null && shown !== null
       ? `${shown.length} of ${total} hosts`
       : `${total} hosts`;
-  const description = `${count}, ${attention} need a look${
-    canRead ? '' : '. Host pages need the operator level, as in the BlueBanquise packs.'
-  }`;
+  // While a pack is waited for the header says so: an unknown host is then no news. A site with no
+  // pack will never say which hosts need a look.
+  const verdict =
+    waiting === null
+      ? `${count}, ${attention} need a look`
+      : waiting === 'noPack'
+        ? count
+        : `${count}. ${noDataText(waiting)}`;
+  // Before the host list there is no count, only what a viewer is told.
+  const counted = listRead ? verdict : null;
+  const description = canRead
+    ? (counted ?? undefined)
+    : [counted?.replace(/\.$/, ''), VIEWER_NOTE]
+        .filter((sentence) => sentence !== undefined)
+        .join('. ');
 
   const hostsTab = (
     <HostsTab
@@ -79,8 +106,12 @@ export function Hosts() {
       states={states}
       group={group}
       nodes={nodes}
-      error={group === null ? null : error}
-      onRetry={retry}
+      reads={reads}
+      waiting={waiting}
+      error={group === null ? null : problem}
+      // A route that is not there is not asked again for an hour: a retry would do nothing.
+      onRetry={absent ? undefined : retry}
+      notice={group === null && error?.kind === 'refused' ? problem : null}
     />
   );
 
@@ -92,10 +123,10 @@ export function Hosts() {
         description={description}
         actions={<SavedFilters page="hosts" />}
       />
-      {canRead ? (
+      {tabbed ? (
         <Tabs value={tab} onChange={setTab}>
           <Tabs.List>
-            <Tabs.Trigger value="hosts" badge={total}>
+            <Tabs.Trigger value="hosts" badge={listRead ? total : undefined}>
               Hosts
             </Tabs.Trigger>
             <Tabs.Trigger value="groups" badge={groups?.length}>
@@ -104,7 +135,7 @@ export function Hosts() {
           </Tabs.List>
           <Tabs.Panel value="hosts">{hostsTab}</Tabs.Panel>
           <Tabs.Panel value="groups">
-            <GroupsTab groups={groups} error={error} onRetry={retry} />
+            <GroupsTab groups={groups} error={problem} onRetry={retry} />
           </Tabs.Panel>
         </Tabs>
       ) : (

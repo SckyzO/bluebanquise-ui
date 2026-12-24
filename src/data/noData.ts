@@ -1,9 +1,12 @@
 // What a screen says of a source that has given it nothing.
-import type { ReadFailure, ReadState } from './model';
+import type { FailureKind, ReadState } from './model';
 import { holds } from './normalize/parts';
 
 /** What a source that refuses a read, or the question in it, says; null for any other failure. */
-export function refusalText(failure: ReadFailure | null, source: string): string | null {
+export function refusalText(
+  failure: { kind: FailureKind | null; message: string } | null,
+  source: string
+): string | null {
   if (failure?.kind === 'refused') return `Your account cannot read ${source}.`;
   if (failure?.kind === 'rejected') return failure.message;
   return null;

@@ -6,12 +6,21 @@ import { useRole } from '../../app/role';
 import { WORST_FIRST, statesParam } from '../../app/watchList';
 import { withParams } from '../../app/withParams';
 import { badgeLabel } from '../../components/badgeLabel';
-import { POWER_LABEL, slurmCellState } from '../../components/mapLayers';
+import {
+  POWER_LABEL,
+  powerCellState,
+  shownSlurmState,
+  slurmCellState,
+} from '../../components/mapLayers';
+import { NoDataYet } from '../../components/NoDataYet';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { ToggleChip } from '../../components/ToggleChip';
 import { factText, knownFacts } from '../../data/inventoryFacts';
-import type { Host } from '../../data/model';
+import type { Host, Snapshot } from '../../data/model';
+import { noDataText } from '../../data/noData';
 import { fold } from '../../data/nodeset';
+import { hasOperation, hasSlurm, hasSupervision, type waitingForPacks } from '../../data/packs';
+import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -42,7 +51,7 @@ const packBadge = (state: PackState | undefined) =>
 
 /**
  * The state chips and the table of the hosts, which sorts, searches and filters. A viewer gets no
- * link to the host pages.
+ * link to the host pages. A pack the site does not have gives no column.
  */
 export function HostsTab({
   hosts,
@@ -50,8 +59,11 @@ export function HostsTab({
   states,
   group,
   nodes,
+  reads,
+  waiting,
   error,
   onRetry,
+  notice,
 }: {
   /** Every host: the chips count them all, whatever is filtered. */
   hosts: Host[];
@@ -60,12 +72,21 @@ export function HostsTab({
   states: Set<PackState>;
   group: string | null;
   nodes: string[] | null;
+  reads: Snapshot['reads'];
+  waiting: ReturnType<typeof waitingForPacks>;
   /** Why the members of the group could not be read. */
   error: string | null;
-  onRetry: () => void;
+  /** Absent when asking again could not help. */
+  onRetry?: () => void;
+  /** What keeps the groups from this account, said over the list. */
+  notice: string | null;
 }) {
   const { canRead } = useRole();
   const [params, setParams] = useSearchParams();
+  const supervision = useSnapshot(hasSupervision);
+  const operation = useSnapshot(hasOperation);
+  const slurm = useSnapshot(hasSlurm);
+  const listRead = reads.inventory.asOf !== null;
 
   const counts = useMemo(() => {
     const byState = { error: 0, unknown: 0, maintenance: 0, ok: 0 } satisfies Record<
@@ -80,6 +101,7 @@ export function HostsTab({
     const known = knownFacts(hosts);
     // Never empty: the column shows only when some host has a rack.
     const rackText = (h: Host) => factText(h, 'rack', known) ?? '';
+    const slurmState = (h: Host) => shownSlurmState(h, { reads });
     return [
       {
         key: 'name',
@@ -121,46 +143,58 @@ export function HostsTab({
             } satisfies ColumnDef<Host>,
           ]
         : []),
-      {
-        key: 'supervision',
-        label: 'Supervision',
-        render: (h) => packBadge(h.packs.supervision),
-        sortable: true,
-        // A host the pack does not report comes after the ones it reports as OK.
-        sortValue: (h) =>
-          h.packs.supervision === undefined
-            ? WORST_FIRST.length
-            : WORST_FIRST.indexOf(h.packs.supervision),
-        filterable: true,
-        filterValue: (h) =>
-          h.packs.supervision === undefined
-            ? NOT_IN_SUPERVISION
-            : STATE_CHIPS[h.packs.supervision].label,
-        filterOptions: [...WORST_FIRST.map((s) => STATE_CHIPS[s].label), NOT_IN_SUPERVISION],
-      },
-      {
-        key: 'power',
-        label: 'Power',
-        render: (h) => POWER_LABEL[h.power],
-        filterable: true,
-        filterValue: (h) => POWER_LABEL[h.power],
-        filterOptions: Object.values(POWER_LABEL),
-      },
-      {
-        key: 'slurm',
-        label: 'Slurm',
-        render: (h) => {
-          const state = slurmCellState(h);
-          return state === 'none' ? '—' : <NodeStateBadge layer="slurm" state={state} />;
-        },
-        sortable: true,
-        sortValue: (h) => SLURM_ORDER.indexOf(slurmCellState(h)),
-        filterable: true,
-        filterValue: (h) => badgeLabel('slurm', slurmCellState(h)),
-        filterOptions: SLURM_ORDER.map((state) => badgeLabel('slurm', state)),
-      },
+      ...(supervision
+        ? [
+            {
+              key: 'supervision',
+              label: 'Supervision',
+              render: (h) => packBadge(h.packs.supervision),
+              sortable: true,
+              // A host the pack does not report comes after the ones it reports as OK.
+              sortValue: (h) =>
+                h.packs.supervision === undefined
+                  ? WORST_FIRST.length
+                  : WORST_FIRST.indexOf(h.packs.supervision),
+              filterable: true,
+              filterValue: (h) =>
+                h.packs.supervision === undefined
+                  ? NOT_IN_SUPERVISION
+                  : STATE_CHIPS[h.packs.supervision].label,
+              filterOptions: [...WORST_FIRST.map((s) => STATE_CHIPS[s].label), NOT_IN_SUPERVISION],
+            } satisfies ColumnDef<Host>,
+          ]
+        : []),
+      ...(operation
+        ? [
+            {
+              key: 'power',
+              label: 'Power',
+              render: (h) => POWER_LABEL[powerCellState(h)],
+              filterable: true,
+              filterValue: (h) => POWER_LABEL[powerCellState(h)],
+              filterOptions: Object.values(POWER_LABEL),
+            } satisfies ColumnDef<Host>,
+          ]
+        : []),
+      ...(slurm
+        ? [
+            {
+              key: 'slurm',
+              label: 'Slurm',
+              render: (h) => {
+                const state = slurmState(h);
+                return state === 'none' ? '—' : <NodeStateBadge layer="slurm" state={state} />;
+              },
+              sortable: true,
+              sortValue: (h) => SLURM_ORDER.indexOf(slurmState(h)),
+              filterable: true,
+              filterValue: (h) => badgeLabel('slurm', slurmState(h)),
+              filterOptions: SLURM_ORDER.map((state) => badgeLabel('slurm', state)),
+            } satisfies ColumnDef<Host>,
+          ]
+        : []),
     ];
-  }, [hosts]);
+  }, [hosts, supervision, operation, slurm, reads]);
 
   const search = params.get('q') ?? '';
   const setSearch = (q: string) =>
@@ -182,6 +216,12 @@ export function HostsTab({
   const drop = (param: 'group' | 'nodes') =>
     setParams((current) => withParams(current, [param], new URLSearchParams()), {});
 
+  // A state that no host is in yet: the packs waited for may still put one in it.
+  const awaited =
+    states.size > 0 && shown?.length === 0 && waiting !== null && waiting !== 'noPack'
+      ? waiting
+      : null;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -189,7 +229,11 @@ export function HostsTab({
           {WORST_FIRST.map((state) => (
             <ToggleChip
               key={state}
-              label={`${STATE_CHIPS[state].label} (${counts[state]})`}
+              label={
+                listRead
+                  ? `${STATE_CHIPS[state].label} (${counts[state]})`
+                  : STATE_CHIPS[state].label
+              }
               icon={STATE_CHIPS[state].icon}
               pressed={states.has(state)}
               onToggle={() => toggle(state)}
@@ -202,13 +246,16 @@ export function HostsTab({
           </Tag>
         )}
         {nodes !== null && <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>}
-        {group !== null && shown !== null && (
+        {group !== null && shown !== null && listRead && (
           <span className="text-sm text-(--color-text-secondary)">
             {shown.length} of {hosts.length} hosts
           </span>
         )}
       </div>
-      {error !== null ? (
+      {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
+      {!listRead ? (
+        <NoDataYet waiting={{ read: reads.inventory, source: 'the host list' }} />
+      ) : error !== null ? (
         // Not the table's own error state: it centers it on the table's width, off a phone's screen.
         <ErrorState title="Could not read the groups" description={error} onRetry={onRetry} />
       ) : (
@@ -222,8 +269,12 @@ export function HostsTab({
           onSearchChange={setSearch}
           pageSize={50}
           loading={shown === null}
-          emptyTitle="No host matches these filters"
-          emptyDescription={`Clear the search, ${group === null ? '' : 'the group, '}the node set, the state chips or the column filters to see more.`}
+          emptyTitle={awaited === null ? 'No host matches these filters' : 'No data yet'}
+          emptyDescription={
+            awaited === null
+              ? `Clear the search, ${group === null ? '' : 'the group, '}the node set, the state chips or the column filters to see more.`
+              : noDataText(awaited)
+          }
         />
       )}
     </div>

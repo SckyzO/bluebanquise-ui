@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import hosts from '../live/fixtures/hosts.json';
 import {
+  absent,
   ALERTS,
   amAlert,
   down,
@@ -10,6 +12,8 @@ import {
   json,
   PENDING,
   SILENCES,
+  SLURM_HOSTS,
+  SUMMARIES,
 } from '../live/fixtures/site';
 import {
   ALERTMANAGER_DOWN,
@@ -419,5 +423,56 @@ describe('the drawer of an alert on a live site', () => {
     answers[PENDING] = () => json(firing());
     await pass(16 * SECOND);
     expect(drawer().getByText('This alert is no longer active')).toBeVisible();
+  });
+});
+
+describe('a filter that needs a pack, on the alerts of a live site', () => {
+  const notKnown = (facts: string) =>
+    `The ${facts} of the hosts are not known here: this filter matches nothing.`;
+  const PARTITIONS = notKnown('partitions');
+
+  it('matches once Slurm has said its partitions', async () => {
+    await openLive('/alerts?partition=cpu');
+    expect(card('Alerts').getByText(/^\d alerts? in \d groups?,/)).toBeVisible();
+    expect(main()).not.toHaveTextContent('No alert matches');
+    expect(main()).not.toHaveTextContent(PARTITIONS);
+  });
+
+  it.each([
+    ['is silent', down, 'No answer yet from the Slurm pack.'],
+    ['refuses the account', forbidden, 'Your account cannot read the Slurm pack.'],
+  ])('waits for the Slurm pack while its list %s', async (_, answer, sentence) => {
+    await openLive('/alerts?partition=cpu', { [SLURM_HOSTS]: answer });
+    expect(card('Alerts').getByText('No data yet')).toBeVisible();
+    expect(card('Alerts').getByText(sentence)).toBeVisible();
+    expect(main()).not.toHaveTextContent('No alert matches');
+  });
+
+  it.each([
+    ['for a viewer', 'viewer', {}],
+    ['on a site without Slurm', 'operator', { [SUMMARIES.slurm]: absent }],
+  ] as const)('says that the partitions are not known %s', async (_, role, answers) => {
+    await openLive('/alerts?partition=cpu', answers, role);
+    expect(card('Alerts').getByText(PARTITIONS)).toBeVisible();
+    expect(main()).not.toHaveTextContent(/No data yet|Change the filters above/);
+  });
+
+  // A federator that gives no groups: no host has a rack or a hardware group.
+  const NO_GROUPS = {
+    [HOSTS]: () => json({ hosts: hosts.hosts.map(({ host, group }) => ({ host, group })) }),
+  };
+
+  it.each([
+    ['rack=r99', 'racks'],
+    ['hw=hw_dell_xe8640', 'hardware groups'],
+  ])('says so of ?%s when no host has one', async (search, facts) => {
+    await openLive(`/alerts?${search}`, NO_GROUPS);
+    expect(card('Alerts').getByText(notKnown(facts))).toBeVisible();
+  });
+
+  it('only says that no alert matches where the hosts have racks', async () => {
+    await openLive('/alerts?rack=r99');
+    expect(card('Alerts').getByText('Change the filters above.')).toBeVisible();
+    expect(main()).not.toHaveTextContent('not known here');
   });
 });
