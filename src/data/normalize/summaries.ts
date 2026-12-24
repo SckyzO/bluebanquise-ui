@@ -5,16 +5,11 @@ import { isStale } from '../rules';
 import type { PackState, SummaryV1 } from '../wire';
 import { firstFailure, type Part } from './parts';
 
-/** The first 404 of a read that had answered: Apache may give one while it reloads. */
-const mayBeReload = ({ data, failure }: Part<unknown>): boolean =>
-  data !== null && failure?.kind === 'absent' && failure.count < 2;
-
 /**
- * Whether the site does not have the pack: its summary is a 404, from the first one if it never
- * answered, from the second in a row if it did.
+ * Whether the site does not have the pack: its summary is a 404. One that comes after an answer is
+ * there from the second in a row only (`confirmAbsent`, live/poller.ts).
  */
-export const isAbsent = (summary: Part<SummaryV1>): boolean =>
-  summary.failure?.kind === 'absent' && !mayBeReload(summary);
+export const isAbsent = (summary: Part<SummaryV1>): boolean => summary.failure?.kind === 'absent';
 
 /**
  * The state of every host in every pack, keyed by host then by pack: the one that was asked,
@@ -87,7 +82,7 @@ export function packTile(summary: Part<SummaryV1>, lists: Part<unknown>[]): Sour
   const { data } = summary;
   // Before the first summary, the 404 of a list would read as a pack that is not installed.
   const counted = lists.filter((l) => data !== null || l.failure?.kind !== 'absent');
-  const failure = firstFailure([summary, ...counted].filter((part) => !mayBeReload(part)));
+  const failure = firstFailure([summary, ...counted]);
   if (data === null) {
     return { state: 'unknown', text: '', version: null, asOf: 0, refresh: null, failure };
   }

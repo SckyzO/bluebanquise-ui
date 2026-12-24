@@ -45,6 +45,9 @@ export type ReadId =
   | 'silences'
   | 'pending'
   | 'jobs'
+  | 'supervisionSummary'
+  | 'operationSummary'
+  | 'slurmSummary'
   | 'supervisionHosts'
   | 'slurmHosts'
   | 'operationJobs'
@@ -52,7 +55,8 @@ export type ReadId =
 
 /**
  * `asOf` is the time of the last answer, null until the first. `failure` is there from the first
- * failure in a row: `holds` (normalize/parts.ts) says whether it counts yet.
+ * failure in a row: `holds` (normalize/parts.ts) says whether it counts yet. A pack's lone 404 after
+ * an answer leaves both as they were (`confirmAbsent`, live/poller.ts).
  */
 export type ReadState = { asOf: number | null; failure: ReadFailure | null };
 

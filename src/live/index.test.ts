@@ -74,7 +74,7 @@ describe('createLiveSource', () => {
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
     const reads = Object.values(snapshot.reads);
-    expect(reads).toHaveLength(9);
+    expect(reads).toHaveLength(12);
     for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
     await pass(HOUR);
     expect(asked).toEqual([]);

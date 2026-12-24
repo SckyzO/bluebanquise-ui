@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { holds, NO_PART } from '../data/normalize/parts';
 import { browserClock } from './clock';
+import summarySlurm from '../data/fixtures/summary-slurm.json';
+import { fromWire } from '../data/normalize';
+import { NO_PARTS } from '../data/normalize/parts';
+import { outagesOf } from '../data/outages';
+import { isInstalled } from '../data/packs';
 import { ReadError } from '../data/readError';
+import type { SummaryV1 } from '../data/wire';
 import { REFUSED_WAIT_MS } from './http';
 import { createPoller, RETRY_MS, type Poller } from './poller';
 
@@ -443,4 +449,121 @@ describe('createPoller', () => {
     await pass(PERIOD);
     expect(read).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("createPoller, for a pack's read", () => {
+  const PACK_PERIOD = 30_000;
+  const SUMMARY = summarySlurm as SummaryV1;
+  const fails = {
+    404: new ReadError('absent', 'Slurm answered HTTP 404.'),
+    403: new ReadError('refused', 'Not for you.'),
+    503: new ReadError('down', 'Slurm does not answer.'),
+  };
+
+  /**
+   * Slurm's summary through its poller, `fromWire` and the banner. Each status is one read, and
+   * each result what the screens have after it.
+   */
+  async function play(...statuses: (200 | keyof typeof fails)[]) {
+    const seen: {
+      tile: string;
+      /** Whether a page that reads the summary's own state would call it old. */
+      old: boolean;
+      installed: boolean;
+      banner: string[] | null;
+      since?: number;
+    }[] = [];
+    const read = vi.fn<() => Promise<SummaryV1>>();
+    for (const status of statuses) {
+      if (status === 200) read.mockResolvedValueOnce(SUMMARY);
+      else read.mockRejectedValueOnce(fails[status]);
+    }
+    const poller = createPoller({
+      read,
+      periodMs: PACK_PERIOD,
+      clock: browserClock,
+      now: Date.now,
+      confirmAbsent: true,
+      changed() {
+        const summaries = { ...NO_PARTS.summaries, slurm: poller.part() };
+        const refresh = { alertmanager: 1, prometheus: 1, loki: 1 };
+        const s = fromWire({ ...NO_PARTS, summaries }, Date.now(), refresh);
+        const { state, failure } = s.sources.slurm;
+        const outage = outagesOf(s);
+        seen.push({
+          tile: failure?.kind ?? state,
+          old: holds(s.reads.slurmSummary.failure),
+          installed: isInstalled(s.sources.slurm),
+          banner: outage?.names ?? null,
+          ...(outage && { since: outage.since - START }),
+        });
+      },
+    });
+    poller.start();
+    await pass((statuses.length - 1) * PACK_PERIOD);
+    poller.stop();
+    expect(seen).toHaveLength(statuses.length);
+    return { seen, poller, read };
+  }
+  const OK = { tile: SUMMARY.cluster.state, old: false, installed: true, banner: null };
+  const SILENT = { tile: 'down', old: true, installed: true, banner: ['Slurm'], since: 0 };
+  const GONE = { tile: 'absent', old: true, installed: false, banner: null };
+
+  it('changes nothing at the first 404 after an answer, and drops the pack at the second', async () => {
+    const { seen, poller } = await play(200, 404, 404);
+    expect(seen).toEqual([OK, OK, GONE]);
+    expect(poller.part().failure).toMatchObject({ kind: 'absent', count: 2, since: START });
+  });
+
+  it('says so at once of a pack that never answered', async () => {
+    expect((await play(404)).seen).toEqual([GONE]);
+    expect((await play(503, 503, 404)).seen.at(-1)).toEqual(GONE);
+  });
+
+  it('forgets a lone 404 at the next answer', async () => {
+    expect((await play(200, 404, 200, 404, 200)).seen).toEqual([OK, OK, OK, OK, OK]);
+  });
+
+  it('keeps an outage through a lone 404, and goes on with it after', async () => {
+    const { seen, poller } = await play(200, 503, 503, 404, 503);
+    expect(seen).toEqual([OK, OK, SILENT, SILENT, SILENT]);
+    expect(poller.part().failure).toMatchObject({ kind: 'down', count: 3, since: START });
+  });
+
+  it('shows an outage of 404 and 503 in turn', async () => {
+    const { seen } = await play(200, 404, 503, 404, 503, 404, 503);
+    expect(seen).toEqual([OK, OK, OK, OK, SILENT, SILENT, SILENT]);
+  });
+
+  it('keeps a refusal and the data through one 404, and drops both at the second', async () => {
+    const { seen } = await play(200, 403, 404, 404);
+    const refused = { tile: 'refused', old: true, installed: true, banner: null };
+    expect(seen).toEqual([OK, refused, refused, GONE]);
+    const kept = (await play(200, 403, 404)).poller.part();
+    expect(kept.data).toBe(SUMMARY);
+  });
+
+  it('does not put together two 404s with a time between when nobody asked', async () => {
+    const { poller, read } = await play(200, 404);
+    await pass(2 * HOUR);
+    read.mockRejectedValue(fails[404]);
+    poller.start();
+    await pass(0);
+    expect(poller.part()).toMatchObject({ data: SUMMARY, failure: null });
+    await pass(PACK_PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'absent', count: 2 });
+    poller.stop();
+  });
+});
+
+it("shows the 404 of a read that is not a pack's at once, whatever came before", async () => {
+  const { poller, read } = setup(() => Promise.resolve('a'));
+  poller.start();
+  await pass(0);
+  read.mockImplementation(() => down());
+  await pass(2 * PERIOD);
+  read.mockImplementation(() => Promise.reject(new ReadError('absent', 'nothing')));
+  await pass(PERIOD);
+  expect(poller.part().failure).toMatchObject({ kind: 'absent' });
+  expect(holds(poller.part().failure)).toBe(true);
 });

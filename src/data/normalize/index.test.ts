@@ -446,6 +446,9 @@ describe('fromWire', () => {
           silences: never,
           pending: never,
           jobs: never,
+          supervisionSummary: never,
+          operationSummary: never,
+          slurmSummary: never,
           supervisionHosts: never,
           slurmHosts: never,
           operationJobs: never,
@@ -537,6 +540,18 @@ describe('fromWire', () => {
       silences: [(p) => p.silences, (silences) => ({ silences })],
       pending: [(p) => p.pending, (pending) => ({ pending })],
       jobs: [(p) => p.jobs, (jobs) => ({ jobs })],
+      supervisionSummary: [
+        (p) => p.summaries.supervision,
+        (supervision) => ({ summaries: { ...whole().summaries, supervision } }),
+      ],
+      operationSummary: [
+        (p) => p.summaries.operation,
+        (operation) => ({ summaries: { ...whole().summaries, operation } }),
+      ],
+      slurmSummary: [
+        (p) => p.summaries.slurm,
+        (slurm) => ({ summaries: { ...whole().summaries, slurm } }),
+      ],
       supervisionHosts: [(p) => p.supervisionHosts, (supervisionHosts) => ({ supervisionHosts })],
       slurmHosts: [(p) => p.slurmHosts, (slurmHosts) => ({ slurmHosts })],
       operationJobs: [
@@ -612,11 +627,7 @@ describe('fromWire', () => {
         expect(s.hosts.every((h) => !('slurm' in h.packs) && h.slurm === null)).toBe(true);
       });
 
-      it('changes nothing the first time, when it had answered', () => {
-        expect(snap(summaryBut('slurm', { failure: absent(1) }))).toEqual(snap({}));
-      });
-
-      it('leaves nothing of Slurm from the second in a row', () => {
+      it('leaves nothing of Slurm once confirmed, when it had answered', () => {
         const s = snap(summaryBut('slurm', { failure: absent(2) }));
         expect(s.sources.slurm).toMatchObject({ state: 'unknown', asOf: 0, failure: absent(2) });
         expect(isInstalled(s.sources.slurm)).toBe(false);
@@ -626,7 +637,12 @@ describe('fromWire', () => {
         }
         expect(untiled(s)).toEqual({ ...GIVEN, slurmJobs: [] });
         const never = { asOf: null, failure: null };
-        expect(s.reads).toEqual({ ...snap({}).reads, slurmHosts: never, slurmJobs: never });
+        expect(s.reads).toEqual({
+          ...snap({}).reads,
+          slurmSummary: { asOf: null, failure: absent(2) },
+          slurmHosts: never,
+          slurmJobs: never,
+        });
       });
 
       it('leaves no error, no failed check and no event of Supervision', () => {

@@ -27,7 +27,7 @@ export type Outage = {
 export const isQuiet = (failure: ReadFailure): boolean => holds(failure) && isSilence(failure.kind);
 
 /** The failures of a source read by these, whether they all answered once, and the last answer. */
-function ofReads(...reads: ReadState[]) {
+function ofReads(reads: ReadState[]) {
   const times = reads.flatMap((read) => read.asOf ?? []);
   return {
     failures: reads.map((read) => read.failure),
@@ -36,31 +36,32 @@ function ofReads(...reads: ReadState[]) {
   };
 }
 
-/** The lists of each pack, beside its summary. */
-const LISTS: Partial<Record<SourceId, ReadId[]>> = {
-  supervision: ['supervisionHosts'],
-  operation: ['operationJobs'],
-  slurm: ['slurmHosts', 'slurmJobs'],
+/** The summary of each pack, and its lists. */
+const PACK_READS: Partial<Record<SourceId, { summary: ReadId; lists: ReadId[] }>> = {
+  supervision: { summary: 'supervisionSummary', lists: ['supervisionHosts'] },
+  operation: { summary: 'operationSummary', lists: ['operationJobs'] },
+  slurm: { summary: 'slurmSummary', lists: ['slurmHosts', 'slurmJobs'] },
 };
 
 /** The sources that give BBUI no good answer, by a failure that `holds`; null for none. */
 export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'>): Outage | null {
-  // A tile holds one failure for all the reads of its source: its lists are read here too, in case
-  // that one hides theirs.
-  const ofTile = (id: SourceId) => {
+  // The tile of a source with several reads holds one failure for them all, the oldest, which can be
+  // a refusal that hides the silence of another: each is read on its own.
+  const readsOf = (id: SourceId): ReadState[] => {
+    if (id === 'alertmanager') return [reads.alerts, reads.silences];
+    const pack = PACK_READS[id];
+    if (pack !== undefined) {
+      const lists = pack.lists.map((list) => reads[list]);
+      // A list never asked, as for a viewer, says nothing.
+      const asked = lists.filter((list) => list.asOf !== null || list.failure !== null);
+      return [reads[pack.summary], ...asked];
+    }
     const { asOf, failure } = sources[id];
-    const lists = (LISTS[id] ?? []).map((list) => reads[list]);
-    // A list never asked, as for a viewer, says nothing.
-    const asked = lists.filter((list) => list.asOf !== null || list.failure !== null);
-    return ofReads({ asOf: asOf === 0 ? null : asOf, failure }, ...asked);
+    return [{ asOf: asOf === 0 ? null : asOf, failure }];
   };
   const all = [
-    { name: "The cluster's host list", ...ofReads(reads.inventory) },
-    ...SOURCE_NAMES.map(({ id, name }) => ({
-      name,
-      // Its tile has a time as soon as one of its two reads has answered.
-      ...(id === 'alertmanager' ? ofReads(reads.alerts, reads.silences) : ofTile(id)),
-    })),
+    { name: "The cluster's host list", ...ofReads([reads.inventory]) },
+    ...SOURCE_NAMES.map(({ id, name }) => ({ name, ...ofReads(readsOf(id)) })),
   ];
   const quiet = all.flatMap(({ name, answered, lastAnswer, failures }) => {
     const own = failures.flatMap((f) => (f !== null && isQuiet(f) ? [f] : []));

@@ -89,11 +89,11 @@ describe('outagesOf', () => {
       {
         loki: down(NOW - 3),
         prometheus: down(NOW - 9),
-        slurm: down(NOW - 5),
-        operation: down(NOW - 6),
-        supervision: down(NOW - 7),
       },
       {
+        slurmSummary: { asOf: NOW, ...down(NOW - 5) },
+        operationSummary: { asOf: NOW, ...down(NOW - 6) },
+        supervisionSummary: { asOf: NOW, ...down(NOW - 7) },
         inventory: { asOf: NOW, ...down(NOW - 8) },
         alerts: { asOf: NOW, ...down(NOW - 4) },
       }
@@ -121,7 +121,8 @@ describe('outagesOf', () => {
       false
     );
     // One that works says nothing of the others.
-    expect(outagesOf(site({ slurm: { asOf: 0 }, loki: failed }))?.allAnswered).toBe(true);
+    const slurmSummary: ReadState = { asOf: null, failure: null };
+    expect(outagesOf(site({ loki: failed }, { slurmSummary }))?.allAnswered).toBe(true);
   });
 
   it.each(['alerts', 'silences'] as const)(
@@ -200,11 +201,14 @@ describe('outagesOf', () => {
     const NEVER: ReadState = { asOf: null, failure: null };
 
     it.each([
+      ['Supervision', 'supervisionSummary'],
       ['Supervision', 'supervisionHosts'],
+      ['Operation', 'operationSummary'],
       ['Operation', 'operationJobs'],
+      ['Slurm', 'slurmSummary'],
       ['Slurm', 'slurmHosts'],
       ['Slurm', 'slurmJobs'],
-    ] as const)('names %s when its summary answers and its %s fails twice', (name, read) => {
+    ] as const)('names %s when its %s fails twice, and its other reads answer', (name, read) => {
       const at = (count: number) =>
         outagesOf(site({}, { [read]: { asOf: NOW - MINUTE, failure: failure({ count }) } }));
       expect(at(1)).toBeNull();
@@ -220,7 +224,8 @@ describe('outagesOf', () => {
       };
       expect(outagesOf(site({}, lists))).toBeNull();
       // They do not say that the pack never answered either.
-      expect(outagesOf(site({ slurm: { failure: failure() } }, lists))).toMatchObject({
+      const slurmSummary = { asOf: NOW, failure: failure() };
+      expect(outagesOf(site({}, { ...lists, slurmSummary }))).toMatchObject({
         names: ['Slurm'],
         allAnswered: true,
       });
@@ -231,22 +236,44 @@ describe('outagesOf', () => {
       expect(outagesOf(site({}, { slurmHosts: failed }))?.allAnswered).toBe(false);
     });
 
-    it('is not hidden by an older refusal of another of its reads', () => {
-      const older = failure({ kind: 'refused', since: NOW - HOUR });
-      const both = site(
-        { slurm: { failure: older } },
-        {
-          slurmHosts: { asOf: NOW, failure: older },
-          slurmJobs: { asOf: NOW, failure: failure() },
-        }
-      );
-      expect(outagesOf(both)).toMatchObject({ names: ['Slurm'], since: NOW - 40 * SECOND });
+    it.each([
+      ['slurmHosts', 'slurmSummary'],
+      ['slurmSummary', 'slurmHosts'],
+      ['slurmHosts', 'slurmJobs'],
+    ] as const)(
+      'is not hidden by an older refusal of its %s when its %s is quiet',
+      (first, second) => {
+        // Its tile holds one failure, the oldest.
+        const older = failure({ kind: 'refused', since: NOW - HOUR });
+        const quiet = failure({ kind: 'unreadable' });
+        const both = site(
+          { slurm: { state: 'unknown', failure: older } },
+          { [first]: { asOf: NOW, failure: older }, [second]: { asOf: NOW, failure: quiet } }
+        );
+        expect(outagesOf(both)).toMatchObject({
+          names: ['Slurm'],
+          since: NOW - 40 * SECOND,
+          unreadable: true,
+        });
+      }
+    );
+
+    it('takes the time of its last answer, not the age of its data', () => {
+      const refusing = failure({ refusedLogin: true });
+      const reads = {
+        slurmSummary: { asOf: NOW - MINUTE, failure: refusing },
+        slurmHosts: NEVER,
+        slurmJobs: NEVER,
+      };
+      const old = site({ slurm: { asOf: NOW - HOUR, failure: refusing } }, reads);
+      expect(outagesOf(old)?.lastAnswer).toBe(NOW - MINUTE);
     });
 
     it('is none for one that is not installed', () => {
       const absent = { state: 'unknown', asOf: 0, failure: failure({ kind: 'absent' }) } as const;
-      const lists = { slurmHosts: NEVER, slurmJobs: NEVER };
-      expect(outagesOf(site({ slurm: absent }, lists))).toBeNull();
+      const slurmSummary = { asOf: null, failure: absent.failure };
+      const reads = { slurmSummary, slurmHosts: NEVER, slurmJobs: NEVER };
+      expect(outagesOf(site({ slurm: absent }, reads))).toBeNull();
     });
   });
 

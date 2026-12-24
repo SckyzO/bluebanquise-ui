@@ -5,7 +5,8 @@ import type { ClusterMetricsWire, PackJob, SummaryV1, WireBundle } from '../wire
 
 /**
  * `data` is the last answer and `at` its time in ms, both null until the first one. `failure` is
- * null when the last read answered: a read that fails keeps the data and the time it had.
+ * null when the last read answered: a read that fails keeps the data and the time it had. A pack's
+ * lone 404 after an answer leaves all three as they were (`confirmAbsent`, live/poller.ts).
  */
 export type Part<T> =
   | { data: T; at: number; failure: ReadFailure | null }

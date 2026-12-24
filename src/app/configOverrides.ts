@@ -142,8 +142,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `operations`, two of `hosts` and one of `slurm`): the file drops into a deployment as is. A link that
-// is not set is empty there, as the template writes it.
+// `alerts`, `operations`, two of `hosts` and one of `slurm`): the file drops into a deployment as
+// is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
     {

@@ -46,6 +46,7 @@ export function createPoller<T>({
   periodMs,
   clock,
   now,
+  confirmAbsent = false,
   changed,
 }: {
   read(signal: AbortSignal): Promise<T>;
@@ -54,6 +55,12 @@ export function createPoller<T>({
   clock: Clock;
   /** The site's time, which dates the answers and the failures. */
   now(): number;
+  /**
+   * For the reads of a pack: a 404 after an answer waits for a second one in a row, which says that
+   * the pack is not installed. Apache may give a lone one while it reloads, so that one leaves the
+   * part as it was, the failure it had included.
+   */
+  confirmAbsent?: boolean;
   /** Called after each answer and each failure. */
   changed(): void;
 }): Poller<T> {
@@ -68,6 +75,8 @@ export function createPoller<T>({
   const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
   /** When the read after the last failure was due, on the browser's clock. */
   let dueAt = 0;
+  /** Since when a 404 waits for a second one; null when none does. */
+  let absentSince: number | null = null;
 
   const readAfter = (ms: number) => {
     cancelNext = clock.after(ms, () => void run());
@@ -96,17 +105,31 @@ export function createPoller<T>({
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
+    const asked = clock.now() - dueAt <= GAP_MS;
+    const waited = asked ? absentSince : null;
+    absentSince = null;
+    if (
+      confirmAbsent &&
+      kind === 'absent' &&
+      waited === null &&
+      part.data !== null &&
+      part.failure?.kind !== 'absent'
+    ) {
+      absentSince = silentSince(leftAt);
+      return Math.min(periodMs, RETRY_MS);
+    }
     // A tool that refused for an hour and goes silent has been silent for one read.
     const row =
       part.failure !== null && rowOf(part.failure.kind) === rowOf(kind) ? part.failure : null;
     // After a time when nobody asked, a row is dated anew. One that held still does: the banner of
     // an outage must not go away when the reader comes back to the tab.
     const { since, count } =
-      row !== null && clock.now() - dueAt <= GAP_MS
+      row !== null && asked
         ? row
-        : { since: silentSince(leftAt), count: holds(row) ? row.count : 0 };
-    // One that no second try will confirm soon counts for two: it shows at once (`holds`).
-    const tries = waitMs === undefined ? 1 : 2;
+        : { since: waited ?? silentSince(leftAt), count: holds(row) ? row.count : 0 };
+    // One that no second try will confirm soon counts for two: it shows at once (`holds`). So does
+    // the 404 that confirms another.
+    const tries = waitMs !== undefined || (kind === 'absent' && waited !== null) ? 2 : 1;
     part = { ...part, failure: { kind, message, since, count: count + tries, refusedLogin } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
     hold = { since: clock.now(), ms: Math.max(periodMs, waitMs) };
@@ -123,6 +146,7 @@ export function createPoller<T>({
       const data = await read(mine.signal);
       if (mine.signal.aborted) return;
       part = { data, at: now(), failure: null };
+      absentSince = null;
     } catch (error) {
       if (mine.signal.aborted) return;
       if (error instanceof LoginRefused) {
