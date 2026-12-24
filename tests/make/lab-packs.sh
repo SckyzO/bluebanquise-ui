@@ -196,7 +196,7 @@ grep -q '^ *ports:' lab/packs/compose.yml && fail "compose.yml publishes a port"
 [ "$(grep -A 1 '^ *ports:' lab/packs/compose.up.yml | tr -d ' \n')" = "ports:-127.0.0.1:18180:80" ] || fail "compose.up.yml: not 127.0.0.1:18180:80 alone"
 
 # 10. test: a clean start, since a run killed outright leaves its containers and its faults; both sides
-#     up; the requests; the logs of both sides; the report; then down, whatever happened.
+#     up; the requests; the logs of both sides and of the BMCs; the report; then down, whatever happened.
 project="bbui-lab-packs-$hash"
 compose="compose -p $project -f lab/packs/compose.yml"
 down="$compose --profile runner down --volumes --remove-orphans"
@@ -204,23 +204,24 @@ up="$compose up -d --wait --wait-timeout 60"
 ask="$compose run --rm runner node lab/packs/ask.ts"
 running="$compose ps --status running --services packs"
 logs_packs="$compose logs --no-color --no-log-prefix packs"
+logs_bmc="$compose logs --no-color --no-log-prefix bmc"
 logs_site="$compose logs --no-color --no-log-prefix site"
 report="$compose run --rm runner node lab/packs/report.ts dist-lab/packs"
-whole=("$down" "$up" "$ask" "$running" "$logs_packs" "$logs_site" "$report" "$down")
+whole=("$down" "$up" "$ask" "$running" "$logs_packs" "$logs_bmc" "$logs_site" "$report" "$down")
 mkdir -p "$results"
 : > "$results/old.json"
 packs 0 test
 expect_calls "test: the whole run" "${whole[@]}"
 [ ! -e "$results/old.json" ] || fail "test: the results of the last run are still there"
-[ "$(cat "$results/packs.log" "$results/site.log")" = "$(printf 'the log of packs\nthe log of site')" ] || fail "test: the logs are not kept"
+[ "$(cat "$results"/{packs,bmc,site}.log)" = "$(printf 'the log of %s\n' packs bmc site)" ] || fail "test: the logs are not kept"
 FAKE_REPORT_STATUS=1 packs 1 test
 expect_calls "test, the report fails: down all the same" "${whole[@]}"
 FAKE_ASK_STATUS=1 packs 1 test
 expect_calls "test, a side stops: the report still runs" "${whole[@]}"
 FAKE_UP_STATUS=1 packs 1 test
-expect_calls "test, up fails: no request, the last lines of packs, running or not, and down" "$down" "$up" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$down"
+expect_calls "test, up fails: no request, the last lines of packs and of bmc, running or not, and down" "$down" "$up" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$compose logs --no-color --no-log-prefix --tail 20 bmc" "$down"
 FAKE_RUNNING='' packs 0 test
-expect_calls "test, the packs stopped: their last lines are shown" "$down" "$up" "$ask" "$running" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$logs_packs" "$logs_site" "$report" "$down"
+expect_calls "test, the packs stopped: their last lines are shown" "$down" "$up" "$ask" "$running" "$compose logs --no-color --no-log-prefix --tail 20 packs" "$logs_packs" "$logs_bmc" "$logs_site" "$report" "$down"
 FAKE_DOWN_STATUS=1 packs 1 test
 grep -qF "could not tear down $project" "$dir/out" || fail "test, down fails: no message naming $project"
 PACKS_DIR="$clone" packs 0 test

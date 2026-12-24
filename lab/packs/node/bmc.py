@@ -32,7 +32,7 @@ class Bmc(BaseHTTPRequestHandler):
     host = '?'
 
     def play(self):
-        body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or '{}')
+        data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
         self.host = self.headers.get('Host', '').split(':')[0].removesuffix('-bmc')
         while self.fault() == 'slow':
             # A client that waits for its answer sends nothing: a readable connection is one it has closed.
@@ -42,7 +42,7 @@ class Bmc(BaseHTTPRequestHandler):
         if self.fault() == 'dead':
             self.close_connection = True
             return
-        self.answer(*self.redfish(self.path.rstrip('/'), body))
+        self.answer(*self.redfish(self.path.rstrip('/'), data))
 
     do_GET = do_PATCH = do_POST = play
 
@@ -53,8 +53,8 @@ class Bmc(BaseHTTPRequestHandler):
         except FileNotFoundError:
             return None
 
-    def redfish(self, path, body):
-        """The status and the JSON body of an answer, None for no body."""
+    def redfish(self, path, data):
+        """The status and the JSON body of an answer to `data`, None for no body."""
         call = f'{self.command} {path}'
         # The one resource that Redfish serves without a login.
         if call == f'GET {ROOT}':
@@ -76,12 +76,16 @@ class Bmc(BaseHTTPRequestHandler):
                 'Status': {'Health': 'OK', 'HealthRollup': 'OK'},
             }
         if call == f'PATCH {SYSTEM}':
-            system['boot'] = body['Boot']['BootSourceOverrideTarget']
+            device = text_in(data, 'Boot', 'BootSourceOverrideTarget')
+            if device is None:
+                return 400, not_played(call, data)
+            system['boot'] = device
             return 200, {}
         if call == f'POST {RESET}':
-            if body['ResetType'] not in RESETS:
-                return 400, error(f'ResetType not played: {body["ResetType"]}')
-            system['power'] = RESETS[body['ResetType']]
+            reset = text_in(data, 'ResetType')
+            if reset not in RESETS:
+                return 400, not_played(call, data)
+            system['power'] = RESETS[reset]
             return 204, None
         return 404, error(f'not played: {call}')
 
@@ -100,8 +104,23 @@ class Bmc(BaseHTTPRequestHandler):
             self.log_message('%s-bmc: "%s" %s', self.host, self.requestline, code)
 
 
+def text_in(data, *names):
+    """The text under these names in a JSON body, None when the body has none there."""
+    try:
+        value = json.loads(data)
+        for name in names:
+            value = value[name]
+    except (ValueError, LookupError, TypeError):
+        return None
+    return value if isinstance(value, str) else None
+
+
 def error(message):
     return {'error': {'code': 'Base.1.0.GeneralError', 'message': message}}
+
+
+def not_played(call, data):
+    return error(f'not played: {call} with the body {data.decode(errors="replace")!r}')
 
 
 server = ThreadingHTTPServer(('', 443), Bmc)

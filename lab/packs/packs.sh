@@ -3,9 +3,9 @@
 #
 #   image [site] The images built: the packs' and their nodes', and the lab's site for the comparison.
 #   test  The comparison (make lab-packs): the real packs, their nodes and the lab's site under a
-#         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both,
-#         the report (report.ts), then everything down, whatever happened. What each side gave stays
-#         in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
+#         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both
+#         and of the BMCs, the report (report.ts), then everything down, whatever happened. What each
+#         side gave stays in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
 #   up    The real packs, their three nodes and the BMCs, without the lab's side (make lab-packs-up),
 #         on 127.0.0.1:18180, one per machine. The probe daemon and Operation's worker start once the
 #         nodes answer.
@@ -95,13 +95,17 @@ packs_test() {
 
   local status=0
   if ! spawn "${compose[@]}" up -d --wait --wait-timeout 60; then
-    echo "lab-packs: a container did not start, the last lines of the packs:" >&2
-    packs_tail
+    local service
+    for service in packs bmc; do
+      echo "lab-packs: a container did not start, the last lines of $service:" >&2
+      tail_of "$service"
+    done
     exit 1
   fi
   spawn "${compose[@]}" run --rm runner node lab/packs/ask.ts || status=$?
   packs_ended
   "${compose[@]}" logs --no-color --no-log-prefix packs > "$LAB_PACKS_RESULTS/packs.log"
+  "${compose[@]}" logs --no-color --no-log-prefix bmc > "$LAB_PACKS_RESULTS/bmc.log"
   "${compose[@]}" logs --no-color --no-log-prefix site > "$LAB_PACKS_RESULTS/site.log"
   # After a side that stopped too: the report says what is missing.
   spawn "${compose[@]}" run --rm runner node lab/packs/report.ts dist-lab/packs || status=$?
@@ -112,11 +116,11 @@ packs_test() {
 packs_ended() {
   [ -z "$("${compose[@]}" ps --status running --services packs)" ] || return 0
   echo "lab-packs: the packs' container has stopped, its last lines:" >&2
-  packs_tail
+  tail_of packs
 }
 
 # Never fails: the caller has an error of its own to give.
-packs_tail() { "${compose[@]}" logs --no-color --no-log-prefix --tail 20 packs >&2 || true; }
+tail_of() { "${compose[@]}" logs --no-color --no-log-prefix --tail 20 "$1" >&2 || true; }
 
 # On every exit of packs_test: the project down, the exit status kept. When a signal cut a client
 # short, a first down ends a run, and the one below removes what an up that went on has started
