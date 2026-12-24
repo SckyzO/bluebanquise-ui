@@ -5,7 +5,7 @@ import type { AlertRule } from '../../data/model';
 import type { Part } from '../../data/normalize/parts';
 import type { HostMetric } from '../../data/range';
 import { useSource } from '../../data/source';
-import { lineOf, thresholdsOf, type Thresholds } from '../../data/thresholds';
+import { lineOf, thresholdsOf, type RuleLine, type Thresholds } from '../../data/thresholds';
 import type { RangeAnswer } from '../../data/useRangeQuery';
 import { useRules } from '../../data/useRules';
 
@@ -39,7 +39,10 @@ const haveRules = (part: Part<AlertRule[]>) => part.data !== null;
  * while they are not known yet, and for a metric no rule can draw a line on. Prometheus says which
  * rules cover the host over the range of `chart`: it is asked when the host, the range or a selector
  * changes and when the chart gets its first point, not at each answer of the chart or of the rules.
- * After a failure, it is asked again at the next read of the rules.
+ * While a selector does not cover the host, or after a failure, it is asked again at each read of the
+ * rules, for what is not covered yet: a node that comes back can have its first point before
+ * Prometheus has recorded the series of a rule. What covers the host stays until the question
+ * changes.
  */
 export function useThresholds(
   host: string,
@@ -65,13 +68,13 @@ export function useThresholds(
       : JSON.stringify([host, rangeMs, ...new Set(lines.map((l) => l.selector))]);
   const [answer, setAnswer] = useState<{
     question: string;
-    /** null after a failure. */
+    /** null when it has only failed. */
     covered: ReadonlySet<string> | null;
   } | null>(null);
 
-  const latest = useRef({ lines, end: chart.end });
+  const latest = useRef({ lines, end: chart.end, answer });
   useLayoutEffect(() => {
-    latest.current = { lines, end: chart.end };
+    latest.current = { lines, end: chart.end, answer };
   });
 
   const canDraw = metric === 'memory' || metric === 'temperature';
@@ -79,28 +82,41 @@ export function useThresholds(
   useEffect(() => {
     if (!canDraw || !drawn || question === null) return;
     const left = new AbortController();
-    // The read of the rules a failure came after.
-    let failedAt: Part<AlertRule[]> | null = null;
-    const ask = () => {
-      const { lines, end } = latest.current;
-      if (lines === null || end === null) return;
+    // One question at a time. A refused login leaves it so: nothing is asked again.
+    let asking = false;
+    // The read of the rules the last answer, or failure, came after.
+    let settledAt: Part<AlertRule[]> | null = null;
+    /** What covers the host so far, null before any answer to this question. */
+    const known = () => {
+      const { answer } = latest.current;
+      return answer?.question === question ? answer.covered : null;
+    };
+    const settle = (covered: ReadonlySet<string> | null) => {
+      asking = false;
+      settledAt = source.rules.get();
+      setAnswer({ question, covered });
+    };
+    const ask = (lines: RuleLine[]) => {
+      const { end } = latest.current;
+      if (end === null) return;
+      asking = true;
       source.queryCovered({ host, lines, rangeMs, end, signal: left.signal }).then(
         (covered) => {
-          if (!left.signal.aborted) setAnswer({ question, covered });
+          if (!left.signal.aborted) settle(new Set([...(known() ?? []), ...covered]));
         },
         (e: unknown) => {
           // The banner over the page says a refused login.
           if (left.signal.aborted || e instanceof LoginRefused) return;
-          failedAt = source.rules.get();
-          setAnswer({ question, covered: null });
+          settle(known());
         }
       );
     };
-    ask();
+    ask(latest.current.lines ?? []);
     const unsubscribe = source.rules.subscribe(() => {
-      if (failedAt === null || source.rules.get() === failedAt) return;
-      failedAt = null;
-      ask();
+      if (asking || source.rules.get() === settledAt) return;
+      const covered = known();
+      const missing = latest.current.lines?.filter((l) => !covered?.has(l.selector)) ?? [];
+      if (missing.length > 0) ask(missing);
     });
     return () => {
       unsubscribe();

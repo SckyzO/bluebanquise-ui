@@ -692,6 +692,88 @@ describe('the thresholds of the alert rules', () => {
     expect(beside('Memory used')).toMatch(/^Pending HostOutOfMemory/);
   });
 
+  it('asks again for a rule that covers no host yet, and keeps its text meanwhile', async () => {
+    const { source, read, demo, queryCovered, publish } = driven();
+    const sim = queryCovered.getMockImplementation()!;
+    // The host is back before Prometheus has recorded the series of the rule.
+    let memory: typeof sim = async () => new Set();
+    queryCovered.mockImplementation((q) => (q.lines[0]!.metric === 'memory' ? memory(q) : sim(q)));
+    await open(source, 'mg1');
+    expect(beside('Memory used')).toBe(NO_THRESHOLD);
+    await publish({ now: NOW + 1000 });
+    expect(queryCovered).toHaveBeenCalledTimes(2);
+
+    let release = () => {};
+    memory = (q) => new Promise((resolve) => (release = () => resolve(sim(q))));
+    await read(answered(demo, NOW + MINUTE));
+    expect(queryCovered).toHaveBeenCalledTimes(3);
+    expect(beside('Memory used')).toBe(NO_THRESHOLD);
+    // One question at a time.
+    await read(answered(demo, NOW + 2 * MINUTE));
+    expect(queryCovered).toHaveBeenCalledTimes(3);
+    await act(async () => release());
+    expect(linesOf('Memory used')).toEqual([90, 95]);
+    expect(beside('Memory used')).toMatch(/^Pending HostOutOfMemory/);
+  });
+
+  it('asks again for the selector not covered yet alone, and keeps the line of the other', async () => {
+    const { source, rules, read, demo, queryCovered } = driven();
+    const used = 'instance:node_memory_used:percent';
+    const two = demo.map((r): AlertRule =>
+      r.name === 'HostOutOfMemory' && r.severity === 'critical'
+        ? { ...r, condition: { measure: used, op: '>', value: 95 } }
+        : r
+    );
+    rules(answered(two));
+    const sim = queryCovered.getMockImplementation()!;
+    let critical = async (): Promise<string[]> => [];
+    queryCovered.mockImplementation(async (q) => {
+      if (q.lines[0]!.metric !== 'memory') return sim(q);
+      const others = q.lines.map((l) => l.selector).filter((selector) => selector !== used);
+      const asksUsed = others.length < q.lines.length;
+      return new Set([...others, ...(asksUsed ? await critical() : [])]);
+    });
+    await open(source, 'mg1');
+    expect(linesOf('Memory used')).toEqual([90]);
+    const text = beside('Memory used');
+    expect(text).toMatch(/^Pending HostOutOfMemory/);
+
+    critical = () => Promise.reject(new Error('down'));
+    queryCovered.mockClear();
+    await read(answered(two, NOW + MINUTE));
+    const asked = () => queryCovered.mock.calls.map(([q]) => q.lines.map((l) => l.selector));
+    expect(asked()).toEqual([[used]]);
+    expect(linesOf('Memory used')).toEqual([90]);
+    expect(beside('Memory used')).toBe(text);
+
+    critical = async () => [used];
+    await read(answered(two, NOW + 2 * MINUTE));
+    expect(asked()).toEqual([[used], [used]]);
+    expect(linesOf('Memory used')).toEqual([90, 95]);
+    await read(answered(two, NOW + 3 * MINUTE));
+    expect(queryCovered).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks nothing at the next reads of the rules once they all cover the host', async () => {
+    const { source, read, demo, queryCovered } = driven();
+    await open(source, 'mg1');
+    expect(linesOf('Memory used')).toEqual([90, 95]);
+    for (const minutes of [1, 2]) await read(answered(demo, NOW + minutes * MINUTE));
+    expect(queryCovered).toHaveBeenCalledTimes(2);
+    expect(linesOf('Memory used')).toEqual([90, 95]);
+  });
+
+  it('asks again on pause for the same instant', async () => {
+    const { source, read, demo, queryCovered, publish } = driven();
+    queryCovered.mockResolvedValue(new Set());
+    const { show } = await open(source, 'mg1');
+    await show('mg1', true);
+    queryCovered.mockClear();
+    await publish({ now: NOW + 5 * MINUTE });
+    await read(answered(demo, NOW + 5 * MINUTE));
+    expect(queryCovered.mock.calls.map(([q]) => q.end)).toEqual([NOW, NOW]);
+  });
+
   it('says nothing of a coverage the server refused with the login: the banner does', async () => {
     const { source, queryCovered } = driven();
     queryCovered.mockRejectedValue(new LoginRefused());
