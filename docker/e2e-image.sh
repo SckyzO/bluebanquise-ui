@@ -138,7 +138,7 @@ docker run -d --name "$early" --label "$E2E_LABEL" --network "$network" --read-o
 # The pipe opens for writing once the server has it open for reading. The signal goes first, then
 # the template, which lets the start go on.
 # shellcheck disable=SC2016 # Expanded by the inner bash.
-if ! timeout 30 bash -c 'exec 3> "$1" && docker kill -s TERM "$2" > /dev/null && cat "$3" >&3' \
+if ! spawn timeout 30 bash -c 'exec 3> "$1" && docker kill -s TERM "$2" > /dev/null && cat "$3" >&3' \
   _ "$pipe" "$early" docker/config.json.template; then
   docker logs "$early" >&2
   echo "a starting server: it did not get as far as its template in 30 s, or SIGTERM broke its read" >&2
