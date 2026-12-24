@@ -794,18 +794,18 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision pack, installed by its own role at a pinned commit, on three small nodes in containers, and sends the same requests to it and to the lab: the same logins, writes and mistakes, on hosts in the same state. Operation, Slurm and the federator are not compared yet.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision and Operation packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. Slurm and the federator are not compared yet.
 
 ```bash
 make build-image  # once: the comparison runs in the dev image
-make lab-packs    # the comparison: about a minute once the images are built
+make lab-packs    # the comparison: about two minutes once the images are built
 ```
 
 It publishes nothing and removes its containers when it ends. Run it when `lab/site/` or `src/sim/` changes what a pack answers, and when the pinned commit moves. What each side answered stays in `dist-lab/packs/`.
 
 ### Reading the report
 
-The two sides hold different hosts at different times. So a field is compared by its type (a number, an empty string, a time that ends in `Z`), and by its value where the request or the state of the host sets it. A new difference looks like this:
+Each pack has its own report. The two sides hold different hosts at different times. So a field is compared by its type (a number, an empty string, a time that ends in `Z`), and by its value where the request or the state of the host sets it. A new difference looks like this:
 
 ```text
 gpu-xid/host, gpu-lost/host
@@ -814,16 +814,16 @@ gpu-xid/host, gpu-lost/host
     lab:  1
 ```
 
-The first line names the cases: a situation, then a request. They are in `lab/packs/cases/supervision.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
+The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts` and `operation.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
 The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, and when an exception matches nothing.
 
 ### Settling a difference
 
 - **BBUI reads the field, or will:** fix the lab, with a unit test.
-- **BBUI does not, or the lab is ahead on purpose:** add an exception to `lab/packs/exceptions.ts`, with its reason. It holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
+- **BBUI does not, or the lab is ahead on purpose:** add an exception to the pack's list in `lab/packs/exceptions.ts`, with its reason. It holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
 
-An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `real.json` and `lab.json` from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
+An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `supervision.real.json`, `supervision.lab.json`, `operation.real.json` and `operation.lab.json` from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
 
 ### Moving the pinned commit
 
@@ -838,20 +838,22 @@ make lab-packs-up PACKS_DIR=../bluebanquise
 make lab-packs PACKS_DIR=../bluebanquise
 ```
 
-`make lab-packs-up` prints the address, and a command that sets a fault by hand. The accounts are those of [the lab](#accounts). A fault is a file in `/faults/<host>/`:
+`make lab-packs-up` prints the address of each pack, and the commands that set a fault or write to a console by hand. The accounts are those of [the lab](#accounts). What a node, its BMC and its console do is set by files in `/faults/`:
 
-| File      | Content                                                | What the node does                                       |
-| --------- | ------------------------------------------------------ | -------------------------------------------------------- |
-| `dmesg`   | `<level>\|<text>` lines, such as `crit\|EXT4-fs error` | Its kernel log has these lines                           |
-| `gpus`    | One temperature per line, on `g001`                    | It has one GPU per line; without the file, four at 52 °C |
-| `stopped` | One service per line                                   | `systemctl` says these services are inactive             |
-| `no-ssh`  | Empty                                                  | It refuses SSH                                           |
+| File                 | Content                                                | Effect                                                                   |
+| -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `<host>/dmesg`       | `<level>\|<text>` lines, such as `crit\|EXT4-fs error` | The node's kernel log has these lines                                    |
+| `<host>/gpus`        | One temperature per line, on `g001`                    | The node has one GPU per line; without the file, four at 52 °C           |
+| `<host>/stopped`     | One service per line                                   | `systemctl` says these services are inactive                             |
+| `<host>/no-ssh`      | Empty                                                  | The node refuses SSH                                                     |
+| `<host>/bmc`         | `dead` or `slow`                                       | The BMC closes the connection, or holds each request until the file goes |
+| `console/<host>.log` | The lines of the console                               | Operation serves them; without the file, the host has no console log     |
 
-The nodes run the real probe scripts. The commands these call (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`.
+The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file.
 
 ### Memory
 
-The limits of the comparison's containers add up to 1.5 GiB. The packs' container peaked at 143 MiB during a run.
+The limits of the comparison's containers add up to 1.7 GiB. The packs' container peaked at 184 MiB during a run, and at 267 MiB under bursts of logins.
 
 ## CI and release
 
