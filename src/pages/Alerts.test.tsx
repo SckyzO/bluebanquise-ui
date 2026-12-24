@@ -1485,6 +1485,35 @@ describe('the tabs', () => {
     expect(screen.getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
   });
 
+  it('show the new threshold of a rule file reloaded while Rules is open', () => {
+    const base = createSimulatorSource();
+    let part = base.rules.get();
+    let publish = () => {};
+    const subscribe = (listener: () => void) => {
+      publish = listener;
+      return () => {};
+    };
+    renderAlerts(
+      'operator',
+      { ...base, rules: { ...base.rules, subscribe, get: () => part } },
+      '/?tab=rules&q=HostOutOfMemory'
+    );
+    const row = () => screen.getByRole('row', { name: /^HostOutOfMemory/ });
+    expect(row()).toHaveTextContent('Warning< 10Critical< 5');
+    const field = screen.getByRole('searchbox');
+    const data = part.data!.map((rule) =>
+      rule.condition?.value === 10 ? { ...rule, condition: { ...rule.condition, value: 12 } } : rule
+    );
+    act(() => {
+      part = { data, at: Date.now(), failure: null };
+      publish();
+    });
+    expect(row()).toHaveTextContent('Warning< 12Critical< 5');
+    // The same page: what was typed in it stays.
+    expect(screen.getByRole('searchbox')).toBe(field);
+    expect(field).toHaveValue('HostOutOfMemory');
+  });
+
   it('ask for the rules again on Retry', () => {
     const base = createSimulatorSource();
     const refresh = vi.fn();
