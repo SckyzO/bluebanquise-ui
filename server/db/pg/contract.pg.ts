@@ -14,7 +14,7 @@ const DEPS = { appVersion: '0.0.0', now: () => 0, log: () => {} };
 
 describe.each(servers.map((url) => [new URL(url).hostname, url]))('on %s', (host, server) => {
   let admin: Client;
-  const started: Awaited<ReturnType<typeof startStore>>[] = [];
+  const started: { name: string; close(): Promise<void> }[] = [];
 
   beforeAll(async () => {
     admin = new Client(server);
@@ -22,7 +22,13 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))('on %s', (host
   });
   afterAll(() => admin.end());
   afterEach(async () => {
-    for (const store of started.splice(0)) await store.close();
+    for (const { name, close } of started.splice(0)) {
+      try {
+        await close();
+      } finally {
+        await admin.query(`DROP DATABASE ${name}`);
+      }
+    }
   });
 
   storeContract(`the store over HTTP on ${host}`, async () => {
@@ -30,7 +36,7 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))('on %s', (host
     await admin.query(`CREATE DATABASE ${name}`);
     const url = Object.assign(new URL(server), { pathname: `/${name}` }).href;
     const store = await startStore(() => openDatabase({ engine: 'postgresql', url }, DEPS));
-    started.push(store);
+    started.push({ name, close: store.close });
     return store.harness;
   });
 });

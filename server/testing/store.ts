@@ -20,12 +20,15 @@ const START = Date.UTC(2026, 11, 24, 9, 30);
 const USERS = { jdoe: 'operator', mlefevre: 'operator', akim: 'viewer' };
 const HOSTS = ['c001', 'c002', 'c003'];
 
+// What a refused level logs, which the cases of a viewer ask for.
+const REFUSED = /^\S+ \S+ refused to \S+: \S+ level needed, user is \S+$/;
+
 const passwordOf = (user: string) => `${user}-pw`;
 
 /**
  * The live handler on the database `open` gives, on an empty directory, with a stand-in for the
  * packs' host list. Its clock moves `step` ms at each read. The harness calls it over HTTP, as the
- * pages will.
+ * pages will. `close` rejects with any other line the handler logged, so that a 500 says why.
  */
 export async function startStore(
   open: (dir: string) => Promise<Database>,
@@ -40,8 +43,11 @@ export async function startStore(
 
   let time = START;
   const now = () => (time += step);
-  // A refusal logs its line too, which no case reads.
-  const log = () => {};
+  const unexpected: string[] = [];
+  const log = (line: string) => {
+    if (!REFUSED.test(line)) unexpected.push(line);
+  };
+  const stop = new AbortController();
 
   const database = await open(dir);
   const repository = createRepository(database, log);
@@ -50,6 +56,7 @@ export async function startStore(
     fetch: async () => Response.json({ hosts: HOSTS.map((host) => ({ host })) }),
     now,
     log,
+    stop: stop.signal,
   });
   const live = createLiveHandler({
     site: loadSite(dir, { basePath: '/', mode: 'live', tools: [] }),
@@ -64,7 +71,7 @@ export async function startStore(
     inventory,
     now,
     status: { version: '0.0.0', schema: database.opened.schema, engine: database.engine },
-    audit: log,
+    audit: () => {},
     log,
   });
   const server = createServer(live.handler);
@@ -90,11 +97,15 @@ export async function startStore(
       unknown: 'c999',
     },
     async close() {
+      stop.abort();
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
       await live.idle();
       await database.close();
       rmSync(dir, { recursive: true, force: true });
+      if (unexpected.length > 0) {
+        throw new Error(`The handler logged:\n${unexpected.join('\n')}`);
+      }
     },
   };
 }

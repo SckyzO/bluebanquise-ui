@@ -56,7 +56,7 @@ type Deps = {
   now(): number;
   log(line: string): void;
   /** Gives up the read under way, and any later one. Nothing is logged then: BBUI stops. */
-  stop?: AbortSignal;
+  stop: AbortSignal;
 };
 
 function isHostList(answer: unknown): answer is FederatorHosts {
@@ -76,7 +76,7 @@ export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inve
   /** The names, or the log line that says why there are none. */
   async function ask(authorization: string): Promise<Set<string> | string> {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
+    const signal = AbortSignal.any([timeout, stop]);
     try {
       const response = await fetch(`${packsUrl}/cluster/api/hosts`, {
         // Followed, a redirect would take the writer's login to an address nobody configured.
@@ -105,7 +105,7 @@ export function createInventory({ packsUrl, fetch, now, log, stop }: Deps): Inve
     readAt = now();
     if (typeof answer === 'string') {
       // The old list stays, whatever its age.
-      if (answer !== logged && !stop?.aborted) log(answer);
+      if (answer !== logged && !stop.aborted) log(answer);
       logged = answer;
       return;
     }
