@@ -12,11 +12,11 @@ type Deps = {
   assets: 'public' | 'private';
 };
 
-function matches(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  const weak = (tag: string) => tag.trim().replace(/^W\//, '');
-  return header.split(',').some((tag) => weak(tag) === weak(etag));
-}
+const opaque = (tag: string) => tag.trim().replace(/^W\//, '');
+
+/** The tags of an `If-None-Match`, without the `W/` of the weak ones. */
+export const opaqueTags = (header: string | undefined): string[] =>
+  (header ?? '').split(',').map(opaque);
 
 /** The built app: its assets, `config.json`, and the page for any other path. GET and HEAD only. */
 export function createPages({
@@ -43,7 +43,7 @@ export function createPages({
     if (asset.gzip) headers['Vary'] = 'Accept-Encoding';
     if (revalidate) {
       headers['ETag'] = asset.etag;
-      if (matches(req.headers['if-none-match'], asset.etag)) {
+      if (opaqueTags(req.headers['if-none-match']).includes(opaque(asset.etag))) {
         res.writeHead(304, headers);
         metrics.count(route, 304);
         res.end();

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlanInput } from '../data/plans';
+import type { ActionRecord } from '../data/runAction';
 import { drainReasonMax, planSuffix } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
   checkClaim,
+  checkFirstSeen,
   checkNote,
   checkPlan,
   checkPlanChange,
@@ -13,6 +15,7 @@ import {
   logbookFields,
   planConflictError,
 } from './checks';
+import { StoreError } from './errors';
 import type { StorePlan } from './plans';
 
 // The store knows c1 to c6.
@@ -85,6 +88,10 @@ describe("the writes' checks", () => {
     );
   });
 
+  it('checkNote gives the text to keep, trimmed', () => {
+    expect(checkNote(['c1'], '  Fan noisy ', 'jdoe', known)).toBe('Fan noisy');
+  });
+
   it('logbookFields keeps the fields trimmed, a blank one as null, and names the field it refuses', () => {
     expect(
       logbookFields(
@@ -127,22 +134,94 @@ describe("the writes' checks", () => {
     );
   });
 
-  it('checkActionRecord takes an action on no node, and refuses an unknown node, no user and a reason on two lines', () => {
+  it('checkActionRecord takes an action on no node, and refuses an unknown node, no user, no name and a reason on two lines', () => {
     const record = { hosts: [], action: 'Silence', text: '' };
-    expect(() => checkActionRecord(record, 'jdoe', known)).not.toThrow();
-    expect(() => checkActionRecord({ ...record, hosts: ['c9'] }, 'jdoe', known)).toThrow(
+    expect(() => checkActionRecord(record, 'jdoe', NOW, known)).not.toThrow();
+    expect(() => checkActionRecord({ ...record, hosts: ['c9'] }, 'jdoe', NOW, known)).toThrow(
       'c9 is not in the inventory'
     );
-    expect(() => checkActionRecord(record, ' ', known)).toThrow('An action needs a user.');
-    expect(() => checkActionRecord({ ...record, text: 'fan\nswap' }, 'jdoe', known)).toThrow(
+    expect(() => checkActionRecord(record, ' ', NOW, known)).toThrow('An action needs a user.');
+    expect(() => checkActionRecord({ ...record, text: 'fan\nswap' }, 'jdoe', NOW, known)).toThrow(
       'One line only: the reason holds a line break.'
     );
-    // In that order: the hosts, the user, then the reason.
-    const bad = { hosts: ['c9'], action: 'Silence', text: 'fan\nswap' };
-    expect(() => checkActionRecord(bad, ' ', known)).toThrow('c9 is not in the inventory');
-    expect(() => checkActionRecord({ ...bad, hosts: [] }, ' ', known)).toThrow(
-      'An action needs a user.'
+    // In that order: the hosts, the user, the name, the reason, the batches, then the time out.
+    const bad = {
+      hosts: ['c9'],
+      action: '',
+      text: 'fan\nswap',
+      batches: 0,
+      outSince: NaN,
+    };
+    const check = (change: Partial<ActionRecord>, user: string) => () =>
+      checkActionRecord({ ...bad, hosts: [], ...change }, user, NOW, known);
+    expect(check({ hosts: ['c9'] }, ' ')).toThrow('c9 is not in the inventory');
+    expect(check({}, ' ')).toThrow('An action needs a user.');
+    expect(check({}, 'jdoe')).toThrow('An action name is required.');
+    expect(check({ action: 'Resume' }, 'jdoe')).toThrow(
+      'One line only: the reason holds a line break.'
     );
+    expect(check({ action: 'Resume', text: '' }, 'jdoe')).toThrow(
+      'An action goes in a whole number of batches, 1 or more, with a node at least in each.'
+    );
+    expect(check({ hosts: ['c1'], action: 'Resume', text: '', batches: 1 }, 'jdoe')).toThrow(
+      'The time the nodes left production is not a valid time.'
+    );
+  });
+
+  it('checkActionRecord gives the record as the store keeps it: trimmed, a time out to come as unknown', () => {
+    const given = { hosts: ['c1'], action: ' Resume ', text: ' Fan swapped\n' };
+    const kept = { hosts: ['c1'], action: 'Resume', text: 'Fan swapped' };
+    const checked = (change: Partial<ActionRecord>) =>
+      checkActionRecord({ ...given, ...change }, 'jdoe', NOW, known);
+    expect(checked({})).toEqual(kept);
+    expect(checked({})).not.toHaveProperty('outSince');
+    expect(checked({ outSince: NOW - 1 })).toEqual({ ...kept, outSince: NOW - 1 });
+    expect(checked({ outSince: NOW })).toEqual({ ...kept, outSince: NOW });
+    expect(checked({ outSince: NOW + 1 })).toEqual({ ...kept, outSince: null });
+    expect(checked({ outSince: null })).toEqual({ ...kept, outSince: null });
+  });
+
+  it('refuses what JSON cannot carry: a time or a number of batches that is not a number', () => {
+    const record = { hosts: ['c1'], action: 'Resume', text: '' };
+    const check = (change: Partial<ActionRecord>) => () =>
+      checkActionRecord({ ...record, ...change }, 'jdoe', NOW, known);
+    expect(check({ batches: NaN })).toThrow('An action goes in a whole number of batches');
+    // Past what a date holds, no board could write it.
+    for (const outSince of [NaN, Infinity, -Infinity, -9e15]) {
+      expect(check({ outSince }), String(outSince)).toThrow(
+        new StoreError('invalid', 'The time the nodes left production is not a valid time.')
+      );
+    }
+  });
+
+  it('takes as many batches as nodes at most, and none on no node', () => {
+    const check = (hosts: string[], batches: number) => () =>
+      checkActionRecord({ hosts, action: 'Power off', text: '', batches }, 'jdoe', NOW, known);
+    expect(check(['c1', 'c2'], 2)).not.toThrow();
+    const refused = new StoreError(
+      'invalid',
+      'An action goes in a whole number of batches, 1 or more, with a node at least in each.'
+    );
+    expect(check(['c1', 'c2'], 3)).toThrow(refused);
+    expect(check([], 1)).toThrow(refused);
+  });
+
+  it('checkFirstSeen refuses a time no board could write, then a null character', () => {
+    for (const at of [NaN, Infinity, -9e15]) {
+      expect(() => checkFirstSeen(at, ['\0'], NOW), String(at)).toThrow(
+        new StoreError('invalid', 'The time a signal was first seen is not a valid time.')
+      );
+    }
+    expect(() => checkFirstSeen(NOW, ['c1|check:ssh', '\0'], NOW)).toThrow(
+      new StoreError('invalid', 'The key of a signal cannot hold a null character.')
+    );
+    expect(() => checkFirstSeen(NOW, ['c1|check:ssh'], NOW)).not.toThrow();
+  });
+
+  it('checkFirstSeen keeps a time that has passed, and takes now for one still to come', () => {
+    expect(checkFirstSeen(NOW - 1, [], NOW)).toBe(NOW - 1);
+    expect(checkFirstSeen(NOW, [], NOW)).toBe(NOW);
+    expect(checkFirstSeen(NOW + 1, [], NOW)).toBe(NOW);
   });
 
   it('checkClaim, checkRelease and checkSilenceLink refuse in their order', () => {
@@ -198,8 +277,8 @@ describe("a plan's checks", () => {
     // next local day and a window worded in local time fails here.
     vi.stubEnv('TZ', 'Asia/Tokyo');
     expect(new Date(utc(21, 22)).getDate(), 'the zone moved').toBe(22);
-    expect(planConflictError([holder()], planInput(), allSlurm, NOW)).toBe(
-      'c1 is in "PDU swap" from 2026-12-21 08:00 to 12:00 UTC.'
+    expect(planConflictError([holder()], planInput(), allSlurm, NOW)).toEqual(
+      new StoreError('conflict', 'c1 is in "PDU swap" from 2026-12-21 08:00 to 12:00 UTC.')
     );
     const overMidnight = holder({
       drainAt: utc(21, 22),
@@ -207,7 +286,7 @@ describe("a plan's checks", () => {
       endsAt: utc(22, 2),
     });
     const late = planInput({ drainAt: utc(21, 23), startsAt: utc(21, 23), endsAt: utc(22, 1) });
-    expect(planConflictError([overMidnight], late, allSlurm, NOW)).toBe(
+    expect(planConflictError([overMidnight], late, allSlurm, NOW)?.message).toBe(
       'c1 is in "PDU swap" from 2026-12-21 22:00 to 2026-12-22 02:00 UTC.'
     );
     for (const state of ['ended', 'held', 'cancelled'] as const) {
@@ -217,8 +296,8 @@ describe("a plan's checks", () => {
 
   it('a Drain only plan with no Slurm node is refused', () => {
     const noSlurm = () => false;
-    expect(planConflictError([], planInput({ kind: 'drain' }), noSlurm, NOW)).toBe(
-      'None of them is a Slurm node.'
+    expect(planConflictError([], planInput({ kind: 'drain' }), noSlurm, NOW)).toEqual(
+      new StoreError('invalid', 'None of them is a Slurm node.')
     );
     // A maintenance of them has nothing to drain, and is taken.
     expect(planConflictError([], planInput(), noSlurm, NOW)).toBeNull();

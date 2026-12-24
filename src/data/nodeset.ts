@@ -108,18 +108,28 @@ export function expandBounded(ns: string): string[] {
   return expand(ns);
 }
 
+// Where the number at the end of a name starts. A regular expression would try again from each
+// digit, and take seconds on a name of 100,000 of them.
+function numberAt(name: string): number {
+  let at = name.length;
+  while (at > 0 && name[at - 1] >= '0' && name[at - 1] <= '9') at--;
+  return at;
+}
+
 /** The shortest node set of these names, in the order their prefixes first appear. */
 export function fold(names: string[]): string {
   // Names are grouped by the text before their last number and the width of that number, so
   // c001 and c1 stay apart.
   const groups = new Map<string, { prefix: string; width: number; numbers: number[] } | null>();
   for (const name of names) {
-    const match = /^(.*?)(\d+)$/.exec(name);
-    if (!match) {
+    const at = numberAt(name);
+    const prefix = name.slice(0, at);
+    const digits = name.slice(at);
+    // Beyond 2^53 a number would come back as another one.
+    if (digits === '' || !Number.isSafeInteger(Number(digits))) {
       groups.set(`=${name}`, null);
       continue;
     }
-    const [, prefix, digits] = match;
     const key = `${digits.length}:${prefix}`;
     const group = groups.get(key) ?? { prefix, width: digits.length, numbers: [] };
     group.numbers.push(Number(digits));

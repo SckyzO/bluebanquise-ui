@@ -5,32 +5,28 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DbError, openDatabase, type Database } from '../database';
-import type { Migration } from '../migrations';
+import { CommitUnknown, openDatabase, Outage, type Database } from '../database';
+import { POSTGRES_MIGRATIONS } from '../migrations';
 import { openPostgres } from '../postgres';
+import {
+  counters,
+  createOpener,
+  failure,
+  increment,
+  now,
+  one,
+  readCounters,
+  refusal,
+  Refused,
+  setCounter,
+  testTables,
+  testWrites,
+  three,
+  two,
+} from '../testing';
 
 const servers = (process.env.BBUI_TEST_PG ?? '').split(' ').filter((url) => url !== '');
 if (servers.length === 0) throw new Error('BBUI_TEST_PG names no server: run make test-pg');
-
-const migration = (version: number, name: string): Migration => ({
-  version,
-  name,
-  sql: `CREATE TABLE ${name} (value TEXT NOT NULL);`,
-});
-const one = migration(1, 'one');
-const two = migration(2, 'two');
-const three = migration(3, 'three');
-const now = () => 1_766_000_000_000;
-
-/** Why the database does not open. Anything but a DbError fails the test. */
-async function refusal(opening: Promise<Database>): Promise<string> {
-  const error = await opening.then(
-    () => null,
-    (reason: unknown) => reason
-  );
-  expect(error).toBeInstanceOf(DbError);
-  return (error as DbError).message;
-}
 
 async function tables(db: Database): Promise<unknown[]> {
   const rows = await db.query(
@@ -44,6 +40,8 @@ class Proxy {
   private readonly sockets: Socket[] = [];
   private readonly near = new Set<Socket>();
   private readonly server: Server;
+  private lastWords: string | null = null;
+  private afterLogin: Buffer | null = null;
 
   constructor(target: URL) {
     this.server = createServer({ allowHalfOpen: true }, (near) => {
@@ -52,7 +50,21 @@ class Proxy {
         port: Number(target.port),
         allowHalfOpen: true,
       });
+      // On both sides of the pipe, so that the two leave in one packet.
+      far.on('data', () => this.afterLogin && near.cork());
       near.pipe(far).pipe(near);
+      far.on('data', (chunk: Buffer) => {
+        if (this.afterLogin === null) return;
+        if (chunk.includes(ready)) {
+          near.write(this.afterLogin);
+          this.afterLogin = null;
+        }
+        near.uncork();
+      });
+      // After the pipe, which has already forwarded it.
+      near.on('data', (chunk: Buffer) => {
+        if (this.lastWords !== null && chunk.includes(this.lastWords)) this.silence();
+      });
       this.near.add(near);
       near.on('close', () => this.near.delete(near));
       for (const socket of [near, far]) {
@@ -71,6 +83,16 @@ class Proxy {
     this.server.removeAllListeners('connection');
     this.server.on('connection', (socket: Socket) => this.sockets.push(socket));
     for (const socket of this.sockets) socket.unpipe().pause();
+  }
+
+  /** Goes silent once it has forwarded a statement that holds `words`. */
+  silenceAfter(words: string): void {
+    this.lastWords = words;
+  }
+
+  /** Sends these bytes to BBUI with the end of the next login. */
+  sayAfterLogin(bytes: Buffer): void {
+    this.afterLogin = bytes;
   }
 
   /** Sends these bytes to BBUI, on every connection. */
@@ -98,7 +120,9 @@ function authentication(code: number): Buffer {
   return message('R', body);
 }
 
-const loggedIn = Buffer.concat([authentication(0), message('Z', Buffer.from('I'))]);
+const ready = message('Z', Buffer.from('I'));
+const goodbye = message('E', Buffer.from('SFATAL\0C57P01\0Mgoing away\0\0'));
+const loggedIn = Buffer.concat([authentication(0), ready]);
 const done = Buffer.concat([message('C', Buffer.from('OK\0')), message('Z', Buffer.from('T'))]);
 const gssapi = authentication(7);
 const badRows = message('T', Buffer.from([0xff, 0xff]));
@@ -155,7 +179,6 @@ describe('openPostgres on a server of ours', () => {
 describe.each(servers.map((url) => [new URL(url).hostname, url]))(
   'openPostgres on %s',
   (_, server) => {
-    const databases: Database[] = [];
     const proxies: Proxy[] = [];
     let admin: Client;
     let name: string;
@@ -175,7 +198,7 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       logs = [];
     });
     afterEach(async () => {
-      for (const db of databases.splice(0)) await db.close();
+      await closeAll();
       for (const proxy of proxies.splice(0)) proxy.close();
     });
 
@@ -184,32 +207,9 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       return Object.assign(new URL(server), parts).href;
     }
 
-    /** Opens the database; the test, or the end of it, closes it. */
-    async function open(
-      migrations: Migration[],
-      { appVersion = '0.5.0', at = url, lockWaitMs = 5000, clock = now } = {}
-    ): Promise<Database> {
-      const log = (line: string) => logs.push(line);
-      const options = { migrations, appVersion, now: clock, lockWaitMs, log };
-      const db = await openPostgres(at, options);
-      let closed = false;
-      const opened: Database = {
-        ...db,
-        close: async () => {
-          if (!closed) await db.close();
-          closed = true;
-        },
-      };
-      databases.push(opened);
-      return opened;
-    }
-
-    /** One start of BBUI, from its open to its stop. */
-    async function start(migrations: Migration[], appVersion: string) {
-      const db = await open(migrations, { appVersion });
-      await db.close();
-      return db.opened;
-    }
+    const { keep, open, start, closeAll } = createOpener((at, options) =>
+      openPostgres(at ?? url, { ...options, log: (line) => logs.push(line) })
+    );
 
     /** Ends every connection to the database, as a server that stops does, and gives their number. */
     async function terminate(): Promise<number> {
@@ -326,11 +326,8 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
     });
 
     it('gives numbers for BIGINT', async () => {
-      const db = await openDatabase(
-        { engine: 'postgresql', url },
-        { appVersion: '0.5.0', now, log: () => {} }
-      );
-      databases.push(db);
+      const deps = { appVersion: '0.5.0', now, log: () => {} };
+      const db = keep(await openDatabase({ engine: 'postgresql', url }, deps));
       const visit = 1_766_000_000_000;
       await db.query('INSERT INTO users (name, last_visit) VALUES ($1, $2)', ['akim', visit]);
       expect(await db.query('SELECT * FROM users')).toEqual([{ name: 'akim', last_visit: visit }]);
@@ -342,13 +339,12 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       try {
         const sqlite = await openDatabase({ engine: 'sqlite', path: join(dir, 'bbui.db') }, deps);
         const inSqlite = await sqlite.query(
-          `SELECT t.name AS "table", c.name AS "column", c.type, c."notnull" = 0 AS nullable, c.pk AS key
+          `SELECT t.name AS "table", c.name AS "column", c.type, c."notnull" = 0 AND c.pk = 0 AS nullable, c.pk AS key
            FROM sqlite_schema AS t, pragma_table_info(t.name) AS c
-           WHERE t.type = 'table' ORDER BY t.name, c.cid`
+           WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' ORDER BY t.name, c.cid`
         );
         await sqlite.close();
-        const postgres = await openDatabase({ engine: 'postgresql', url }, deps);
-        databases.push(postgres);
+        const postgres = keep(await openDatabase({ engine: 'postgresql', url }, deps));
         const inPostgres = await postgres.query(
           `SELECT c.table_name AS "table", c.column_name AS "column",
              CASE c.data_type WHEN 'bigint' THEN 'INTEGER' ELSE upper(c.data_type) END AS type,
@@ -364,7 +360,16 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
         );
         expect(inPostgres).toEqual(inSqlite);
         expect(new Set(inSqlite.map((row) => row.table))).toEqual(
-          new Set(['schema_migrations', 'users'])
+          new Set([
+            'claim_hosts',
+            'claims',
+            'entries',
+            'entry_hosts',
+            'first_seen',
+            'revision',
+            'schema_migrations',
+            'users',
+          ])
         );
       } finally {
         rmSync(dir, { recursive: true });
@@ -507,6 +512,122 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       await expect(db.query('SELECT 1')).rejects.toThrow('timeout'); // on a new one
       expect(performance.now() - asked).toBeLessThan(7000);
       expect(await refusal(open([one], { at }))).toContain('timeout');
+    });
+
+    testTables(() => open(POSTGRES_MIGRATIONS));
+    testWrites(() => open([counters]));
+
+    it('a connection lost as the write gets it', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([counters], { at });
+      proxy.sayAfterLogin(goodbye);
+      expect(await failure(db.write(increment))).toStrictEqual(new Outage('going away'));
+      await db.write(increment);
+      expect(await readCounters(db)).toEqual([1, 0]);
+    });
+
+    it('a statement that never ends holds nobody up', async () => {
+      const db = await open([counters]);
+      const stuck = db.write((tx) => tx.query('SELECT pg_sleep(60)'));
+      expect(await failure(stuck)).toStrictEqual(
+        new Outage('canceling statement due to statement timeout')
+      );
+      await db.write(increment);
+      expect(await readCounters(db)).toEqual([1, 0]);
+    });
+
+    it('a connection lost between two statements', async () => {
+      const db = await open([counters]);
+      const writing = db.write(async (tx) => {
+        await setCounter(tx, 1, 5);
+        await terminate();
+        await setCounter(tx, 2, 5);
+      });
+      const error = await failure(writing);
+      expect(error).toBeInstanceOf(Outage);
+      expect((error as Outage).message).toBe('terminating connection due to administrator command');
+      expect(await readCounters(db)).toEqual([0, 0]);
+      await db.write(increment);
+      expect(await readCounters(db)).toEqual([1, 0]);
+    });
+
+    it('a transaction the server closed while BBUI was stuck is an outage', async () => {
+      const db = await open([counters]);
+      const writing = db.write(async (tx) => {
+        await setCounter(tx, 1, 5);
+        // Nothing runs meanwhile, not even what reads the server's goodbye.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3500);
+        await setCounter(tx, 2, 5);
+      });
+      expect(await failure(writing)).toBeInstanceOf(Outage);
+      await db.write(increment);
+      expect(await readCounters(db)).toEqual([1, 0]);
+    });
+
+    it('a client that vanished holds nobody up', async () => {
+      const { proxy, at } = await throughProxy();
+      const [vanishing, db] = [await open([counters], { at }), await open([counters])];
+      let vanished = () => {};
+      const silent = new Promise<void>((resolve) => (vanished = resolve));
+      const lost = failure(
+        vanishing.write(async (tx) => {
+          await setCounter(tx, 1, 5);
+          proxy.silence();
+          vanished();
+          await setCounter(tx, 2, 5);
+        })
+      );
+      await silent;
+      const asked = performance.now();
+      const outages: string[] = [];
+      let error: unknown;
+      do {
+        error = await failure(db.write(increment));
+        if (error === null) break;
+        expect(error).toBeInstanceOf(Outage);
+        outages.push((error as Outage).message);
+      } while (performance.now() - asked < 5000);
+      expect(error).toBeNull();
+      expect(performance.now() - asked).toBeLessThan(5000);
+      expect(outages).toEqual(['canceling statement due to lock timeout']);
+      expect(await readCounters(db)).toEqual([1, 0]);
+      expect(await lost).toBeInstanceOf(Outage);
+    });
+
+    it('a refusal costs no connection', async () => {
+      const db = await open([counters]);
+      const connection = () => db.write((tx) => tx.query('SELECT pg_backend_pid() AS pid'));
+      const first = await connection();
+      for (let round = 0; round < 10; round += 1) {
+        await failure(db.write(() => Promise.reject(new Refused())));
+        await failure(db.write((tx) => tx.query('SELECT * FROM nowhere')));
+      }
+      expect(await connection()).toEqual(first);
+    });
+
+    it('a connection lost during the commit', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([counters], { at });
+      // With the end of the statement: the BEGIN of a write says READ COMMITTED.
+      proxy.silenceAfter('COMMIT\0');
+      const error = await failure(db.write(increment));
+      expect(error).toBeInstanceOf(CommitUnknown);
+      expect(error).not.toBeInstanceOf(Outage);
+      // This time it was: only the answer was lost.
+      expect(await readCounters(await open([counters]))).toEqual([1, 0]);
+    });
+
+    it('a server that says nothing is an outage', async () => {
+      const { proxy, at } = await throughProxy();
+      const db = await open([counters], { at });
+      await db.write(increment);
+      proxy.silence();
+      // On the connection it had, then on a new one.
+      for (let round = 0; round < 2; round += 1) {
+        const asked = performance.now();
+        expect(await failure(db.write(increment))).toBeInstanceOf(Outage);
+        expect(performance.now() - asked).toBeLessThan(5000);
+      }
     });
 
     it('closes while the server says nothing', async () => {

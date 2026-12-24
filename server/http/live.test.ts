@@ -5,10 +5,13 @@ import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StoreEntry } from '../../src/store/entries';
+import { StoreError } from '../../src/store/errors';
 import { verifyPassword } from '../auth/hash';
 import { createLoginCache } from '../auth/login';
 import { createUsersSource } from '../auth/users';
 import type { RelayAnswer } from '../relay/relay';
+import type { ServerStore } from '../store/store';
 import { send, type RawResponse } from '../testing/http';
 import { writeFixtureDist } from '../testing/site';
 import { SECURITY_HEADERS } from './headers';
@@ -19,6 +22,7 @@ import { loadSite, makeAsset } from './site';
 const FIXTURES = join(import.meta.dirname, '..', 'auth', 'fixtures', 'users', 'users.yml');
 const NOT_JSON =
   'POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)';
+const NOW = Date.UTC(2026, 11, 24, 9, 30);
 const JSON_TYPE = { 'Content-Type': 'application/json' };
 const FORM_TYPE = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
@@ -27,6 +31,8 @@ type Deps = Parameters<typeof createLiveHandler>[0];
 let dir: string;
 let usersFile: string;
 let server: Server;
+/** The handler's own: resolves once it handles no request. */
+let idle: () => Promise<void>;
 let audits: string[];
 let logs: string[];
 /** What the relay was asked, and the signal it was given. */
@@ -71,7 +77,11 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     verify: (hash, password, user) => cache.verify(hash, password, user),
     relay: async () => answerOf('{"status":"success"}'),
     repository: { lastVisit: async () => null, check: async () => {} },
-    status: { version: '0.5.0', schema: 1, engine: 'sqlite' },
+    // Each test gives the operations it calls.
+    store: {} as ServerStore,
+    inventory: { knows: async () => () => true },
+    now: () => NOW,
+    status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
     audit: (line) => void audits.push(line),
     log,
     ...more,
@@ -81,7 +91,9 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     asked.push({ tool: route.tool, path: route.path, query, signal });
     return relay(route, query, signal);
   };
-  server = createServer(createLiveHandler(deps));
+  const live = createLiveHandler(deps);
+  idle = live.idle;
+  server = createServer(live.handler);
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
 }
 
@@ -274,7 +286,7 @@ describe('under /webui/bbui/', () => {
 
   describe('the API', () => {
     const NO_VISIT = '{"user":"akim","role":"viewer","last_visit":null}';
-    const STATUS = '{"version":"0.5.0","schema":1,"engine":"sqlite"}';
+    const STATUS = '{"version":"0.5.0","schema":2,"engine":"sqlite"}';
 
     it.each([
       ['me', NO_VISIT],
@@ -329,6 +341,267 @@ describe('under /webui/bbui/', () => {
       expect(res.headers['content-type']).toBe('application/json');
       expectOwnHeaders(res);
       expect(textOf(res)).toBe('{"error":"Not found"}');
+    });
+  });
+
+  describe('the store', () => {
+    const NOTES = '/webui/bbui/api/v1/notes';
+    const NOTE = '{"hosts":"c017","text":"Fan noisy"}';
+    const TOO_LONG = '{"error":"The body is over 1048576 bytes."}';
+
+    const note: StoreEntry = {
+      id: 'n-412',
+      kind: 'note',
+      hosts: ['c017'],
+      action: null,
+      text: 'Fan noisy',
+      part: null,
+      serial: null,
+      ticket: null,
+      by: 'jdoe',
+      at: NOW,
+    };
+    let addNote: ReturnType<typeof vi.fn<ServerStore['addNote']>>;
+
+    const serve = (store: Partial<ServerStore> = {}) =>
+      start('/webui/bbui/', { store: { addNote, ...store } as ServerStore });
+    const write = (user: string, body = NOTE, headers: Record<string, string> = {}) =>
+      as(user, NOTES, { method: 'POST', headers: { ...JSON_TYPE, ...headers }, body });
+    /** The head of a write by jdoe, for a bare socket. */
+    const head = (more: string) =>
+      `POST ${NOTES} HTTP/1.1\r\nAuthorization: ${login('jdoe').Authorization}\r\n` +
+      `Content-Type: application/json\r\n${more}`;
+
+    beforeEach(() => {
+      addNote = vi.fn(async () => note);
+    });
+
+    it('takes a write, whose author is the login, and prints its line', async () => {
+      await serve();
+      const res = await write('jdoe', NOTE, { 'X-BlueBanquise-Job': 'a1' });
+      expect(res.status).toBe(201);
+      expect(res.headers['content-type']).toBe('application/json');
+      expectOwnHeaders(res);
+      expect(JSON.parse(textOf(res))).toMatchObject({ id: 'n-412', author: 'jdoe' });
+      const who = { user: 'jdoe', role: 'operator', authorization: login('jdoe').Authorization };
+      expect(addNote.mock.calls).toEqual([[who, ['c017'], 'Fan noisy']]);
+      expect(audits).toEqual([
+        'AUDIT user="jdoe" pack="bbui" action="note.add" hosts="c017" result="ok" job="a1" message="n-412, 9 characters"',
+      ]);
+      expect(await metricsText()).toContain('bbui_http_requests_total{route="api",code="201"} 1\n');
+    });
+
+    it('refuses in this order: login, JSON, level, path, method, body', async () => {
+      await serve();
+      const options = { method: 'POST', body: '{' };
+      expect((await send(server, NOTES, { ...options, headers: FORM_TYPE })).status).toBe(401);
+      expect((await as('akim', NOTES, { ...options, headers: FORM_TYPE })).status).toBe(415);
+      const refused = await as('akim', NOTES, { ...options, headers: JSON_TYPE });
+      expect(refused.status).toBe(403);
+      expect(textOf(refused)).toBe('{"error":"operator level needed, akim is viewer"}');
+      const json = { ...options, headers: JSON_TYPE };
+      expect((await as('jdoe', '/webui/bbui/api/v1/nope', json)).status).toBe(404);
+      expect((await as('jdoe', '/webui/bbui/api/v1/hosts/a%2Fb/logbook', json)).status).toBe(404);
+      const wrong = await as('jdoe', NOTES, { ...json, method: 'PUT' });
+      expect(wrong.status).toBe(405);
+      expect(wrong.headers.allow).toBe('POST');
+      const bad = await as('jdoe', NOTES, json);
+      expect(bad.status).toBe(400);
+      expect(textOf(bad)).toBe('{"error":"The body is not valid JSON."}');
+      expect(addNote).not.toHaveBeenCalled();
+      // The two refused writes alone, as before.
+      expect(audits.map((line) => /action="[^"]*"/.exec(line)?.[0])).toEqual(
+        Array(2).fill('action="POST /api/v1/notes"')
+      );
+    });
+
+    it('answers a refused login before the body comes', async () => {
+      await serve();
+      const socket = await raw(
+        `POST ${NOTES} HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 1000`
+      );
+      const [data] = (await once(socket, 'data')) as [Buffer];
+      expect(data.toString()).toMatch(/^HTTP\/1\.1 401 /);
+      socket.destroy();
+    });
+
+    it('a refusal of the store has its status and its sentence, and no line', async () => {
+      addNote.mockRejectedValue(new StoreError('unknown', 'c999 is not in the inventory'));
+      await serve();
+      const res = await write('jdoe');
+      expect(res.status).toBe(404);
+      expect(textOf(res)).toBe('{"error":"c999 is not in the inventory"}');
+      expect([audits, logs]).toEqual([[], []]);
+    });
+
+    it('a bug is a 500 and one line, without what was typed', async () => {
+      const detail = 'Failing row contains (Fan noisy)';
+      addNote.mockRejectedValue(Object.assign(new Error('null value'), { detail }));
+      await serve();
+      expect((await write('jdoe')).status).toBe(500);
+      expect(logs).toEqual(['POST /api/v1/notes failed: Error: null value']);
+      expect(audits).toEqual([]);
+    });
+
+    it('gives the board with its tag, then a 304 with neither type nor length', async () => {
+      const board = vi.fn(async () => ({ revision: 7 }));
+      await serve({ board, revision: async () => 7 } as unknown as Partial<ServerStore>);
+      const path = '/webui/bbui/api/v1/board?today=2026-12-24T00:00:00Z';
+      const res = await as('akim', path);
+      expect(res.status).toBe(200);
+      const etag = res.headers.etag!;
+      expect(etag).toBe(`"7-2026-12-24T00:00:00.000Z-akim-viewer-${NOW / 60_000}"`);
+      const head = await as('akim', path, { method: 'HEAD' });
+      expect(head.headers).toMatchObject({ etag, 'content-length': `${res.body.length}` });
+      expect(head.body.length).toBe(0);
+      const same = await as('akim', path, { headers: { 'If-None-Match': etag } });
+      expect(same.status).toBe(304);
+      expect(same.headers.etag).toBe(etag);
+      expect(same.headers['content-type']).toBeUndefined();
+      expect(same.headers['content-length']).toBeUndefined();
+      expectOwnHeaders(same);
+      expect(board).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers a 204 with nothing, and keeps the connection for the next request', async () => {
+      await serve({ reportFirstSeen: async () => {} });
+      const body = '{"at":"2026-12-24T09:30:00Z","keys":[]}';
+      const res = await as('jdoe', '/webui/bbui/api/v1/first-seen', {
+        method: 'PUT',
+        headers: JSON_TYPE,
+        body,
+      });
+      expect(res.status).toBe(204);
+      expect(res.headers['content-type']).toBeUndefined();
+      expect(res.headers['content-length']).toBeUndefined();
+      expect(res.headers.connection).not.toBe('close');
+      expectOwnHeaders(res);
+    });
+
+    it.each([
+      ['with its length', false],
+      ['in chunks', true],
+    ])('a client still sending 8 MB %s reads the 413 whole, then the close', async (_, chunked) => {
+      await serve();
+      const part = Buffer.alloc(64 * 1024, 'x');
+      const parts = 128;
+      const socket = await raw(
+        head(chunked ? 'Transfer-Encoding: chunked' : `Content-Length: ${part.length * parts}`)
+      );
+      const errors: unknown[] = [];
+      socket.on('error', (error) => errors.push(error));
+      const got: Buffer[] = [];
+      socket.on('data', (data: Buffer) => got.push(data));
+      const ended = once(socket, 'end');
+      for (let sent = 0; sent < parts; sent += 1) {
+        const chunk = chunked
+          ? Buffer.concat([
+              Buffer.from(`${part.length.toString(16)}\r\n`),
+              part,
+              Buffer.from('\r\n'),
+            ])
+          : part;
+        await new Promise((next) => socket.write(chunk, next));
+      }
+      if (chunked) socket.write('0\r\n\r\n');
+      await ended;
+      const answer = Buffer.concat(got).toString();
+      expect(answer).toMatch(/^HTTP\/1\.1 413 /);
+      expect(answer).toMatch(/\r\nConnection: close\r\n/);
+      expect(answer.endsWith(TOO_LONG)).toBe(true);
+      expect(errors).toEqual([]);
+      expect(addNote).not.toHaveBeenCalled();
+      expect([audits, logs]).toEqual([[], []]);
+    });
+
+    it('sends the 413 before the body, and does not wait for ever for the rest', async () => {
+      await serve();
+      const socket = await raw(head('Content-Length: 1048577'));
+      const ended = once(socket, 'end');
+      const [data] = (await once(socket, 'data')) as [Buffer];
+      expect(data.toString().endsWith(TOO_LONG)).toBe(true);
+      await ended;
+    });
+
+    it('takes a body of 1 MiB', async () => {
+      await serve();
+      const body = NOTE.padEnd(1_048_576);
+      expect((await write('jdoe', body)).status).toBe(201);
+      expect((await write('jdoe', `${body} `)).status).toBe(413);
+    });
+
+    it('a body cut halfway writes, logs and counts nothing', async () => {
+      await serve();
+      const closed = new Promise<void>((resolve) =>
+        server.once('request', (_req, res) => res.once('close', resolve))
+      );
+      const reading = new Promise<void>((resolve) =>
+        server.once('request', (req) => req.once('resume', resolve))
+      );
+      const socket = await raw(head('Content-Length: 1000'));
+      socket.write(NOTE);
+      await reading;
+      socket.destroy();
+      await closed;
+      expect(await metricsText()).not.toContain('route="api"');
+      expect(addNote).not.toHaveBeenCalled();
+      expect([audits, logs]).toEqual([[], []]);
+    });
+
+    it('a write whose reader has left still has its line', async () => {
+      let give = () => {};
+      addNote.mockImplementation(() => new Promise((resolve) => (give = () => resolve(note))));
+      await serve();
+      const closed = new Promise<void>((resolve) =>
+        server.once('request', (_req, res) => res.once('close', resolve))
+      );
+      const socket = await raw(head(`Content-Length: ${NOTE.length}`));
+      socket.write(NOTE);
+      await vi.waitFor(() => expect(addNote).toHaveBeenCalled());
+      socket.destroy();
+      await closed;
+      give();
+      await vi.waitFor(() => expect(audits).toHaveLength(1));
+      expect(audits[0]).toContain('result="ok"');
+      expect(await metricsText()).not.toContain('route="api"');
+      expect(logs).toEqual([]);
+    });
+
+    it.each([
+      ['ends', () => note, 'result="ok"', []],
+      [
+        'fails',
+        () => Promise.reject(new Error('null value')),
+        undefined,
+        ['POST /api/v1/notes failed: Error: null value'],
+      ],
+    ])('is idle once a write whose reader has left %s', async (_, end, line, logged) => {
+      const writes: ((entry: StoreEntry | Promise<StoreEntry>) => void)[] = [];
+      addNote.mockImplementation(() => new Promise((resolve) => writes.push(resolve)));
+      await serve();
+      await idle();
+      const closed = new Promise<void>((resolve) =>
+        server.once('request', (_req, res) => res.once('close', resolve))
+      );
+      const socket = await raw(head(`Content-Length: ${NOTE.length}`));
+      socket.write(NOTE);
+      await vi.waitFor(() => expect(writes).toHaveLength(1));
+      const other = write('jdoe');
+      await vi.waitFor(() => expect(writes).toHaveLength(2));
+      socket.destroy();
+      await closed;
+      let isIdle = false;
+      const waiting = idle().then(() => (isIdle = true));
+      // One of the two has ended, and its answer has come: the other still counts.
+      writes[1]!(note);
+      expect((await other).status).toBe(201);
+      expect(isIdle).toBe(false);
+      audits = [];
+      writes[0]!(end());
+      await waiting;
+      // Its line is out: nothing of it is left to do.
+      expect(audits).toEqual(line === undefined ? [] : [expect.stringContaining(line)]);
+      expect(logs).toEqual(logged);
     });
   });
 

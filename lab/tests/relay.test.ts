@@ -45,17 +45,23 @@ describe('BBUI behind Apache', () => {
     expect([res.status, res.url]).toEqual([200, BBUI]);
   });
 
-  it('says who is logged in', async () => {
+  it('says who is logged in, and when they last read what is new', async () => {
     const res = await call(`${BBUI}api/v1/me`, akim);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ user: 'akim', role: 'viewer', last_visit: null });
+    const visit = await call(`${BBUI}api/v1/me/last-visit`, { ...akim, method: 'PUT', json: null });
+    expect(visit.status).toBe(200);
+    const { last_visit } = (await visit.json()) as { last_visit: string };
+    expect(Math.abs(Date.parse(last_visit) - Date.now())).toBeLessThan(60_000);
+    const after = await call(`${BBUI}api/v1/me`, akim);
+    expect(await after.json()).toEqual({ user: 'akim', role: 'viewer', last_visit });
   });
 
   it('gives its version, its schema and its engine', async () => {
     const res = await call(`${BBUI}api/v1/status`, akim);
     expect(res.status).toBe(200);
     const status: unknown = await res.json();
-    expect(status).toMatchObject({ schema: 1, engine: 'sqlite' });
+    expect(status).toMatchObject({ schema: 2, engine: 'sqlite' });
     expect(status).toHaveProperty('version', expect.any(String));
   });
 

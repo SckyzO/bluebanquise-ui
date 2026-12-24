@@ -1,5 +1,6 @@
-// The checks of the store's writes, made before it writes anything: each throws the message the
-// user sees, the first refusal in the order given. `known` says whether the store knows a host.
+// The checks of the store's writes, made before it writes anything: each throws a `StoreError` with
+// the message the user sees, the first refusal in the order given. `known` says whether the store
+// knows a host.
 import { NO_SLURM_NODE, planConflict, type PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
 import {
@@ -14,33 +15,36 @@ import {
   validateReason,
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
+import { StoreError } from './errors';
 import { PLAN_USER, type StorePlan } from './plans';
 
 /** Throws `<what> needs a user.` for a blank user. */
 export function needUser(user: string, what: string): void {
-  if (user.trim() === '') throw new Error(`${what} needs a user.`);
+  if (user.trim() === '') throw new StoreError('invalid', `${what} needs a user.`);
 }
 
-// Throws for the first host the store does not know, as the inventory words it.
-function needKnown(hosts: readonly string[], known: (host: string) => boolean): void {
-  for (const name of hosts) if (!known(name)) throw new Error(`${name} is not in the inventory`);
+/** Throws for the first host the store does not know, as the inventory words it. */
+export function needKnown(hosts: readonly string[], known: (host: string) => boolean): void {
+  for (const name of hosts)
+    if (!known(name)) throw new StoreError('unknown', `${name} is not in the inventory`);
 }
 
 /**
  * A note's checks: a node at least, every one known, a user, then a text of one line of 1 to
- * `STORE_TEXT_MAX` characters (`validateNote`).
+ * `STORE_TEXT_MAX` characters (`validateNote`). Gives the text to keep, trimmed.
  */
 export function checkNote(
   hosts: readonly string[],
   text: string,
   user: string,
   known: (host: string) => boolean
-): void {
-  if (hosts.length === 0) throw new Error('A note needs a node.');
+): string {
+  if (hosts.length === 0) throw new StoreError('invalid', 'A note needs a node.');
   needKnown(hosts, known);
   needUser(user, 'A note');
   const error = validateNote(text);
-  if (error !== null) throw new Error(error);
+  if (error !== null) throw new StoreError('invalid', error);
+  return text.trim();
 }
 
 /**
@@ -57,11 +61,11 @@ export function logbookFields(
   needKnown([host], known);
   needUser(user, 'A logbook entry');
   const error = validateLogbookField('text', entry.text);
-  if (error !== null) throw new Error(error);
+  if (error !== null) throw new StoreError('invalid', error);
   const optional = (field: 'part' | 'serial' | 'ticket'): string | null => {
     const text = entry[field] ?? '';
     const refused = validateLogbookField(field, text);
-    if (refused !== null) throw new Error(refused);
+    if (refused !== null) throw new StoreError('invalid', refused);
     return text.trim() === '' ? null : text.trim();
   };
   const part = optional('part');
@@ -70,19 +74,63 @@ export function logbookFields(
   return { text: entry.text.trim(), part, serial, ticket };
 }
 
+// Whether a date can hold the time: not NaN, nor so far that no answer could write it.
+const isTime = (at: number) => !Number.isNaN(new Date(at).getTime());
+
+/** The longest name an action takes. */
+const ACTION_NAME_MAX = 100;
+
 /**
- * An action record's checks: every host known, a user, then a reason of one line of at most
- * `STORE_TEXT_MAX` characters, or none. No host is allowed: a silence with no host matcher.
+ * An action record's checks: every host known, a user, a name of one line of at most
+ * `ACTION_NAME_MAX` characters, a reason of one line of at most `STORE_TEXT_MAX` characters or
+ * none, then, when it has them, a number of batches its nodes can fill and a valid time out. No
+ * host is allowed: a silence with no host matcher. Gives the record as the store keeps it, its name
+ * and reason trimmed. A time out later than `now` is kept as unknown: the action has gone to its
+ * pack already, so a clock ahead of the store's must not lose its record.
  */
 export function checkActionRecord(
   record: ActionRecord,
   user: string,
+  now: number,
   known: (host: string) => boolean
-): void {
+): ActionRecord {
   needKnown(record.hosts, known);
   needUser(user, 'An action');
-  const error = validateOptionalLine(record.text, STORE_TEXT_MAX, 'reason');
-  if (error !== null) throw new Error(error);
+  const error =
+    validateReason(record.action, ACTION_NAME_MAX, { noun: 'action name' }) ??
+    validateOptionalLine(record.text, STORE_TEXT_MAX, 'reason');
+  if (error !== null) throw new StoreError('invalid', error);
+  const { batches, outSince } = record;
+  // The record names every node of the action, whatever the batch it went in.
+  const most = record.hosts.length;
+  if (batches !== undefined && !(Number.isInteger(batches) && batches >= 1 && batches <= most)) {
+    throw new StoreError(
+      'invalid',
+      'An action goes in a whole number of batches, 1 or more, with a node at least in each.'
+    );
+  }
+  const kept = { ...record, action: record.action.trim(), text: record.text.trim() };
+  if (outSince === undefined || outSince === null) return kept;
+  if (!isTime(outSince)) {
+    throw new StoreError('invalid', 'The time the nodes left production is not a valid time.');
+  }
+  return { ...kept, outSince: outSince <= now ? outSince : null };
+}
+
+/**
+ * A first-seen report's checks: a valid time, which every board writes, then no key with a null
+ * character, which PostgreSQL cannot store. The other control characters pass: a key carries a
+ * Slurm reason, and one odd reason must not drop the whole report. Gives the time to keep: `at`, or
+ * `now` when a client's clock is ahead.
+ */
+export function checkFirstSeen(at: number, keys: readonly string[], now: number): number {
+  if (!isTime(at)) {
+    throw new StoreError('invalid', 'The time a signal was first seen is not a valid time.');
+  }
+  if (keys.some((key) => key.includes('\0'))) {
+    throw new StoreError('invalid', 'The key of a signal cannot hold a null character.');
+  }
+  return Math.min(at, now);
 }
 
 /** A claim's checks: every host known, then a user. No host is nothing to take, not a refusal. */
@@ -101,7 +149,7 @@ export function checkRelease(
   user: string,
   known: (host: string) => boolean
 ): void {
-  if (hosts.length === 0) throw new Error('A release needs a node.');
+  if (hosts.length === 0) throw new StoreError('invalid', 'A release needs a node.');
   needKnown(hosts, known);
   needUser(user, 'A release');
 }
@@ -111,7 +159,7 @@ export function checkRelease(
  * Alertmanager's to say, not the store's.
  */
 export function checkSilenceLink(hosts: readonly string[], known: (host: string) => boolean): void {
-  if (hosts.length === 0) throw new Error('A silence link needs a node.');
+  if (hosts.length === 0) throw new StoreError('invalid', 'A silence link needs a node.');
   needKnown(hosts, known);
 }
 
@@ -142,14 +190,14 @@ export function checkPlan(
   known: (host: string) => boolean
 ): string[] {
   const hosts = [...new Set(input.hosts)];
-  if (hosts.length === 0) throw new Error('A plan needs a node.');
+  if (hosts.length === 0) throw new StoreError('invalid', 'A plan needs a node.');
   needKnown(hosts, known);
   needUser(user, 'A plan');
   const refused =
     planWindowError(input, now) ??
     assigneeError(input.assignee) ??
     reasonError(input.reason, id, user);
-  if (refused !== null) throw new Error(refused);
+  if (refused !== null) throw new StoreError('invalid', refused);
   return hosts;
 }
 
@@ -166,27 +214,25 @@ function overlapMessage(plan: StorePlan, name: string): string {
 
 /**
  * Why `plan` cannot take its nodes among `plans`, or null (`planConflict`): a Drain only plan with
- * no Slurm node (`isSlurm`), or the first of its nodes another plan holds in its window, with that
- * plan's reason and window in UTC.
+ * no Slurm node (`isSlurm`), `invalid`, or the first of its nodes another plan holds in its window,
+ * with that plan's reason and window in UTC, `conflict`.
  */
 export function planConflictError(
   plans: readonly StorePlan[],
   plan: PlanInput,
   isSlurm: (host: string) => boolean,
   now: number
-): string | null {
+): StoreError | null {
   const conflict = planConflict(plans, plan, isSlurm, now);
   if (conflict === null) return null;
-  if (conflict.type === 'no-slurm') return NO_SLURM_NODE;
-  return overlapMessage(
-    plans.find((p) => p.id === conflict.plan)!,
-    conflict.host
-  );
+  if (conflict.type === 'no-slurm') return new StoreError('invalid', NO_SLURM_NODE);
+  const holder = plans.find((p) => p.id === conflict.plan)!;
+  return new StoreError('conflict', overlapMessage(holder, conflict.host));
 }
 
 /** A person's change to a plan, a cancel or an End now: a user, and a reason the store keeps. */
 export function checkPlanChange(reason: string, user: string): void {
   needUser(user, 'A plan change');
   const error = validateReason(reason, STORE_TEXT_MAX);
-  if (error !== null) throw new Error(error);
+  if (error !== null) throw new StoreError('invalid', error);
 }

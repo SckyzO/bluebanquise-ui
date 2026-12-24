@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBoard, type BoardStore } from './board';
+import { boardFrom, buildBoard, oldestTimeOut, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
 import type { StorePlan } from './plans';
 
@@ -124,6 +124,28 @@ describe('the board', () => {
     expect(viewer.revision).toBe(7);
   });
 
+  it("a viewer's board names BBUI's own actions only: any other name is free text", () => {
+    const entries = [
+      did('j-6', 'c1', 'IB cable swapped, vendor on site', '', HOUR),
+      did('j-5', 'c2', 'Power reset', 'hung', 2 * HOUR),
+      did('j-4', 'c3', 'Power reset not sent', '', 3 * HOUR),
+      did('j-3', 'c4', 'Resume', '', 4 * HOUR),
+      // The store writes these itself, under its own words.
+      entry('j-2', { kind: 'claim', hosts: ['c5'], action: 'take over', at: NOW - 5 * HOUR }),
+      entry('j-1', { kind: 'plan', hosts: ['c6'], action: 'end now', at: NOW - 6 * HOUR }),
+    ];
+    const names = (who: typeof JDOE | typeof AKIM) =>
+      Object.values(buildBoard(store({ entries }), who, TODAY, NOW).last_updates).map(
+        (e) => e.action
+      );
+    const others = ['Power reset', 'Power reset not sent', 'Resume', 'take over', 'end now'];
+    expect(names(JDOE)).toEqual(['IB cable swapped, vendor on site', ...others]);
+    expect(names(AKIM)).toEqual([null, ...others]);
+    // Who, when, node and kind stay.
+    const { c1 } = buildBoard(store({ entries }), AKIM, TODAY, NOW).last_updates;
+    expect(c1).toMatchObject({ kind: 'action', hosts: 'c1', author: 'alice', text: null });
+  });
+
   it("a node's last update is its newest entry of the last 7 days, one entry for all its nodes", () => {
     const s = store({
       entries: [
@@ -185,6 +207,71 @@ describe('the board', () => {
     expect(backAfter(TODAY + HOUR)).toEqual(today);
     // A visit 10 days ago: from 7 days ago.
     expect(backAfter(NOW - 10 * DAY)).toEqual([...today, ['c5', 'late'], ['c4', 'evening']]);
+  });
+
+  it('reads the entries from 7 days ago, or from an older last visit', () => {
+    expect(boardFrom(null, NOW)).toBe(NOW - 7 * DAY);
+    expect(boardFrom(NOW - HOUR, NOW)).toBe(NOW - 7 * DAY);
+    expect(boardFrom(NOW - 10 * DAY, NOW)).toBe(NOW - 10 * DAY);
+  });
+
+  it('needs the entries written since the oldest time out of its returns, for their titles', () => {
+    const visit = NOW - 2 * DAY;
+    const oldest = (entries: StoreEntry[], last: number | null = visit) =>
+      oldestTimeOut(entries, last, TODAY, NOW);
+    const returned = did('j-3', 'c1', 'End maintenance', 'done', HOUR, NOW - 60 * DAY);
+    const entries = [
+      // Another action than a return, and a return with no time out known.
+      did('j-5', 'c1', 'Power reset', 'hung', HOUR, NOW - 90 * DAY),
+      did('j-4', 'c2', 'Resume', 'back', HOUR),
+      returned,
+      did('j-2', 'c3', 'Resume', 'back', 2 * HOUR, NOW - 30 * DAY),
+      // Before the visit and today: not in back.
+      did('j-1', 'c4', 'Resume', 'back', 3 * DAY, NOW - 80 * DAY),
+    ];
+    expect(oldest(entries)).toBe(NOW - 60 * DAY);
+    expect(oldest(entries, NOW - 4 * DAY)).toBe(NOW - 80 * DAY);
+    expect(oldest(entries.filter((e) => e !== returned))).toBe(NOW - 30 * DAY);
+    expect(oldest(entries.slice(0, 2))).toBeNull();
+  });
+
+  it('is the same from the entries that boardFrom and oldestTimeOut name as from all of them', () => {
+    const visit = NOW - 10 * DAY;
+    const out = NOW - 60 * DAY;
+    const returned = did('j-9', 'c1', 'End maintenance', 'done', HOUR, out);
+    // On each boundary, and a millisecond before it.
+    const around = (id: number, time: number, change: Partial<StoreEntry>) => [
+      entry(`n-${id + 1}`, { ...change, text: 'on it', at: time }),
+      entry(`n-${id}`, { ...change, text: 'before it', at: time - 1 }),
+    ];
+    const week = around(7, NOW - 7 * DAY, { hosts: ['c2'] });
+    const visited = around(5, visit, { hosts: ['c3'] });
+    const wentOut = around(3, out, { kind: 'logbook' });
+    const older = entry('l-2', { kind: 'logbook', text: 'older', at: NOW - 90 * DAY });
+    const check = (entries: StoreEntry[], last: number | null) => {
+      const lastVisit = new Map(last === null ? [] : [['jdoe', last]]);
+      const from = boardFrom(last, NOW);
+      const recent = entries.filter((e) => e.at >= from);
+      const since = Math.min(from, oldestTimeOut(recent, last, TODAY, NOW) ?? from);
+      const read = entries.filter((e) => e.at >= since);
+      const board = (some: StoreEntry[]) =>
+        buildBoard(store({ entries: some, lastVisit }), JDOE, TODAY, NOW);
+      expect(board(read)).toEqual(board(entries));
+      return { read: read.length, board: board(read) };
+    };
+
+    const all = [returned, ...week, ...visited, ...wentOut, older];
+    for (const last of [visit, null]) {
+      const { read, board } = check(all, last);
+      // Up to the entry written as the node went out, whose text titles its return.
+      expect(read).toBe(6);
+      expect(board.back.map((e) => e.title)).toEqual(['on it']);
+      expect(Object.keys(board.last_updates)).toEqual(['c1', 'c2']);
+    }
+    // With no return, the visit says how far, or the 7 days without one.
+    const quiet = [...week, ...visited, ...wentOut, older];
+    expect(check(quiet, visit).read).toBe(3);
+    expect(check(quiet, null).read).toBe(1);
   });
 
   it('news is what others wrote strictly after the last visit', () => {

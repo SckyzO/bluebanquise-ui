@@ -1,3 +1,5 @@
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import { once } from 'node:events';
 import {
   chmodSync,
   copyFileSync,
@@ -8,17 +10,18 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpServer, type Server, type ServerResponse } from 'node:http';
 import { connect, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifyPassword } from './auth/hash';
+import type { Repository } from './db/repository';
 import { createMetrics } from './http/metrics';
 import { createStartingHandler } from './http/starting';
-import { describeDatabase, main, type Io, type Paths } from './main';
+import { describeDatabase, main, showRevision, type Io, type Paths } from './main';
 import { send } from './testing/http';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
@@ -204,6 +207,10 @@ describe('main', () => {
     expect(await (await fetch(`http://127.0.0.1:${port}/config.json`)).text()).toBe(
       '{"clusterName":"lab"}'
     );
+    // The demo has no store.
+    const metrics = await (await fetch(`http://127.0.0.1:${port}/metrics`)).text();
+    expect(metrics).toContain('bbui_http_requests_total');
+    expect(metrics).not.toContain('bbui_store_revision');
     expect(await main(['healthcheck'], env, makeIo(), paths)).toBe(0);
 
     stop();
@@ -326,6 +333,33 @@ describe('describeDatabase', () => {
   });
 });
 
+describe('showRevision', () => {
+  it('shows the answer to the last read, whatever the order they come in', async () => {
+    const answers: ((value: number) => void)[] = [];
+    const repository = {
+      revision: () => new Promise<number>((resolve) => answers.push(resolve)),
+    } as Repository;
+    const metrics = createMetrics();
+    const { signal } = new AbortController();
+    // The first read, at the start.
+    const { revision } = showRevision(repository, metrics, signal, (line) => err.push(line));
+    const [second, third] = [revision(), revision()];
+    answers[2]!(8);
+    expect(await third).toBe(8);
+    answers[1]!(7);
+    answers[0]!(6);
+    // The reader still gets the answer to its own read.
+    expect(await second).toBe(7);
+    expect(metrics.render()).toContain('bbui_store_revision 8\n');
+    // The database was restored to an older revision.
+    const fourth = revision();
+    answers[3]!(3);
+    await fourth;
+    expect(metrics.render()).toContain('bbui_store_revision 3\n');
+    expect(err).toEqual([]);
+  });
+});
+
 describe('createStartingHandler', () => {
   it('is alive, not ready, and asks for no login', async () => {
     const server = createHttpServer(createStartingHandler({ metrics: createMetrics() }));
@@ -394,7 +428,7 @@ describe('main in live mode', () => {
       });
       await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
-        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 1`,
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 2`,
       ]);
       out = [];
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
@@ -426,7 +460,7 @@ describe('main in live mode', () => {
         const status = await get('/api/v1/status', { headers });
         expect(await status.json()).toEqual({
           version: expect.stringMatching(/^\d+\.\d+\.\d+/),
-          schema: 1,
+          schema: 2,
           engine: 'sqlite',
         });
         expect(existsSync(`${database}-wal`)).toBe(true);
@@ -622,6 +656,194 @@ describe('main in live mode', () => {
       tool.closeAllConnections();
       tool.close();
     }
+  });
+
+  describe('the store', () => {
+    const NOTE = '{"hosts":"c017","text":"Fan noisy"}';
+    const HOSTS = '{"hosts":[{"host":"c017"}]}';
+
+    /** What the packs were asked, and the answers they still owe. */
+    let asked: (string | undefined)[][];
+    let owed: ServerResponse[];
+    let packs: Server;
+    let env: NodeJS.ProcessEnv;
+
+    beforeEach(async () => {
+      asked = [];
+      owed = [];
+      packs = createHttpServer((req, res) => {
+        asked.push([req.url, req.headers.authorization]);
+        owed.push(res);
+      });
+      await new Promise<void>((ready) => packs.listen(0, '127.0.0.1', ready));
+      env = { BBUI_PACKS_URL: `http://127.0.0.1:${(packs.address() as AddressInfo).port}` };
+    });
+    afterEach(async () => {
+      packs.closeAllConnections();
+      await new Promise((done) => packs.close(done));
+    });
+
+    const giveHosts = () => {
+      for (const res of owed.splice(0))
+        res.setHeader('Content-Type', 'application/json').end(HOSTS);
+    };
+
+    /** Runs `change` on the file, as another program would. */
+    function onFile<T>(change: (db: DatabaseSync) => T): T {
+      const db = new DatabaseSync(database);
+      try {
+        return change(db);
+      } finally {
+        db.close();
+      }
+    }
+    const notes = () => onFile((db) => db.prepare('SELECT hosts, text, author FROM entries').all());
+
+    type Get = (path: string, init?: RequestInit) => Promise<Response>;
+
+    /**
+     * Sends a note, and cuts its connection once the write has begun: the packs were asked for the
+     * hosts, which they still owe. `closed` resolves when the server has closed, which waits for its
+     * connections and for nothing else.
+     */
+    async function leaveDuringWrite(get: Get): Promise<{ closed: Promise<unknown> }> {
+      const { port } = new URL((await get('/')).url);
+      let closed: Promise<unknown> | undefined;
+      const onRequest = (message: unknown) => {
+        const { request, server } = message as { request: { url: string }; server: Server };
+        if (request.url.endsWith('/api/v1/notes')) closed = once(server, 'close');
+      };
+      subscribe('http.server.request.start', onRequest);
+      try {
+        const socket = connect(Number(port), '127.0.0.1');
+        socket.write(
+          'POST /webui/bbui/api/v1/notes HTTP/1.1\r\nHost: bbui\r\n' +
+            `Authorization: ${login('jdoe').Authorization}\r\n` +
+            `Content-Type: application/json\r\nContent-Length: ${NOTE.length}\r\n\r\n${NOTE}`
+        );
+        await expect.poll(() => owed, { timeout: 4000 }).toHaveLength(1);
+        socket.destroy();
+      } finally {
+        unsubscribe('http.server.request.start', onRequest);
+      }
+      return { closed: closed! };
+    }
+
+    it('finishes a write whose reader has left, then closes', async () => {
+      let given: Promise<void> | undefined;
+      await serving(env, async (get) => {
+        const { closed } = await leaveDuringWrite(get);
+        // During the stop, once it no longer waits for the reader.
+        given = closed.then(giveHosts);
+      });
+      await given;
+      expect(asked).toEqual([['/cluster/api/hosts', login('jdoe').Authorization]]);
+      expect(notes()).toEqual([{ hosts: 'c017', text: 'Fan noisy', author: 'jdoe' }]);
+      expect(out).toEqual([
+        'AUDIT user="jdoe" pack="bbui" action="note.add" hosts="c017" result="ok" job="" message="n-1, 9 characters"',
+      ]);
+      expect(err).toEqual([]);
+    }, 15_000);
+
+    it('stops though a write never ends, which then fails in one line', async () => {
+      // The read of the hosts gives up by itself after 5 s.
+      vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal);
+      try {
+        let began: Promise<number> | undefined;
+        let left = false;
+        await serving(env, async (get) => {
+          const added = addNote(get);
+          await expect.poll(() => owed, { timeout: 4000 }).toHaveLength(1);
+          giveHosts();
+          expect((await added).status).toBe(201);
+          out = [];
+          // The list is too old for the next write, which reads it again, and keeps it if it must.
+          const { now } = performance;
+          vi.spyOn(performance, 'now').mockImplementation(() => now.call(performance) + 660_000);
+          const { closed } = await leaveDuringWrite(get);
+          owed[0]!.once('close', () => (left = true));
+          began = closed.then(() => performance.now());
+        });
+        const waited = performance.now() - (await began!);
+        // Less than 3000: a timer may be a little early.
+        expect(waited).toBeGreaterThan(2900);
+        expect(waited).toBeLessThan(5000);
+        expect(existsSync(`${database}-wal`)).toBe(false);
+
+        // The packs never answer: a read left open would hold the process.
+        await expect.poll(() => left, { timeout: 4000 }).toBe(true);
+        await expect.poll(() => out, { timeout: 4000 }).toHaveLength(1);
+        expect(out[0]).toContain('hosts="c017" result="failed"');
+        expect(out[0]).toContain('message="the database does not answer"');
+        expect(err).toEqual(['the database does not answer: database is not open']);
+        expect(notes()).toHaveLength(1);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    }, 20_000);
+
+    const JDOE = login('jdoe');
+    const addNote = (get: Get) =>
+      get('/api/v1/notes', {
+        method: 'POST',
+        headers: { ...JDOE, 'Content-Type': 'application/json' },
+        body: NOTE,
+      });
+    /** The gauge's value, or null while it is absent. */
+    async function revision(get: Get): Promise<number | null> {
+      const { origin } = new URL((await get('/')).url);
+      const text = await (await fetch(`${origin}/metrics`)).text();
+      const value = /^bbui_store_revision (.*)$/m.exec(text)?.[1];
+      return value === undefined ? null : Number(value);
+    }
+
+    it('shows its revision from the start, then after a write and a read of the board', async () => {
+      packs.on('request', giveHosts);
+      const board = '/api/v1/board?today=2026-12-24T00:00:00Z';
+      await serving(env, async (get) => {
+        await expect.poll(() => revision(get)).toBe(0);
+        expect((await addNote(get)).status).toBe(201);
+        await expect.poll(() => revision(get)).toBe(1);
+        onFile((db) => db.exec('UPDATE revision SET value = 40'));
+        expect(await revision(get)).toBe(1);
+        const read = await get(board, { headers: JDOE });
+        expect(read.status).toBe(200);
+        expect(await revision(get)).toBe(40);
+
+        // The tag of the next revision, now or in a minute, for a 304 that has something to show.
+        onFile((db) => db.exec('UPDATE revision SET value = 41'));
+        const [, rest, minute] = /^"40(-.*-)(\d+)"$/.exec(read.headers.get('etag')!)!;
+        const tags = [0, 1].map((later) => `"41${rest}${Number(minute) + later}"`).join(', ');
+        const prepare = vi.spyOn(DatabaseSync.prototype, 'prepare');
+        try {
+          const same = await get(board, { headers: { ...JDOE, 'If-None-Match': tags } });
+          expect(same.status).toBe(304);
+          expect(await revision(get)).toBe(41);
+          expect(prepare.mock.calls).toEqual([['SELECT value FROM revision']]);
+        } finally {
+          prepare.mockRestore();
+        }
+      });
+      out = [];
+      await serving(env, (get) => expect.poll(() => revision(get)).toBe(41));
+      expect(err).toEqual([]);
+    });
+
+    it('serves and writes though its revision cannot be read, and shows none', async () => {
+      packs.on('request', giveHosts);
+      await serving({}, async () => {});
+      out = [];
+      onFile((db) => db.exec('DELETE FROM revision'));
+      const unread = expect.stringMatching(/^cannot read the store's revision: TypeError: .+$/);
+      await serving(env, async (get) => {
+        await expect.poll(() => err).toEqual([unread]);
+        expect((await addNote(get)).status).toBe(201);
+        // The read that follows the write has come back too.
+        await expect.poll(() => err).toEqual([unread, unread]);
+        expect(await revision(get)).toBeNull();
+      });
+      expect(notes()).toHaveLength(1);
+    });
   });
 
   it.each([

@@ -7,7 +7,7 @@ import { send } from '../../../server/testing/http';
 import type { Director } from '../../../src/sim/director';
 import { power } from '../../../src/sim/operation';
 import { createWorld } from '../../../src/sim/world';
-import { createLabDirector } from '../director';
+import { createLabDirector, labStore } from '../director';
 import type { HealthReport } from '../health';
 import type { StepAlertState } from '../step-alert';
 import type { StepAlert } from '../../../src/sim/scenarios';
@@ -21,6 +21,8 @@ import { PAGE_CSP } from './page-headers';
 const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'control');
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+// Nothing here reads what the scenarios write in BBUI.
+const bbui = () => ({ claim: () => [], addLogbookEntry: () => 'l-1' });
 
 // What a test reads out of an answer: the assertions that follow check its shape.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,7 +60,8 @@ beforeEach(async () => {
     Promise.resolve({ ok: true, parts: [{ name: 'site', ok: true, detail: 'lag 0 ms' }] });
   stepAlert = () => Promise.resolve(ALERT_STATE);
   const now = () => clock;
-  director = createLabDirector({ ref, now, afterWrite: () => afterWrite() });
+  const store = labStore(ref.get, bbui, (line) => logged.push(line));
+  director = createLabDirector({ ref, now, store, afterWrite: () => afterWrite() });
   proposed = createProposed(true);
   server = createServer(
     createControlHandler({

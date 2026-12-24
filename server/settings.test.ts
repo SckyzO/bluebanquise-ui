@@ -54,6 +54,7 @@ const defaults = {
     loki: null,
     slurmrestd: null,
   },
+  packsUrl: 'http://127.0.0.1/webui',
   database: { engine: 'sqlite', path: '/var/lib/bluebanquise-ui/bbui.db' },
 };
 
@@ -78,6 +79,7 @@ describe('readSettings, live mode', () => {
       BBUI_PROMETHEUS_API: '',
       BBUI_LOKI_API: '',
       BBUI_SLURMRESTD_API: '',
+      BBUI_PACKS_URL: '',
     };
     expect(readSettings(empty)).toEqual(defaults);
     expect(readSettings({ ...slurm, BBUI_SLURMRESTD_VERSION: '' })).toMatchObject({
@@ -109,6 +111,11 @@ describe('readSettings, live mode', () => {
     expect(settings).toMatchObject({ tools: { prometheus: 'https://mon/prom' } });
   });
 
+  it("reads the packs' address, without its last slash", () =>
+    expect(readSettings({ ...live, BBUI_PACKS_URL: 'https://mgmt/webui/' })).toMatchObject({
+      packsUrl: 'https://mgmt/webui',
+    }));
+
   it('reads slurmrestd whole', () => {
     expect(readSettings(slurm)).toMatchObject({
       tools: {
@@ -139,6 +146,10 @@ describe('readSettings, live mode', () => {
     [
       { ...live, BBUI_ALERTMANAGER_API: 'am' },
       'BBUI_ALERTMANAGER_API must be an http or https URL, got "am"',
+    ],
+    [
+      { ...live, BBUI_PACKS_URL: 'http://a:s3cret@mgmt/webui' },
+      'BBUI_PACKS_URL must not carry a login',
     ],
     [
       { ...slurm, BBUI_SLURMRESTD_USER: undefined },
