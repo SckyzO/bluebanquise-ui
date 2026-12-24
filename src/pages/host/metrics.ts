@@ -25,7 +25,10 @@ export type Metric = {
    * no `min`: from 0, its line would be flat.
    */
   axisStep?: number;
-  /** The lowest top of the zone the Metrics section tints, for a metric with no `max`. */
+  /**
+   * The top of the zones the Metrics section tints, for a metric with no `max`, while its thresholds
+   * are under it.
+   */
   warnTop?: number;
 };
 
@@ -124,8 +127,9 @@ export function axisFloor(
 
 /**
  * The zones a chart tints: amber from the warning to the critical, red from the critical to the top.
- * The top is the metric's `max`, else the highest of `warnTop`, one `axisStep` above the highest
- * threshold, and the highest point, so a host that runs past it is in the zone whole.
+ * The top is the metric's `max`. Without one, it is `warnTop`, or one `axisStep` above the highest
+ * threshold when that one is not under `warnTop`; or else the highest point when it is higher, so a
+ * host that runs past the top is in the zone whole.
  */
 export function bands(
   metric: Pick<Metric, 'max' | 'warnTop' | 'axisStep'>,
@@ -133,13 +137,9 @@ export function bands(
   { warning, critical }: { warning: number | null; critical: number | null }
 ): { from: number; to: number; intent: 'warning' | 'danger' }[] {
   const highest = Math.max(warning ?? -Infinity, critical ?? -Infinity);
-  const top =
-    metric.max ??
-    Math.max(
-      metric.warnTop ?? -Infinity,
-      highest + (metric.axisStep ?? 0),
-      rangeStats(values)?.max ?? -Infinity
-    );
+  const { warnTop = -Infinity, axisStep = 0 } = metric;
+  const zoneTop = warnTop > highest ? warnTop : highest + axisStep;
+  const top = metric.max ?? Math.max(zoneTop, rangeStats(values)?.max ?? -Infinity);
   const amberTop = critical ?? top;
   return [
     ...(warning !== null && warning < amberTop

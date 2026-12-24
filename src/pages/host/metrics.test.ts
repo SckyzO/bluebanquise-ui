@@ -149,17 +149,24 @@ describe('bands', () => {
     ]);
   });
 
-  it('ends one step above the highest line, for a metric with no maximum', () => {
+  it("ends at the metric's own top, for thresholds under it", () => {
+    expect(bands(metric('temperature'), [60], { warning: 75, critical: 85 })).toEqual([
+      { from: 75, to: 85, intent: 'warning' },
+      { from: 85, to: 90, intent: 'danger' },
+    ]);
+  });
+
+  it('ends one step above the highest line, for one at that top or past it', () => {
     expect(bands(metric('temperature'), [60], { warning: 75, critical: 95 })).toEqual([
       { from: 75, to: 95, intent: 'warning' },
       { from: 95, to: 105, intent: 'danger' },
     ]);
+    expect(bands(metric('temperature'), [60], { warning: 75, critical: 90 }).at(-1)!.to).toBe(100);
   });
 
-  it('ends no lower than the top of the zone, nor than the highest point', () => {
-    const low = { warning: 60, critical: 70 };
-    expect(bands(metric('temperature'), [50], low).at(-1)!.to).toBe(90);
-    expect(bands(metric('temperature'), [50, 107], low).at(-1)!.to).toBe(107);
+  it('ends no lower than the highest point', () => {
+    const at = { warning: 75, critical: 85 };
+    expect(bands(metric('temperature'), [50, 107], at).at(-1)!.to).toBe(107);
   });
 
   it('is one band for one severity, up to the top', () => {

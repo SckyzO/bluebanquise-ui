@@ -525,7 +525,7 @@ describe('the thresholds of the alert rules', () => {
     expect(linesOf('Temperature')).toEqual([75, 85]);
     expect(chartOf('Temperature').referenceBands).toEqual([
       { from: 75, to: 85, intent: 'warning' },
-      { from: 85, to: 95, intent: 'danger' },
+      { from: 85, to: 90, intent: 'danger' },
     ]);
     expect(beside('Temperature')).toBe('HostPhysicalComponentTooHot fires after 15 min above');
     // Load and Power have no line, no text, and ask nothing.
