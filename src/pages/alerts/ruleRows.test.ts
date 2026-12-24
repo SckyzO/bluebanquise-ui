@@ -156,6 +156,14 @@ describe('ruleRows', () => {
         expect(found).toEqual({ kind: 'inhibited', count: 1, hosts: [] });
       });
 
+      it('one with no severity is not the silenced critical of its name', () => {
+        const rules = rulesOf({ labels: {} }, { labels: CRITICAL });
+        const plain = { alertname: 'HostOutOfMemory' };
+        const alerts = [{ ...there('silenced', { ...plain, ...CRITICAL }), ...CRITICAL } as Alert];
+        const found = nowOf([alert({ host: null, labels: plain })], alerts, true, rules);
+        expect(found).toEqual({ kind: 'firing', count: 1, hosts: [] });
+      });
+
       it('a silenced one that the list still shows as pending is silenced', () => {
         const labels = pdu('pdu1');
         const alerts = [am('pending', { host: null, labels }), there('silenced', labels)];

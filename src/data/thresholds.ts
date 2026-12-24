@@ -117,17 +117,18 @@ const BADGE_ORDER: Record<Badge, number> = {
 const SEVERITY_ORDER: Record<RuleLine['severity'], number> = { critical: 0, warning: 1 };
 
 /**
- * The alerts of Alertmanager for one of Prometheus. On a host, all those of its name and severity.
- * With no host, the labels alone tell two apart: Alertmanager's has all of them, and the external
- * ones that Prometheus adds. A twin with more labels has them too, so the fewest win.
+ * The alerts of Alertmanager for one of Prometheus, of its severity. On a host, all those of its
+ * name. With no host, the labels alone tell two apart: Alertmanager's has all of them, and the
+ * external ones that Prometheus adds. A twin with more labels has them too, so the fewest win.
+ * Two cases escape it. An alert that Alertmanager does not have yet is taken for a twin with more
+ * labels. One with a label that `alert_relabel_configs` rewrites finds none: silenced, it still
+ * reads as firing.
  */
 function pairedWith(alert: RuleAlert, alerts: Alert[]): Alert[] {
   // The pending ones of the list come from Prometheus.
-  const there = alerts.filter((a) => a.state !== 'pending');
+  const there = alerts.filter((a) => a.state !== 'pending' && a.severity === alert.severity);
   if (alert.host !== null) {
-    return there.filter(
-      (a) => a.name === alert.name && a.severity === alert.severity && a.host === alert.host
-    );
+    return there.filter((a) => a.name === alert.name && a.host === alert.host);
   }
   const labels = Object.entries(alert.labels);
   const size = (a: Alert) => Object.keys(a.labels).length;
