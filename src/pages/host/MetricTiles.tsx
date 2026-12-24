@@ -81,8 +81,9 @@ function Tile({
         ) : (
           last !== undefined &&
           data.length > 0 && (
-            // On one line: the tooltip would wrap to the width of the tile.
-            <div className="whitespace-nowrap">
+            // The tooltip, which would wrap to the width of the tile, stays on one line, above the
+            // charts of the next tiles.
+            <div className="relative whitespace-nowrap hover:z-10">
               <Sparkline
                 data={data}
                 variant="line"
@@ -122,6 +123,7 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
       title="Metrics"
       icon={SECTION_ICONS.metrics}
       fill
+      overflow
       meta={
         // The note is about the range's history: on a narrow card the two wrap together.
         <span className="inline-flex items-center gap-1.5">
