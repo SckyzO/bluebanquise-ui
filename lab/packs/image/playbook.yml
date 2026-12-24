@@ -1,5 +1,9 @@
 # Run once, while the image is built, with --skip-tags service: the container has no systemd.
+# Operation runs as conman and calls bluebanquise-power: their two roles come first.
 - hosts: mg1
   connection: local
   roles:
+    - bluebanquise.infrastructure.conman
+    - bluebanquise.infrastructure.bluebanquise_power
     - bluebanquise.management.bluebanquise_supervision
+    - bluebanquise.management.bluebanquise_operation

@@ -109,8 +109,8 @@ expect_calls() { # <what> <line...>
 }
 no_docker() { [ ! -s "$FAKE_LOG" ] || fail "$1: docker was called"; }
 
-build_packs() { echo "build -t $packs_tag --build-context management=$1 lab/packs/image"; }
-pinned=$(build_packs "https://github.com/bluebanquise/bluebanquise.git#$commit:collections/management")
+build_packs() { echo "build -t $packs_tag --build-context collections=$1 lab/packs/image"; }
+pinned=$(build_packs "https://github.com/bluebanquise/bluebanquise.git#$commit:collections")
 build_node="build -t $node_tag lab/packs/node"
 
 # 1. The images: the packs' from the pinned commit, the nodes', and the site's when it is asked for.
@@ -121,34 +121,48 @@ expect_calls "image site: three builds" "$pinned" "$build_node" "build -t $site_
 
 # 2. PACKS_DIR: a clone, by an absolute or a relative path.
 clone="$dir/clone"
-mkdir -p "$clone/collections/management"
-: > "$clone/collections/management/galaxy.yml"
+for collection in management infrastructure; do
+  mkdir -p "$clone/collections/$collection"
+  : > "$clone/collections/$collection/galaxy.yml"
+done
 clone=$(cd "$clone" && pwd -P)
 for path in "$clone" "$(realpath --relative-to=. "$clone")"; do
   PACKS_DIR="$path" packs 0 image
-  expect_calls "PACKS_DIR=$path: the clone's collection is built" "$(build_packs "$clone/collections/management")" "$build_node"
+  expect_calls "PACKS_DIR=$path: the clone's collections are built" "$(build_packs "$clone/collections")" "$build_node"
 done
 
-# 3. A PACKS_DIR that is no clone stops before any docker call.
-for cmd in image up; do
-  PACKS_DIR=/nowhere packs 1 "$cmd"
-  grep -qxF "lab-packs: /nowhere/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" "$dir/out" || fail "PACKS_DIR=/nowhere $cmd: no message"
-  no_docker "PACKS_DIR=/nowhere $cmd"
+# 3. A PACKS_DIR that is no clone, or that lacks one of the two collections, stops before any docker
+#    call and names the file it misses.
+for missing in management infrastructure; do
+  partial="$dir/without-$missing"
+  cp -R "$clone" "$partial"
+  rm "$partial/collections/$missing/galaxy.yml"
+  for cmd in image up; do
+    PACKS_DIR="$partial" packs 1 "$cmd"
+    grep -qxF "lab-packs: $partial/collections/$missing/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" "$dir/out" || fail "a clone without $missing, $cmd: no message"
+    no_docker "a clone without $missing, $cmd"
+  done
 done
+PACKS_DIR=/nowhere packs 1 image
+grep -qF "lab-packs: /nowhere/collections/management/galaxy.yml not found" "$dir/out" || fail "PACKS_DIR=/nowhere: no message"
+no_docker "PACKS_DIR=/nowhere"
 
-# 4. up: the packs and their nodes only, then the probe daemon let go once the nodes answer.
+# 4. up: the packs, their nodes and the BMCs only, then the probe daemon and Operation's worker let go
+#    once the nodes answer.
 up_files="-f lab/packs/compose.yml -f lab/packs/compose.up.yml"
 project="bbui-lab-packs-$hash-up"
 up_calls() { # <what> <compose files>
-  [ "$(sed -n 1p "$FAKE_LOG")" = "compose -p $project $2 up -d --wait --wait-timeout 60 packs c001 c002 g001" ] || fail "$1: the services started"
-  sed -n 2p "$FAKE_LOG" | grep -qE "^compose -p $project $2 exec -T packs bash -c .*/dev/tcp/.*touch /faults/start-probes" || fail "$1: the probe daemon is not let go after the nodes answer"
+  [ "$(sed -n 1p "$FAKE_LOG")" = "compose -p $project $2 up -d --wait --wait-timeout 60 packs c001 c002 g001 bmc" ] || fail "$1: the services started"
+  sed -n 2p "$FAKE_LOG" | grep -qE "^compose -p $project $2 exec -T packs bash -c .*/dev/tcp/.*touch /faults/start-probes /faults/start-worker$" || fail "$1: the probe daemon and the worker are not let go after the nodes answer"
   [ "$(wc -l < "$FAKE_LOG")" -eq 2 ] || fail "$1: not two docker calls"
   [ "$(cut -d' ' -f1-3 "$FAKE_ENV" | sort -u)" = "$packs_tag $node_tag $site_tag" ] || fail "$1: the images are not this worktree's"
 }
 packs 0 up
 up_calls "up" "$up_files"
-for line in "http://127.0.0.1:18180/webui/supervision/" "lab/users/users.yml" \
-  "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'"; do
+for line in "http://127.0.0.1:18180/webui/supervision/" "http://127.0.0.1:18180/webui/operation/" "lab/users/users.yml" \
+  "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'" \
+  "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo dead > /faults/c001/bmc'" \
+  "docker compose -p $project exec packs sh -c 'echo \"c001 login:\" >> /faults/console/c001.log'"; do
   grep -qF "$line" "$dir/out" || fail "up does not print: $line"
 done
 FAKE_PS="$here" packs 0 up

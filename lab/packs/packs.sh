@@ -6,8 +6,9 @@
 #         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both,
 #         the report (report.ts), then everything down, whatever happened. What each side gave stays
 #         in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
-#   up    The real packs and their three nodes, without the lab's side (make lab-packs-up), on
-#         127.0.0.1:18180, one per machine. The probe daemon starts once the nodes answer.
+#   up    The real packs, their three nodes and the BMCs, without the lab's side (make lab-packs-up),
+#         on 127.0.0.1:18180, one per machine. The probe daemon and Operation's worker start once the
+#         nodes answer.
 #   down  The packs of up stopped, and their volume dropped (make lab-packs-down).
 #   clean-image The packs' and the nodes' images removed (make clean-lab-packs). The site's is
 #         lab-image's.
@@ -37,18 +38,21 @@ LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
 export LAB_PACKS_RESULTS LAB_PACKS_SOURCE
 export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_IMAGE LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE
 
-# The collection the image installs, and the compose file that a clone adds.
-management=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections/management
+# The folder of the two collections the image installs, and the compose file that a clone adds.
+collections=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections
 clone_file=()
 # Reads PACKS_DIR, for the commands that build or start the packs. Empty is unset: make exports it.
 use_clone() {
   [ -n "${PACKS_DIR:-}" ] || return 0
-  if [ ! -f "$PACKS_DIR/collections/management/galaxy.yml" ]; then
-    echo "lab-packs: $PACKS_DIR/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" >&2
-    exit 1
-  fi
-  management=$(cd "$PACKS_DIR/collections/management" && pwd -P)
-  PACKS_PROBES=$management/roles/bluebanquise_supervision/files/probes
+  local collection
+  for collection in management infrastructure; do
+    if [ ! -f "$PACKS_DIR/collections/$collection/galaxy.yml" ]; then
+      echo "lab-packs: $PACKS_DIR/collections/$collection/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" >&2
+      exit 1
+    fi
+  done
+  collections=$(cd "$PACKS_DIR/collections" && pwd -P)
+  PACKS_PROBES=$collections/management/roles/bluebanquise_supervision/files/probes
   LAB_PACKS_SOURCE="the clone at $(cd "$PACKS_DIR" && pwd -P), not the pinned commit"
   export PACKS_PROBES
   clone_file=(-f lab/packs/compose.clone.yml)
@@ -143,20 +147,25 @@ packs_up() {
   fi
   up+=("${clone_file[@]}")
   trap '[ $? -eq 0 ] || echo "lab-packs-up: failed: make lab-packs-down removes what it left" >&2' EXIT
-  "${up[@]}" up -d --wait --wait-timeout 60 packs c001 c002 g001
-  # The daemon latches an error on a node that does not answer SSH yet.
+  "${up[@]}" up -d --wait --wait-timeout 60 packs c001 c002 g001 bmc
+  # The probe daemon latches an error on a node that does not answer SSH yet. The BMCs answer: up waited.
   # shellcheck disable=SC2016 # The variables are the container's.
-  "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes'
+  "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes /faults/start-worker'
   echo "Supervision: http://127.0.0.1:18180/webui/supervision/"
+  echo "Operation: http://127.0.0.1:18180/webui/operation/"
   echo "Logins: lab/users/users.yml"
   echo "A fault on c001, which its next probe finds:"
   echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'"
+  echo "The BMC of c001 dead, until that file goes:"
+  echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo dead > /faults/c001/bmc'"
+  echo "A line in the console of c001:"
+  echo "  docker compose -p $up_project exec packs sh -c 'echo \"c001 login:\" >> /faults/console/c001.log'"
 }
 
 case "${1:-}" in
   image)
     use_clone
-    docker build -t "$LAB_PACKS_IMAGE" --build-context "management=$management" lab/packs/image
+    docker build -t "$LAB_PACKS_IMAGE" --build-context "collections=$collections" lab/packs/image
     docker build -t "$LAB_PACKS_NODE_IMAGE" lab/packs/node
     if [ "${2:-}" = site ]; then docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .; fi
     ;;

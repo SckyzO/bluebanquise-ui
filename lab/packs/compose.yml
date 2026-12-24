@@ -9,7 +9,9 @@
 # lab/compose.yml. Measured on 2026-12-23 (docker exec <container> cat /sys/fs/cgroup/memory.peak
 # every second) over two runs of make lab-packs: the packs 143 MiB, a node 35 MiB, the site 121 MiB,
 # Apache 29 MiB, the runner 65 MiB. The packs' limit is set by a login burst instead, 217 MiB under
-# 200 logins, 8 at a time, and the site's is the one of lab/compose.yml, for the same reason.
+# 200 logins, 8 at a time, and the site's is the one of lab/compose.yml, for the same reason. Both
+# figures of the packs are Supervision's alone. With Operation at work, on 2026-12-24: the packs 171 MiB,
+# the BMCs 22 MiB.
 services:
   # The packs' daemons and their Apache, as on a management host.
   packs:
@@ -23,12 +25,12 @@ services:
     volumes:
       - faults:/faults
       - ../users:/etc/bluebanquise/webui:ro
-    # Healthy when the API answers through Apache, with a login asked for, and the exporter answers.
+    # Healthy when both APIs answer through Apache, with a login asked for, and the exporter answers.
     healthcheck:
       test:
         [
           'CMD-SHELL',
-          '[ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/supervision/api/summary)" = 401 ] && curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
+          'for pack in supervision operation; do [ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/$$pack/api/summary)" = 401 ] || exit 1; done; curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
         ]
       interval: 30s
       start_period: 30s
@@ -52,6 +54,25 @@ services:
   g001:
     <<: *node
     hostname: g001
+
+  # The BMCs of the three nodes, in Redfish: one server, which tells them apart by name.
+  bmc:
+    image: ${LAB_PACKS_NODE_IMAGE:?}
+    pull_policy: never
+    command: [/usr/sbin/lab-bmc]
+    init: true
+    mem_limit: 64m
+    networks:
+      real:
+        aliases: [c001-bmc, c002-bmc, g001-bmc]
+    volumes:
+      - faults:/faults:ro
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/443']
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+    labels: *labels
 
   # The lab's site, as in lab/compose.yml, answering as today's packs. None of the tools runs: it
   # needs their addresses all the same.
@@ -120,7 +141,8 @@ networks:
   lab: {}
 
 volumes:
-  # The faults of the nodes. In memory, and writable by the runner, which is not root.
+  # The faults of the nodes and of their BMCs, and the console logs. In memory, and writable by the
+  # runner, which is not root.
   faults:
     driver: local
     driver_opts: { type: tmpfs, device: tmpfs, o: 'mode=1777' }
