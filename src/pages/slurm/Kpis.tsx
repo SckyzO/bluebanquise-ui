@@ -3,11 +3,10 @@ import { Activity, CircleCheck, CircleX, Cpu, CirclePause, Gpu, TriangleAlert } 
 import { useMemo } from 'react';
 import { Needs } from '../../app/notConnected';
 import type { Snapshot } from '../../data/model';
-import { noDataText } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
 import { MetricKpi } from '../overview/MetricKpi';
 import { useTile } from '../overview/useTile';
-import { selectNodesState } from './selectors';
+import { selectNodesState, STALE } from './selectors';
 import { countSlurm } from './stats';
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -29,28 +28,30 @@ function JobsKpi() {
 export function Kpis() {
   const hosts = useSnapshot(selectHosts);
   const { waiting, stale, notRead } = useSnapshot(selectNodesState);
-  const cpu = useTile('cpuAllocated', false, 100);
-  const gpu = useTile('gpuAllocated', false, 100);
+  const cpu = useTile('cpuAllocated', false, 100, false);
+  const gpu = useTile('gpuAllocated', false, 100, false);
   const counts = useMemo(() => countSlurm(hosts), [hosts]);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const production = counts.idle + counts.mix + counts.alloc;
   // In the place of a count: no answer yet, or a summary too old to count from.
   const none = waiting !== null ? 'No data yet' : stale ? 'Stale' : null;
-  const why =
-    notRead ?? (waiting !== null ? noDataText(waiting) : stale ? 'Slurm data is stale' : null);
+  const why = waiting ?? notRead ?? (stale ? STALE : null);
+  // Amber is for a source that answered and went quiet: no data yet reads neutral.
+  const old = none === 'Stale';
   return (
     <KpiGrid>
       <KpiCard
         label="In production"
         icon={CircleCheck}
         value={none ?? `${production} / ${total}`}
+        intent={old ? 'warning' : 'neutral'}
         sub={why ?? `${counts.idle} idle, ${counts.mix} mixed, ${counts.alloc} allocated`}
       />
       <KpiCard
         label="Out of production"
         icon={CirclePause}
         value={none ?? counts.drain + counts.down}
-        intent={none === null && counts.down > 0 ? 'danger' : 'neutral'}
+        intent={old ? 'warning' : none === null && counts.down > 0 ? 'danger' : 'neutral'}
         delta={
           none === null ? (
             <span className="flex flex-wrap gap-1.5">
@@ -72,7 +73,6 @@ export function Kpis() {
         tile={cpu}
         unit="%"
         sub={none === null ? `of the CPUs of ${total} Slurm nodes` : 'of the Slurm CPUs'}
-        spark={false}
       />
       {!gpu.absent && (
         <MetricKpi
@@ -82,7 +82,6 @@ export function Kpis() {
           tile={gpu}
           unit="%"
           sub="of the Slurm GPUs"
-          spark={false}
         />
       )}
       <Needs part="slurmrestd" instead={null}>

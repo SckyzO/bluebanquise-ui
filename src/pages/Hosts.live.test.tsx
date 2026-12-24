@@ -116,6 +116,12 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     }
   );
 
+  it('calls no host out of Slurm while the summary of Slurm names none', async () => {
+    const started = () => json({ ...summaryNow('slurm'), hosts: {} });
+    await openLive('/hosts', { [SUMMARIES.slurm]: started }, role);
+    expect(column('Slurm')).toEqual(Array(6).fill('Unknown'));
+  });
+
   it('waits for Supervision under a state filter that matches nothing', async () => {
     await openLive('/hosts?state=ok', { [SUMMARIES.supervision]: down }, role);
     expect(description()).toBe(header('0 of 6 hosts. No answer yet from Supervision.'));

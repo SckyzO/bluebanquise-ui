@@ -14,6 +14,7 @@ import {
   SILENCES,
   SLURM_HOSTS,
   SUMMARIES,
+  summaryNow,
 } from '../live/fixtures/site';
 import {
   ALERTMANAGER_DOWN,
@@ -446,6 +447,22 @@ describe('a filter that needs a pack, on the alerts of a live site', () => {
     expect(card('Alerts').getByText('No data yet')).toBeVisible();
     expect(card('Alerts').getByText(sentence)).toBeVisible();
     expect(main()).not.toHaveTextContent('No alert matches');
+  });
+
+  // A pack that has just started: its summary names no host yet.
+  const started = () => json({ ...summaryNow('slurm'), hosts: {} });
+
+  it('matches by the list of a pack whose summary names no host yet', async () => {
+    await openLive('/alerts?partition=cpu', { [SUMMARIES.slurm]: started });
+    expect(card('Alerts').getByText(/^\d alerts? in \d groups?,/)).toBeVisible();
+  });
+
+  it('says that the list is refused while the summary names no host', async () => {
+    await openLive('/alerts?partition=cpu', {
+      [SUMMARIES.slurm]: started,
+      [SLURM_HOSTS]: forbidden,
+    });
+    expect(card('Alerts').getByText('Your account cannot read the Slurm pack.')).toBeVisible();
   });
 
   it.each([

@@ -12,7 +12,7 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { useRunAction } from '../../components/useRunAction';
 import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { selectNodesState } from './selectors';
+import { selectNodesState, STALE } from './selectors';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
@@ -132,7 +132,7 @@ export function OutOfProduction() {
             columns={columns}
             rowKey={(h) => h.name}
             // Old data cannot say that no node is out.
-            emptyTitle={stale ? 'Slurm data is stale' : 'Every node is in production'}
+            emptyTitle={stale ? STALE : 'Every node is in production'}
             emptyDescription={
               stale
                 ? (notRead ?? 'No node can be called in production from old data.')

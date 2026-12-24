@@ -423,6 +423,16 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(screen.getByText('No data yet from Operation')).toBeVisible();
   });
 
+  // A pack that has just started: its summary names no host yet.
+  const started = () => json({ ...summaryNow('slurm'), hosts: {} });
+
+  it('calls no host out of Slurm while the summary of Slurm names none', async () => {
+    await openLive('/', { [SUMMARIES.slurm]: started }, role);
+    layer('slurm');
+    expect(host('c017')).toHaveAccessibleName('c017, Unknown or old data');
+    expect(map()).toHaveTextContent('Not a Slurm node 0');
+  });
+
   it('says on the tile of a pack that the account cannot read it', async () => {
     await openLive('/', { [SUMMARIES.supervision]: forbidden }, role);
     expect(sourceTile('Supervision')).toHaveTextContent('Your account cannot read Supervision.');
@@ -470,6 +480,15 @@ describe('the recent actions of a live site', () => {
     await openLive('/', answers);
     expect(screen.getByText(`No data yet from ${pack}`)).toBeVisible();
     expect(screen.queryByText('No action yet')).toBeNull();
+  });
+
+  it('says that the jobs are refused while the summary of Slurm names no host', async () => {
+    await openLive('/', {
+      [SUMMARIES.slurm]: () => json({ ...summaryNow('slurm'), hosts: {} }),
+      [OPERATION_JOBS]: none,
+      [SLURM_JOBS]: forbidden,
+    });
+    expect(main()).toHaveTextContent('No data yet from SlurmYour account cannot read Slurm.');
   });
 
   it('shows the jobs of the pack that answered', async () => {

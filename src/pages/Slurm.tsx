@@ -8,7 +8,6 @@ import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
 import type { Snapshot } from '../data/model';
-import { noDataText } from '../data/noData';
 import { readRefreshError } from '../data/refreshError';
 import { DrainForm } from './slurm/DrainForm';
 import { Jobs } from './slurm/Jobs';
@@ -53,11 +52,10 @@ export function Slurm() {
       <PageHeader
         as="h1"
         title="Slurm"
+        // Once nothing is waited for, the pack has answered, and given its period.
         description={
-          waiting !== null
-            ? noDataText(waiting)
-            : // An answered pack gives its period.
-              `${partitions.length} ${partitions.length === 1 ? 'partition' : 'partitions'}, read every ${every(refresh!)} by the Slurm pack`
+          waiting ??
+          `${partitions.length} ${partitions.length === 1 ? 'partition' : 'partitions'}, read every ${every(refresh!)} by the Slurm pack`
         }
       />
       <OldData />

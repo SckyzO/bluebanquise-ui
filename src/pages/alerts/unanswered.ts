@@ -1,6 +1,6 @@
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
-import type { Unanswered } from '../../data/noData';
+import { reasonOf, type Unanswered } from '../../data/noData';
 import { FILTER_LABELS, filterAlerts, SEVERITIES, type AlertFilter } from './groups';
 
 /**
@@ -28,9 +28,9 @@ export function unanswered(
     return { read: reads.inventory, source: 'the host list' };
   }
   if (filter.partition !== undefined && canRead && slurmInstalled) {
-    // The pack is asked for its list once its summary has answered: until then the reason is there.
-    const read = reads.slurmSummary.asOf === null ? reads.slurmSummary : reads.slurmHosts;
-    if (read.asOf === null) return { read, source: 'the Slurm pack' };
+    if (reads.slurmHosts.asOf === null) {
+      return { read: reasonOf(reads.slurmSummary, reads.slurmHosts), source: 'the Slurm pack' };
+    }
   }
   return null;
 }

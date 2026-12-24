@@ -16,7 +16,6 @@ import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { lookOf as styleLook } from '../../components/nodeMapStyle';
 import { StateMark } from '../../components/StateMark';
-import type { Unanswered } from '../../data/noData';
 import type { PartitionRow } from './partitions';
 import {
   loadLayoutChoice,
@@ -135,7 +134,8 @@ export function Partitions({
   waiting,
 }: {
   rows: PartitionRow[];
-  waiting: Unanswered | null;
+  /** Why there is no partition to give yet; null once there is. */
+  waiting: string | null;
 }) {
   const { slurm } = useConfig();
   const { style } = useNodeMapStyle();

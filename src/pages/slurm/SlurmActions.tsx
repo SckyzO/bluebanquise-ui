@@ -3,6 +3,7 @@ import { ActionsTable } from '../../components/ActionsTable';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import type { Snapshot } from '../../data/model';
+import { reasonOf } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
 
 const selectActions = (s: Snapshot) => s.actions;
@@ -13,8 +14,6 @@ export function SlurmActions() {
   const actions = useSnapshot(selectActions);
   const now = useSnapshot(selectNow);
   const { slurmSummary, slurmJobs } = useSnapshot(selectReads);
-  // The jobs are not asked before the pack has answered: until then, the summary says why.
-  const read = slurmSummary.asOf === null ? slurmSummary : slurmJobs;
   const rows = useMemo(
     () =>
       actions
@@ -27,10 +26,10 @@ export function SlurmActions() {
     <Panel
       title="Last Slurm actions"
       sub="Drain and resume through the Slurm pack: one root-owned wrapper, run through one sudo rule"
-      flush={read.asOf !== null}
+      flush={slurmJobs.asOf !== null}
     >
-      {read.asOf === null ? (
-        <NoDataYet waiting={{ read, source: 'Slurm' }} />
+      {slurmJobs.asOf === null ? (
+        <NoDataYet waiting={{ read: reasonOf(slurmSummary, slurmJobs), source: 'Slurm' }} />
       ) : (
         <ActionsTable
           rows={rows}

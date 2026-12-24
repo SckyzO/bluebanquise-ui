@@ -5,7 +5,7 @@ import { RECENT_ROWS } from '../../app/preferences';
 import { ActionsTable } from '../../components/ActionsTable';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { Snapshot } from '../../data/model';
-import { noDataText } from '../../data/noData';
+import { noDataText, reasonOf } from '../../data/noData';
 import { hasOperation, hasSlurm, hasSupervision } from '../../data/packs';
 import { joinNames } from '../../data/production';
 import { useSnapshot, useSource } from '../../data/source';
@@ -34,9 +34,7 @@ export function RecentActions() {
   const named = [...(supervision && can.actions ? (['supervision'] as const) : []), ...listing];
   const packs = `${joinNames(named.map((p) => PACK_NAMES[p]))} ${named.length === 1 ? 'pack' : 'packs'}`;
   const waited = listing.find((pack) => reads[`${pack}Jobs`].asOf === null);
-  // A list is not asked before its pack has answered: until then, the summary says why.
-  const summary = waited && reads[`${waited}Summary`];
-  const read = summary && (summary.asOf === null ? summary : reads[`${waited}Jobs`]);
+  const read = waited && reasonOf(reads[`${waited}Summary`], reads[`${waited}Jobs`]);
   return (
     <Card padding="none">
       <Card.Header>

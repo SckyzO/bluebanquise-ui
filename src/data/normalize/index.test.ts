@@ -616,6 +616,25 @@ describe('fromWire', () => {
       });
     });
 
+    describe('a summary that names no host', () => {
+      const empty = (pack: 'slurm' | 'operation') => {
+        const summaries = whole().summaries;
+        const part = summaries[pack];
+        const data = { ...part.data!, hosts: {} };
+        return snap({ summaries: { ...summaries, [pack]: { ...part, data } } });
+      };
+
+      it('is no answer about the nodes for Slurm, whose tile stays', () => {
+        const { reads, sources } = empty('slurm');
+        expect(reads.slurmSummary).toEqual({ asOf: null, failure: null });
+        expect(sources.slurm).toEqual(snapshot.sources.slurm);
+      });
+
+      it('is an answer for another pack', () => {
+        expect(empty('operation').reads.operationSummary.asOf).toBe(NOW);
+      });
+    });
+
     describe('an installed Supervision that never answered', () => {
       it.each([
         ['yet', null],

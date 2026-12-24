@@ -86,6 +86,9 @@ const NONE_LOST: Snapshot['unreached'] = [];
 
 const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, failure });
 
+const namesNoHost = ({ data }: Part<SummaryV1>) =>
+  data !== null && Object.keys(data.hosts).length === 0;
+
 /** The part of a read whose last answer says nothing. */
 const unanswered = ({ failure }: Part<unknown>): Part<never> => ({ ...NO_PART, failure });
 
@@ -145,7 +148,7 @@ function errorsOf(
  * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
  * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
  * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
- * it. Nothing here does so for Supervision's events, the audit and the series. `rules` are the
+ * it. Nothing here does so for Supervision's events and the audit. `rules` are the
  * site's: which host an alert is about, and which alerts it leaves out. `slurmTimeZone` is the zone
  * of the Slurm server, null for the browser's own.
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
@@ -229,7 +232,9 @@ export function fromWire(
       jobs: stateOf(parts.jobs),
       supervisionSummary: stateOf(supervision),
       operationSummary: stateOf(operation),
-      slurmSummary: stateOf(slurm),
+      // A pack that has just started names no host until its worker has read Slurm: no answer about
+      // the nodes yet. Slurm alone: nothing says the other packs do the same.
+      slurmSummary: stateOf(namesNoHost(slurm) ? unanswered(slurm) : slurm),
       supervisionHosts: stateOf(parts.supervisionHosts),
       slurmHosts: stateOf(parts.slurmHosts),
       operationJobs: stateOf(packJobs.operation),

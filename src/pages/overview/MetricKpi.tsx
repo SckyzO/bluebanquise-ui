@@ -58,7 +58,7 @@ export function Failure({ title, message }: { title: string; message: string }) 
   );
 }
 
-// One metric of Prometheus: the newest value, and the sparkline of the range unless `spark` is false.
+// One metric of Prometheus: the newest value, and the sparkline of the range for a tile that draws one.
 export function MetricKpi({
   label,
   icon,
@@ -66,7 +66,6 @@ export function MetricKpi({
   tile,
   unit,
   sub,
-  spark = true,
 }: {
   label: string;
   icon: ElementType;
@@ -74,14 +73,13 @@ export function MetricKpi({
   tile: Tile;
   unit: string;
   sub: string;
-  spark?: boolean;
 }) {
   return (
     <KpiCard
       label={label}
       // The line about the generated past is the chart's: a tile with none has no such line.
       labelTrailing={
-        <ExpressionNote kpi={kpi} {...(spark && { start: tile.start, since: tile.since })} />
+        <ExpressionNote kpi={kpi} {...(tile.spark && { start: tile.start, since: tile.since })} />
       }
       icon={icon}
       loading={tile.pending}
@@ -107,7 +105,7 @@ export function MetricKpi({
         </>
       }
       chart={
-        spark ? (
+        tile.spark ? (
           <TileVisual
             data={tile.data}
             points={tile.points}

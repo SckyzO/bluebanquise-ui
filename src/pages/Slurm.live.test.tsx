@@ -8,6 +8,7 @@ import slurmHosts from '../live/fixtures/slurm-hosts.json';
 import {
   absent,
   down,
+  hang,
   HOSTS,
   json,
   OPERATION_JOBS,
@@ -86,6 +87,8 @@ const summaryWith =
       hosts: hostsToo ? Object.fromEntries(all) : {},
     });
   };
+/** The summary of a pack that has just started: fresh, and it names no host. */
+const EMPTY_SUMMARY = summaryWith({ state: 'unknown', text: 'no data yet' }, 0, false);
 const NOT_READ_TEXT = 'Slurm not read: sinfo: error: Unable to contact slurm controller';
 const unreadSince = (age: number) => summaryWith({ state: 'error', text: NOT_READ_TEXT }, age);
 /** What the pack answers until its worker has read Slurm once. */
@@ -167,10 +170,7 @@ describe.each([
   });
 
   it('gives no node while the pack has not read Slurm yet', async () => {
-    await open({
-      [SUMMARIES.slurm]: summaryWith({ state: 'unknown', text: 'no data yet' }, 0, false),
-      [SLURM_HOSTS]: NOT_YET,
-    });
+    await open({ [SUMMARIES.slurm]: EMPTY_SUMMARY, [SLURM_HOSTS]: NOT_YET });
     expectNoNodes('No answer yet from Slurm.');
   });
 
@@ -179,8 +179,42 @@ describe.each([
       [SUMMARIES.slurm]: summaryWith({ state: 'error', text: NOT_READ_TEXT }, 0, false),
       [SLURM_HOSTS]: NOT_YET,
     });
-    expect(tile('In production')).toHaveTextContent(`No data yet${NOT_READ_TEXT}`);
-    expect(main().textContent).not.toMatch(ANSWERS);
+    expectNoNodes(NOT_READ_TEXT);
+  });
+
+  it('says that the host list is waited for, whatever the pack says of Slurm', async () => {
+    await open({
+      [HOSTS]: down,
+      [SUMMARIES.slurm]: summaryWith({ state: 'error', text: NOT_READ_TEXT }, 0, false),
+    });
+    expectNoNodes('No answer yet from the host list.');
+    expect(main()).not.toHaveTextContent(NOT_READ_TEXT);
+  });
+
+  it('says that the list is refused rather than what the pack said', async () => {
+    await open({
+      [SUMMARIES.slurm]: summaryWith({ state: 'error', text: NOT_READ_TEXT }, 0, false),
+      [SLURM_HOSTS]: forbidden,
+    });
+    expectNoNodes('Your account cannot read Slurm.');
+  });
+
+  it('gives no node from a list read before the summary names one', async () => {
+    await open({ [SUMMARIES.slurm]: EMPTY_SUMMARY });
+    expectNoNodes('No answer yet from Slurm.');
+    expect(main()).not.toHaveTextContent('Not a Slurm node');
+    expect(panel('Last Slurm actions')).toHaveTextContent('c[211-212]');
+  });
+
+  it.each([
+    ['refuses', forbidden, 'Your account cannot read Slurm.'],
+    ['is down', down, 'The tool does not answer'],
+  ])('gives no node once a restarted pack names none and its list %s', async (_, answer, why) => {
+    const { answers } = await open();
+    Object.assign(answers, { [SUMMARIES.slurm]: EMPTY_SUMMARY, [SLURM_HOSTS]: answer });
+    await pass(3 * MINUTE);
+    expectNoNodes(why);
+    expect(main()).not.toHaveTextContent('Not a Slurm node');
   });
 
   it('shows what the pack says once its data ages, counts nothing and grays the nodes', async () => {
@@ -190,6 +224,7 @@ describe.each([
     for (const label of ['In production', 'Out of production']) {
       expect(tile(label)).toHaveTextContent(`${label}Stale${NOT_READ_TEXT}`);
       expect(tile(label)).not.toHaveTextContent(/drained|idle/);
+      expect(within(tile(label)).getByText('Stale').closest('.text-amber-700')).not.toBeNull();
     }
     expect(tile('CPUs allocated')).toHaveTextContent('of the Slurm CPUs');
     const map = within(panel('Node map'));
@@ -325,5 +360,65 @@ describe('the figures of Prometheus on a live Slurm page', () => {
     await openLive('/slurm', { [RANGE]: noGpu });
     expect(within(main()).queryByText('GPUs allocated')).toBeNull();
     expect(tile('CPUs allocated')).toHaveTextContent('50.0 %');
+  });
+});
+
+describe('a tile with no chart, on a live Slurm page', () => {
+  /** Rejects the range of the page, or the last 30 s of the headline. */
+  const rejecting =
+    (rejects: 'range' | 'headline'): Answer =>
+    (query, signal) =>
+      Number(query.get('end')) - Number(query.get('start')) > 30 === (rejects === 'range')
+        ? json(error422, 422)
+        : flat(0.5)(query, signal);
+  const LABELS = ['CPUs allocated', 'GPUs allocated'];
+
+  it('keeps its figure when the range is rejected', async () => {
+    await openLive('/slurm', { [RANGE]: rejecting('range') });
+    for (const label of LABELS) {
+      expect(tile(label)).toHaveTextContent('50.0 %');
+      expect(tile(label)).not.toHaveTextContent(/No data|query failed/);
+    }
+  });
+
+  it('says nothing of a range that fails after it answered', async () => {
+    const { answers } = await openLive('/slurm');
+    answers[RANGE] = rejecting('range');
+    await pass(31 * SECOND);
+    for (const label of LABELS) {
+      expect(tile(label)).toHaveTextContent('50.0 %');
+      expect(tile(label)).not.toHaveTextContent('Could not refresh');
+    }
+  });
+
+  it.each([
+    ['waits for its headline, not for the range', 'headline', true],
+    ['does not wait for the range', 'range', false],
+  ])('%s', async (_, hangs, busy) => {
+    const answer: Answer = (query, signal) =>
+      Number(query.get('end')) - Number(query.get('start')) > 30 === (hangs === 'range')
+        ? hang(query, signal)
+        : flat(0.5)(query, signal);
+    await openLive('/slurm', { [RANGE]: answer });
+    for (const label of LABELS) {
+      // The skeleton of a card that loads hides its figure, which stays in the page.
+      expect(tile(label).querySelector('[aria-busy="true"]') !== null).toBe(busy);
+    }
+  });
+
+  it('says that its query failed when the headline is rejected', async () => {
+    await openLive('/slurm', { [RANGE]: rejecting('headline') });
+    for (const label of LABELS) {
+      expect(tile(label)).toHaveTextContent(`No dataThe query failed${error422.error}`);
+    }
+  });
+
+  it('says that there is no sample now', async () => {
+    const stopped: Answer = (query, signal) =>
+      Number(query.get('end')) - Number(query.get('start')) > 30
+        ? flat(0.5)(query, signal)
+        : json({ status: 'success', data: { resultType: 'matrix', result: [] } });
+    await openLive('/slurm', { [RANGE]: stopped });
+    for (const label of LABELS) expect(tile(label)).toHaveTextContent(`${label}—No sample now`);
   });
 });

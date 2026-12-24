@@ -25,6 +25,14 @@ export function noDataText({ read: { failure }, source }: Unanswered): string {
   return refusalText(failure, source) ?? `No answer yet from ${source}.`;
 }
 
+/**
+ * Which read says why a list of a pack has not come: the list's own when it has failed. With no
+ * failure, the summary's while it has not answered, since the list is not asked before it.
+ */
+export function reasonOf(summary: ReadState, list: ReadState): ReadState {
+  return list.failure === null && summary.asOf === null ? summary : list;
+}
+
 /** The host list, which every count of hosts needs, while it has not answered. */
 export function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
   return reads.inventory.asOf === null ? { read: reads.inventory, source: 'the host list' } : null;
