@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { useStoreQueue } from '../../components/useStoreWrite';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
@@ -46,7 +47,7 @@ const selectHosts = (s: Snapshot) => s.hosts;
 export function NowTab({ ops }: { ops: NowData }) {
   // Operators and admins read the free text; a viewer, states and names.
   const { canRead, canWrite } = useRole();
-  const claim = useClaim();
+  const claim = useClaim(useStoreQueue());
   const now = useSnapshot(selectNow);
   const nodes = useSnapshot(selectHosts);
   const known = useMemo(() => knownFacts(nodes), [nodes]);

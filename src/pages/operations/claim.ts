@@ -1,10 +1,10 @@
 // Claims, from Now's rows and from the issue panel: who else holds a set of nodes, Take it and Take
-// over… through the store's role gate (`useStoreWrite`), and whether the focus may move once the
-// store has answered.
+// over… through the store's queue (`useStoreQueue`), and whether the focus may move once the store
+// has answered.
 import { useCallback } from 'react';
 import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import type { StoreQueue } from '../../components/useStoreWrite';
 import type { Board } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSource } from '../../data/source';
@@ -29,15 +29,20 @@ export function othersOn(hosts: readonly string[], board: Board): OtherHolder[] 
     .sort((a, b) => (a.user < b.user ? -1 : a.user > b.user ? 1 : 0));
 }
 
+/** The key of a claim in the queue: Take over… is another write than Take it. */
+export const claimKey = (hosts: string[], takeOver: boolean) =>
+  `${takeOver ? 'take over' : 'claim'} ${fold(hosts)}`;
+
 /**
- * Take it, or with `takeOver` Take over: claims `hosts` for the user and toasts the nodes the store
- * took (D17), which are the ones it says: someone may have taken some of them since the board was
- * read. Gives them once the store has answered, none when it took none; null when `useStoreWrite`
- * gives false: a refusal, which it toasts, a role that cannot write, another claim under way.
+ * Take it, or with `takeOver` Take over, through `queue`: claims `hosts` for the user and toasts the
+ * nodes the store took (D17), which are the ones it says: someone may have taken some of them since
+ * the board was read. Gives them once the store has answered, none when it took none; null when
+ * nothing was written, for a role that cannot write, a refusal, which is toasted, or a second click.
  */
-export function useClaim(): (hosts: string[], takeOver: boolean) => Promise<string[] | null> {
+export function useClaim(
+  queue: StoreQueue
+): (hosts: string[], takeOver: boolean) => Promise<string[] | null> {
   const { store } = useSource();
-  const storeWrite = useStoreWrite();
   const { user } = useRole();
   return useCallback(
     async (hosts, takeOver) => {
@@ -48,9 +53,10 @@ export function useClaim(): (hosts: string[], takeOver: boolean) => Promise<stri
           ? { warning: `Already taken: ${fold(hosts)}` }
           : `You are on ${fold(result)}`;
       };
-      return (await storeWrite(done, () => store.claim(hosts, user, takeOver))) ? taken : null;
+      const key = claimKey(hosts, takeOver);
+      return (await queue(key, done, () => store.claim(hosts, user, takeOver))) ? taken : null;
     },
-    [store, storeWrite, user]
+    [store, queue, user]
   );
 }
 

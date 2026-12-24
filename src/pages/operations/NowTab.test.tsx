@@ -235,6 +235,52 @@ describe('NowTab', () => {
       }
     );
 
+    /** Take it on `nodes`, one after the other, on a store that has answered none of them. */
+    const takeAll = async (...nodes: string[]) => {
+      const answers = nodes.map(() => heldAnswer<string[]>());
+      const source = seededSource();
+      const claim = vi.spyOn(source.store, 'claim');
+      for (const { answer } of answers) claim.mockReturnValueOnce(answer);
+      renderNow('/operations', { source });
+      for (const node of nodes) {
+        const button = within(rowOf(node)).getByRole('button', { name: `Take it ${node}` });
+        act(() => button.focus());
+        await click(button);
+      }
+      return { claim, answers };
+    };
+
+    it('Take it on another row goes once the first has answered, and its row takes the focus', async () => {
+      const { claim, answers } = await takeAll('c145', 'c330');
+      expect(claim).toHaveBeenCalledExactlyOnceWith(['c145'], 'jdoe', false);
+      await act(async () => answers[0]!.resolve(['c145']));
+      expect(claim).toHaveBeenCalledTimes(2);
+      expect(claim).toHaveBeenLastCalledWith(['c330'], 'jdoe', false);
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c145');
+      expect(rowOf('c145')).not.toHaveFocus();
+      await act(async () => answers[1]!.resolve(['c330']));
+      expect(toast.success).toHaveBeenLastCalledWith('You are on c330');
+      expect(rowOf('c330')).toHaveFocus();
+    });
+
+    it('a claim the store refuses does not stop the next one', async () => {
+      const { claim, answers } = await takeAll('c145', 'c330');
+      await act(async () => answers[0]!.reject(new Error('The store does not answer')));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+        description: 'The store does not answer',
+      });
+      expect(claim).toHaveBeenLastCalledWith(['c330'], 'jdoe', false);
+      await act(async () => answers[1]!.resolve(['c330']));
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c330');
+    });
+
+    it('a second click on a button sends one claim, under way or waiting', async () => {
+      const { claim, answers } = await takeAll('c145', 'c145', 'c330', 'c330');
+      await act(async () => answers[0]!.resolve(['c145']));
+      await act(async () => answers[1]!.resolve(['c330']));
+      expect(claim.mock.calls.map(([hosts]) => hosts)).toEqual([['c145'], ['c330']]);
+    });
+
     it('a field, the panel or a dialog the user went to keeps the focus', async () => {
       const { answered } = await claimHeld('c145');
       const search = screen.getByLabelText('Filter nodes, causes, people');

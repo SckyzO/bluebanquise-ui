@@ -83,7 +83,7 @@ describe('JournalAdd', () => {
     expect(noteField()).toHaveValue('and the PSU');
   });
 
-  it('keeps the text of a note the store refuses, and focuses the field', async () => {
+  it('keeps the text of a note the store refuses, and gives Add the focus it lost', async () => {
     const { reject } = sendHeld();
     // As a browser does with a disabled button; jsdom leaves it the focus.
     act(() => addButton().blur());
@@ -92,8 +92,15 @@ describe('JournalAdd', () => {
       description: 'Unknown host c017.',
     });
     expect(noteField()).toHaveValue('swapped the fan');
-    expect(noteField()).toHaveFocus();
     expect(addButton()).toBeEnabled();
+    expect(addButton()).toHaveFocus();
+  });
+
+  it('focuses the field once the note is in, when the disabled button lost the focus', async () => {
+    const { resolve } = sendHeld();
+    act(() => addButton().blur());
+    await act(async () => resolve('n-1'));
+    expect(noteField()).toHaveFocus();
   });
 
   it('takes no focus from where the user went while the store was answering', async () => {

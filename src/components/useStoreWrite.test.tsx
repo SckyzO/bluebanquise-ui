@@ -6,7 +6,7 @@ import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import type { Can } from '../data/source';
 import { heldAnswer } from '../test-answer';
-import { useStoreWrite } from './useStoreWrite';
+import { useStoreQueue, useStoreWrite } from './useStoreWrite';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -225,5 +225,79 @@ describe('useStoreWrite', () => {
     };
     expect(await wrote({ ...CAN_NOTHING, store: true })).toBe(1);
     expect(await wrote({ ...CAN_ALL, store: false })).toBe(0);
+  });
+});
+
+describe('useStoreQueue', () => {
+  /** Three writes sent at once, `a`, `b` and `c`, each ending when the test says how. */
+  function three(wrapper = asRole('operator')) {
+    const hook = renderHook(() => useStoreQueue(), { wrapper });
+    const writes = { a: held(), b: held(), c: held() };
+    const ends = (['a', 'b', 'c'] as const).map((key) =>
+      hook.result.current(key, `Wrote ${key}`, writes[key].write)
+    );
+    return { ...hook, writes, ends };
+  }
+
+  it('sends the first in the call, and each other once the one before has answered', async () => {
+    const { writes, ends } = three();
+    expect(writes.a.write).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(writes.b.write).not.toHaveBeenCalled();
+    writes.a.resolve('1');
+    expect(await ends[0]).toBe(true);
+    await act(async () => {});
+    expect(writes.b.write).toHaveBeenCalledTimes(1);
+    expect(writes.c.write).not.toHaveBeenCalled();
+    writes.b.resolve('2');
+    writes.c.resolve('3');
+    expect(await Promise.all(ends)).toEqual([true, true, true]);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([['Wrote a'], ['Wrote b'], ['Wrote c']]);
+  });
+
+  it.each([
+    ['refused', new Error('Too long')],
+    ['no Error', 'a bug'],
+  ])('goes on after a write that fails: %s', async (_, why) => {
+    const { writes, ends } = three();
+    const first = ends[0]!.catch((e: unknown) => e);
+    writes.a.reject(why);
+    expect(await first).toBe(why instanceof Error ? false : why);
+    writes.b.resolve('2');
+    expect(await ends[1]).toBe(true);
+  });
+
+  it('gives null for a write under way or waiting already, and takes it again after', async () => {
+    const { result, writes, ends } = three();
+    const again = vi.fn(() => Promise.resolve('n'));
+    expect(await result.current('a', 'Again', again)).toBeNull();
+    expect(await result.current('c', 'Again', again)).toBeNull();
+    for (const { resolve } of Object.values(writes)) resolve('n');
+    await Promise.all(ends);
+    expect(again).not.toHaveBeenCalled();
+    expect(await result.current('a', 'Again', again)).toBe(true);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the role when a write goes, not when it is asked', async () => {
+    let role: Role = 'operator';
+    const { writes, ends, rerender } = three(({ children }) => asRole(role)({ children }));
+    role = 'viewer';
+    rerender();
+    writes.a.resolve('1');
+    expect(await Promise.all(ends)).toEqual([true, false, false]);
+    expect(writes.b.write).not.toHaveBeenCalled();
+    expect(writes.c.write).not.toHaveBeenCalled();
+  });
+
+  it('still sends what waits once the component has gone', async () => {
+    const { writes, ends, unmount } = three();
+    unmount();
+    writes.a.resolve('1');
+    writes.b.resolve('2');
+    writes.c.resolve('3');
+    expect(await Promise.all(ends)).toEqual([false, false, false]);
+    expect(writes.b.write).toHaveBeenCalledTimes(1);
+    expect(writes.c.write).toHaveBeenCalledTimes(1);
   });
 });

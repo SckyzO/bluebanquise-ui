@@ -1,8 +1,9 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Role } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
 import { CAN_NOTHING } from '../../data/fixtures/can';
@@ -438,7 +439,7 @@ describe('IssuePanel', () => {
       });
       return click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
     };
-    const result = () => screen.getByRole('dialog', { name: /^Drain 4 nodes: / });
+    const result = () => screen.getByRole('dialog', { name: /^Drain .+: \d of \d done$/ });
     const yours = () => screen.queryByText(/now yours\.$/);
 
     it("an action's result shows first, and says the nodes are yours once the claim is in", async () => {
@@ -465,16 +466,18 @@ describe('IssuePanel', () => {
     it('the claim of a second action goes once the first has answered, even refused', async () => {
       const { claim, claims, answer } = renderHeld();
       await drainAll();
+      // The same nodes again: the claim under way is theirs. Fewer nodes: another claim, which waits.
       await click(within(result()).getByRole('button', { name: 'Retry the 4 failed' }));
+      await click(within(result()).getByRole('button', { name: 'Retry c301' }));
       expect(claim).toHaveBeenCalledTimes(1);
       await act(async () => claims[0]!.reject(new Error('The store does not answer')));
       expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
         description: 'The store does not answer',
       });
       expect(claim).toHaveBeenCalledTimes(2);
-      expect(claim).toHaveBeenLastCalledWith(RACK, 'jdoe', false);
-      await answer(1, RACK);
-      expect(yours()).toHaveTextContent('c[301-304] are now yours.');
+      expect(claim).toHaveBeenLastCalledWith(['c301'], 'jdoe', false);
+      await answer(1, ['c301']);
+      expect(yours()).toHaveTextContent('c301 is now yours.');
     });
 
     it('a claim that answers once another dialog is open says nothing in it', async () => {
@@ -482,12 +485,13 @@ describe('IssuePanel', () => {
       await drainAll();
       fireEvent.click(within(result()).getByRole('button', { name: 'Close' }));
       await drainAll();
+      await click(within(result()).getByRole('button', { name: 'Retry c303' }));
       await answer(0, ['c301', 'c302']);
       expect(result()).toBeInTheDocument();
       expect(yours()).toBeNull();
       // Its own claim, which waited for the first, does.
-      await answer(1, ['c303', 'c304']);
-      expect(yours()).toHaveTextContent('c[303-304] are now yours.');
+      await answer(1, ['c303']);
+      expect(yours()).toHaveTextContent('c303 is now yours.');
     });
 
     it("I'm done goes while the claim of an action is under way", async () => {
@@ -500,6 +504,27 @@ describe('IssuePanel', () => {
       await click(within(panel()).getByRole('button', { name: "I'm done" }));
       expect(release).toHaveBeenCalledExactlyOnceWith(['c301'], 'jdoe');
       expect(toast.success).toHaveBeenLastCalledWith('You are no longer on c301');
+    });
+
+    it("I'm done on one item, then on another, goes for both, a refusal in the middle or not", async () => {
+      const { world, source, release } = renderHeld();
+      claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
+      claimHosts(world, ['c145'], 'jdoe', false, AT - HOUR);
+      await act(async () => void source.store.markRead('alice'));
+      const first = heldAnswer<void>();
+      release.mockReturnValueOnce(first.answer);
+      const done = () => screen.getByRole('button', { name: "I'm done" });
+      await click(done());
+      fireEvent.click(rowOf('c145'));
+      await click(done());
+      expect(release).toHaveBeenCalledExactlyOnceWith(RACK, 'jdoe');
+      await act(async () => first.reject(new Error('The store does not answer')));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+        description: 'The store does not answer',
+      });
+      expect(release).toHaveBeenCalledTimes(2);
+      expect(release).toHaveBeenLastCalledWith(['c145'], 'jdoe');
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are no longer on c145');
     });
 
     it('Take it takes no focus from the dialog or the field the user went to', async () => {
@@ -611,12 +636,12 @@ describe('IssuePanel', () => {
   const commentHeld = (text: string) => {
     const { answer, resolve, reject } = heldAnswer<string>();
     const source = renderAt('/operations?issue=c301');
-    vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
+    const addNote = vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
     const field = within(panel()).getByRole('textbox', { name: 'Add a comment' });
     fireEvent.change(field, { target: { value: text } });
     fireEvent.click(within(panel()).getByRole('button', { name: 'Comment' }));
     expect(field).toHaveValue('');
-    return { field, resolve, reject };
+    return { field, addNote, resolve, reject };
   };
 
   it('a comment the store refuses comes back to the field as it was typed', async () => {
@@ -633,6 +658,57 @@ describe('IssuePanel', () => {
     fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
     await act(async () => reject(new Error('The store does not answer')));
     expect(field).toHaveValue('CRAC unit 2 is on');
+  });
+
+  it('a second comment goes once the first has answered, and does not come back', async () => {
+    const { field, resolve } = commentHeld('cooling back');
+    const comment = within(panel()).getByRole('button', { name: 'Comment' });
+    fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
+    await click(comment);
+    expect(field).toHaveValue('');
+    await act(async () => resolve('n-1'));
+    expect(toast.success).toHaveBeenCalledTimes(2);
+    expect(field).toHaveValue('');
+    const thread = within(panel()).getByRole('list', { name: 'Thread' });
+    expect(thread).toHaveTextContent('CRAC unit 2 is on');
+  });
+
+  it('a comment that waits goes even once the panel shows another item', async () => {
+    const { field, addNote, resolve } = commentHeld('cooling back');
+    fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
+    await click(within(panel()).getByRole('button', { name: 'Comment' }));
+    fireEvent.click(rowOf('c145'));
+    await act(async () => resolve('n-1'));
+    expect(addNote).toHaveBeenCalledTimes(2);
+    expect(addNote).toHaveBeenLastCalledWith(RACK, 'CRAC unit 2 is on', 'jdoe');
+  });
+
+  it('a comment that waits is not sent once the role is lost', async () => {
+    const { answer, resolve } = heldAnswer<string>();
+    const source = createSimulatorSource(rackWorld());
+    const addNote = vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
+    vi.setSystemTime(AT);
+    function Page() {
+      const [role, setRole] = useState<Role>('operator');
+      return (
+        <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, setRole)}>
+          <button onClick={() => setRole('viewer')}>Become viewer</button>
+          <BatchRunner>
+            <Operations />
+          </BatchRunner>
+        </RoleContext>
+      );
+    }
+    render(<Page />, { wrapper: nowWrapper(source, 'operator', '/operations?issue=c301') });
+    for (const text of ['cooling back', 'CRAC unit 2 is on']) {
+      fireEvent.change(within(panel()).getByRole('textbox', { name: 'Add a comment' }), {
+        target: { value: text },
+      });
+      await click(within(panel()).getByRole('button', { name: 'Comment' }));
+    }
+    fireEvent.click(screen.getByText('Become viewer'));
+    await act(async () => resolve('n-1'));
+    expect(addNote).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back', 'jdoe');
   });
 
   it('a comment the store takes does not come back', async () => {

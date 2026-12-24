@@ -35,14 +35,14 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import { useStoreQueue } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import type { ProductionStep } from '../../data/production';
 import { useSnapshot, useSource } from '../../data/source';
 import { formatDuration } from './age';
-import { focusMoved, othersOn, useClaim } from './claim';
+import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf } from './facts';
 import { alertOf, itemOfHost } from './issues';
 import { ChipBadge } from './ItemsTable';
@@ -388,8 +388,9 @@ export function IssuePanel({
   const { store, can } = useSource();
   // With nothing to do on the nodes, the panel has no control and no box to check.
   const controls = can.actions || can.silences || can.store;
-  const storeWrite = useStoreWrite();
-  const claim = useClaim();
+  // What the user writes from the panel, whatever item it shows.
+  const queue = useStoreQueue();
+  const claim = useClaim(queue);
   const { board } = ops;
   const { now } = snapshot;
 
@@ -495,27 +496,24 @@ export function IssuePanel({
     });
   };
   // Acting claims the nodes it acted on that nobody holds (spec §7); a retry, nothing more, and the
-  // result keeps saying what the action took. A Back row is nobody's. These claims have a gate of
-  // their own, and each waits for the one before, so that none is dropped.
-  const claimSent = useStoreWrite();
-  const lastClaim = useRef(Promise.resolve());
-  const onSent = (sent: SentAction) => {
+  // result keeps saying what the action took. A Back row is nobody's. These claims have a queue of
+  // their own: I'm done does not wait for them.
+  const queueSent = useStoreQueue();
+  const onSent = async (sent: SentAction) => {
     if (item === null || CLAIMS_NOTHING.has(sent.key)) return;
-    const claimNodes = async () => {
-      let taken: string[] = [];
-      // The result says it: no toast.
-      const said = (result: string[]) => {
-        taken = result;
-        return null;
-      };
-      await claimSent(said, () => store.claim(sent.hosts, user, false));
-      if (taken.length === 0) return;
-      setYours((now) => ({
-        request,
-        hosts: now.request === request ? [...new Set([...now.hosts, ...taken])] : taken,
-      }));
+    let taken: string[] = [];
+    // The result says it: no toast.
+    const said = (result: string[]) => {
+      taken = result;
+      return null;
     };
-    lastClaim.current = lastClaim.current.then(claimNodes, claimNodes);
+    const key = claimKey(sent.hosts, false);
+    await queueSent(key, said, () => store.claim(sent.hosts, user, false));
+    if (taken.length === 0) return;
+    setYours((now) => ({
+      request,
+      hosts: now.request === request ? [...new Set([...now.hosts, ...taken])] : taken,
+    }));
   };
   // Said in the dialog that sent the action, not in one opened since.
   const note =
@@ -548,8 +546,11 @@ export function IssuePanel({
   };
   const release = async (mine: string[]) => {
     const from = document.activeElement;
-    const done = `You are no longer on ${fold(mine)}`;
-    if (await storeWrite(done, () => store.release(mine, user))) setClaimed({ node, from });
+    const set = fold(mine);
+    const write = () => store.release(mine, user);
+    if (await queue(`release ${set}`, `You are no longer on ${set}`, write)) {
+      setClaimed({ node, from });
+    }
   };
 
   // The dialogs start from the item's title, which a viewer never reads: a viewer opens none.
@@ -645,6 +646,7 @@ export function IssuePanel({
                 {canRead && (
                   <Thread
                     key={node}
+                    queue={queue}
                     hosts={hosts}
                     since={
                       item !== null

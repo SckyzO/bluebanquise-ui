@@ -1,5 +1,6 @@
 import { Button, Input, Select } from '@sckyzo/cosmos-react';
 import { useRef, useState, type FormEvent } from 'react';
+import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { useFormWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
@@ -32,7 +33,8 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
   const [error, setError] = useState<string | undefined>();
   const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const { sending, storeWrite } = useFormWrite(field);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const { sending, storeWrite } = useFormWrite(addButton);
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,9 +49,10 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
     setError(refused ?? undefined);
     if (refused !== null) return;
     const done = `Note added to ${host}`;
-    if (await storeWrite(done, () => store.addNote([host], text.trim(), user))) written();
-    // Back to the field for the next line, or to fix this one, not from where the user went.
-    if (form.current?.contains(document.activeElement)) field.current?.focus();
+    if (!(await storeWrite(done, () => store.addNote([host], text.trim(), user)))) return;
+    written();
+    // Back to the field for the next line, not from where the user went.
+    if (focusIsLost() || form.current?.contains(document.activeElement)) field.current?.focus();
   };
 
   if (!can.store) return null;
@@ -80,7 +83,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
           }}
         />
       </div>
-      <Button type="submit" variant="secondary" size="sm" disabled={sending}>
+      <Button ref={addButton} type="submit" variant="secondary" size="sm" disabled={sending}>
         Add
       </Button>
     </form>

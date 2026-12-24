@@ -62,6 +62,46 @@ export function useStoreWrite(): StoreWrite {
   }, []);
 }
 
+/** Queues a write as `StoreWrite` runs it. `key` names it: two writes with one key do the same thing. */
+export type StoreQueue = <T>(
+  key: string,
+  done: string | ((result: T) => StoreWriteDone),
+  write: () => Promise<T>
+) => Promise<boolean | null>;
+
+/**
+ * `useStoreWrite` for a screen whose buttons stay enabled while the store answers: a write asked
+ * while another is under way goes once that one has answered, refused or not, even if the component
+ * has gone by then. It goes through the same gate, so the role is checked when it goes. The first
+ * goes in the call. Gives what `useStoreWrite` gives, or null, having queued nothing, for a write
+ * under way or waiting already: a second click.
+ */
+export function useStoreQueue(): StoreQueue {
+  const storeWrite = useStoreWrite();
+  const keys = useRef(new Set<string>());
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  return useCallback<StoreQueue>(
+    async (key, done, write) => {
+      if (keys.current.has(key)) return null;
+      const before = keys.current.size === 0 ? null : last.current;
+      keys.current.add(key);
+      const send = async () => {
+        if (before !== null) await before;
+        try {
+          return await storeWrite(done, write);
+        } finally {
+          keys.current.delete(key);
+        }
+      };
+      const answer = send();
+      // What is no Error rejects for its caller only: the next write goes all the same.
+      last.current = answer.catch(() => {});
+      return answer;
+    },
+    [storeWrite]
+  );
+}
+
 /**
  * `useStoreWrite` for a form, whose button is disabled while `sending`: from the write to the store's
  * answer. A disabled button loses the focus: after the answer, when nothing else took it, `back`

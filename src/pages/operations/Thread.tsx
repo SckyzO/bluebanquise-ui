@@ -5,7 +5,7 @@ import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-re
 import { useState } from 'react';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import type { StoreQueue } from '../../components/useStoreWrite';
 import { eventLabel } from '../../data/journalKinds';
 import type { JournalEntry, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -48,12 +48,20 @@ function journalHref(hosts: readonly string[]): string {
  * comment is one line: its line breaks fold into spaces. A text the store refuses, past 1000
  * characters, comes back to the field, and the toast says why.
  */
-export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
+export function Thread({
+  hosts,
+  since,
+  queue,
+}: {
+  hosts: string[];
+  since: number;
+  /** The panel's queue, which outlives the thread: a role lost, or another item, takes this away. */
+  queue: StoreQueue;
+}) {
   const thread = useThread(hosts, since);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { store } = useSource();
-  const storeWrite = useStoreWrite();
   const { user, canWrite } = useRole();
   const [text, setText] = useState('');
   const set = fold(hosts);
@@ -62,8 +70,9 @@ export function Thread({ hosts, since }: { hosts: string[]; since: number }) {
   // that did not go through comes back as it was typed, unless something else was typed since.
   const add = async (trimmed: string) => {
     const note = trimmed.replace(/\s*[\r\n]+\s*/g, ' ');
-    if (await storeWrite(`Note added to ${set}`, () => store.addNote(hosts, note, user))) return;
-    setText((now) => (now === '' ? text : now));
+    const write = () => store.addNote(hosts, note, user);
+    const added = await queue(`note ${set}: ${note}`, `Note added to ${set}`, write);
+    if (added === false) setText((now) => (now === '' ? text : now));
   };
 
   return (
