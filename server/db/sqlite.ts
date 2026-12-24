@@ -303,7 +303,8 @@ async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Pr
   // such a file is refused with its advice, and with no copy made.
   db.exec(`PRAGMA user_version = ${options.migrations.at(-1)?.version ?? 0}`);
   const opened = await migrate(createSession(db, path, options.appVersion), options);
-  refuseOrphans(db, path);
+  // Only then: a start that changes nothing does not judge what somebody did by hand.
+  if (opened.from < opened.schema) refuseOrphans(db, path);
   db.exec('COMMIT');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);

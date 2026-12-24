@@ -505,6 +505,16 @@ describe('openSqlite', () => {
     expect(await db.query('SELECT name FROM parents')).toEqual([{ name: 'kept' }]);
   });
 
+  it('opens a database at its schema, whatever a hand left in it', async () => {
+    await start([family], '0.5.0');
+    // As the sqlite3 tool, which leaves the keys off.
+    const hand = new DatabaseSync(path, { enableForeignKeyConstraints: false });
+    hand.exec('DELETE FROM parents');
+    hand.close();
+    const db = await open([family], { appVersion: '0.6.0' });
+    expect(db.opened).toEqual({ from: 1, schema: 1, copy: null });
+  });
+
   it('closes the file', async () => {
     const db = await open([one]);
     expect(readdirSync(dir).sort()).toEqual(['bbui.db', 'bbui.db-shm', 'bbui.db-wal']);
