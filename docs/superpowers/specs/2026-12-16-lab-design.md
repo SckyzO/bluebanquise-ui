@@ -498,7 +498,6 @@ The maintainer chose "BBUI tolerant, the lab proposes". These requests go to the
 | `logs.labels.host`, `.unit`, `.level` | `host`, `app`, `level` | The defaults | The loki role's labels |
 | `logs.labels.group` | None: BBUI filters a group by its hosts | `fn` | The proposed label |
 | `alerts.hostDown` | `alertname="NodeDown"` | `alertname=~"HostInstanceDown\|DemoHostDown", job=~".+_node_exporter"` | The key alert of the Operations cause order, rack naming and inhibition text |
-| `alerts.bmcDown` | `alertname="NodeBMCUnreachable"` | `alertname=~"IpmiExporterDown\|DemoBMCDown"` | The same |
 | `alerts.ignore` | None | `alertname="PrometheusAlertmanagerE2eDeadManSwitch"` | The dead man switch fires forever at `critical` (my call) |
 
 The sources spec has decided these settings (its sections 5, 6 and 8) and adds `hosts.bmcName` and `alerts.clusterWide`. Where the two differ, the sources spec is right.
