@@ -64,13 +64,16 @@ test.describe('an operator', () => {
     await page.getByRole('button', { name: 'Filter Supervision' }).click();
     await page.getByRole('checkbox', { name: 'Error', exact: true }).check();
     await page.keyboard.press('Escape');
-    const { hosts } = await read<SupervisionHosts>('supervision/api/hosts');
-    const failing = hosts.filter(({ state }) => state === 'error').map(({ host }) => host);
-    expect(failing.length).toBeGreaterThan(0);
-    // One page of the table holds them all.
-    expect(failing.length).toBeLessThanOrEqual(50);
     const listed = page.locator('tbody tr td:first-child');
-    await expect.poll(async () => (await listed.allInnerTexts()).sort()).toEqual(failing.sort());
+    // The pack is read at each try: a probe pass may change it, and the page follows within 30 s.
+    await expect(async () => {
+      const { hosts } = await read<SupervisionHosts>('supervision/api/hosts');
+      const failing = hosts.filter(({ state }) => state === 'error').map(({ host }) => host);
+      expect(failing.length).toBeGreaterThan(0);
+      // One page of the table holds them all.
+      expect(failing.length).toBeLessThanOrEqual(50);
+      expect((await listed.allInnerTexts()).sort()).toEqual(failing.sort());
+    }).toPass({ timeout: 45_000 });
   });
 
   test('sees the partitions of Slurm and why its nodes are out', async ({ page }) => {
@@ -128,10 +131,12 @@ test.describe('an operator', () => {
       await expect(row).toHaveCount(0);
 
       const reason = 'read by the lab test';
-      await send('slurm/api/drain', { hosts: node, reason });
+      // Before it is sent: a lost answer must not leave the node drained. The pack takes the resume
+      // of a node that is not.
       drained = node;
+      await send('slurm/api/drain', { hosts: node, reason });
       // The pack's jobs are read every 30 s.
-      await expect(row).toHaveCount(1, { timeout: 35_000 });
+      await expect(row).toHaveCount(1, { timeout: 45_000 });
       await expect(row).toContainText('Slurm: Drain');
       await expect(row.getByRole('cell', { name: 'jdoe', exact: true })).toBeVisible();
 
@@ -139,7 +144,7 @@ test.describe('an operator', () => {
       const outRow = rowsOf(page, 'Out of production').filter({
         has: page.getByRole('link', { name: node, exact: true }),
       });
-      await expect(outRow).toContainText(`[jdoe] ${reason}`, { timeout: 35_000 });
+      await expect(outRow).toContainText(`[jdoe] ${reason}`, { timeout: 45_000 });
       const since = await outRow.locator('time').getAttribute('datetime');
       const age = Date.now() - Date.parse(since!);
       expect(age, since!).toBeLessThan(120_000);
