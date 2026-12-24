@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBoard, type BoardStore } from './board';
+import { boardFrom, buildBoard, oldestTimeOut, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
 import type { StorePlan } from './plans';
 
@@ -207,6 +207,32 @@ describe('the board', () => {
     expect(backAfter(TODAY + HOUR)).toEqual(today);
     // A visit 10 days ago: from 7 days ago.
     expect(backAfter(NOW - 10 * DAY)).toEqual([...today, ['c5', 'late'], ['c4', 'evening']]);
+  });
+
+  it('reads the entries from 7 days ago, or from an older last visit', () => {
+    expect(boardFrom(null, NOW)).toBe(NOW - 7 * DAY);
+    expect(boardFrom(NOW - HOUR, NOW)).toBe(NOW - 7 * DAY);
+    expect(boardFrom(NOW - 10 * DAY, NOW)).toBe(NOW - 10 * DAY);
+  });
+
+  it('needs the entries written since the oldest time out of its returns, for their titles', () => {
+    const visit = NOW - 2 * DAY;
+    const oldest = (entries: StoreEntry[], last: number | null = visit) =>
+      oldestTimeOut(entries, last, TODAY, NOW);
+    const returned = did('j-3', 'c1', 'End maintenance', 'done', HOUR, NOW - 60 * DAY);
+    const entries = [
+      // Another action than a return, and a return with no time out known.
+      did('j-5', 'c1', 'Power reset', 'hung', HOUR, NOW - 90 * DAY),
+      did('j-4', 'c2', 'Resume', 'back', HOUR),
+      returned,
+      did('j-2', 'c3', 'Resume', 'back', 2 * HOUR, NOW - 30 * DAY),
+      // Before the visit and today: not in back.
+      did('j-1', 'c4', 'Resume', 'back', 3 * DAY, NOW - 80 * DAY),
+    ];
+    expect(oldest(entries)).toBe(NOW - 60 * DAY);
+    expect(oldest(entries, NOW - 4 * DAY)).toBe(NOW - 80 * DAY);
+    expect(oldest(entries.filter((e) => e !== returned))).toBe(NOW - 30 * DAY);
+    expect(oldest(entries.slice(0, 2))).toBeNull();
   });
 
   it('news is what others wrote strictly after the last visit', () => {

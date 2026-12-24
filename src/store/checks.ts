@@ -31,19 +31,20 @@ export function needKnown(hosts: readonly string[], known: (host: string) => boo
 
 /**
  * A note's checks: a node at least, every one known, a user, then a text of one line of 1 to
- * `STORE_TEXT_MAX` characters (`validateNote`).
+ * `STORE_TEXT_MAX` characters (`validateNote`). Gives the text to keep, trimmed.
  */
 export function checkNote(
   hosts: readonly string[],
   text: string,
   user: string,
   known: (host: string) => boolean
-): void {
+): string {
   if (hosts.length === 0) throw new StoreError('invalid', 'A note needs a node.');
   needKnown(hosts, known);
   needUser(user, 'A note');
   const error = validateNote(text);
   if (error !== null) throw new StoreError('invalid', error);
+  return text.trim();
 }
 
 /**

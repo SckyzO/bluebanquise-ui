@@ -19,7 +19,7 @@ import {
   logbookFields,
   needUser,
 } from '../store/checks';
-import { endedClaims, leave, releaseOf, takeOf } from '../store/claims';
+import { RELEASE, claimEvent, endedClaims, leave, releaseOf, takeOf } from '../store/claims';
 import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
 import { StoreError } from '../store/errors';
 import { firstSeenChange } from '../store/firstSeen';
@@ -65,12 +65,12 @@ export function addNote(
   user: string,
   at = w.now
 ): StoreEntry {
-  checkNote(hosts, text, user, known(w));
+  const kept = checkNote(hosts, text, user, known(w));
   return write(w, {
     kind: 'note',
     hosts: [...hosts],
     action: null,
-    text: text.trim(),
+    text: kept,
     ...NO_FIELDS,
     by: user,
     at,
@@ -122,16 +122,6 @@ export function recordAction(w: World, record: ActionRecord, user: string, at = 
   });
 }
 
-const claimEvent = (hosts: string[], action: string, text: string, by: string, at: number) => ({
-  kind: 'claim' as const,
-  hosts: [...hosts],
-  action,
-  text,
-  ...NO_FIELDS,
-  by,
-  at,
-});
-
 /**
  * The user takes the hosts nobody holds, and with `takeOver` the other users' too, out of their
  * claims: one new claim, and one entry, `take`, or `take over` when it took a host from someone.
@@ -162,7 +152,7 @@ export function releaseHosts(w: World, hosts: string[], user: string): void {
   checkRelease(hosts, user, known(w));
   const mine = releaseOf(w.bbui.claims, hosts, user);
   w.bbui.claims = leave(w.bbui.claims, mine);
-  write(w, claimEvent(mine, 'release', '', user, w.now));
+  write(w, claimEvent(mine, RELEASE, '', user, w.now));
 }
 
 /**

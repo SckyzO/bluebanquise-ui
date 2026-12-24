@@ -1,6 +1,7 @@
 // The store's claims and their rules: what a user takes, what they let go of, and when a claim
 // ends. They read the claims as given: the caller keeps them and writes the entries they call for.
 import { fold } from '../data/nodeset';
+import type { StoreEntry } from './entries';
 import { StoreError } from './errors';
 
 /** A claim (`c-`): the nodes one user took together. */
@@ -11,6 +12,28 @@ export interface StoreClaim {
   /** Ms since 1970. */
   since: number;
 }
+
+/** The event of a release. Those of a take are `takeOf`'s. */
+export const RELEASE = 'release';
+
+/** The entry of a claim's event, with no id yet. */
+export const claimEvent = (
+  hosts: string[],
+  action: string,
+  text: string,
+  by: string,
+  at: number
+): Omit<StoreEntry, 'id'> => ({
+  kind: 'claim',
+  hosts: [...hosts],
+  action,
+  text,
+  part: null,
+  serial: null,
+  ticket: null,
+  by,
+  at,
+});
 
 // The claim of each host held, in one pass over the claims rather than one per host.
 function holders(claims: readonly StoreClaim[]): Map<string, StoreClaim> {

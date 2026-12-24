@@ -88,6 +88,10 @@ describe("the writes' checks", () => {
     );
   });
 
+  it('checkNote gives the text to keep, trimmed', () => {
+    expect(checkNote(['c1'], '  Fan noisy ', 'jdoe', known)).toBe('Fan noisy');
+  });
+
   it('logbookFields keeps the fields trimmed, a blank one as null, and names the field it refuses', () => {
     expect(
       logbookFields(
