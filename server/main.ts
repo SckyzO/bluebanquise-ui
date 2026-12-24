@@ -31,6 +31,8 @@ import {
   type Address,
   type LiveSettings,
 } from './settings';
+import { createInventory } from './store/inventory';
+import { createServerStore } from './store/store';
 import { APP_VERSION } from './version';
 
 export type Paths = {
@@ -81,7 +83,7 @@ function openUsers(dir: string, log: (line: string) => void): UsersSource {
 }
 
 function liveHandler(
-  { basePath, tools }: LiveSettings,
+  { basePath, packsUrl, tools }: LiveSettings,
   parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   stop: AbortSignal,
   io: Io
@@ -105,12 +107,20 @@ function liveHandler(
       tokenTimeoutMs: TOKEN_TIMEOUT_MS,
       stop,
     });
+  const repository = createRepository(database, log);
+  const timeOfDay = () => Date.now();
   return createLiveHandler({
     ...served,
     basePath,
     verify,
     relay: createRelay({ ...asking, tools, slurmJobs }),
-    repository: createRepository(database, log),
+    repository,
+    store: createServerStore({
+      repository,
+      inventory: createInventory({ packsUrl, fetch, now, log }),
+      now: timeOfDay,
+    }),
+    now: timeOfDay,
     status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
     audit: (line) => io.out(line),
     log,

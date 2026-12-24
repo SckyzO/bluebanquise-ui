@@ -1,0 +1,466 @@
+// The routes of BBUI's API, v1: what each asks of the store, and its answer. The login, the level
+// and the audit line's print are the handler's (live.ts).
+import { JOURNAL_CHIPS, type JournalChip } from '../../src/data/journalKinds';
+import type { JournalQuery } from '../../src/data/model';
+import { expandBounded, fold, NodesetError } from '../../src/data/nodeset';
+import type { ActionRecord } from '../../src/data/runAction';
+import type { BbuiLogbookEntry, BbuiNote } from '../../src/data/wire';
+import { iso } from '../../src/store/board';
+import type { StoreEntry } from '../../src/store/entries';
+import { StoreError, type RefusalKind } from '../../src/store/errors';
+import { entryToWire } from '../../src/store/reads';
+import type { AuditFields } from '../auth/audit';
+import type { Level } from '../auth/users';
+import { CommitUnknown, Outage, type Database } from '../db/database';
+import { NoInventory } from '../store/inventory';
+import type { Caller, ServerStore } from '../store/store';
+import { BadBody } from './body';
+
+export type ApiRequest = {
+  who: Caller;
+  /** Without its question mark. */
+  query: string;
+  ifNoneMatch: string | undefined;
+  /** Reads the JSON of the body. Rejects with a `BadBody`. */
+  body(): Promise<unknown>;
+};
+
+export type ApiAnswer = {
+  status: number;
+  /** Absent for an answer that has none. */
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** What a write did, or lost. Never a text: an id and a length. */
+  audit?: Pick<AuditFields, 'action' | 'hosts' | 'result' | 'message'>;
+};
+
+type Run = (request: ApiRequest) => Promise<ApiAnswer>;
+
+/** The path is a route, whose method is not the one asked, or may be run. */
+export type ApiMatch = { allow: string } | { level: Level | null; run: Run };
+
+type Deps = {
+  store: ServerStore;
+  lastVisit(user: string): Promise<number | null>;
+  /** What `/status` answers. */
+  status: { version: string; schema: number; engine: Database['engine'] };
+  now(): number;
+};
+
+type Method = 'GET' | 'POST' | 'PUT';
+/** `host` is the one of the path, empty for a path with none. */
+type Route = { level: Level | null; run(request: ApiRequest, host: string): Promise<ApiAnswer> };
+
+const PREFIX = '/api/v1';
+const HOST_PATH = /^\/hosts\/([^/]+)(\/[^/]+)?$/;
+
+const PAGE = 50;
+const MAX_PAGE = 200;
+const MAX_KEYS = 5000;
+const MAX_KEY = 1000;
+// PostgreSQL refuses a key over 2704 bytes in its index.
+const MAX_KEY_BYTES = 2000;
+
+const invalid = (message: string) => new StoreError('invalid', message);
+
+// ─── What a request says ─────────────────────────────────────────────────────────
+
+/** The name in a path, or null when it cannot be one. */
+function hostOf(segment: string): string | null {
+  try {
+    const name = decodeURIComponent(segment);
+    return /[/\p{Cc}]/u.test(name) ? null : name;
+  } catch {
+    return null;
+  }
+}
+
+// With its zone: without one, it would be read in the server's.
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
+
+function timeOf(text: string, name: string): number {
+  const at = TIME.test(text) ? Date.parse(text) : NaN;
+  if (Number.isNaN(at)) {
+    throw invalid(`"${name}" is not a time in ISO 8601, as 2026-12-24T09:30:00Z.`);
+  }
+  return at;
+}
+
+function nodesOf(text: string): string[] {
+  let hosts: string[];
+  try {
+    hosts = expandBounded(text);
+  } catch (error) {
+    if (error instanceof NodesetError) throw invalid(error.message);
+    throw error;
+  }
+  // PostgreSQL takes no null character, even to look for it.
+  if (hosts.some((host) => /\p{Cc}/u.test(host))) {
+    throw invalid('A node name cannot hold a control character.');
+  }
+  return hosts;
+}
+
+const isBlank = (text: string) => text.trim() === '';
+
+/** The nodes of what needs one at least. */
+function someNodes(text: string, what: string): string[] {
+  if (isBlank(text)) throw invalid(`${what} needs a node.`);
+  return nodesOf(text);
+}
+
+/** The parameters of a query, null for one that is absent or empty. */
+function paramsOf(query: string) {
+  const params = new URLSearchParams(query);
+  const get = (name: string) => params.get(name) || null;
+  return {
+    get,
+    need(name: string): string {
+      const text = get(name);
+      if (text === null) throw missing(name);
+      return text;
+    },
+    integer(name: string, fallback: number, min: number, max: number, range: string): number {
+      const text = get(name);
+      if (text === null) return fallback;
+      const value = /^\d+$/.test(text) ? Number(text) : NaN;
+      if (value >= min && value <= max) return value;
+      throw invalid(`"${name}" is a whole number${range}.`);
+    },
+  };
+}
+
+const missing = (name: string) => invalid(`"${name}" is missing.`);
+
+type Fields = Record<string, unknown>;
+
+async function fieldsOf(request: ApiRequest): Promise<Fields> {
+  const body = await request.body();
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw invalid('The body must be a JSON object.');
+  }
+  return body as Fields;
+}
+
+const isString = (value: unknown) => typeof value === 'string';
+
+function field<T>(fields: Fields, name: string, is: (value: unknown) => boolean, kind: string): T {
+  const value = fields[name];
+  if (value === undefined) throw missing(name);
+  if (!is(value)) throw invalid(`"${name}" must be ${kind}.`);
+  return value as T;
+}
+
+const textIn = (fields: Fields, name: string) => field<string>(fields, name, isString, 'a string');
+
+/** A text that may be null, or left out. */
+function optionalText(fields: Fields, name: string): string | null {
+  const isText = (value: unknown) => value === null || isString(value);
+  if (fields[name] === undefined) return null;
+  return field<string | null>(fields, name, isText, 'a string or null');
+}
+
+/** The action of a body, field by field: nothing else of it reaches the store. */
+function actionOf(fields: Fields): ActionRecord {
+  const hosts = textIn(fields, 'hosts');
+  const record: ActionRecord = {
+    // A silence may match no node.
+    hosts: isBlank(hosts) ? [] : nodesOf(hosts),
+    action: textIn(fields, 'action'),
+    text: textIn(fields, 'text'),
+  };
+  if (fields.out_since !== undefined) {
+    const outSince = optionalText(fields, 'out_since');
+    record.outSince = outSince === null ? null : timeOf(outSince, 'out_since');
+  }
+  const { batches } = fields;
+  if (batches !== undefined && batches !== null) {
+    if (typeof batches !== 'number') throw invalid('"batches" must be a number.');
+    record.batches = batches;
+  }
+  return record;
+}
+
+function keysOf(fields: Fields): string[] {
+  const areStrings = (value: unknown) => Array.isArray(value) && value.every(isString);
+  const keys = field<string[]>(fields, 'keys', areStrings, 'a list of strings');
+  if (keys.length > MAX_KEYS) {
+    throw invalid(`A report has at most ${MAX_KEYS} keys: this one has ${keys.length}.`);
+  }
+  if (keys.some((key) => key.length > MAX_KEY || Buffer.byteLength(key) > MAX_KEY_BYTES)) {
+    throw invalid(`A key is at most ${MAX_KEY} characters and ${MAX_KEY_BYTES} bytes in UTF-8.`);
+  }
+  return keys;
+}
+
+function journalQuery(query: string): JournalQuery {
+  const params = paramsOf(query);
+  const chip = params.get('chip');
+  if (chip !== null && !JOURNAL_CHIPS.includes(chip as JournalChip)) {
+    throw invalid(`The chip is one of ${JOURNAL_CHIPS.join(', ')}.`);
+  }
+  const hosts = params.get('hosts');
+  const since = params.get('since');
+  return {
+    text: params.get('q') ?? '',
+    chip: chip as JournalChip | null,
+    hosts: hosts === null ? [] : nodesOf(hosts),
+    by: params.get('by'),
+    plan: params.get('plan'),
+    since: since === null ? 0 : timeOf(since, 'since'),
+    offset: params.integer('offset', 0, 0, Number.MAX_SAFE_INTEGER, ', 0 or more'),
+    limit: params.integer('limit', PAGE, 1, MAX_PAGE, ` from 1 to ${MAX_PAGE}`),
+  };
+}
+
+// ─── What it is answered ─────────────────────────────────────────────────────────
+
+const STATUS: Record<RefusalKind, number> = {
+  invalid: 400,
+  forbidden: 403,
+  unknown: 404,
+  conflict: 409,
+};
+
+/** The answer to what a route rejected with, or null for a bug. */
+function refusalOf(error: unknown): ApiAnswer | null {
+  const say = (status: number, message: string) => ({ status, body: { error: message } });
+  if (error instanceof StoreError) return say(STATUS[error.kind], error.message);
+  if (error instanceof BadBody) {
+    const answer = say(error.status, error.message);
+    // What is left of the body may be long: the connection closes rather than wait for its end.
+    return error.status === 413 ? { ...answer, headers: { Connection: 'close' } } : answer;
+  }
+  if (error instanceof NoInventory) return say(503, error.message);
+  if (error instanceof Outage) {
+    return say(503, "BBUI's database does not answer. Try again later.");
+  }
+  if (error instanceof CommitUnknown) {
+    return say(503, 'The database did not confirm the write. Check before you try again.');
+  }
+  return null;
+}
+
+/**
+ * A write and its audit line, on `hosts` or on those it says it wrote, with no line when its message
+ * is null: it wrote nothing. A write the database lost has a line too, one that a check refused none.
+ */
+async function audited(
+  action: string,
+  hosts: readonly string[],
+  write: () => Promise<{ answer: ApiAnswer; hosts?: readonly string[]; message: string | null }>
+): Promise<ApiAnswer> {
+  const line = (on: readonly string[]) => ({ action, hosts: fold([...on]) });
+  try {
+    const { answer, hosts: written = hosts, message } = await write();
+    if (message === null) return answer;
+    return { ...answer, audit: { ...line(written), result: 'ok', message } };
+  } catch (error) {
+    const refusal = refusalOf(error);
+    const isUnsure = error instanceof CommitUnknown;
+    if (refusal === null || !(isUnsure || error instanceof Outage)) throw error;
+    const message = isUnsure
+      ? 'not confirmed, it may have been saved'
+      : 'the database does not answer';
+    return { ...refusal, audit: { ...line(hosts), result: 'failed', message } };
+  }
+}
+
+// Characters as the checks count them, not UTF-16 units.
+function lengthOf(text: string): string {
+  const { length } = [...text];
+  return `${length} character${length === 1 ? '' : 's'}`;
+}
+
+/** Writes an entry on `hosts`, and gives it as `toBody` makes it. */
+const adding = (
+  action: string,
+  hosts: readonly string[],
+  add: () => Promise<StoreEntry>,
+  toBody: (entry: StoreEntry) => unknown
+) =>
+  audited(action, hosts, async () => {
+    const entry = await add();
+    const message = `${entry.id}, ${lengthOf(entry.text)}`;
+    return { answer: { status: 201, body: toBody(entry) }, message };
+  });
+
+function noteOf(entry: StoreEntry): BbuiNote {
+  const { id, hosts, text, author, created_at } = entryToWire(entry);
+  return { id, hosts, text, author, created_at };
+}
+
+function logbookOf(entry: StoreEntry): BbuiLogbookEntry {
+  const { id, text, part, serial, ticket, author, created_at } = entryToWire(entry);
+  return { id, text, part, serial, ticket, author, created_at };
+}
+
+/** Whether `If-None-Match` has the tag. Apache's mod_deflate gives it back with `-gzip` at its end. */
+const hasTag = (header: string | undefined, etag: string): boolean =>
+  (header ?? '').split(',').some(
+    (tag) =>
+      tag
+        .trim()
+        .replace(/^W\//, '')
+        .replace(/-gzip"$/, '"') === etag
+  );
+
+export function createApi({ store, lastVisit, status, now }: Deps): {
+  /** What answers `rel`, the path under the base, or null when it is no route. */
+  match(method: string, rel: string): ApiMatch | null;
+} {
+  async function me({ who: { user, role } }: ApiRequest): Promise<ApiAnswer> {
+    let visit: number | null;
+    try {
+      visit = await lastVisit(user);
+    } catch {
+      // The pages need the user and the level, not the database. The repository has logged why.
+      return { status: 200, body: { user, role } };
+    }
+    return { status: 200, body: { user, role, last_visit: visit === null ? null : iso(visit) } };
+  }
+
+  async function board({ who, query, ifNoneMatch }: ApiRequest): Promise<ApiAnswer> {
+    const today = timeOf(paramsOf(query).need('today'), 'today');
+    // Before the board is read: its windows slide with the clock, and a tag newer than its board
+    // would make the page keep it a minute too long.
+    const minute = Math.floor(now() / 60_000);
+    const tag = (revision: number) =>
+      `"${revision}-${iso(today)}-${encodeURIComponent(who.user)}-${who.role}-${minute}"`;
+    if (ifNoneMatch !== undefined) {
+      const current = tag(await store.revision());
+      if (hasTag(ifNoneMatch, current)) return { status: 304, headers: { ETag: current } };
+    }
+    const body = await store.board(who, today);
+    return { status: 200, body, headers: { ETag: tag(body.revision) } };
+  }
+
+  async function thread({ who, query }: ApiRequest): Promise<ApiAnswer> {
+    const params = paramsOf(query);
+    const hosts = someNodes(params.need('hosts'), 'A thread');
+    const since = timeOf(params.need('since'), 'since');
+    return { status: 200, body: await store.thread(who, hosts, since) };
+  }
+
+  async function addNote(request: ApiRequest): Promise<ApiAnswer> {
+    const fields = await fieldsOf(request);
+    const hosts = someNodes(textIn(fields, 'hosts'), 'A note');
+    const text = textIn(fields, 'text');
+    return adding('note.add', hosts, () => store.addNote(request.who, hosts, text), noteOf);
+  }
+
+  async function addLogbookEntry(request: ApiRequest, host: string): Promise<ApiAnswer> {
+    const fields = await fieldsOf(request);
+    const entry = {
+      text: textIn(fields, 'text'),
+      part: optionalText(fields, 'part'),
+      serial: optionalText(fields, 'serial'),
+      ticket: optionalText(fields, 'ticket'),
+    };
+    const add = () => store.addLogbookEntry(request.who, host, entry);
+    return adding('logbook.add', [host], add, logbookOf);
+  }
+
+  async function recordAction(request: ApiRequest): Promise<ApiAnswer> {
+    const record = actionOf(await fieldsOf(request));
+    const add = () => store.recordAction(request.who, record);
+    return adding('journal.add', record.hosts, add, entryToWire);
+  }
+
+  async function claim(request: ApiRequest): Promise<ApiAnswer> {
+    const fields = await fieldsOf(request);
+    const hosts = someNodes(textIn(fields, 'hosts'), 'A claim');
+    const isBoolean = (value: unknown) => typeof value === 'boolean';
+    const takeOver = field<boolean>(fields, 'take_over', isBoolean, 'true or false');
+    const action = takeOver ? 'claim.take-over' : 'claim.take';
+    return audited(action, hosts, async () => {
+      const taken = await store.claim(request.who, hosts, takeOver);
+      // Nothing was left to take.
+      if (taken === null) return { answer: { status: 200, body: null }, message: null };
+      const { id, by, since } = taken;
+      const body = { id, hosts: fold(taken.hosts), user: by, since: iso(since) };
+      return { answer: { status: 200, body }, hosts: taken.hosts, message: id };
+    });
+  }
+
+  async function release(request: ApiRequest): Promise<ApiAnswer> {
+    const hosts = someNodes(textIn(await fieldsOf(request), 'hosts'), 'A release');
+    return audited('claim.release', hosts, async () => ({
+      answer: { status: 204 },
+      hosts: await store.release(request.who, hosts),
+      message: '',
+    }));
+  }
+
+  const markRead = ({ who }: ApiRequest) =>
+    audited('visit.mark', [], async () => ({
+      answer: { status: 200, body: { last_visit: iso(await store.markRead(who)) } },
+      message: '',
+    }));
+
+  // No audit line: every open page reports.
+  async function reportFirstSeen(request: ApiRequest): Promise<ApiAnswer> {
+    const fields = await fieldsOf(request);
+    const at = timeOf(textIn(fields, 'at'), 'at');
+    await store.reportFirstSeen(request.who, at, keysOf(fields));
+    return { status: 204 };
+  }
+
+  const open = (run: Route['run']): Route => ({ level: null, run });
+  const operator = (run: Route['run']): Route => ({ level: 'operator', run });
+  const routes = new Map<string, Partial<Record<Method, Route>>>([
+    ['/me', { GET: open(me) }],
+    ['/status', { GET: open(async () => ({ status: 200, body: status })) }],
+    ['/board', { GET: open(board) }],
+    [
+      '/hosts/<host>',
+      {
+        GET: open(async ({ who }, host) => ({ status: 200, body: await store.host(who, host) })),
+      },
+    ],
+    [
+      '/journal',
+      {
+        GET: operator(async ({ who, query }) => ({
+          status: 200,
+          body: await store.journal(who, journalQuery(query)),
+        })),
+        POST: operator(recordAction),
+      },
+    ],
+    ['/thread', { GET: operator(thread) }],
+    ['/notes', { POST: operator(addNote) }],
+    ['/hosts/<host>/logbook', { POST: operator(addLogbookEntry) }],
+    ['/claims', { PUT: operator(claim) }],
+    ['/claims/release', { POST: operator(release) }],
+    ['/me/last-visit', { PUT: open(markRead) }],
+    ['/first-seen', { PUT: operator(reportFirstSeen) }],
+  ]);
+
+  return {
+    match(method, rel) {
+      if (!rel.startsWith(PREFIX)) return null;
+      const path = rel.slice(PREFIX.length);
+      const [, segment, rest = ''] = HOST_PATH.exec(path) ?? [];
+      const host = segment === undefined ? '' : hostOf(segment);
+      if (host === null) return null;
+      const methods = routes.get(segment === undefined ? path : `/hosts/<host>${rest}`);
+      if (methods === undefined) return null;
+      const route = methods[(method === 'HEAD' ? 'GET' : method) as Method];
+      if (route === undefined) {
+        const allowed = Object.keys(methods).flatMap((m) => (m === 'GET' ? ['GET', 'HEAD'] : [m]));
+        return { allow: allowed.join(', ') };
+      }
+      const run: Run = async (request) => {
+        try {
+          return await route.run(request, host);
+        } catch (error) {
+          const refusal = refusalOf(error);
+          if (refusal === null) throw error;
+          return refusal;
+        }
+      };
+      return { level: route.level, run };
+    },
+  };
+}
