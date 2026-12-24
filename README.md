@@ -357,7 +357,7 @@ Check two things once, on the real slurmrestd. If one of them fails, leave `BBUI
 
 ### The packs' address
 
-A write in BBUI's store names nodes, and BBUI checks first that the cluster has them. It reads the federator's list, at `cluster/api/hosts` under `BBUI_PACKS_URL`, with the login of whoever writes, or asks for a node's record (`GET api/v1/hosts/<name>`), and keeps it for 10 minutes. The default, `http://127.0.0.1/webui`, is Apache on the same machine with `--network host`.
+A write in BBUI's store names nodes, and BBUI checks first that the cluster has them. It reads the federator's list, at `cluster/api/hosts` under `BBUI_PACKS_URL`, with the login of whoever writes, or asks for a node's record (`GET api/v1/hosts/<name>`). BBUI keeps that list for 10 minutes. The default, `http://127.0.0.1/webui`, is Apache on the same machine with `--network host`.
 
 - **The address must reach Apache from inside the container.** Without `--network host`, `127.0.0.1` is the container itself.
 - **On a site in https, set `https://<name>/webui`,** where `<name>` is the one the certificate was made for. The default often gets a redirect to https there, and BBUI refuses to follow it: it would send the login to an address you did not give.
@@ -544,7 +544,7 @@ The messages of a 503:
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
 - `BBUI is starting`: wait a few seconds.
 
-Each of these writes, when it changes something, prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release. Two other writes print a line, which says why: one refused with a 403 or a 415 (`result="refused"`), and one that the database lost (`result="failed"`). No line ever holds a text.
+A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. No line ever holds a text.
 
 ### Hashing a password
 

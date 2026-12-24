@@ -82,9 +82,9 @@ const ACTION_NAME_MAX = 100;
 
 /**
  * An action record's checks: every host known, a user, a name of one line of at most
- * `ACTION_NAME_MAX` characters, a reason of one line of at most `STORE_TEXT_MAX` characters or none,
- * then, when it has them, a number of batches its nodes can fill and a valid time out. No host is
- * allowed: a silence with no host matcher. Gives the record as the store keeps it, its name and
+ * `ACTION_NAME_MAX` characters, a reason of one line of at most `STORE_TEXT_MAX` characters or
+ * none, then, when it has them, a number of batches its nodes can fill and a valid time out. No host
+ * is allowed: a silence with no host matcher. Gives the record as the store keeps it, its name and
  * reason trimmed. A time out later than `now` is kept as unknown: the action has gone to its pack
  * already, so a clock ahead of the store's must not lose its record.
  */
@@ -119,9 +119,9 @@ export function checkActionRecord(
 
 /**
  * A first-seen report's checks: a valid time, which every board writes, then no key with a null
- * character, which PostgreSQL cannot store. The other control characters pass: a key carries a Slurm
- * reason, and one odd reason must not drop the whole report. Gives the time to keep: `at`, or `now`
- * when a client's clock is ahead.
+ * character, which PostgreSQL cannot store. The other control characters pass: a key carries a
+ * Slurm reason, and one odd reason must not drop the whole report. Gives the time to keep: `at`, or
+ * `now` when a client's clock is ahead.
  */
 export function checkFirstSeen(at: number, keys: readonly string[], now: number): number {
   if (!isTime(at)) {

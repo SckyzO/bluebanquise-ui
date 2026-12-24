@@ -432,13 +432,13 @@ export interface BbuiLogbookPost {
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
- * | `PUT /api/v1/claims`                | `{ hosts, take_over }`                                            | 200, the new claim (`c-`): the free nodes, with `take_over` the others' too; none when nothing is left |
+ * | `PUT /api/v1/claims`                | `{ hosts, take_over }`                                            | 200, the new claim (`c-`): the free nodes, with `take_over` the others' too; `null` when nothing was left to take |
  * | `POST /api/v1/claims/release`       | `{ hosts }`                                                       | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
  * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                                                 | 201, `BbuiLogbookEntry`                                                                                |
  * | `POST /api/v1/notes`                | `{ hosts, text }`                                                 | 201, `BbuiNote`: one note on a node set                                                                |
  * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since, batches }`                     | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only, `batches` for a power change sent in batches |
  * | `PUT /api/v1/me/last-visit`         | none                                                              | 200, `{ last_visit }`: now                                                                             |
- * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
+ * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`, or now when `at` is later; a key not sent for a day goes. 5000 keys at most, each of 1000 characters and 2000 bytes in UTF-8 |
  * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | With S5: 201, `BbuiPlan`                                                                               |
  * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | With S5: 200, `BbuiPlan`; 409 unless scheduled                                                         |
  * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | With S5: 200, `BbuiPlan`; 409 unless running and not already ending                                    |
@@ -579,6 +579,7 @@ export interface BbuiJournalEntry {
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
  * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
+ * A parameter left out filters nothing; `offset` is then 0, and `limit` 50, 200 at most.
  */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
