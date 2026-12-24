@@ -540,12 +540,14 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       await silent;
       const asked = performance.now();
       const outages: string[] = [];
-      for (;;) {
-        const error = await failure(db.write(increment));
+      let error: unknown;
+      do {
+        error = await failure(db.write(increment));
         if (error === null) break;
         expect(error).toBeInstanceOf(Outage);
         outages.push((error as Outage).message);
-      }
+      } while (performance.now() - asked < 5000);
+      expect(error).toBeNull();
       expect(performance.now() - asked).toBeLessThan(5000);
       expect(outages).toEqual(['canceling statement due to lock timeout']);
       expect(await readCounters(db)).toEqual([1, 0]);
