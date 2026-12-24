@@ -1,8 +1,5 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
-import { Sparkline } from '@sckyzo/cosmos-charts';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { memo, type ElementType, type ReactNode } from 'react';
-import type { KpiKey } from '../../config';
 import { noDataText, refusalText, type Unanswered } from '../../data/noData';
 import { hasOperation, waitingForPacks } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
@@ -11,7 +8,7 @@ import { ExpressionNote } from '../../components/ExpressionNote';
 import { RefreshError } from '../../components/RefreshError';
 import type { Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
-import { SparkAxis } from '../../components/SparkAxis';
+import { Failure, KpiVisual, MetricKpi, TileVisual } from './MetricKpi';
 import { useTile, type Tile } from './useTile';
 import { countAlerts, countStates, firingAlerts } from './stats';
 
@@ -22,12 +19,6 @@ const selectReads = (s: Snapshot) => s.reads;
 const selectSources = (s: Snapshot) => s.sources;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
-
-// The visual of a KPI card sits at the top of a band of one height, so the cards line up. The
-// band is the 40 px sparkline and a 20 px line for its axis.
-function KpiVisual({ children }: { children: ReactNode }) {
-  return <div className="h-16">{children}</div>;
-}
 
 /** The host list, which every count of hosts needs, while it has not answered. */
 function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
@@ -122,108 +113,6 @@ function AlertsKpi() {
             segments={segments}
           />
         </KpiVisual>
-      }
-    />
-  );
-}
-
-// The sparkline of a tile with its time axis. Nothing while the series has no point (loading, failed).
-// The CPU and Power tiles follow the jobs or the clock, so they are drawn at every tick; a sparkline
-// only with new points.
-const TileVisual = memo(function TileVisual({
-  data,
-  points,
-  pausedAt,
-  label,
-  unit,
-  ariaLabel,
-}: Pick<Tile, 'data' | 'points' | 'pausedAt'> & {
-  label: string;
-  unit: string;
-  ariaLabel: string;
-}) {
-  return (
-    <KpiVisual>
-      {data.length > 0 && (
-        <>
-          <Sparkline
-            data={data}
-            height={40}
-            label={label}
-            formatValue={(v) => `${v.toFixed(1)} ${unit}`}
-            ariaLabel={ariaLabel}
-          />
-          <SparkAxis points={points} pausedAt={pausedAt} />
-        </>
-      )}
-    </KpiVisual>
-  );
-});
-
-/** What a tile says of a first question that failed: that it did, and the sentence of the tool. */
-function Failure({ title, message }: { title: string; message: string }) {
-  return (
-    <>
-      {title}
-      <span className="line-clamp-4 text-xs wrap-anywhere" title={message}>
-        {message}
-      </span>
-    </>
-  );
-}
-
-// One metric of Prometheus: the newest value, and the sparkline of the range.
-function MetricKpi({
-  label,
-  icon,
-  kpi,
-  tile,
-  unit,
-  sub,
-}: {
-  label: string;
-  icon: ElementType;
-  kpi: KpiKey;
-  tile: Tile;
-  unit: string;
-  sub: string;
-}) {
-  return (
-    <KpiCard
-      label={label}
-      labelTrailing={<ExpressionNote kpi={kpi} start={tile.start} since={tile.since} />}
-      icon={icon}
-      loading={tile.pending}
-      value={
-        tile.failure !== null
-          ? 'No data'
-          : tile.last === undefined
-            ? '—'
-            : `${tile.last.toFixed(1)} ${unit}`
-      }
-      sub={
-        <>
-          {tile.failure !== null ? (
-            <Failure title="The query failed" message={tile.failure} />
-          ) : !tile.silent ? (
-            sub
-          ) : tile.pausedAt === null ? (
-            'No sample now'
-          ) : (
-            'No sample'
-          )}
-          <RefreshError error={tile.refreshError} />
-        </>
-      }
-      chart={
-        <TileVisual
-          data={tile.data}
-          points={tile.points}
-          pausedAt={tile.pausedAt}
-          label={label}
-          unit={unit}
-          ariaLabel={`${label}, ${tile.phrase}`}
-        />
       }
     />
   );
