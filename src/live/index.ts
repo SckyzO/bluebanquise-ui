@@ -106,7 +106,8 @@ const ASLEEP_MS = 30_000;
 /**
  * How many requests to Prometheus are out at once: the questions of the pages and every read of it
  * that is repeated. Over HTTP/1.1 a browser keeps six connections to a site. The packs and the
- * federator have two (packs.ts), and one is left for Alertmanager and for BBUI's own `/me`.
+ * federator have two (packs.ts), and one is left: the alerts and the silences of Alertmanager,
+ * which leave together, and BBUI's own `/me` take turns on it.
  */
 const AT_ONCE = 3;
 
@@ -177,25 +178,28 @@ export function createLiveSource({
       gate(signal, () => http.json(name, url, check, signal), { first: true }),
   };
   const packs = createPacks({ http, clock });
-  const hosts = poll(reads.hosts, packs('cluster'));
+  const hosts = poll(reads.hosts, packs('cluster', { first: true }));
   const alerts = poll(reads.alerts, http);
   const silences = poll(reads.silences, http);
   const prometheusAlerts = poll(reads.prometheusAlerts, fromPrometheus);
   const gpus = poll(reads.gpus, fromPrometheus);
 
-  const pollPack = <T>(pack: PackId, read: Read<T>, changed = answered) =>
-    poll(read, packs(pack), { confirmAbsent: true, changed });
   const pollSummary = (pack: PackId) =>
-    pollPack(pack, reads.summaries[pack], () => summaryRead(pack));
+    poll(reads.summaries[pack], packs(pack, { first: true }), {
+      confirmAbsent: true,
+      changed: () => summaryRead(pack),
+    });
+  const pollList = <T>(pack: PackId, read: Read<T>) =>
+    poll(read, packs(pack), { confirmAbsent: true });
   const summaries: Record<PackId, Poller<SummaryV1>> = {
     supervision: pollSummary('supervision'),
     operation: pollSummary('operation'),
     slurm: pollSummary('slurm'),
   };
-  const supervisionHosts = pollPack('supervision', reads.supervisionHosts);
-  const operationJobs = pollPack('operation', reads.operationJobs);
-  const slurmHosts = pollPack('slurm', reads.slurmHosts);
-  const slurmJobs = pollPack('slurm', reads.slurmJobs);
+  const supervisionHosts = pollList('supervision', reads.supervisionHosts);
+  const operationJobs = pollList('operation', reads.operationJobs);
+  const slurmHosts = pollList('slurm', reads.slurmHosts);
+  const slurmJobs = pollList('slurm', reads.slurmJobs);
   /** What each pack gives beside its summary, all of the operator level. */
   const lists: Record<PackId, Poller<unknown>[]> = {
     supervision: [supervisionHosts],

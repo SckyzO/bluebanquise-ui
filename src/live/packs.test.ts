@@ -33,7 +33,7 @@ import {
   type Answer,
 } from './fixtures/site';
 import { HUNG_WAIT_MS, READ_TIMEOUT_MS, REFUSED_WAIT_MS, type Http } from './http';
-import { ABSENT_MS, createPacks } from './packs';
+import { ABSENT_MS, createPacks, LISTS_AFTER_MS } from './packs';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
 const SECOND = 1_000;
@@ -218,6 +218,80 @@ describe('a pack that hangs', () => {
   );
 });
 
+describe('a list that fails while the summary of its pack is good', () => {
+  /** A 502 that takes `ms` to come, as behind a proxy that waits for the pack. */
+  const slow502 =
+    (ms: number): Answer =>
+    async (query, signal) => {
+      await pause(ms);
+      return down(query, signal);
+    };
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const CYCLES = 30 * MINUTE;
+  const gaps = (times: number[]) => times.slice(1).map((time, i) => time - times[i]!);
+
+  it.each<[string, PackId]>([
+    [SLURM_HOSTS, 'slurm'],
+    [SLURM_JOBS, 'slurm'],
+    [OPERATION_JOBS, 'operation'],
+    [SUPERVISION_HOSTS, 'supervision'],
+  ])('and hangs, %s: the summary goes first after each wait, and answers', async (url, pack) => {
+    const site = openedBy('operator', { [url]: hang });
+    await pass(CYCLES);
+    // A cycle is the wait, a second for the lists, and the time limit; nothing goes in the wait.
+    const summaries = timesOf(site, SUMMARIES[pack]);
+    const cycle = (HUNG_WAIT_MS + READ_TIMEOUT_MS + SECOND) / SECOND;
+    expect(Math.max(...gaps(summaries))).toBeLessThanOrEqual(cycle);
+    expect(summaries.length).toBeGreaterThanOrEqual(11);
+    const all = site.requests.filter(({ path }) => path.startsWith(`/webui/${pack}/`));
+    for (const { at } of all.filter(({ path }) => path === url)) {
+      const next = all.find((one) => one.at > at);
+      if (next) expect(next.at - at).toBe(READ_TIMEOUT_MS + HUNG_WAIT_MS);
+    }
+    const { asOf } = site.snapshot().reads[`${pack}Summary`];
+    expect(Date.now() - asOf!).toBeLessThanOrEqual(cycle * SECOND);
+  });
+
+  it('and refuses the login: the summary is asked again after each wait', async () => {
+    const site = openedBy('operator', { [SLURM_HOSTS]: refuse });
+    await pass(CYCLES + 5 * SECOND);
+    expect(timesOf(site, SLURM_HOSTS)).toEqual([0, 601, 1202, 1803]);
+    expect(timesOf(site, SUMMARIES.slurm)).toEqual([0, 600, 1201, 1802]);
+  });
+
+  it.each([
+    ['in 32 s', 32 * SECOND],
+    ['in 30 s', 30 * SECOND],
+    ['in 1 s', SECOND],
+  ])('and is a 502 %s: the summary goes on, and its nodes keep their state', async (_, ms) => {
+    const site = openedBy('operator', { [SLURM_HOSTS]: slow502(ms) });
+    await pass(CYCLES);
+    const summaries = timesOf(site, SUMMARIES.slurm);
+    expect(Math.max(...gaps(summaries))).toBeLessThanOrEqual(30 + ms / SECOND);
+    for (const s of site.snapshots.slice(5)) {
+      expect(s.reads.slurmSummary.failure).toBeNull();
+      expect(hostOf(s, 'c018').packs.slurm).toBe('ok');
+    }
+    expect(site.snapshot().reads.slurmHosts.failure).toMatchObject({ kind: 'down' });
+  });
+
+  it('and is a slow 502 with the other list: the summary goes before the one that waits', async () => {
+    const site = openedBy('operator', {
+      [SLURM_HOSTS]: slow502(30 * SECOND),
+      [SLURM_JOBS]: slow502(30 * SECOND),
+    });
+    await pass(CYCLES);
+    expect(Math.max(...gaps(timesOf(site, SUMMARIES.slurm)))).toBeLessThanOrEqual(60);
+  });
+
+  it('and is a slow 502: the other list, which waits for it, is read all the same', async () => {
+    const site = openedBy('operator', { [SLURM_HOSTS]: slow502(30 * SECOND) });
+    await pass(CYCLES);
+    expect(Math.max(...gaps(timesOf(site, SLURM_JOBS)))).toBeLessThanOrEqual(90);
+    for (const s of site.snapshots) expect(s.reads.slurmJobs.failure).toBeNull();
+  });
+});
+
 describe('a pack that refuses a good login', () => {
   const failuresOf = ({ reads }: Snapshot) =>
     [reads.slurmSummary, reads.slurmHosts, reads.slurmJobs].map((read) => read.failure);
@@ -242,6 +316,20 @@ describe('a pack that refuses a good login', () => {
     site.answers[SUMMARIES.slurm] = () => json(summaryNow('slurm'));
     await pass(35 * SECOND);
     expect(failuresOf(site.snapshot())).toEqual([null, null, null]);
+  });
+
+  it('and has recovered is not left alone again when the clock goes back', async () => {
+    const site = openedBy('operator', { [SUMMARIES.slurm]: refuse });
+    await pass(SECOND);
+    site.answers[SUMMARIES.slurm] = () => json(summaryNow('slurm'));
+    await pass(REFUSED_WAIT_MS + 10 * MINUTE);
+    expect(failuresOf(site.snapshot())).toEqual([null, null, null]);
+    vi.setSystemTime(Date.now() - 60 * MINUTE);
+    site.requests.length = 0;
+    site.snapshots.length = 0;
+    await pass(2 * MINUTE);
+    expect(timesOf(site, SUMMARIES.slurm).length).toBeGreaterThanOrEqual(4);
+    for (const s of site.snapshots) expect(failuresOf(s)).toEqual([null, null, null]);
   });
 
   it('is asked once too when it never answered', async () => {
@@ -531,6 +619,25 @@ describe('the groups of Supervision', () => {
     expect(timesOf(site, PROBE_GROUPS)).toEqual([1]);
   });
 
+  it('are asked anew for an operator who was a viewer while they waited on /me', async () => {
+    const site = openedBy('operator');
+    // The last answer of /me is too old by then.
+    await pass(10 * SECOND);
+    let release = () => {};
+    site.login(() => new Promise((resolve) => (release = () => resolve('accepted'))));
+    const first = expect(site.source.queryProbeGroups()).rejects.toMatchObject({
+      kind: 'refused',
+    });
+    await pass(0);
+    site.become({ user: 'jdoe', role: 'viewer' });
+    site.become({ user: 'jdoe', role: 'operator' });
+    const second = site.source.queryProbeGroups();
+    site.login(() => Promise.resolve('accepted'));
+    release();
+    await first;
+    expect((await second).map((g) => g.name)).toContain('fn_gpu');
+  });
+
   it('are not asked for a new viewer though they waited for their turn', async () => {
     const site = openedBy('operator', { [SUPERVISION_HOSTS]: hang });
     await pass(SECOND);
@@ -555,8 +662,8 @@ describe('createPacks', () => {
       )
     );
     const packs = createPacks({ http: { json } as unknown as Http, clock: browserClock });
-    const read = (url: string) =>
-      packs('slurm')
+    const read = (url: string, first = true) =>
+      packs('slurm', { first })
         .json('Slurm', url, check, new AbortController().signal)
         .catch((error: unknown) => error);
     return { json, read };
@@ -572,10 +679,34 @@ describe('createPacks', () => {
       waitMs: MINUTE,
       refusedLogin: true,
     });
+    // The lists come back after the summary.
+    expect(await read('b', false)).toMatchObject({ waitMs: MINUTE + LISTS_AFTER_MS });
     expect(json).toHaveBeenCalledTimes(1);
     await pass(MINUTE);
     await read('c');
     expect(json.mock.calls.map(([, url]) => url)).toEqual(['a', 'c']);
+  });
+
+  it('sends the summary before the lists that wait, whatever came first', async () => {
+    const sent: string[] = [];
+    const ends: (() => void)[] = [];
+    const json = (_name: string, url: string) => {
+      sent.push(url);
+      return new Promise((resolve) => ends.push(() => resolve(url)));
+    };
+    const packs = createPacks({ http: { json } as unknown as Http, clock: browserClock });
+    const { signal } = new AbortController();
+    const ask = (url: string, first = false) =>
+      void packs('slurm', { first }).json('Slurm', url, check, signal);
+    ask('hosts');
+    ask('jobs');
+    ask('summary', true);
+    await pass(0);
+    for (let i = 0; i < 2; i++) {
+      ends[i]!();
+      await pass(0);
+    }
+    expect(sent).toEqual(['hosts', 'summary', 'jobs']);
   });
 
   it('leaves a server alone no longer for a clock that goes back an hour', async () => {

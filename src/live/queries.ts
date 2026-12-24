@@ -173,14 +173,20 @@ export function createProbeGroups({
   clock: Clock;
   read: Read<SupervisionGroups>;
 }): (signal: AbortSignal) => Promise<ProbeGroup[]> {
-  let kept: { groups: Promise<ProbeGroup[]>; since: number; ms: number } | null = null;
+  let kept: {
+    groups: Promise<ProbeGroup[]>;
+    signal: AbortSignal;
+    since: number;
+    ms: number;
+  } | null = null;
 
   return (signal) => {
-    // Either way: the browser's clock can be set back.
-    if (kept !== null && Math.abs(clock.now() - kept.since) < kept.ms) return kept.groups;
+    // Either way: the browser's clock can be set back. One given up may not have ended yet.
+    const fresh = kept !== null && Math.abs(clock.now() - kept.since) < kept.ms;
+    if (kept !== null && fresh && !kept.signal.aborted) return kept.groups;
     const groups = http.json(name, url, check, signal).then(fromSupervisionGroups);
     // For as long as it takes, until it ends.
-    const asked = { groups, since: clock.now(), ms: Infinity };
+    const asked = { groups, signal, since: clock.now(), ms: Infinity };
     kept = asked;
     const keep = (ms: number) => Object.assign(asked, { since: clock.now(), ms });
     groups.then(

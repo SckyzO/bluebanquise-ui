@@ -131,8 +131,8 @@ describe('the reads of a login', () => {
     expect(asked).toEqual([ME, HOSTS, SLURM]);
   });
 
-  // In flight, it is a read of the relay: only the refusal that the session remembers stops it, while
-  // /me stops a read of the federator too.
+  // In flight, it is a read of the relay: only the refusal that the session remembers stops it,
+  // while /me stops a read of the federator too.
   it.each<[string, string, string]>([
     ['waits on /me', HOSTS, ME],
     ['is in flight', SILENCES, SILENCES],
