@@ -2,8 +2,16 @@ import { chmodSync, linkSync, lstatSync, readdirSync, renameSync, rmSync, statSy
 import { basename, dirname, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { oneLine } from '../oneLine';
-import { DbError, type Database, type Row, type Value } from './database';
+import { oneLine, reason } from '../oneLine';
+import {
+  createTransaction,
+  DbError,
+  Outage,
+  type Database,
+  type Row,
+  type Statements,
+  type Value,
+} from './database';
 import { migrate, type OpenOptions, type Session } from './migrations';
 
 const LOCK_WAIT_MS = 5000;
@@ -18,6 +26,8 @@ const ALL_PAGES = 2 ** 31 - 1;
 const SQLITE_BUSY = 5;
 const SQLITE_READONLY = 8;
 const SQLITE_CANTOPEN = 14;
+/** ERROR, CONSTRAINT, MISMATCH, MISUSE and RANGE: the statement's fault, and no other code is. */
+const REFUSALS = new Set([1, 19, 20, 21, 25]);
 
 const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
   version INTEGER NOT NULL PRIMARY KEY,
@@ -61,6 +71,14 @@ function select(db: DatabaseSync, sql: string, params: Value[] = []): Row[] {
   // node:sqlite binds `$1` by its name, not by its place in a list.
   const named = Object.fromEntries(params.map((value, index) => [`$${index + 1}`, value]));
   return db.prepare(sql).all(named) as Row[];
+}
+
+/** `error` as an `Outage`, unless SQLite, or the driver before it, refused the statement. */
+function asOutage(error: unknown, db: DatabaseSync): unknown {
+  const code = resultCode(error);
+  // The driver gives one code, and no SQLite's, for a closed database and for a parameter too many.
+  const isOutage = code === null ? !db.isOpen : !REFUSALS.has(code);
+  return isOutage ? new Outage(reason(error)) : error;
 }
 
 /** Unlike the other statements, this one does not wait for a lock by itself. */
@@ -221,8 +239,63 @@ function createSession(db: DatabaseSync, path: string, appVersion: string): Sess
   };
 }
 
+/** Runs what it is given one after the other: the connection has one transaction at a time. */
+function createQueue() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => T | Promise<T>): Promise<T> => {
+    const result = last.then(task);
+    last = result.catch(() => {});
+    return result;
+  };
+}
+
+/** The database once it is open, its statements and its writes in one queue. */
+function serve(db: DatabaseSync): Pick<Database, 'query' | 'write' | 'close'> {
+  const inTurn = createQueue();
+  const run = <T>(statement: () => T): T => {
+    try {
+      return statement();
+    } catch (error) {
+      throw asOutage(error, db);
+    }
+  };
+  async function transact<T>(work: (tx: Statements) => Promise<T>): Promise<T> {
+    const { tx, check } = createTransaction(async (sql, params) =>
+      run(() => select(db, sql, params))
+    );
+    run(() => db.exec('BEGIN IMMEDIATE'));
+    try {
+      const result = await work(tx);
+      check();
+      run(() => db.exec('COMMIT'));
+      return result;
+    } catch (error) {
+      // SQLite has already rolled back after some errors, a full disk among them.
+      if (db.isTransaction) db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  return {
+    query: (sql, params) => inTurn(() => run(() => select(db, sql, params))),
+    write: (work) => inTurn(() => transact(work)),
+    close: () => inTurn(() => db.close()),
+  };
+}
+
+/** A row that refers to one that does not exist: nothing checked them while the migrations ran. */
+function refuseOrphans(db: DatabaseSync, path: string): void {
+  const [orphan] = select(db, 'PRAGMA foreign_key_check');
+  if (!orphan) return;
+  throw new DbError(
+    `cannot open ${path}: a row of ${orphan.table} refers to a row of ${orphan.parent} that does not exist`
+  );
+}
+
 async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Promise<Database> {
   await switchToWal(db, options.lockWaitMs ?? LOCK_WAIT_MS);
+  // To rebuild a table, a migration drops the old one: with the keys on, that deletes the rows that
+  // refer to it, or fails. SQLite ignores this inside a transaction.
+  db.exec('PRAGMA foreign_keys = OFF');
   db.exec('BEGIN IMMEDIATE');
   db.exec(MIGRATIONS_TABLE);
   // Nothing reads it. It is a real write at every start, the only way to see that the file is
@@ -230,14 +303,11 @@ async function prepare(db: DatabaseSync, path: string, options: OpenOptions): Pr
   // such a file is refused with its advice, and with no copy made.
   db.exec(`PRAGMA user_version = ${options.migrations.at(-1)?.version ?? 0}`);
   const opened = await migrate(createSession(db, path, options.appVersion), options);
+  refuseOrphans(db, path);
   db.exec('COMMIT');
+  db.exec('PRAGMA foreign_keys = ON');
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  return {
-    engine: 'sqlite',
-    opened,
-    query: async (sql, params) => select(db, sql, params),
-    close: async () => db.close(),
-  };
+  return { engine: 'sqlite', opened, ...serve(db) };
 }
 
 /** Opens the database, creates it when there is none, and migrates it after a copy. */

@@ -71,7 +71,7 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     verify: (hash, password, user) => cache.verify(hash, password, user),
     relay: async () => answerOf('{"status":"success"}'),
     repository: { lastVisit: async () => null, check: async () => {} },
-    status: { version: '0.5.0', schema: 1, engine: 'sqlite' },
+    status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
     audit: (line) => void audits.push(line),
     log,
     ...more,
@@ -274,7 +274,7 @@ describe('under /webui/bbui/', () => {
 
   describe('the API', () => {
     const NO_VISIT = '{"user":"akim","role":"viewer","last_visit":null}';
-    const STATUS = '{"version":"0.5.0","schema":1,"engine":"sqlite"}';
+    const STATUS = '{"version":"0.5.0","schema":2,"engine":"sqlite"}';
 
     it.each([
       ['me', NO_VISIT],

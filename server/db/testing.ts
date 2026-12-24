@@ -1,5 +1,6 @@
-import { expect } from 'vitest';
-import { DbError, type Database } from './database';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { expect, it } from 'vitest';
+import { DbError, Outage, type Database, type Statements, type Value } from './database';
 import type { Migration, OpenOptions } from './migrations';
 
 // What the tests of both engines share.
@@ -16,12 +17,16 @@ export const three = migration(3, 'three');
 
 export const now = () => 1_766_000_000_000;
 
-/** Why the database does not open, or is not copied. Anything but a DbError fails the test. */
-export async function refusal(opening: Promise<unknown>): Promise<string> {
-  const error = await opening.then(
+/** What a promise rejects with, null when it does not. */
+export const failure = (promise: Promise<unknown>): Promise<unknown> =>
+  promise.then(
     () => null,
     (reason: unknown) => reason
   );
+
+/** Why the database does not open, or is not copied. Anything but a DbError fails the test. */
+export async function refusal(opening: Promise<unknown>): Promise<string> {
+  const error = await failure(opening);
   expect(error).toBeInstanceOf(DbError);
   return (error as DbError).message;
 }
@@ -71,4 +76,170 @@ export function createOpener(
   }
 
   return { keep, open, start, closeAll };
+}
+
+/** Two counters at 0, for the tests of `write`. */
+export const counters: Migration = {
+  version: 1,
+  name: 'counters',
+  sql: `CREATE TABLE counters (id INTEGER PRIMARY KEY, value INTEGER NOT NULL);
+INSERT INTO counters (id, value) VALUES (1, 0), (2, 0);`,
+};
+
+export async function readCounters(db: Statements): Promise<unknown[]> {
+  const rows = await db.query('SELECT value FROM counters ORDER BY id');
+  return rows.map((row) => row.value);
+}
+
+export const setCounter = (tx: Statements, id: number, value: number) =>
+  tx.query('UPDATE counters SET value = $1 WHERE id = $2', [value, id]);
+
+export async function increment(tx: Statements): Promise<void> {
+  const [row] = await tx.query('SELECT value FROM counters WHERE id = 1');
+  await setCounter(tx, 1, Number(row?.value) + 1);
+}
+
+/** A refusal of the store's rules, which the database knows nothing of. */
+export class Refused extends Error {}
+
+/** What `write` and `query` do on both engines. `open` gives a database with `counters`. */
+export function testWrites(open: () => Promise<Database>): void {
+  it('commits what `work` wrote', async () => {
+    const db = await open();
+    const given = await db.write(async (tx) => {
+      await setCounter(tx, 1, 5);
+      return readCounters(tx);
+    });
+    expect(given).toEqual([5, 0]);
+    expect(await readCounters(db)).toEqual([5, 0]);
+  });
+
+  it('rolls back when it rejects, and gives its error', async () => {
+    const db = await open();
+    const error = new Error('no');
+    const writing = db.write(async (tx) => {
+      await setCounter(tx, 1, 5);
+      throw error;
+    });
+    expect(await failure(writing)).toBe(error);
+    expect(await readCounters(db)).toEqual([0, 0]);
+  });
+
+  it('two writes at once run one after the other', async () => {
+    const db = await open();
+    await Promise.all(Array.from({ length: 20 }, () => db.write(increment)));
+    expect(await readCounters(db)).toEqual([20, 0]);
+  });
+
+  it('a read never sees half a write', async () => {
+    const db = await open();
+    let reading: Promise<unknown[]> | undefined;
+    await db.write(async (tx) => {
+      await setCounter(tx, 1, 5);
+      reading = readCounters(db);
+      // Its answer comes now on PostgreSQL, after the write on SQLite.
+      await Promise.race([reading, sleep(200)]);
+      await setCounter(tx, 2, 5);
+    });
+    expect([
+      [0, 0],
+      [5, 5],
+    ]).toContainEqual(await reading);
+  });
+
+  it('a write that fails does not block the next', async () => {
+    const db = await open();
+    const [refused, failed, next] = await Promise.allSettled([
+      db.write(() => Promise.reject(new Refused())),
+      db.write((tx) => tx.query('SELECT * FROM nowhere')),
+      db.write(increment),
+    ]);
+    expect([refused.status, failed.status, next.status]).toEqual([
+      'rejected',
+      'rejected',
+      'fulfilled',
+    ]);
+    expect(await readCounters(db)).toEqual([1, 0]);
+  });
+
+  it('a statement that failed fails the write, though `work` caught its error', async () => {
+    const db = await open();
+    let caught: unknown;
+    const writing = db.write(async (tx) => {
+      await setCounter(tx, 1, 5);
+      caught = await failure(tx.query('SELECT * FROM nowhere'));
+      // What follows fails with the same error.
+      expect(await failure(setCounter(tx, 2, 5))).toBe(caught);
+    });
+    expect(await failure(writing)).toBe(caught);
+    expect(caught).toBeInstanceOf(Error);
+    expect(await readCounters(db)).toEqual([0, 0]);
+  });
+
+  it('a statement that failed fails the write, though `work` did not wait for it', async () => {
+    const db = await open();
+    let unawaited: Promise<unknown> | undefined;
+    const writing = db.write(async (tx) => {
+      await setCounter(tx, 1, 5);
+      unawaited = failure(tx.query('SELECT * FROM nowhere'));
+    });
+    const error = await failure(writing);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toBe(await unawaited);
+    expect(await readCounters(db)).toEqual([0, 0]);
+  });
+
+  it('a refusal thrown by `work` comes out as it is', async () => {
+    const db = await open();
+    const refused = new Refused('c017 is held by akim');
+    expect(await failure(db.write(() => Promise.reject(refused)))).toBe(refused);
+    // Even after a statement of its own that failed.
+    const writing = db.write(async (tx) => {
+      await failure(tx.query('SELECT * FROM nowhere'));
+      throw refused;
+    });
+    expect(await failure(writing)).toBe(refused);
+  });
+
+  it('tells an outage from a refused statement', async () => {
+    const db = await open();
+    const loop: Record<string, unknown> = {};
+    loop.loop = loop;
+    const insert = 'INSERT INTO counters (id, value) VALUES ($1, $2)';
+    const refused: [string, Value[]][] = [
+      ['SELECT * FROM nowhere', []],
+      [insert, [1, 5]], // the id is taken
+      [insert, ['one', 5]],
+      [insert, [loop as unknown as Value, 5]], // fails before it is sent
+    ];
+    for (const [sql, params] of refused) {
+      const errors = [
+        await failure(db.query(sql, params)),
+        await failure(db.write((tx) => tx.query(sql, params))),
+      ];
+      for (const error of errors) {
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(Outage);
+      }
+    }
+    expect(await readCounters(db)).toEqual([0, 0]);
+    await db.close();
+    expect(await failure(db.query('SELECT 1'))).toBeInstanceOf(Outage);
+    expect(await failure(db.write(increment))).toBeInstanceOf(Outage);
+  });
+
+  it('`close` waits for the write under way', async () => {
+    const db = await open();
+    const ends: string[] = [];
+    let closing: Promise<void> | undefined;
+    await db.write(async (tx) => {
+      await setCounter(tx, 1, 5);
+      closing = db.close().then(() => void ends.push('closed'));
+      await setCounter(tx, 2, 5);
+      ends.push('written');
+    });
+    await closing;
+    expect(ends).toEqual(['written', 'closed']);
+    expect(await readCounters(await open())).toEqual([5, 5]);
+  });
 }

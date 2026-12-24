@@ -53,6 +53,7 @@ describe('createRepository when the database stops answering', () => {
         left -= 1;
         throw error;
       },
+      write: () => Promise.reject(error),
       close: async () => {},
     };
   }

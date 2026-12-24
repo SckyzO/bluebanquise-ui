@@ -1,21 +1,50 @@
 import { Socket } from 'node:net';
-import { Client, Pool, TypeOverrides, type ClientConfig } from 'pg';
+import {
+  Client,
+  DatabaseError,
+  Pool,
+  TypeOverrides,
+  type ClientConfig,
+  type QueryResult,
+} from 'pg';
 import { reason } from '../oneLine';
-import { DbError, type Database, type Opened } from './database';
+import {
+  CommitUnknown,
+  createTransaction,
+  DbError,
+  Outage,
+  type Database,
+  type Opened,
+  type Statements,
+  type Value,
+} from './database';
 import { migrate, type OpenOptions, type Session } from './migrations';
 
 const LOCK_WAIT_MS = 5000;
 /** For a connection, then for the answer to a query. */
 const TIMEOUT_MS = 3000;
-/** Between two statements of a migration. Less than LOCK_WAIT_MS, so that the next start gets the lock. */
+/** Less than TIMEOUT_MS, so that a write hears that it did not get the lock. */
+const WRITE_LOCK_WAIT_MS = 2000;
+/**
+ * Between two statements of a migration or of a write. Less than LOCK_WAIT_MS, so that the next
+ * start gets the lock.
+ */
 const IDLE_MS = 3000;
 const CLOSE_WAIT_MS = 1000;
 const MAX_CONNECTIONS = 5;
 /** Ours among the advisory locks of the database: "BBUI" in ASCII. */
 const MIGRATION_LOCK = 0x42425549;
+/** "BBUW": a write waits for the other writes, and not for a start. */
+const WRITE_LOCK = 0x42425557;
 
 const INT8 = 20; // The oid of BIGINT, and of count().
-const LOCK_NOT_AVAILABLE = '55P03'; // https://www.postgresql.org/docs/current/errcodes-appendix.html
+
+// SQLSTATE: https://www.postgresql.org/docs/current/errcodes-appendix.html
+const LOCK_NOT_AVAILABLE = '55P03';
+/** The connection, the login, the database, the resources, an operator, the system, PostgreSQL. */
+const OUTAGE_CLASSES = new Set(['08', '28', '3D', '53', '57', '58', 'XX']);
+/** The others: a read-only server, and a transaction it closed for its silence or its length. */
+const OUTAGE_CODES = new Set(['25006', '25P03', '25P04', LOCK_NOT_AVAILABLE]);
 
 /** The parameters of the URL that `pg` makes its TLS settings from. */
 const TLS_PARAMETERS = new Set([
@@ -118,6 +147,78 @@ class Sockets {
   }
 }
 
+/** `error` as an `Outage`, unless PostgreSQL, or `pg` before it, refused the statement. */
+export function asOutage(error: unknown): unknown {
+  // `pg` throws one for a value it cannot write.
+  if (error instanceof TypeError) return error;
+  // Only the server's errors have an SQLSTATE: "EPIPE", the code of a socket's, looks like one.
+  const state = error instanceof DatabaseError ? error.code : undefined;
+  const isOutage =
+    state === undefined || OUTAGE_CLASSES.has(state.slice(0, 2)) || OUTAGE_CODES.has(state);
+  return isOutage ? new Outage(reason(error)) : error;
+}
+
+/** What `asking` gives, its errors told apart. */
+async function answerOf<T>(asking: Promise<T>): Promise<T> {
+  try {
+    return await asking;
+  } catch (error) {
+    throw asOutage(error);
+  }
+}
+
+async function write<T>(pool: Pool, work: (tx: Statements) => Promise<T>): Promise<T> {
+  const client = await answerOf(pool.connect());
+  let isLost = false;
+  const run = async (sql: string, params?: Value[]): Promise<QueryResult> => {
+    try {
+      return await answerOf(client.query(sql, params));
+    } catch (error) {
+      isLost ||= error instanceof Outage;
+      throw error;
+    }
+  };
+  const { tx, fail, check } = createTransaction(
+    async (sql, params) => (await run(sql, params)).rows
+  );
+  // The pool takes its own listener off a client it lends. Without one, Node ends the process.
+  const onError = (error: Error) => {
+    isLost = true;
+    fail(new Outage(reason(error)));
+  };
+  client.on('error', onError);
+  try {
+    // READ COMMITTED by name, as a site may have another default: a write that waited for the lock
+    // must see what the others did. A BBUI cut from the network says nothing to the server, which
+    // would keep its lock for hours.
+    await run(
+      `BEGIN ISOLATION LEVEL READ COMMITTED;
+       SET LOCAL lock_timeout = ${WRITE_LOCK_WAIT_MS};
+       SET LOCAL idle_in_transaction_session_timeout = ${IDLE_MS};
+       SELECT pg_advisory_xact_lock(${WRITE_LOCK})`
+    );
+    const result = await work(tx);
+    check();
+    const { command } = await run('COMMIT').catch((error: unknown) => {
+      throw error instanceof Outage ? new CommitUnknown(error.message) : error;
+    });
+    if (command !== 'COMMIT') {
+      // It answers ROLLBACK, with no error, after a statement that failed while nobody waited for it.
+      check();
+      throw new Error(`PostgreSQL answered ${command} to a COMMIT`);
+    }
+    return result;
+  } catch (error) {
+    // What went wrong matters more than a rollback that fails: that one loses the connection too.
+    if (!isLost) await run('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.off('error', onError);
+    // A lost one is destroyed: the server may still be at work on its last statement.
+    client.release(isLost);
+  }
+}
+
 async function prepare(client: Client, options: OpenOptions): Promise<Opened> {
   const { lockWaitMs = LOCK_WAIT_MS } = options;
   // Up to the lock only: a migration takes the time it needs.
@@ -188,7 +289,8 @@ export async function openPostgres(
   return {
     engine: 'postgresql',
     opened,
-    query: async (sql, params) => (await pool.query(sql, params)).rows,
+    query: async (sql, params) => (await answerOf(pool.query(sql, params))).rows,
+    write: (work) => write(pool, work),
     close: () => sockets.closeAfter(() => pool.end()),
   };
 }

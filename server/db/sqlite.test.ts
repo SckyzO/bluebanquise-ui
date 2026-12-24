@@ -19,10 +19,22 @@ import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Database } from './database';
-import { SQLITE_MIGRATIONS } from './migrations';
+import { Outage, type Database } from './database';
+import { SQLITE_MIGRATIONS, type Migration } from './migrations';
 import { backupSqlite, openSqlite } from './sqlite';
-import { createOpener, migration, one, refusal, three, two } from './testing';
+import {
+  counters,
+  createOpener,
+  failure,
+  increment,
+  migration,
+  one,
+  readCounters,
+  refusal,
+  testWrites,
+  three,
+  two,
+} from './testing';
 
 /** What a test makes of the file system under a backup. */
 const fileSystem = vi.hoisted(() => ({
@@ -82,39 +94,47 @@ afterEach(async () => {
 const { open, start, closeAll } = createOpener((at, options) => openSqlite(at ?? path, options));
 
 async function tables(db: Database): Promise<unknown[]> {
-  const rows = await db.query("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name");
+  const rows = await db.query(
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+  );
   return rows.map((row) => row.name);
 }
 
 const copies = () => readdirSync(dir).filter((name) => name.includes('.before-'));
 
 /**
- * Another BBUI at work: it takes the lock of the database, creates `schema_migrations` with version
- * 1 in it, and commits after `holdMs`, or never. It ends with this process, whatever happens here.
+ * Another process that takes the lock of the database, runs `sql`, and commits after `holdMs`, or
+ * never. It ends with this process, whatever happens here.
  */
-async function otherStart(holdMs: number | null): Promise<void> {
+async function otherProcess(sql: string, holdMs: number | null): Promise<void> {
   const script = `
     const { DatabaseSync } = require('node:sqlite');
     const db = new DatabaseSync(process.argv[1]);
-    db.exec(\`BEGIN IMMEDIATE;
-      CREATE TABLE schema_migrations (version INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL,
-        applied_at INTEGER NOT NULL, app_version TEXT NOT NULL) STRICT;
-      INSERT INTO schema_migrations VALUES (1, 'one', 1, '0.5.0');\`);
+    db.exec('BEGIN IMMEDIATE;' + process.argv[2]);
     process.stdin.on('end', () => process.exit()).resume();
     console.log('locked');
     const holdMs = ${holdMs};
     if (holdMs !== null) setTimeout(() => { db.exec('COMMIT'); process.exit(); }, holdMs);
   `;
-  const child = spawn(process.execPath, ['-e', script, path], {
+  const child = spawn(process.execPath, ['-e', script, path, sql], {
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   children.push(child);
   const ended = once(child, 'exit').then(() => {
-    throw new Error('the other start ended before it had the lock');
+    throw new Error('the other process ended before it had the lock');
   });
   await Promise.race([once(child.stdout, 'data'), ended]);
   ended.catch(() => {}); // from here on, it may end
 }
+
+/** Another BBUI at work: it creates `schema_migrations` with version 1 in it. */
+const otherStart = (holdMs: number | null) =>
+  otherProcess(
+    `CREATE TABLE schema_migrations (version INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL,
+       applied_at INTEGER NOT NULL, app_version TEXT NOT NULL) STRICT;
+     INSERT INTO schema_migrations VALUES (1, 'one', 1, '0.5.0');`,
+    holdMs
+  );
 
 describe('openSqlite', () => {
   it('creates the database', async () => {
@@ -130,7 +150,16 @@ describe('openSqlite', () => {
 
   it("creates BBUI's own tables", async () => {
     const db = await open(SQLITE_MIGRATIONS);
-    expect(await tables(db)).toEqual(['schema_migrations', 'users']);
+    expect(await tables(db)).toEqual([
+      'claim_hosts',
+      'claims',
+      'entries',
+      'entry_hosts',
+      'first_seen',
+      'revision',
+      'schema_migrations',
+      'users',
+    ]);
   });
 
   it('binds $1, $2 to the parameters', async () => {
@@ -437,11 +466,77 @@ describe('openSqlite', () => {
     expect(await refusal(open([one]))).toBe(`cannot open ${path}: file is not a database`);
   });
 
+  /** A table and another one that refers to it, with a row in each. */
+  const family: Migration = {
+    version: 1,
+    name: 'family',
+    sql: `CREATE TABLE parents (id INTEGER PRIMARY KEY, name TEXT) STRICT;
+      CREATE TABLE children (
+        parent INTEGER NOT NULL REFERENCES parents (id) ON DELETE CASCADE
+      ) STRICT;
+      INSERT INTO parents VALUES (1, 'kept');
+      INSERT INTO children VALUES (1);`,
+  };
+
+  it('foreign keys hold after a migration that rebuilds a parent table', async () => {
+    await start([family], '0.5.0');
+    const rebuild: Migration = {
+      version: 2,
+      name: 'rebuild',
+      sql: `CREATE TABLE new_parents (id INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT;
+        INSERT INTO new_parents SELECT id, name FROM parents;
+        DROP TABLE parents;
+        ALTER TABLE new_parents RENAME TO parents;`,
+    };
+    const db = await open([family, rebuild], { appVersion: '0.6.0' });
+    expect(await db.query('SELECT parent FROM children')).toEqual([{ parent: 1 }]);
+    await expect(db.query('INSERT INTO children VALUES (2)')).rejects.toThrow('FOREIGN KEY');
+  });
+
+  it('refuses a migration that leaves an orphan', async () => {
+    await start([family], '0.5.0');
+    const orphan: Migration = { version: 2, name: 'orphan', sql: 'DELETE FROM parents;' };
+    expect(await refusal(open([family, orphan], { appVersion: '0.6.0' }))).toBe(
+      `cannot open ${path}: a row of children refers to a row of parents that does not exist`
+    );
+    const db = await open([family]);
+    expect(db.opened).toEqual({ from: 1, schema: 1, copy: null });
+    expect(await db.query('SELECT name FROM parents')).toEqual([{ name: 'kept' }]);
+  });
+
   it('closes the file', async () => {
     const db = await open([one]);
     expect(readdirSync(dir).sort()).toEqual(['bbui.db', 'bbui.db-shm', 'bbui.db-wal']);
     await db.close();
     expect(readdirSync(dir)).toEqual(['bbui.db']);
+  });
+});
+
+describe('write on SQLite', () => {
+  testWrites(() => open([counters]));
+
+  // Node gives it the code of a closed database.
+  it('a parameter too many is a refusal', async () => {
+    const db = await open([counters]);
+    const error = await failure(db.query('SELECT $1 AS a', [1, 2]));
+    expect(error).toHaveProperty('code', 'ERR_INVALID_STATE');
+    expect(error).not.toBeInstanceOf(Outage);
+  });
+
+  it('a database locked by another process is an outage', async () => {
+    const db = await open([counters]);
+    await otherProcess('', null);
+    const statement = 'UPDATE counters SET value = 5';
+    for (const asked of [() => db.write(increment), () => db.query(statement)]) {
+      const error = await failure(asked());
+      expect(error).toBeInstanceOf(Outage);
+      expect((error as Outage).message).toBe('database is locked');
+    }
+    const [other] = children;
+    other?.kill('SIGKILL');
+    if (other) await once(other, 'exit');
+    await db.write(increment);
+    expect(await readCounters(db)).toEqual([1, 0]);
   });
 });
 
