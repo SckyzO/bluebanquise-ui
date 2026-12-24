@@ -908,7 +908,11 @@ describe('the Director', () => {
     // `runAction` as `createSimulatorSource` calls it, with a stand-in env: it sends, then journals
     // what the pack took.
     const recorded: string[] = [];
-    const env = { act, outSince: () => null, record: (e: ActionRecord) => recorded.push(e.action) };
+    const env = {
+      act,
+      outSince: () => null,
+      record: async (e: ActionRecord) => recorded.push(e.action),
+    };
     const director = createDirector({
       world: () => world,
       run: (request, user) => runAction(env, request, user).id,

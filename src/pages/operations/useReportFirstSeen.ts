@@ -29,6 +29,8 @@ export function useReportFirstSeen(): void {
   useEffect(() => {
     if (!canWrite) return;
     const snapshot = source.getSnapshot();
-    source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
+    // A report that fails is dropped, with no toast: nobody asked for it, and the next one sends the
+    // whole set again.
+    source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot)).catch(() => {});
   }, [source, report, canWrite]);
 }

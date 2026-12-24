@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
@@ -7,6 +7,7 @@ import { formatWhen } from '../../app/time';
 import type { HostClaim } from '../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { heldAnswer } from '../../test-answer';
 import { ClaimLine } from './ClaimLine';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -34,7 +35,8 @@ function renderLine(
 ) {
   const real = createSimulatorSource();
   const now = real.getSnapshot().now;
-  const store = { ...real.store, claim: vi.fn(), release: vi.fn() };
+  const claimed = vi.fn(() => Promise.resolve(['c017']));
+  const store = { ...real.store, claim: claimed, release: vi.fn(() => Promise.resolve()) };
   const source = { ...real, can, store } as DataSource;
   const held: HostClaim | null =
     claim === null ? null : { by: claim.by, since: now - claim.minutesAgo * MIN };
@@ -51,7 +53,7 @@ function renderLine(
 }
 
 describe('ClaimLine', () => {
-  it(`no claim: "I'm on it" with its tooltip`, () => {
+  it(`no claim: "I'm on it" with its tooltip`, async () => {
     const { store } = renderLine(null);
     const button = screen.getByRole('button', { name: "I'm on it" });
     expect(button).toHaveAccessibleDescription(
@@ -60,20 +62,36 @@ describe('ClaimLine', () => {
     expect(screen.queryByText(/is on it|are on it/)).toBeNull();
     fireEvent.click(button);
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
-    expect(toast.success).toHaveBeenCalledWith('You are on c017');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('You are on c017'));
   });
 
-  it("claims as the session's user, whose claim is yours", () => {
+  it('two clicks before the store answers send one claim, and the button keeps the focus', async () => {
+    const { store } = renderLine(null);
+    const { answer, resolve } = heldAnswer<string[]>();
+    store.claim.mockReturnValueOnce(answer);
+    const button = screen.getByRole('button', { name: "I'm on it" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(store.claim).toHaveBeenCalledTimes(1);
+    expect(button).toBeEnabled();
+    expect(button).toHaveFocus();
+    await act(async () => resolve(['c017']));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c017');
+  });
+
+  it("claims as the session's user, whose claim is yours", async () => {
     const { store } = renderLine(null, { user: 'alice' });
     fireEvent.click(screen.getByRole('button', { name: "I'm on it" }));
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'alice', true);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
     cleanup();
 
     renderLine({ by: 'alice', minutesAgo: 20 }, { user: 'alice' });
     expect(screen.getByText(/^You are on it since/)).toBeInTheDocument();
   });
 
-  it(`your claim: your initials, "You are on it since HH:MM", "I'm done"`, () => {
+  it(`your claim: your initials, "You are on it since HH:MM", "I'm done"`, async () => {
     const { store, since } = renderLine({ by: 'jdoe', minutesAgo: 20 });
     // The avatar is for the eye: the sentence says who, so a screen reader hears it once.
     expect(screen.getByText('J')).toBeInTheDocument();
@@ -81,7 +99,7 @@ describe('ClaimLine', () => {
     expect(screen.getByText(`You are on it since ${since}`)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: "I'm done" }));
     expect(store.release).toHaveBeenCalledWith(['c017'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('You are no longer on c017');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('You are no longer on c017'));
     expect(store.claim).not.toHaveBeenCalled();
   });
 

@@ -248,24 +248,26 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // is kept.
   const as = (user: string) => simStore(world, { user, role: 'operator' });
 
+  // Each does its work in the call, and publishes: `async` turns what it gives, or throws, into a
+  // promise.
   const store: DataSource['store'] = {
-    addNote: (hosts, text, user) => done(as(user).addNote(hosts, text)),
-    claim(hosts, user, takeOver) {
+    addNote: async (hosts, text, user) => done(as(user).addNote(hosts, text)),
+    async claim(hosts, user, takeOver) {
       const taken = as(user).claim(hosts, takeOver);
       // Nothing taken wrote nothing.
       if (taken.length > 0) publish();
       return taken;
     },
-    release(hosts, user) {
+    async release(hosts, user) {
       as(user).release(hosts);
       publish();
     },
-    markRead(user) {
+    async markRead(user) {
       const at = as(user).markRead();
       publish();
       return at;
     },
-    reportFirstSeen(at, keys) {
+    async reportFirstSeen(at, keys) {
       // A viewer's report changes nothing here; the store would refuse it.
       if (identity.role === 'viewer') return;
       const revision = world.bbui.revision;
@@ -273,19 +275,19 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       // A key kept as it was changes nothing the board shows.
       if (world.bbui.revision !== revision) publish();
     },
-    recordAction: (record, user) => done(as(user).recordAction(record)),
-    plan: (input, user) => done(as(user).plan(input)),
-    cancelPlan(id, reason, user) {
+    recordAction: async (record, user) => done(as(user).recordAction(record)),
+    plan: async (input, user) => done(as(user).plan(input)),
+    async cancelPlan(id, reason, user) {
       as(user).cancelPlan(id, reason);
       publish();
     },
-    endPlan(id, reason, user) {
+    async endPlan(id, reason, user) {
       as(user).endPlan(id, reason);
       publish();
     },
-    addLogbookEntry: (host, entry, user) => done(as(user).addLogbookEntry(host, entry)),
+    addLogbookEntry: async (host, entry, user) => done(as(user).addLogbookEntry(host, entry)),
     // The board shows no link: nothing to publish.
-    linkSilence: (silenceId, hosts) => as(identity.user).linkSilence(silenceId, hosts),
+    linkSilence: async (silenceId, hosts) => as(identity.user).linkSilence(silenceId, hosts),
   };
 
   // The Director is built before the source object, so `run` reads it once it exists.
@@ -293,7 +295,13 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     world: () => world,
     // Only the id: the Director's hosts and texts are fixed, so the journal never refuses its write.
     run: (request, user) => runAction(runEnvOf(source), request, user).id,
-    store,
+    // The store of the world, at once and with nothing published: the Director publishes after each
+    // step.
+    store: {
+      claim: (hosts, user, takeOver) => as(user).claim(hosts, takeOver),
+      addLogbookEntry: (host, entry, user) => as(user).addLogbookEntry(host, entry),
+      plan: (input, user) => as(user).plan(input),
+    },
     publish,
     rebuild() {
       renew(Date.now());

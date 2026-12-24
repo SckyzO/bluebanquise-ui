@@ -1,3 +1,4 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
@@ -5,6 +6,7 @@ import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { JournalLine } from '../../data/hostJournal';
 import { DataSourceProvider, type Can } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { heldAnswer } from '../../test-answer';
 import { JournalAdd } from './JournalAdd';
 import { JournalLines } from './JournalLines';
 
@@ -41,13 +43,67 @@ const chooseLogbook = () =>
   });
 
 describe('JournalAdd', () => {
-  it('writes a note, then clears and focuses the field', () => {
+  it('writes a note, then clears and focuses the field', async () => {
     const { source } = renderAdd();
     fireEvent.change(noteField(), { target: { value: 'swapped the fan' } });
-    fireEvent.click(addButton());
+    act(() => addButton().focus());
+    await act(async () => void fireEvent.click(addButton()));
     expect(source.hostDetail('c017')!.store.notes[0]).toMatchObject({ text: 'swapped the fan' });
     expect(noteField()).toHaveValue('');
     expect(noteField()).toHaveFocus();
+  });
+
+  /** A note sent with Add, which has the focus, to a store that has not answered. */
+  const sendHeld = () => {
+    const { answer, resolve, reject } = heldAnswer<string>();
+    const { addNote } = renderAdd();
+    addNote.mockReturnValueOnce(answer);
+    fireEvent.change(noteField(), { target: { value: 'swapped the fan' } });
+    act(() => addButton().focus());
+    fireEvent.click(addButton());
+    return { addNote, resolve, reject };
+  };
+
+  it('Add is disabled until the store has the note, and the field keeps its text', async () => {
+    const { addNote, resolve } = sendHeld();
+    expect(addButton()).toBeDisabled();
+    expect(addNote).toHaveBeenCalledTimes(1);
+    expect(noteField()).toHaveValue('swapped the fan');
+    await act(async () => resolve('n-1'));
+    expect(addButton()).toBeEnabled();
+    expect(noteField()).toHaveValue('');
+    expect(noteField()).toHaveFocus();
+  });
+
+  it('keeps what was typed while the store was answering', async () => {
+    const { resolve } = sendHeld();
+    fireEvent.change(noteField(), { target: { value: 'and the PSU' } });
+    await act(async () => resolve('n-1'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c017');
+    expect(noteField()).toHaveValue('and the PSU');
+  });
+
+  it('keeps the text of a note the store refuses, and focuses the field', async () => {
+    const { reject } = sendHeld();
+    // As a browser does with a disabled button; jsdom leaves it the focus.
+    act(() => addButton().blur());
+    await act(async () => reject(new Error('Unknown host c017.')));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+      description: 'Unknown host c017.',
+    });
+    expect(noteField()).toHaveValue('swapped the fan');
+    expect(noteField()).toHaveFocus();
+    expect(addButton()).toBeEnabled();
+  });
+
+  it('takes no focus from where the user went while the store was answering', async () => {
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    const { resolve } = sendHeld();
+    act(() => elsewhere.focus());
+    await act(async () => resolve('n-1'));
+    expect(noteField()).toHaveValue('');
+    expect(elsewhere).toHaveFocus();
+    elsewhere.remove();
   });
 
   it('has no field on a source without a store', () => {
@@ -87,6 +143,17 @@ describe('JournalAdd', () => {
     const onAdded = onLogbook.mock.calls[0]![1] as () => void;
     act(() => onAdded());
     expect(logbookField()).toHaveValue('');
+  });
+
+  it('keeps what was typed since the logbook dialog opened', () => {
+    const { onLogbook } = renderAdd();
+    chooseLogbook();
+    fireEvent.change(logbookField(), { target: { value: 'PSU swapped' } });
+    fireEvent.click(addButton());
+    fireEvent.change(logbookField(), { target: { value: 'fan swapped' } });
+    const onAdded = onLogbook.mock.calls[0]![1] as () => void;
+    act(() => onAdded());
+    expect(logbookField()).toHaveValue('fan swapped');
   });
 
   it('keeps the text and clears the error when the kind changes', () => {

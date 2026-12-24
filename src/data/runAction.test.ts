@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { actionName } from './actionNames';
 import { createSimulatorSource } from '../sim';
 import { createWorld, host } from '../sim/world';
+import { heldAnswer } from '../test-answer';
 import { leftProductionAt } from './production';
 import { runAction, runEnvOf, type ActionRecord, type RunActionEnv } from './runAction';
 import type { Actions, DataSource } from './source';
@@ -12,15 +13,15 @@ function stubEnv(record?: RunActionEnv['record']) {
   const env: RunActionEnv = {
     act,
     outSince: () => null,
-    record: record ?? ((entry, user) => void recorded.push([entry, user])),
+    record: record ?? (async (entry, user) => recorded.push([entry, user])),
   };
   return { env, recorded };
 }
 
 describe('runAction', () => {
-  it('sends, then records who, what, which nodes and why', () => {
+  it('sends, then records who, what, which nodes and why', async () => {
     const { env, recorded } = stubEnv();
-    const result = runAction(
+    const { id, journal } = runAction(
       env,
       {
         name: 'Drain',
@@ -30,13 +31,15 @@ describe('runAction', () => {
       },
       'tom'
     );
-    expect(result).toEqual({ id: 'j-1', journalError: null });
+    expect(id).toBe('j-1');
+    // Recorded in the call: the entry has the time of the action, not of an answer.
     expect(recorded).toEqual([[{ hosts: ['n1', 'n2'], action: 'Drain', text: 'fan' }, 'tom']]);
+    expect(await journal).toBeNull();
   });
 
   it('gives End maintenance and Resume the time the hosts left production, read before sending', () => {
     const order: string[] = [];
-    const { env, recorded } = stubEnv((entry) => void recorded.push([entry, 'tom']));
+    const { env, recorded } = stubEnv(async (entry) => recorded.push([entry, 'tom']));
     env.outSince = (hosts) => {
       order.push(`read ${hosts.join()}`);
       return 1_700_000_000_000;
@@ -96,7 +99,7 @@ describe('runAction', () => {
     expect(recorded).toEqual([]);
   });
 
-  it('writes no entry for Probe now', () => {
+  it('writes no entry for Probe now', async () => {
     const { env, recorded } = stubEnv();
     const result = runAction(
       env,
@@ -104,6 +107,7 @@ describe('runAction', () => {
       'tom'
     );
     expect(result.id).toBe('j-2');
+    expect(await result.journal).toBeNull();
     expect(recorded).toEqual([]);
   });
 
@@ -136,36 +140,54 @@ describe('runAction', () => {
     ]);
   });
 
-  it('keeps the job id and gives the reason when the journal refuses the entry', () => {
-    const { env } = stubEnv(() => {
-      throw new Error('text too long');
-    });
-    expect(
-      runAction(env, { name: 'Drain', hosts: ['n1'], reason: 'x', send: () => 'j-5' }, 'tom')
-    ).toEqual({
-      id: 'j-5',
-      journalError: 'text too long',
-    });
+  it('gives the job id at once, and the reason when the journal refuses the entry', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    const { env } = stubEnv(() => answer);
+    const { id, journal } = runAction(
+      env,
+      { name: 'Drain', hosts: ['n1'], reason: 'x', send: () => 'j-5' },
+      'tom'
+    );
+    expect(id).toBe('j-5');
+    reject(new Error('text too long'));
+    expect(await journal).toBe('text too long');
   });
 
-  it('gives the thrown value as text when the journal refuses with something not an Error', () => {
+  it('gives the rejection as text when the journal refuses with something not an Error', async () => {
+    const { env } = stubEnv(() => Promise.reject('store unreachable'));
+    const { id, journal } = runAction(
+      env,
+      { name: 'Drain', hosts: ['n1'], reason: 'x', send: () => 'j-6' },
+      'tom'
+    );
+    expect(id).toBe('j-6');
+    expect(await journal).toBe('store unreachable');
+  });
+
+  it('gives the job id when the journal throws in the call: the pack has taken the action', async () => {
     const { env } = stubEnv(() => {
-      throw 'store unreachable';
+      throw new Error('store unreachable');
     });
-    expect(
-      runAction(env, { name: 'Drain', hosts: ['n1'], reason: 'x', send: () => 'j-6' }, 'tom')
-    ).toEqual({ id: 'j-6', journalError: 'store unreachable' });
+    const { id, journal } = runAction(
+      env,
+      { name: 'Drain', hosts: ['n1'], reason: 'x', send: () => 'j-7' },
+      'tom'
+    );
+    expect(id).toBe('j-7');
+    expect(await journal).toBe('store unreachable');
   });
 });
 
 describe('runEnvOf', () => {
-  it("records through the source's store", () => {
-    const recordAction = vi.fn(() => 'j-9');
+  it("records through the source's store, and gives its answer", async () => {
+    const recordAction = vi.fn(() => Promise.resolve('j-9'));
     const act = { drain: vi.fn(() => 'j-1') } as unknown as Actions;
     const source = { act, store: { recordAction } } as unknown as DataSource;
     const env = runEnvOf(source);
     expect(env.act).toBe(act);
-    env.record({ hosts: ['n1'], action: 'Drain', text: 'fan' }, 'tom');
+    await expect(env.record({ hosts: ['n1'], action: 'Drain', text: 'fan' }, 'tom')).resolves.toBe(
+      'j-9'
+    );
     expect(recordAction).toHaveBeenCalledWith(
       { hosts: ['n1'], action: 'Drain', text: 'fan' },
       'tom'

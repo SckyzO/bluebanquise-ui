@@ -11,6 +11,7 @@ import { createSimulatorSource } from '../../sim';
 import { silence } from '../../sim/alerts';
 import { addNote, claimHosts } from '../../sim/bbui';
 import { createWorld, type World } from '../../sim/world';
+import { heldAnswer } from '../../test-answer';
 import { Operations } from '../Operations';
 import { HOUR, MINUTE, NOW } from './fixtures/ops';
 import { nowWrapper } from './fixtures/source';
@@ -98,6 +99,8 @@ const openActions = (dialog: HTMLElement) => {
   fireEvent.click(within(dialog).getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));
 };
+/** A click, and what the store's answer to it changes. */
+const click = (button: HTMLElement) => act(async () => void fireEvent.click(button));
 const claimsOf = (source: DataSource) =>
   RACK.map((host) => source.getSnapshot().board.claimByHost.get(host)?.by ?? null);
 const pageHeading = () => screen.getByRole('heading', { level: 1, name: 'Operations' });
@@ -179,9 +182,9 @@ describe('IssuePanel', () => {
     expect(panel()).toHaveTextContent('mlefevre is on 3 of 4 nodes since 09:10 UTC');
   });
 
-  it("Take it claims the item as the session's user", () => {
+  it("Take it claims the item as the session's user", async () => {
     const source = renderAt('/operations?issue=c301', { user: 'alice' });
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Take it' }));
+    await click(within(panel()).getByRole('button', { name: 'Take it' }));
     expect(claimsOf(source)).toEqual(['alice', 'alice', 'alice', 'alice']);
   });
 
@@ -194,7 +197,7 @@ describe('IssuePanel', () => {
     expect(within(panel()).queryByRole('button', { name: 'Take over…' })).toBeNull();
     const take = within(panel()).getByRole('button', { name: 'Take it' });
     act(() => take.focus());
-    fireEvent.click(take);
+    await click(take);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c304');
     expect(claimsOf(source)).toEqual(['mlefevre', 'mlefevre', 'mlefevre', 'jdoe']);
     // Mine now: I'm done takes the place of Take it, and the focus.
@@ -204,7 +207,7 @@ describe('IssuePanel', () => {
     expect(panel()).toHaveTextContent('mlefevre and you are on 4 nodes since');
 
     // I'm done lets go of mine only.
-    fireEvent.click(done);
+    await click(done);
     expect(toast.success).toHaveBeenLastCalledWith('You are no longer on c304');
     expect(claimsOf(source)).toEqual(['mlefevre', 'mlefevre', 'mlefevre', null]);
     expect(within(panel()).getByRole('button', { name: 'Take it' })).toHaveFocus();
@@ -218,8 +221,8 @@ describe('IssuePanel', () => {
     fireEvent.click(within(panel()).getByRole('button', { name: 'Take over…' }));
     const ask = screen.getByRole('alertdialog');
     expect(ask).toHaveTextContent('mlefevre is on c[301-304] since 09:10 UTC. Take over?');
-    fireEvent.click(within(ask).getByRole('button', { name: 'Take over' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await click(within(ask).getByRole('button', { name: 'Take over' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(claimsOf(source)).toEqual(['jdoe', 'jdoe', 'jdoe', 'jdoe']);
     expect(within(panel()).getByRole('button', { name: "I'm done" })).toHaveFocus();
   });
@@ -371,10 +374,10 @@ describe('IssuePanel', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
     dialog = await screen.findByRole('dialog', { name: 'Drain 4 nodes: 0 of 4 done' });
-    expect(dialog).toHaveTextContent('c[301-304] are now yours.');
+    expect(await within(dialog).findByText('c[301-304] are now yours.')).toBeInTheDocument();
     expect(claimsOf(source)).toEqual(['jdoe', 'jdoe', 'jdoe', 'jdoe']);
     // A Retry is a new action: nothing is left to take, and the result still says it.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry the 4 failed' }));
+    await click(within(dialog).getByRole('button', { name: 'Retry the 4 failed' }));
     expect(drain).toHaveBeenCalledTimes(2);
     expect(screen.getByText('c[301-304] are now yours.')).toBeInTheDocument();
     cleanup();
@@ -386,6 +389,152 @@ describe('IssuePanel', () => {
     await screen.findByText(/^Silence .* created/);
     expect(claimsOf(source)).toEqual([null, null, null, null]);
     expect(screen.queryByText(/are now yours/)).toBeNull();
+  });
+
+  describe('while the store has not answered', () => {
+    /**
+     * The panel on c[301-304], on a store whose claims answer when the test says so, in the order
+     * they were sent, and packs that refuse each drain, or that leave it running.
+     */
+    function renderHeld(drains: 'failed' | 'running' = 'failed') {
+      const world = rackWorld();
+      let n = 0;
+      const drain = vi.fn((hosts: string[]) => {
+        const id = `j-drain-${++n}`;
+        const results = Object.fromEntries(
+          hosts.map((host) => [host, { ok: false, detail: 'Slurm refused' }])
+        );
+        world.actions.unshift(
+          drains === 'failed'
+            ? jobOf(id, hosts, results, { started: AT, ended: AT, by: 'jdoe' })
+            : jobOf(id, hosts, {}, { started: AT, by: 'jdoe' })
+        );
+        return id;
+      });
+      const claims: ReturnType<typeof heldAnswer<string[]>>[] = [];
+      const claim = vi.fn(() => {
+        const next = heldAnswer<string[]>();
+        claims.push(next);
+        return next.answer;
+      });
+      const release = vi.fn(() => Promise.resolve());
+      const source = renderAt('/operations?issue=c301', {
+        world,
+        wrap: (real) => ({
+          ...real,
+          act: { ...real.act, drain },
+          store: { ...real.store, claim, release },
+        }),
+      });
+      const answer = (i: number, taken: string[]) => act(async () => claims[i]!.resolve(taken));
+      return { world, source, claim, claims, release, answer };
+    }
+    /** Drains the four nodes from the panel's menu. */
+    const drainAll = () => {
+      fireEvent.click(openActions(panel()).getByRole('menuitem', { name: /^Drain…/ }));
+      const dialog = screen.getByRole('dialog', { name: 'Drain 4 nodes' });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: /^Reason/ }), {
+        target: { value: 'checking the cooling' },
+      });
+      return click(within(dialog).getByRole('button', { name: 'Drain 4 nodes' }));
+    };
+    const result = () => screen.getByRole('dialog', { name: /^Drain 4 nodes: / });
+    const yours = () => screen.queryByText(/now yours\.$/);
+
+    it("an action's result shows first, and says the nodes are yours once the claim is in", async () => {
+      const { answer } = renderHeld();
+      await drainAll();
+      expect(result()).toHaveAccessibleName('Drain 4 nodes: 0 of 4 done');
+      expect(yours()).toBeNull();
+      await answer(0, RACK);
+      expect(yours()).toHaveTextContent('c[301-304] are now yours.');
+    });
+
+    it('a claim that is in before the job ends stays said with its result', async () => {
+      const { world, source, answer } = renderHeld('running');
+      await drainAll();
+      await answer(0, ['c301']);
+      expect(yours()).toHaveTextContent('c301 is now yours.');
+      const done = Object.fromEntries(RACK.map((host) => [host, { ok: true, detail: '' }]));
+      world.actions[0] = jobOf('j-drain-1', RACK, done, { started: AT, ended: AT, by: 'jdoe' });
+      await act(async () => void source.store.markRead('alice'));
+      expect(result()).toHaveAccessibleName('Drain 4 nodes: 4 of 4 done');
+      expect(yours()).toHaveTextContent('c301 is now yours.');
+    });
+
+    it('the claim of a second action goes once the first has answered, even refused', async () => {
+      const { claim, claims, answer } = renderHeld();
+      await drainAll();
+      await click(within(result()).getByRole('button', { name: 'Retry the 4 failed' }));
+      expect(claim).toHaveBeenCalledTimes(1);
+      await act(async () => claims[0]!.reject(new Error('The store does not answer')));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+        description: 'The store does not answer',
+      });
+      expect(claim).toHaveBeenCalledTimes(2);
+      expect(claim).toHaveBeenLastCalledWith(RACK, 'jdoe', false);
+      await answer(1, RACK);
+      expect(yours()).toHaveTextContent('c[301-304] are now yours.');
+    });
+
+    it('a claim that answers once another dialog is open says nothing in it', async () => {
+      const { answer } = renderHeld();
+      await drainAll();
+      fireEvent.click(within(result()).getByRole('button', { name: 'Close' }));
+      await drainAll();
+      await answer(0, ['c301', 'c302']);
+      expect(result()).toBeInTheDocument();
+      expect(yours()).toBeNull();
+      // Its own claim, which waited for the first, does.
+      await answer(1, ['c303', 'c304']);
+      expect(yours()).toHaveTextContent('c[303-304] are now yours.');
+    });
+
+    it("I'm done goes while the claim of an action is under way", async () => {
+      const { world, source, claim, release } = renderHeld();
+      claimHosts(world, ['c301'], 'jdoe', false, AT - HOUR);
+      await act(async () => void source.store.markRead('alice'));
+      await drainAll();
+      fireEvent.click(within(result()).getByRole('button', { name: 'Close' }));
+      expect(claim).toHaveBeenCalledTimes(1);
+      await click(within(panel()).getByRole('button', { name: "I'm done" }));
+      expect(release).toHaveBeenCalledExactlyOnceWith(['c301'], 'jdoe');
+      expect(toast.success).toHaveBeenLastCalledWith('You are no longer on c301');
+    });
+
+    it('Take it takes no focus from the dialog or the field the user went to', async () => {
+      const { answer } = renderHeld();
+      const take = () => within(panel()).getByRole('button', { name: 'Take it' });
+      act(() => take().focus());
+      await click(take());
+      fireEvent.click(openActions(panel()).getByRole('menuitem', { name: /^Drain…/ }));
+      const reason = within(screen.getByRole('dialog', { name: 'Drain 4 nodes' })).getByRole(
+        'textbox',
+        { name: /^Reason/ }
+      );
+      expect(reason).toHaveFocus();
+      await answer(0, RACK);
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c[301-304]');
+      expect(reason).toHaveFocus();
+      fireEvent.keyDown(reason, { key: 'Escape' });
+
+      act(() => take().focus());
+      await click(take());
+      const search = screen.getByLabelText('Filter nodes, causes, people');
+      act(() => search.focus());
+      await answer(1, RACK);
+      expect(search).toHaveFocus();
+    });
+
+    it('Take it takes no focus on the item the panel has moved to', async () => {
+      const { answer } = renderHeld();
+      await click(within(panel()).getByRole('button', { name: 'Take it' }));
+      fireEvent.click(rowOf('c145'));
+      const heading = headingOf(screen.getByRole('dialog'));
+      expect(heading).toHaveFocus();
+      await answer(0, RACK);
+      expect(heading).toHaveFocus();
+    });
   });
 
   it('Expire silence… from the panel claims nothing', async () => {
@@ -441,7 +590,7 @@ describe('IssuePanel', () => {
     const field = within(dialog).getByRole('textbox', { name: 'Add a comment' });
     expect(field).toHaveAttribute('placeholder', 'Add a comment… (signed jdoe)');
     fireEvent.change(field, { target: { value: 'cooling back\nat 11:25' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Comment' }));
+    await click(within(dialog).getByRole('button', { name: 'Comment' }));
     expect(added).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back at 11:25', 'jdoe');
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
     expect(field).toHaveValue('');
@@ -451,11 +600,46 @@ describe('IssuePanel', () => {
     // Past 1000 characters the store refuses: the text stays, and the toast says why.
     const long = 'x'.repeat(1001);
     fireEvent.change(field, { target: { value: long } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Comment' }));
+    await click(within(dialog).getByRole('button', { name: 'Comment' }));
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
       description: 'At most 1000 characters: this note has 1001.',
     });
     expect(field).toHaveValue(long);
+  });
+
+  /** A comment sent from the panel to a store that has not answered: the field is empty. */
+  const commentHeld = (text: string) => {
+    const { answer, resolve, reject } = heldAnswer<string>();
+    const source = renderAt('/operations?issue=c301');
+    vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
+    const field = within(panel()).getByRole('textbox', { name: 'Add a comment' });
+    fireEvent.change(field, { target: { value: text } });
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Comment' }));
+    expect(field).toHaveValue('');
+    return { field, resolve, reject };
+  };
+
+  it('a comment the store refuses comes back to the field as it was typed', async () => {
+    const { field, reject } = commentHeld('cooling back\nat 11:25 ');
+    await act(async () => reject(new Error('The store does not answer')));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+      description: 'The store does not answer',
+    });
+    expect(field).toHaveValue('cooling back\nat 11:25 ');
+  });
+
+  it('a refused comment leaves what was typed since', async () => {
+    const { field, reject } = commentHeld('cooling back');
+    fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
+    await act(async () => reject(new Error('The store does not answer')));
+    expect(field).toHaveValue('CRAC unit 2 is on');
+  });
+
+  it('a comment the store takes does not come back', async () => {
+    const { field, resolve } = commentHeld('cooling back');
+    await act(async () => resolve('n-1'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
+    expect(field).toHaveValue('');
   });
 
   it('a comment being typed stays with its item: moved to another row, the panel posts nothing there', async () => {

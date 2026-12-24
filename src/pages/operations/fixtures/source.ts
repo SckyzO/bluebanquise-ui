@@ -18,7 +18,7 @@ import { DEFAULT_APPEARANCE } from '../../../app/appearance';
 export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = () => null) {
   let snapshot = first;
   const listeners = new Set<() => void>();
-  const reportFirstSeen = vi.fn<DataSource['store']['reportFirstSeen']>();
+  const reportFirstSeen = vi.fn<DataSource['store']['reportFirstSeen']>(() => Promise.resolve());
   const hostDetail = vi.fn<DataSource['hostDetail']>(details);
   const source = {
     can: CAN_ALL,

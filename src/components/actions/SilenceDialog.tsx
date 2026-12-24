@@ -32,7 +32,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
 import { ScrollRegion } from '../ScrollRegion';
-import { useStoreWrite } from '../useStoreWrite';
+import { useFormWrite } from '../useStoreWrite';
 import { DialogContext, ImpactList, NodeTags, Refusal, TypedCount } from './ActionDialog';
 import { ALERTMANAGER, nodesText, shortId } from './actionText';
 import { needsTypedCount } from './guards';
@@ -219,8 +219,8 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
  * count typed above 16 nodes. "Until the maintenance ends" is offered when every node is in
  * maintenance, and is then the default: Alertmanager gets a 7-day end and the store a link that
  * expires it once the maintenance ends. Confirm sends it through `useNodeAction`, under its role
- * gate, and the dialog turns into the silence made. `NodeActionDialogs` opens it, so a role change
- * closes it.
+ * gate, and the dialog turns into the silence made, once the store has answered for the link.
+ * `NodeActionDialogs` opens it, so a role change closes it.
  */
 export function SilenceDialog({
   item,
@@ -243,7 +243,8 @@ export function SilenceDialog({
 }) {
   const source = useSource();
   const send = useNodeAction();
-  const storeWrite = useStoreWrite();
+  const createButton = useRef<HTMLButtonElement>(null);
+  const { sending, storeWrite } = useFormWrite(createButton);
   const inventory = useSnapshot(selectHosts);
   const jobs = useSnapshot(selectJobs);
   const alerts = useSnapshot(selectAlerts);
@@ -337,7 +338,7 @@ export function SilenceDialog({
     edited();
   };
 
-  const create = () => {
+  const create = async () => {
     setRefused(null);
     // The end from the world's clock as it is when it goes.
     const at = source.getSnapshot().now;
@@ -355,10 +356,10 @@ export function SilenceDialog({
     // The result says the link too: only a refusal toasts.
     const linked =
       until &&
-      storeWrite(
+      (await storeWrite(
         () => null,
         () => source.store.linkSilence(sent.id, hosts)
-      );
+      ));
     setMade({
       id: sent.id,
       hosts,
@@ -526,7 +527,9 @@ export function SilenceDialog({
               Cancel
             </Button>
             <Button
-              disabled={!ready}
+              ref={createButton}
+              // Until the link is answered too: a second click would make a second silence.
+              disabled={!ready || sending}
               aria-describedby={refused === null ? undefined : refusedId}
               onClick={create}
             >

@@ -1,5 +1,5 @@
 import { EventCalendar, toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { planReasonMax } from '../../data/validate';
 import { createSimulatorSource } from '../../sim';
 import { createPlan } from '../../sim/planner';
 import { createWorld, type World } from '../../sim/world';
+import { heldAnswer } from '../../test-answer';
 import { Operations } from '../Operations';
 import { HOUR, MINUTE, NOW } from './fixtures/ops';
 import { PlanDialog } from './PlanDialog';
@@ -144,7 +145,7 @@ const handed = (title: string) =>
   vi.mocked(EventCalendar).mock.lastCall?.[0].events.find((e) => e.title === title);
 
 describe('PlanDialog', () => {
-  it('plans an Update on c[065-068] and shows it in the calendar', () => {
+  it('plans an Update on c[065-068] and shows it in the calendar', async () => {
     const { source, plan } = spiedSource();
     render(<Operations />, { wrapper: providers(source, 'operator', '/operations?tab=planned') });
     fireEvent.click(screen.getByRole('button', { name: 'Plan a maintenance' }));
@@ -178,8 +179,10 @@ describe('PlanDialog', () => {
       },
       'jdoe'
     );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Plan a maintenance' })).not.toBeInTheDocument()
+    );
     expect(toast.success).toHaveBeenCalledWith('Planned: c[065-068]');
-    expect(screen.queryByRole('dialog', { name: 'Plan a maintenance' })).not.toBeInTheDocument();
     // On Saturday, in the Update's violet, beside rack r02 firmware.
     expect(
       within(day(/^Saturday,? 12 December 2026$/)).getByRole('button', {
@@ -240,9 +243,9 @@ describe('PlanDialog', () => {
     expect(field('End time')).toHaveValue('20:00');
   });
 
-  it('sends the end time it shows on the day Paris skips 02:00 to 03:00', () => {
+  it('sends the end time it shows on the day Paris skips 02:00 to 03:00', async () => {
     // Times in UTC, the browser in Paris: 02:30 does not exist there on 28 March 2027.
-    const { plan } = renderDialog(Date.UTC(2027, 2, 27, 22, 30));
+    const { plan, onClose } = renderDialog(Date.UTC(2027, 2, 27, 22, 30));
     expect(field('End')).toHaveTextContent('28 Mar 2027');
     type('End time', '02:30');
     type('Nodes', 'c[065-068]');
@@ -256,6 +259,7 @@ describe('PlanDialog', () => {
       }),
       'jdoe'
     );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('refuses an overlap, naming the node and the plan in the Times zone', () => {
@@ -450,8 +454,8 @@ describe('PlanDialog', () => {
     expect(plan).not.toHaveBeenCalled();
   });
 
-  it('a start 30 minutes ahead with the default 4 h lead drains at once', () => {
-    const { plan, source } = renderDialog(NOW + 30 * MINUTE);
+  it('a start 30 minutes ahead with the default 4 h lead drains at once', async () => {
+    const { plan, source, onClose } = renderDialog(NOW + 30 * MINUTE);
     expect(field('Drain from')).toHaveValue('4');
     expect(said('Drain from')).toContain('Drains the Slurm nodes at once: that time is past.');
     type('Nodes', 'c[065-068]');
@@ -469,16 +473,18 @@ describe('PlanDialog', () => {
     // The store drains it now.
     const made = source.getSnapshot().board.plans.find((p) => p.reason === 'Fan swap');
     expect(made?.drainAt).toBe(NOW);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it("plans as the session's user, who intervenes by default", () => {
-    const { plan } = renderDialog(null, { user: 'alice' });
+  it("plans as the session's user, who intervenes by default", async () => {
+    const { plan, onClose } = renderDialog(null, { user: 'alice' });
     expect(field('Who intervenes')).toHaveValue('alice');
     type('Nodes', 'c[065-068]');
     expect(within(dialog()).getByText(`0/${planReasonMax('alice')}`)).toBeInTheDocument();
     type(/^Reason/, 'BIOS 2.4');
     fireEvent.click(submit());
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ assignee: 'alice' }), 'alice');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('checks the reason and who intervenes as the store does', () => {
@@ -514,20 +520,42 @@ describe('PlanDialog', () => {
     expect(submit()).toBeEnabled();
   });
 
-  it('a refused write keeps the dialog open and says why', () => {
+  it('stays open with its button disabled until the store has the plan, then closes', async () => {
+    const { answer, resolve } = heldAnswer<string>();
     const { plan, onClose } = renderDialog(null);
-    // As the store answers 409 when another plan took the node meanwhile.
-    plan.mockImplementationOnce(() => {
-      throw new Error('c065 is in "Fan swap" from 2026-12-12 08:00 to 12:00 UTC.');
-    });
+    plan.mockReturnValueOnce(answer);
     type('Nodes', 'c[065-068]');
     type(/^Reason/, 'BIOS 2.4');
     fireEvent.click(submit());
+    expect(submit()).toBeDisabled();
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => resolve('p-99'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: c[065-068]');
+  });
+
+  it('a refused write keeps the dialog open and says why', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    const { plan, onClose } = renderDialog(null);
+    plan.mockReturnValueOnce(answer);
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    act(() => submit().focus());
+    fireEvent.click(submit());
+    // As a browser does with a disabled button; jsdom leaves it the focus.
+    act(() => submit().blur());
+    // As the store answers 409 when another plan took the node meanwhile.
+    await act(async () =>
+      reject(new Error('c065 is in "Fan swap" from 2026-12-12 08:00 to 12:00 UTC.'))
+    );
     expect(toast.error).toHaveBeenCalledWith('Not saved', {
       description: 'c065 is in "Fan swap" from 2026-12-12 08:00 to 12:00 UTC.',
     });
     expect(toast.success).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(field(/^Reason/)).toHaveValue('BIOS 2.4');
+    expect(submit()).toBeEnabled();
+    expect(submit()).toHaveFocus();
   });
 });

@@ -2,7 +2,7 @@ import { Button, Input, Modal } from '@sckyzo/cosmos-react';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import { useFormWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import {
   LOGBOOK_FIELD_MAX,
@@ -28,8 +28,8 @@ const optional = (value: string): string | null => (value.trim() === '' ? null :
  * Asks a logbook entry for a host and writes it to BBUI's store as the user, through the one gate
  * of `useStoreWrite`. Each field is checked as it is typed, its message under it, naming it; Add
  * entry stays disabled until What was done is written and every field is valid, so a refused field
- * sends nothing. It closes once the store has the entry; a write the store refuses leaves it open,
- * and the toast says why.
+ * sends nothing. It closes once the store has the entry, the button disabled until then; a write the
+ * store refuses leaves it open, and the toast says why.
  */
 export function LogbookDialog({
   host,
@@ -48,7 +48,8 @@ export function LogbookDialog({
   onAdded?: () => void;
 }) {
   const { store } = useSource();
-  const storeWrite = useStoreWrite();
+  const addButton = useRef<HTMLButtonElement>(null);
+  const { sending, storeWrite } = useFormWrite(addButton);
   const { user } = useRole();
   const [values, setValues] = useState({ ...EMPTY, text: initialText ?? '' });
   const first = useRef<HTMLInputElement>(null);
@@ -61,7 +62,7 @@ export function LogbookDialog({
   ) as Record<LogbookField, string | null>;
   const valid = FIELDS.every(({ field }) => errors[field] === null);
 
-  const add = (e: FormEvent) => {
+  const add = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
     const entry = {
@@ -70,9 +71,8 @@ export function LogbookDialog({
       serial: optional(values.serial),
       ticket: optional(values.ticket),
     };
-    if (
-      storeWrite(`Logbook entry added to ${host}`, () => store.addLogbookEntry(host, entry, user))
-    ) {
+    const done = `Logbook entry added to ${host}`;
+    if (await storeWrite(done, () => store.addLogbookEntry(host, entry, user))) {
       onAdded?.();
       onClose();
     }
@@ -114,7 +114,7 @@ export function LogbookDialog({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!valid}>
+          <Button ref={addButton} type="submit" disabled={!valid || sending}>
             Add entry
           </Button>
         </Modal.Footer>

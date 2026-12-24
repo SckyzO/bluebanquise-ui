@@ -11,6 +11,7 @@ import { createPlan } from '../../sim/planner';
 import { STEPS } from '../../sim/steps';
 import { createWorld, tick, type World } from '../../sim/world';
 import type { Plan } from '../../data/model';
+import { heldAnswer } from '../../test-answer';
 import { HOUR, MINUTE, NOW, makeBoard, makeHosts, makeSnapshot } from './fixtures/ops';
 import { fakeSource, nowWrapper } from './fixtures/source';
 import { PlannedTab } from './PlannedTab';
@@ -403,24 +404,55 @@ describe('PlannedTab', () => {
     expect(cancelPlan).not.toHaveBeenCalled();
   });
 
-  it('a refused write keeps the dialog open and says why', () => {
+  it('a refused write keeps the dialog open and says why', async () => {
     const id = seeded('rack r02 firmware');
     const { cancelPlan, source } = renderTab(`/operations?tab=planned&plan=${id}`);
     // As the store answers 409 when the plan started meanwhile.
-    cancelPlan.mockImplementationOnce(() => {
-      throw new Error(`Plan ${id} is running: only a scheduled plan can be cancelled.`);
-    });
+    cancelPlan.mockRejectedValueOnce(
+      new Error(`Plan ${id} is running: only a scheduled plan can be cancelled.`)
+    );
     fireEvent.click(within(panel('rack r02 firmware')).getByRole('button', { name: 'Cancel…' }));
     const ask = panel('Cancel "rack r02 firmware"');
     fireEvent.change(within(ask).getByLabelText(/^Reason/), { target: { value: 'Postponed' } });
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel the plan' }));
-    expect(toast.error).toHaveBeenCalledWith('Not saved', {
-      description: `Plan ${id} is running: only a scheduled plan can be cancelled.`,
-    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Not saved', {
+        description: `Plan ${id} is running: only a scheduled plan can be cancelled.`,
+      })
+    );
     expect(toast.success).not.toHaveBeenCalled();
     expect(panel('Cancel "rack r02 firmware"')).toBeInTheDocument();
     expect(within(ask).getByLabelText(/^Reason/)).toHaveValue('Postponed');
     expect(source.getSnapshot().board.plans.find((p) => p.id === id)?.state).toBe('scheduled');
+  });
+
+  it('a reason dialog closes once the store has answered, and not one asked again since', async () => {
+    const id = seeded('rack r02 firmware');
+    const { cancelPlan } = renderTab(`/operations?tab=planned&plan=${id}`);
+    const question = () => screen.queryByRole('dialog', { name: 'Cancel "rack r02 firmware"' });
+    /** Cancel… with a reason, sent to a store that has not answered. */
+    const sendHeld = () => {
+      const { answer, resolve } = heldAnswer<void>();
+      cancelPlan.mockReturnValueOnce(answer);
+      fireEvent.click(within(panel('rack r02 firmware')).getByRole('button', { name: 'Cancel…' }));
+      const ask = within(question()!);
+      fireEvent.change(ask.getByLabelText(/^Reason/), { target: { value: 'Postponed' } });
+      fireEvent.click(ask.getByRole('button', { name: 'Cancel the plan' }));
+      expect(question()).toBeInTheDocument();
+      return () => act(async () => resolve());
+    };
+    const first = sendHeld();
+    await first();
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Cancelled: c[033-064]');
+    expect(question()).toBeNull();
+
+    // Closed and asked again while the store answers: the answer is to the first one.
+    const second = sendHeld();
+    fireEvent.click(within(question()!).getByRole('button', { name: 'Keep the plan' }));
+    fireEvent.click(within(panel('rack r02 firmware')).getByRole('button', { name: 'Cancel…' }));
+    await second();
+    expect(toast.success).toHaveBeenCalledTimes(2);
+    expect(question()).toBeInTheDocument();
   });
 
   it('a reason dialog closes, sending nothing, when the plan moves on', () => {

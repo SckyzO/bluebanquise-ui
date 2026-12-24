@@ -11,7 +11,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { othersOn, useClaim } from './claim';
+import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
 import { nowParams, type NowFilters } from './params';
@@ -85,25 +85,26 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   // Take over… asks about the row's nodes; who holds them is read live, so the question says the
   // board as it is. A role that cannot write, or nodes nobody else holds any more, closes it and
-  // sends nothing. Set while rendering, as the page does for its note dialog.
-  const [asked, setAsked] = useState<string[] | null>(null);
-  const holders = asked === null ? [] : othersOn(asked, board);
+  // sends nothing. Set while rendering, as the page does for its note dialog. `from` had the focus
+  // when it was asked.
+  const [asked, setAsked] = useState<{ hosts: string[]; from: Element | null } | null>(null);
+  const holders = asked === null ? [] : othersOn(asked.hosts, board);
   if (asked !== null && (!canWrite || holders.length === 0)) setAsked(null);
 
   // A claim that went through takes its button with it, as the row changes: the focus goes to the
   // row that holds the first node taken, while the filters show it, else to the page's heading
-  // rather than <body> (R-F3). Counted, so each claim runs the effect once, after the commit that
-  // removed the button.
-  const [claimed, setClaimed] = useState<{ n: number; node: string | null }>({ n: 0, node: null });
+  // rather than <body> (R-F3). It stays where the user put it while the store was answering. A new
+  // object for each claim, so each runs the effect once.
+  const [claimed, setClaimed] = useState<{ node?: string; from: Element | null } | null>(null);
   useEffect(() => {
-    if (claimed.n === 0) return;
-    const row = claimed.node === null ? null : rowHolding(claimed.node);
+    if (claimed === null || focusMoved(claimed.from)) return;
+    const row = claimed.node === undefined ? null : rowHolding(claimed.node);
     if (row !== null) row.focus();
     else focusIfLost();
   }, [claimed]);
-  const take = (hosts: string[], takeOver: boolean) => {
-    const taken = claim(hosts, takeOver);
-    if (taken !== null) setClaimed(({ n }) => ({ n: n + 1, node: taken[0] ?? null }));
+  const take = async (hosts: string[], takeOver: boolean, from = document.activeElement) => {
+    const taken = await claim(hosts, takeOver);
+    if (taken !== null) setClaimed({ node: taken[0], from });
   };
 
   const lastVisit = board.me.lastVisit;
@@ -165,7 +166,7 @@ export function NowTab({ ops }: { ops: NowData }) {
         canWrite={canWrite}
         canRead={canRead}
         onTake={(hosts) => take(hosts, false)}
-        onTakeOver={(row) => setAsked(row.hosts)}
+        onTakeOver={(row) => setAsked({ hosts: row.hosts, from: document.activeElement })}
         // The panel opens on the row's first node, and finds the whole item from it.
         onOpen={(row) => change({ issue: row.hosts[0] })}
         emptyTitle={nothing ? 'Nothing to handle' : 'Nothing for these filters'}
@@ -192,12 +193,12 @@ export function NowTab({ ops }: { ops: NowData }) {
       )}
       {asked !== null && holders.length > 0 && canWrite && (
         <TakeOverDialog
-          hosts={asked}
+          hosts={asked.hosts}
           holders={holders}
           onClose={() => setAsked(null)}
           onConfirm={() => {
             setAsked(null);
-            take(asked, true);
+            void take(asked.hosts, true, asked.from);
           }}
         />
       )}

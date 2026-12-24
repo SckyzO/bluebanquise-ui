@@ -1,10 +1,11 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { heldAnswer } from '../../test-answer';
 import { LogbookDialog } from './LogbookDialog';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -39,7 +40,7 @@ function renderDialog(
 }
 
 describe('LogbookDialog', () => {
-  it('requires What was done, takes the three optional fields, and toasts "Logbook entry added to c017"', () => {
+  it('requires What was done, takes the three optional fields, and toasts "Logbook entry added to c017"', async () => {
     const { source, addLogbookEntry, onClose, field, type, add } = renderDialog();
     // It opens on the field it requires.
     expect(field(/^What was done/)).toHaveFocus();
@@ -64,8 +65,8 @@ describe('LogbookDialog', () => {
       { text: 'DIMM B2 replaced', part: '32 GB DDR5 RDIMM', serial: 'S2B2C211', ticket: null },
       'jdoe'
     );
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledWith('Logbook entry added to c017');
-    expect(onClose).toHaveBeenCalledTimes(1);
     expect(source.hostDetail('c017')!.store.logbook[0]).toMatchObject({
       text: 'DIMM B2 replaced',
       part: '32 GB DDR5 RDIMM',
@@ -117,19 +118,34 @@ describe('LogbookDialog', () => {
     expect(dialog.getByText('8/100')).toBeInTheDocument();
   });
 
-  it('stays open when the store refuses the entry: the toast says why', () => {
-    const onAdded = vi.fn();
-    const { onClose, type, add } = renderDialog(
-      () => {
-        throw new Error('Unknown host c017.');
-      },
-      { onAdded }
-    );
+  it('stays open with its button disabled until the store has the entry, then closes', async () => {
+    const { answer, resolve } = heldAnswer<string>();
+    const { addLogbookEntry, onClose, type, add } = renderDialog(() => answer);
     type(/^What was done/, 'DIMM B2 replaced');
     fireEvent.click(add());
+    expect(add()).toBeDisabled();
+    expect(addLogbookEntry).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => resolve('l-1'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays open with its text when the store refuses the entry: the toast says why', async () => {
+    const onAdded = vi.fn();
+    const { answer, reject } = heldAnswer<string>();
+    const { onClose, field, type, add } = renderDialog(() => answer, { onAdded });
+    type(/^What was done/, 'DIMM B2 replaced');
+    act(() => add().focus());
+    fireEvent.click(add());
+    // As a browser does with a disabled button; jsdom leaves it the focus.
+    act(() => add().blur());
+    await act(async () => reject(new Error('Unknown host c017.')));
     expect(toast.error).toHaveBeenCalledWith('Not saved', { description: 'Unknown host c017.' });
     expect(onClose).not.toHaveBeenCalled();
     expect(onAdded).not.toHaveBeenCalled();
+    expect(field(/^What was done/)).toHaveValue('DIMM B2 replaced');
+    expect(add()).toBeEnabled();
+    expect(add()).toHaveFocus();
   });
 
   it('Cancel closes it and sends nothing', () => {
@@ -151,16 +167,16 @@ describe('LogbookDialog', () => {
     expect(field(/^Part/)).toHaveFocus();
   });
 
-  it('calls onAdded on Add, and not on Cancel', () => {
+  it('calls onAdded on Add, and not on Cancel', async () => {
     const onAdded = vi.fn();
     const first = renderDialog(undefined, { initialText: 'PSU swapped', onAdded });
     fireEvent.click(first.dialog.getByRole('button', { name: 'Cancel' }));
     expect(onAdded).not.toHaveBeenCalled();
     fireEvent.click(first.add());
-    expect(onAdded).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
   });
 
-  it('calls onAdded once the store has the entry, then onClose', () => {
+  it('calls onAdded once the store has the entry, then onClose', async () => {
     const onAdded = vi.fn();
     // Called only once the dialog is rendered, when `source` below is set.
     const newest = () => source.hostDetail('c017')!.store.logbook[0]?.text;
@@ -170,8 +186,8 @@ describe('LogbookDialog', () => {
     });
     expect(newest()).not.toBe('PSU swapped');
     fireEvent.click(add());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(onAdded).toHaveBeenCalledExactlyOnceWith('PSU swapped');
-    expect(onClose).toHaveBeenCalledTimes(1);
     expect(onAdded).toHaveBeenCalledBefore(onClose);
   });
 });

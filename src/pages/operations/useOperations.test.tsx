@@ -1,3 +1,4 @@
+import { toast } from '@sckyzo/cosmos-react';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,11 @@ import { handoverOf } from './handover';
 import { useMaintenanceDetails, useOperations } from './useOperations';
 import { useReportFirstSeen } from './useReportFirstSeen';
 
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+
 // The GPU scenario runs the 488 hosts for minutes of simulated time, rendering at every tick: past
 // Vitest's 5 s on a GitHub runner.
 const SCENARIO_TIMEOUT = 30_000;
@@ -35,6 +41,25 @@ const failing = (name: string): Host =>
   });
 
 describe('useReportFirstSeen', () => {
+  it('drops a report that fails, with no toast, and sends the next one at its time', async () => {
+    const hosts = [failing('c001')];
+    const { source, publish } = fakeSource(makeSnapshot({ hosts }));
+    const sent: [number, string[]][] = [];
+    // No spy, which would handle the rejection itself: left alone, it fails the run.
+    const reportFirstSeen = (...report: [number, string[]]) => {
+      sent.push(report);
+      return Promise.reject(new Error('The store does not answer'));
+    };
+    const failingStore = { ...source, store: { ...source.store, reportFirstSeen } };
+    renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(failingStore) });
+    await act(async () => {});
+    expect(sent).toHaveLength(1);
+    for (const said of [toast.error, toast.warning]) expect(said).not.toHaveBeenCalled();
+    act(() => publish(makeSnapshot({ hosts, now: NOW + 10 * MINUTE })));
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual([NOW + 10 * MINUTE, ['c001|check:ssh_check_dmesg_errors']]);
+  });
+
   it('reports the untimed keys on a change, a new revision and every 10 minutes, not every tick', () => {
     const first = makeSnapshot({ hosts: [failing('c001'), makeHost('c002')] });
     const { source, reportFirstSeen, publish } = fakeSource(first);

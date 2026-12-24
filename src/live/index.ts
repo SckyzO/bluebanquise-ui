@@ -25,9 +25,11 @@ import { ALERTMANAGER_PERIOD_MS, PROMETHEUS_PERIOD_MS, readsOf, type Read } from
 import { share } from './share';
 import { createArrivals } from './arrivals';
 
+const READ_ONLY = 'BBUI only reads this site';
 const refuse = (): never => {
-  throw new Error('BBUI only reads this site');
+  throw new Error(READ_ONLY);
 };
+const refuseWrite = () => Promise.reject(new Error(READ_ONLY));
 
 const ACT: Actions = {
   ack: refuse,
@@ -42,17 +44,17 @@ const ACT: Actions = {
 };
 
 const STORE: StoreActions = {
-  addNote: refuse,
-  recordAction: refuse,
-  claim: refuse,
-  release: refuse,
-  markRead: refuse,
-  reportFirstSeen: refuse,
-  plan: refuse,
-  cancelPlan: refuse,
-  endPlan: refuse,
-  addLogbookEntry: refuse,
-  linkSilence: refuse,
+  addNote: refuseWrite,
+  recordAction: refuseWrite,
+  claim: refuseWrite,
+  release: refuseWrite,
+  markRead: refuseWrite,
+  reportFirstSeen: refuseWrite,
+  plan: refuseWrite,
+  cancelPlan: refuseWrite,
+  endPlan: refuseWrite,
+  addLogbookEntry: refuseWrite,
+  linkSilence: refuseWrite,
 };
 
 const notConnected = () => Promise.reject(new Error('Not connected yet'));
