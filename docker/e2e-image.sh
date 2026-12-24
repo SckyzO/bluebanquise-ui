@@ -126,21 +126,26 @@ check_stop() { # container, label
 }
 check_stop "$good" "a running server"
 
-# A SIGTERM right after `docker run`, before the server listens, must stop it too.
+# A SIGTERM while the server starts, before it listens, must stop it too. Its template is a pipe, so
+# that the start stops at a known point: `main` reads the template once server/bbui.ts has its
+# listeners up. /proc cannot tell that moment: Node catches SIGTERM itself before it runs any code,
+# and as PID 1 it then drops the signal.
 early="$run_id-early"
-docker run -d --name "$early" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "$image" > /dev/null
-# Wait for Node's SIGTERM handler (bit 0x4000 of SigCgt): PID 1 drops a signal that comes before it.
-caught=0
-for _ in $(seq 1 100); do
-  mask=$(docker exec "$early" sh -c 'grep SigCgt /proc/1/status' 2> /dev/null | awk '{print $2}') || mask=
-  if [ -n "$mask" ] && [ $((0x$mask & 0x4000)) -ne 0 ]; then
-    caught=1
-    break
-  fi
-  sleep 0.05
-done
-if [ "$caught" != 1 ]; then
-  echo "$early: PID 1 installed no SIGTERM handler within 5 s" >&2
+pipe="$template_dir/pipe"
+mkfifo -m 644 "$pipe"
+docker run -d --name "$early" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp \
+  -v "$pipe:/etc/bluebanquise-ui/config.json.template:ro" "$image" > /dev/null
+# The pipe opens for writing once the server has it open for reading. The signal goes first, then
+# the template, which lets the start go on.
+# shellcheck disable=SC2016 # Expanded by the inner bash.
+if ! timeout 30 bash -c 'exec 3> "$1" && docker kill -s TERM "$2" > /dev/null && cat "$3" >&3' \
+  _ "$pipe" "$early" docker/config.json.template; then
+  docker logs "$early" >&2
+  echo "a starting server: it did not get as far as its template in 30 s, or SIGTERM broke its read" >&2
   exit 1
 fi
-check_stop "$early" "a server stopped at once"
+if ! code=$(timeout 5 docker wait "$early") || [ "$code" != 0 ]; then
+  docker logs "$early" >&2
+  echo "a starting server: exit code ${code:-none after 5 s}: it must exit 0 on SIGTERM, in under 5 s" >&2
+  exit 1
+fi
