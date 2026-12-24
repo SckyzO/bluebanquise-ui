@@ -28,7 +28,7 @@ The order, with the other work on the same files:
 
 ## Decisions
 
-The first four are for the maintainer to confirm.
+I settled the first four on 2026-12-24. The second, third and fourth accept a difference from the approved mockup.
 
 1. **2a comes before 2b,** as above.
 2. **The demo's console looks like a real one.** `conmand` writes the date in front of each line, and its own notes start with `<ConMan>`. It writes nothing when a host is powered off or on through its BMC. So the `[conman] power off through bluebanquise-power` lines go, and the notes and dates change. This differs from the approved mockup.
