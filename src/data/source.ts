@@ -92,9 +92,10 @@ export interface Actions {
  * The writes to BBUI's own store, each by a user (`user`). A text is one line of at most 1000
  * characters. A write gives a promise, and never throws in the call: it rejects, and changes
  * nothing, for an unknown host or a text the store refuses; on success it publishes a new snapshot,
- * so `useHostDetail` reads again. The simulator does the work in the call: its new snapshot is there
- * before the promise is awaited. They start no pack job, so they are apart from `Actions` and give
- * no job id.
+ * so `useHostDetail` reads again. Whatever the source, that snapshot is published before the promise
+ * settles: the screens move the focus on the answer, and must show by then what the write changed.
+ * The simulator does the work in the call. They start no pack job, so they are apart from `Actions`
+ * and give no job id.
  */
 export interface StoreActions {
   /**

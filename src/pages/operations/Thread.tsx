@@ -2,7 +2,8 @@
 // first, from the store's thread read, not the paged journal; under it, a comment, one note on every
 // node of the item, checked or not. Operators only: it holds notes and reasons.
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import type { StoreQueue } from '../../components/useStoreWrite';
@@ -64,15 +65,19 @@ export function Thread({
   const { store } = useSource();
   const { user, canWrite } = useRole();
   const [text, setText] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
   const set = fold(hosts);
 
   // Cosmos gives the text trimmed, and empties the field before the store has answered: a comment
   // that did not go through comes back as it was typed, unless something else was typed since.
+  // The button of an empty field is disabled, which loses the focus: the field then takes it.
   const add = async (trimmed: string) => {
     const note = trimmed.replace(/\s*[\r\n]+\s*/g, ' ');
     const write = () => store.addNote(hosts, note, user);
     const added = await queue(`note ${set}: ${note}`, `Note added to ${set}`, write);
-    if (added === false) setText((now) => (now === '' ? text : now));
+    if (added !== false) return;
+    setText((now) => (now === '' ? text : now));
+    if (field.current?.value === '' && focusIsLost()) field.current.focus();
   };
 
   return (
@@ -91,6 +96,7 @@ export function Thread({
         composer={
           canWrite ? (
             <CommentComposer
+              ref={field}
               value={text}
               onChange={setText}
               // Gives nothing back, on purpose: given a promise, Cosmos locks the field and shows a

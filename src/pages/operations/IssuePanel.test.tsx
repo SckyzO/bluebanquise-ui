@@ -622,7 +622,7 @@ describe('IssuePanel', () => {
     await waitFor(() => expect(said()).toHaveLength(3));
     expect(said()[2]).toMatch(/jdoe11:20 UTCc\[301-304\] cooling back at 11:25$/);
 
-    // Past 1000 characters the store refuses: the text stays, and the toast says why.
+    // Past 1000 characters the store refuses: the text comes back, and the toast says why.
     const long = 'x'.repeat(1001);
     fireEvent.change(field, { target: { value: long } });
     await click(within(dialog).getByRole('button', { name: 'Comment' }));
@@ -651,6 +651,25 @@ describe('IssuePanel', () => {
       description: 'The store does not answer',
     });
     expect(field).toHaveValue('cooling back\nat 11:25 ');
+  });
+
+  it('a comment that comes back takes the focus its button lost, not one the user moved', async () => {
+    const { field, reject } = commentHeld('cooling back');
+    // Cosmos disables the button of an empty field, and a browser takes the focus from it.
+    expect(within(panel()).getByRole('button', { name: 'Comment' })).toBeDisabled();
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.body).toHaveFocus();
+    await act(async () => reject(new Error('The store does not answer')));
+    expect(field).toHaveValue('cooling back');
+    expect(field).toHaveFocus();
+    cleanup();
+
+    const other = commentHeld('cooling back');
+    const search = screen.getByLabelText('Filter nodes, causes, people');
+    act(() => search.focus());
+    await act(async () => other.reject(new Error('The store does not answer')));
+    expect(other.field).toHaveValue('cooling back');
+    expect(search).toHaveFocus();
   });
 
   it('a refused comment leaves what was typed since', async () => {

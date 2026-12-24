@@ -1,7 +1,7 @@
 // The Now tab (spec §5): the stage counters, what Now leaves out, the filters and the table of what
 // needs a person, and the issue panel of the row opened. The filters and the panel live in the
 // address, so a link opens the same view. Take it and Take over… claim nodes in the store, through
-// `useStoreWrite`'s role gate.
+// its queue (`useStoreQueue`).
 import { Button, Link, SearchInput, SegmentedControl, Select, Tag } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -95,7 +95,8 @@ export function NowTab({ ops }: { ops: NowData }) {
   // A claim that went through takes its button with it, as the row changes: the focus goes to the
   // row that holds the first node taken, while the filters show it, else to the page's heading
   // rather than <body> (R-F3). It stays where the user put it while the store was answering. A new
-  // object for each claim, so each runs the effect once.
+  // object for each claim, so each runs the effect once, after the commit that removed the button:
+  // the store publishes before it answers.
   const [claimed, setClaimed] = useState<{ node?: string; from: Element | null } | null>(null);
   useEffect(() => {
     if (claimed === null || focusMoved(claimed.from)) return;
