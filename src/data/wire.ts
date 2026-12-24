@@ -427,9 +427,8 @@ export interface BbuiLogbookPost {
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
  * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state, 413 for a
- * body over 1 MiB, 503 when the database, the login check or, but for a release and an action, the
- * host list cannot answer; 403 for a viewer, on every write but the last visit, and on the journal
- * and the thread, which are free text):
+ * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
+ * viewer, on every write but the last visit, and on the journal and the thread, which are free text):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |

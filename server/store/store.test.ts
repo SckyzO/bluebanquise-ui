@@ -168,7 +168,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(await failure(store.host(AKIM, 'c004'))).toMatchObject({ kind: 'unknown' });
   });
 
-  it('with no host list, a host has its record, and only a release or an action passes', async () => {
+  it('with no host list, a host has its record, and no write that names one passes but a release', async () => {
     await store.claim(JDOE, ['c001'], false);
     cluster = null;
     expect((await store.host(JDOE, 'c001')).claim?.user).toBe('jdoe');
@@ -191,11 +191,6 @@ describe('createServerStore on a SQLite file', () => {
       kind: 'conflict',
       message: 'There is no claim on c001.',
     });
-    // The action went to its pack before: refused here, it would only lose its record.
-    const action = { hosts: ['c003'], action: 'Power reset', text: '' };
-    expect(await store.recordAction(JDOE, action)).toMatchObject({ hosts: ['c003'] });
-    cluster = new Set(['c001', 'c002']);
-    expect(await failure(store.recordAction(JDOE, action))).toMatchObject({ kind: 'unknown' });
   });
 
   it("asks the packs with the writer's login, and nothing for a viewer", async () => {

@@ -431,21 +431,6 @@ describe('the writes', () => {
     ]);
   });
 
-  // The store took the names as they were typed: the line must not vouch for them.
-  it('POST /journal names no node in its line when no list was ever read', async () => {
-    knows.mockRejectedValue(new NoInventory());
-    store.recordAction.mockResolvedValue(entry({ id: 'j-9', kind: 'action', text: '' }));
-    const hosts = 'c001,hunter2';
-    const { status, audit } = await call('POST /journal', { body: { ...ACTION, hosts } });
-    expect(status).toBe(201);
-    expect(audit).toEqual({
-      action: 'journal.add',
-      hosts: '',
-      result: 'ok',
-      message: 'j-9, 0 characters, 2 names not checked',
-    });
-  });
-
   it('an empty set is no node: the store says whether it needs one', async () => {
     store.recordAction.mockResolvedValue(entry({ id: 'j-9', kind: 'action', hosts: [] }));
     const none = async (route: string, body: object, hosts = '') =>

@@ -45,8 +45,8 @@ export type Caller = { user: string; role: StoreRole; authorization: string };
 /**
  * The store as `src/store/operations.ts` describes it, for the caller of each operation. A refusal
  * rejects with a `StoreError`, and changes nothing. Every operation may reject with an `Outage`;
- * a write also with a `CommitUnknown`, and one that names a host with a `NoInventory`, but for a
- * release and an action.
+ * a write also with a `CommitUnknown`, and one that names a host, but for a release, with a
+ * `NoInventory`.
  */
 export type ServerStore = {
   revision(): Promise<number>;
@@ -207,26 +207,20 @@ export function createServerStore(deps: {
       }),
 
     recordAction: (who, record) =>
-      writeOn(
-        who,
-        record.hosts,
-        (rows, known, at) => {
-          const kept = checkActionRecord(record, who.user, at, known);
-          return add(rows, {
-            kind: 'action',
-            hosts: kept.hosts,
-            action: kept.action,
-            text: kept.text,
-            ...NO_FIELDS,
-            by: who.user,
-            at,
-            outSince: kept.outSince,
-            batches: kept.batches,
-          });
-        },
-        // The action went to its pack already: a refusal would only lose its record.
-        knownOrAny
-      ),
+      writeOn(who, record.hosts, (rows, known, at) => {
+        const kept = checkActionRecord(record, who.user, at, known);
+        return add(rows, {
+          kind: 'action',
+          hosts: kept.hosts,
+          action: kept.action,
+          text: kept.text,
+          ...NO_FIELDS,
+          by: who.user,
+          at,
+          outSince: kept.outSince,
+          batches: kept.batches,
+        });
+      }),
 
     claim: (who, hosts, takeOver) =>
       writeOn(who, hosts, async (rows, known, at) => {

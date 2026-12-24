@@ -364,7 +364,7 @@ A write in BBUI's store names nodes, and BBUI checks first that the cluster has 
 - **If a private authority signed the certificate,** mount its own certificate, in PEM, as a file that uid 1000 can read, and name it: `-e NODE_EXTRA_CA_CERTS=/etc/bluebanquise-ui/ca.pem`. BBUI reads it when it starts.
 - **Use plain http only when Apache is on the same machine.** The login goes with the request, so over a network anyone on the way could read it.
 
-Until BBUI has read the list once since its start, a write that names a node gets a 503. Two writes pass: a release, which always lets go of what you hold, and the record of an action, which has already gone to its pack. BBUI's log says why there is no list, for example `the packs answered 302: check BBUI_PACKS_URL`. After that, BBUI keeps the last list when the packs stop answering.
+Until BBUI has read the list once since its start, a write that names a node gets a 503, except a release, which always lets go of what you hold. BBUI's log says why, for example `the packs answered 302: check BBUI_PACKS_URL`. After that, BBUI keeps the last list when the packs stop answering.
 
 ### The database
 
@@ -545,7 +545,7 @@ The messages of a 503:
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
 - `BBUI is starting`: wait a few seconds.
 
-A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. If BBUI never read the host list, the line of an action counts its nodes in the message (`3 names not checked`) and does not name them. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. Only the report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
+A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. Only the report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
 
 ### Hashing a password
 
