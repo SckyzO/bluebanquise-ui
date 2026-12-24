@@ -275,6 +275,14 @@ describe('the login', () => {
     expect(check).toHaveBeenCalledTimes(2);
   });
 
+  it('is checked again once the clock of the browser has been set back', async () => {
+    const { read, check } = setup(() => json(['a']));
+    await read(HOSTS);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await read(HOSTS);
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
   it('is checked again after a check that did not accept it', async () => {
     const { read, check, fetch } = setup(() => json(['a']));
     await read(HOSTS);
