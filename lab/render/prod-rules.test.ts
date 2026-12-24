@@ -3,6 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { fromRules } from '../../src/data/normalize/rules';
+import { lineOf } from '../../src/data/thresholds';
+import type { PromAlertingRule } from '../../src/data/wire';
 
 const DIR = join(__dirname, '..', 'config', 'rules', 'prod');
 const FILES = [
@@ -28,6 +31,40 @@ for (const line of source.split('\n')) {
 }
 
 const lines = (file: string) => readFileSync(join(DIR, file), 'utf8').split('\n');
+
+type FileRule = {
+  alert?: string;
+  expr: string;
+  for?: string;
+  labels?: Record<string, string>;
+  annotations?: Record<string, string>;
+};
+
+const UNITS: Record<string, number> = { s: 1, m: 60, h: 3600 };
+const seconds = (duration: string) => {
+  const [, count, unit] = /^(\d+)([smh])$/.exec(duration)!;
+  return Number(count) * UNITS[unit];
+};
+
+/** The alert rules of a file, as `GET /api/v1/rules` gives them. */
+const alertingRules = (file: string): PromAlertingRule[] =>
+  (parse(readFileSync(join(DIR, file), 'utf8')) as { groups: { rules: FileRule[] }[] }).groups
+    .flatMap((group) => group.rules)
+    .flatMap(({ alert, expr, labels = {}, annotations = {}, ...rule }) =>
+      alert === undefined
+        ? []
+        : [
+            {
+              type: 'alerting',
+              name: alert,
+              query: expr,
+              duration: seconds(rule.for ?? '0s'),
+              labels,
+              annotations,
+              health: 'ok',
+            },
+          ]
+    );
 
 describe('the prod rules', () => {
   it('holds exactly the seven files and SOURCE.md', () => {
@@ -82,5 +119,18 @@ describe('the prod rules', () => {
       expect(typeof g.name).toBe('string');
       expect(Array.isArray(g.rules)).toBe(true);
     }
+  });
+
+  it('draw two lines on Memory used and two on Temperature, and no other', () => {
+    const groups = FILES.map((file) => ({ name: file, file, rules: alertingRules(file) }));
+    const rules = fromRules({ status: 'success', data: { groups } });
+    expect(rules).toHaveLength(77);
+    const drawn = rules.flatMap((rule) => lineOf(rule) ?? []);
+    expect(drawn.map((l) => [l.rule.name, l.metric, l.at, l.severity, l.rule.forMs])).toEqual([
+      ['HostPhysicalComponentTooHot', 'temperature', 75, 'warning', 900_000],
+      ['HostPhysicalComponentTooHot', 'temperature', 85, 'critical', 900_000],
+      ['HostOutOfMemory', 'memory', 90, 'warning', 300_000],
+      ['HostOutOfMemory', 'memory', 95, 'critical', 300_000],
+    ]);
   });
 });

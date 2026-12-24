@@ -15,6 +15,11 @@ const PAGES = [
     ready: (page: Page) => probeSources(page).getByText('rack_g03 wins'),
   },
   { url: '/hosts/c017/probes', ready: probeSources },
+  {
+    // The badge of an alert, and a value above its threshold.
+    url: '/hosts/mg1/metrics',
+    ready: (page: Page) => page.getByText(/^(Pending|Firing) HostOutOfMemory, warning, /),
+  },
 ];
 
 const VIEWPORTS = [

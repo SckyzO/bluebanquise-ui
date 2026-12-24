@@ -11,6 +11,7 @@ import { genLogs } from './logs';
 import { initialConsole } from './operation';
 import { createPlan } from './planner';
 import { uuid, uuidFromSix } from './rng';
+import { forMs } from './rules';
 import { fillCluster } from './slurm';
 import { host, pushEvent, type SimAlert, type World } from './world';
 
@@ -188,7 +189,7 @@ function doneJob(
   };
 }
 
-// The rules of Prometheus that fire in the baseline, whatever the hosts do. c288's memory follows
+// The rules of Prometheus that fire in the baseline, whatever the hosts do. mg1's memory follows
 // its alert, so its charts and the lab's node_exporter agree with it.
 const staticAlert = (
   a: Pick<SimAlert, 'name' | 'severity' | 'host' | 'summary'> & Partial<SimAlert>,
@@ -206,9 +207,11 @@ const DERIVED_AGE: Record<string, number> = {
 };
 
 function baselineAlerts(w: World, now: number): void {
-  // c288 ran out of memory 40 s before the demo opens: its alert is pending since then.
-  const outOfMemory = now - 40e3;
-  host(w, 'c288').outOfMemorySince = outOfMemory;
+  // mg1 ran out of memory 205 s before the demo opens: its alert is pending since then, and fires
+  // 95 s after.
+  const outOfMemory = now - 205e3;
+  host(w, 'mg1').outOfMemorySince = outOfMemory;
+  const memoryAlert = { name: 'HostOutOfMemory', severity: 'warning' } as const;
   w.alerts.push(
     staticAlert(
       {
@@ -252,13 +255,12 @@ function baselineAlerts(w: World, now: number): void {
     ),
     staticAlert(
       {
-        name: 'NodeMemoryPressure',
-        severity: 'warning',
-        host: 'c288',
-        summary: 'Memory available below 5% on c288',
+        ...memoryAlert,
+        host: 'mg1',
+        summary: 'Memory available below 10% on mg1',
         state: 'pending',
         since: outOfMemory,
-        fireAt: now + 95e3,
+        fireAt: outOfMemory + forMs(memoryAlert),
       },
       now
     )

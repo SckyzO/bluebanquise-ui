@@ -24,6 +24,29 @@ const header = (page: Page, name: string) =>
     .filter({ has: page.getByRole('button', { name: /^Actions/ }) })
     .last();
 
+/**
+ * The edges of `tooltip` that something hides: a box that clips it, a neighbour drawn above it, or
+ * the end of the window. The point just inside each edge must hit the tooltip, which lets the
+ * pointer through the rest of the time.
+ */
+const hiddenEdges = (tooltip: Locator) =>
+  tooltip.evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+    const points = {
+      left: [left + 3, y],
+      right: [right - 3, y],
+      top: [x, top + 3],
+      bottom: [x, bottom - 3],
+    };
+    el.style.pointerEvents = 'auto';
+    const hidden = Object.entries(points)
+      .filter(([, [x, y]]) => !el.contains(document.elementFromPoint(x!, y!)))
+      .map(([edge]) => edge);
+    el.style.pointerEvents = '';
+    return hidden;
+  });
+
 test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();
@@ -208,54 +231,96 @@ test('a ctrl-click on Logs opens a new page, and this one stays on the Overview'
 });
 
 // A sparkline leaves out a reference line that falls outside its scale: only a real render says
-// the line is there.
-test("c004's Memory and Temperature tiles draw their threshold, dashed, and Load and Power none", async ({
-  page,
-}) => {
-  await page.goto('/hosts/c004');
-  const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
-  const spark = (name: string) => metrics.getByRole('img', { name: `${name}, last 30 minutes` });
-  for (const name of ['Load (1 min)', 'Memory used', 'Temperature', 'Power (BMC)']) {
-    await expect(spark(name)).toBeVisible();
-  }
-  for (const name of ['Memory used', 'Temperature']) {
-    const line = spark(name).locator('.recharts-reference-line line');
-    await expect(line).toHaveCount(1);
-    await expect(line).toHaveAttribute('stroke-dasharray', '3 3');
-  }
-  await expect(spark('Load (1 min)').locator('.recharts-reference-line')).toHaveCount(0);
-  await expect(spark('Power (BMC)').locator('.recharts-reference-line')).toHaveCount(0);
-});
+// the lines are there. The demo's memory rule covers mg1 and leaves the compute nodes out.
+for (const { host, memory } of [
+  { host: 'c004', memory: 0 },
+  { host: 'mg1', memory: 2 },
+]) {
+  const THRESHOLDS = { cpu: 0, memory, temperature: 2, powerW: 0 };
 
-test("c004's Metrics section draws four charts with axes, and the thresholds of Memory and Temperature", async ({
-  page,
-}) => {
-  await page.goto('/hosts/c004/metrics');
-  for (const [key, threshold] of [
-    ['cpu', false],
-    ['memory', true],
-    ['temperature', true],
-    ['powerW', false],
-  ] as const) {
-    const card = page.locator(`[data-metric="${key}"]`);
-    await expect(card.locator('.recharts-yAxis'), key).toHaveCount(1);
-    await expect(card.locator('.recharts-xAxis'), key).toHaveCount(1);
-    await expect(card.getByText(/^min .+ · avg .+ · max .+$/), key).toBeVisible();
-    await expect(card.locator('.recharts-reference-line'), key).toHaveCount(threshold ? 1 : 0);
-    await expect(card.locator('.recharts-reference-area'), key).toHaveCount(threshold ? 1 : 0);
-    // The time axis reads round 5 minutes over the default 30.
-    const ticks = card.locator('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value');
-    // Half an hour holds five or six round 5 minutes; a 1012 px card shows them all.
-    expect(await ticks.count(), key).toBeGreaterThanOrEqual(4);
-    for (const text of await ticks.allTextContents()) expect(text, key).toMatch(/^\d\d:\d[05]$/);
-  }
-  // The tooltip still says the full time of the point under the pointer.
-  // Below the header, the tiles and the links row: hover scrolls it into view first.
-  await page.locator('[data-metric="cpu"] .recharts-surface').first().hover();
-  await expect(
-    page.locator('[data-metric="cpu"] .recharts-tooltip-wrapper [role="status"]')
-  ).toHaveText(/^\d\d:\d\d:\d\d/);
-});
+  test(`${host}'s tiles draw the thresholds of its alert rules, dashed: ${memory} on Memory, 2 on Temperature`, async ({
+    page,
+  }) => {
+    await page.goto(`/hosts/${host}`);
+    const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
+    for (const [name, count] of [
+      ['Load (1 min)', THRESHOLDS.cpu],
+      ['Memory used', THRESHOLDS.memory],
+      ['Temperature', THRESHOLDS.temperature],
+      ['Power (BMC)', THRESHOLDS.powerW],
+    ] as const) {
+      const spark = metrics.getByRole('img', { name: `${name}, last 30 minutes` });
+      await expect(spark, name).toBeVisible();
+      const lines = spark.locator('.recharts-reference-line line');
+      await expect(lines, name).toHaveCount(count);
+      for (const line of await lines.all()) {
+        await expect(line, name).toHaveAttribute('stroke-dasharray', '3 3');
+      }
+    }
+    await expect(metrics.getByText('warning 75 °C, critical 85 °C')).toBeVisible();
+    await expect(metrics.getByText('warning 90 %, critical 95 %')).toHaveCount(
+      memory === 0 ? 0 : 1
+    );
+  });
+
+  test(`${host}'s Metrics section draws four charts with axes, and the thresholds of its alert rules`, async ({
+    page,
+  }) => {
+    await page.goto(`/hosts/${host}/metrics`);
+    for (const [key, count] of Object.entries(THRESHOLDS)) {
+      const card = page.locator(`[data-metric="${key}"]`);
+      await expect(card.locator('.recharts-yAxis'), key).toHaveCount(1);
+      await expect(card.locator('.recharts-xAxis'), key).toHaveCount(1);
+      await expect(card.getByText(/^min .+ · avg .+ · max .+$/), key).toBeVisible();
+      await expect(card.locator('.recharts-reference-line'), key).toHaveCount(count);
+      await expect(card.locator('.recharts-reference-area'), key).toHaveCount(count);
+      // The time axis reads round 5 minutes over the default 30.
+      const ticks = card.locator('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value');
+      // Half an hour holds five or six round 5 minutes; a 1012 px card shows them all.
+      expect(await ticks.count(), key).toBeGreaterThanOrEqual(4);
+      for (const text of await ticks.allTextContents()) expect(text, key).toMatch(/^\d\d:\d[05]$/);
+    }
+    await expect(page.locator('[data-metric="memory"]')).toContainText(
+      memory === 0
+        ? 'No alert threshold to draw for this host'
+        : /(Pending|Firing) HostOutOfMemory, warning, /
+    );
+    // The tooltip still says the full time of the point under the pointer.
+    // Below the header, the tiles and the links row: hover scrolls it into view first.
+    await page.locator('[data-metric="cpu"] .recharts-surface').first().hover();
+    await expect(
+      page.locator('[data-metric="cpu"] .recharts-tooltip-wrapper [role="status"]')
+    ).toHaveText(/^\d\d:\d\d:\d\d/);
+  });
+}
+
+// The tooltip shrinks to the width of its tile unless its text holds on one line, and it is wider
+// than what is left of the card.
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 2560, height: 1440 },
+]) {
+  test(`the tooltip of a tile shows the value and both thresholds, whole, at ${viewport.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/hosts/mg1');
+    const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
+    await expect(metrics.getByText('warning 90 %, critical 95 %')).toBeVisible();
+    for (const [name, text] of [
+      ['Memory used', /^Memory used\d+ % \(warning 90 %, critical 95 %\)$/],
+      ['Temperature', /^Temperature\d+ °C \(warning 75 °C, critical 85 °C\)$/],
+    ] as const) {
+      const spark = metrics.getByRole('img', { name: `${name}, last 30 minutes` });
+      await spark.hover();
+      const tooltip = metrics.locator('.recharts-tooltip-wrapper [role="status"]');
+      await expect(tooltip).toHaveText(text);
+      // One line of 18 px, in a padding of 10 px.
+      expect((await tooltip.boundingBox())!.height, name).toBeLessThan(45);
+      await expect.poll(() => hiddenEdges(tooltip), name).toEqual([]);
+    }
+  });
+}
 
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } });

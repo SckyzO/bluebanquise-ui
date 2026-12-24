@@ -61,7 +61,7 @@ The maintainer's decisions are in `.superpowers/sdd/2026-12-14-open-points-choic
 - **Real SSH probes, BMCs and Slurm.** The simulator decides what they say.
 - **Moving time.** The world runs on the real clock, because Prometheus, Alertmanager and Loki stamp everything with it. Tests that need hours, such as a plan at 04:00 or 13 months of retention, use injected clocks in unit tests (store spec, "Tests").
 - **A full node_exporter.** The lab serves the series of section 4 only.
-- **The fixed alerts of the browser baseline.** `NodeHighLoad` on login3, `NodeClockSkew` on svc4 (and its silence) and `LustreOSTSpaceLow` on io11 are held as alerts, not as causes, so no exporter can show them. `SlurmNodesDrainedLong` has its cause in the drain times, but no prod rule of that name. The lab does without them (my call). If the demo wants them later, the world gains their causes then. `NodeMemoryPressure` on c288 has gained its cause: c288 is out of memory from the time the alert goes pending, so the lab's `HostOutOfMemory` fires on it (section 7).
+- **The fixed alerts of the browser baseline.** `NodeHighLoad` on login3, `NodeClockSkew` on svc4 (and its silence) and `LustreOSTSpaceLow` on io11 are held as alerts, not as causes, so no exporter can show them. `SlurmNodesDrainedLong` has its cause in the drain times, but no prod rule of that name. The lab does without them (my call). If the demo wants them later, the world gains their causes then. `HostOutOfMemory` on mg1 has its cause: mg1 is out of memory from the time the alert goes pending, so the lab's `HostOutOfMemory` fires on it (section 7).
 - **Grafana dashboards.** The demo profile provisions the data sources only (my call).
 - **Notifications by email or chat.** The lab's Alertmanager notifies the site's webhook (section 7).
 - **Logging in with the site directory** (store spec, section 4).
@@ -443,10 +443,10 @@ It sends them as RFC 5424 over TCP to `alloy:1514`, after each publish:
   - `HostSystemReboot` after a boot;
   - `IpmiExporterDown` (once per collector), `IpmiChassisPowerOff`;
   - `SlurmNodeCritical`, `SlurmNodeWarning`, `SlurmPartitionNodesDown`;
-  - `HostOutOfMemory` on c288, warning and critical, after 5 minutes: the baseline holds c288 out of memory, at 3 % available;
+  - `HostOutOfMemory` on mg1, the warning only, after 5 minutes: the baseline holds mg1 out of memory, at 7 % available, above the 5 % of the critical;
   - the dead man switch, always.
 
-  The CPU rules are evaluated on the login and service hosts (section 4). The others load and stay quiet until a scenario gives them a cause. Besides `HostOutOfMemory` on c288, no memory rule fires at rest: a full node keeps a quarter of its memory free, clear of `HostOutOfMemory` and `HostMemoryWillExhaustIn4Hours`. c288's memory holds one value, so `predict_linear` never falls on it and `HostMemoryWillExhaustIn4Hours` does not even go pending there, whenever Prometheus starts. With noise, a fresh Prometheus's first samples would tilt the line down at random, and the rule would fire on some starts.
+  The CPU rules are evaluated on the login and service hosts (section 4). The others load and stay quiet until a scenario gives them a cause. Besides `HostOutOfMemory` on mg1, no memory rule fires at rest: a full node keeps a quarter of its memory free, clear of `HostOutOfMemory` and `HostMemoryWillExhaustIn4Hours`. mg1's memory holds one value, so `predict_linear` never falls on it and `HostMemoryWillExhaustIn4Hours` does not even go pending there, whenever Prometheus starts. With noise, a fresh Prometheus's first samples would tilt the line down at random, and the rule would fire on some starts.
 - **Updating them** is copying the files again from a newer commit and changing `SOURCE.md`, in its own pull request.
 
 **`bluebanquise.yml`,** the reference group of section 5, loads everywhere.
@@ -704,11 +704,11 @@ BBUI itself gains nothing.
 
    In L1 the `refused` audit lines reach only the site's stdout, which the runner cannot read: unit tests on the same handler cover them, and the lab checks them through Loki from L3.
 6. **The summary contract.** Every pack's `api/summary` has the shape of the federator README's example: contract 1 and every field.
-7. **The prod rules.** `/api/v1/rules` lists the groups of the copied files, and no rule is unhealthy after two evaluations. The CPU rules have data for the login and service hosts. `HostOutOfMemory` is pending or firing, warning and critical, on c288 alone.
+7. **The prod rules.** `/api/v1/rules` lists the groups of the copied files, and no rule is unhealthy after two evaluations. The CPU rules have data for the login and service hosts. `HostOutOfMemory` is pending or firing on mg1 alone, the warning only.
 8. **The world and the chain agree.** The hosts that do not answer by `/lab/api/expected`, the lab's predicate, are the hosts with `DemoHostDown` firing, once its `for` has passed.
 9. **The default inhibition holds per host** (maintainer, answer 12). A critical alert on one host mutes the warning of the same alert on that host, not on another. The test posts its own alerts to Alertmanager: no copied rule gives two severities of one alert on two hosts within minutes.
 10. **The control page and the step's alert** (L4). The page answers through Apache with its CSP. After the GPU scenario's second step, `step/alert` gives `DemoGPUXidError` pending on g042, with its `for` of 10 s and the seconds left.
-11. **The baseline's host out of memory.** `HostOutOfMemory` fires, warning and critical, on c288 and on no other host, once its `for` of 5 minutes has passed.
+11. **The baseline's host out of memory.** `HostOutOfMemory` fires, the warning only, on mg1 and on no other host, once its `for` of 5 minutes has passed.
 
 **Owned by other specs, run against the lab:**
 

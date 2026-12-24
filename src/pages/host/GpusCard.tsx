@@ -62,7 +62,7 @@ function Line({ gpu: g, threshold }: { gpu: HostGpu; threshold: number | null })
       </span>
       <Toned intent={hot ? 'warning' : undefined}>
         {fixed(g.temperature, 0, ' °C')}
-        {hot && <AboveThreshold />}
+        {hot && <AboveThreshold level="warning" />}
       </Toned>
       {g.utilization === null ? (
         <span>—</span>

@@ -62,8 +62,8 @@ export interface SimHost {
   /** The last Xid of each GPU, 0 for none: one per GPU, empty on a host with no GPU. */
   xid: number[];
   /**
-   * Degrees a scenario heats the host by: the host runs that much hotter than its load says, and
-   * its GPU 2 that much hotter than at full load, whatever its jobs.
+   * Degrees a scenario heats GPU 2 of the host by: it runs that much hotter than at full load,
+   * whatever its jobs. The host's own sensors follow its load alone.
    */
   heat: number;
   /**

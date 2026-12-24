@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CAN_ALL } from './fixtures/can';
 import type { Snapshot } from './model';
+import { NO_PART } from './normalize/parts';
 import { DataSourceProvider, useSnapshot, type DataSource } from './source';
 
 // Only the fields these tests read: a snapshot is a large object.
@@ -30,6 +31,8 @@ function fakeSource(first: Snapshot) {
     queryRange: () => Promise.resolve({ name: '', points: [] }),
     queryGpuRange: () => Promise.resolve([]),
     queryGpus: () => Promise.resolve([]),
+    rules: { subscribe: () => () => {}, get: () => NO_PART },
+    queryCovered: () => Promise.resolve(new Set()),
     act: {
       ack: unused,
       maintStart: unused,

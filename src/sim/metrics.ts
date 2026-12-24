@@ -180,11 +180,12 @@ const gpuWave = (t: number) =>
   0.4 * (hash(7, 7, Math.floor(t / 20_000)) * 2 - 1);
 
 /**
- * Memory used, in percent, by a host out of memory: 3 % available, under both HostOutOfMemory
- * thresholds. One value, with no noise: predict_linear on it never falls, so
- * HostMemoryWillExhaustIn4Hours stays quiet however few samples a fresh Prometheus holds.
+ * Memory used, in percent, by a host out of memory: 7 % available, under the warning threshold of
+ * HostOutOfMemory (10 %) and above its critical one (5 %). One value, with no noise:
+ * predict_linear on it never falls, so HostMemoryWillExhaustIn4Hours stays quiet however few
+ * samples a fresh Prometheus holds.
  */
-export const OUT_OF_MEMORY_USED = 97;
+export const OUT_OF_MEMORY_USED = 93;
 
 /**
  * How loaded the host is, in [0, 1]: the allocation of a Slurm node, 0.35 on a login host, 0.12 on
@@ -235,15 +236,15 @@ export function hostSample(
   // Memory used, in percent: a base per host and what the jobs take. A full node stays under 75 %,
   // clear of the production rules: HostOutOfMemory fires under 10 % available, and
   // HostMemoryWillExhaustIn4Hours under 20 % on a falling trend, which a job starting gives.
-  // A host out of memory (c288 in the baseline) uses OUT_OF_MEMORY_USED from the time it ran out,
+  // A host out of memory (mg1 in the baseline) uses OUT_OF_MEMORY_USED from the time it ran out,
   // whatever its jobs take.
   const memBase = 18 + hash(i, 9, 0) * 22;
   const outOfMemory = h.outOfMemorySince !== null && t >= h.outOfMemorySince;
   const mem = outOfMemory
     ? OUT_OF_MEMORY_USED
     : Math.min(98, Math.max(2, memBase + r * 33 + n(1) * 3));
-  // A host a scenario heats runs as hot as it says.
-  const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2 + h.heat;
+  // The node's own sensors: a hot GPU has its own, and does not move them.
+  const temp = (gpus ? 33 + r * 28 : 38 + r * 30) + n(2) * 2;
   const base = gpus ? 900 + r * 3700 : h.slurm !== null ? 320 + r * 560 : 420 + u(3) * 60;
   const swing = gpus ? 1 + 0.1 * wave : h.slurm !== null ? 1 + 0.05 * jobs : 1;
   return [load, mem, temp, watts(base * swing + n(4) * 30)];

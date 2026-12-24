@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import type { HostMetric } from '../data/range';
 import { rangeSeries } from './history';
-import { clusterSeries, hostSeries } from './metrics';
+import { clusterSeries, gpuSeries, hostSeries } from './metrics';
 import { slurmState } from './slurm';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+
+// Up to 50 minutes of the whole cluster: under a second here, and a busy GitHub runner can be far slower.
+const LONG_RUN_TIMEOUT = 20_000;
 
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
@@ -71,18 +74,22 @@ describe('the GPU allocation history', () => {
 });
 
 describe('cluster series', () => {
-  it('are sampled every 5 s and keep at most 360 points', () => {
-    const w = createWorld(NOW);
-    run(w, 3000);
-    const { cpuAllocRatio } = snapshotOf(w);
-    const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
-    for (const points of series) {
-      expect(points).toHaveLength(360);
-      const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
-      expect(new Set(gaps)).toEqual(new Set([5000]));
-      expect(last(points).t).toBe(w.now);
-    }
-  });
+  it(
+    'are sampled every 5 s and keep at most 360 points',
+    () => {
+      const w = createWorld(NOW);
+      run(w, 3000);
+      const { cpuAllocRatio } = snapshotOf(w);
+      const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
+      for (const points of series) {
+        expect(points).toHaveLength(360);
+        const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
+        expect(new Set(gaps)).toEqual(new Set([5000]));
+        expect(last(points).t).toBe(w.now);
+      }
+    },
+    LONG_RUN_TIMEOUT
+  );
 
   it('follow the power state: powering 32 nodes off lowers the next sample', () => {
     const w = createWorld(NOW);
@@ -188,25 +195,29 @@ describe('host series', () => {
     expect(last(cpu.points).t).toBe(w.now);
   });
 
-  it('run hotter on a node that a scenario heats', () => {
+  it('do not follow the heat of a scenario, which GPU 2 of the node alone takes', () => {
     const w = createWorld(NOW);
+    const cool = createWorld(NOW);
     host(w, 'g001').heat = 24;
     run(w, 10);
-    const hot = last(detailOf(w, 'g001').temperature.points).v;
-    const ok = last(detailOf(w, 'g002').temperature.points).v;
-    expect(hot).toBeGreaterThan(ok + 10);
+    run(cool, 10);
+    const gpu2 = (of: World) => last(gpuSeries(of, 'g001', 2, 'gpuTemperature'))[1];
+    expect(gpu2(w)).toBeGreaterThan(gpu2(cool) + 10);
+    expect(detailOf(w, 'g001').temperature).toEqual(detailOf(cool, 'g001').temperature);
   });
 
-  it("read c288's memory above 95 % from the time its baseline memory alert went pending", () => {
+  it("read mg1's memory between its two thresholds from the time its baseline alert went pending", () => {
     const w = createWorld(NOW);
-    const alert = w.alerts.find((a) => a.name === 'NodeMemoryPressure' && a.host === 'c288');
-    expect(alert).toMatchObject({ state: 'pending', summary: 'Memory available below 5% on c288' });
+    const alert = w.alerts.find((a) => a.name === 'HostOutOfMemory' && a.host === 'mg1');
+    expect(alert).toMatchObject({ state: 'pending', summary: 'Memory available below 10% on mg1' });
     const since = alert!.since;
-    const memory = () => detailOf(w, 'c288').memory.points;
+    const memory = () => detailOf(w, 'mg1').memory.points;
+    // The warning fires above 90 % used, the critical above 95 %.
+    const low = ({ v }: { v: number }) => v > 90 && v < 95;
     const from = (points: { t: number; v: number }[]) => points.filter((p) => p.t >= since);
     // The backfill: room before, full from then on.
-    expect(from(memory()).length).toBeGreaterThanOrEqual(8);
-    expect(from(memory()).every((p) => p.v > 95)).toBe(true);
+    expect(from(memory()).length).toBeGreaterThanOrEqual(41);
+    expect(from(memory()).every(low)).toBe(true);
     expect(
       memory()
         .filter((p) => p.t < since)
@@ -215,20 +226,32 @@ describe('host series', () => {
     // And while the fault lasts: the alert fires, the memory stays full.
     run(w, 600);
     expect(alert!.state).toBe('firing');
-    expect(from(memory()).length).toBeGreaterThanOrEqual(128);
-    expect(from(memory()).every((p) => p.v > 95 && p.v < 100)).toBe(true);
+    expect(from(memory()).length).toBeGreaterThanOrEqual(161);
+    expect(from(memory()).every(low)).toBe(true);
   });
 
-  it("draw c288's memory before the ring as it was before c288 ran out", () => {
+  it(
+    "keep c288's memory under 75 %, as any compute node",
+    () => {
+      const w = createWorld(NOW);
+      run(w, 600);
+      const memory = detailOf(w, 'c288').memory.points;
+      expect(memory).toHaveLength(180);
+      expect(memory.every((p) => p.v < 75)).toBe(true);
+    },
+    LONG_RUN_TIMEOUT
+  );
+
+  it("draw mg1's memory before the ring as it was before mg1 ran out", () => {
     const w = createWorld(NOW);
-    const since = w.alerts.find((a) => a.name === 'NodeMemoryPressure' && a.host === 'c288')!.since;
-    const ring = hostSeries(w, 'c288', 'memory');
+    const since = w.alerts.find((a) => a.name === 'HostOutOfMemory' && a.host === 'mg1')!.since;
+    const ring = hostSeries(w, 'mg1', 'memory');
     const before = ring.filter(([t]) => t < since).map(([, v]) => v);
     const [low, high] = [Math.min(...before), Math.max(...before)];
     // A day of generated past, short of the 10 minutes that slide to the ring.
     const past = rangeSeries(w, {
       metric: 'memory',
-      host: 'c288',
+      host: 'mg1',
       start: NOW - 24 * 3_600_000,
       end: ring[0][0] - 10 * 60_000,
       stepMs: 300_000,
@@ -336,11 +359,11 @@ describe('the numbers of the backfill', () => {
         "cpuAllocRatio": "2e5d6d6d",
         "gpuAllocRatio": "fc3f24d9",
         "gpus": "892ee90a",
-        "hosts": "e5688f76",
+        "hosts": "dc18a8dd",
         "noScale": [
           "powerW/c330",
         ],
-        "scales": "31a595e9",
+        "scales": "8e9fda5e",
       }
     `);
   });

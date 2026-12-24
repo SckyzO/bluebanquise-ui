@@ -2,6 +2,7 @@
 import { hostMatcher } from '../../data/silences';
 import type { AmAlertV2, AmSilenceV2, PromAlertsResponse } from '../../data/wire';
 import { fingerprint, labelsOf, silenceState, suppressions } from '../alerts';
+import { forMs } from '../rules';
 import type { SimAlert, World } from '../world';
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -55,6 +56,10 @@ export function amSilences(w: World, now: number): AmSilenceV2[] {
   }));
 }
 
+// When the condition of the alert began: a firing one waited its rule's `for` before it fired. One
+// the Director fires early waited less, and is dated as if it had waited it all.
+const activeAt = (a: SimAlert) => (a.state === 'pending' ? a.since : a.since - forMs(a));
+
 /** Prometheus `GET /api/v1/alerts`: every alert it holds, pending and firing. */
 export function promAlerts(w: World): PromAlertsResponse {
   return {
@@ -64,7 +69,7 @@ export function promAlerts(w: World): PromAlertsResponse {
         labels: labelsOf(a),
         annotations: annotations(a),
         state: a.state,
-        activeAt: iso(a.since),
+        activeAt: iso(activeAt(a)),
         value: '1e+00',
       })),
     },

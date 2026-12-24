@@ -3,10 +3,10 @@
     "alerts": [
       {
         "activeAt": "2026-11-15T12:29:20.123456789Z",
-        "annotations": { "summary": "Memory available below 5% on c288" },
-        "labels": { "alertname": "NodeMemoryPressure", "host": "c288", "severity": "warning" },
+        "annotations": { "summary": "Memory available below 10% on mg1" },
+        "labels": { "alertname": "HostOutOfMemory", "host": "mg1", "severity": "warning" },
         "state": "pending",
-        "value": "4.1e+00"
+        "value": "7e+00"
       },
       {
         "activeAt": "2026-11-15T12:20:00Z",

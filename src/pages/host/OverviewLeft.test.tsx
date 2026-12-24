@@ -156,12 +156,29 @@ describe('MetricTiles', () => {
     );
   });
 
-  it('says the threshold under Memory used and Temperature, and none under Load or Power', async () => {
-    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=30m');
+  it('says the thresholds of the rules that cover the host, and none under Load or Power', async () => {
+    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'mg1', '/hosts/mg1?range=30m');
     await screen.findAllByRole('img', { name: /, last 30 minutes$/ });
-    expect(screen.getByText('warn above 85 %')).toBeInTheDocument();
-    expect(screen.getByText('warn above 80 °C')).toBeInTheDocument();
-    expect(screen.getAllByText(/^warn above/)).toHaveLength(2);
+    expect(await screen.findByText('warning 90 %, critical 95 %')).toBeInTheDocument();
+    expect(await screen.findByText('warning 75 °C, critical 85 °C')).toBeInTheDocument();
+    expect(screen.getAllByText(/^warning /)).toHaveLength(2);
+  });
+
+  it('says nothing under the Memory of a compute node, which no rule covers', async () => {
+    mountTiles(createSimulatorSource(createWorld(NOW + 1234)), 'c001', '/hosts/c001?range=30m');
+    expect(await screen.findByText('warning 75 °C, critical 85 °C')).toBeInTheDocument();
+    expect(screen.getAllByText(/^warning /)).toHaveLength(1);
+  });
+
+  it('says "No sample", and nothing of the rules, on a tile with no value', async () => {
+    const source = createSimulatorSource(createWorld(NOW + 1234));
+    const queryRange: DataSource['queryRange'] = async (q) => ({
+      ...(await source.queryRange(q)),
+      points: [],
+    });
+    mountTiles({ ...source, queryRange }, 'mg1', '/hosts/mg1?range=30m');
+    expect(await screen.findAllByText('No sample')).toHaveLength(3);
+    expect(screen.queryByText(/^warning /)).toBeNull();
   });
 
   it('says "No sample: the BMC does not answer" on c330', async () => {

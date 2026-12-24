@@ -350,7 +350,7 @@ export function AboveThreshold({ level }: { level: 'warning' | 'critical' }): Re
 - The coverage is asked again when the host, the range or the selectors change, at the next read of the rules after a failure, and when the chart goes from no point to some. An answer for a host or a range the page has left is dropped.
 - The chart's right-hand text is `ruleNote`. Live, it follows the snapshot, whatever the chart's own refresh. On pause, it keeps the last one. While the card says "No sample", there is none. `state: 'unknown'` writes "Thresholds unknown: Prometheus did not give its rules".
 - The lines carry no label: the legend names them, and 90 and 95 are too close for two.
-- The amber band goes from the warning to the critical, the red one from the critical to the top. With no `max`, the top is the highest of `warnTop`, the highest line plus `axisStep`, and the highest value. There is no amber band unless the warning is below the critical.
+- The amber band goes from the warning to the critical, the red one from the critical to the top. With no `max`, the top is `warnTop` while it is above the highest line, or else that line plus `axisStep`; or the highest value when it is higher. There is no amber band unless the warning is below the critical.
 - A tile's tooltip is `formatValue={(v) => …}`: "93 % (warning 90 %, critical 95 %)". Its scale is widened to hold its highest line.
 - `KpiCard`'s intent is `danger` for a critical level. The value's red is `text-red-700 dark:text-red-400`, as elsewhere in the app.
 - GPU charts pass their probe's threshold as the warning, and look as today.
