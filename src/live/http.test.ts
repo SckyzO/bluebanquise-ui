@@ -82,8 +82,9 @@ describe('an answer', () => {
     [400, 'rejected'],
     [422, 'rejected'],
     [429, 'down'],
-    [500, 'down'],
+    [500, 'unreadable'],
     [502, 'down'],
+    [503, 'down'],
     [504, 'down'],
   ])('of status %i is a failure of kind %s, with the message of its body', async (status, kind) => {
     const { read } = setup(() => json({ error: 'Prometheus does not answer' }, status));
@@ -256,6 +257,7 @@ describe('the login', () => {
       kind: 'down',
       message: 'Prometheus was not asked: BBUI cannot check logins at the moment.',
       waitMs: undefined,
+      refusedLogin: false,
     });
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -266,6 +268,7 @@ describe('the login', () => {
       kind: 'down',
       message: 'Prometheus refused a login that BBUI accepts.',
       waitMs: REFUSED_WAIT_MS,
+      refusedLogin: true,
     });
     expect(refuse).not.toHaveBeenCalled();
   });

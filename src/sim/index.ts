@@ -167,7 +167,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       const read: ReadState = { asOf: world.now, failure: null };
       feed.note({
         now: world.now,
-        reads: { alerts: read, packJobs: read },
+        reads: { alerts: read, operationJobs: read, slurmJobs: read },
         alerts: [
           // The rules and the names of `fromWire`: a replay reads the hosts as the run did.
           ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, NAMES),

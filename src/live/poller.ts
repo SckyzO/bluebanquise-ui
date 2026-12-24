@@ -1,8 +1,9 @@
 // One read of the live source, repeated: its last answer, the time of it, its failure.
 import { LoginRefused } from '../app/session';
+import type { FailureKind } from '../data/model';
 import { holds, isSilence, NO_PART, type Part } from '../data/normalize/parts';
+import { ReadError } from '../data/readError';
 import type { Clock } from './clock';
-import { ReadError } from './http';
 
 export type Poller<T> = {
   /** The same object until the next answer or failure. */
@@ -28,6 +29,13 @@ const NEXT_MS = RETRY_MS + 5_000;
  * timers to one a minute, that of the question and that of its time limit.
  */
 const GAP_MS = 180_000;
+
+/**
+ * The failures that make one row. A 404 is apart from the other refusals: two in a row say that a
+ * pack is not installed, where a 403 says that it is.
+ */
+const rowOf = (kind: FailureKind) =>
+  isSilence(kind) ? 'silence' : kind === 'absent' ? 'absent' : 'refusal';
 
 /**
  * Repeats `read`, one period after the end of the one before, so never two at once. It ends for
@@ -84,15 +92,13 @@ export function createPoller<T>({
   function fail(error: unknown, leftAt: number): number {
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
-    const { kind, message, waitMs } =
+    const { kind, message, waitMs, refusedLogin } =
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
     // A tool that refused for an hour and goes silent has been silent for one read.
     const row =
-      part.failure !== null && isSilence(part.failure.kind) === isSilence(kind)
-        ? part.failure
-        : null;
+      part.failure !== null && rowOf(part.failure.kind) === rowOf(kind) ? part.failure : null;
     // After a time when nobody asked, a row is dated anew. One that held still does: the banner of
     // an outage must not go away when the reader comes back to the tab.
     const { since, count } =
@@ -101,7 +107,7 @@ export function createPoller<T>({
         : { since: silentSince(leftAt), count: holds(row) ? row.count : 0 };
     // One that no second try will confirm soon counts for two: it shows at once (`holds`).
     const tries = waitMs === undefined ? 1 : 2;
-    part = { ...part, failure: { kind, message, since, count: count + tries } };
+    part = { ...part, failure: { kind, message, since, count: count + tries, refusedLogin } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
     hold = { since: clock.now(), ms: Math.max(periodMs, waitMs) };
     return hold.ms;

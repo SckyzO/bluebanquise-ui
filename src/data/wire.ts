@@ -128,9 +128,11 @@ export interface SlurmNodeAnswer {
 export interface SlurmHosts {
   hosts: SlurmNodeAnswer[];
   counts: Record<PackState, number>;
-  cpus: { allocated: number; idle: number; other: number; total: number };
-  jobs: { running: number; pending: number };
-  as_of: number;
+  /** Empty, as `jobs`, until the pack has read Slurm once. */
+  cpus: Partial<Record<'allocated' | 'idle' | 'other' | 'total', number>>;
+  jobs: Partial<Record<'running' | 'pending', number>>;
+  /** null until the pack has read Slurm once: `hosts` is then empty, and says nothing. */
+  as_of: number | null;
   error: string | null;
   refresh: number;
 }
@@ -145,7 +147,8 @@ export interface SupervisionHosts {
 export interface SupervisionEvents {
   events: {
     number: number;
-    kind: 'Error' | 'Action' | 'Acknowledge' | 'MaintenanceStart' | 'MaintenanceEnd';
+    /** Error, Action, Acknowledge, MaintenanceStart, MaintenanceEnd or Note today. */
+    kind: string;
     time: string;
     /** Missing for the events of the probe daemon (Error, Action). */
     by?: string;

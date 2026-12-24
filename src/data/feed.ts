@@ -2,7 +2,7 @@
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
 import { jobTitle } from './actionNames';
-import type { ActionJob, Alert, ClusterEvent, Notification, Snapshot } from './model';
+import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
 import { alertKey, alertTransitions } from './transitions';
@@ -45,7 +45,7 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
 
 /** The part of a snapshot the feed reads. */
 type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'> & {
-  reads: Pick<Snapshot['reads'], 'alerts' | 'packJobs'>;
+  reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'>;
 };
 
 /**
@@ -59,8 +59,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
   const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
   const groups = new Map<string, Group>();
-  // Jobs that have ended and were notified (or were over at their first answer), null until it.
-  let ended: Set<string> | null = null;
+  // By pack, from its first answer: the jobs that have ended and were notified, or were over then.
+  const ended = new Map<PackId, Set<string>>();
   let next = 1;
 
   const push = <T>(list: T[], item: T, cap: number) => {
@@ -157,27 +157,31 @@ export function createFeed(caps: { events: number; notifications: number }) {
     }
   }
 
-  function noteJobs(jobs: ActionJob[], now: number) {
+  /** `answered`: the packs whose list of jobs has answered. */
+  function noteJobs(jobs: ActionJob[], answered: PackId[], now: number) {
     const over = jobs.filter((j) => j.state !== 'running');
-    // The jobs over at the first answer ended before it: no notification.
-    if (ended !== null) {
-      for (const job of over) {
-        if (ended.has(job.id)) continue;
-        push(
-          notifications,
-          jobNotification(`notification/${next++}`, now, job),
-          caps.notifications
-        );
-      }
+    for (const job of over) {
+      const before = ended.get(job.pack);
+      // The jobs over at the first answer of their pack ended before it: no notification.
+      if (before === undefined || before.has(job.id)) continue;
+      push(notifications, jobNotification(`notification/${next++}`, now, job), caps.notifications);
     }
     // Only the jobs the snapshot still lists need to be remembered.
-    ended = new Set(over.map((j) => j.id));
+    for (const pack of answered) {
+      ended.set(pack, new Set(over.filter((j) => j.pack === pack).map((j) => j.id)));
+    }
   }
 
   // Each starts with its own first answer: an empty list before it says nothing.
   function note({ now, reads, alerts, actions }: Observed): void {
     if (reads.alerts.asOf !== null) noteAlerts(alerts, now);
-    if (reads.packJobs.asOf !== null) noteJobs(actions, now);
+    const answered: PackId[] = [
+      // It has no list of jobs on a real site: only the demo's are here, from the first snapshot.
+      'supervision',
+      ...(reads.operationJobs.asOf === null ? [] : (['operation'] as const)),
+      ...(reads.slurmJobs.asOf === null ? [] : (['slurm'] as const)),
+    ];
+    noteJobs(actions, answered, now);
   }
 
   function observe(s: Snapshot): Snapshot {

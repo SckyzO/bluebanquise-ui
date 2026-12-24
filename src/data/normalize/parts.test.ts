@@ -10,9 +10,13 @@ const wire = serialize(createWorld(NOW), NOW);
 
 describe('partsOf', () => {
   it('gives each answer as it is, read now and with no failure', () => {
-    const { summaries, metrics, inventory, ...lists } = partsOf(wire, INVENTORY, NOW + 500);
+    const { summaries, metrics, inventory, packJobs, ...lists } = partsOf(
+      wire,
+      INVENTORY,
+      NOW + 500
+    );
     const read = (data: unknown) => ({ data, at: NOW + 500, failure: null });
-    const { summaries: packs, metrics: series, ...rest } = wire;
+    const { summaries: packs, metrics: series, packJobs: jobs, ...rest } = wire;
     expect(lists).toEqual(
       Object.fromEntries(Object.entries(rest).map(([key, data]) => [key, read(data)]))
     );
@@ -28,6 +32,11 @@ describe('partsOf', () => {
       supervision: read(packs[0]),
       operation: read(packs[1]),
       slurm: read(packs[2]),
+    });
+    expect(packJobs).toEqual({
+      supervision: read(jobs.supervision),
+      operation: read(jobs.operation),
+      slurm: read(jobs.slurm),
     });
   });
 
@@ -45,6 +54,7 @@ describe('holds', () => {
     message: '',
     since: NOW,
     count,
+    refusedLogin: false,
   });
 
   it('counts a tool that is down, or that cannot be read, from the second failure in a row', () => {

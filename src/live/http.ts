@@ -1,20 +1,8 @@
 // One request of the live source: the login, the time limit, the kinds of failure, the JSON.
 import { LoginRefused } from '../app/session';
 import type { FailureKind } from '../data/model';
+import { ReadError } from '../data/readError';
 import type { Clock } from './clock';
-
-/** A read that failed. The message is a whole sentence, for people. */
-export class ReadError extends Error {
-  override name = 'ReadError';
-  constructor(
-    readonly kind: FailureKind,
-    message: string,
-    /** The least time before the read may be tried again, when trying costs the reader something. */
-    readonly waitMs?: number
-  ) {
-    super(message);
-  }
-}
 
 /**
  * How long a pack that may have refused a good login is left alone: each try opens the browser's
@@ -47,6 +35,8 @@ const KINDS: Partial<Record<number, FailureKind>> = {
   403: 'refused',
   404: 'absent',
   422: 'rejected',
+  // Something answered. A proxy says 502, 503 and 504 of a tool that does not: those are `down`.
+  500: 'unreadable',
 };
 
 /** undefined for a text that is not JSON. */
@@ -102,7 +92,9 @@ export function createHttp({
         signal.throwIfAborted();
         if (!late) throw new ReadError('down', `${name} does not answer.`);
         const seconds = READ_TIMEOUT_MS / 1000;
-        throw new ReadError('down', `${name} took more than ${seconds} seconds.`, lateWaitMs);
+        throw new ReadError('down', `${name} took more than ${seconds} seconds.`, {
+          waitMs: lateWaitMs,
+        });
       });
     try {
       // While the browser's login window is open for a pack's 401, the request stays pending, so a
@@ -148,7 +140,7 @@ export function createHttp({
       if (status === 401) {
         if (!ofBbui) {
           const message = `${name} refused a login that BBUI accepts.`;
-          throw new ReadError('down', message, REFUSED_WAIT_MS);
+          throw new ReadError('down', message, { waitMs: REFUSED_WAIT_MS, refusedLogin: true });
         }
         login.refuse();
         throw refusal();

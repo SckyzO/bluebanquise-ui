@@ -137,7 +137,7 @@ describe('attentionRows', () => {
 
   it('a Supervision that never answered gives its row, and the pill says unknown', () => {
     const input = hostFixture('never-supervision');
-    expect(input.detail.host.packs).not.toHaveProperty('supervision');
+    expect(input.detail.host.packs.supervision).toBe('unknown');
     expect(input.sources.supervision.asOf).toBe(0);
     expect(attentionRows(input).map((r) => r.kind)).toEqual(['stale']);
     expect(productionOf(input)).toEqual({ state: 'unknown', pack: 'supervision' });

@@ -78,6 +78,8 @@ export type Config = {
   slurm: {
     partitionsLayout: PartitionsLayoutSetting;
     partitionsCardsMax: number;
+    // The zone of the Slurm server, an IANA name: its reasons carry no zone. Null: the browser's.
+    timeZone: string | null;
   };
   hosts: {
     verdictColor: VerdictColor;
@@ -107,7 +109,7 @@ export const DEFAULT_CONFIG: Config = {
     thanos: 'http://mg1:10902',
   },
   customLinks: [],
-  slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4 },
+  slurm: { partitionsLayout: 'auto', partitionsCardsMax: 4, timeZone: null },
   hosts: {
     verdictColor: 'risk',
     labels: DEFAULT_ALERT_RULES.labels,
@@ -187,6 +189,16 @@ const toStrings = (value: unknown, pattern: RegExp): string[] | null =>
 
 // A Prometheus label name, as the matchers take it.
 const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+const isTimeZone = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // The image's template writes a variable that is not set as an empty string: for the keys it
 // holds, that is no value rather than a wrong one.
@@ -277,6 +289,11 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       const max = toPositiveInt(rawSlurm.partitionsCardsMax);
       if (max !== null) slurm.partitionsCardsMax = max;
       else problems.push('slurm.partitionsCardsMax must be a positive integer');
+    }
+    const { timeZone } = rawSlurm;
+    if (isSet(timeZone)) {
+      if (timeZone === null || isTimeZone(timeZone)) slurm.timeZone = timeZone;
+      else problems.push('slurm.timeZone must be a time zone, such as Europe/Paris');
     }
   }
 

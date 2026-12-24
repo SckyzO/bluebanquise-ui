@@ -4,7 +4,7 @@ import { noDataText } from './noData';
 
 const read = (kind: FailureKind, count: number): ReadState => ({
   asOf: null,
-  failure: { kind, message: 'The list does not answer.', since: 0, count },
+  failure: { kind, message: 'The list does not answer.', since: 0, count, refusedLogin: false },
 });
 const text = (state: ReadState) => noDataText({ read: state, source: 'the list' });
 

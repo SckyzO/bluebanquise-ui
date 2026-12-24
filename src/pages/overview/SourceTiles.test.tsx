@@ -138,6 +138,7 @@ describe('the source tiles', () => {
       message: MESSAGE,
       since: 0,
       count: 2,
+      refusedLogin: false,
     });
     const failed = (kind: ReadFailure['kind'], over: Partial<SourceTile> = {}) =>
       mount(

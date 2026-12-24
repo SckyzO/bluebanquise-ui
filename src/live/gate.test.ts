@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createGate } from './gate';
-import { ReadError } from './http';
+import { ReadError } from '../data/readError';
 
 /** A gate of two, and questions that end when the test says so. */
 function setup() {

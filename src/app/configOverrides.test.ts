@@ -21,7 +21,7 @@ describe('config overrides', () => {
     expect(merged.clusterName).toBe('orion');
     expect(merged.links.grafana).toBe('https://g.example/d/x');
     expect(merged.links.prometheus).toBe(DEFAULT_CONFIG.links.prometheus);
-    expect(merged.slurm).toEqual({ partitionsLayout: 'auto', partitionsCardsMax: 8 });
+    expect(merged.slurm).toEqual({ ...DEFAULT_CONFIG.slurm, partitionsCardsMax: 8 });
   });
 
   it('an invalid override keeps the deployed value', () => {
@@ -51,7 +51,7 @@ describe('config overrides', () => {
     const deployed = {
       ...DEFAULT_CONFIG,
       clusterName: 'atlas-2',
-      slurm: { partitionsLayout: 'table' as const, partitionsCardsMax: 9 },
+      slurm: { partitionsLayout: 'table' as const, partitionsCardsMax: 9, timeZone: null },
     };
     expect(read(applyOverrides(deployed, override as never))).toBe(expected);
   });
@@ -73,6 +73,20 @@ describe('config overrides', () => {
     const text = configFile(config);
     expect(JSON.parse(text).slurm.partitionsCardsMax).toBe('6');
     expect(validateConfig(JSON.parse(text))).toEqual({ config, warning: null });
+  });
+
+  it('leaves the time zone of Slurm to the deployment, and writes it back', () => {
+    const { config: deployed } = validateConfig({ slurm: { timeZone: 'Europe/Paris' } });
+    // Settings has no field for it: a stored value is not one it wrote.
+    const slurm = { partitionsCardsMax: 6, timeZone: 'Asia/Tokyo' };
+    const config = applyOverrides(deployed, { slurm } as never);
+    expect(config.slurm).toEqual({ ...deployed.slurm, partitionsCardsMax: 6 });
+    expect(applyOverrides(DEFAULT_CONFIG, { slurm } as never).slurm.timeZone).toBeNull();
+    const written = JSON.parse(configFile(config));
+    expect(written.slurm.timeZone).toBe('Europe/Paris');
+    expect(validateConfig(written)).toEqual({ config, warning: null });
+    // One that is not set is written too: over a deployed zone, the file says so.
+    expect(JSON.parse(configFile(DEFAULT_CONFIG)).slurm.timeZone).toBeNull();
   });
 
   describe('over a configuration whose links are not set', () => {

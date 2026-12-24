@@ -13,7 +13,7 @@ export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
 export type PackId = 'supervision' | 'operation' | 'slurm';
 
 export type FailureKind =
-  /** No connection, a 5xx, a timeout. */
+  /** No connection, a timeout, a proxy that says so (502, 503, 504). */
   | 'down'
   /** 400 or 422: the question is wrong, not the tool. */
   | 'rejected'
@@ -21,7 +21,7 @@ export type FailureKind =
   | 'refused'
   /** 404. */
   | 'absent'
-  /** Not JSON, or not the shape expected. */
+  /** Not JSON, not the shape expected, or a 500: something answered. */
   | 'unreadable';
 
 export type ReadFailure = {
@@ -30,14 +30,25 @@ export type ReadFailure = {
   /** Since when it gives no data, in ms: its last answer, or the first question that failed. */
   since: number;
   /**
-   * How many in a row, silences and refusals apart. One followed by a long wait counts for two
-   * (live/poller.ts).
+   * How many in a row, silences, 404s and the other refusals apart. One followed by a long wait
+   * counts for two (live/poller.ts).
    */
   count: number;
+  /** A pack's 401 to a login that BBUI accepts: `down`, as no answer is, but the pack is there. */
+  refusedLogin: boolean;
 };
 
 /** The reads whose silence a screen or the feed has to tell from an empty answer. */
-export type ReadId = 'inventory' | 'alerts' | 'silences' | 'pending' | 'jobs' | 'packJobs';
+export type ReadId =
+  | 'inventory'
+  | 'alerts'
+  | 'silences'
+  | 'pending'
+  | 'jobs'
+  | 'supervisionHosts'
+  | 'slurmHosts'
+  | 'operationJobs'
+  | 'slurmJobs';
 
 /**
  * `asOf` is the time of the last answer, null until the first. `failure` is there from the first
@@ -516,6 +527,7 @@ export interface ClusterEvent {
     | 'Acknowledge'
     | 'MaintenanceStart'
     | 'MaintenanceEnd'
+    | 'Note'
     | 'Firing'
     | 'Resolved'
     | 'AUDIT';

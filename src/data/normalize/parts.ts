@@ -1,7 +1,7 @@
 // One part per read of a source: its last answer, the time of that answer, and the failure since.
 // The reads of a site answer, fail and come late each on their own.
 import type { FailureKind, InventoryHost, PackId, ReadFailure } from '../model';
-import type { ClusterMetricsWire, SummaryV1, WireBundle } from '../wire';
+import type { ClusterMetricsWire, PackJob, SummaryV1, WireBundle } from '../wire';
 
 /**
  * `data` is the last answer and `at` its time in ms, both null until the first one. `failure` is
@@ -24,12 +24,23 @@ export function holds(failure: ReadFailure | null): failure is ReadFailure {
   return failure.count > 1 || !isSilence(failure.kind);
 }
 
-/** What `fromWire` reads. The summaries are one read per pack, the cluster series one per query. */
+/** The failure to show of these reads: of those that hold, the one that began first. */
+export function firstFailure(reads: Part<unknown>[]): ReadFailure | null {
+  const failures = reads.map((r) => r.failure).filter(holds);
+  return failures.sort((a, b) => a.since - b.since)[0] ?? null;
+}
+
+/**
+ * What `fromWire` reads. The summaries and the jobs are one read per pack, the cluster series one per
+ * query.
+ */
 export type WireParts = Omit<
   { [K in keyof WireBundle]: Part<WireBundle[K]> },
-  'summaries' | 'metrics'
+  'summaries' | 'metrics' | 'packJobs'
 > & {
   summaries: Record<PackId, Part<SummaryV1>>;
+  /** Supervision keeps no such list on a real site: its part never answers there. */
+  packJobs: Record<PackId, Part<PackJob[]>>;
   metrics: { [K in keyof ClusterMetricsWire]: Part<ClusterMetricsWire[K]> };
   inventory: Part<readonly InventoryHost[]>;
 };
@@ -50,7 +61,7 @@ export const NO_PARTS: WireParts = {
   metrics: { cpuAllocRatio: NO_PART, gpuAllocRatio: NO_PART },
   audit: NO_PART,
   supervisionEvents: NO_PART,
-  packJobs: NO_PART,
+  packJobs: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
   jobs: NO_PART,
 };
 
@@ -84,7 +95,11 @@ export function partsOf(
     },
     audit: part(wire.audit),
     supervisionEvents: part(wire.supervisionEvents),
-    packJobs: part(wire.packJobs),
+    packJobs: {
+      supervision: part(wire.packJobs.supervision),
+      operation: part(wire.packJobs.operation),
+      slurm: part(wire.packJobs.slurm),
+    },
     jobs: part(wire.jobs),
   };
 }

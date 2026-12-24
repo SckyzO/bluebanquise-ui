@@ -3,7 +3,18 @@
 import type { PackId, PowerState, SlurmState, SourceTile } from '../model';
 import { isStale } from '../rules';
 import type { PackState, SummaryV1 } from '../wire';
-import { holds, type Part } from './parts';
+import { firstFailure, type Part } from './parts';
+
+/** The first 404 of a read that had answered: Apache may give one while it reloads. */
+const mayBeReload = ({ data, failure }: Part<unknown>): boolean =>
+  data !== null && failure?.kind === 'absent' && failure.count < 2;
+
+/**
+ * Whether the site does not have the pack: its summary is a 404, from the first one if it never
+ * answered, from the second in a row if it did.
+ */
+export const isAbsent = (summary: Part<SummaryV1>): boolean =>
+  summary.failure?.kind === 'absent' && !mayBeReload(summary);
 
 /**
  * The state of every host in every pack, keyed by host then by pack: the one that was asked,
@@ -27,6 +38,18 @@ export function fromSummaries(
     }
   }
   return states;
+}
+
+// The text of a host in Supervision's summary: "failed: a, b", "error not acknowledged",
+// "maintenance", "never probed" or "ok" (bluebanquise-supervision-api contract_host).
+const FAILED = 'failed: ';
+
+/** What Supervision's text says of a host it finds in error. */
+export function failuresOf(text: string): { failed: string[]; latched: boolean } {
+  return {
+    failed: text.startsWith(FAILED) ? text.slice(FAILED.length).split(', ') : [],
+    latched: text === 'error not acknowledged',
+  };
 }
 
 // Operation gives the power state as the text of a host: "on", "off", "BMC error: <why>", or
@@ -56,11 +79,15 @@ export function slurmOf(text: string): SlurmState {
 }
 
 /**
- * The tile of a pack. Its age is the one of the pack's data, never the time of the read, which is
- * later and would make old data look fresh.
+ * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that
+ * holds. A list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's
+ * data, never the time of the read, which is later and would make old data look fresh.
  */
-export function packTile({ data, failure: last }: Part<SummaryV1>): SourceTile {
-  const failure = holds(last) ? last : null;
+export function packTile(summary: Part<SummaryV1>, lists: Part<unknown>[]): SourceTile {
+  const { data } = summary;
+  // Before the first summary, the 404 of a list would read as a pack that is not installed.
+  const counted = lists.filter((l) => data !== null || l.failure?.kind !== 'absent');
+  const failure = firstFailure([summary, ...counted].filter((part) => !mayBeReload(part)));
   if (data === null) {
     return { state: 'unknown', text: '', version: null, asOf: 0, refresh: null, failure };
   }

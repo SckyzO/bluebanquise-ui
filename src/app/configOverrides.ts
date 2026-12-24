@@ -15,7 +15,7 @@ export type ConfigOverrides = {
   clusterName?: string;
   links?: Partial<Config['links']>;
   customLinks?: CustomLink[];
-  slurm?: Partial<Config['slurm']>;
+  slurm?: Partial<Omit<Config['slurm'], 'timeZone'>>;
   hosts?: Partial<Pick<Config['hosts'], 'verdictColor'>>;
   kpis?: Partial<Record<KpiKey, string>>;
   operations?: Partial<OperationsConfig>;
@@ -118,6 +118,8 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
         merged.slurm.partitionsCardsMax === valid.slurm.partitionsCardsMax
           ? valid.slurm.partitionsCardsMax
           : config.slurm.partitionsCardsMax,
+      // Settings has no field for it.
+      timeZone: config.slurm.timeZone,
     },
     hosts: {
       verdictColor:
@@ -140,7 +142,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `operations`, and two of `hosts`): the file drops into a deployment as is. A link that
+// `alerts`, `operations`, two of `hosts` and one of `slurm`): the file drops into a deployment as is. A link that
 // is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
@@ -151,6 +153,7 @@ export function configFile(config: Config): string {
       slurm: {
         partitionsLayout: config.slurm.partitionsLayout,
         partitionsCardsMax: String(config.slurm.partitionsCardsMax),
+        timeZone: config.slurm.timeZone,
       },
       hosts: config.hosts,
       kpis: config.kpis,

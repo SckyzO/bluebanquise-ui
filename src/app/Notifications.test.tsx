@@ -46,11 +46,16 @@ function bell(
   initial: Notification[],
   role: Role = 'operator',
   times: 'local' | 'utc' = 'local',
-  can: Can = CAN_ALL
+  can: Can = CAN_ALL,
+  /** The packs whose jobs never came. */
+  silent: ('operationJobs' | 'slurmJobs')[] = []
 ) {
   const base = createSimulatorSource();
   const listeners = new Set<() => void>();
-  let snapshot = { ...base.getSnapshot(), notifications: initial };
+  const first = base.getSnapshot();
+  const reads = { ...first.reads };
+  for (const read of silent) reads[read] = { asOf: null, failure: null };
+  let snapshot = { ...first, reads, notifications: initial };
   const source: DataSource = {
     ...base,
     can,
@@ -227,5 +232,15 @@ describe('the notifications bell', () => {
     fireEvent.click(trigger());
     expect(screen.getByText('No notification')).toBeInTheDocument();
     expect(screen.getByText('Alerts and finished jobs show up here.')).toBeInTheDocument();
+  });
+
+  it('promises the jobs as soon as one pack has given its own', () => {
+    const one = bell([], 'operator', 'local', CAN_ALL, ['operationJobs']);
+    fireEvent.click(trigger());
+    expect(screen.getByText('Alerts and finished jobs show up here.')).toBeInTheDocument();
+    one.unmount();
+    bell([], 'operator', 'local', CAN_ALL, ['operationJobs', 'slurmJobs']);
+    fireEvent.click(trigger());
+    expect(screen.getByText('Alerts show up here.')).toBeInTheDocument();
   });
 });

@@ -388,6 +388,7 @@ const DOWN: ReadFailure = {
   message: 'Prometheus does not answer.',
   since: NOW,
   count: 1,
+  refusedLogin: false,
 };
 const UNKNOWN = 'Thresholds unknown: Prometheus did not give its rules';
 const NO_THRESHOLD = 'No alert threshold to draw for this host';

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { holds, NO_PART } from '../data/normalize/parts';
 import { browserClock } from './clock';
-import { ReadError, REFUSED_WAIT_MS } from './http';
+import { ReadError } from '../data/readError';
+import { REFUSED_WAIT_MS } from './http';
 import { createPoller, RETRY_MS, type Poller } from './poller';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
@@ -15,7 +16,7 @@ let siteNow = Date.now;
 
 type Read = (signal: AbortSignal) => Promise<string>;
 const down = (message = 'does not answer', waitMs?: number) =>
-  Promise.reject(new ReadError('down', message, waitMs));
+  Promise.reject(new ReadError('down', message, { waitMs }));
 /** A read that takes `ms`, and fails as soon as its signal aborts. */
 const slow =
   (ms: number): Read =>
@@ -95,7 +96,7 @@ describe('createPoller', () => {
     expect(poller.part()).toEqual({
       data: 'a',
       at: START,
-      failure: { kind: 'down', message: 'one', since: START, count: 1 },
+      failure: { kind: 'down', message: 'one', since: START, count: 1, refusedLogin: false },
     });
     read.mockImplementation(() => Promise.reject(new ReadError('unreadable', 'two')));
     await pass(PERIOD);
@@ -104,6 +105,7 @@ describe('createPoller', () => {
       message: 'two',
       since: START,
       count: 2,
+      refusedLogin: false,
     });
     expect(changed).toHaveBeenCalledTimes(3);
 
@@ -127,9 +129,40 @@ describe('createPoller', () => {
     read.mockImplementation(() => Promise.reject(new ReadError('rejected', 'wrong')));
     await pass(PERIOD);
     expect(poller.part().failure).toMatchObject({ since: silent + PERIOD, count: 1 });
-    read.mockImplementation(() => Promise.reject(new ReadError('absent', 'nothing')));
+    read.mockImplementation(() => Promise.reject(new ReadError('refused', 'no')));
     await pass(PERIOD);
     expect(poller.part().failure).toMatchObject({ since: silent + PERIOD, count: 2 });
+  });
+
+  it('counts the 404s apart: two in a row say that a pack is not there', async () => {
+    const { poller, read } = setup(() => Promise.reject(new ReadError('refused', 'no')));
+    const absent = () => Promise.reject(new ReadError('absent', 'nothing'));
+    poller.start();
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'refused', count: 2 });
+    read.mockImplementation(absent);
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'absent', count: 1 });
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'absent', count: 2 });
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'down', count: 1 });
+    read.mockImplementation(absent);
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'absent', count: 1 });
+  });
+
+  it('says that a login was refused', async () => {
+    const { poller, read } = setup(() =>
+      Promise.reject(new ReadError('down', 'no', { refusedLogin: true }))
+    );
+    poller.start();
+    await pass(0);
+    expect(poller.part().failure).toMatchObject({ kind: 'down', refusedLogin: true });
+    read.mockImplementation(() => down());
+    await pass(PERIOD);
+    expect(poller.part().failure).toMatchObject({ kind: 'down', refusedLogin: false, count: 2 });
   });
 
   it('dates a silence from its question when the last answer is long before it', async () => {

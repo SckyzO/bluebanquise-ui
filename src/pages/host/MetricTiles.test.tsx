@@ -141,7 +141,13 @@ describe('MetricTiles threshold lines', () => {
   });
 
   it('has the curve alone, with no colour and no text, while the rules are unknown', async () => {
-    const failure = { kind: 'down' as const, message: 'down', since: 0, count: 3 };
+    const failure = {
+      kind: 'down' as const,
+      message: 'down',
+      since: 0,
+      count: 3,
+      refusedLogin: false,
+    };
     const rules = { data: null, at: null, failure };
     await tiles({ rules: { ...simulator.rules, get: () => rules } });
     expect(intents.get('Memory used')).toBe('neutral');

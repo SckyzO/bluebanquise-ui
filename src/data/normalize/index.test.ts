@@ -5,9 +5,11 @@ import promAlerts from '../fixtures/prom-alerts.json';
 import slurmrestdJobs from '../fixtures/slurmrestd-jobs.json';
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { InventoryHost, ReadFailure, Snapshot } from '../model';
+import { isInstalled } from '../packs';
 import type {
   AmAlertV2,
   LokiQueryResponse,
+  PackJob,
   PromAlertsResponse,
   PromQueryRangeResponse,
   SlurmrestdJobs,
@@ -73,7 +75,7 @@ describe('fromWire', () => {
     },
     summaries: [
       pack('supervision', {
-        a: contractHost('ok', 'ok'),
+        a: contractHost('error', 'failed: ssh, ssh_check_dmesg_errors'),
         b: contractHost('ok', 'ok'),
         c: contractHost('maintenance', 'maintenance'),
       }),
@@ -109,7 +111,7 @@ describe('fromWire', () => {
           failed: [],
         },
       ],
-      counts: { ok: 2, error: 0, maintenance: 1, unknown: 0 },
+      counts: { ok: 1, error: 1, maintenance: 1, unknown: 0 },
     },
     alerts: [],
     silences: [],
@@ -238,6 +240,16 @@ describe('fromWire', () => {
   describe('when a read is missing, late or failed', () => {
     const AUDIT =
       'AUDIT user="jdoe" pack="operation" action="power" hosts="b" result="ok" job="" message="off"';
+    const packJob = (job: string, action: string): PackJob => ({
+      job,
+      action,
+      host: 'a',
+      by: 'jdoe',
+      state: 'running',
+      message: 'Running',
+      started: T,
+      ended: null,
+    });
     // Every read with something to show. The tools: 2 firing alerts, 1 silenced, 1 pending, 4 lines.
     const whole = (): WireParts =>
       partsOf(
@@ -279,20 +291,9 @@ describe('fromWire', () => {
             },
           },
           packJobs: {
-            supervision: [
-              {
-                job: 'p-1',
-                action: 'probe',
-                host: 'a',
-                by: 'jdoe',
-                state: 'running',
-                message: 'Probe running',
-                started: T,
-                ended: null,
-              },
-            ],
-            operation: [],
-            slurm: [],
+            supervision: [packJob('p-1', 'probe')],
+            operation: [packJob('o-1', 'power')],
+            slurm: [packJob('s-1', 'drain')],
           },
           jobs: slurmrestdJobs as SlurmrestdJobs,
         },
@@ -301,7 +302,13 @@ describe('fromWire', () => {
       );
     const snap = (parts: Partial<WireParts>, now = NOW) =>
       fromWire({ ...whole(), ...parts }, now, REFRESH);
-    const failure: ReadFailure = { kind: 'down', message: 'x', since: NOW - 30_000, count: 3 };
+    const failure: ReadFailure = {
+      kind: 'down',
+      message: 'x',
+      since: NOW - 30_000,
+      count: 3,
+      refusedLogin: false,
+    };
     const once: ReadFailure = { ...failure, count: 1 };
     const LATE = NOW - 40_000;
     /** The same answer, read at another time or with a failure since. */
@@ -380,23 +387,28 @@ describe('fromWire', () => {
       'supervisionHosts',
       'slurmHosts',
       'supervisionEvents',
-      'packJobs',
       'inventory',
     ] as const)('gives a snapshot without %s', (key) => {
       expect(() => snap({ [key]: NO_PART })).not.toThrow();
     });
 
+    const jobsOf = (s: Omit<Snapshot, 'board'>, pack: string) =>
+      s.actions.filter((a) => a.pack === pack).map((a) => a.id);
     // The reads with no tile, each with what the snapshot holds of it.
     const UNTILED = {
       audit: (s) => s.events.filter((e) => e.kind === 'AUDIT').map((e) => e.text),
       supervisionEvents: (s) => s.events.filter((e) => e.kind !== 'AUDIT').map((e) => e.text),
-      packJobs: (s) => s.actions.map((a) => a.id),
+      supervisionJobs: (s) => jobsOf(s, 'supervision'),
+      operationJobs: (s) => jobsOf(s, 'operation'),
+      slurmJobs: (s) => jobsOf(s, 'slurm'),
       jobs: (s) => [...s.jobs.running, ...s.jobs.pending].map((j) => j.id),
     } satisfies Record<string, (s: Omit<Snapshot, 'board'>) => unknown[]>;
     const GIVEN = {
       audit: ['power: off'],
       supervisionEvents: ['failed: ssh'],
-      packJobs: ['p-1'],
+      supervisionJobs: ['p-1'],
+      operationJobs: ['o-1'],
+      slurmJobs: ['s-1'],
       jobs: [48107, 48121, 48055],
     };
     const untiled = (s: Omit<Snapshot, 'board'>) =>
@@ -406,10 +418,18 @@ describe('fromWire', () => {
       expect(untiled(snap({}))).toEqual(GIVEN);
     });
 
-    it.each(['audit', 'supervisionEvents', 'packJobs', 'jobs'] as const)(
+    it.each(['audit', 'supervisionEvents', 'jobs'] as const)(
       'loses what %s would give when it never answered, and nothing else',
       (key) => {
         expect(untiled(snap({ [key]: NO_PART }))).toEqual({ ...GIVEN, [key]: [] });
+      }
+    );
+
+    it.each(['supervision', 'operation', 'slurm'] as const)(
+      'loses the jobs of %s when it never gave them, and nothing else',
+      (pack) => {
+        const packJobs = { ...whole().packJobs, [pack]: NO_PART };
+        expect(untiled(snap({ packJobs }))).toEqual({ ...GIVEN, [`${pack}Jobs`]: [] });
       }
     );
 
@@ -426,7 +446,10 @@ describe('fromWire', () => {
           silences: never,
           pending: never,
           jobs: never,
-          packJobs: never,
+          supervisionHosts: never,
+          slurmHosts: never,
+          operationJobs: never,
+          slurmJobs: never,
         },
         alerts: [],
         ruleAlerts: [],
@@ -504,14 +527,37 @@ describe('fromWire', () => {
       expect(one.sources.alertmanager.failure).toEqual(failure);
     });
 
-    it.each(['inventory', 'alerts', 'silences', 'pending', 'jobs', 'packJobs'] as const)(
+    /** The part of each read of `Snapshot.reads`, and the parts with another in its place. */
+    const READS: Record<
+      keyof Snapshot['reads'],
+      [(p: WireParts) => Part<unknown>, (part: Part<never>) => Partial<WireParts>]
+    > = {
+      inventory: [(p) => p.inventory, (inventory) => ({ inventory })],
+      alerts: [(p) => p.alerts, (alerts) => ({ alerts })],
+      silences: [(p) => p.silences, (silences) => ({ silences })],
+      pending: [(p) => p.pending, (pending) => ({ pending })],
+      jobs: [(p) => p.jobs, (jobs) => ({ jobs })],
+      supervisionHosts: [(p) => p.supervisionHosts, (supervisionHosts) => ({ supervisionHosts })],
+      slurmHosts: [(p) => p.slurmHosts, (slurmHosts) => ({ slurmHosts })],
+      operationJobs: [
+        (p) => p.packJobs.operation,
+        (operation) => ({ packJobs: { ...whole().packJobs, operation } }),
+      ],
+      slurmJobs: [
+        (p) => p.packJobs.slurm,
+        (slurm) => ({ packJobs: { ...whole().packJobs, slurm } }),
+      ],
+    };
+
+    it.each(Object.keys(READS) as (keyof typeof READS)[])(
       'says of %s when it answered, and its failure from the first',
       (key) => {
+        const [partOf, putBack] = READS[key];
         const all = snap({}).reads;
         expect(all[key]).toEqual({ asOf: NOW, failure: null });
-        const late = snap({ [key]: but<unknown>(whole()[key], { at: LATE, failure: once }) });
-        expect(late.reads).toEqual({ ...all, [key]: { asOf: LATE, failure: once } });
-        const never = snap({ [key]: { ...NO_PART, failure } });
+        const late = but(partOf(whole()), { at: LATE, failure: once }) as Part<never>;
+        expect(snap(putBack(late)).reads).toEqual({ ...all, [key]: { asOf: LATE, failure: once } });
+        const never = snap(putBack({ ...NO_PART, failure }));
         expect(never.reads).toEqual({ ...all, [key]: { asOf: null, failure } });
       }
     );
@@ -537,6 +583,217 @@ describe('fromWire', () => {
         failure: null,
       });
       expect(never.alerts).toHaveLength(4);
+    });
+
+    /** The parts with another summary for one pack: `over` changes the one it had. */
+    const summaryBut = (
+      pack: keyof WireParts['summaries'],
+      over: { at?: number; failure?: ReadFailure }
+    ) => {
+      const { summaries } = whole();
+      return { summaries: { ...summaries, [pack]: but(summaries[pack], over) } };
+    };
+    const absent = (count: number): ReadFailure => ({ ...failure, kind: 'absent', count });
+
+    describe('a pack whose summary is a 404', () => {
+      it('is not installed from the first one, when it never answered', () => {
+        const slurm = { ...NO_PART, failure: absent(1) };
+        const s = snap({ summaries: { ...whole().summaries, slurm } });
+        expect(s.sources.slurm).toEqual({
+          state: 'unknown',
+          text: '',
+          version: null,
+          asOf: 0,
+          refresh: null,
+          failure: absent(1),
+        });
+        expect(isInstalled(s.sources.slurm)).toBe(false);
+        expect(isInstalled(s.sources.operation)).toBe(true);
+        expect(s.hosts.every((h) => !('slurm' in h.packs) && h.slurm === null)).toBe(true);
+      });
+
+      it('changes nothing the first time, when it had answered', () => {
+        expect(snap(summaryBut('slurm', { failure: absent(1) }))).toEqual(snap({}));
+      });
+
+      it('leaves nothing of Slurm from the second in a row', () => {
+        const s = snap(summaryBut('slurm', { failure: absent(2) }));
+        expect(s.sources.slurm).toMatchObject({ state: 'unknown', asOf: 0, failure: absent(2) });
+        expect(isInstalled(s.sources.slurm)).toBe(false);
+        for (const host of s.hosts) {
+          expect(host.packs).not.toHaveProperty('slurm');
+          expect(host).toMatchObject({ slurm: null, slurmReason: '', partitions: [] });
+        }
+        expect(untiled(s)).toEqual({ ...GIVEN, slurmJobs: [] });
+        const never = { asOf: null, failure: null };
+        expect(s.reads).toEqual({ ...snap({}).reads, slurmHosts: never, slurmJobs: never });
+      });
+
+      it('leaves no error, no failed check and no event of Supervision', () => {
+        const s = snap(summaryBut('supervision', { failure: absent(2) }));
+        for (const host of s.hosts) {
+          expect(host.packs).not.toHaveProperty('supervision');
+          expect(host).toMatchObject({ latched: false, failed: [] });
+        }
+        // The other packs still say what they know of a host.
+        expect(s.hosts[1].fed).toBe('error');
+        expect(untiled(s)).toEqual({ ...GIVEN, supervisionEvents: [], supervisionJobs: [] });
+      });
+    });
+
+    describe('an installed Supervision that never answered', () => {
+      it.each([
+        ['yet', null],
+        ['and is down', failure],
+        ['and refuses', { ...once, kind: 'refused' as const }],
+      ])('%s leaves every host unknown', (_, why) => {
+        const supervision = { ...NO_PART, failure: why };
+        const s = snap({ summaries: { ...whole().summaries, supervision } });
+        expect(isInstalled(s.sources.supervision)).toBe(true);
+        // Slurm calls it OK.
+        expect(s.hosts[0]).toMatchObject({
+          packs: { supervision: 'unknown', operation: 'ok', slurm: 'ok' },
+          fed: 'unknown',
+          failed: [],
+          latched: false,
+        });
+        expect(s.hosts[3].packs).toEqual({ supervision: 'unknown' });
+      });
+
+      it('is not what an absent Operation or Slurm that never answered does', () => {
+        const summaries = { ...whole().summaries, operation: NO_PART, slurm: NO_PART };
+        expect(snap({ summaries }).hosts[1].packs).toEqual({ supervision: 'ok' });
+      });
+    });
+
+    describe('the errors of a host', () => {
+      /** Host a, as the summary has it and as the list, which may be older, does. */
+      const hostWith = (
+        [state, text]: [SummaryV1['cluster']['state'], string],
+        listed: { latched: boolean; failed: string[] }
+      ) => {
+        const supervision = pack('supervision', { a: contractHost(state, text) });
+        const summaries = {
+          ...whole().summaries,
+          supervision: { data: supervision, at: NOW, failure: null },
+        };
+        const [first] = wire.supervisionHosts.hosts;
+        const hosts = [{ ...first, ...listed }];
+        const list = { data: { ...wire.supervisionHosts, hosts }, at: LATE, failure: null };
+        const { failed, latched } = snap({ summaries, supervisionHosts: list }).hosts[0];
+        return { failed, latched };
+      };
+      const OLD = { latched: true, failed: ['ssh'] };
+
+      it('are none for one the summary calls OK, whatever an older list says', () => {
+        expect(hostWith(['ok', 'ok'], OLD)).toEqual({ failed: [], latched: false });
+      });
+
+      it.each([true, false])(
+        'take the checks of the text and latched, %s, of the list',
+        (latched) => {
+          expect(hostWith(['error', 'failed: check_ping'], { latched, failed: ['ssh'] })).toEqual({
+            failed: ['check_ping'],
+            latched,
+          });
+        }
+      );
+
+      it('are to acknowledge when the text says so, whatever an older list says', () => {
+        const listed = { latched: false, failed: ['ssh'] };
+        expect(hostWith(['error', 'error not acknowledged'], listed)).toEqual({
+          failed: [],
+          latched: true,
+        });
+      });
+
+      it('come from the list for one in maintenance', () => {
+        expect(hostWith(['maintenance', 'maintenance'], OLD)).toEqual(OLD);
+      });
+
+      it('are none for one the summary does not have', () => {
+        const supervision = { data: pack('supervision', {}), at: NOW, failure: null };
+        const s = snap({ summaries: { ...whole().summaries, supervision } });
+        for (const host of s.hosts) expect(host).toMatchObject({ failed: [], latched: false });
+      });
+    });
+
+    it('a Slurm that has not read its nodes yet has not answered', () => {
+      const empty = { hosts: [], cpus: {}, jobs: {}, as_of: null };
+      const slurmHosts = {
+        data: { ...wire.slurmHosts, ...empty },
+        at: NOW,
+        failure: null,
+      };
+      const { reads, hosts } = snap({ slurmHosts });
+      expect(reads.slurmHosts).toEqual({ asOf: null, failure: null });
+      expect(hosts[0].partitions).toEqual([]);
+    });
+
+    it('reads the time of a reason in the zone of the Slurm server', () => {
+      const [node] = wire.slurmHosts.hosts;
+      const drained = { ...node, reason: 'DIMM', reason_time: '2026-12-24T12:00:00' };
+      const slurmHosts = {
+        data: { ...wire.slurmHosts, hosts: [drained] },
+        at: NOW,
+        failure: null,
+      };
+      const parts = { ...whole(), slurmHosts };
+      const { hosts } = fromWire(parts, NOW, REFRESH, DEFAULT_ALERT_RULES, 'Asia/Tokyo');
+      expect(hosts[0].slurmReasonAt).toBe(Date.parse('2026-12-24T03:00:00Z'));
+    });
+
+    describe('the tile of a pack', () => {
+      it.each([
+        ['supervision', { supervisionHosts: but(whole().supervisionHosts, { failure }) }],
+        ['slurm', { slurmHosts: but(whole().slurmHosts, { failure }) }],
+        [
+          'operation',
+          {
+            packJobs: {
+              ...whole().packJobs,
+              operation: but(whole().packJobs.operation, { failure }),
+            },
+          },
+        ],
+        [
+          'slurm',
+          { packJobs: { ...whole().packJobs, slurm: but(whole().packJobs.slurm, { failure }) } },
+        ],
+      ] as const)('of %s is unknown when a list of it fails', (id, parts) => {
+        const { sources } = snap(parts);
+        const fresh = snap({}).sources;
+        expect(sources).toEqual({ ...fresh, [id]: { ...fresh[id], state: 'unknown', failure } });
+      });
+
+      it('has the failure that began first', () => {
+        const older: ReadFailure = { ...failure, since: failure.since - 5000, message: 'y' };
+        const list = (of: ReadFailure) => ({
+          slurmHosts: but(whole().slurmHosts, { failure: of }),
+        });
+        const both = { ...summaryBut('slurm', { failure }), ...list(older) };
+        expect(snap(both).sources.slurm.failure).toEqual(older);
+        const other = { ...summaryBut('slurm', { failure: older }), ...list(failure) };
+        expect(snap(other).sources.slurm.failure).toEqual(older);
+      });
+
+      it('counts for nothing a list never asked, as for a viewer', () => {
+        const parts = {
+          supervisionHosts: NO_PART,
+          slurmHosts: NO_PART,
+          packJobs: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
+        };
+        expect(snap(parts).sources).toEqual(snap({}).sources);
+      });
+
+      it('does not take the 404 of a list for a pack that is not installed', () => {
+        const slurmHosts = { ...NO_PART, failure: absent(3) };
+        const answered = snap({ slurmHosts }).sources.slurm;
+        expect(answered).toMatchObject({ state: 'unknown', failure: absent(3) });
+        expect(isInstalled(answered)).toBe(true);
+        const summaries = { ...whole().summaries, slurm: { ...NO_PART, failure: once } };
+        expect(isInstalled(snap({ summaries, slurmHosts }).sources.slurm)).toBe(true);
+      });
     });
 
     it('a pack without a summary leaves no opinion on any host', () => {
@@ -578,7 +835,12 @@ describe('fromWire', () => {
 
     it('a list of hosts that never came takes its own fields only', () => {
       const [a, , c] = snap({ supervisionHosts: NO_PART }).hosts;
-      expect(a).toMatchObject({ failed: [], packs: { supervision: 'ok' } });
+      // The summary's text has the checks that fail, for a viewer too.
+      expect(a).toMatchObject({
+        failed: ['ssh', 'ssh_check_dmesg_errors'],
+        latched: false,
+        packs: { supervision: 'error' },
+      });
       expect(c).toMatchObject({ latched: false, packs: { supervision: 'maintenance' } });
       expect(snap({ slurmHosts: NO_PART }).hosts[0]).toMatchObject({
         slurm: 'mix',

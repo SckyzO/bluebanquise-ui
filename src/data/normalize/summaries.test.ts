@@ -3,7 +3,7 @@ import slurmSummary from '../fixtures/summary-slurm.json';
 import supervisionSummary from '../fixtures/summary-supervision.json';
 import type { SummaryV1 } from '../wire';
 import { NO_PART, type Part } from './parts';
-import { fromSummaries } from './summaries';
+import { failuresOf, fromSummaries } from './summaries';
 
 const supervision = supervisionSummary as SummaryV1;
 const slurm = slurmSummary as SummaryV1;
@@ -54,5 +54,22 @@ describe('fromSummaries', () => {
       slurm: 'ok',
     });
     expect(states.get('c002')).not.toHaveProperty('operation');
+  });
+});
+
+describe('failuresOf', () => {
+  it('gives the checks that fail, by their id', () => {
+    expect(failuresOf('failed: check_ping, ssh_check_gpu_nvidia')).toEqual({
+      failed: ['check_ping', 'ssh_check_gpu_nvidia'],
+      latched: false,
+    });
+  });
+
+  it('gives an error to acknowledge, whose check no longer fails', () => {
+    expect(failuresOf('error not acknowledged')).toEqual({ failed: [], latched: true });
+  });
+
+  it.each(['ok', 'maintenance', 'never probed', ''])('gives nothing for %j', (text) => {
+    expect(failuresOf(text)).toEqual({ failed: [], latched: false });
   });
 });

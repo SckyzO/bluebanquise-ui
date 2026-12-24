@@ -11,7 +11,8 @@ import { formatClock, useTimeZone, zoneSuffix } from './time';
 
 const selectNotifications = (s: Snapshot) => s.notifications;
 const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
-const selectNoJobs = (s: Snapshot) => s.reads.packJobs.asOf === null;
+const selectNoJobs = ({ reads }: Snapshot) =>
+  reads.operationJobs.asOf === null && reads.slurmJobs.asOf === null;
 
 const INTENTS = { ok: 'success', warn: 'warning', err: 'danger', brand: 'info' } as const;
 

@@ -1,5 +1,5 @@
 // How many questions are out at once: the others wait for their turn.
-import { ReadError } from './http';
+import { ReadError } from '../data/readError';
 
 /** Runs `ask` when its turn comes. `signal` ends the wait; `ask` ends itself with its own. */
 export type Gate = <T>(signal: AbortSignal, ask: () => Promise<T>) => Promise<T>;
