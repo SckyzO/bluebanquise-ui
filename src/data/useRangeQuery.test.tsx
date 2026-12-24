@@ -5,6 +5,7 @@ import { DirectorProvider } from '../app/directorContext';
 import type { Director } from '../sim/director';
 import { CAN_ALL } from './fixtures/can';
 import type { Series, Snapshot } from './model';
+import { NO_PART } from './normalize/parts';
 import type { RangeQuery } from './range';
 import { DataSourceProvider, type Abandonable, type DataSource } from './source';
 import { useRangeQuery } from './useRangeQuery';
@@ -28,6 +29,8 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>) {
     queryRange,
     queryGpuRange: () => Promise.resolve([]),
     queryGpus: () => Promise.resolve([]),
+    rules: { subscribe: () => () => {}, get: () => NO_PART },
+    queryCovered: () => Promise.resolve(new Set()),
     act: {
       ack: unused,
       maintStart: unused,

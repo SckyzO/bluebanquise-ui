@@ -8,6 +8,7 @@ describe('relayRoute', () => {
     ['prometheus/api/v1/query', 'prometheus', 'api/v1/query', 'viewer'],
     ['prometheus/api/v1/query_range', 'prometheus', 'api/v1/query_range', 'viewer'],
     ['prometheus/api/v1/alerts', 'prometheus', 'api/v1/alerts', 'viewer'],
+    ['prometheus/api/v1/rules', 'prometheus', 'api/v1/rules', 'viewer'],
     ['loki/loki/api/v1/query_range', 'loki', 'loki/api/v1/query_range', 'operator'],
     ['loki/loki/api/v1/label/app/values', 'loki', 'loki/api/v1/label/app/values', 'operator'],
     ['slurmrestd/jobs', 'slurmrestd', 'jobs', 'operator'],
@@ -16,7 +17,9 @@ describe('relayRoute', () => {
   });
 
   it.each([
-    'prometheus/api/v1/rules',
+    'prometheus/api/v1/rules/x',
+    'prometheus/api/v1/targets',
+    'prometheus/api/v1/status/config',
     'prometheus/api/v1/series',
     'alertmanager/api/v2/status',
     'prometheus/api/v1/../v1/query',

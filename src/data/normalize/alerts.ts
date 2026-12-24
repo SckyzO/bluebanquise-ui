@@ -1,7 +1,7 @@
 // Alertmanager and Prometheus alerts.
 import { hostOf, type AlertRules } from '../hostOf';
 import { matches } from '../matchers';
-import type { Alert, Silence } from '../model';
+import type { Alert, RuleAlert, Silence } from '../model';
 import type { AmAlertV2, AmSilenceV2, PromAlertsResponse } from '../wire';
 
 const SEVERITIES: readonly Alert['severity'][] = ['critical', 'warning', 'info'];
@@ -15,8 +15,11 @@ const isKept =
   ({ labels }: { labels: Record<string, string> }) =>
     ignore === null || !matches(ignore, labels);
 
-// The fields read from labels and annotations, the same in Alertmanager and Prometheus. A missing
-// or unknown `severity` label reads as warning, so such an alert is never shown as info. An alert
+/** A missing or unknown `severity` label reads as warning, never as info. */
+export const severityOf = ({ severity }: Record<string, string>): Alert['severity'] =>
+  SEVERITIES.find((s) => s === severity) ?? 'warning';
+
+// The fields read from labels and annotations, the same in Alertmanager and Prometheus. An alert
 // about the whole cluster has no host, though its labels can name the machine that measures.
 function alertFields(
   labels: Record<string, string>,
@@ -26,7 +29,7 @@ function alertFields(
 ) {
   return {
     name: labels.alertname,
-    severity: SEVERITIES.find((s) => s === labels.severity) ?? 'warning',
+    severity: severityOf(labels),
     host: rules.clusterWide.includes(labels.alertname) ? null : hostOf(labels, rules, known),
     ...(labels.rack !== undefined && { rack: labels.rack }),
     summary: annotations.summary ?? '',
@@ -91,6 +94,41 @@ export const fromPromAlerts = (r: PromAlertsResponse, rules: AlertRules, known: 
 /** The firing ones, with the same id: what Alertmanager should hold too. */
 export const fromPromFiring = (r: PromAlertsResponse, rules: AlertRules, known: Known): Alert[] =>
   promAlerts(r, 'firing', rules, known);
+
+/**
+ * The pending and the firing alerts of `GET /api/v1/alerts`, as the rules see them. In the order of
+ * their labels: Prometheus has none, and the same answer must give the same list.
+ */
+export function fromRuleAlerts(
+  r: PromAlertsResponse,
+  rules: AlertRules,
+  known: Known
+): RuleAlert[] {
+  return r.data.alerts
+    .flatMap((alert) =>
+      alert.state === 'pending' || alert.state === 'firing'
+        ? [{ ...alert, state: alert.state }]
+        : []
+    )
+    .filter(isKept(rules))
+    .map((alert) => {
+      const { state, labels, annotations } = alert;
+      const { name, severity, host } = alertFields(labels, annotations, rules, known);
+      // NaN when there is none, and negative for the zero time of Go: neither is a time.
+      const ended = Date.parse(alert.keepFiringSince ?? '');
+      const found: RuleAlert = {
+        name,
+        severity,
+        host,
+        state,
+        activeAt: Date.parse(alert.activeAt),
+        keepFiringSince: ended > 0 ? ended : null,
+      };
+      return { id: labelSetId(labels), found };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id) || a.found.activeAt - b.found.activeAt)
+    .map(({ found }) => found);
+}
 
 /** The silences of `GET /api/v2/silences`. */
 export function fromSilences(s: AmSilenceV2[]): Silence[] {

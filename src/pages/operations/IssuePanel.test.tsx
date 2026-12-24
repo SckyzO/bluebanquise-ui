@@ -34,9 +34,9 @@ afterEach(() => {
 /** 11:20 UTC. */
 const AT = Date.UTC(2026, 11, 11, 11, 20);
 const RACK = ['c301', 'c302', 'c303', 'c304'];
-const TITLE = 'HostHighTemperature';
+const TITLE = 'HostPhysicalComponentTooHot';
 
-/** The seeded world at 11:20, with HostHighTemperature firing on c[301-304] since 11:08. */
+/** The seeded world at 11:20, with HostPhysicalComponentTooHot firing on c[301-304] since 11:08. */
 function rackWorld(): World {
   const world = createWorld(AT);
   RACK.forEach((host, i) =>
@@ -264,10 +264,10 @@ describe('IssuePanel', () => {
     ).toEqual([expect.anything(), 'Node', 'Cause', 'Slurm', 'Jobs', 'Power', 'Who']);
     // Not the summary, which names the node again: it is in the title, for an operator.
     const cause = causeCell(table, 'c301');
-    expect(cause).toHaveTextContent(/^HostHighTemperature$/);
+    expect(cause).toHaveTextContent(/^HostPhysicalComponentTooHot$/);
     expect(cause.firstElementChild).toHaveAttribute(
       'title',
-      'HostHighTemperature: CPU temperature 91 °C'
+      'HostPhysicalComponentTooHot: CPU temperature 91 °C'
     );
     // An item is a rack at most: every node on one page, and no footer to page it.
     expect(within(panel()).queryByText(/^Showing/)).toBeNull();

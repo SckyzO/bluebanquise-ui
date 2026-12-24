@@ -415,6 +415,33 @@ export interface Alert {
   labels: Record<string, string>;
 }
 
+/** An alert rule of Prometheus. */
+export interface AlertRule {
+  name: string;
+  /** Read as an alert's: missing or unknown is warning. */
+  severity: Alert['severity'];
+  query: string;
+  forMs: number;
+  keepFiringMs: number;
+  /** null for a rule Prometheus evaluates, else its error. */
+  error: string | null;
+  /** The query split in two when it has the simple form (normalize/rules.ts), else null. */
+  condition: { measure: string; op: '<' | '<=' | '>' | '>=' | '==' | '!='; value: number } | null;
+}
+
+export type RuleCondition = NonNullable<AlertRule['condition']>;
+
+/** An alert as Prometheus holds it, pending or firing. */
+export interface RuleAlert {
+  name: string;
+  severity: Alert['severity'];
+  host: string | null;
+  state: 'pending' | 'firing';
+  activeAt: number;
+  /** When the condition ended, for an alert `keep_firing_for` holds; else null. */
+  keepFiringSince: number | null;
+}
+
 /** An Alertmanager silence. */
 export interface Silence {
   id: string;
@@ -519,6 +546,8 @@ export interface Snapshot {
   sources: Record<SourceId, SourceTile>;
   reads: Record<ReadId, ReadState>;
   alerts: Alert[];
+  /** What Prometheus says is pending or firing, whatever Alertmanager has of it. */
+  ruleAlerts: RuleAlert[];
   /** Firing in Prometheus for more than 2 minutes, and unknown to Alertmanager. */
   unreached: { name: string; host: string | null }[];
   /** Every silence Alertmanager keeps, expired ones included. */

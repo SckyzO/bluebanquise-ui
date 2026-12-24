@@ -86,8 +86,8 @@ describe('SystemTiles', () => {
     expect(card('Alerts')).toHaveTextContent('Silenced: NodeClockSkew');
   });
 
-  it('c288: Alerts says the pending alert', () => {
-    tiles('c288');
+  it('mg1: Alerts says the pending alert', () => {
+    tiles('mg1');
     expect(card('Alerts')).toHaveTextContent('1 pending');
   });
 

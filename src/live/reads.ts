@@ -6,6 +6,8 @@ import {
   fromGpuInventory,
   fromPromAlerts,
   fromPromFiring,
+  fromRuleAlerts,
+  fromRules,
   fromSilences,
 } from '../data/normalize';
 import { GPU_INVENTORY } from '../data/promql';
@@ -15,6 +17,7 @@ import type {
   FederatorHosts,
   PromAlertsResponse,
   PromQueryResponse,
+  PromRulesResponse,
 } from '../data/wire';
 import { listAt, readable, resultOf } from './checks';
 
@@ -30,6 +33,8 @@ export const ALERTMANAGER_PERIOD_MS = 10_000;
 export const PROMETHEUS_PERIOD_MS = 15_000;
 /** The machines of a site and their GPUs hardly change. */
 const INVENTORY_PERIOD_MS = 600_000;
+/** A rule changes when the site is configured. */
+const RULES_PERIOD_MS = 60_000;
 
 export type Reads = {
   hosts: Read<FederatorHosts>;
@@ -37,6 +42,7 @@ export type Reads = {
   silences: Read<AmSilenceV2[]>;
   prometheusAlerts: Read<PromAlertsResponse>;
   gpus: Read<PromQueryResponse>;
+  alertRules: Read<PromRulesResponse>;
 };
 
 export function readsOf(basePath: string, rules: AlertRules): Reads {
@@ -69,6 +75,7 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       check: readable(listAt('data', 'alerts'), (r: PromAlertsResponse) => [
         fromPromAlerts(r, rules, null),
         fromPromFiring(r, rules, null),
+        fromRuleAlerts(r, rules, null),
       ]),
     },
     gpus: {
@@ -78,6 +85,13 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       check: readable(resultOf('vector'), (r: PromQueryResponse) =>
         fromGpuInventory(r, rules, null)
       ),
+    },
+    alertRules: {
+      name: 'Prometheus',
+      // A Prometheus that does not know `exclude_alerts` sends the alerts too: nothing reads them.
+      url: `${prometheus}rules?type=alert&exclude_alerts=true`,
+      periodMs: RULES_PERIOD_MS,
+      check: readable(listAt('data', 'groups'), fromRules),
     },
   };
 }

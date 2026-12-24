@@ -1,9 +1,10 @@
 // Test helpers: a live site whose answers a test changes as it goes, and the source that reads it.
-// The answers were taken from the lab once.
+// The answers were taken from the lab once, but the rules, which are the demo's.
 import { vi } from 'vitest';
 import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
 import type { AmAlertV2, PromAlertsResponse } from '../../data/wire';
+import { rulesAnswer } from '../../sim/rules';
 import { browserClock, createServerClock, type Clock } from '../clock';
 import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
@@ -22,6 +23,7 @@ export const HOSTS = '/webui/cluster/api/hosts';
 export const ALERTS = `${RELAY}alertmanager/api/v2/alerts`;
 export const SILENCES = `${RELAY}alertmanager/api/v2/silences`;
 export const PENDING = `${RELAY}prometheus/api/v1/alerts`;
+export const RULES = `${RELAY}prometheus/api/v1/rules`;
 export const QUERY = `${RELAY}prometheus/api/v1/query`;
 export const RANGE = `${RELAY}prometheus/api/v1/query_range`;
 
@@ -85,6 +87,7 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     [SILENCES]: () => json(silences),
     [PENDING]: () => json(promAlerts),
     [QUERY]: () => json(gpuInventory),
+    [RULES]: () => json(rulesAnswer()),
   };
   const asked: string[] = [];
   const fetch = vi.fn((url: string, init: RequestInit) => {

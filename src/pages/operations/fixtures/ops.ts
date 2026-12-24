@@ -215,6 +215,7 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     >,
     reads: readsAt(now),
     alerts: [],
+    ruleAlerts: [],
     unreached: [],
     silences: [],
     logs: [],

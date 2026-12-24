@@ -2,11 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { createSimulatorSource } from './index';
 import { expireSilence, silence } from './alerts';
+import { RULES } from './rules';
 import { serialize } from './serialize';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+
+// 2 hours of the whole cluster: a loaded machine once took more than Vitest's 5 s.
+const LONG_RUN_TIMEOUT = 20_000;
 
 const read = (w: World) => readWire(serialize(w, w.now), w.now);
 const alertsOf = (w: World) => read(w).alerts;
@@ -55,19 +59,32 @@ describe('computeAlerts', () => {
         'NodeHighLoad/login3/firing',
         'SlurmNodesDrainedLong/null/firing',
         'NodeClockSkew/svc4/silenced',
-        'NodeMemoryPressure/c288/pending',
+        'HostOutOfMemory/mg1/pending',
       ])
     );
   });
 
-  it('fires a pending alert at its fireAt', () => {
+  it('opens with 11 alerts in 8 groups, none on c288', () => {
+    const alerts = alertsOf(createWorld(NOW));
+    expect(alerts).toHaveLength(11);
+    expect(new Set(alerts.map((a) => a.name)).size).toBe(8);
+    expect(alerts.filter((a) => a.host === 'c288')).toEqual([]);
+  });
+
+  it("fires the memory alert its rule's `for` after it started, 95 s after the demo opens", () => {
     const w = createWorld(NOW);
-    run(w, 90);
-    expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('pending');
-    run(w, 10);
-    expect(find(w, 'NodeMemoryPressure', 'c288')).toMatchObject({
+    const rule = RULES.find((r) => r.name === 'HostOutOfMemory' && r.labels.severity === 'warning');
+    const started = find(w, 'HostOutOfMemory', 'mg1')!.since;
+    expect(started).toBe(NOW - 205e3);
+    expect(started + rule!.duration * 1000).toBe(NOW + 95e3);
+    run(w, 94);
+    expect(find(w, 'HostOutOfMemory', 'mg1')?.state).toBe('pending');
+    run(w, 1);
+    expect(find(w, 'HostOutOfMemory', 'mg1')).toMatchObject({
       state: 'firing',
-      since: expect.any(Number),
+      severity: 'warning',
+      summary: 'Memory available below 10% on mg1',
+      since: NOW + 95e3,
     });
   });
 
@@ -153,39 +170,43 @@ describe('silence', () => {
     expect(find(w, 'NodeDown', 'c002')?.state).toBe('firing');
   });
 
-  it('records the silence as Alertmanager does, with its comment, and lets it end', () => {
-    const w = createWorld(NOW);
-    const id = silence(
-      w,
-      { alertname: 'NodeHighLoad', hosts: ['login3'], endsAt: until(w, 2), comment: COMMENT },
-      'jdoe'
-    );
-    const am = serialize(w, w.now).silences.find((s) => s.id === id)!;
-    expect(am).toMatchObject({
-      createdBy: 'jdoe',
-      comment: COMMENT,
-      status: { state: 'active' },
-      startsAt: new Date(NOW).toISOString(),
-      endsAt: new Date(NOW + 2 * 3600e3).toISOString(),
-    });
-    expect(am.matchers).toEqual([
-      { name: 'alertname', value: 'NodeHighLoad', isRegex: false, isEqual: true },
-      { name: 'host', value: 'login3', isRegex: false, isEqual: true },
-    ]);
-    run(w, 2 * 3600 + 1);
-    expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('firing');
-  });
+  it(
+    'records the silence as Alertmanager does, with its comment, and lets it end',
+    () => {
+      const w = createWorld(NOW);
+      const id = silence(
+        w,
+        { alertname: 'NodeHighLoad', hosts: ['login3'], endsAt: until(w, 2), comment: COMMENT },
+        'jdoe'
+      );
+      const am = serialize(w, w.now).silences.find((s) => s.id === id)!;
+      expect(am).toMatchObject({
+        createdBy: 'jdoe',
+        comment: COMMENT,
+        status: { state: 'active' },
+        startsAt: new Date(NOW).toISOString(),
+        endsAt: new Date(NOW + 2 * 3600e3).toISOString(),
+      });
+      expect(am.matchers).toEqual([
+        { name: 'alertname', value: 'NodeHighLoad', isRegex: false, isEqual: true },
+        { name: 'host', value: 'login3', isRegex: false, isEqual: true },
+      ]);
+      run(w, 2 * 3600 + 1);
+      expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('firing');
+    },
+    LONG_RUN_TIMEOUT
+  );
 
   it('silences a pending alert, which fires silenced', () => {
     const w = createWorld(NOW);
     silence(
       w,
-      { alertname: 'NodeMemoryPressure', hosts: ['c288'], endsAt: until(w, 1), comment: COMMENT },
+      { alertname: 'HostOutOfMemory', hosts: ['mg1'], endsAt: until(w, 1), comment: COMMENT },
       'jdoe'
     );
-    expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('pending');
+    expect(find(w, 'HostOutOfMemory', 'mg1')?.state).toBe('pending');
     run(w, 100);
-    expect(find(w, 'NodeMemoryPressure', 'c288')?.state).toBe('silenced');
+    expect(find(w, 'HostOutOfMemory', 'mg1')?.state).toBe('silenced');
   });
 
   it('silences every alert of a host with a host matcher, and no other host', () => {
@@ -205,7 +226,11 @@ describe('silence', () => {
   it('a silence on c301 and c302 mutes those hosts only, and never c3011', () => {
     const w = createWorld(NOW);
     // Alertmanager knows no inventory: an alert on c3011 is an alert like the others.
-    const fires = { name: 'HostHighTemperature', severity: 'warning', summary: 'hot' } as const;
+    const fires = {
+      name: 'HostPhysicalComponentTooHot',
+      severity: 'warning',
+      summary: 'hot',
+    } as const;
     for (const name of ['c301', 'c302', 'c303', 'c3011', 'c30']) {
       w.alerts.push({ ...fires, host: name, since: NOW, state: 'firing', derived: false });
     }
@@ -405,7 +430,7 @@ describe('alerts through the source', () => {
     const source = start();
     vi.advanceTimersByTime(110_000);
     expect(source.getSnapshot().notifications.map((n) => n.title)).toContain(
-      'NodeMemoryPressure firing'
+      'HostOutOfMemory firing'
     );
     const svc4 = source.getSnapshot().alerts.find((a) => a.name === 'NodeClockSkew')!;
     expect(svc4.state).toBe('silenced');

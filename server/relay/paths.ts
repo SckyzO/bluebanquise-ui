@@ -14,7 +14,7 @@ export const TOOL_NAMES: Record<Tool, string> = {
 // slash or a doubled one is not on the list, so it never reaches a tool.
 const ROUTES: readonly { tool: Tool; path: RegExp; level: Level }[] = [
   { tool: 'alertmanager', path: /^api\/v2\/(?:alerts|silences)$/, level: 'viewer' },
-  { tool: 'prometheus', path: /^api\/v1\/(?:query|query_range|alerts)$/, level: 'viewer' },
+  { tool: 'prometheus', path: /^api\/v1\/(?:query|query_range|alerts|rules)$/, level: 'viewer' },
   {
     tool: 'loki',
     path: /^loki\/api\/v1\/(?:query_range|label\/[A-Za-z_][A-Za-z0-9_]*\/values)$/,

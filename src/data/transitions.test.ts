@@ -15,8 +15,8 @@ const alert = (name: string, host: string | null, state: Alert['state'], fp = 'f
 
 describe('alertKey', () => {
   it('stays the same when a pending alert fires and its fp changes', () => {
-    const pending = alert('NodeMemoryPressure', 'c288', 'pending', 'alertname=NodeMemoryPressure');
-    const firing = alert('NodeMemoryPressure', 'c288', 'firing', '9f2c4e8a1b7d3056');
+    const pending = alert('HostOutOfMemory', 'mg1', 'pending', 'alertname=HostOutOfMemory');
+    const firing = alert('HostOutOfMemory', 'mg1', 'firing', '9f2c4e8a1b7d3056');
     expect(alertKey(pending)).toBe(alertKey(firing));
   });
 
@@ -51,17 +51,15 @@ describe('alertTransitions', () => {
   const down = alert('NodeDown', 'c001', 'firing');
 
   it('an alert that appears firing, or leaves pending for firing, has fired', () => {
-    const pending = alert('NodeMemoryPressure', 'c288', 'pending');
-    const firing = alert('NodeMemoryPressure', 'c288', 'firing', 'other-fp');
+    const pending = alert('HostOutOfMemory', 'mg1', 'pending');
+    const firing = alert('HostOutOfMemory', 'mg1', 'firing', 'other-fp');
     expect(alertTransitions([], [down]).fired).toEqual([down]);
     expect(alertTransitions([pending], [firing]).fired).toEqual([firing]);
   });
 
   it('an alert that stays firing, or appears pending, has not', () => {
     expect(alertTransitions([down], [down]).fired).toEqual([]);
-    expect(alertTransitions([], [alert('NodeMemoryPressure', 'c288', 'pending')]).fired).toEqual(
-      []
-    );
+    expect(alertTransitions([], [alert('HostOutOfMemory', 'mg1', 'pending')]).fired).toEqual([]);
   });
 
   it('a firing alert that is gone has resolved; a silenced or pending one that is gone has not', () => {

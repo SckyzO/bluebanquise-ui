@@ -8,7 +8,7 @@ import type { GpuSeries, HostGpu } from '../../data/model';
 import type { PolledAnswer } from '../../data/usePolledQuery';
 import { GpuLegend } from './GpuLegend';
 import { alignGpuSeries, gpuColor, type GpuChart } from './gpus';
-import { axisCategories, axisFloor, formatTick, rangeStats, timeTicks, warnBand } from './metrics';
+import { axisCategories, axisFloor, bands, formatTick, rangeStats, timeTicks } from './metrics';
 
 /**
  * The chart of a GPU card: one line per GPU over the range, in its colour, with the threshold as a
@@ -56,15 +56,6 @@ const GpuPlot = memo(function GpuPlot({
     (category: string | number) => ticks.get(String(category)) ?? String(category),
     [ticks]
   );
-  // The threshold reaches the axis floor and starts the band, as a Metrics threshold does. The band
-  // tints a step of the axis above it at least, as the Metrics temperature's (80 to 90 °C): with no
-  // top, it would have no height while the GPUs run under the threshold.
-  const scale = {
-    ...chart,
-    warnAbove: threshold ?? undefined,
-    warnTop: threshold === null ? undefined : threshold + (chart.axisStep ?? 0),
-  };
-  const band = warnBand(scale, values);
   return (
     <LineAreaChart
       series={lines.map((l) => ({ name: `GPU ${l.gpu}`, data: l.data }))}
@@ -75,7 +66,7 @@ const GpuPlot = memo(function GpuPlot({
       variant="line"
       height={168}
       showLegend={false}
-      min={axisFloor(scale, values)}
+      min={axisFloor(chart, values, threshold === null ? [] : [threshold])}
       max={chart.max ?? capacityGB ?? undefined}
       formatValue={chart.format}
       xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
@@ -91,7 +82,13 @@ const GpuPlot = memo(function GpuPlot({
               },
             ]
       }
-      referenceBands={band === null ? undefined : [{ ...band, intent: 'warning' }]}
+      // The band tints a step of the axis above the threshold at least: with no top, it would have
+      // no height while the GPUs run under it.
+      referenceBands={
+        threshold === null
+          ? undefined
+          : bands(chart, values, { warning: threshold, critical: null })
+      }
       ariaLabel={`${chart.title}, ${phrase}`}
     />
   );

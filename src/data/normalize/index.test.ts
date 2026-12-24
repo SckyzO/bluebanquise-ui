@@ -361,6 +361,15 @@ describe('fromWire', () => {
       expect(sources.loki).toEqual({ ...tile, text: '4 lines', refresh: 30 });
     });
 
+    it('gives the pending and the firing alerts of Prometheus as the rules see them', () => {
+      // Without the inventory, which has neither host, the labels say which.
+      const { ruleAlerts } = snap({ inventory: NO_PART });
+      expect(ruleAlerts.map((a) => [a.name, a.host, a.state])).toEqual([
+        ['HostOutOfMemory', 'mg1', 'pending'],
+        ['NodeDown', 'c129', 'firing'],
+      ]);
+    });
+
     it.each([
       'alerts',
       'silences',
@@ -420,6 +429,7 @@ describe('fromWire', () => {
           packJobs: never,
         },
         alerts: [],
+        ruleAlerts: [],
         unreached: [],
         silences: [],
         logs: [],

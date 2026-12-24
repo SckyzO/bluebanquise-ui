@@ -1,10 +1,10 @@
-// The questions a page asks Prometheus: the charts of the cluster, of a host and of its GPUs, and
-// the GPUs table.
+// The questions a page asks Prometheus: the charts of the cluster, of a host and of its GPUs, the
+// GPUs table, and which rules cover a host.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
 import type { HostGpu } from '../data/model';
 import { fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
-import { gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import { coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
 import type { Abandonable, DataSource } from '../data/source';
 import {
@@ -14,15 +14,8 @@ import {
   type PromQueryResponse,
 } from '../data/wire';
 import { readable, resultOf } from './checks';
-import { createGate } from './gate';
+import type { Gate } from './gate';
 import type { Http } from './http';
-
-/**
- * How many questions of the pages are out at once. Over HTTP/1.1 a browser keeps six connections to
- * a site: while Prometheus hangs, its two reads (reads.ts) can hold two more, and one is left for
- * Alertmanager.
- */
-const AT_ONCE = 3;
 
 const isMatrix = readable(resultOf('matrix'), (r: PromQueryRangeResponse) => [
   fromPromRange(r),
@@ -45,6 +38,7 @@ export function createQueries({
   basePath,
   config: { hosts: rules, kpis },
   signal: over,
+  gate,
   hasHost,
 }: {
   http: Http;
@@ -52,11 +46,12 @@ export function createQueries({
   config: Pick<Config, 'hosts' | 'kpis'>;
   /** Ends every question when the login is refused. */
   signal: AbortSignal;
+  /** Where each question waits for its turn. */
+  gate: Gate;
   /** False once the inventory has answered without this host. */
   hasHost(name: string): boolean;
-}): Pick<DataSource, 'queryRange' | 'queryGpuRange' | 'queryGpus'> {
+}): Pick<DataSource, 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
   const api = `${basePath}relay/prometheus/api/v1/`;
-  const gate = createGate(AT_ONCE);
 
   /** One question, until its answer, the refusal of the login, or `signal`: nobody waits for it. */
   async function ask<T>(
@@ -136,6 +131,25 @@ export function createQueries({
       const [first] = answers;
       if (read.length === 0 && first?.status === 'rejected') throw first.reason;
       return gpusOf(Object.fromEntries(read) as Partial<GpuNowWire>);
+    },
+    async queryCovered({ host, lines, rangeMs, end, signal }) {
+      known(host);
+      const time = String(end / 1000);
+      // The two severities of a rule share their selector, and the question.
+      const bySelector = new Map(lines.map((line) => [line.selector, line]));
+      const covered = await Promise.all(
+        [...bySelector].map(async ([selector, line]) => {
+          const query = coverageQuery(line, host, rules, rangeMs);
+          const answer = await ask(
+            `query?${new URLSearchParams({ query, time })}`,
+            isVector,
+            signal
+          );
+          // `count` of nothing is no result, not a zero.
+          return answer.data.result.length > 0 ? [selector] : [];
+        })
+      );
+      return new Set(covered.flat());
     },
   };
 }

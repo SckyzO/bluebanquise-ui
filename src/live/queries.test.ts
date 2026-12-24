@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
-import { gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import { fromRules } from '../data/normalize';
+import { coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
+import { lineOf } from '../data/thresholds';
 import type { GpuNowQuery } from '../data/wire';
+import { rulesAnswer } from '../sim/rules';
 import error422 from './fixtures/error-422.json';
 import gpuNow from './fixtures/gpu-now.json';
 import gpuRange from './fixtures/gpu-range.json';
@@ -13,9 +16,11 @@ import {
   hang,
   json,
   liveSite,
+  PENDING,
   QUERY,
   RANGE,
   refuse,
+  RULES,
   type Answer,
 } from './fixtures/site';
 import { READ_TIMEOUT_MS } from './http';
@@ -228,6 +233,94 @@ describe('queryGpus', () => {
   });
 });
 
+describe('queryCovered', () => {
+  // Two lines on memory with one selector, and two on temperature with another.
+  const lines = fromRules(rulesAnswer()).flatMap((rule) => lineOf(rule) ?? []);
+  const [memory] = lines.filter((l) => l.metric === 'memory');
+  const [temperature] = lines.filter((l) => l.metric === 'temperature');
+  const question = { host: 'mg1', lines, rangeMs: 1_800_000, end: window.end };
+  const textOf = (line = memory!) => coverageQuery(line, 'mg1', rules, 1_800_000);
+  /** What `count()` gives: one value with no label, and nothing at all for no series. */
+  const counted = (n: number) =>
+    json({
+      status: 'success',
+      data: {
+        resultType: 'vector',
+        result: n === 0 ? [] : [{ metric: {}, value: [window.end / 1000, String(n)] }],
+      },
+    });
+
+  it("asks once for each selector, at the end of the range, by the site's own labels", async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, () => counted(2));
+    expect(lines).toHaveLength(4);
+    expect(await source.queryCovered(question)).toEqual(
+      new Set([memory!.selector, temperature!.selector])
+    );
+    expect(queries).toEqual(
+      [memory, temperature].map((line) => ({ query: textOf(line), time: '1798005931' }))
+    );
+  });
+
+  it('leaves out a selector with no sample of the host', async () => {
+    const { source, answering } = await setup();
+    answering(QUERY, (query) => counted(query.get('query') === textOf() ? 0 : 1));
+    expect(await source.queryCovered(question)).toEqual(new Set([temperature!.selector]));
+  });
+
+  it('rejects when one of its questions fails', async () => {
+    const { source, answering } = await setup();
+    answering(QUERY, (query, signal) =>
+      query.get('query') === textOf() ? counted(1) : down(query, signal)
+    );
+    await expect(source.queryCovered(question)).rejects.toThrow('The tool does not answer');
+  });
+
+  it('asks nothing with no line', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, () => counted(1));
+    expect(await source.queryCovered({ ...question, lines: [] })).toEqual(new Set());
+    expect(queries).toEqual([]);
+  });
+
+  it('rejects a host the inventory does not have, and asks nothing', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, () => counted(1));
+    await expect(source.queryCovered({ ...question, host: 'zz9' })).rejects.toThrow(
+      'Not in the inventory: zz9'
+    );
+    expect(queries).toEqual([]);
+  });
+
+  it('leaves with its page, in flight or waiting for its turn, and the next one goes at once', async () => {
+    const { source, answering, queries } = await setup();
+    answering(QUERY, hang);
+    const page = new AbortController();
+    // Two questions each: three are out, and the last one waits.
+    const ended = ['mg1', 'c017'].map((host) =>
+      expect(source.queryCovered({ ...question, host, signal: page.signal })).rejects.toThrow(
+        expect.objectContaining({ name: 'AbortError' })
+      )
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queries).toHaveLength(3);
+    page.abort();
+    await Promise.all(ended);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queries).toHaveLength(3);
+    answering(QUERY, () => counted(1));
+    expect(await source.queryCovered(question)).toHaveProperty('size', 2);
+  });
+
+  it('rejects once the login is refused', async () => {
+    const { source, answering, queries, session } = await setup();
+    answering(QUERY, () => counted(1));
+    session.refuse();
+    await expect(source.queryCovered(question)).rejects.toThrow(LoginRefused);
+    expect(queries).toEqual([]);
+  });
+});
+
 describe('the questions of a page, all at once', () => {
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   const METRICS = [
@@ -271,6 +364,41 @@ describe('the questions of a page, all at once', () => {
     await pass(READ_TIMEOUT_MS);
     expect(ended).toEqual(Array(6).fill(LATE));
     expect(queries).toHaveLength(3);
+  });
+
+  it('leave a connection to Alertmanager with every read of Prometheus out, the rules too', async () => {
+    const { source, answers, asked } = liveSite(config);
+    let out = 0;
+    let most = 0;
+    const held: Answer = async (query, signal) => {
+      most = Math.max(most, ++out);
+      try {
+        return await hang(query, signal);
+      } finally {
+        out -= 1;
+      }
+    };
+    for (const url of [PENDING, QUERY, RANGE, RULES]) answers[url] = held;
+    source.subscribe(() => {});
+    source.rules.subscribe(() => {});
+    for (const metric of METRICS) {
+      source.queryRange({ metric, host: 'c017', ...window }).catch(() => {});
+    }
+    await pass(30_000);
+    expect(asked).toContain(RULES);
+    // A browser has six for a site.
+    expect(most).toBe(5);
+    expect(asked.filter((url) => url === ALERTS)).toHaveLength(4);
+  });
+
+  it('go before a read of the rules that comes after them, which fails with them', async () => {
+    const { source, asked } = await sixCharts(hang);
+    source.rules.subscribe(() => {});
+    await pass(READ_TIMEOUT_MS - 1_000);
+    expect(asked).not.toContain(RULES);
+    await pass(1_000);
+    expect(source.rules.get()).toMatchObject({ failure: { kind: 'down', message: LATE } });
+    expect(asked).not.toContain(RULES);
   });
 
   it('take their turn, each with its own time limit', async () => {

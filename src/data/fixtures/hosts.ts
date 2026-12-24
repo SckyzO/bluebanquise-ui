@@ -18,7 +18,7 @@ export type FixtureName =
   | 'c330'
   | 'io01'
   | 'svc4'
-  | 'c288'
+  | 'mg1'
   | 'c001'
   | 'stale-slurm'
   | 'never-probed'
@@ -37,7 +37,7 @@ const HOST_OF: Record<FixtureName, string> = {
   c330: 'c330',
   io01: 'io01',
   svc4: 'svc4',
-  c288: 'c288',
+  mg1: 'mg1',
   c001: 'c001',
   'stale-slurm': 'c098',
   'never-probed': 'c301',

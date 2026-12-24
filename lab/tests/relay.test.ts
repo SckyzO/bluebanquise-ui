@@ -16,13 +16,14 @@ const range = (expr: string, unit: string) => {
   return `query=${encodeURIComponent(expr)}&start=${start}&end=${end}`;
 };
 
-/** The five paths a viewer reads, then the three that need the operator level. */
+/** The six paths a viewer reads, then the three that need the operator level. */
 const viewerPaths = () => [
   'alertmanager/api/v2/alerts',
   'alertmanager/api/v2/silences',
   'prometheus/api/v1/query?query=up',
   `prometheus/api/v1/query_range?${range('up', 's')}&step=15`,
   'prometheus/api/v1/alerts',
+  'prometheus/api/v1/rules?type=alert&exclude_alerts=true',
 ];
 const operatorPaths = () => [
   `loki/loki/api/v1/query_range?${range('{job="syslog"}', 'ns')}`,
@@ -87,6 +88,13 @@ describe('BBUI behind Apache', () => {
     expect(data.result).toHaveLength((await query('up')).length);
   });
 
+  it('gives a viewer the alert rules of Prometheus', async () => {
+    const res = await call(`${BBUI}relay/prometheus/api/v1/rules?type=alert`, akim);
+    const { data } = (await res.json()) as { data: { groups: { rules: { type: string }[] }[] } };
+    const types = data.groups.flatMap((g) => g.rules.map((r) => r.type));
+    expect(new Set(types)).toEqual(new Set(['alerting']));
+  });
+
   it('gives the jobs of slurmrestd', async () => {
     const res = await call(`${BBUI}relay/slurmrestd/jobs`, jdoe);
     const { jobs } = (await res.json()) as { jobs: unknown };
@@ -94,7 +102,7 @@ describe('BBUI behind Apache', () => {
   });
 
   it('answers a path off its list with 404', async () => {
-    const res = await call(`${BBUI}relay/prometheus/api/v1/rules`, jdoe);
+    const res = await call(`${BBUI}relay/prometheus/api/v1/targets`, jdoe);
     expect(res.status).toBe(404);
   });
 

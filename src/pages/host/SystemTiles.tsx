@@ -57,7 +57,7 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
                 }
                 labelTrailing={
                   state.at === null ? undefined : (
-                    <span className="text-xs font-normal tracking-normal text-(--color-text-secondary) normal-case">
+                    <span className="text-xs font-normal tracking-normal text-gray-600 normal-case dark:text-(--color-text-secondary)">
                       <RelativeTime value={state.at} now={now} />
                     </span>
                   )
@@ -70,11 +70,11 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
                 }
                 sub={
                   <>
-                    <span className="block wrap-anywhere text-(--color-text-secondary)">
+                    <span className="block wrap-anywhere text-gray-600 dark:text-(--color-text-secondary)">
                       {state.reason}
                     </span>
                     {state.detail !== null && (
-                      <span className="block text-xs text-(--color-text-secondary)">
+                      <span className="block text-xs text-gray-600 dark:text-(--color-text-secondary)">
                         {state.detail}
                       </span>
                     )}
