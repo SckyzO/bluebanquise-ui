@@ -37,6 +37,26 @@ export function actionName(pack: ActionJob['pack'], action: string): string {
   return NAMES[pack][action] ?? action;
 }
 
+/**
+ * The journal's name for the hosts of a batched action that were never sent: "Power reset not
+ * sent". The action's entry, written with the first batch, named every host.
+ */
+export const notSentName = (name: string) => `${name} not sent`;
+
+const RECORDED = [
+  ...Object.values(NAMES).flatMap((names) => Object.values(names)),
+  TAKE_OUT_OF_PRODUCTION,
+  SILENCE,
+  EXPIRE_SILENCE,
+];
+const OWN_NAMES: ReadonlySet<string> = new Set([...RECORDED, ...RECORDED.map(notSentName)]);
+
+/**
+ * Whether BBUI itself records an action under this name. A script may record any other, which is
+ * then free text: a viewer does not read it.
+ */
+export const isOwnActionName = (name: string): boolean => OWN_NAMES.has(name);
+
 /** "Supervision: Acknowledge error". */
 export function jobTitle(job: Pick<ActionJob, 'pack' | 'action'>): string {
   return `${PACK_NAMES[job.pack]}: ${actionName(job.pack, job.action)}`;

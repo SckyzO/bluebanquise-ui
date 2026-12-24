@@ -66,12 +66,6 @@ export interface SentAction {
 /** What a batch says when the role lost the right to send it. */
 export const NOT_SENT_ROLE = 'Not sent: your role changed.';
 
-/**
- * The journal's name for the hosts of a batched action that were never sent: "Power reset not
- * sent". The action's entry, written with the first batch, named every host.
- */
-export const notSentName = (name: string) => `${name} not sent`;
-
 export interface Batches {
   /**
    * Sends a power change in these batches: the first now, then one every `BATCH_GAP_MS`, each

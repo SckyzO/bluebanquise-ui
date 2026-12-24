@@ -6,6 +6,8 @@ export type Route =
 export type Metrics = {
   count(route: Route, code: number): void;
   countRelay(tool: Tool, code: number): void;
+  /** The store's revision, as last read or left by a write. */
+  setRevision(value: number): void;
   render(): string;
 };
 
@@ -31,6 +33,16 @@ function createCounter(name: string, label: string, help: string) {
   };
 }
 
+function createGauge(name: string, help: string) {
+  let shown: number | null = null;
+  return {
+    set: (value: number) => void (shown = value),
+    /** Nothing until it is set: a 0 would pass for a value. */
+    render: () =>
+      shown === null ? '' : `# HELP ${name} ${help}\n# TYPE ${name} gauge\n${name} ${shown}\n`,
+  };
+}
+
 // The counters are kept in memory: they restart at zero with the process.
 export function createMetrics(): Metrics {
   const http = createCounter(
@@ -43,10 +55,16 @@ export function createMetrics(): Metrics {
     'tool',
     'Requests to the relay, by tool and status code answered.'
   );
+  const revision = createGauge(
+    'bbui_store_revision',
+    'Revision of the store: each write that changes it adds one.'
+  );
   return {
     count: http.count,
     countRelay: relay.count,
-    // The demo has no relay: it does not show a counter that never moves.
-    render: () => http.render() + (relay.empty() ? '' : relay.render()),
+    setRevision: revision.set,
+    // The demo has no relay and no store: it does not show a counter that never moves, nor a
+    // revision nobody read.
+    render: () => http.render() + (relay.empty() ? '' : relay.render()) + revision.render(),
   };
 }

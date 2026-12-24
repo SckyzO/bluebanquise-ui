@@ -235,6 +235,7 @@ describe('ItemsTable', () => {
     const rows = rowsOf({
       items: [
         makeItem({ hosts: ['c001'], title: 'Kernel errors (dmesg)' }),
+        makeItem({ hosts: ['c002'], title: 'Kernel errors (dmesg)' }),
         makeItem({
           hosts: ['c098'],
           chip: 'Drained',
@@ -253,11 +254,16 @@ describe('ItemsTable', () => {
         }),
       ],
       board: makeBoard({
-        lastUpdates: { c001: makeEntry({ at: NOW - 25 * MINUTE, text: 'rebooting it' }) },
+        lastUpdates: {
+          c001: makeEntry({ at: NOW - 25 * MINUTE, text: 'rebooting it' }),
+          // An action recorded under a name that is not BBUI's own.
+          c002: makeEntry({ at: NOW - 25 * MINUTE, kind: 'action', action: null, text: null }),
+        },
       }),
       snapshot: makeSnapshot({
         hosts: [
           makeHost('c001'),
+          makeHost('c002'),
           makeHost('c098', {
             slurm: 'drain',
             slurmReason: '[mlefevre] IB link flapping',
@@ -271,6 +277,7 @@ describe('ItemsTable', () => {
     });
     const { cellOf, table } = renderTable(rows, { role: 'viewer' });
     expect(cellOf('c001', 'Last update')).toHaveTextContent(/^25 min ago: note by jdoe$/);
+    expect(cellOf('c002', 'Last update')).toHaveTextContent(/^25 min ago: action by jdoe$/);
     expect(cellOf('c098', 'Last update')).toHaveTextContent(/^20 min ago: Drain by mlefevre$/);
     expect(cellOf('c211', 'Last update')).toHaveTextContent(
       /^step 2 of 6: Write down what was done$/
@@ -286,7 +293,7 @@ describe('ItemsTable', () => {
       .slice(1)
       .map((tr) => tr.querySelector('.font-mono')?.textContent);
     // "In maintenance", "Kernel errors", "Slurm: drained": the hidden title would put c211 last.
-    expect(order).toEqual(['c211', 'c001', 'c098']);
+    expect(order).toEqual(['c211', 'c001', 'c002', 'c098']);
   });
 
   it('c098 reads "No update for 2 h 40" in amber', () => {

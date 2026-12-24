@@ -1,9 +1,23 @@
-// What a role may read. A viewer reads no free text: no note, reason, title or first-seen key
-// (Operations spec, section 11). The board, the journal, the thread and first-seen all ask here.
-import type { StoreRole } from '../data/source';
+// What a role may read and write. A viewer reads no free text: no note, reason, title or first-seen
+// key (Operations spec, section 11), nor an action's name that is not BBUI's own. They write nothing
+// but their last visit. The host record, the board, the journal, the thread and every write ask
+// here, before any other check.
+import type { Identity, StoreRole } from '../data/source';
+import { StoreError } from './errors';
 
 /** Whether the role reads the store's free text. */
 export const readsText = (role: StoreRole): boolean => role !== 'viewer';
 
-export const JOURNAL_FOR_OPERATORS = 'The journal holds notes and reasons: operators only.';
-export const THREAD_FOR_OPERATORS = 'The thread holds notes and reasons: operators only.';
+// In the packs' words.
+const tooLow = ({ user, role }: Identity) =>
+  new StoreError('forbidden', `operator level needed, ${user} is ${role}`);
+
+/** Throws, `forbidden`, for a role that may not write to the store. */
+export function needWriter(who: Identity): void {
+  if (who.role === 'viewer') throw tooLow(who);
+}
+
+/** Throws, `forbidden`, for a role that may not read the journal and the thread: they are free text. */
+export function needReader(who: Identity): void {
+  if (!readsText(who.role)) throw tooLow(who);
+}

@@ -59,6 +59,29 @@ describe('fold', () => {
     const names = expand('c[001-384],g[001-064],mds[1-2],io[01-24]');
     expect(expand(fold(names))).toEqual(names);
   });
+
+  // A body may hold one: read digit by digit, not once from each.
+  it('reads a long name at once', () => {
+    const name = `${'1'.repeat(190_000)}x`;
+    const asked = performance.now();
+    expect(fold([name, 'c2', 'c1'])).toBe(`${name},c[1-2]`);
+    expect(performance.now() - asked).toBeLessThan(1000);
+  });
+
+  it('keeps a name whose number is beyond the safe integer range as it is', () => {
+    // As a number, 2^53 + 1 reads as 2^53: another name.
+    expect(fold(['n9007199254740993'])).toBe('n9007199254740993');
+    const names = ['n9007199254740993', 'n9007199254740992', 'c1', 'c2'];
+    expect(expand(fold(names))).toEqual(names);
+    expect(fold(['n9007199254740993', 'n9007199254740993'])).toBe('n9007199254740993');
+    // The last safe one still folds, zero padding or not.
+    expect(fold(['n9007199254740990', 'n9007199254740991'])).toBe(
+      'n[9007199254740990-9007199254740991]'
+    );
+    expect(fold(['n00000000000000000001', 'n00000000000000000002'])).toBe(
+      'n[00000000000000000001-00000000000000000002]'
+    );
+  });
 });
 
 describe('the size of what expand builds', () => {

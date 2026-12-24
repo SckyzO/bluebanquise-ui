@@ -21,6 +21,22 @@ export const STORE_TEXT_MAX = 1000;
 /** The longest part, serial or ticket a logbook entry takes. */
 export const LOGBOOK_FIELD_MAX = 100;
 
+/**
+ * The most keys a first-seen report has: the server refuses the whole of one with more, or with one
+ * key that does not fit.
+ */
+export const FIRST_SEEN_MAX_KEYS = 5000;
+export const FIRST_SEEN_KEY_MAX = 1000;
+// PostgreSQL refuses a key over 2704 bytes in its index.
+export const FIRST_SEEN_KEY_BYTES = 2000;
+
+/** Whether the store takes the key of a signal: its length in UTF-16 units, and in UTF-8. */
+export function isFirstSeenKey(key: string): boolean {
+  return (
+    key.length <= FIRST_SEEN_KEY_MAX && new TextEncoder().encode(key).length <= FIRST_SEEN_KEY_BYTES
+  );
+}
+
 /** The longest drain reason `user` can give: Slurm gets "[<user>] <reason>" in 200 characters. */
 export function drainReasonMax(user: string): number {
   return SLURM_MAX_REASON - `[${user}] `.length;

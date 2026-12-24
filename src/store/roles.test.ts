@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { JOURNAL_FOR_OPERATORS, THREAD_FOR_OPERATORS, readsText } from './roles';
+import type { Identity, StoreRole } from '../data/source';
+import { StoreError } from './errors';
+import { needReader, needWriter, readsText } from './roles';
+
+const akim = (role: StoreRole): Identity => ({ user: 'akim', role });
 
 describe('the role filter', () => {
   it('a viewer reads no free text, an operator and an admin do', () => {
@@ -8,8 +12,14 @@ describe('the role filter', () => {
     expect(readsText('admin')).toBe(true);
   });
 
-  it('keeps the texts of the two refusals', () => {
-    expect(JOURNAL_FOR_OPERATORS).toBe('The journal holds notes and reasons: operators only.');
-    expect(THREAD_FOR_OPERATORS).toBe('The thread holds notes and reasons: operators only.');
+  it.each([
+    ['needWriter', needWriter],
+    ['needReader', needReader],
+  ])("%s refuses a viewer in the packs' words, and nobody else", (_name, need) => {
+    expect(() => need(akim('viewer'))).toThrow(
+      new StoreError('forbidden', 'operator level needed, akim is viewer')
+    );
+    expect(() => need(akim('operator'))).not.toThrow();
+    expect(() => need(akim('admin'))).not.toThrow();
   });
 });

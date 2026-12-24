@@ -234,9 +234,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
   };
 
-  // The store of the world of the moment, as `user` writes to it: the Director writes as named
-  // users, whatever role the page shows. A Reset cluster replaces the world, so none is kept.
-  const as = (user: string) => simStore(world, { user, role: identity.role });
+  // The store of the world of the moment, as `user` writes to it. The page's gates say who may write,
+  // not the store: the Director writes as named users whatever role the page shows, and a batch whose
+  // user lost their role still notes what was not sent. A Reset cluster replaces the world, so none
+  // is kept.
+  const as = (user: string) => simStore(world, { user, role: 'operator' });
 
   const store: DataSource['store'] = {
     addNote: (hosts, text, user) => done(as(user).addNote(hosts, text)),
@@ -256,8 +258,9 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       return at;
     },
     reportFirstSeen(at, keys) {
+      // A viewer's report changes nothing here; the store would refuse it.
+      if (identity.role === 'viewer') return;
       const revision = world.bbui.revision;
-      // A viewer's report changes nothing here; the server answers it 403.
       simStore(world, identity).reportFirstSeen(at, keys);
       // A key kept as it was changes nothing the board shows.
       if (world.bbui.revision !== revision) publish();
@@ -274,7 +277,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     },
     addLogbookEntry: (host, entry, user) => done(as(user).addLogbookEntry(host, entry)),
     // The board shows no link: nothing to publish.
-    linkSilence: (silenceId, hosts) => simStore(world, identity).linkSilence(silenceId, hosts),
+    linkSilence: (silenceId, hosts) => as(identity.user).linkSilence(silenceId, hosts),
   };
 
   // The Director is built before the source object, so `run` reads it once it exists.

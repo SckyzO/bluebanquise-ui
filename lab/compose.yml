@@ -180,6 +180,8 @@ services:
       BBUI_LISTEN: 0.0.0.0:8099
       BBUI_BASE_PATH: /webui/bbui/
       BBUI_CLUSTER_NAME: lab
+      # The federator's host list, through Apache, as on a site: a write names a host it has.
+      BBUI_PACKS_URL: http://apache/webui
       BBUI_ALERTMANAGER_API: http://alertmanager:9093
       BBUI_PROMETHEUS_API: http://prometheus:9090
       BBUI_LOKI_API: http://loki:3100

@@ -7,7 +7,7 @@ import type { Actions, DataSource } from './source';
 export interface ActionRequest {
   /** The action's name ("Drain", "End maintenance", "Silence"): what the journal records. */
   name: string;
-  /** The hosts it acts on; empty for a silence with no host matcher. */
+  /** Every host it acts on, whatever the batches; empty for a silence with no host matcher. */
   hosts: string[];
   /** What the user typed; '' for an action that asks none. */
   reason: string;
@@ -15,7 +15,7 @@ export interface ActionRequest {
   send: (act: Actions) => string;
   /** The name to record instead of `name`; null records nothing. */
   journalAs?: string | null;
-  /** A power change sent in batches: how many, recorded on the entry of the first batch. */
+  /** A power change sent in batches: how many. Its one entry, written with the first batch, has it. */
   batches?: number;
 }
 

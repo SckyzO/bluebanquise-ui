@@ -1,5 +1,6 @@
 // The board (`GET /api/v1/board`): what one user reads of the store, built from its records alone.
 // A viewer gets no free text (Operations spec, section 11).
+import { isOwnActionName } from '../data/actionNames';
 import { isReturn, isStart } from '../data/journalKinds';
 import { fold } from '../data/nodeset';
 import type { Identity } from '../data/source';
@@ -15,6 +16,43 @@ export const iso = (at: number) => new Date(at).toISOString();
 const DAY = 86_400_000;
 // The board's horizon: an item's last update, and the oldest return it lists.
 const WEEK = 7 * DAY;
+
+// News is what was written after the last visit, or in the last 24 hours with none.
+const newsFrom = (visit: number | null, now: number) => visit ?? now - DAY;
+
+/**
+ * The time from which a board reads the store's entries, for a user whose last visit is `visit`.
+ * The titles of its returns may need older ones: `oldestTimeOut` says from when.
+ */
+export const boardFrom = (visit: number | null, now: number): number =>
+  Math.min(now - WEEK, newsFrom(visit, now));
+
+// The returns the board lists: since the earlier of today and the start of the news, 7 days at most.
+function returnsOf(
+  entries: readonly StoreEntry[],
+  visit: number | null,
+  today: number,
+  now: number
+): StoreEntry[] {
+  const from = Math.max(Math.min(today, newsFrom(visit, now)), now - WEEK);
+  return entries.filter((e) => e.at >= from && isReturn(e.action));
+}
+
+/**
+ * The oldest time out among the returns a board lists, null when none is known: their titles are in
+ * the entries written since then.
+ */
+export function oldestTimeOut(
+  entries: readonly StoreEntry[],
+  visit: number | null,
+  today: number,
+  now: number
+): number | null {
+  const times = returnsOf(entries, visit, today, now)
+    .map((e) => e.outSince ?? null)
+    .filter((at) => at !== null);
+  return times.length === 0 ? null : Math.min(...times);
+}
 
 // Whether some host of `a` is in `b`.
 const meets = (a: readonly string[], b: ReadonlySet<string>) => a.some((name) => b.has(name));
@@ -71,7 +109,7 @@ export interface BoardStore {
 /**
  * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone, at `now`.
  * A viewer gets no text, no title, no plan reason and no first-seen key (Operations spec,
- * section 11).
+ * section 11), and no action's name but BBUI's own.
  */
 export function buildBoard(
   store: BoardStore,
@@ -82,11 +120,14 @@ export function buildBoard(
   const { entries, claims, lastVisit, firstSeen } = store;
   const canRead = readsText(who.role);
   const visit = lastVisit.get(who.user) ?? null;
+  // The events of a claim and of a plan are the store's own words; an action's name is its writer's.
+  const readsAction = ({ kind, action }: StoreEntry) =>
+    canRead || kind !== 'action' || (action !== null && isOwnActionName(action));
   const toEntry = (e: StoreEntry): BbuiBoardEntry => ({
     id: e.id,
     kind: e.kind,
     hosts: fold(e.hosts),
-    action: e.action,
+    action: readsAction(e) ? e.action : null,
     author: e.by,
     created_at: iso(e.at),
     out_since: e.outSince === undefined || e.outSince === null ? null : iso(e.outSince),
@@ -104,14 +145,14 @@ export function buildBoard(
     for (const name of fresh) lastUpdates.set(name, wire);
   }
 
-  const backFrom = Math.max(Math.min(today, visit ?? now - DAY), now - WEEK);
-  const back = entries
-    .filter((e) => e.at >= backFrom && isReturn(e.action))
-    .map((e) => ({ ...toEntry(e), title: canRead ? titleOf(entries, e) : null }));
+  const back = returnsOf(entries, visit, today, now).map((e) => ({
+    ...toEntry(e),
+    title: canRead ? titleOf(entries, e) : null,
+  }));
 
-  // News is what others wrote after the visit: my own writes are not news to me.
-  const newsFrom = visit ?? now - DAY;
-  const news = entries.filter((e) => e.at > newsFrom && e.by !== who.user);
+  // My own writes are not news to me.
+  const unread = newsFrom(visit, now);
+  const news = entries.filter((e) => e.at > unread && e.by !== who.user);
 
   return {
     revision: store.revision,
