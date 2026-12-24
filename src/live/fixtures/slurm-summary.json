@@ -1,0 +1,43 @@
+{
+  "contract": 1,
+  "pack": "slurm",
+  "version": "1.0.0",
+  "as_of": 1798019991,
+  "refresh": 30,
+  "cluster": {
+    "state": "ok",
+    "text": "3 ok, 2 drained, 352/608 CPUs allocated, 3 running, 46 pending jobs"
+  },
+  "hosts": {
+    "c017": {
+      "state": "maintenance",
+      "text": "drained: [supervision] ssh_check_dmesg_errors",
+      "url": "hosts/c017",
+      "as_of": 1798019991
+    },
+    "c018": {
+      "state": "ok",
+      "text": "allocated",
+      "url": "hosts/c018",
+      "as_of": 1798019991
+    },
+    "c212": {
+      "state": "maintenance",
+      "text": "drained: [jdoe] DIMM B2 swap",
+      "url": "hosts/c212",
+      "as_of": 1798019991
+    },
+    "c330": {
+      "state": "ok",
+      "text": "allocated",
+      "url": "hosts/c330",
+      "as_of": 1798019991
+    },
+    "g042": {
+      "state": "ok",
+      "text": "allocated",
+      "url": "hosts/g042",
+      "as_of": 1798019991
+    }
+  }
+}

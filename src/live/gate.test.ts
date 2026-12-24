@@ -3,16 +3,21 @@ import { createGate } from './gate';
 import { ReadError } from '../data/readError';
 
 /** A gate of two, and questions that end when the test says so. */
-function setup() {
-  const pass = createGate(2);
+function setup(together = true) {
+  const pass = createGate(2, { together });
   const ends: Record<string, { answer(): void; fail(error: Error): void }> = {};
-  const question = (name: string, signal = new AbortController().signal) => {
+  const question = (
+    name: string,
+    signal = new AbortController().signal,
+    options?: { first: boolean }
+  ) => {
     const asked = pass(
       signal,
       () =>
         new Promise<string>((resolve, reject) => {
           ends[name] = { answer: () => resolve(name), fail: reject };
-        })
+        }),
+      options
     );
     // A test looks at the failures it expects; the others are no fault of it.
     asked.catch(() => {});
@@ -91,6 +96,49 @@ describe('createGate', () => {
     for (const asked of [third, last]) await expect(asked).rejects.toBe(down);
     ends.d!.answer();
     expect(await fourth).toBe('d');
+  });
+
+  it('lets a first one go before those that wait, and after another first', async () => {
+    const { question, ends, out } = setup();
+    for (const name of ['a', 'b', 'c']) question(name);
+    for (const name of ['x', 'y']) question(name, undefined, { first: true });
+    await settle();
+    expect(out()).toEqual(['a', 'b']);
+    for (const name of ['a', 'b', 'x']) {
+      ends[name]!.answer();
+      await settle();
+    }
+    expect(out()).toEqual(['a', 'b', 'x', 'y', 'c']);
+  });
+
+  it('does not fail a first one with those that wait', async () => {
+    const { question, ends, out } = setup();
+    const down = new ReadError('down', 'Prometheus does not answer.');
+    question('a');
+    question('b');
+    const third = question('c');
+    const poll = question('x', undefined, { first: true });
+    await settle();
+    ends.a!.fail(down);
+    await expect(third).rejects.toBe(down);
+    await settle();
+    expect(out()).toEqual(['a', 'b', 'x']);
+    // One that finds the tool down ends those that wait, as any other.
+    const last = question('d');
+    ends.x!.fail(down);
+    for (const asked of [poll, last]) await expect(asked).rejects.toBe(down);
+  });
+
+  it('only counts when several tools share it: one down fails no other', async () => {
+    const { question, ends, out } = setup(false);
+    const [first, , third] = ['a', 'b', 'c'].map((name) => question(name));
+    await settle();
+    ends.a!.fail(new ReadError('down', 'Operation took more than 35 seconds.'));
+    await expect(first).rejects.toThrow('Operation');
+    await settle();
+    expect(out()).toEqual(['a', 'b', 'c']);
+    ends.c!.answer();
+    expect(await third).toBe('c');
   });
 
   it('keeps no listener on the signal of a question that has ended', async () => {

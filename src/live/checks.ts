@@ -1,4 +1,5 @@
 // Whether the body of an answer can be read: what its normalizer reads first, then a trial of it.
+import type { PackId } from '../data/model';
 
 /** What a body holds under these names, one in the other; undefined when one is missing. */
 const at = (body: unknown, ...names: string[]): unknown =>
@@ -18,6 +19,18 @@ export const resultOf = (type: 'vector' | 'matrix') => (body: unknown) =>
   at(body, 'status') === 'success' &&
   at(body, 'data', 'resultType') === type &&
   listAt('data', 'result')(body);
+
+/** The summary of this pack, in the version of the contract that BBUI knows. */
+export const summaryOf = (pack: PackId) => (body: unknown) => {
+  const hosts = at(body, 'hosts');
+  return (
+    at(body, 'contract') === 1 &&
+    at(body, 'pack') === pack &&
+    typeof hosts === 'object' &&
+    hosts !== null &&
+    !Array.isArray(hosts)
+  );
+};
 
 /**
  * A check for `Http.json`. `shape` looks at the top level only. `normalize` runs once for nothing:

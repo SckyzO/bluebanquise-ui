@@ -8,11 +8,13 @@ import {
   hang,
   HOSTS,
   json,
+  OPERATION_JOBS,
   PENDING,
   QUERY,
   RANGE,
   refuse,
   SILENCES,
+  SLURM_JOBS,
   type Answer,
 } from '../live/fixtures/site';
 import {
@@ -288,10 +290,18 @@ describe('the shell of a live site', () => {
   });
 
   it('does not promise finished jobs in the bell while the packs give none', async () => {
-    await openLive('/');
+    await openLive('/', { [OPERATION_JOBS]: down, [SLURM_JOBS]: down });
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(
       /No notificationAlerts show up here\.$/
+    );
+  });
+
+  it('promises them in the bell once the packs give theirs', async () => {
+    await openLive('/');
+    fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toHaveTextContent(
+      /No notificationAlerts and finished jobs show up here\.$/
     );
   });
 

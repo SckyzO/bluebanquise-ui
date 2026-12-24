@@ -325,10 +325,11 @@ describe('createPoller', () => {
   });
 
   it.each([
-    ['the wait of the failure', PERIOD, REFUSED_WAIT_MS],
-    ['the whole period when it is longer', 2 * LONG, 2 * LONG],
-  ])('leaves a costly read alone for %s, refresh and restart included', async (_, period, wait) => {
-    const { poller, read } = setup(() => down('no', REFUSED_WAIT_MS), period);
+    ['shorter', PERIOD],
+    ['longer', 2 * LONG],
+  ])('leaves a costly read alone for its wait when its period is %s', async (_, period) => {
+    const wait = REFUSED_WAIT_MS;
+    const { poller, read } = setup(() => down('no', wait), period);
     poller.start();
     await pass(wait / 2);
     poller.refresh();
@@ -399,6 +400,22 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
     poller.start();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('forgets what it read, and not its wait', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => down('no', REFUSED_WAIT_MS));
+    await pass(PERIOD);
+    poller.stop();
+    poller.forget();
+    expect(poller.part()).toBe(NO_PART);
+    poller.start();
+    await pass(REFUSED_WAIT_MS - 1);
+    expect(read).toHaveBeenCalledTimes(2);
+    await pass(1);
     expect(read).toHaveBeenCalledTimes(3);
   });
 

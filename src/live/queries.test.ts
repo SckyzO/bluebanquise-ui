@@ -366,7 +366,7 @@ describe('the questions of a page, all at once', () => {
     expect(queries).toHaveLength(3);
   });
 
-  it('leave a connection to Alertmanager with every read of Prometheus out, the rules too', async () => {
+  it('are three with every read of Prometheus that is repeated, the rules too', async () => {
     const { source, answers, asked } = liveSite(config);
     let out = 0;
     let most = 0;
@@ -379,26 +379,26 @@ describe('the questions of a page, all at once', () => {
       }
     };
     for (const url of [PENDING, QUERY, RANGE, RULES]) answers[url] = held;
-    source.subscribe(() => {});
-    source.rules.subscribe(() => {});
     for (const metric of METRICS) {
       source.queryRange({ metric, host: 'c017', ...window }).catch(() => {});
     }
-    await pass(30_000);
-    expect(asked).toContain(RULES);
-    // A browser has six for a site.
-    expect(most).toBe(5);
-    expect(asked.filter((url) => url === ALERTS)).toHaveLength(4);
+    source.subscribe(() => {});
+    source.rules.subscribe(() => {});
+    await pass(3 * 60_000);
+    for (const url of [PENDING, QUERY, RANGE, RULES]) expect(asked).toContain(url);
+    expect(most).toBe(3);
+    expect(asked.filter((url) => url === ALERTS)).toHaveLength(19);
   });
 
-  it('go before a read of the rules that comes after them, which fails with them', async () => {
-    const { source, asked } = await sixCharts(hang);
+  it('wait behind a read that is repeated, which does not fail with them', async () => {
+    const { source, asked, ended } = await sixCharts(hang);
     source.rules.subscribe(() => {});
     await pass(READ_TIMEOUT_MS - 1_000);
     expect(asked).not.toContain(RULES);
     await pass(1_000);
-    expect(source.rules.get()).toMatchObject({ failure: { kind: 'down', message: LATE } });
-    expect(asked).not.toContain(RULES);
+    expect(ended).toEqual(Array(6).fill(LATE));
+    expect(asked).toContain(RULES);
+    expect(source.rules.get()).toMatchObject({ data: expect.any(Array) as unknown, failure: null });
   });
 
   it('take their turn, each with its own time limit', async () => {

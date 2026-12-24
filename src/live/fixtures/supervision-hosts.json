@@ -1,0 +1,64 @@
+{
+  "hosts": [
+    {
+      "host": "c017",
+      "group": "fn_compute",
+      "state": "error",
+      "latched": true,
+      "maintenance": false,
+      "last_probe": "2026-12-23T09:44:13.000Z",
+      "failed": ["ssh_check_dmesg_errors"]
+    },
+    {
+      "host": "c018",
+      "group": "fn_compute",
+      "state": "ok",
+      "latched": false,
+      "maintenance": false,
+      "last_probe": "2026-12-23T09:46:33.000Z",
+      "failed": []
+    },
+    {
+      "host": "c212",
+      "group": "fn_compute",
+      "state": "maintenance",
+      "latched": false,
+      "maintenance": true,
+      "last_probe": "2026-12-23T09:48:29.000Z",
+      "failed": []
+    },
+    {
+      "host": "c330",
+      "group": "fn_compute",
+      "state": "error",
+      "latched": true,
+      "maintenance": false,
+      "last_probe": "2026-12-23T09:59:08.000Z",
+      "failed": ["check_bmc"]
+    },
+    {
+      "host": "g042",
+      "group": "fn_gpu",
+      "state": "ok",
+      "latched": false,
+      "maintenance": false,
+      "last_probe": "2026-12-23T09:56:15.000Z",
+      "failed": []
+    },
+    {
+      "host": "mg1",
+      "group": "fn_management",
+      "state": "ok",
+      "latched": false,
+      "maintenance": false,
+      "last_probe": "2026-12-23T09:43:33.000Z",
+      "failed": []
+    }
+  ],
+  "counts": {
+    "ok": 3,
+    "error": 2,
+    "maintenance": 1,
+    "unknown": 0
+  }
+}

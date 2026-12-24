@@ -3,7 +3,15 @@
 import { vi } from 'vitest';
 import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
-import type { AmAlertV2, PromAlertsResponse } from '../../data/wire';
+import type { PackId, Snapshot } from '../../data/model';
+import type {
+  AmAlertV2,
+  PackState,
+  PromAlertsResponse,
+  SlurmHosts,
+  SummaryV1,
+  SupervisionHosts,
+} from '../../data/wire';
 import { rulesAnswer } from '../../sim/rules';
 import { browserClock, createServerClock, type Clock } from '../clock';
 import { createHttp, type LoginState } from '../http';
@@ -11,8 +19,16 @@ import { createLiveSource } from '../index';
 import alerts from './alerts.json';
 import gpuInventory from './gpu-inventory.json';
 import hosts from './hosts.json';
+import operationJobs from './operation-jobs.json';
+import operationSummary from './operation-summary.json';
 import promAlerts from './prom-alerts.json';
 import silences from './silences.json';
+import slurmHosts from './slurm-hosts.json';
+import slurmJobs from './slurm-jobs.json';
+import slurmSummary from './slurm-summary.json';
+import probeGroups from './supervision-groups.json';
+import supervisionHosts from './supervision-hosts.json';
+import supervisionSummary from './supervision-summary.json';
 
 // A JSON import types each label as optional.
 const [someAlert] = alerts as unknown as [AmAlertV2];
@@ -26,6 +42,18 @@ export const PENDING = `${RELAY}prometheus/api/v1/alerts`;
 export const RULES = `${RELAY}prometheus/api/v1/rules`;
 export const QUERY = `${RELAY}prometheus/api/v1/query`;
 export const RANGE = `${RELAY}prometheus/api/v1/query_range`;
+
+const summaryUrl = (pack: PackId) => `/webui/${pack}/api/summary`;
+export const SUMMARIES: Record<PackId, string> = {
+  supervision: summaryUrl('supervision'),
+  operation: summaryUrl('operation'),
+  slurm: summaryUrl('slurm'),
+};
+export const SUPERVISION_HOSTS = '/webui/supervision/api/hosts';
+export const OPERATION_JOBS = '/webui/operation/api/jobs';
+export const SLURM_HOSTS = '/webui/slurm/api/hosts';
+export const SLURM_JOBS = '/webui/slurm/api/jobs';
+export const PROBE_GROUPS = '/webui/supervision/api/groups';
 
 /** An answer of BBUI, dated by the server's own clock. */
 export const json = (body: unknown, status = 200) =>
@@ -43,6 +71,49 @@ export const hang: Answer = (_, signal) =>
   });
 export const refuse: Answer = () => json({ error: 'Log in' }, 401);
 export const down: Answer = () => json({ error: 'The tool does not answer' }, 502);
+/** What Apache answers for a pack, or a route of one, that the site does not have. */
+export const absent: Answer = () =>
+  new Response('<!DOCTYPE HTML><title>404 Not Found</title>', { status: 404 });
+
+const PACK_SUMMARIES = {
+  supervision: supervisionSummary,
+  operation: operationSummary,
+  slurm: slurmSummary,
+} as Record<PackId, SummaryV1>;
+/** When the packs gave these answers, in seconds. An old one makes its hosts unknown. */
+const TAKEN = Date.parse('2026-12-23T10:00:00Z') / 1000;
+/** The answer as the pack would give it now. */
+const dated = <T extends { as_of: number }>(answer: T): T => ({
+  ...answer,
+  as_of: answer.as_of + Math.floor(Date.now() / 1000) - TAKEN,
+});
+
+/** The summary of a pack as of now, where it says this of these hosts; null for one it loses. */
+export function summaryNow(
+  pack: PackId,
+  changes: Record<string, { state: PackState; text: string } | null> = {}
+): SummaryV1 {
+  const summary = dated(PACK_SUMMARIES[pack]);
+  const hosts = Object.entries(summary.hosts).flatMap(([name, host]) => {
+    const change = changes[name];
+    return change === null ? [] : [[name, dated({ ...host, ...change })] as const];
+  });
+  return { ...summary, hosts: Object.fromEntries(hosts) };
+}
+
+/** Supervision's list, where it says this of these hosts. */
+export const supervisionList = (
+  changes: Record<string, Partial<SupervisionHosts['hosts'][number]>> = {}
+): SupervisionHosts => {
+  const list = supervisionHosts as SupervisionHosts;
+  return { ...list, hosts: list.hosts.map((h) => ({ ...h, ...changes[h.host] })) };
+};
+
+/** Slurm's nodes, as of now. */
+function slurmList(): SlurmHosts {
+  const list = dated(slurmHosts as SlurmHosts & { as_of: number });
+  return { ...list, hosts: list.hosts.map(dated) };
+}
 
 type Labels = Record<string, string>;
 
@@ -78,7 +149,8 @@ export const together = (a: PromAlertsResponse, b: PromAlertsResponse): PromAler
 
 /**
  * The site and its source, which reads nothing before someone listens. `asked` is every request, in
- * order, without the parameters of a query. `clock` holds the waits and the ticks of the source.
+ * order, without the parameters of a query, and `requests` the same with the time of each and all
+ * that is out then. `clock` holds the waits and the ticks of the source.
  */
 export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
   const answers: Record<string, Answer> = {
@@ -88,15 +160,32 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     [PENDING]: () => json(promAlerts),
     [QUERY]: () => json(gpuInventory),
     [RULES]: () => json(rulesAnswer()),
+    [SUMMARIES.supervision]: () => json(summaryNow('supervision')),
+    [SUMMARIES.operation]: () => json(summaryNow('operation')),
+    [SUMMARIES.slurm]: () => json(summaryNow('slurm')),
+    [SUPERVISION_HOSTS]: () => json(supervisionList()),
+    [OPERATION_JOBS]: () => json(operationJobs),
+    [SLURM_HOSTS]: () => json(slurmList()),
+    [SLURM_JOBS]: () => json(slurmJobs),
+    [PROBE_GROUPS]: () => json(probeGroups),
   };
   const asked: string[] = [];
-  const fetch = vi.fn((url: string, init: RequestInit) => {
+  const requests: { path: string; at: number; out: string[] }[] = [];
+  let out: string[] = [];
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const [path, query] = url.split('?') as [string, string | undefined];
     asked.push(path);
-    return Promise.resolve(answers[path]!(new URLSearchParams(query), init.signal!));
+    out = [...out, path];
+    requests.push({ path, at: Date.now(), out });
+    try {
+      return await answers[path]!(new URLSearchParams(query), init.signal!);
+    } finally {
+      const i = out.indexOf(path);
+      out = out.filter((_, at) => at !== i);
+    }
   });
 
-  const me: Me = { user: 'akim', role: 'viewer' };
+  let me: Me = { user: 'akim', role: 'viewer' };
   let refused = false;
   const sessionListeners = new Set<() => void>();
   let login: () => Promise<LoginState> = () => Promise.resolve('accepted');
@@ -145,9 +234,15 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     source,
     answers,
     asked,
+    requests,
     /** Every request with its parameters. */
     urls: () => fetch.mock.calls.map(([url]) => url),
     session,
+    /** Who is logged in from now on. */
+    become(next: Me) {
+      me = next;
+      for (const listener of sessionListeners) listener();
+    },
     /** What `/me` answers from now on. */
     login: (next: () => Promise<LoginState>) => (login = next),
     watchedTab: () => tabListeners.size > 0,
@@ -156,4 +251,12 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
       for (const listener of tabListeners) listener();
     },
   };
+}
+
+/** A site someone looks at, with `first` among its first answers. `snapshots` is each new one. */
+export function opened(first: Record<string, Answer> = {}, site = liveSite()) {
+  Object.assign(site.answers, first);
+  const snapshots: Snapshot[] = [];
+  const leave = site.source.subscribe(() => snapshots.push(site.source.getSnapshot()));
+  return { ...site, snapshots, leave, snapshot: site.source.getSnapshot };
 }

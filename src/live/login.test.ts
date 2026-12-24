@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSession } from '../app/session';
 import { browserClock } from './clock';
-import { createHttp, READ_TIMEOUT_MS } from './http';
+import { createHttp, HUNG_WAIT_MS, READ_TIMEOUT_MS } from './http';
 import { createPoller } from './poller';
 
 const ME = '/webui/bbui/api/v1/me';
@@ -131,7 +131,7 @@ describe('the reads of a login', () => {
     expect(asked).toEqual([ME, HOSTS, SLURM]);
   });
 
-  // In flight, it is a read of the relay: only the refusal that `createHttp` remembers stops it, while
+  // In flight, it is a read of the relay: only the refusal that the session remembers stops it, while
   // /me stops a read of the federator too.
   it.each<[string, string, string]>([
     ['waits on /me', HOSTS, ME],
@@ -157,7 +157,7 @@ describe('the reads of a login', () => {
     expect(other.part().failure).toBeNull();
   });
 
-  it('leave a federator alone for 10 minutes when its login window stays open', async () => {
+  it('leave a federator that hangs alone for 2 minutes, as its login window may be open', async () => {
     const { answers, asked, poll } = await site();
     answers[HOSTS] = hang;
     const hosts = poll(HOSTS, RELAY_PERIOD);
@@ -165,7 +165,7 @@ describe('the reads of a login', () => {
     await pass(READ_TIMEOUT_MS);
     expect(hosts.part().failure).toMatchObject({ kind: 'down', count: 2 });
     hosts.refresh();
-    await pass(LONG - 1);
+    await pass(HUNG_WAIT_MS - 1);
     hosts.refresh();
     await pass(0);
     expect(times()).toBe(1);

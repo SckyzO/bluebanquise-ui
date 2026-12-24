@@ -14,6 +14,8 @@ export type Poller<T> = {
   stop(): void;
   /** Reads now rather than at the end of the period. */
   refresh(): void;
+  /** Drops the part: what was read before says nothing any more. A wait goes on. */
+  forget(): void;
 };
 
 /** How long after a failure a read is tried again, when its period is longer. */
@@ -116,7 +118,8 @@ export function createPoller<T>({
       part.failure?.kind !== 'absent'
     ) {
       absentSince = silentSince(leftAt);
-      // The row from before a time when nobody asked is dated here: the next question comes on time.
+      // The row from before a time when nobody asked is dated here, since the next question comes
+      // on time.
       if (!asked) {
         const { failure } = part;
         part = { ...part, failure: holds(failure) ? { ...failure, since: absentSince } : null };
@@ -137,7 +140,7 @@ export function createPoller<T>({
     const tries = waitMs !== undefined || (kind === 'absent' && waited !== null) ? 2 : 1;
     part = { ...part, failure: { kind, message, since, count: count + tries, refusedLogin } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
-    hold = { since: clock.now(), ms: Math.max(periodMs, waitMs) };
+    hold = { since: clock.now(), ms: waitMs };
     return hold.ms;
   }
 
@@ -189,6 +192,10 @@ export function createPoller<T>({
       if (state !== 'running' || reading !== null || heldMs() > 0) return;
       cancelNext();
       void run();
+    },
+    forget() {
+      part = NO_PART;
+      absentSince = null;
     },
   };
 }

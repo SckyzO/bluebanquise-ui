@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { browserClock } from './clock';
-import { createHttp, READ_TIMEOUT_MS, REFUSED_WAIT_MS, type LoginState } from './http';
+import {
+  createHttp,
+  HUNG_WAIT_MS,
+  LOGIN_FRESH_MS,
+  READ_TIMEOUT_MS,
+  REFUSED_WAIT_MS,
+  type LoginState,
+} from './http';
 
 const ALERTS = '/webui/bbui/relay/prometheus/api/v1/alerts';
 const HOSTS = '/webui/cluster/api/hosts';
@@ -44,14 +51,19 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
     return Promise.resolve(answer(init.signal!));
   });
   const heard = vi.fn();
-  const refuse = vi.fn();
-  const check = vi.fn(() => Promise.resolve(login));
+  // As the session: a refusal is its last word.
+  let over = false;
+  const refuse = vi.fn(() => void (over = true));
+  const check = vi.fn(() => {
+    if (login === 'refused') over = true;
+    return Promise.resolve(login);
+  });
   const http = createHttp({
     fetch: fetch as typeof fetch & typeof globalThis.fetch,
     clock: browserClock,
     basePath,
     heard,
-    login: { refuse, check },
+    login: { refused: () => over, refuse, check },
   });
   const read = (url: string, signal = new AbortController().signal) =>
     http.json('Prometheus', url, isList, signal);
@@ -167,7 +179,7 @@ describe('the time limit', () => {
   });
 
   it.each<[string, string, Answer, number | undefined]>([
-    ['a pack before its headers, as its login window may be open', HOSTS, hang, REFUSED_WAIT_MS],
+    ['a pack before its headers, as its login window may be open', HOSTS, hang, HUNG_WAIT_MS],
     ['a pack during its body', HOSTS, endless, undefined],
     ['the relay before its headers', ALERTS, hang, undefined],
   ])('gives the wait of %s', async (_, url, answer, waitMs) => {
@@ -243,6 +255,44 @@ describe('the login', () => {
     await read(HOSTS);
     expect(check).toHaveBeenCalledTimes(1);
     expect(check.mock.invocationCallOrder[0]).toBeLessThan(fetch.mock.invocationCallOrder[1]!);
+  });
+
+  it('is checked once for the reads of five seconds, from its answer', async () => {
+    const { read, check } = setup(() => json(['a']));
+    check.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(() => resolve('accepted'), 3_000))
+    );
+    const first = read(HOSTS);
+    await pass(3_000);
+    await first;
+    for (let i = 1; i < 10; i++) {
+      await pass(LOGIN_FRESH_MS / 10);
+      await read(HOSTS);
+    }
+    expect(check).toHaveBeenCalledTimes(1);
+    await pass(6_000);
+    await read(HOSTS);
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it('is checked again after a check that did not accept it', async () => {
+    const { read, check, fetch } = setup(() => json(['a']));
+    await read(HOSTS);
+    await pass(6_000);
+    check.mockResolvedValueOnce('unknown');
+    await outcome(read(HOSTS));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await read(HOSTS);
+    expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it('that has just been accepted lets nothing through once it is refused', async () => {
+    const { read, refuse, fetch } = setup(() => json(['a']));
+    await read(HOSTS);
+    // By the session, at its own check of the minute.
+    refuse();
+    await expect(read(HOSTS)).rejects.toBeInstanceOf(LoginRefused);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a pack from being asked when it is refused', async () => {

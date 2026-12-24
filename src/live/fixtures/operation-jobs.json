@@ -1,0 +1,21 @@
+{
+  "jobs": [
+    {
+      "job": "be40093c-894f-43a4-9e6e-0dd82ee9ed88",
+      "action": "power",
+      "parameter": "off",
+      "hosts": "c212",
+      "by": "jdoe",
+      "state": "success",
+      "message": "c212: power off",
+      "started": 1798012890,
+      "ended": 1798012894,
+      "results": {
+        "c212": {
+          "ok": true,
+          "detail": "power off"
+        }
+      }
+    }
+  ]
+}

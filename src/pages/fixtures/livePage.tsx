@@ -19,6 +19,7 @@ import {
   QUERY,
   RANGE,
   SILENCES,
+  SUMMARIES,
   type Answer,
 } from '../../live/fixtures/site';
 
@@ -63,7 +64,13 @@ export const webPage: Answer = () => new Response('<!doctype html><title>Sign in
 
 export const ALERTMANAGER_DOWN = { [ALERTS]: down, [SILENCES]: down };
 export const PROMETHEUS_DOWN = { [PENDING]: down, [QUERY]: down, [RANGE]: down };
-export const ALL_DOWN = { [HOSTS]: down, ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOWN };
+const PACKS_DOWN = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, down]));
+export const ALL_DOWN = {
+  [HOSTS]: down,
+  ...PACKS_DOWN,
+  ...ALERTMANAGER_DOWN,
+  ...PROMETHEUS_DOWN,
+};
 
 /** The page at `path`, one second after it opened, with `first` among its first answers. */
 export async function openLive(
@@ -74,16 +81,12 @@ export async function openLive(
 ) {
   const site = liveSite(config);
   Object.assign(site.answers, { [RANGE]: figures }, first);
-  const me = { user: 'jdoe', role };
+  site.become({ user: 'jdoe', role });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <DataSourceProvider source={site.source}>
       <MissingContext value={NOT_READ}>
-        <App
-          router={router}
-          loaded={{ config, warning: null }}
-          session={{ ...site.session, get: () => me }}
-        />
+        <App router={router} loaded={{ config, warning: null }} session={site.session} />
       </MissingContext>
     </DataSourceProvider>
   );

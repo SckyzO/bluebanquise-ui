@@ -1,0 +1,24 @@
+{
+  "jobs": [
+    {
+      "job": "e33b7e3c-2cec-4703-b901-e649b2beacd7",
+      "action": "drain",
+      "hosts": "c[211-212]",
+      "by": "jdoe",
+      "state": "success",
+      "message": "2 hosts: all done",
+      "started": 1798012740,
+      "ended": 1798012744,
+      "results": {
+        "c211": {
+          "ok": true,
+          "detail": "drain"
+        },
+        "c212": {
+          "ok": true,
+          "detail": "drain"
+        }
+      }
+    }
+  ]
+}
