@@ -446,7 +446,10 @@ function driven() {
 }
 const answered = (data: AlertRule[], at = NOW): RulesPart => ({ data, at, failure: null });
 
-/** Lets every answer on its way come. No test here polls: a busy machine can outlast `waitFor`. */
+/**
+ * Lets every answer on its way come. The tests of the thresholds never poll: a busy machine can
+ * outlast `waitFor`.
+ */
 const settled = () => act(async () => {});
 
 /**
@@ -574,7 +577,7 @@ describe('the thresholds of the alert rules', () => {
     now.level = 97;
     rules({ data: null, at: null, failure: DOWN });
     await open(source, 'mg1');
-    await screen.findByText('97 %');
+    expect(screen.getByText('97 %')).toBeInTheDocument();
     for (const title of WITH_LINES) {
       expect(beside(title), title).toBe(UNKNOWN);
       expect(linesOf(title), title).toEqual([]);
