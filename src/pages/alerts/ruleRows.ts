@@ -77,11 +77,31 @@ function byHost(alerts: Alert[]): Map<string, Alert[]> {
   return on;
 }
 
+/** What needs a look first. */
+const NOW_ORDER: RuleNow['kind'][] = [
+  'firing',
+  'error',
+  'pending',
+  'silenced',
+  'inhibited',
+  'ignored',
+  'unknown',
+  'quiet',
+];
+
+/** The place of a row by its state now. In error, with an alert that fires, it is with the firing ones. */
+export const nowRank = ({ now, firing }: RuleRow) =>
+  NOW_ORDER.indexOf(firing === null ? now.kind : 'firing');
+
+/** The same, with nothing to look at from "ignored" on: these rows go by name together. */
+const groupRank = (row: RuleRow) => Math.min(nowRank(row), NOW_ORDER.indexOf('ignored'));
+
 /** 0 for the worst severity that fires, and the last for a row that does not fire. */
 const firingRank = ({ firing }: RuleRow) => (firing === null ? SEVERITIES.length : rankOf(firing));
 
 /**
- * One row for each rule name: those that fire first, by the worst severity that fires, then by name.
+ * One row for each rule name: those that fire first, by the worst severity that fires, then those in
+ * error, pending, silenced and inhibited, then the rest. By name inside each group.
  * `alerts` is Alertmanager's list, for "silenced" and "inhibited"; `known` says whether
  * `ruleAlerts` can be trusted to hold every alert (`ruleAlertsKnown`).
  */
@@ -119,7 +139,10 @@ export function ruleRows(
         firing: SEVERITIES.find((severity) => fires.has(severity)) ?? null,
       };
     })
-    .sort((a, b) => firingRank(a) - firingRank(b) || (a.name < b.name ? -1 : 1));
+    .sort(
+      (a, b) =>
+        groupRank(a) - groupRank(b) || firingRank(a) - firingRank(b) || (a.name < b.name ? -1 : 1)
+    );
 }
 
 /**

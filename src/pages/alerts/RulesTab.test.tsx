@@ -414,6 +414,7 @@ describe('the sort', () => {
         rule('Unread', { evaluated: false }),
         ...['Behind', 'Hushed', 'Waits', 'Fires'].map((name) => rule(name)),
         rule('Broken', { error: 'bad' }),
+        rule('BrokenFires', { error: 'bad' }),
       ]),
       {
         ruleAlerts: [
@@ -421,16 +422,18 @@ describe('the sort', () => {
           alert('Hushed', 'c1'),
           alert('Waits', 'c1', { state: 'pending' }),
           alert('Fires', 'c1'),
+          alert('BrokenFires', 'c1'),
         ],
         alerts: [am('Behind', 'c1', 'inhibited'), am('Hushed', 'c1', 'silenced')],
       }
     );
     const given = names();
-    expect(given[0]).toBe('Fires');
+    expect(given.slice(0, 3)).toEqual(['BrokenFires', 'Fires', 'Broken']);
     sortOn('Now');
     expect(names()).toEqual([
-      'Broken',
+      'BrokenFires',
       'Fires',
+      'Broken',
       'Waits',
       'Hushed',
       'Behind',

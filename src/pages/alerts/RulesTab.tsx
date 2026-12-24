@@ -26,6 +26,7 @@ import { alertsFilteredOn } from './filterParams';
 import {
   delayText,
   filterRows,
+  nowRank,
   RULE_CHIPS,
   ruleChipOf,
   ruleRows,
@@ -128,18 +129,6 @@ function Now({ name, now }: { name: string; now: RuleNow }) {
   );
 }
 
-/** What needs a look first. */
-const NOW_ORDER: RuleNow['kind'][] = [
-  'error',
-  'firing',
-  'pending',
-  'silenced',
-  'inhibited',
-  'ignored',
-  'unknown',
-  'quiet',
-];
-
 const MEASURE = 'font-mono text-xs wrap-anywhere';
 
 // The table has the largest widths on a wide screen. They shrink with the window down to 1280 px,
@@ -224,13 +213,14 @@ const COLUMNS: ColumnDef<RuleRow>[] = [
     minWidth: MIN_WIDTH,
     render: (row) => <Now name={row.name} now={row.now} />,
     sortable: true,
-    sortValue: (row) => NOW_ORDER.indexOf(row.now.kind),
+    sortValue: nowRank,
   },
 ];
 
 /**
  * Every alert rule Prometheus runs, one row for each name, and what its alerts are now. The rows
- * start with what fires. The chip and the search live in the address (`rule` and `q`).
+ * start with what fires, then what else needs a look. The chip and the search live in the address
+ * (`rule` and `q`).
  */
 export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry: () => void }) {
   const ruleAlerts = useSnapshot(selectRuleAlerts);

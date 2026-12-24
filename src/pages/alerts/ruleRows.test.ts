@@ -257,10 +257,15 @@ describe('ruleRows', () => {
     });
   });
 
-  it('puts what fires first, by the worst severity that fires, then the rest by name', () => {
+  it('puts what fires first, by the worst severity that fires, then what needs a look, then the rest', () => {
     const both = (name: string) => [{ name }, { name, labels: CRITICAL }];
     const rules = rulesOf(
-      ...['Quiet', 'FiresWarning', 'AlsoWarning', 'FiresCritical', 'Pending'].flatMap(both),
+      { name: 'AQuiet' },
+      { name: 'BUnknown', health: 'unknown' },
+      { name: 'CIgnored' },
+      { name: 'DQuiet' },
+      ...['FiresWarning', 'AlsoWarning', 'FiresCritical'].flatMap(both),
+      ...['Inhibited', 'Silenced', 'Pending', 'AlsoPending'].flatMap(both),
       { name: 'Broken', health: 'err' },
       { name: 'BrokenQuiet', health: 'err' },
       { name: 'FiresInfo', labels: { severity: 'info' } }
@@ -272,11 +277,20 @@ describe('ruleRows', () => {
       alert({ name: 'AlsoWarning' }),
       alert({ name: 'AlsoWarning', severity: 'critical' }),
       alert({ name: 'FiresCritical', severity: 'critical' }),
+      // By name, whatever the severity.
       alert({ name: 'Pending', severity: 'critical', state: 'pending' }),
+      alert({ name: 'AlsoPending', state: 'pending' }),
+      alert({ name: 'Silenced' }),
+      alert({ name: 'Inhibited' }),
+      alert({ name: 'CIgnored', ignored: true }),
       // Its rule is in error now, and it still fires.
       alert({ name: 'Broken', severity: 'critical' }),
     ];
-    const alerts = [am('silenced', { name: 'AlsoWarning', severity: 'critical' })];
+    const alerts = [
+      am('silenced', { name: 'AlsoWarning', severity: 'critical' }),
+      am('silenced', { name: 'Silenced' }),
+      am('inhibited', { name: 'Inhibited' }),
+    ];
     expect(ruleRows(rules, ruleAlerts, alerts, true).map((r) => r.name)).toEqual([
       'Broken',
       'FiresCritical',
@@ -284,8 +298,14 @@ describe('ruleRows', () => {
       'FiresWarning',
       'FiresInfo',
       'BrokenQuiet',
+      'AlsoPending',
       'Pending',
-      'Quiet',
+      'Silenced',
+      'Inhibited',
+      'AQuiet',
+      'BUnknown',
+      'CIgnored',
+      'DQuiet',
     ]);
   });
 });
@@ -357,7 +377,11 @@ describe('the rows of the demo', () => {
         'SlurmNodesDrainedLong',
       ];
       expect(firing()).toEqual(opening);
-      expect(first.slice(0, 6).map((r) => r.name)).toEqual(opening);
+      const top = (count: number) =>
+        rows()
+          .slice(0, count)
+          .map((r) => r.name);
+      expect(top(8)).toEqual([...opening, 'HostOutOfMemory', 'NodeClockSkew']);
       const now = (name: string) => rows().find((r) => r.name === name)!.now;
       expect(now('HostOutOfMemory')).toEqual({ kind: 'pending', count: 1, hosts: ['mg1'] });
       expect(now('NodeClockSkew')).toEqual({ kind: 'silenced', count: 1, hosts: ['svc4'] });
@@ -365,7 +389,9 @@ describe('the rows of the demo', () => {
       expect(now('HostSwapUsageHigh')).toEqual({ kind: 'quiet' });
 
       await vi.advanceTimersByTimeAsync(96_000);
-      expect(firing()).toEqual([...opening.slice(0, 2), 'HostOutOfMemory', ...opening.slice(2)]);
+      const later = [...opening.slice(0, 2), 'HostOutOfMemory', ...opening.slice(2)];
+      expect(firing()).toEqual(later);
+      expect(top(8)).toEqual([...later, 'NodeClockSkew']);
       leave();
     },
     CLUSTER_RUN_TIMEOUT
