@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import error422 from '../live/fixtures/error-422.json';
+import hosts from '../live/fixtures/hosts.json';
 import {
   ALERTS,
   down,
@@ -295,7 +296,7 @@ describe('the overview of a live site', () => {
 describe('the shell of a live site', () => {
   it('lists no host to watch while no pack says how they are, and says why', async () => {
     await openLive('/', PACKS_DOWN);
-    expect(sidebarLink('No data yet')).toBeInTheDocument();
+    expect(sidebarLink('No host data yet')).toBeInTheDocument();
     expect(screen.queryByText(/^See all/)).toBeNull();
   });
 
@@ -411,7 +412,7 @@ describe.each(['operator', 'viewer'] as const)('the packs of a live site, as %s'
     expect(map()).not.toHaveTextContent('Never probed');
     layer('slurm');
     expect(host('c017')).toHaveAccessibleName('c017, Unknown or old data');
-    expect(sidebarLink('No data yet')).toBeInTheDocument();
+    expect(sidebarLink('No host data yet')).toBeInTheDocument();
     expect(screen.queryByText(/^See all/)).toBeNull();
     // No element of the page says any of these: the tiles of the tools that answer keep their "OK".
     for (const text of ['None', 'Never probed', '0 need a look', 'No action yet']) {
@@ -551,7 +552,7 @@ describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) 
     for (const name of ['c018', 'g042', 'mg1']) expect(watched(role, name)).toBeNull();
     expect(seeAll()).toHaveAccessibleName('See all 3');
     expect(seeAll()).toHaveAttribute('href', '/hosts?state=error,maintenance');
-    expect(sidebarLink('No data yet')).toBeNull();
+    expect(sidebarLink('No host data yet')).toBeNull();
     // The palette lists no host for a viewer.
     if (role === 'viewer') return;
     palette('c018');
@@ -624,5 +625,26 @@ describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
     expect(screen.queryByText('Power state')).toBeNull();
     if (role === 'viewer') return expect(recent()).toBeNull();
     expect(main()).toHaveTextContent('Jobs of the Slurm pack, with who asked for them');
+  });
+});
+
+describe('the watch list before the host list has answered', () => {
+  const ok = { state: 'ok', text: 'ok' } as const;
+  const allOk = {
+    [SUMMARIES.supervision]: () =>
+      json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+    [SUMMARIES.operation]: () => json(summaryNow('operation', { c330: { ...ok, text: 'on' } })),
+    [SUMMARIES.slurm]: () =>
+      json(summaryNow('slurm', { c017: { ...ok, text: 'idle' }, c212: { ...ok, text: 'idle' } })),
+  };
+
+  it('says it has no data, and goes once every host is known to be OK', async () => {
+    const { answers } = await openLive('/', { ...allOk, [HOSTS]: down });
+    await pass(40 * SECOND);
+    expect(sidebarLink('No host data yet')).toBeInTheDocument();
+    answers[HOSTS] = () => json(hosts);
+    await pass(60 * SECOND);
+    expect(tile('Hosts OK')).toHaveTextContent('6 / 6');
+    expect(screen.queryByText('Watch list')).toBeNull();
   });
 });

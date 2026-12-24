@@ -16,14 +16,16 @@ const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string 
 };
 
 const selectHosts = (s: Snapshot) => s.hosts;
+const selectInventoryRead = (s: Snapshot) => s.reads.inventory.asOf !== null;
 
 // What another pack says of a host while the packs are waited for: unknown is then no news.
 const SAID_MEANWHILE = new Set<PackState>(['error', 'maintenance']);
 
 /**
  * The sidebar section of the hosts that need a look. Nothing when every host is OK, nor on a site
- * with no pack. While a pack is waited for (`waitingForPacks`), it holds the hosts another one puts
- * in error or in maintenance, else "No data yet": an empty list would read as all is well.
+ * with no pack. While the host list or a pack is waited for (`waitingForPacks`), it holds the hosts
+ * another pack puts in error or in maintenance, else "No host data yet": an empty list would read
+ * as all is well. The label names the hosts: the collapsed sidebar does not draw the title.
  *
  * `compact`: the sidebar is in its compact variant, which pins a badge on the corner of the icon,
  * room for a count and not for a word. The word then goes to screen readers only; on screen, the
@@ -34,15 +36,16 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
   const { canRead } = useRole();
   const answered = useSnapshot(packAnswered);
   const noPack = useSnapshot(hasNoPack);
+  const inventoryRead = useSnapshot(selectInventoryRead);
   const states = answered ? NEEDS_A_LOOK : SAID_MEANWHILE;
   const listed = useMemo(() => hosts.filter((h) => states.has(h.fed)), [hosts, states]);
   const watched = useMemo(() => watchList(listed), [listed]);
   const total = listed.length;
-  if (noPack || (answered && total === 0)) return null;
+  if (noPack || (answered && inventoryRead && total === 0)) return null;
   if (total === 0) {
     return (
       <Sidebar.Section label="Watch list">
-        <Sidebar.Item icon={Hourglass} label="No data yet" href="/hosts" />
+        <Sidebar.Item icon={Hourglass} label="No host data yet" href="/hosts" />
       </Sidebar.Section>
     );
   }
