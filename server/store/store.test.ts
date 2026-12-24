@@ -193,6 +193,16 @@ describe('createServerStore on a SQLite file', () => {
     });
   });
 
+  // Its names would be anything that was typed, and every board gives them for days.
+  it('with no host list, an action on a node leaves no record', async () => {
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    const before = [await store.revision(), await store.journal(JDOE, everything)];
+    cluster = null;
+    const action = { hosts: ['c001'], action: 'Power reset', text: '' };
+    expect(await failure(store.recordAction(JDOE, action))).toBeInstanceOf(NoInventory);
+    expect([await store.revision(), await store.journal(JDOE, everything)]).toEqual(before);
+  });
+
   it("asks the packs with the writer's login, and nothing for a viewer", async () => {
     await store.addNote(JDOE, ['c001'], 'Fan noisy');
     expect(asked).toEqual(['Basic jdoe']);
