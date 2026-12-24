@@ -18,9 +18,9 @@ export const SLURM_SHARE_MS = 15_000;
 const TOKEN_HEADER = 'X-SLURM-USER-TOKEN';
 
 /**
- * How long a request waits for the token file. A healthy one takes milliseconds, and under a second
- * in line behind 32 password checks at once. slurmrestd has its 30 s after that, so a reader has an
- * answer in 33 s at most.
+ * How long a request waits for the token file. A healthy one takes milliseconds: the password checks
+ * leave it a thread (../auth/login.ts). slurmrestd has its 30 s after that, so a reader has an answer
+ * in 33 s at most.
  */
 export const TOKEN_TIMEOUT_MS = 3_000;
 

@@ -2,9 +2,28 @@ import { createHash } from 'node:crypto';
 import { UNKNOWN_USER_HASH } from './hash';
 
 // A page load sends a dozen requests at once, and each check of a password takes about 80 ms and
-// 32 MiB: checks that pass are remembered for a while, and those that run together are shared.
+// 32 MiB: checks that pass are remembered for a while, and those that run together are shared. The
+// others wait in a line of a limited length: a script that tries passwords must not take every thread.
 
 export const LOGIN_TTL_MS = 300_000;
+
+/** Half of the four threads of Node's pool: name lookups and slurmrestd's token file need some too. */
+export const LOGIN_CHECKS_AT_ONCE = 2;
+
+/**
+ * How many checks wait behind those. Long, since a script that is refused at once comes back at once
+ * and takes each place that frees up: with 32, forty connections were enough to keep new logins out.
+ * At 80 ms each, two at a time, the last one still ends within 9 s, under the 10 s that a page gives
+ * its first `/me` (src/app/session.ts). One that waits costs an open request, not yet its 32 MiB.
+ */
+export const LOGIN_QUEUE = 200;
+
+/** The line is full: this login was not checked, and may well be a good one. */
+export class TooManyLogins extends Error {
+  constructor() {
+    super('too many logins are being checked');
+  }
+}
 
 type LoginCacheDeps = {
   verify(hash: string, password: string): Promise<boolean>;
@@ -20,13 +39,36 @@ function keyOf(hash: string, password: string, user: string): string {
     .digest('hex');
 }
 
-/** A `verify` that remembers the logins that pass, for `LOGIN_TTL_MS`. */
+/** Runs what it is given in the order it comes, or throws `TooManyLogins`. */
+function createLine(): <T>(check: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (check) => {
+    if (running < LOGIN_CHECKS_AT_ONCE) running++;
+    else if (waiting.length < LOGIN_QUEUE) await new Promise<void>((go) => waiting.push(go));
+    else throw new TooManyLogins();
+    try {
+      return await check();
+    } finally {
+      // The next one takes this place, so nobody who comes meanwhile passes before it.
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
+/**
+ * A `verify` that remembers the logins that pass, until they have not been used for `LOGIN_TTL_MS`.
+ * Rejects with `TooManyLogins`.
+ */
 export function createLoginCache(deps: LoginCacheDeps): {
   verify(hash: string, password: string, user: string): Promise<boolean>;
 } {
-  /** When each login that passed stops being remembered. */
+  /** When each login that passed stops being remembered, unless it is used before. */
   const passed = new Map<string, number>();
   const running = new Map<string, Promise<boolean>>();
+  const inLine = createLine();
   let version = deps.version();
 
   function remember(key: string): void {
@@ -45,11 +87,15 @@ export function createLoginCache(deps: LoginCacheDeps): {
       }
       const key = keyOf(hash, password, user);
       const until = passed.get(key);
-      if (until !== undefined && deps.now() < until) return true;
+      if (until !== undefined && deps.now() < until) {
+        // Whoever is at work stays out of the line, however long it stays full.
+        passed.set(key, deps.now() + LOGIN_TTL_MS);
+        return true;
+      }
       const shared = running.get(key);
       if (shared) return shared;
 
-      const check = deps.verify(hash, password);
+      const check = inLine(() => deps.verify(hash, password));
       running.set(key, check);
       try {
         const ok = await check;
