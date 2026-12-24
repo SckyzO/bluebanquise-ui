@@ -1,11 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
-import type { RequestListener } from 'node:http';
 import { join } from 'node:path';
 import { hashPassword, verifyPassword } from './auth/hash';
 import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
-import { DbError, openDatabase, type Database } from './db/database';
-import { createRepository } from './db/repository';
+import { DbError, openDatabase, Outage, type Database } from './db/database';
+import { createRepository, type Repository } from './db/repository';
 import { backupSqlite } from './db/sqlite';
 import { healthcheck } from './healthcheck';
 import {
@@ -20,6 +19,7 @@ import { createLiveHandler } from './http/live';
 import { createMetrics, type Metrics } from './http/metrics';
 import { loadSite, makeAsset, SiteError, type Asset, type Site } from './http/site';
 import { createStartingHandler } from './http/starting';
+import { oneLine } from './oneLine';
 import { createRelay, RELAY_TIMEOUT_MS } from './relay/relay';
 import { createSlurmJobs, TOKEN_TIMEOUT_MS } from './relay/slurmrestd';
 import { ServeError, startServer, type Running } from './serve';
@@ -31,6 +31,8 @@ import {
   type Address,
   type LiveSettings,
 } from './settings';
+import { createInventory } from './store/inventory';
+import { createServerStore } from './store/store';
 import { APP_VERSION } from './version';
 
 export type Paths = {
@@ -80,12 +82,56 @@ function openUsers(dir: string, log: (line: string) => void): UsersSource {
   return users;
 }
 
-function liveHandler(
-  { basePath, tools }: LiveSettings,
-  parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
+/**
+ * The repository, which shows in the metrics each revision that is read: at the start, by the board,
+ * then after each write. A write does not wait for that read, which may fail without it.
+ */
+export function showRevision(
+  repository: Repository,
+  metrics: Metrics,
   stop: AbortSignal,
+  log: (line: string) => void
+): Repository {
+  let started = 0;
+  let shown = 0;
+  const revision = async () => {
+    const read = ++started;
+    const value = await repository.revision();
+    // PostgreSQL answers on several connections: an older read may come back last. The value itself
+    // does not tell, as a database that is restored goes back.
+    if (read > shown) {
+      shown = read;
+      metrics.setRevision(value);
+    }
+    return value;
+  };
+  const show = () => {
+    // During the stop, the database may close first.
+    if (stop.aborted) return;
+    revision().catch((error: unknown) => {
+      // The repository has logged an outage.
+      if (!(error instanceof Outage)) log(`cannot read the store's revision: ${oneLine(error)}`);
+    });
+  };
+  show();
+  return {
+    ...repository,
+    revision,
+    async write(work) {
+      const result = await repository.write(work);
+      show();
+      return result;
+    },
+  };
+}
+
+function liveHandler(
+  { basePath, packsUrl, tools }: LiveSettings,
+  parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
+  /** `closed` comes last: until then, a write under way may still need the packs. */
+  { stop, closed }: { stop: AbortSignal; closed: AbortSignal },
   io: Io
-): RequestListener {
+): ReturnType<typeof createLiveHandler> {
   const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
   // A clock set back must not make a login, or Slurm's jobs, live longer.
@@ -105,12 +151,18 @@ function liveHandler(
       tokenTimeoutMs: TOKEN_TIMEOUT_MS,
       stop,
     });
+  const repository = showRevision(createRepository(database, log), served.metrics, stop, log);
+  const inventory = createInventory({ packsUrl, fetch, now, log, stop: closed });
+  const timeOfDay = () => Date.now();
   return createLiveHandler({
     ...served,
     basePath,
     verify,
     relay: createRelay({ ...asking, tools, slurmJobs }),
-    repository: createRepository(database, log),
+    repository,
+    store: createServerStore({ repository, inventory, now: timeOfDay }),
+    inventory,
+    now: timeOfDay,
     status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
     audit: (line) => io.out(line),
     log,
@@ -132,6 +184,20 @@ export function describeDatabase({
 
 const where = ({ host, basePath }: Address, { port }: Running) =>
   `on ${host}:${port} under ${basePath}`;
+
+/** How long a stop waits for the requests that go on without their reader. */
+const IDLE_WAIT_MS = 3000;
+
+/** Waits for `work`, for `ms` at most. */
+async function atMost(ms: number, work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)));
+  try {
+    await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function serveDemo(address: Address, dist: string, config: Asset, io: Io): Promise<void> {
   const { basePath } = address;
@@ -170,8 +236,11 @@ async function serveLive(
     throw error;
   }
   const stop = new AbortController();
+  const closed = new AbortController();
   const parts = { site, config, metrics, users, database };
-  handler = liveHandler(settings, parts, stop.signal, io);
+  const signals = { stop: stop.signal, closed: closed.signal };
+  const live = liveHandler(settings, parts, signals, io);
+  handler = live.handler;
   // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
   const logins = `${users.users().size} WebUI user(s)`;
   io.out(
@@ -181,8 +250,12 @@ async function serveLive(
   // Before the server's own stop, which waits for the readers this lets go.
   stop.abort();
   await running.stop();
-  // After it: the answers under way may still read the database.
+  // The server waits for its connections: a write whose reader has left still needs the database.
+  // With the server's 5 s and the close, this stays under the 10 s that Docker gives.
+  await atMost(IDLE_WAIT_MS, live.idle());
   await database.close();
+  // A read of the host list would hold the process for its 5 s, and no write can use it any more.
+  closed.abort();
 }
 
 async function serve(env: NodeJS.ProcessEnv, io: Io, paths: Paths): Promise<number> {

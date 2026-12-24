@@ -253,9 +253,9 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 - **Overview**: the firing alerts, the CPU allocated, GPU allocated and Cluster power tiles, the Cluster power chart, and the state of Alertmanager and Prometheus.
 - **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, with [the thresholds of your alert rules](#the-thresholds-of-a-hosts-charts), and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
 - **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
-- **A database** for what people will write in BBUI. It opens and migrates, and [nothing writes to it yet](#the-database).
+- **BBUI's store**: the notes, the claims, the logbook of each node and the journal, in [a database](#the-database) of its own. Only [scripts](#the-api-for-scripts) write to it for now. No page shows it yet: the pages come next.
 
-A live site is read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, its alert rules every minute while a host's charts are open, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
+The pages of a live site are read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, its alert rules every minute while a host's charts are open, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
 
 The list of hosts comes from the BlueBanquise federator, at `/webui/cluster/api/hosts` on the address BBUI is served from. Until it answers, any name that an alert gives counts as a host, and a host's page has no GPUs.
 
@@ -279,6 +279,7 @@ docker run --read-only --tmpfs /tmp --network host --group-add 990 \
   -e BBUI_LISTEN=127.0.0.1:8099 \
   -e BBUI_BASE_PATH=/webui/bbui/ \
   -e BBUI_CLUSTER_NAME=zephyr \
+  -e BBUI_PACKS_URL=https://mg1.example.org/webui \
   -e BBUI_LOKI_API=http://127.0.0.1:3100 \
   -e BBUI_SLURMRESTD_API=http://127.0.0.1:6820 \
   -e BBUI_SLURMRESTD_USER=bbui-reader \
@@ -311,6 +312,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 | `BBUI_USERS_DIR`             | The directory of `users.yml` and `users.d/`                                                | `/etc/bluebanquise/webui`                 |
 | `BBUI_ALERTMANAGER_API`      | Alertmanager, as the server reaches it                                                     | `http://127.0.0.1:9093`                   |
 | `BBUI_PROMETHEUS_API`        | Prometheus, as the server reaches it; a path prefix is allowed                             | `http://127.0.0.1:9090`                   |
+| `BBUI_PACKS_URL`             | The packs, as the server reaches them. See [The packs' address](#the-packs-address)        | `http://127.0.0.1/webui`                  |
 | `BBUI_LOKI_API`              | Loki. Not set: no Logs page                                                                | none                                      |
 | `BBUI_SLURMRESTD_API`        | slurmrestd. Not set: no Slurm jobs                                                         | none                                      |
 | `BBUI_SLURMRESTD_VERSION`    | The API version in slurmrestd's paths                                                      | `v0.0.46`                                 |
@@ -319,13 +321,13 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 | `BBUI_DATABASE_URL`          | [The database](#the-database): `sqlite:/<path>` or `postgresql://<user>@<host>/<database>` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` |
 | `BBUI_DATABASE_URL_FILE`     | A file that holds that address, for one with a password                                    | none                                      |
 
-The variables of [Configuration](#configuration) work too, `BBUI_BASE_PATH` and `BBUI_LISTEN` with the same defaults. None of the demo's names and addresses reaches a live site: with no `BBUI_CLUSTER_NAME` the cluster is called "Cluster", and a link that is not set is not shown. The `…_URL` variables are the links people click; the `…_API` ones are what the server calls.
+The variables of [Configuration](#configuration) work too, `BBUI_BASE_PATH` and `BBUI_LISTEN` with the same defaults. None of the demo's names and addresses reaches a live site: with no `BBUI_CLUSTER_NAME` the cluster is called "Cluster", and a link that is not set is not shown. The `…_URL` variables are the links people click; the `…_API` ones, and `BBUI_PACKS_URL`, are what the server calls.
 
 BBUI refuses to start, with exit status 1 and one line that says what is wrong, when:
 
 - `BBUI_MODE` is neither `demo` nor `live`;
 - `BBUI_LISTEN` is not `<host>:<port>`, or `BBUI_BASE_PATH` is not a plain path;
-- one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
+- `BBUI_PACKS_URL` or one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
 - `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address is not one of the two forms above or has an `@` after its host;
 - `users.yml` cannot be read or parsed (the line gives the reason);
@@ -333,7 +335,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - BBUI cannot listen on `BBUI_LISTEN`: the port is taken, or is below 1024 with `--network host`, or the machine does not have the address;
 - the database does not open: the data directory is not mounted or does not belong to uid 1000, PostgreSQL does not answer, a migration fails, or a newer BBUI has already migrated it.
 
-An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 1` the first time, `SQLite database at schema 1` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 2` the first time, `SQLite database at schema 2` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
 
 ### Watching it
 
@@ -341,13 +343,13 @@ Three paths stay outside the base path and need no login. Ask BBUI's own port fo
 
 - `/healthz` answers 200 whenever the process answers. The image's health check uses it, so a container stays healthy with a `users.yml` it can no longer read, or a database that does not answer.
 - `/readyz` answers 200 while `users.yml` can be read and the database answers. Otherwise it answers 503 and says which: `users.yml cannot be read`, `the database does not answer`, or `BBUI is starting` while the database opens. Watch this one.
-- `/metrics` counts the requests, and the relay's answers by tool and status code.
+- `/metrics` counts the requests, and the relay's answers by tool and status code. `bbui_store_revision` is the number of the store's last change: each write that changes something adds one. It is absent until BBUI has read it from the database.
 
 While `users.yml` cannot be read, a login that fails gets a 503 and not a 401, since it may be a good one. The pages already open stay as they are and ask again every minute. The accounts of `users.d` still work.
 
-While the database does not answer, the pages, the login and the relay still work. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
+While the database does not answer, the pages, the login and the relay still work, and the store answers 503. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
 
-`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":1,"engine":"sqlite"}`, or `postgresql`.
+`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":2,"engine":"sqlite"}`, or `postgresql`.
 
 A connection that stalls is cut after two to four minutes, in the demo too.
 
@@ -362,7 +364,7 @@ The browser gets the tools' data through BBUI, under `relay/<tool>/` in the base
 | `loki`         | `loki/api/v1/query_range`, `loki/api/v1/label/<name>/values`          | operator |
 | `slurmrestd`   | `jobs`                                                                | operator |
 
-The user's login stays in BBUI: no tool receives it. A tool has 30 seconds to answer.
+The relay gives the user's login to no tool. Only [the packs](#the-packs-address) receive it, when BBUI checks a node. A tool has 30 seconds to answer.
 
 ### The slurmrestd account
 
@@ -377,9 +379,20 @@ Check two things once, on the real slurmrestd. If one of them fails, leave `BBUI
 - **That the account sees everyone's jobs.** On a site that sets `PrivateData=jobs`, Slurm may give an account with no privilege an empty list, which would read as "no jobs".
 - **That slurmrestd's errors do not repeat the request's headers.** BBUI passes the body of most errors (400, 404, 422, 429 and 5xx) on to the reader as it is, and the token is in one of those headers.
 
+### The packs' address
+
+A write in BBUI's store names nodes, and BBUI checks first that the cluster has them. It reads the federator's list, at `cluster/api/hosts` under `BBUI_PACKS_URL`, with the login of whoever writes, or asks for a node's record (`GET api/v1/hosts/<name>`). BBUI keeps that list for 10 minutes. The default, `http://127.0.0.1/webui`, is Apache on the same machine with `--network host`.
+
+- **The address must reach Apache from inside the container.** Without `--network host`, `127.0.0.1` is the container itself.
+- **On a site in https, set `https://<name>/webui`,** where `<name>` is the one the certificate was made for. The default often gets a redirect to https there, and BBUI refuses to follow it: it would send the login to an address you did not give.
+- **If a private authority signed the certificate,** mount its own certificate, in PEM, as a file that uid 1000 can read, and name it: `-e NODE_EXTRA_CA_CERTS=/etc/bluebanquise-ui/ca.pem`. BBUI reads it when it starts.
+- **Use plain http only when Apache is on the same machine.** The login goes with the request, so over a network anyone on the way could read it.
+
+Until BBUI has read the list once since its start, a write that names a node gets a 503, except a release, which always lets go of what you hold. BBUI's log says why, for example `the packs answered 302: check BBUI_PACKS_URL`. After that, BBUI keeps the last list when the packs stop answering.
+
 ### The database
 
-BBUI keeps what people write in it in a database of its own. Today it only creates its tables: nothing writes to them yet. The notes, the claims, the logbook and the plans come next.
+BBUI keeps what people write in it in a database of its own: the notes, the claims, the logbook, the journal, and when each user last read what is new. The planned maintenances come later.
 
 By default it is a SQLite file, `/var/lib/bluebanquise-ui/bbui.db`, and there is nothing to install. The image has no such directory, on purpose: without the mount BBUI does not start, instead of keeping the data in a container that the next upgrade removes. Keep the directory on a local disk, not on NFS.
 
@@ -430,6 +443,8 @@ docker tag bluebanquise-ui:latest bluebanquise-ui:previous
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
+Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. An image that knows only schema 1 refuses the new database: going back to it means putting that copy back, and losing what was written since.
+
 With SQLite, BBUI first copies the database beside itself, as `bbui.db.schema-<n>.before-<version>`, where `<n>` is the schema the copy holds and `<version>` the new version. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
 
 An older image refuses a database that a newer one has migrated, and names the most recent copy it can read, when there is one. To go back, put the copy in place, then run the previous image. What was written since the upgrade is lost. As root in the data directory:
@@ -447,6 +462,114 @@ docker stop <container> &&
 Then give the `docker run` of [Starting it](#starting-it) again, with `bluebanquise-ui:previous` in place of `bluebanquise-ui:latest`. Do not `docker start` the old container: it runs the newer image, which would migrate the copy again.
 
 With PostgreSQL, BBUI makes no copy. Run `pg_dump` before an upgrade.
+
+### The API for scripts
+
+A script can leave a note, take nodes, write a repair down and read the journal, under `api/v1/` in the base path. It needs:
+
+- **A login of the packs,** at the operator level to write or to read the journal. That login is the author of what the script writes.
+- **`Content-Type: application/json`** on every write.
+
+The examples run on [the lab](#the-lab), with its accounts:
+
+```bash
+api=http://127.0.0.1:18080/webui/bbui/api/v1
+json='Content-Type: application/json'
+```
+
+On a site, put its `https://` address in `api`, since the login goes with every request. `-u` would show the password to everyone who can list the processes: put `machine <name> login <user> password <password>` in a file that only the script's user can read, and replace `-u …` with `--netrc-file <file>`.
+
+curl exits 0 even when BBUI refuses. In a script, add `--fail-with-body` (curl 7.76 or later): it still prints the reason, and exits 22.
+
+**A note**, on one node or several:
+
+```bash
+curl -u jdoe:jdoe-lab -H "$json" -d '{"hosts": "c[017-018]", "text": "Fan 3 noisy, to watch"}' $api/notes
+```
+
+```text
+{"id":"n-1","hosts":"c[017-018]","text":"Fan 3 noisy, to watch","author":"jdoe","created_at":"2026-12-24T07:44:22.389Z"}
+```
+
+**A claim** says who is on the nodes:
+
+```bash
+curl -u jdoe:jdoe-lab -H "$json" -X PUT -d '{"hosts": "c[017-018]", "take_over": false}' $api/claims
+```
+
+```text
+{"id":"c-1","hosts":"c[017-018]","user":"jdoe","since":"2026-12-24T07:44:22.395Z"}
+```
+
+`hosts` in the answer is what you took. The nodes that someone already holds are left out, with no error, and the answer is `null` when nothing was left to take. `"take_over": true` takes the others' nodes too.
+
+A claim lasts until its holder releases it, or until someone takes it over. BBUI does not end it when the nodes are back in production, so a script that takes nodes must release them, also when it fails.
+
+**A release** answers 204 with no body. It lets go of your nodes among these, and answers 409 when none of them is yours:
+
+```bash
+curl -u jdoe:jdoe-lab -H "$json" -d '{"hosts": "c[017-018]"}' $api/claims/release
+```
+
+**A repair**, in the logbook of one node. `part`, `serial` and `ticket` are optional:
+
+```bash
+curl -u jdoe:jdoe-lab -H "$json" -d '{"text": "GPU 2 swapped", "serial": "1652GPU0042", "ticket": "RMA #4471"}' $api/hosts/g042/logbook
+```
+
+```text
+{"id":"l-4","text":"GPU 2 swapped","part":null,"serial":"1652GPU0042","ticket":"RMA #4471","author":"jdoe","created_at":"2026-12-24T07:44:22.405Z"}
+```
+
+**The journal** has all of these, the newest first:
+
+```bash
+curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/journal
+```
+
+```text
+{"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
+```
+
+curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
+
+`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. The other addresses are for BBUI's own pages, and [`src/data/wire.ts`](src/data/wire.ts) describes them all.
+
+The limits:
+
+| What                   | At most                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| The body of a request  | 1 MiB                                                                                 |
+| A node set             | 10,000 nodes, and 2048 characters in an address (the journal and the thread)          |
+| A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out |
+| A page of the journal  | 200 entries with `limit`, 50 without it                                               |
+| A note or a repair     | 1000 characters, on one line                                                          |
+| A part, serial, ticket | 100 characters each, on one line                                                      |
+
+BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML.
+
+| Status | Meaning                                                          |
+| ------ | ---------------------------------------------------------------- |
+| 400    | The body, a node set, a text or a parameter is not valid         |
+| 401    | No login, or a wrong one                                         |
+| 403    | The login is a viewer's                                          |
+| 404    | The cluster has no such node, or the API no such address         |
+| 405    | The address does not take this method                            |
+| 409    | A release of nodes that are not yours                            |
+| 413    | The body is over 1 MiB                                           |
+| 415    | A write without `Content-Type: application/json`                 |
+| 500    | `Internal error`: a fault of BBUI's. Its log says more           |
+| 503    | BBUI cannot answer now. What to do depends on the message, below |
+
+The messages of a 503:
+
+- `BBUI's database does not answer. Try again later.` Nothing was written: send it again later.
+- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice.
+- `BBUI cannot read the cluster's host list. Try again later.` Nothing was written. BBUI asks the packs again after 30 seconds at the earliest, so wait that long. If it goes on, check [the packs' address](#the-packs-address).
+- `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
+- `BBUI is starting`: wait a few seconds.
+
+A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. Only the report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
 
 ### Hashing a password
 
@@ -648,7 +771,7 @@ make lab-scenario S=gpu AUTO=1 # autoplay
 make lab-logs                  # follow the site's log
 ```
 
-Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for a pack or Loki.
+Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. The GPU scenario also writes in BBUI's store, as `jdoe`: step 5 takes `g042`, unless someone holds it already, and step 6 writes the swap in its logbook. `make lab-reset` leaves both there, and nothing ends the claim: [release it](#the-api-for-scripts) to start again without it. The site's log says when BBUI refuses one of them, or when there was nothing to take. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for a pack or Loki.
 
 ### Today's packs
 
@@ -740,13 +863,13 @@ Changes reach `main` through pull requests, and I merge them once CI is green.
 
 ## Phase 2
 
-[Live mode](#live-mode) has the login, the relay, and the pages that read Alertmanager and Prometheus. The packs, Loki and slurmrestd come next, source by source, as [the sources spec](docs/superpowers/specs/2026-12-22-real-sources-design.md) lays out, and BBUI's own store after that. The plan, first written in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
+[Live mode](#live-mode) has the login, the relay, and the pages that read Alertmanager and Prometheus. The packs, Loki and slurmrestd come next, source by source, as [the sources spec](docs/superpowers/specs/2026-12-22-real-sources-design.md) lays out, with the pages of BBUI's own store. The plan, first written in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
 
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
 - a relay in BBUI's own server (done);
 - authentication with the user's own login, never a service secret in the browser (done);
-- BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`, its rules in `src/store/`.
+- BBUI's own store (notes, claims, logbook, journal, plans), served by a small backend, SQLite by default; its wire format is in `src/data/wire.ts`, its rules in `src/store/` (done but for the plans).
 - BBUI's backend runs the planned maintenances.
 - BBUI's backend ends the claims whose nodes are back in production.
 - The journal entry of a power change in batches names only the hosts sent, not those of the batches a closed tab stopped.

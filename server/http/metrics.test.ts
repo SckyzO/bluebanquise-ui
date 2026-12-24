@@ -51,4 +51,18 @@ describe('createMetrics', () => {
         'bbui_relay_requests_total{tool="prometheus",code="502"} 2\n'
     );
   });
+
+  it("shows the store's revision once it is known, 0 included, and the last one given", () => {
+    const metrics = createMetrics();
+    const gauge = (value: number) =>
+      `${HEADER}\n` +
+      '# HELP bbui_store_revision Revision of the store: each write that changes it adds one.\n' +
+      '# TYPE bbui_store_revision gauge\n' +
+      `bbui_store_revision ${value}\n`;
+    expect(metrics.render()).not.toContain('bbui_store_revision');
+    metrics.setRevision(0);
+    expect(metrics.render()).toBe(gauge(0));
+    metrics.setRevision(412);
+    expect(metrics.render()).toBe(gauge(412));
+  });
 });

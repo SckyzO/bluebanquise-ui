@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isFirstSeenKey,
   DRAIN_LEADS_H,
   assigneeError,
   drainReasonMax,
@@ -244,5 +245,16 @@ describe('assigneeError', () => {
     for (const name of ['-jdoe', '.jdoe', '_jdoe']) {
       expect(assigneeError(name)).toBe('A user name starts with a letter or a digit.');
     }
+  });
+});
+
+describe('isFirstSeenKey', () => {
+  it.each([
+    ['1000 characters', 'x'.repeat(1000), true],
+    ['1001 characters', 'x'.repeat(1001), false],
+    ['2000 bytes', 'é'.repeat(1000), true],
+    ['2001 bytes', '€'.repeat(667), false],
+  ])('of %s', (_, key, fits) => {
+    expect(isFirstSeenKey(key)).toBe(fits);
   });
 });

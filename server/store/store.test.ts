@@ -1,0 +1,460 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { JournalQuery } from '../../src/data/model';
+import { expand } from '../../src/data/nodeset';
+import type { ActionRecord } from '../../src/data/runAction';
+import { openDatabase, type Database, type Statements, type Value } from '../db/database';
+import { createRepository, type Repository } from '../db/repository';
+import { failure } from '../db/testing';
+import { NoInventory } from './inventory';
+import { createServerStore, type Caller, type ServerStore } from './store';
+
+// What the contract suite (src/store/contract.ts) cannot see from outside.
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NOW = Date.UTC(2026, 11, 11, 9);
+const TODAY = Date.UTC(2026, 11, 11);
+const iso = (at: number) => new Date(at).toISOString();
+
+const caller = (user: string, role: Caller['role'] = 'operator'): Caller => ({
+  user,
+  role,
+  authorization: `Basic ${user}`,
+});
+const JDOE = caller('jdoe');
+const ALICE = caller('alice');
+const MLEFEVRE = caller('mlefevre');
+const AKIM = caller('akim', 'viewer');
+
+/** `c001` to `c<count>`. */
+const nodes = (count: number) =>
+  Array.from({ length: count }, (_, index) => `c${String(index + 1).padStart(3, '0')}`);
+const everything: JournalQuery = {
+  text: '',
+  chip: null,
+  hosts: [],
+  by: null,
+  plan: null,
+  since: 0,
+  offset: 0,
+  limit: 50,
+};
+
+describe('createServerStore on a SQLite file', () => {
+  let dir: string;
+  let db: Database;
+  let logs: string[];
+  /** The parameters of each statement sent, in a write or not. */
+  let sent: Value[][];
+  let clock: number;
+  /** The federator's list, null when none was ever read. */
+  let cluster: Set<string> | null;
+  /** The logins the inventory was asked with. */
+  let asked: string[];
+  let repository: Repository;
+  let store: ServerStore;
+
+  const storeOn = (rows: Repository) =>
+    createServerStore({
+      repository: rows,
+      inventory: {
+        knows: async (_, authorization) => {
+          asked.push(authorization);
+          const list = cluster;
+          if (list === null) throw new NoInventory();
+          return (host) => list.has(host);
+        },
+      },
+      now: () => clock,
+    });
+
+  beforeEach(async () => {
+    logs = [];
+    sent = [];
+    asked = [];
+    clock = NOW;
+    cluster = new Set(nodes(400));
+    dir = mkdtempSync(join(tmpdir(), 'bbui-store-'));
+    const log = (line: string) => void logs.push(line);
+    const deps = { appVersion: '0.5.0', now: () => NOW, log };
+    db = await openDatabase({ engine: 'sqlite', path: join(dir, 'bbui.db') }, deps);
+    const spied = ({ query }: Statements): Statements => ({
+      query: (sql, params = []) => {
+        sent.push(params);
+        return query(sql, params);
+      },
+    });
+    repository = createRepository(
+      { ...db, ...spied(db), write: (work) => db.write((tx) => work(spied(tx))) },
+      log
+    );
+    store = storeOn(repository);
+  });
+  afterEach(async () => {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** The statements that `work` sends. */
+  async function statementsOf(work: () => Promise<unknown>): Promise<Value[][]> {
+    sent = [];
+    await work();
+    return sent;
+  }
+
+  const count = async (table: string) =>
+    (await db.query(`SELECT count(*) AS rows FROM ${table}`))[0]!.rows;
+
+  it('two takes at once give one claim', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const [a, b, c] = ['a', 'b', 'c'].map((name) => `${name}${round}`) as [
+        string,
+        string,
+        string,
+      ];
+      cluster = new Set([a, b, c]);
+      const [jdoe, alice] = await Promise.all([
+        store.claim(JDOE, [a, b], false),
+        store.claim(ALICE, [b, c], false),
+      ]);
+      // Each is told exactly what they got, and each node has one holder.
+      expect([...(jdoe?.hosts ?? []), ...(alice?.hosts ?? [])].sort()).toEqual([a, b, c]);
+      const holder = async (host: string) => (await store.host(JDOE, host)).claim?.user;
+      for (const host of jdoe?.hosts ?? []) expect(await holder(host)).toBe('jdoe');
+      for (const host of alice?.hosts ?? []) expect(await holder(host)).toBe('alice');
+    }
+    expect(await count('claim_hosts')).toBe(60);
+  });
+
+  it('two takes over at once leave one claim', async () => {
+    await store.claim(MLEFEVRE, ['c001', 'c002'], false);
+    await Promise.all([
+      store.claim(JDOE, ['c001', 'c002'], true),
+      store.claim(ALICE, ['c001', 'c002'], true),
+    ]);
+    const { claims } = await store.board(JDOE, TODAY);
+    expect(claims).toHaveLength(1);
+    expect(claims[0]).toMatchObject({ hosts: 'c[001-002]' });
+    expect(await count('claims')).toBe(1);
+  });
+
+  it('a claim on a host that left: its holder lets go of it, and takes nothing new on it', async () => {
+    await store.claim(JDOE, ['c001', 'c002'], false);
+    await store.addNote(ALICE, ['c001'], 'Fan noisy');
+    cluster!.delete('c001');
+    const gone = { kind: 'unknown', message: 'c001 is not in the inventory' };
+    expect(await failure(store.claim(ALICE, ['c001'], true))).toMatchObject(gone);
+    expect(await failure(store.addNote(JDOE, ['c001'], 'Fan swapped'))).toMatchObject(gone);
+    expect(await store.release(JDOE, ['c001'])).toEqual(['c001']);
+    const record = await store.host(JDOE, 'c001');
+    expect(record.claim).toBeNull();
+    expect(record.notes.map((note) => note.text)).toEqual(['Fan noisy']);
+    // Nobody holds it any more: a release does not know it either.
+    expect(await failure(store.release(JDOE, ['c001']))).toMatchObject(gone);
+  });
+
+  it('a host with any trace has a record, one with none is unknown', async () => {
+    await store.recordAction(JDOE, { hosts: ['c001'], action: 'Power reset', text: '' });
+    await store.claim(JDOE, ['c002'], false);
+    // Its claim is its only trace.
+    await db.query('DELETE FROM entry_hosts WHERE host = $1', ['c002']);
+    cluster = new Set(['c003']);
+    expect((await store.host(AKIM, 'c001')).notes).toEqual([]);
+    expect((await store.host(AKIM, 'c002')).claim?.user).toBe('jdoe');
+    expect((await store.host(AKIM, 'c003')).host).toBe('c003');
+    expect(await failure(store.host(AKIM, 'c004'))).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('with no host list, a host has its record, and no write that names one passes but a release', async () => {
+    await store.claim(JDOE, ['c001'], false);
+    cluster = null;
+    expect((await store.host(JDOE, 'c001')).claim?.user).toBe('jdoe');
+    expect(await store.host(JDOE, 'c002')).toEqual({
+      host: 'c002',
+      notes: [],
+      claim: null,
+      logbook: [],
+    });
+    expect(await failure(store.addNote(JDOE, ['c001'], 'x'))).toBeInstanceOf(NoInventory);
+    expect(await failure(store.claim(ALICE, ['c001'], true))).toBeInstanceOf(NoInventory);
+    // Whoever holds a host can let go of it, whatever the packs answer.
+    expect(await failure(store.release(ALICE, ['c001']))).toMatchObject({
+      kind: 'conflict',
+      message: 'jdoe is on c001, not alice.',
+    });
+    expect(await store.release(JDOE, ['c001', 'c002'])).toEqual(['c001']);
+    expect((await store.host(JDOE, 'c001')).claim).toBeNull();
+    expect(await failure(store.release(JDOE, ['c001']))).toMatchObject({
+      kind: 'conflict',
+      message: 'There is no claim on c001.',
+    });
+  });
+
+  // Its names would be anything that was typed, and every board gives them for days.
+  it('with no host list, an action on a node leaves no record', async () => {
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    const before = [await store.revision(), await store.journal(JDOE, everything)];
+    cluster = null;
+    const action = { hosts: ['c001'], action: 'Power reset', text: '' };
+    expect(await failure(store.recordAction(JDOE, action))).toBeInstanceOf(NoInventory);
+    expect([await store.revision(), await store.journal(JDOE, everything)]).toEqual(before);
+  });
+
+  it("asks the packs with the writer's login, and nothing for a viewer", async () => {
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    expect(asked).toEqual(['Basic jdoe']);
+    const refused = { kind: 'forbidden' };
+    expect(await failure(store.addNote(AKIM, ['c001'], 'x'))).toMatchObject(refused);
+    expect(await failure(store.claim(AKIM, ['c001'], true))).toMatchObject(refused);
+    expect(await failure(store.release(AKIM, ['c001']))).toMatchObject(refused);
+    expect(asked).toEqual(['Basic jdoe']);
+  });
+
+  it("reads the board's revision first", async () => {
+    await store.addNote(JDOE, ['c001'], 'first');
+    let interrupts = true;
+    const board = await storeOn({
+      ...repository,
+      entriesSince: async (...window) => {
+        if (interrupts) {
+          interrupts = false;
+          await store.addNote(ALICE, ['c001'], 'second');
+        }
+        return repository.entriesSince(...window);
+      },
+    }).board(JDOE, TODAY);
+    expect(board.last_updates.c001?.text).toBe('second');
+    expect(board.revision).toBe(1);
+    expect(await store.revision()).toBe(2);
+  });
+
+  it('a board reaches back to the last visit and to the oldest time out', async () => {
+    clock = NOW - 60 * DAY;
+    await store.addNote(ALICE, ['c001'], 'waiting for a PSU');
+    clock = NOW - 20 * DAY;
+    await store.markRead(JDOE);
+    clock = NOW - 10 * DAY;
+    await store.addNote(ALICE, ['c002'], 'Fan noisy');
+    clock = NOW;
+    // Before any return, which would reach further back than the visit.
+    expect((await store.board(JDOE, TODAY)).since_last_visit.notes).toBe(1);
+    const back = { action: 'End maintenance', text: 'done', outSince: NOW - 61 * DAY };
+    await store.recordAction(ALICE, { hosts: ['c001'], ...back });
+    const board = await store.board(JDOE, TODAY);
+    expect(board.back.map(({ title }) => title)).toEqual(['waiting for a PSU']);
+    expect(board.since_last_visit.notes).toBe(1);
+    // Last updates keep to the 7 days.
+    expect(Object.keys(board.last_updates)).toEqual(['c001']);
+  });
+
+  it('ids are never used twice', async () => {
+    const first = await store.claim(JDOE, ['c001'], false);
+    await store.release(JDOE, ['c001']);
+    const second = await store.claim(JDOE, ['c001'], false);
+    expect([first?.id, second?.id]).toEqual(['c-1', 'c-2']);
+    // The entries of the three events have a sequence of their own.
+    expect((await store.addNote(JDOE, ['c001'], 'x')).id).toBe('n-4');
+  });
+
+  it('of two entries of the same millisecond, the last written comes first', async () => {
+    for (const text of ['one', 'two', 'three']) await store.addNote(JDOE, ['c001'], text);
+    const { entries } = await store.journal(JDOE, everything);
+    expect(entries.map((entry) => entry.text)).toEqual(['three', 'two', 'one']);
+  });
+
+  it('writes its rows in one statement', async () => {
+    const keys = (count: number, cause: string) => nodes(count).map((host) => `${host}|${cause}`);
+    const writes: [string, (hosts: string[]) => Promise<unknown>][] = [
+      ['note', (hosts) => store.addNote(JDOE, hosts, 'PDU swap')],
+      ['claim', (hosts) => store.claim(JDOE, hosts, false)],
+      ['take over', (hosts) => store.claim(ALICE, hosts, true)],
+      ['release', (hosts) => store.release(ALICE, hosts)],
+    ];
+    for (const [name, write] of writes) {
+      const one = await statementsOf(() => write(['c001']));
+      const many = await statementsOf(() => write(nodes(400).slice(1)));
+      expect([name, many.length]).toEqual([name, one.length]);
+    }
+    const report = (keys: string[]) => statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys));
+    const one = await report(keys(1, 'one'));
+    expect((await report(keys(5000, 'many'))).length).toBe(one.length);
+    // The same set again, as every open page sends it.
+    expect((await report(keys(5000, 'many'))).length).toBeLessThan(one.length);
+    expect(await count('first_seen')).toBe(5001);
+  });
+
+  it('caps the values of a statement', async () => {
+    const keys = nodes(35_000);
+    const statements = await statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys));
+    expect(Math.max(...statements.map((params) => params.length))).toBeLessThan(32_766);
+    expect(await count('first_seen')).toBe(35_000);
+  });
+
+  it('a host named twice is written once', async () => {
+    await store.addNote(JDOE, ['c001', 'c001'], 'Fan noisy');
+    expect((await store.host(JDOE, 'c001')).notes).toHaveLength(1);
+    expect((await store.claim(JDOE, ['c002', 'c002'], false))?.hosts).toEqual(['c002']);
+  });
+
+  it('a refused write leaves no row and moves no revision', async () => {
+    await store.claim(ALICE, ['c002'], false);
+    const before = [await count('entries'), await count('claim_hosts'), await store.revision()];
+    const refusals: [string, Promise<unknown>][] = [
+      ['invalid', store.addNote(JDOE, ['c001'], ' ')],
+      [
+        'invalid',
+        store.addLogbookEntry(JDOE, 'c001', { text: '', part: null, serial: null, ticket: null }),
+      ],
+      ['invalid', store.recordAction(JDOE, { hosts: ['c001'], action: ' ', text: '' })],
+      ['unknown', store.claim(JDOE, ['c001', 'nope'], false)],
+      ['conflict', store.release(JDOE, ['c002'])],
+      ['invalid', store.reportFirstSeen(JDOE, NaN, ['c001|down'])],
+      ['invalid', store.markRead(caller(' '))],
+    ];
+    for (const [kind, writing] of refusals) expect(await failure(writing)).toMatchObject({ kind });
+    // Nothing is left to take: not a refusal, and no write either.
+    expect(await store.claim(ALICE, ['c002'], false)).toBeNull();
+    expect([await count('entries'), await count('claim_hosts'), await store.revision()]).toEqual(
+      before
+    );
+    expect(await count('first_seen')).toBe(0);
+    expect(logs).toEqual([]);
+  });
+
+  it('refuses a node set that it could not read back, before the packs are asked', async () => {
+    // Each piece passes, and the bracket that joins them has more characters than one may.
+    const hosts = expand('cluster-a-compute[0001-5000],cluster-a-compute[5001-9999]');
+    cluster = new Set(['c001', ...hosts]);
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    asked = [];
+    const refused = {
+      name: 'StoreError',
+      kind: 'invalid',
+      message: 'The node set has names that are too long',
+    };
+    const record = { hosts, action: 'Power reset', text: '' };
+    const errors = [
+      await failure(store.addNote(JDOE, hosts, 'PDU swap')),
+      await failure(store.recordAction(JDOE, record)),
+      await failure(store.claim(JDOE, hosts, false)),
+      await failure(store.release(JDOE, hosts)),
+    ];
+    for (const error of errors) expect(error).toMatchObject(refused);
+    // The role comes first.
+    expect(await failure(store.addNote(AKIM, hosts, 'x'))).toMatchObject({ kind: 'forbidden' });
+    expect(asked).toEqual([]);
+    expect([await count('entries'), await count('claims')]).toEqual([1, 0]);
+    expect((await store.journal(JDOE, everything)).total).toBe(1);
+    expect(Object.keys((await store.board(JDOE, TODAY)).last_updates)).toEqual(['c001']);
+  });
+
+  it('a write that names no host asks the packs nothing', async () => {
+    cluster = null;
+    const silence = { hosts: [], action: 'Silence', text: 'Network cut' };
+    expect(await store.recordAction(JDOE, silence)).toMatchObject({ id: 'j-1', hosts: [] });
+    expect(await failure(store.addNote(JDOE, [], 'x'))).toMatchObject({
+      message: 'A note needs a node.',
+    });
+    expect(await failure(store.release(JDOE, []))).toMatchObject({
+      message: 'A release needs a node.',
+    });
+    expect(await store.claim(JDOE, [], false)).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('takes nothing from an action record but its own fields', async () => {
+    const forged = { kind: 'note', part: 'DIMM', plan: 'p-1', by: 'root', at: 1, id: 'n-9' };
+    const record: ActionRecord = { hosts: ['c001'], action: 'Power reset', text: 'Hung' };
+    const entry = await store.recordAction(JDOE, { ...record, ...forged });
+    expect(entry).toEqual({
+      ...record,
+      id: 'j-1',
+      kind: 'action',
+      part: null,
+      serial: null,
+      ticket: null,
+      by: 'jdoe',
+      at: NOW,
+    });
+  });
+
+  it('a name with a null character is on no entry', async () => {
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    const sent = await statementsOf(() => store.thread(JDOE, ['c001', 'c\0'], 0));
+    expect(sent.flat()).not.toContain('c\0');
+    expect((await store.thread(JDOE, ['c001', 'c\0'], 0)).entries).toHaveLength(1);
+    expect(await failure(store.host(JDOE, 'c\0'))).toMatchObject({ kind: 'unknown' });
+  });
+
+  it('a write that fails half way leaves no row', async () => {
+    // The claim is written, then its hosts are refused.
+    await db.query('DROP TABLE claim_hosts');
+    await db.query(
+      'CREATE TABLE claim_hosts (host TEXT PRIMARY KEY, claim_id INTEGER CHECK (claim_id < 0))'
+    );
+    expect(await failure(store.claim(JDOE, ['c001'], false))).toHaveProperty(
+      'message',
+      expect.stringMatching(/check/i)
+    );
+    expect([await count('claims'), await count('entries'), await store.revision()]).toEqual([
+      0, 0, 0,
+    ]);
+    expect(logs).toEqual([]);
+  });
+
+  it('forgets a signal that no page sent for a day, and moves the revision when one comes or goes', async () => {
+    const seen = async () => (await store.board(JDOE, TODAY)).first_seen;
+    await store.reportFirstSeen(JDOE, NOW - HOUR, ['c001|down', 'c002|down']);
+    expect(await store.revision()).toBe(1);
+    clock = NOW + DAY / 2;
+    await store.reportFirstSeen(JDOE, clock, ['c001|down']);
+    // Sent again: it keeps its time.
+    expect(await store.revision()).toBe(1);
+    expect(await seen()).toEqual({
+      'c001|down': iso(NOW - HOUR),
+      'c002|down': iso(NOW - HOUR),
+    });
+    clock = NOW + DAY;
+    await store.reportFirstSeen(JDOE, clock, ['c001|down']);
+    expect(await store.revision()).toBe(2);
+    expect(await seen()).toEqual({ 'c001|down': iso(NOW - HOUR) });
+  });
+
+  it('a key that is not well-formed text is new once', async () => {
+    // Half of a surrogate pair, as a pack may send a byte it could not read: the database changes it.
+    const keys = ['c001|fan \udce9', 'c001|fan \udce8'];
+    await store.reportFirstSeen(JDOE, NOW, keys);
+    await store.reportFirstSeen(JDOE, NOW, keys);
+    expect(await store.revision()).toBe(1);
+  });
+
+  it('gives back what it wrote, as the journal reads it', async () => {
+    const record = { hosts: ['c002', 'c001'], action: ' Power reset ', text: ' Hung ', batches: 2 };
+    const entry = await store.recordAction(JDOE, record);
+    expect(entry).toMatchObject({ id: 'j-1', by: 'jdoe', at: NOW, action: 'Power reset' });
+    const { entries } = await store.journal(JDOE, everything);
+    expect(entries).toEqual([
+      {
+        id: 'j-1',
+        kind: 'action',
+        hosts: 'c[001-002]',
+        action: 'Power reset',
+        text: 'Hung',
+        part: null,
+        serial: null,
+        ticket: null,
+        plan: null,
+        batches: 2,
+        author: 'jdoe',
+        created_at: iso(NOW),
+      },
+    ]);
+    // On no host: a silence with no host matcher.
+    await store.recordAction(JDOE, { hosts: [], action: 'Silence', text: '' });
+    expect((await store.journal(JDOE, everything)).entries[0]).toMatchObject({ hosts: '' });
+    expect((await store.thread(JDOE, [], 0)).entries).toEqual([]);
+  });
+});

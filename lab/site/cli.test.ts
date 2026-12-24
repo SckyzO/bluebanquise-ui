@@ -7,7 +7,7 @@ import type { Director } from '../../src/sim/director';
 import { power } from '../../src/sim/operation';
 import { createWorld } from '../../src/sim/world';
 import { printLine, resetCommand, scenarioCommand } from './cli';
-import { createLabDirector } from './director';
+import { createLabDirector, labStore } from './director';
 import { createControlHandler } from './http/control';
 import { readPage } from './http/page';
 import { createNotifications } from './notifications';
@@ -18,6 +18,8 @@ const PAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'control');
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const NO_STEP_LEFT = 'lab-scenario: GPU failure on g042 has no step left';
 const STEP_1 = 'GPU failure on g042: step 1 of 8, GPU 2 of g042 overheats';
+// Nothing here reads what the scenarios write in BBUI.
+const bbui = () => ({ claim: () => [], addLogbookEntry: () => 'l-1' });
 
 let server: Server;
 let base: string;
@@ -29,7 +31,8 @@ beforeEach(async () => {
   ref = createWorldRef(createWorld(NOW));
   lines = [];
   const now = () => NOW;
-  director = createLabDirector({ ref, now, afterWrite: () => undefined });
+  const store = labStore(ref.get, bbui, () => undefined);
+  director = createLabDirector({ ref, now, store, afterWrite: () => undefined });
   server = createServer(
     createControlHandler({
       world: ref.get,

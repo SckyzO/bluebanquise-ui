@@ -1,13 +1,18 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
-import { auditLine } from '../auth/audit';
+import { auditLine, type AuditFields } from '../auth/audit';
 import { checkRequest, type AuthDeps, type Refusal } from '../auth/check';
-import type { User, UsersSource } from '../auth/users';
+import type { UsersSource } from '../auth/users';
 import type { Database } from '../db/database';
 import type { Repository } from '../db/repository';
 import { oneLine } from '../oneLine';
 import { relayRoute, type Tool } from '../relay/paths';
 import { sendRelay, type createRelay } from '../relay/relay';
+import type { Inventory } from '../store/inventory';
+import type { ServerStore } from '../store/store';
+import { createApi, type ApiAnswer } from './api';
+import { drain, readJson } from './body';
 import { createFront, readTarget, type Target } from './front';
+import { SECURITY_HEADERS } from './headers';
 import type { Metrics, Route } from './metrics';
 import { createPages } from './pages';
 import type { Asset, Site } from './site';
@@ -20,7 +25,11 @@ type Deps = {
   users: UsersSource;
   verify(hash: string, password: string, user: string): Promise<boolean>;
   relay: ReturnType<typeof createRelay>;
-  repository: Repository;
+  repository: Pick<Repository, 'lastVisit' | 'check'>;
+  store: ServerStore;
+  inventory: Inventory;
+  /** The time of day, ms. */
+  now(): number;
   /** What `/api/v1/status` answers. */
   status: { version: string; schema: number; engine: Database['engine'] };
   /** An audit line, on stdout, as the packs print theirs. */
@@ -31,6 +40,8 @@ type Deps = {
 /** Outside the base path and open to all: what watches the server has no login. */
 const OPEN = ['/healthz', '/readyz', '/metrics'];
 const RELAY = '/relay/';
+/** The longest body, 1 MiB. */
+const MAX_BODY = 1_048_576;
 const NOT_ALLOWED = { error: 'Method not allowed' };
 const UNCHECKED = 'BBUI cannot check logins at the moment. Try again later.';
 
@@ -45,7 +56,11 @@ function routeOf(rel: string): Route {
  * the path, its method and its answer. Nothing a request does may end the process: whatever throws
  * is a 500 and one log line.
  */
-export function createLiveHandler(deps: Deps): RequestListener {
+export function createLiveHandler(deps: Deps): {
+  handler: RequestListener;
+  /** Resolves once no request is being handled, its reader gone or not. */
+  idle(): Promise<void>;
+} {
   const { site, config, basePath, metrics, users, repository, log } = deps;
   const front = createFront({ basePath, metrics });
   const pages = createPages({ site, config, metrics, assets: 'private' });
@@ -55,22 +70,13 @@ export function createLiveHandler(deps: Deps): RequestListener {
     log,
   };
 
-  /** The API's routes by path, each with what it answers to a read. */
-  const api = new Map<string, (user: User) => Promise<unknown>>([
-    ['/api/v1/me', me],
-    ['/api/v1/status', async () => deps.status],
-  ]);
-
-  async function me({ name, role }: User): Promise<unknown> {
-    let visit: number | null;
-    try {
-      visit = await repository.lastVisit(name);
-    } catch {
-      // The pages need the user and the level, not the database. The repository has logged why.
-      return { user: name, role };
-    }
-    return { user: name, role, last_visit: visit === null ? null : new Date(visit).toISOString() };
-  }
+  const api = createApi({
+    store: deps.store,
+    inventory: deps.inventory,
+    lastVisit: (user) => repository.lastVisit(user),
+    status: deps.status,
+    now: deps.now,
+  });
 
   function json(
     req: IncomingMessage,
@@ -84,13 +90,39 @@ export function createLiveHandler(deps: Deps): RequestListener {
     front.text(req, res, route, status, JSON.stringify(body), headers);
   }
 
+  /** The audit line of a request, with the job it says it belongs to. */
+  function audit(req: IncomingMessage, fields: Omit<AuditFields, 'pack' | 'job'>): void {
+    const job = req.headers['x-bluebanquise-job']?.toString() ?? '';
+    deps.audit(auditLine({ ...fields, pack: 'bbui', job }));
+  }
+
   function refuse(req: IncomingMessage, res: ServerResponse, rel: string, refusal: Refusal): void {
-    const { status, headers, body, audit } = refusal;
-    if (audit !== null) {
-      const job = req.headers['x-bluebanquise-job']?.toString() ?? '';
-      deps.audit(auditLine({ ...audit, pack: 'bbui', hosts: '', result: 'refused', job }));
-    }
+    const { status, headers, body } = refusal;
+    if (refusal.audit !== null) audit(req, { ...refusal.audit, hosts: '', result: 'refused' });
     front.text(req, res, routeOf(rel), status, body, headers);
+  }
+
+  /** Sends an answer of the API. One with no body gives no length: on a 304, it would be the board's. */
+  async function reply(
+    req: IncomingMessage,
+    res: ServerResponse,
+    { status, body, headers }: ApiAnswer
+  ): Promise<void> {
+    const text = body === undefined ? '' : JSON.stringify(body);
+    const length = Buffer.byteLength(text);
+    res.writeHead(status, {
+      ...SECURITY_HEADERS,
+      'Cache-Control': 'no-store',
+      ...(length > 0 && { 'Content-Type': 'application/json', 'Content-Length': length }),
+      ...headers,
+    });
+    metrics.count('api', status);
+    if (status === 413) {
+      // The whole answer goes now, and the connection closes once the client has stopped sending.
+      res.write(text);
+      await drain(req);
+      res.end();
+    } else res.end(req.method === 'HEAD' ? undefined : text);
   }
 
   async function forward(
@@ -124,9 +156,12 @@ export function createLiveHandler(deps: Deps): RequestListener {
     const tool = rel.startsWith(RELAY) ? relayRoute(rel.slice(RELAY.length)) : null;
     const { authorization, 'content-type': contentType } = req.headers;
     const request = { method, path: rel, authorization, contentType };
+    // Before the check, which needs its level.
+    const route = api.match(method, rel);
+    const level = tool?.level ?? (route !== null && 'level' in route ? route.level : null);
     // Before the check: it reads the same users, and they may change while it runs.
     const readable = users.readable();
-    const checked = await checkRequest(request, tool?.level ?? null, auth);
+    const checked = await checkRequest(request, level, auth);
     if ('refusal' in checked) {
       // users.yml is broken, so a good login may fail: an open page would take a 401 for the last
       // word and stop asking. The same answer to any login, known or not. Without one, the 401 is
@@ -140,14 +175,23 @@ export function createLiveHandler(deps: Deps): RequestListener {
       return;
     }
 
-    const read = api.get(rel);
     if (tool !== null) {
       if (method === 'GET') await forward(res, tool, query);
       else json(req, res, 'relay', 405, NOT_ALLOWED, { Allow: 'GET' });
-    } else if (read) {
-      if (method === 'GET' || method === 'HEAD') {
-        json(req, res, 'api', 200, await read(checked.user));
-      } else json(req, res, 'api', 405, NOT_ALLOWED, { Allow: 'GET, HEAD' });
+    } else if (route !== null && 'allow' in route) {
+      json(req, res, 'api', 405, NOT_ALLOWED, { Allow: route.allow });
+    } else if (route !== null) {
+      const { name: user, role } = checked.user;
+      const answer = await route.run({
+        // A login passed: there is a header.
+        who: { user, role, authorization: authorization ?? '' },
+        query,
+        ifNoneMatch: req.headers['if-none-match'],
+        body: () => readJson(req, MAX_BODY),
+      });
+      // Even for a reader who left: what is written is written.
+      if (answer.audit) audit(req, { ...answer.audit, user });
+      if (!res.closed) await reply(req, res, answer);
     } else if (routeOf(rel) !== 'other') {
       json(req, res, routeOf(rel), 404, { error: 'Not found' });
     } else if (front.reads(req, res)) {
@@ -176,20 +220,32 @@ export function createLiveHandler(deps: Deps): RequestListener {
     if (rel !== null) await guarded(req, res, rel, target.search.slice(1));
   }
 
-  return (req, res) => {
+  // The work of each request, not its connection: a write goes on without its reader.
+  const underWay = new Set<Promise<void>>();
+  const handler: RequestListener = (req, res) => {
     const target = readTarget(req.url ?? '');
     if (target === null) {
       front.badRequest(req, res);
       return;
     }
     // A throw in a request listener ends the process: answer() turns every one into a rejection.
-    answer(req, res, target).catch((error: unknown) => {
-      const { path } = target;
-      const shown = path.startsWith(basePath) ? path.slice(basePath.length - 1) : path;
-      log(`${req.method} ${shown} failed: ${oneLine(error)}`);
-      // Too late for a 500: a cut connection tells the reader that the answer is not whole.
-      if (res.headersSent) res.destroy();
-      else json(req, res, routeOf(shown), 500, { error: 'Internal error' });
-    });
+    const work = answer(req, res, target)
+      .catch((error: unknown) => {
+        const { path } = target;
+        const shown = path.startsWith(basePath) ? path.slice(basePath.length - 1) : path;
+        log(`${req.method} ${shown} failed: ${oneLine(error)}`);
+        // Too late for a 500: a cut connection tells the reader that the answer is not whole.
+        if (res.headersSent) res.destroy();
+        else json(req, res, routeOf(shown), 500, { error: 'Internal error' });
+      })
+      .finally(() => underWay.delete(work));
+    underWay.add(work);
+  };
+
+  return {
+    handler,
+    async idle() {
+      while (underWay.size > 0) await Promise.all(underWay);
+    },
   };
 }

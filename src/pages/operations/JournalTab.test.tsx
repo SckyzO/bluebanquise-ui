@@ -103,7 +103,7 @@ describe('JournalTab', () => {
   it('says "in 3 batches"', async () => {
     renderTab('/operations', 'operator', (s) => {
       s.store.recordAction(
-        { hosts: ['c001', 'c002'], action: 'Power off', text: 'rack move', batches: 3 },
+        { hosts: expand('c[001-017]'), action: 'Power off', text: 'rack move', batches: 3 },
         'jdoe'
       );
       s.store.recordAction(

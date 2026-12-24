@@ -12,14 +12,17 @@ import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
   checkClaim,
+  checkFirstSeen,
   checkNote,
   checkRelease,
   checkSilenceLink,
   logbookFields,
   needUser,
 } from '../store/checks';
-import { endedClaims, leave, releaseOf, takeOf, type StoreClaim } from '../store/claims';
-import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
+import { RELEASE, claimEvent, endedClaims, leave, releaseOf, takeOf } from '../store/claims';
+import { ENTRY_PREFIX, NO_FIELDS, type StoreEntry } from '../store/entries';
+import { StoreError } from '../store/errors';
+import { firstSeenChange } from '../store/firstSeen';
 import { expireSilence, silenceState } from './alerts';
 import { notResponding } from './slurm';
 import { supervisionState } from './supervision';
@@ -49,8 +52,6 @@ export function write(w: World, entry: Omit<StoreEntry, 'id'>): StoreEntry {
   return made;
 }
 
-const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
-
 /**
  * Adds a note on hosts, one entry for all of them. Throws, and changes nothing, for no host, an unknown host,
  * an empty user or a text that is not one line of 1 to `STORE_TEXT_MAX` characters.
@@ -62,12 +63,12 @@ export function addNote(
   user: string,
   at = w.now
 ): StoreEntry {
-  checkNote(hosts, text, user, known(w));
+  const kept = checkNote(hosts, text, user, known(w));
   return write(w, {
     kind: 'note',
     hosts: [...hosts],
     action: null,
-    text: text.trim(),
+    text: kept,
     ...NO_FIELDS,
     by: user,
     at,
@@ -101,37 +102,22 @@ export function addLogbookEntry(
 /**
  * Records an action sent through BBUI. The text is the reason, one line of at most
  * `STORE_TEXT_MAX` characters, or empty for an action that asked none; no host is a silence with no
- * host matcher. Throws, and changes nothing, for an unknown host, an empty user or a refused text.
+ * host matcher. Kept as `checkActionRecord` gives it; throws, and changes nothing, for what it refuses.
  */
 export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): StoreEntry {
-  checkActionRecord(record, user, known(w));
+  const kept = checkActionRecord(record, user, w.now, known(w));
   return write(w, {
     kind: 'action',
-    hosts: [...record.hosts],
-    action: record.action,
-    text: record.text.trim(),
+    hosts: [...kept.hosts],
+    action: kept.action,
+    text: kept.text,
     ...NO_FIELDS,
     by: user,
     at,
     // Only the records that carry it: the others' entries keep their shape.
-    ...(record.outSince === undefined ? {} : { outSince: record.outSince }),
-    ...(record.batches === undefined ? {} : { batches: record.batches }),
+    ...(kept.outSince === undefined ? {} : { outSince: kept.outSince }),
+    ...(kept.batches === undefined ? {} : { batches: kept.batches }),
   });
-}
-
-const claimEvent = (hosts: string[], action: string, text: string, by: string, at: number) => ({
-  kind: 'claim' as const,
-  hosts: [...hosts],
-  action,
-  text,
-  ...NO_FIELDS,
-  by,
-  at,
-});
-
-/** The claim that holds the host, if any: a host is in one claim at most. */
-export function claimOf(w: World, name: string): StoreClaim | undefined {
-  return w.bbui.claims.find((c) => c.hosts.includes(name));
 }
 
 /**
@@ -158,14 +144,13 @@ export function claimHosts(
 
 /**
  * The user lets go of their hosts among these, and writes `release`; the other hosts stay as they
- * are. Throws, and changes nothing, for an unknown host, or when the user holds none of them: the
- * store's 409.
+ * are. Throws, and changes nothing, for an unknown host, or when the user holds none of them.
  */
 export function releaseHosts(w: World, hosts: string[], user: string): void {
   checkRelease(hosts, user, known(w));
   const mine = releaseOf(w.bbui.claims, hosts, user);
   w.bbui.claims = leave(w.bbui.claims, mine);
-  write(w, claimEvent(mine, 'release', '', user, w.now));
+  write(w, claimEvent(mine, RELEASE, '', user, w.now));
 }
 
 /**
@@ -198,7 +183,7 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
 export function linkSilence(w: World, silenceId: string, hosts: string[]): void {
   checkSilenceLink(hosts, known(w));
   if (!w.silences.some((s) => s.id === silenceId)) {
-    throw new Error(`No silence has the id ${silenceId}`);
+    throw new StoreError('unknown', `No silence has the id ${silenceId}`);
   }
   w.bbui.silenceLinks.push({ silence: silenceId, hosts: [...new Set(hosts)] });
 }
@@ -263,33 +248,21 @@ export function markRead(w: World, user: string, at = w.now): number {
   return at;
 }
 
-// A first-seen key not sent for this long goes (store design, section 10).
-const FIRST_SEEN_KEPT = 86_400_000;
-
 /**
  * A UI reports the signals it shows that have no time of their own, `<host>|<cause>`: a key the
- * store holds keeps its time, a new one takes `at`. A key goes a day after it was last sent, not at
- * once: a UI whose pack went stale sends none, and the times must not start over when the pack comes
- * back. The revision moves only when a key comes or goes, as the board shows the times alone. Who
- * may report is the caller's to check (src/sim/store.ts), as for the journal: a viewer's report
- * changes nothing there, and the server answers it 403.
+ * store holds keeps its time, a new one takes the time `checkFirstSeen` keeps of `at`. A key goes a
+ * day after it was last sent, not at once: a UI whose pack went stale sends none, and the times
+ * must not start over when the pack comes back (`firstSeenChange`). The revision moves only when a
+ * key comes or goes, as the board shows the times alone. Throws, and changes nothing, for a time or
+ * a key `checkFirstSeen` refuses. Who may report is the caller's to check (src/sim/store.ts), as
+ * for the other writes.
  */
 export function reportFirstSeen(w: World, at: number, keys: string[]): void {
+  const since = checkFirstSeen(at, keys, w.now);
   const { firstSeen } = w.bbui;
-  let changed = false;
-  for (const [key, seen] of firstSeen) {
-    if (w.now - seen.lastSent < FIRST_SEEN_KEPT) continue;
-    firstSeen.delete(key);
-    changed = true;
-  }
-  for (const key of keys) {
-    const seen = firstSeen.get(key);
-    if (seen !== undefined) {
-      seen.lastSent = w.now;
-    } else {
-      firstSeen.set(key, { at, lastSent: w.now });
-      changed = true;
-    }
-  }
-  if (changed) w.bbui.revision++;
+  const { gone, fresh, kept } = firstSeenChange(firstSeen, keys, w.now);
+  for (const key of gone) firstSeen.delete(key);
+  for (const key of fresh) firstSeen.set(key, { at: since, lastSent: w.now });
+  for (const key of kept) firstSeen.get(key)!.lastSent = w.now;
+  if (gone.length > 0 || fresh.length > 0) w.bbui.revision++;
 }

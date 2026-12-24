@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
+import { notSentName } from '../../data/actionNames';
 import type { ActionJob, Snapshot } from '../../data/model';
 import type { ActionRequest } from '../../data/runAction';
 import { useSnapshot, useSource } from '../../data/source';
@@ -11,7 +12,6 @@ import { takeOutNext } from './takeOut';
 import {
   BatchContext,
   NOT_SENT_ROLE,
-  notSentName,
   type BatchState,
   type Batches,
   type SendKey,

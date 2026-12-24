@@ -1,12 +1,13 @@
 import { expect } from 'vitest';
-import { storeContract } from '../store/contract';
+import { planContract, storeContract, type PlanHarness } from '../store/contract';
 import { silence } from './alerts';
 import { simStore } from './store';
 import { createWorld } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-storeContract('the simulated store', () => {
+// A fresh world for each case.
+function harness(): PlanHarness {
   const w = createWorld(NOW);
   // The seeded store's entries, claims and plans name these nodes: the suite writes on others.
   const { entries, claims, plans } = w.bbui;
@@ -26,4 +27,7 @@ storeContract('the simulated store', () => {
     silence: (hosts) =>
       silence(w, { hosts, endsAt: w.now + 3_600_000, comment: 'contract' }, 'jdoe'),
   };
-});
+}
+
+storeContract('the simulated store', harness);
+planContract('the plans of the simulated store', harness);

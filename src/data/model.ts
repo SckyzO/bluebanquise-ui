@@ -287,7 +287,10 @@ export interface BoardEntry {
   /** `note`, `logbook`, `action`, `claim` or `plan` today; a kind the client does not know is kept. */
   kind: string;
   hosts: string[];
-  /** The action's name, or the claim's event; null for a note or a logbook entry. */
+  /**
+   * The action's name, or the claim's event; null for a note or a logbook entry, and for a viewer
+   * when the action's name is not one of BBUI's own.
+   */
   action: string | null;
   by: string;
   /** When, in ms. */

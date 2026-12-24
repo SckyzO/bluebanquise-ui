@@ -35,23 +35,24 @@ function nodesOf(set: string): string[] | null {
 /**
  * What BBUI keeps about a host, newest first. A note or entry whose time does not parse, or whose
  * text is empty, is dropped, and so is a note whose node set does not expand; so is a claim whose
- * time does not parse.
+ * time does not parse. A null text is one a viewer may not read: the entry is kept, with an empty
+ * text, as it still says that something was written down, by whom and when.
  */
 export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
   const notes: HostStore['notes'] = [];
   for (const n of wire.notes) {
     const at = Date.parse(n.created_at);
     const hosts = nodesOf(n.hosts);
-    if (Number.isNaN(at) || hosts === null || n.text.trim() === '') continue;
-    notes.push({ id: n.id, hosts, text: n.text, by: n.author, at });
+    if (Number.isNaN(at) || hosts === null || n.text?.trim() === '') continue;
+    notes.push({ id: n.id, hosts, text: n.text ?? '', by: n.author, at });
   }
   const logbook: HostStore['logbook'] = [];
   for (const e of wire.logbook) {
     const at = Date.parse(e.created_at);
-    if (Number.isNaN(at) || e.text.trim() === '') continue;
+    if (Number.isNaN(at) || e.text?.trim() === '') continue;
     logbook.push({
       id: e.id,
-      text: e.text,
+      text: e.text ?? '',
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,
