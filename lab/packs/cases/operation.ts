@@ -7,7 +7,10 @@ import { power as switchPower, reset } from '../world.ts';
 import type { Case, Situation } from './situation.ts';
 
 const NODES = ['c001', 'c002', 'g001'];
-/** The real worker reads the BMCs every 3 s. One that does not answer holds that read for 10 s. */
+/**
+ * The real worker reads the BMCs every 3 s. A `slow` one holds that read for about 20 s: 10 s for the
+ * systems, then up to 10 s more for the root, which the report on the failure asks for (debug_bmc).
+ */
 const STATE_MS = 40_000;
 const JOB_MS = 30_000;
 
@@ -115,14 +118,15 @@ async function occupy(c: Client, hosts: string): Promise<void> {
 const freed = (c: Client): Promise<void> =>
   until('c001 to be free', async () => (await newestJob(c, 'c001'))?.state !== 'running', JOB_MS);
 
-/** The console of the host, asked with what the first answer gave. */
+/** The console of the host, asked with what an earlier answer gave, the first one by default. */
 const consoleSince = (
-  query: (first: { offset: number; inode: number }) => string,
-  status = 200
+  query: (last: { offset: number; inode: number }) => string,
+  status = 200,
+  answer = 'console/first'
 ): Step =>
   get((host, seen) => {
-    const first = given(seen, 'console/first') as { offset: number; inode: number };
-    return `/api/hosts/${host}/console?${query(first)}`;
+    const last = given(seen, answer) as { offset: number; inode: number };
+    return `/api/hosts/${host}/console?${query(last)}`;
   }, status);
 
 export const SITUATIONS: Situation<Client>[] = [
@@ -308,6 +312,15 @@ export const SITUATIONS: Situation<Client>[] = [
           },
         },
         step: consoleSince(({ offset, inode }) => `offset=${offset}&inode=${inode}`),
+      },
+      {
+        // An offset counted wrong in `grown` would give again, or skip, what was written.
+        name: 'caught-up',
+        step: consoleSince(
+          ({ offset, inode }) => `offset=${offset}&inode=${inode}`,
+          200,
+          'console/grown'
+        ),
       },
       {
         name: 'other-inode',

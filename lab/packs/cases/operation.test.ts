@@ -42,6 +42,21 @@ it('expects every case: a job after an accepted write, and its AUDIT line or non
   expect(expected.get('console/negative')?.status).toBe(500);
 });
 
+it('asks a console that has grown with what the last answer gave, not the first', () => {
+  const answer = (name: string, offset: number) => ({
+    case: name,
+    part: 'answer' as const,
+    host: 'g001',
+    body: { offset, inode: 5, reset: false, text: '' },
+  });
+  const { step } = SITUATIONS.find((s) => s.name === 'console')!.cases!.find(
+    (c) => c.name === 'caught-up'
+  )!;
+  expect(step.path('g001', [answer('console/first', 7), answer('console/grown', 9)])).toBe(
+    '/api/hosts/g001/console?offset=9&inode=5'
+  );
+});
+
 it('says where the text of a console starts', () => {
   const log = [
     '',

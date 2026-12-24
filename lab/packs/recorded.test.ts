@@ -61,6 +61,17 @@ it('wants the series that says a host was never probed', () => {
   expect(ok).toBe(false);
 });
 
+it('has nothing more to give once a console is read to its end', () => {
+  for (const side of ['real', 'lab']) {
+    const { seen } = json(`operation.${side}.json`);
+    // The same text on both sides would be no difference.
+    expect(seen.find((one) => one.case === 'console/caught-up')?.body, side).toMatchObject({
+      reset: false,
+      text: '',
+    });
+  }
+});
+
 it('fails when the worker had read the power states before the first situation', () => {
   const { ok, text } = reportOf(packOf('operation'), (real) => {
     const answerOf = (name: string) => real.seen.find((seen) => seen.case === name)!;

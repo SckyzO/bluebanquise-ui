@@ -257,8 +257,6 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
     },
     names: { check_bmc: /Could not read Systems|no answer from/ },
     events: ['Error'],
-    // Operation powers c002 through this BMC.
-    after: { real: cleanNodes, lab: async () => {} },
   },
   {
     name: 'gpu-hot',
