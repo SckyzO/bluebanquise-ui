@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { usePreferences } from '../app/preferencesContext';
 import { useRole } from '../app/role';
+import { onRulesTab } from '../app/rulesTab';
 import { useTimeRange } from '../app/timeRangeContext';
 import {
   addFilter,
@@ -114,7 +115,7 @@ export function SavedFilters({ page }: { page: FilterPage }) {
   const { canRead } = useRole();
   const noGroup = page === 'hosts' && !canRead;
   const applied = noGroup ? withParams(params, ['group'], new URLSearchParams()) : params;
-  const onRules = page === 'alerts' && params.get('tab') === 'rules';
+  const onRules = page === 'alerts' && onRulesTab(params);
   const saved = preferences.savedFilters.filter((f) => f.page === page);
   return (
     <div className="flex items-center gap-2">

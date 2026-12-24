@@ -1,3 +1,4 @@
+import { onRulesTab } from './rulesTab';
 import { rangePhrase } from './timeRange';
 
 export type FilterPage = 'alerts' | 'hosts' | 'logs';
@@ -87,7 +88,7 @@ export function defaultFilterName(page: FilterPage, search: string): string {
   let range: string | null = null;
   const parts: string[] = [];
   const params = new URLSearchParams(search);
-  const ofRules = params.get('tab') === 'rules';
+  const ofRules = onRulesTab(params);
   params.delete('tab');
   for (const [key, value] of params) {
     if (key === 'range') range = rangePhrase(value);

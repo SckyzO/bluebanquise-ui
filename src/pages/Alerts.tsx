@@ -2,6 +2,7 @@ import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
 import { useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router';
 import { alertmanagerUrl, prometheusAlertsUrl } from '../app/links';
+import { RULES_KEYS, RULES_TAB } from '../app/rulesTab';
 import { withParams } from '../app/withParams';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
 import { SavedFilters } from '../components/SavedFilters';
@@ -13,12 +14,12 @@ import { ALERT_FILTER_KEYS } from './alerts/filterParams';
 import { RulesTab } from './alerts/RulesTab';
 import { defineTabs } from './tabParam';
 
-const TABS = defineTabs(['alerts', 'rules']);
+const TABS = defineTabs(['alerts', RULES_TAB]);
 
 /** What each tab keeps in the address, both of them `q`: none of it follows into the other. */
 const TAB_PARAMS = {
   alerts: [...ALERT_FILTER_KEYS, 'alert'],
-  rules: ['q', 'rule'],
+  [RULES_TAB]: RULES_KEYS,
 };
 
 const selectAlerts = (s: Snapshot) => s.alerts;
@@ -37,7 +38,7 @@ export function Alerts() {
   const { links } = useConfig();
   const [params, setParams] = useSearchParams();
   const tab = TABS.of(params.get('tab'));
-  const onRules = tab === 'rules';
+  const onRules = tab === RULES_TAB;
   const rules = useSyncExternalStore(onRules ? source.subscribe : notRead, source.get);
 
   // Alerts, the first tab, has no parameter. A tab change replaces the entry, as on Hosts.
@@ -73,7 +74,7 @@ export function Alerts() {
             Alerts
           </Tabs.Trigger>
           <Tabs.Trigger
-            value="rules"
+            value={RULES_TAB}
             badge={rules.data === null ? undefined : new Set(rules.data.map((r) => r.name)).size}
           >
             Rules
@@ -82,7 +83,7 @@ export function Alerts() {
         <Tabs.Panel value="alerts">
           <AlertsTab />
         </Tabs.Panel>
-        <Tabs.Panel value="rules">
+        <Tabs.Panel value={RULES_TAB}>
           <RulesTab rules={rules} onRetry={source.refresh} />
         </Tabs.Panel>
       </Tabs>

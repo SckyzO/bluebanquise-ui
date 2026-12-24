@@ -10,6 +10,7 @@ import {
 import { Info } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import type { RulesFilter } from '../../app/rulesTab';
 import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
 import { SEVERITY } from '../../components/severity';
@@ -246,7 +247,7 @@ export function RulesTab({ rules, onRetry }: { rules: Part<AlertRule[]>; onRetry
   const shown = useMemo(() => filterRows(rows ?? [], chip), [rows, chip]);
 
   /** An empty value leaves the address. */
-  const set = (next: { rule?: string; q?: string }) =>
+  const set = (next: RulesFilter) =>
     setParams(
       (current) =>
         withParams(

@@ -1,3 +1,4 @@
+import { onRulesTab, rulesParams } from '../app/rulesTab';
 import type { FilterPage } from '../app/savedFilters';
 import { alertFilterFromParams, alertFilterToParams } from './alerts/filterParams';
 import { ruleChipOf } from './alerts/ruleRows';
@@ -27,13 +28,10 @@ export function pageSearch(
   range: string,
   known: ReadonlySet<string>
 ): string {
-  if (page === 'alerts' && current.get('tab') === 'rules') {
-    const p = new URLSearchParams({ tab: 'rules' });
+  if (page === 'alerts' && onRulesTab(current)) {
     const chip = ruleChipOf(current.get('rule'));
-    if (chip !== 'all') p.set('rule', chip);
-    const q = current.get('q') ?? '';
-    if (q !== '') p.set('q', q);
-    return p.toString();
+    const rule = chip === 'all' ? '' : chip;
+    return rulesParams({ rule, q: current.get('q') ?? '' }).toString();
   }
   if (page === 'alerts') return alertFilterToParams(alertFilterFromParams(current)).toString();
   if (page === 'logs') {

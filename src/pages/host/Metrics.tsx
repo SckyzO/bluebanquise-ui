@@ -7,6 +7,7 @@ import { refreshErrorOf } from '../../data/refreshError';
 import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { levelOf, ruleAlertsKnown, ruleNote } from '../../data/thresholds';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
+import { rulesParams } from '../../app/rulesTab';
 import { rangePhrase } from '../../app/timeRange';
 import { useTimeRange } from '../../app/timeRangeContext';
 import { formatAxis, useTimeZone, zoneSuffix } from '../../app/time';
@@ -81,10 +82,7 @@ function RuleText({
         </>
       )}
       {rule !== null && (
-        <Link
-          href={`/alerts?${new URLSearchParams({ tab: 'rules', q: rule })}`}
-          className="text-xs"
-        >
+        <Link href={`/alerts?${rulesParams({ q: rule })}`} className="text-xs">
           {rule}
         </Link>
       )}
