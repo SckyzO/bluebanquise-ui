@@ -27,7 +27,7 @@ describe('fromConsole', () => {
     const tones = fromConsole(
       answer(
         [
-          '[conman] power reset through bluebanquise-power',
+          '<ConMan> Console [c001] connected to "ssh.exp" (pid 1106).',
           '[  OK  ] Started OpenSSH server daemon.',
           '[10834.551902] EXT4-fs error (device nvme0n1p3): reading directory lblock 0',
           '[    2.418233] mlx5_core 0000:a1:00.0: firmware version: 28.43.1014',
@@ -36,5 +36,15 @@ describe('fromConsole', () => {
       )
     ).map((l) => l.tone);
     expect(tones).toEqual(['dim', 'ok', 'err', null, 'err']);
+  });
+
+  it('looks past the date conman puts in front of a line, and keeps it in the text', () => {
+    const expected = [
+      { text: '<ConMan> Console [c001] log opened at 2026-12-24 09:30:33 UTC.', tone: 'dim' },
+      { text: '2026-12-24 09:30:33 c001 login: ', tone: null },
+      { text: '2026-12-24 09:30:36 [  OK  ] Started OpenSSH', tone: 'ok' },
+      { text: '2026-12-24 09:30:37 [FAILED] Failed to start Slurm node daemon.', tone: 'err' },
+    ];
+    expect(fromConsole(answer(expected.map((l) => l.text).join('\n')))).toEqual(expected);
   });
 });

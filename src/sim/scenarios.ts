@@ -335,7 +335,7 @@ const rack: Scenario = {
           later(i * 70, (w) => {
             const h = host(w, name);
             h.power = { state: 'on', detail: '' };
-            const up = bootSequence(w, h, 0, 'on');
+            const up = bootSequence(w, h, 0);
             after(w, up, () => {
               if (h.power.state === 'on') restoreNode(w, h);
             });

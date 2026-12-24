@@ -14,7 +14,7 @@ const PARALLEL = 16;
 const BATCH_MS = 1300;
 // Time between two lines of a boot, and the time the host needs after the last one to be up.
 const LINE_MS = 260;
-const SETTLE_MS = 400;
+const SETTLE_MS = 920;
 
 // The action of the pack API of each of ours (lib/common.py ACTIONS): the device of the next boot
 // is another action than the power.
@@ -29,19 +29,35 @@ const PACK_ACTION: Record<PowerAction, 'power' | 'boot'> = {
 
 const BANNER = ['Rocky Linux 9.6 (Blue Onyx)', 'Kernel 5.14.0-570.17.1.el9_6.x86_64 on x86_64', ''];
 
-/** The console of a host that has been up for a while: the conman note, the banner, the prompt. */
-export function initialConsole(name: string): string[] {
+// The date and time as conman writes them, UTC: `2026-12-24 09:30:33`.
+const dateOf = (at: number) => new Date(at).toISOString().slice(0, 19).replace('T', ' ');
+
+// A line of a console: conman puts the date in front of each one, an empty one too.
+const dated = (at: number, text: string) => `${dateOf(at)} ${text}`;
+
+/**
+ * The console of a host up since `at`: the notes conman writes when it opens the log and connects,
+ * which have no date in front, then the banner and the prompt.
+ */
+export function initialConsole(name: string, at: number): string[] {
   return [
-    `[conman] console of ${name} (${name}-bmc, IPMI SOL), read only, following`,
-    ...BANNER,
-    `${name} login: `,
+    '',
+    `<ConMan> Console [${name}] log opened at ${dateOf(at)} UTC.`,
+    '',
+    `<ConMan> Console [${name}] connected to "ssh.exp" (pid 1106).`,
+    ...[...BANNER, `${name} login: `].map((text) => dated(at, text)),
   ];
 }
 
-/** Adds a line to the console of a host, within the console cap. */
-export function consolePush(w: World, h: SimHost, text: string): void {
-  h.console.push(text);
-  if (h.console.length > w.caps.console) h.console.splice(0, h.console.length - w.caps.console);
+/**
+ * Adds a line, dated `at`, to the console of a host, within the console cap. The bytes of the lines
+ * the cap drops go to `consoleDropped`, so that the offsets of the log go on.
+ */
+export function consolePush(w: World, h: SimHost, text: string, at = w.now): void {
+  h.console.push(dated(at, text));
+  for (const line of h.console.splice(0, Math.max(0, h.console.length - w.caps.console))) {
+    h.consoleDropped += new TextEncoder().encode(line).length + 1;
+  }
 }
 
 /** The console of a host, read through the console JSON of the pack: the oldest line first. */
@@ -49,15 +65,13 @@ export function consoleOf(w: World, name: string): ConsoleLine[] {
   return fromConsole(consoleWire(host(w, name)));
 }
 
-function bootLines(h: SimHost, reason: 'on' | 'reset'): string[] {
+function bootLines(h: SimHost): string[] {
   const hw = required(h.inv.hw, `the hardware group of ${h.inv.name}`);
   const vendor = hw.includes('dell')
     ? `Dell Inc. PowerEdge ${hw.split('_').pop()!.toUpperCase()}`
     : 'Supermicro AS-2125HS-TNR';
   const gpus = h.group.gpus > 0;
   return [
-    '',
-    `[conman] power ${reason} through bluebanquise-power`,
     `${vendor}: BIOS initialization`,
     'Initializing system memory: 256 GB ... OK',
     gpus
@@ -91,13 +105,8 @@ function bootLines(h: SimHost, reason: 'on' | 'reset'): string[] {
  * ends with the login prompt. A host powered off meanwhile writes no more. Gives the time, in ms
  * from now, at which the host is up, and records it as the host's `upAt`.
  */
-export function bootSequence(
-  w: World,
-  h: SimHost,
-  delayMs: number,
-  reason: 'on' | 'reset' = 'on'
-): number {
-  const lines = bootLines(h, reason);
+export function bootSequence(w: World, h: SimHost, delayMs: number): number {
+  const lines = bootLines(h);
   lines.forEach((text, i) => {
     after(w, delayMs + (i + 1) * LINE_MS, () => {
       if (h.power.state === 'on') consolePush(w, h, text);
@@ -124,11 +133,10 @@ function apply(w: World, h: SimHost, action: PowerAction): { ok: boolean; detail
   if (action === 'off' && h.power.state !== 'off') {
     h.power = { state: 'off', detail: '' };
     if (h.slurm !== null) loseNode(w, h);
-    consolePush(w, h, '[conman] power off through bluebanquise-power');
   } else if (action === 'reset' || (action === 'on' && h.power.state !== 'on')) {
     if (h.slurm !== null) killJobs(w, h);
     h.power = { state: 'on', detail: '' };
-    const up = bootSequence(w, h, 0, action === 'reset' ? 'reset' : 'on');
+    const up = bootSequence(w, h, 0);
     // Slurm sees the node again when it has booted, unless something powered it off meanwhile or
     // its slurmd fails.
     if (h.slurm !== null) {
