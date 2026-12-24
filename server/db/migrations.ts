@@ -16,13 +16,16 @@ export type OpenOptions = {
 export type Session = {
   run(sql: string): Promise<void>;
   query(sql: string, params?: Value[]): Promise<Row[]>;
-  /** Copies the database before a change and gives the copy's name; null when the engine makes none. */
-  copy(): Promise<string | null>;
   /**
-   * How to go back, for the refusal of a newer schema, given the version of BBUI that first went
-   * past this one. Empty when there is no way back.
+   * Copies the database, at schema `from`, before a change and gives the copy's name; null when the
+   * engine makes none.
    */
-  goBack(appVersion: string): string;
+  copy(from: number): Promise<string | null>;
+  /**
+   * How to go back, for the refusal of a newer schema, given the last schema this version knows.
+   * Empty when there is no way back.
+   */
+  goBack(schema: number): string;
 };
 
 /** The name of its file, without the engine: `0001_users`. */
@@ -66,20 +69,17 @@ export const POSTGRES_MIGRATIONS = readMigrations(
 /** Brings the database to the last migration, in the transaction the engine holds. */
 export async function migrate(session: Session, options: OpenOptions): Promise<Opened> {
   const { migrations, appVersion, now } = options;
-  const applied = await session.query(
-    'SELECT version, app_version FROM schema_migrations ORDER BY version'
-  );
+  const applied = await session.query('SELECT version FROM schema_migrations ORDER BY version');
   const from = Number(applied.at(-1)?.version ?? 0);
   const schema = migrations.at(-1)?.version ?? 0;
-  const newer = applied.find((row) => Number(row.version) > schema);
-  if (newer) {
-    const back = session.goBack(String(newer.app_version));
+  if (from > schema) {
+    const back = session.goBack(schema);
     throw new DbError(
       `the database is at schema ${from}, this BBUI knows up to ${schema}: run a newer image${back && `, or ${back}`}`
     );
   }
   const pending = migrations.filter(({ version }) => version > from);
-  const copy = pending.length > 0 && from > 0 ? await session.copy() : null;
+  const copy = pending.length > 0 && from > 0 ? await session.copy(from) : null;
   for (const migration of pending) {
     try {
       await session.run(migration.sql);

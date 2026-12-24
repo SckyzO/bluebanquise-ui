@@ -312,8 +312,8 @@ describe('describeDatabase', () => {
     ['sqlite', { from: 1, schema: 1, copy: null }, 'SQLite database at schema 1'],
     [
       'sqlite',
-      { from: 1, schema: 2, copy: 'bbui.db.before-0.6.0' },
-      'SQLite database moved from schema 1 to 2, copy in bbui.db.before-0.6.0',
+      { from: 1, schema: 2, copy: 'bbui.db.schema-1.before-0.6.0' },
+      'SQLite database moved from schema 1 to 2, copy in bbui.db.schema-1.before-0.6.0',
     ],
     ['postgresql', { from: 0, schema: 1, copy: null }, 'new PostgreSQL database at schema 1'],
     [

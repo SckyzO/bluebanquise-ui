@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -187,10 +187,11 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
     /** Opens the database; the test, or the end of it, closes it. */
     async function open(
       migrations: Migration[],
-      { appVersion = '0.5.0', at = url, lockWaitMs = 5000 } = {}
+      { appVersion = '0.5.0', at = url, lockWaitMs = 5000, clock = now } = {}
     ): Promise<Database> {
       const log = (line: string) => logs.push(line);
-      const db = await openPostgres(at, { migrations, appVersion, now, lockWaitMs, log });
+      const options = { migrations, appVersion, now: clock, lockWaitMs, log };
+      const db = await openPostgres(at, options);
       let closed = false;
       const opened: Database = {
         ...db,
@@ -302,6 +303,28 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(await first).toMatch(/^migration 0001_slow failed: .*Connection terminated/);
     });
 
+    it('a start that vanished holds nobody up', async () => {
+      const { proxy, at } = await throughProxy();
+      // The migrator reads the clock between two statements, once it has the lock.
+      const clock = () => {
+        proxy.silence();
+        return now();
+      };
+      const first = refusal(open([one], { at, clock }));
+      await vi.waitFor(async () => {
+        const { rows } = await admin.query(
+          `SELECT state, query FROM pg_stat_activity JOIN pg_locks USING (pid)
+           WHERE locktype = 'advisory' AND granted AND datname = $1`,
+          [name]
+        );
+        expect(rows).toEqual([{ state: 'idle in transaction', query: one.sql }]);
+      }, 5000);
+      expect((await open([one])).opened).toEqual({ from: 0, schema: 1, copy: null });
+      // The first start hears nothing of it until its connection is cut.
+      proxy.close();
+      expect(await first).toContain('Connection terminated');
+    });
+
     it('gives numbers for BIGINT', async () => {
       const db = await openDatabase(
         { engine: 'postgresql', url },
@@ -367,6 +390,12 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
           /ENOENT.*\/no\/ca\.pem/,
         ],
         [
+          'an unknown sslnegotiation',
+          { search: '?sslnegotiation=maybe', password },
+          '',
+          /Invalid sslnegotiation value: "maybe"/,
+        ],
+        [
           'a port out of range',
           { search: '?port=99999', password },
           `${new URL(server).hostname}:99999`,
@@ -416,6 +445,41 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       );
       expect(await db.query('SELECT 1 AS one')).toEqual([{ one: 1 }]);
       expect(logs).toHaveLength(3);
+    });
+
+    it('opens new connections after its certificate has gone', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'bbui-pg-'));
+      try {
+        const ca = join(dir, 'ca.pem');
+        writeFileSync(ca, 'a certificate');
+        const db = await open([one], { at: `${url}?sslmode=disable&sslrootcert=${ca}` });
+        // Five queries hold the whole pool, and a sixth waits for a connection.
+        const sleeps = Array<string>(5).fill('SELECT pg_sleep(60)');
+        const answers = Promise.allSettled(
+          [...sleeps, 'SELECT 1 AS one'].map((sql) => db.query(sql))
+        );
+        await vi.waitFor(async () => {
+          const { rows } = await admin.query(
+            "SELECT query FROM pg_stat_activity WHERE datname = $1 AND state = 'active'",
+            [name]
+          );
+          expect(rows).toEqual(sleeps.map((query) => ({ query })));
+        }, 2000);
+        rmSync(ca);
+        expect(await terminate()).toBe(5);
+        const message = 'terminating connection due to administrator command';
+        const cut = { status: 'rejected', reason: expect.objectContaining({ message }) as unknown };
+        // The pool opens the sixth one's connection outside any promise of ours.
+        expect(await answers).toEqual([
+          ...sleeps.map(() => cut),
+          { status: 'fulfilled', value: [{ one: 1 }] },
+        ]);
+        // Six at once make it open the others, each for the query that asks.
+        const six = await Promise.all([1, 2, 3, 4, 5, 6].map(() => db.query('SELECT 1 AS one')));
+        expect(six).toEqual(Array(6).fill([{ one: 1 }]));
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
     });
 
     it('survives an answer that pg cannot read', async () => {
