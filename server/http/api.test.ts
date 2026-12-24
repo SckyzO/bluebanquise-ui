@@ -280,6 +280,7 @@ describe('the reads', () => {
 
 describe('a time', () => {
   it.each([
+    '',
     '1766000000000',
     '2026-12-24',
     '2026-12-24T09:30:12',
@@ -297,7 +298,10 @@ describe('a time', () => {
     const refused = (name: string) =>
       invalid(`"${name}" is not a time in ISO 8601, as 2026-12-24T09:30:00Z.`);
     expect(await call('GET /thread', { query })).toEqual(refused('since'));
-    expect(await call('GET /journal', { query })).toEqual(refused('since'));
+    // The filters of the journal may be empty.
+    if (since !== '') {
+      expect(await call('GET /journal', { query })).toEqual(refused('since'));
+    }
     expect(await call('GET /board', { query: `today=${encodeURIComponent(since)}` })).toEqual(
       refused('today')
     );
@@ -547,11 +551,18 @@ describe('a body', () => {
     const long = 1_048_000;
     const tooLong = invalid('The node set has names that are too long');
     expect(await refused('c'.repeat(long))).toEqual(tooLong);
-    expect(await refused(`c${'[1]'.repeat(long / 3)}`)).toEqual(tooLong);
+    const tooMany = invalid('An element of a node set has at most 16 brackets');
+    expect(await refused(`c${'[1]'.repeat(long / 3)}`)).toEqual(tooMany);
+    expect(await refused('['.repeat(long))).toEqual(tooMany);
+    // Within every limit of `expand`, which needs seconds and 900 MB for it.
+    const heavy = Array<string>(132)
+      .fill(`c[1-75]${'[1]'.repeat(2640)}`)
+      .join(',');
+    expect(await refused(heavy)).toEqual(tooMany);
     expect(await refused('c,'.repeat(long / 2))).toEqual(
       invalid('The node set has more than 10000 hosts')
     );
-    for (const hosts of [','.repeat(long), '['.repeat(long), `c[1-${'9'.repeat(long)}]`]) {
+    for (const hosts of [','.repeat(long), `c[1-${'9'.repeat(long)}]`]) {
       const { status, body } = await refused(hosts);
       expect(status).toBe(400);
       expect((body as { error: string }).error).toMatch(/^[^]{4096}…$/);
@@ -568,6 +579,28 @@ describe('a body', () => {
     const refused = invalid('A node set is at most 2048 characters');
     expect(await call('GET /journal', { query: `hosts=${hosts}` })).toEqual(refused);
     expect(await call('GET /thread', { query: `hosts=${hosts}&since=${AT}` })).toEqual(refused);
+  });
+
+  it('counts the brackets of each element of a body', async () => {
+    const sent = (hosts: string) => call('POST /journal', { body: { ...ACTION, hosts } });
+    // A comma inside brackets ends no element.
+    const full = `c[1,3]${'[1]'.repeat(15)}`;
+    expect((await sent(`${full},${full},d[1-2]`)).status).toBe(201);
+    expect(store.recordAction.mock.calls[0]![1].hosts).toHaveLength(6);
+    expect(await sent(`d1,${full}[1]`)).toEqual(
+      invalid('An element of a node set has at most 16 brackets')
+    );
+  });
+
+  // Each element is within the limits of `expand`, and the names of all of them are 40 MB.
+  it('bounds the names of a body in all', async () => {
+    const sent = (hosts: string) => call('POST /journal', { body: { ...ACTION, hosts } });
+    const names = (count: number) =>
+      Array.from({ length: count }, (_, at) => `${at}a[1-43]${'y'.repeat(4000)}`).join(',');
+    expect((await sent(names(5))).status).toBe(201);
+    expect(await sent(names(220))).toEqual(
+      invalid('The names of a node set are at most 1000000 characters in all')
+    );
   });
 
   it('has 5000 first-seen keys at most, of 1000 characters and 2000 bytes', async () => {

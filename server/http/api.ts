@@ -96,11 +96,44 @@ function timeOf(text: string, name: string): number {
   return at;
 }
 
+/** The most brackets in one element of a body's node set. `fold` writes one at most. */
+const MAX_BRACKETS = 16;
+
+/** The most characters of its names, all together: what a body could hold with each one written. */
+const MAX_NAMES_CHARS = 1_000_000;
+
 /**
- * The nodes of a set, none for an empty one: whether that is enough is the store's to say. A body
- * gives them with `expand`, which its size bounds already.
+ * `expand` for a body, which may hold 1 MiB. Its limits are those of one element, and a request must
+ * not fill the memory: each bracket copies the names of its element, and long names add up from one
+ * element to the next.
  */
-function nodesOf(text: string, read = expand): string[] {
+function expandBody(text: string): string[] {
+  let brackets = 0;
+  let isInside = false;
+  for (const ch of text) {
+    if (ch === '[') {
+      isInside = true;
+      brackets++;
+      if (brackets > MAX_BRACKETS) {
+        throw new NodesetError(`An element of a node set has at most ${MAX_BRACKETS} brackets`);
+      }
+    } else if (ch === ']') {
+      isInside = false;
+    } else if (ch === ',' && !isInside) {
+      brackets = 0;
+    }
+  }
+  const names = expand(text);
+  if (names.reduce((sum, name) => sum + name.length, 0) > MAX_NAMES_CHARS) {
+    throw new NodesetError(
+      `The names of a node set are at most ${MAX_NAMES_CHARS} characters in all`
+    );
+  }
+  return names;
+}
+
+/** The nodes of a set, none for an empty one: whether that is enough is the store's to say. */
+function nodesOf(text: string, read = expandBody): string[] {
   if (text.trim() === '') return [];
   let hosts: string[];
   try {
