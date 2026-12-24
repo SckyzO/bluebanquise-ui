@@ -11,7 +11,6 @@ import {
   addNote,
   bbuiWorker,
   claimHosts,
-  claimOf,
   linkSilence,
   markRead,
   recordAction,
@@ -48,6 +47,7 @@ const firingOn = (name: string): SimAlert => ({
 });
 
 const claimIds = (w: World) => w.bbui.claims.map((c) => c.id);
+const claimOf = (w: World, name: string) => w.bbui.claims.find((c) => c.hosts.includes(name));
 
 describe('addNote', () => {
   it('adds a note at the world clock with the next id', () => {

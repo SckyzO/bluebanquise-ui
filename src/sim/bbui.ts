@@ -19,7 +19,7 @@ import {
   logbookFields,
   needUser,
 } from '../store/checks';
-import { endedClaims, leave, releaseOf, takeOf, type StoreClaim } from '../store/claims';
+import { endedClaims, leave, releaseOf, takeOf } from '../store/claims';
 import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
 import { StoreError } from '../store/errors';
 import { firstSeenChange } from '../store/firstSeen';
@@ -131,11 +131,6 @@ const claimEvent = (hosts: string[], action: string, text: string, by: string, a
   by,
   at,
 });
-
-/** The claim that holds the host, if any: a host is in one claim at most. */
-export function claimOf(w: World, name: string): StoreClaim | undefined {
-  return w.bbui.claims.find((c) => c.hosts.includes(name));
-}
 
 /**
  * The user takes the hosts nobody holds, and with `takeOver` the other users' too, out of their
