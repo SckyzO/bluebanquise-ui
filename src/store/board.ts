@@ -1,5 +1,6 @@
 // The board (`GET /api/v1/board`): what one user reads of the store, built from its records alone.
 // A viewer gets no free text (Operations spec, section 11).
+import { isOwnActionName } from '../data/actionNames';
 import { isReturn, isStart } from '../data/journalKinds';
 import { fold } from '../data/nodeset';
 import type { Identity } from '../data/source';
@@ -71,7 +72,7 @@ export interface BoardStore {
 /**
  * `GET /api/v1/board?today=<ISO>` for `who`, `today` being midnight in their zone, at `now`.
  * A viewer gets no text, no title, no plan reason and no first-seen key (Operations spec,
- * section 11).
+ * section 11), and no action's name but BBUI's own.
  */
 export function buildBoard(
   store: BoardStore,
@@ -82,11 +83,14 @@ export function buildBoard(
   const { entries, claims, lastVisit, firstSeen } = store;
   const canRead = readsText(who.role);
   const visit = lastVisit.get(who.user) ?? null;
+  // The events of a claim and of a plan are the store's own words; an action's name is its writer's.
+  const readsAction = ({ kind, action }: StoreEntry) =>
+    canRead || kind !== 'action' || (action !== null && isOwnActionName(action));
   const toEntry = (e: StoreEntry): BbuiBoardEntry => ({
     id: e.id,
     kind: e.kind,
     hosts: fold(e.hosts),
-    action: e.action,
+    action: readsAction(e) ? e.action : null,
     author: e.by,
     created_at: iso(e.at),
     out_since: e.outSince === undefined || e.outSince === null ? null : iso(e.outSince),

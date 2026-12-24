@@ -124,6 +124,28 @@ describe('the board', () => {
     expect(viewer.revision).toBe(7);
   });
 
+  it("a viewer's board names BBUI's own actions only: any other name is free text", () => {
+    const entries = [
+      did('j-6', 'c1', 'IB cable swapped, vendor on site', '', HOUR),
+      did('j-5', 'c2', 'Power reset', 'hung', 2 * HOUR),
+      did('j-4', 'c3', 'Power reset not sent', '', 3 * HOUR),
+      did('j-3', 'c4', 'Resume', '', 4 * HOUR),
+      // The store writes these itself, under its own words.
+      entry('j-2', { kind: 'claim', hosts: ['c5'], action: 'take over', at: NOW - 5 * HOUR }),
+      entry('j-1', { kind: 'plan', hosts: ['c6'], action: 'end now', at: NOW - 6 * HOUR }),
+    ];
+    const names = (who: typeof JDOE | typeof AKIM) =>
+      Object.values(buildBoard(store({ entries }), who, TODAY, NOW).last_updates).map(
+        (e) => e.action
+      );
+    const others = ['Power reset', 'Power reset not sent', 'Resume', 'take over', 'end now'];
+    expect(names(JDOE)).toEqual(['IB cable swapped, vendor on site', ...others]);
+    expect(names(AKIM)).toEqual([null, ...others]);
+    // Who, when, node and kind stay.
+    const { c1 } = buildBoard(store({ entries }), AKIM, TODAY, NOW).last_updates;
+    expect(c1).toMatchObject({ kind: 'action', hosts: 'c1', author: 'alice', text: null });
+  });
+
   it("a node's last update is its newest entry of the last 7 days, one entry for all its nodes", () => {
     const s = store({
       entries: [

@@ -515,6 +515,17 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect((await boardOf(op)).first_seen[key]).toBe(iso(now));
     });
 
+    it("a viewer's board names BBUI's own actions only", async () => {
+      await op.recordAction({ hosts: [a], action: 'IB cable swapped', text: '' });
+      await op.recordAction({ hosts: [b], action: 'Power reset', text: '' });
+      const names = async (who: StoreOperations) => {
+        const { last_updates } = await boardOf(who);
+        return [a, b].map((name) => last_updates[name]?.action);
+      };
+      expect(await names(op)).toEqual(['IB cable swapped', 'Power reset']);
+      expect(await names(viewer)).toEqual([null, 'Power reset']);
+    });
+
     it("a viewer's host record has who and when, and no text", async () => {
       const [note, noteSpan] = await during(() => op.addNote([a, b], 'Fan noisy'));
       const [entry, entrySpan] = await during(() =>

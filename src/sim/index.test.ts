@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isOwnActionName } from '../data/actionNames';
 import type { LogQuery } from '../data/logQuery';
 import type { JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
@@ -492,6 +493,37 @@ describe('createSimulatorSource actions', () => {
       { ...swapped, text: 'GPU 2 swapped', ticket: 'RMA #4471' },
     ]);
   });
+
+  it.each(['gpu', 'rack', 'plan'] as const)(
+    'a viewer reads the name of every action of the demo, the %s scenario played',
+    async (id) => {
+      const source = createSimulatorSource();
+      const unsubscribe = source.subscribe(() => {});
+      const { director } = source;
+      director.select(id);
+      for (const step of director.getState().scenario!.steps) {
+        director.next();
+        expect(director.getState().error, step.label).toBeNull();
+        vi.advanceTimersByTime(5000);
+      }
+      const { entries, total } = await source.queryJournal({
+        text: '',
+        chip: null,
+        hosts: [],
+        by: null,
+        plan: null,
+        since: 0,
+        offset: 0,
+        limit: 500,
+      });
+      expect(entries).toHaveLength(total);
+      const actions = entries.filter((e) => e.kind === 'action').map((e) => e.action!);
+      expect(actions).toContain('Resume');
+      expect(actions.filter((name) => !isOwnActionName(name))).toEqual([]);
+      unsubscribe();
+    },
+    SLOW
+  );
 
   it('a write of the page goes through whatever the role: its own gates decide', () => {
     const source = createSimulatorSource();

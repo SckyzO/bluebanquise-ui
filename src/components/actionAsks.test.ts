@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { isOwnActionName } from '../data/actionNames';
 import { drainReasonMax } from '../data/validate';
 import type { Actions } from '../data/source';
 import {
   CONFIRM_ASKS,
   DIRECT_ASKS,
+  EXPIRE_SILENCE_ASK,
   NOTE_ASK,
   REASON_ASKS,
+  SILENCE_ASK,
   TAKE_OUT_ASK,
   actionToast,
   askOf,
@@ -45,6 +48,18 @@ describe('actionAsks', () => {
     expect(askOf('powerReset')).toBe(CONFIRM_ASKS.powerReset);
     expect(askOf('powerOn')).toBe(DIRECT_ASKS.powerOn);
     expect(askOf('probe')).toBe(DIRECT_ASKS.probe);
+  });
+
+  it("a viewer reads the name of every action asked: each is one of BBUI's own", () => {
+    const asks = [
+      ...Object.values(REASON_ASKS),
+      ...Object.values(CONFIRM_ASKS),
+      ...Object.values(DIRECT_ASKS),
+      TAKE_OUT_ASK,
+      SILENCE_ASK,
+      EXPIRE_SILENCE_ASK,
+    ];
+    expect(asks.map((ask) => ask.name).filter((name) => !isOwnActionName(name))).toEqual([]);
   });
 
   it('actionToast folds the hosts', () => {

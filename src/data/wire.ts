@@ -530,6 +530,10 @@ export interface BbuiBoardEntry {
   kind: string;
   /** A node set. */
   hosts: string;
+  /**
+   * As in the journal. Null too for a viewer when an `action` entry has a name that is not one of
+   * BBUI's own: it is free text.
+   */
   action: string | null;
   author: string;
   created_at: string;
