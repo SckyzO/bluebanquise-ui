@@ -1,5 +1,5 @@
-import { Button, Link } from '@sckyzo/cosmos-react';
-import type { ReactNode } from 'react';
+import { Button, Link, toast } from '@sckyzo/cosmos-react';
+import { useRef, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
 import { useSnapshot, useSource } from '../../data/source';
@@ -74,19 +74,32 @@ export function HandoverLine({
 /**
  * The band "Since your visit", under the header on every tab (spec §2), with "See what changed"
  * and "Mark as read". "Mark as read" is a personal marker, not an action on the cluster, so a
- * viewer may use it and it does not go through `useStoreWrite`. The store keeps the visit: without
- * one, no button.
+ * viewer may use it and it does not go through `useStoreWrite`: it sends one mark at a time, and a
+ * toast says why one failed. The store keeps the visit: without one, no button.
  */
 export function HandoverBand({ handover, canRead }: { handover: Handover; canRead: boolean }) {
   const { store, can } = useSource();
   const { user } = useRole();
+  const underWay = useRef(false);
+  const markRead = async () => {
+    if (underWay.current) return;
+    underWay.current = true;
+    try {
+      await store.markRead(user);
+    } catch (e) {
+      if (!(e instanceof Error)) throw e;
+      toast.error('Not marked as read', { description: e.message });
+    } finally {
+      underWay.current = false;
+    }
+  };
   return (
     <HandoverLine handover={handover} canRead={canRead}>
       <Link href="/operations?since=visit">
         See what changed <span aria-hidden="true">→</span>
       </Link>
       {can.store && (
-        <Button size="sm" variant="secondary" onClick={() => store.markRead(user)}>
+        <Button size="sm" variant="secondary" onClick={markRead}>
           Mark as read
         </Button>
       )}

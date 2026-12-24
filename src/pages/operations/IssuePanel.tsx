@@ -35,14 +35,14 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import { useStoreQueue } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import type { ProductionStep } from '../../data/production';
 import { useSnapshot, useSource } from '../../data/source';
 import { formatDuration } from './age';
-import { othersOn, useClaim } from './claim';
+import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf } from './facts';
 import { alertOf, itemOfHost } from './issues';
 import { ChipBadge } from './ItemsTable';
@@ -388,8 +388,9 @@ export function IssuePanel({
   const { store, can } = useSource();
   // With nothing to do on the nodes, the panel has no control and no box to check.
   const controls = can.actions || can.silences || can.store;
-  const storeWrite = useStoreWrite();
-  const claim = useClaim();
+  // What the user writes from the panel, whatever item it shows.
+  const queue = useStoreQueue();
+  const claim = useClaim(queue);
   const { board } = ops;
   const { now } = snapshot;
 
@@ -474,13 +475,15 @@ export function IssuePanel({
     }
   }, [over, dialog, heading]);
 
-  // The dialog of a menu item, and the nodes its actions took for the user.
+  // The dialog of a menu item, and the nodes the actions of `yours.request` took for the user.
   const [request, setRequest] = useState<NodeActionRequest | null>(null);
-  const [yours, setYours] = useState<string[]>([]);
+  const [yours, setYours] = useState<{ request: NodeActionRequest | null; hosts: string[] }>({
+    request: null,
+    hosts: [],
+  });
   const closeRequest = useCallback(() => setRequest(null), []);
   // A dialog gives the focus back to what opened it while it is in the panel, else to the heading.
   const open = (menuItem: MenuItem, opener: RefObject<HTMLElement | null>) => {
-    setYours([]);
     setRequest({
       item: menuItem,
       returnFocus: {
@@ -493,8 +496,10 @@ export function IssuePanel({
     });
   };
   // Acting claims the nodes it acted on that nobody holds (spec §7); a retry, nothing more, and the
-  // result keeps saying what the action took. A Back row is nobody's.
-  const onSent = (sent: SentAction) => {
+  // result keeps saying what the action took. A Back row is nobody's. These claims have a queue of
+  // their own: I'm done does not wait for them.
+  const queueSent = useStoreQueue();
+  const onSent = async (sent: SentAction) => {
     if (item === null || CLAIMS_NOTHING.has(sent.key)) return;
     let taken: string[] = [];
     // The result says it: no toast.
@@ -502,35 +507,49 @@ export function IssuePanel({
       taken = result;
       return null;
     };
-    storeWrite(said, () => store.claim(sent.hosts, user, false));
-    if (taken.length > 0) setYours((mine) => [...new Set([...mine, ...taken])]);
+    const key = claimKey(sent.hosts, false);
+    await queueSent(key, said, () => store.claim(sent.hosts, user, false));
+    if (taken.length === 0) return;
+    setYours((now) => ({
+      request,
+      hosts: now.request === request ? [...new Set([...now.hosts, ...taken])] : taken,
+    }));
   };
+  // Said in the dialog that sent the action, not in one opened since.
   const note =
-    yours.length === 0
+    yours.request !== request || yours.hosts.length === 0
       ? undefined
-      : `${fold(yours)} ${yours.length === 1 ? 'is' : 'are'} now yours.`;
+      : `${fold(yours.hosts)} ${yours.hosts.length === 1 ? 'is' : 'are'} now yours.`;
 
   // Take it, Take over… and I'm done. A claim takes its button with it: the button now in its
-  // place takes the focus, from the panel or from the question Take over… asked.
-  const [askedOver, setAskedOver] = useState(false);
-  const holders = askedOver && item !== null ? othersOn(item.hosts, board) : [];
-  if (askedOver && (!canWrite || holders.length === 0)) setAskedOver(false);
-  const [claimed, setClaimed] = useState(0);
+  // place takes the focus, from the panel or from the question Take over… asked. `from` had the
+  // focus at the click, or when the question was asked.
+  const [askedOver, setAskedOver] = useState<{ from: Element | null } | null>(null);
+  const holders = askedOver !== null && item !== null ? othersOn(item.hosts, board) : [];
+  if (askedOver !== null && (!canWrite || holders.length === 0)) setAskedOver(null);
+  const [claimed, setClaimed] = useState<{ node: string; from: Element | null } | null>(null);
+  // An answer about the item the panel has left moves nothing in this one.
+  if (claimed !== null && claimed.node !== node) setClaimed(null);
   useEffect(() => {
-    if (claimed === 0) return;
-    // Kept where the user put it in the panel; the heading is where a dialog left it.
+    if (claimed === null) return;
+    // Kept where the user put it, in the panel or out of it; the heading is where a dialog left it.
     const active = document.activeElement;
-    if (!focusIsLost() && dialog()?.contains(active) === true && active !== heading()) return;
+    const inPanel = dialog()?.contains(active) === true;
+    const kept = inPanel ? !focusIsLost() : focusMoved(claimed.from);
+    if (kept && active !== heading()) return;
     const button = claimBox.current?.querySelector<HTMLElement>('button:not(:disabled)');
     if (button) button.focus();
     else focusHeading(heading());
   }, [claimed, dialog, heading]);
-  const take = (taking: string[], takeOver: boolean) => {
-    if (claim(taking, takeOver) !== null) setClaimed((n) => n + 1);
+  const take = async (taking: string[], takeOver: boolean, from = document.activeElement) => {
+    if ((await claim(taking, takeOver)) !== null) setClaimed({ node, from });
   };
-  const release = (mine: string[]) => {
-    if (storeWrite(`You are no longer on ${fold(mine)}`, () => store.release(mine, user))) {
-      setClaimed((n) => n + 1);
+  const release = async (mine: string[]) => {
+    const from = document.activeElement;
+    const set = fold(mine);
+    const write = () => store.release(mine, user);
+    if (await queue(`release ${set}`, `You are no longer on ${set}`, write)) {
+      setClaimed({ node, from });
     }
   };
 
@@ -591,7 +610,10 @@ export function IssuePanel({
                               </OperatorButton>
                             )}
                             {free.length === 0 && mine.length === 0 && (
-                              <OperatorButton needs="store" onClick={() => setAskedOver(true)}>
+                              <OperatorButton
+                                needs="store"
+                                onClick={() => setAskedOver({ from: document.activeElement })}
+                              >
                                 Take over…
                               </OperatorButton>
                             )}
@@ -624,6 +646,7 @@ export function IssuePanel({
                 {canRead && (
                   <Thread
                     key={node}
+                    queue={queue}
                     hosts={hosts}
                     since={
                       item !== null
@@ -655,14 +678,14 @@ export function IssuePanel({
         onSent={onSent}
         resultNote={note}
       />
-      {askedOver && holders.length > 0 && canWrite && item !== null && (
+      {askedOver !== null && holders.length > 0 && canWrite && item !== null && (
         <TakeOverDialog
           hosts={item.hosts}
           holders={holders}
-          onClose={() => setAskedOver(false)}
+          onClose={() => setAskedOver(null)}
           onConfirm={() => {
-            setAskedOver(false);
-            take(item.hosts, true);
+            setAskedOver(null);
+            void take(item.hosts, true, askedOver.from);
           }}
         />
       )}

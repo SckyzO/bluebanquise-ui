@@ -238,7 +238,7 @@ export function HostActionDialogs({
       onClose={onClose}
       onConfirm={() => {
         onClose();
-        storeWrite(`You are on ${name}`, () => store.claim([name], user, true));
+        void storeWrite(`You are on ${name}`, () => store.claim([name], user, true));
       }}
     />
   );

@@ -75,7 +75,7 @@ export interface DirectorEnv {
   world(): World;
   /** Sends an action through `runAction`: the job id. */
   run(request: ActionRequest, user: string): string;
-  /** The writes the scenarios make; the browser passes its whole store, the lab three of them. */
+  /** The writes the scenarios make. They need not publish: the Director does, after each step. */
   store: ScenarioStore;
   /** The world changed: read it again. */
   publish(): void;

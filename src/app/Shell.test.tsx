@@ -130,7 +130,7 @@ describe('the Shell and the store', () => {
     ['reports nothing on a source without a store, with none', false, false, false],
   ])('%s', (_, withDirector, store, reported) => {
     const real = createSimulatorSource();
-    const reportFirstSeen = vi.fn();
+    const reportFirstSeen = vi.fn(() => Promise.resolve());
     const source = {
       ...real,
       can: { ...CAN_NOTHING, store },

@@ -1403,12 +1403,15 @@ describe('what the source cannot do yet', () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
-  it('refuses every action and every write', () => {
+  it('refuses every action in the call, and rejects every write', async () => {
     const { act, store, can } = liveSite().source;
     expect(can).toEqual({ actions: false, silences: false, store: false, routing: false });
-    const calls = [...Object.values(act), ...Object.values(store)] as (() => unknown)[];
-    expect(calls).toHaveLength(9 + 11);
-    for (const call of calls) expect(call).toThrow('BBUI only reads this site');
+    const actions = Object.values(act) as (() => unknown)[];
+    expect(actions).toHaveLength(9);
+    for (const call of actions) expect(call).toThrow('BBUI only reads this site');
+    const writes = Object.values(store) as (() => Promise<unknown>)[];
+    expect(writes).toHaveLength(11);
+    for (const write of writes) await expect(write()).rejects.toThrow('BBUI only reads this site');
   });
 });
 

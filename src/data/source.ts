@@ -41,8 +41,9 @@ export interface Identity {
 
 /**
  * The actions the screens can run, each by a user (`user`, who the audit trail names). `hosts` are
- * host names. A text is a reason: one line of at most 1000 characters. An action throws,
- * and changes nothing, for an unknown host (or one the pack does not manage), an empty set, or a text the packs would refuse; one the
+ * host names. A text is a reason: one line of at most 1000 characters. An action answers in the
+ * call, unlike a write to the store (`StoreActions`). It throws, and changes nothing, for an unknown
+ * host (or one the pack does not manage), an empty set, or a text the packs would refuse; one the
  * pack refuses on a host (not latched, already in maintenance…) fails that host in its job. Each
  * gives the id of the job it started, one of `Snapshot.actions`; each pack brings its actions with
  * its simulation.
@@ -89,61 +90,64 @@ export interface Actions {
 
 /**
  * The writes to BBUI's own store, each by a user (`user`). A text is one line of at most 1000
- * characters. A write throws, and changes nothing, for an unknown host or a text the store
- * refuses; on success it publishes a new snapshot, so `useHostDetail` reads again. They start no
- * pack job, so they are apart from `Actions` and give no job id.
+ * characters. A write gives a promise, and never throws in the call: it rejects, and changes
+ * nothing, for an unknown host or a text the store refuses; on success it publishes a new snapshot,
+ * so `useHostDetail` reads again. Whatever the source, that snapshot is published before the promise
+ * settles: the screens move the focus on the answer, and must show by then what the write changed.
+ * The simulator does the work in the call. They start no pack job, so they are apart from `Actions`
+ * and give no job id.
  */
 export interface StoreActions {
   /**
-   * Adds one note to the hosts, shown on each of them; gives the id of the note. Throws, and
+   * Adds one note to the hosts, shown on each of them; gives the id of the note. Rejects, and
    * changes nothing, for no host: phase 2's server answers 400.
    */
-  addNote(hosts: string[], text: string, user: string): string;
+  addNote(hosts: string[], text: string, user: string): Promise<string>;
   /** Records an action sent through `act`, as a journal entry; gives the id of the entry. */
-  recordAction(record: ActionRecord, user: string): string;
+  recordAction(record: ActionRecord, user: string): Promise<string>;
   /**
    * The user takes the hosts nobody holds, and with `takeOver` the other users' too: one claim for
    * them all. The user's own stay as they are. Gives the hosts taken; none writes nothing.
    */
-  claim(hosts: string[], user: string, takeOver: boolean): string[];
+  claim(hosts: string[], user: string, takeOver: boolean): Promise<string[]>;
   /**
-   * The user lets go of their hosts among these; a claim left with no host ends. Throws when the
+   * The user lets go of their hosts among these; a claim left with no host ends. Rejects when the
    * user holds none of them: phase 2's server answers 409.
    */
-  release(hosts: string[], user: string): void;
+  release(hosts: string[], user: string): Promise<void>;
   /** The user has read what is new: their last visit is now, which it gives. */
-  markRead(user: string): number;
+  markRead(user: string): Promise<number>;
   /**
    * The keys (`<host>|<cause>`) of the signals shown that have no time of their own, seen at `at`:
    * the store keeps the first time of each. A viewer's report changes nothing (phase 2: 403).
    */
-  reportFirstSeen(at: number, keys: string[]): void;
+  reportFirstSeen(at: number, keys: string[]): Promise<void>;
   /**
-   * `POST /api/v1/plans`: plans a maintenance by `user`, its author; gives the id of the plan. Throws,
+   * `POST /api/v1/plans`: plans a maintenance by `user`, its author; gives the id of the plan. Rejects,
    * and changes nothing, for no node, an unknown one, a text or a window the checks refuse (phase 2's
    * server answers 400 or 404), or a node another plan holds in that window (409).
    */
-  plan(input: PlanInput, user: string): string;
+  plan(input: PlanInput, user: string): Promise<string>;
   /**
-   * `POST /api/v1/plans/<id>/cancel`: cancels a scheduled plan, with the reason typed. Throws, and
+   * `POST /api/v1/plans/<id>/cancel`: cancels a scheduled plan, with the reason typed. Rejects, and
    * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
    * not scheduled (409).
    */
-  cancelPlan(id: string, reason: string, user: string): void;
+  cancelPlan(id: string, reason: string, user: string): Promise<void>;
   /**
-   * `POST /api/v1/plans/<id>/end`: ends a running plan now, with the reason typed. Throws, and
+   * `POST /api/v1/plans/<id>/end`: ends a running plan now, with the reason typed. Rejects, and
    * changes nothing, for an unknown plan (404), a reason the store refuses (400), or a plan that is
    * not running or is already ending (409).
    */
-  endPlan(id: string, reason: string, user: string): void;
+  endPlan(id: string, reason: string, user: string): Promise<void>;
   /** Adds a logbook entry to a host; gives the id of the entry. */
-  addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
+  addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): Promise<string>;
   /**
    * `POST /api/v1/silence-links`: the store expires the silence once none of these nodes is in
-   * maintenance, and journals it. Throws, and changes nothing, for no node, an unknown node or an
+   * maintenance, and journals it. Rejects, and changes nothing, for no node, an unknown node or an
    * unknown silence. The board shows no link, so it publishes nothing.
    */
-  linkSilence(silenceId: string, hosts: string[]): void;
+  linkSilence(silenceId: string, hosts: string[]): Promise<void>;
 }
 
 /** What a source does beyond reading. What it cannot serve is absent, whatever the role. */

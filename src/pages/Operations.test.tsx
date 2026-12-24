@@ -97,7 +97,7 @@ describe('Operations', () => {
   });
 
   it('closes the plan dialog on a role change, writes nothing, and stays closed when the role comes back', () => {
-    const plan = vi.fn(() => 'p-99');
+    const plan = vi.fn(() => Promise.resolve('p-99'));
     const real = createSimulatorSource();
     const source = { ...real, store: { ...real.store, plan } } as DataSource;
     function Harness() {
@@ -132,7 +132,7 @@ describe('Operations', () => {
   });
 
   it('closes the note dialog on a role change, writes nothing, and stays closed when the role comes back', () => {
-    const addNote = vi.fn(() => 'n-1');
+    const addNote = vi.fn(() => Promise.resolve('n-1'));
     const real = createSimulatorSource();
     const source = { ...real, store: { ...real.store, addNote } } as DataSource;
     function Harness() {

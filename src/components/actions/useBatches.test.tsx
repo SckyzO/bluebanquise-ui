@@ -158,6 +158,19 @@ describe('useBatches', () => {
     );
   });
 
+  it('hosts never sent that the journal refuses to name: a toast warns', async () => {
+    const { recordAction, send, setRole } = mount('admin');
+    send('powerReset', names(9), 'cooling check');
+    setRole('operator');
+    recordAction.mockRejectedValueOnce(new Error('The journal is full'));
+    play(BATCH_GAP_MS);
+    expect(recordAction).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not written to the journal', {
+      description: 'The journal is full',
+    });
+  });
+
   it('a batch the pack refuses is not sent, the journal says so, and the rest go on', () => {
     const { power, recordAction, send, now } = mount('admin');
     const sent = send('powerOn', names(17), 'rack back');

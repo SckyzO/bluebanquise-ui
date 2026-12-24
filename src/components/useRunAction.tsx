@@ -5,9 +5,15 @@ import { runAction, runEnvOf, type ActionRequest } from '../data/runAction';
 import { useSource, type Need } from '../data/source';
 import { JobId } from './JobId';
 
-/** The action went through, but its journal entry did not: the screen says so after its own toast. */
-export const warnNotJournaled = (description: string) =>
-  toast.warning('Not written to the journal', { description });
+/**
+ * Warns when the journal refused an entry, once it answers: `journal` gives why, or null when it took
+ * the entry. What the entry says was done stays done.
+ */
+export function warnNotJournaled(journal: Promise<string | null>): void {
+  void journal.then((refusal) => {
+    if (refusal !== null) toast.warning('Not written to the journal', { description: refusal });
+  });
+}
 
 /** "Job 3f2a… started": what the toast of an action on a pack says. */
 const jobStarted = (id: string) => (
@@ -25,8 +31,8 @@ const jobStarted = (id: string) => (
  * toasts nothing: the screen that sent shows the result itself, as the silence dialogs do. An
  * action the source refuses (invalid input, a busy host) changes nothing, not even the journal, and
  * its message goes to `onRefused`, for the screen to say where it asked; with no `onRefused`, a
- * toast says it. A journal that refuses after the pack accepted keeps the action and warns. null
- * when nothing went.
+ * toast says it. A journal that refuses after the pack accepted keeps the action and warns, when
+ * its answer comes, even if the component has gone by then. null when nothing went.
  */
 export function useRunAction(
   needs: Exclude<Need, 'store'> = 'actions'
@@ -60,7 +66,7 @@ export function useRunAction(
       }
       const description = said(result.id);
       if (description !== null) toast.success(title, { description });
-      if (result.journalError !== null) warnNotJournaled(result.journalError);
+      warnNotJournaled(result.journal);
       return result.id;
     },
     [source, user]

@@ -1,13 +1,15 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
+import { BatchRunner } from '../../components/actions/BatchRunner';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
+import { heldAnswer } from '../../test-answer';
 import { Operations } from '../Operations';
 import {
   MINUTE,
@@ -72,6 +74,9 @@ const shown = () =>
     .map((n) => n.textContent);
 const rowOf = (nodes: string) =>
   within(table()).getByText(nodes, { selector: '.font-mono' }).closest('tr') as HTMLElement;
+
+/** A click, and what the store's answer to it changes. */
+const click = (button: HTMLElement) => act(async () => void fireEvent.click(button));
 
 describe('NowTab', () => {
   it('?stage=taken filters, and a filter change keeps the other parameters', () => {
@@ -161,11 +166,11 @@ describe('NowTab', () => {
     );
   });
 
-  it('Take it on c145 claims it and toasts "You are on c145"', () => {
+  it('Take it on c145 claims it and toasts "You are on c145"', async () => {
     const source = seededSource();
     const claim = vi.spyOn(source.store, 'claim');
     renderNow('/operations', { source });
-    fireEvent.click(within(rowOf('c145')).getByRole('button', { name: 'Take it c145' }));
+    await click(within(rowOf('c145')).getByRole('button', { name: 'Take it c145' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c145'], 'jdoe', false);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c145');
     // Taken now, and mine.
@@ -173,11 +178,11 @@ describe('NowTab', () => {
     expect(rowOf('c145')).toHaveTextContent(/, yours/);
   });
 
-  it('after Take it, the focus goes to the row that holds the node, as the button goes with it', () => {
+  it('after Take it, the focus goes to the row that holds the node, as the button goes with it', async () => {
     renderNow();
     const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
     button.focus();
-    fireEvent.click(button);
+    await click(button);
     expect(screen.queryByRole('button', { name: 'Take it c145' })).not.toBeInTheDocument();
     expect(rowOf('c145')).toHaveFocus();
   });
@@ -187,24 +192,133 @@ describe('NowTab', () => {
     const button = within(rowOf('c017')).getByRole('button', { name: 'Take over… c017' });
     button.focus();
     fireEvent.click(button);
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
-    );
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(rowOf('c017')).toHaveFocus();
   });
 
-  it('after Take it, a row the filters no longer show leaves the focus to the page heading', () => {
+  describe('while the store has not answered the claim', () => {
+    /** Take it on c145, or Take over… on c017 and its answer, from a button that has the focus. */
+    const claimHeld = async (node: 'c145' | 'c017') => {
+      const { answer, resolve } = heldAnswer<string[]>();
+      const source = seededSource();
+      const claim = vi.spyOn(source.store, 'claim').mockReturnValueOnce(answer);
+      // With the Shell's batches, which the issue panel reads.
+      const page = (
+        <BatchRunner>
+          <Operations />
+        </BatchRunner>
+      );
+      renderNow('/operations', { source }, page);
+      const button = within(rowOf(node)).getByRole('button', { name: /^Take / });
+      act(() => button.focus());
+      await click(button);
+      if (node === 'c017') {
+        await click(
+          within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
+        );
+      }
+      expect(claim).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(rowOf(node)).not.toHaveFocus();
+      return { button, answered: () => act(async () => resolve([node])) };
+    };
+
+    it.each(['c145', 'c017'] as const)(
+      'the row of %s takes the focus once it has, from the button left there',
+      async (node) => {
+        const { button, answered } = await claimHeld(node);
+        expect(button).toHaveFocus();
+        await answered();
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith(`You are on ${node}`);
+        expect(rowOf(node)).toHaveFocus();
+      }
+    );
+
+    /** Take it on `nodes`, one after the other, on a store that has answered none of them. */
+    const takeAll = async (...nodes: string[]) => {
+      const answers = nodes.map(() => heldAnswer<string[]>());
+      const source = seededSource();
+      const claim = vi.spyOn(source.store, 'claim');
+      for (const { answer } of answers) claim.mockReturnValueOnce(answer);
+      renderNow('/operations', { source });
+      for (const node of nodes) {
+        const button = within(rowOf(node)).getByRole('button', { name: `Take it ${node}` });
+        act(() => button.focus());
+        await click(button);
+      }
+      return { claim, answers };
+    };
+
+    it('Take it on another row goes once the first has answered, and its row takes the focus', async () => {
+      const { claim, answers } = await takeAll('c145', 'c330');
+      expect(claim).toHaveBeenCalledExactlyOnceWith(['c145'], 'jdoe', false);
+      await act(async () => answers[0]!.resolve(['c145']));
+      expect(claim).toHaveBeenCalledTimes(2);
+      expect(claim).toHaveBeenLastCalledWith(['c330'], 'jdoe', false);
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c145');
+      expect(rowOf('c145')).not.toHaveFocus();
+      await act(async () => answers[1]!.resolve(['c330']));
+      expect(toast.success).toHaveBeenLastCalledWith('You are on c330');
+      expect(rowOf('c330')).toHaveFocus();
+    });
+
+    it('a claim the store refuses does not stop the next one', async () => {
+      const { claim, answers } = await takeAll('c145', 'c330');
+      await act(async () => answers[0]!.reject(new Error('The store does not answer')));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+        description: 'The store does not answer',
+      });
+      expect(claim).toHaveBeenLastCalledWith(['c330'], 'jdoe', false);
+      await act(async () => answers[1]!.resolve(['c330']));
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c330');
+    });
+
+    it('a second click on a button sends one claim, under way or waiting', async () => {
+      const { claim, answers } = await takeAll('c145', 'c145', 'c330', 'c330');
+      await act(async () => answers[0]!.resolve(['c145']));
+      await act(async () => answers[1]!.resolve(['c330']));
+      expect(claim.mock.calls.map(([hosts]) => hosts)).toEqual([['c145'], ['c330']]);
+    });
+
+    it('a field, the panel or a dialog the user went to keeps the focus', async () => {
+      const { answered } = await claimHeld('c145');
+      const search = screen.getByLabelText('Filter nodes, causes, people');
+      act(() => search.focus());
+      await answered();
+      expect(search).toHaveFocus();
+      cleanup();
+      vi.clearAllMocks();
+
+      const other = await claimHeld('c017');
+      fireEvent.click(rowOf('c330'));
+      const heading = within(screen.getByRole('dialog')).getByRole('heading', { level: 2 });
+      expect(heading).toHaveFocus();
+      await other.answered();
+      expect(heading).toHaveFocus();
+      cleanup();
+      vi.clearAllMocks();
+
+      const last = await claimHeld('c145');
+      fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+      const nodes = within(screen.getByRole('dialog')).getByLabelText('Nodes');
+      expect(nodes).toHaveFocus();
+      await last.answered();
+      expect(nodes).toHaveFocus();
+    });
+  });
+
+  it('after Take it, a row the filters no longer show leaves the focus to the page heading', async () => {
     renderNow('/operations?stage=detected');
     const button = within(rowOf('c145')).getByRole('button', { name: 'Take it c145' });
     button.focus();
-    fireEvent.click(button);
+    await click(button);
     // Taken now: out of Detected.
     expect(shown()).not.toContain('c145');
     expect(screen.getByRole('heading', { level: 1, name: 'Operations' })).toHaveFocus();
   });
 
-  it('Take it on the part of an item nobody holds takes those nodes and names them', () => {
+  it('Take it on the part of an item nobody holds takes those nodes and names them', async () => {
     // c001 and c002 fail the same check at the same time: one item; alice is on c001.
     const hosts = ['c001', 'c002'].map((name) =>
       makeHost(name, {
@@ -219,16 +333,16 @@ describe('NowTab', () => {
         board: makeBoard({ claims: [makeClaim('c-1', ['c001'], 'alice')] }),
       })
     );
-    const claim = vi.fn((taken: string[]) => taken);
+    const claim = vi.fn((taken: string[]) => Promise.resolve(taken));
     const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
     renderNow('/operations?groupby=person', { source });
     expect(shown()).toEqual(['c001', 'c002']);
-    fireEvent.click(within(rowOf('c002')).getByRole('button', { name: 'Take it c002' }));
+    await click(within(rowOf('c002')).getByRole('button', { name: 'Take it c002' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c002'], 'jdoe', false);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
   });
 
-  it('Take it toasts the nodes the store took: a race left one to someone else', () => {
+  it('Take it toasts the nodes the store took: a race left one to someone else', async () => {
     const hosts = ['c001', 'c002'].map((name) =>
       makeHost(name, {
         packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
@@ -242,20 +356,16 @@ describe('NowTab', () => {
       })
     );
     // The board says both are free; alice took c001 before the write reached the store.
-    const claim = vi.fn(() => ['c002']);
+    const claim = vi.fn(() => Promise.resolve(['c002']));
     const source = { ...fake.source, store: { ...fake.source.store, claim } } as DataSource;
     renderNow('/operations', { source });
-    fireEvent.click(
-      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
-    );
+    await click(within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'jdoe', false);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c002');
 
     // Nothing left to take: the toast does not say "You are on", and it warns, it does not succeed.
-    claim.mockReturnValueOnce([]);
-    fireEvent.click(
-      within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' })
-    );
+    claim.mockResolvedValueOnce([]);
+    await click(within(rowOf('c[001-002]')).getByRole('button', { name: 'Take it c[001-002]' }));
     expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Already taken: c[001-002]');
     expect(toast.success).toHaveBeenCalledTimes(1);
   });
@@ -269,10 +379,10 @@ describe('NowTab', () => {
     expect(dialog).toHaveTextContent('mlefevre is on c017 since 08:40 UTC. Take over?');
     expect(claim).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Take over' }));
+    await click(within(dialog).getByRole('button', { name: 'Take over' }));
     expect(claim).toHaveBeenCalledExactlyOnceWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c017');
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(rowOf('c017')).toHaveTextContent(/, yours/);
   });
 
