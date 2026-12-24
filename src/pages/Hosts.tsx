@@ -1,5 +1,5 @@
 import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
@@ -18,6 +18,14 @@ const TABS = defineTabs(['hosts', 'groups']);
 
 const VIEWER_NOTE = 'Host pages need the operator level, as in the BlueBanquise packs.';
 
+/** What makes a box the panel of the tab whose name has this id, and looks like one of Cosmos. */
+const panelOf = (name: string) => ({
+  role: 'tabpanel',
+  'aria-labelledby': name,
+  tabIndex: 0,
+  className: 'focus-visible:focus-indicator focus-visible:ring-inset pt-5',
+});
+
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectReads = (s: Snapshot) => s.reads;
 const selectSources = (s: Snapshot) => s.sources;
@@ -34,20 +42,27 @@ const selectSources = (s: Snapshot) => s.sources;
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
   const { canRead } = useRole();
+  const tabName = useId();
   const [params, setParams] = useSearchParams();
   const { groups, error, retry } = useProbeGroups(canRead);
   const reads = useSnapshot(selectReads);
   const sources = useSnapshot(selectSources);
   const listRead = reads.inventory.asOf !== null;
   const waiting = waitingForPacks({ sources, reads });
+  // No state can ever come there: the list has none, and no filter on one.
+  const noPack = waiting === 'noPack';
   const absent = error?.kind === 'absent';
   const tabbed = canRead && !absent;
   const problem =
-    error === null ? null : (refusalText(error, "the groups' probes") ?? error.message);
+    error === null
+      ? null
+      : absent
+        ? "This site does not give the groups' probes."
+        : (refusalText(error, "the groups' probes") ?? error.message);
   const tab = TABS.of(tabbed ? params.get('tab') : null);
   const group = (canRead && params.get('group')) || null;
   const stateParam = params.get('state');
-  const states = useMemo(() => parseStates(stateParam), [stateParam]);
+  const states = useMemo(() => parseStates(noPack ? null : stateParam), [noPack, stateParam]);
   const nodeParam = params.get('nodes');
   const names = useMemo(() => parseNodesParam(nodeParam), [nodeParam]);
   const nodes = useMemo(
@@ -88,7 +103,7 @@ export function Hosts() {
   const verdict =
     waiting === null
       ? `${count}, ${attention} need a look`
-      : waiting === 'noPack'
+      : noPack
         ? count
         : `${count}. ${noDataText(waiting)}`;
   // Before the host list there is no count, only what a viewer is told.
@@ -123,24 +138,29 @@ export function Hosts() {
         description={description}
         actions={<SavedFilters page="hosts" />}
       />
-      {tabbed ? (
-        <Tabs value={tab} onChange={setTab}>
+      {/* The list stays at one place in the tree, tabs or none: they go once the site turns out to
+          have no probe groups, and must leave the table as the reader has it. */}
+      <Tabs value={tab} onChange={setTab}>
+        {tabbed && (
           <Tabs.List>
             <Tabs.Trigger value="hosts" badge={listRead ? total : undefined}>
-              Hosts
+              <span id={tabName}>Hosts</span>
             </Tabs.Trigger>
             <Tabs.Trigger value="groups" badge={groups?.length}>
               Groups
             </Tabs.Trigger>
           </Tabs.List>
-          <Tabs.Panel value="hosts">{hostsTab}</Tabs.Panel>
+        )}
+        {tab === 'hosts' && (
+          // As Tabs.Panel draws it, which cannot stay without its tabs.
+          <div {...(tabbed && panelOf(tabName))}>{hostsTab}</div>
+        )}
+        {tabbed && (
           <Tabs.Panel value="groups">
             <GroupsTab groups={groups} error={problem} onRetry={retry} />
           </Tabs.Panel>
-        </Tabs>
-      ) : (
-        hostsTab
-      )}
+        )}
+      </Tabs>
     </div>
   );
 }

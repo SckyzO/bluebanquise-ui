@@ -4,7 +4,6 @@ import { useRole } from '../../app/role';
 import { withParams } from '../../app/withParams';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
-import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
 import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
@@ -114,7 +113,6 @@ export function AlertsTab() {
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
   const waiting = unanswered(filter, reads, shown.length, canRead, slurmInstalled);
-  const known = useMemo(() => knownFacts(hosts), [hosts]);
   // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
   // others.
   const pendingError =
@@ -138,7 +136,7 @@ export function AlertsTab() {
             pendingOnly={reads.alerts.asOf === null}
             pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
             refreshError={refreshError}
-            unknown={unknownLabel(filter, reads, known, shown.length)}
+            unknown={unknownLabel(filter, reads, alerts, byName)}
             onOpen={open}
             silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
           />

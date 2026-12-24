@@ -37,6 +37,15 @@ const column = (name: string) => {
 const description = () =>
   screen.getByRole('heading', { level: 1, name: 'Hosts' }).parentElement!.textContent;
 const groupsTab = () => screen.queryByRole('tab', { name: /^Groups/ });
+const chips = () =>
+  within(screen.getByRole('group', { name: 'State' }))
+    .getAllByRole('button')
+    .map((b) => b.textContent);
+const filterBy = (name: string, value: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `Filter ${name}` }));
+  fireEvent.click(screen.getByRole('checkbox', { name: value }));
+};
+const MINUTE = 60 * SECOND;
 
 const BOTH = ['operator', 'viewer'] as const;
 const VIEWER = 'Host pages need the operator level, as in the BlueBanquise packs.';
@@ -120,10 +129,66 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(description()).toBe(header('3 of 6 hosts. No answer yet from Supervision.'));
   });
 
-  it('says that it waits, with every pack silent', async () => {
+  it('says that it waits, with every pack silent, and counts no state', async () => {
     await openLive('/hosts', PACKS_DOWN, role);
     expect(description()).toBe(header('6 hosts. No answer yet from Supervision.'));
     expect(main()).not.toHaveTextContent('need a look');
+    expect(chips()).toEqual(['Error', 'Unknown', 'Maintenance', 'OK']);
+  });
+
+  it('has no state at all on a site with no pack', async () => {
+    const none = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, absent]));
+    await openLive('/hosts?state=error', none, role);
+    expect(columns()).toEqual(['Host', 'Group', 'Rack']);
+    expect(screen.queryByRole('group', { name: 'State' })).toBeNull();
+    expect(bodyRows()).toHaveLength(6);
+    expect(description()).toBe(header('6 hosts'));
+  });
+
+  it.each([
+    ['Supervision', SUMMARIES.supervision],
+    ['Operation', SUMMARIES.operation],
+    ['Slurm', SUMMARIES.slurm],
+    ['the host list', HOSTS],
+  ])('says that what it shows is old once %s refuses', async (source, url) => {
+    const { answers } = await openLive('/hosts', {}, role);
+    expect(main()).not.toHaveTextContent('Could not refresh');
+    answers[url] = forbidden;
+    await pass(11 * MINUTE);
+    expect(
+      screen.getByText(`Could not refresh: Your account cannot read ${source}.`)
+    ).toBeVisible();
+    expect(bodyRows()).toHaveLength(6);
+  });
+
+  it('leaves a silence to the banner', async () => {
+    const { answers } = await openLive('/hosts', {}, role);
+    Object.assign(answers, PACKS_DOWN, { [HOSTS]: down });
+    await pass(11 * MINUTE);
+    expect(screen.getByRole('alert')).toHaveTextContent('have not answered');
+    expect(main()).not.toHaveTextContent('Could not refresh');
+  });
+
+  it.each([
+    ['Supervision', SUMMARIES.supervision, 'OK'],
+    ['Power', SUMMARIES.operation, 'On'],
+    ['Slurm', SUMMARIES.slurm, 'Drained'],
+  ])('waits under the %s filter while its pack has never answered', async (name, url, value) => {
+    const pack = name === 'Power' ? 'Operation' : name;
+    await openLive('/hosts', { [url]: down }, role);
+    filterBy(name, value);
+    expect(main()).toHaveTextContent(`No data yetNo answer yet from ${pack}.`);
+    expect(screen.queryByText('No host matches these filters')).toBeNull();
+  });
+
+  it('lists its hosts once the column of the filter has gone', async () => {
+    const { answers } = await openLive('/hosts', {}, role);
+    filterBy('Power', 'On');
+    expect(bodyRows()).toHaveLength(4);
+    answers[SUMMARIES.operation] = absent;
+    await pass(150 * SECOND);
+    expect(columns()).not.toContain('Power');
+    expect(bodyRows()).toHaveLength(6);
   });
 
   it('says no power state that is old', async () => {
@@ -162,12 +227,36 @@ describe('the probe groups of a live site', () => {
 
   it('say why the hosts of a group are not listed there, with nothing to try again', async () => {
     const { router } = await openLive('/hosts?group=fn_gpu', TODAY);
-    expect(main()).toHaveTextContent('Could not read the groupsSupervision answered HTTP 404.');
+    expect(main()).toHaveTextContent(
+      "Could not read the groupsThis site does not give the groups' probes."
+    );
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Remove Group/ }));
     await pass(SECOND);
     expect(router.state.location.search).toBe('');
     expect(bodyRows()).toHaveLength(6);
+  });
+
+  it('leave the table under the reader when the site turns out to have none', async () => {
+    const late = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 4 * SECOND));
+      return new Response('', { status: 404 });
+    };
+    await openLive('/hosts', { [PROBE_GROUPS]: late });
+    expect(screen.getByRole('tabpanel', { name: 'Hosts' })).toContainElement(
+      screen.getByRole('table')
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Group' }));
+    const search = screen.getByRole('searchbox');
+    search.focus();
+    await pass(5 * SECOND);
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(search).toHaveFocus();
+    expect(screen.getByRole('columnheader', { name: 'Group' })).toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
   });
 
   it('that the account cannot read are said to be, on the list and on their tab', async () => {

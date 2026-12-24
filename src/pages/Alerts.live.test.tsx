@@ -449,6 +449,16 @@ describe('a filter that needs a pack, on the alerts of a live site', () => {
   });
 
   it.each([
+    ['is down', down, 'The tool does not answer'],
+    ['refuses the account', forbidden, 'Your account cannot read the Slurm pack.'],
+  ])('waits for the Slurm pack while its summary %s', async (_, answer, sentence) => {
+    await openLive('/alerts?partition=cpu', { [SUMMARIES.slurm]: answer });
+    await pass(40 * SECOND);
+    expect(card('Alerts').getByText('No data yet')).toBeVisible();
+    expect(card('Alerts').getByText(sentence)).toBeVisible();
+  });
+
+  it.each([
     ['for a viewer', 'viewer', {}],
     ['on a site without Slurm', 'operator', { [SUMMARIES.slurm]: absent }],
   ] as const)('says that the partitions are not known %s', async (_, role, answers) => {
@@ -468,6 +478,16 @@ describe('a filter that needs a pack, on the alerts of a live site', () => {
   ])('says so of ?%s when no host has one', async (search, facts) => {
     await openLive(`/alerts?${search}`, NO_GROUPS);
     expect(card('Alerts').getByText(notKnown(facts))).toBeVisible();
+  });
+
+  it('does not say that a rack matches nothing while only another filter hides it', async () => {
+    const racked = amAlert('NodeDown', { host: 'c017', rack: 'r01' });
+    await openLive('/alerts?rack=r01', { ...NO_GROUPS, [ALERTS]: () => json([racked]) });
+    expect(card('Alerts').getByText('NodeDown')).toBeVisible();
+    const severities = within(screen.getByRole('group', { name: 'Severity' }));
+    fireEvent.click(severities.getByRole('button', { name: /Critical/ }));
+    expect(card('Alerts').getByText('Change the filters above.')).toBeVisible();
+    expect(main()).not.toHaveTextContent('not known here');
   });
 
   it('only says that no alert matches where the hosts have racks', async () => {

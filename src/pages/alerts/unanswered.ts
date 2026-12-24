@@ -1,7 +1,7 @@
-import type { InventoryFact } from '../../data/inventoryFacts';
-import type { Snapshot } from '../../data/model';
+import { knownFacts } from '../../data/inventoryFacts';
+import type { Alert, Host, Snapshot } from '../../data/model';
 import type { Unanswered } from '../../data/noData';
-import { FILTER_LABELS, type AlertFilter } from './groups';
+import { FILTER_LABELS, filterAlerts, SEVERITIES, type AlertFilter } from './groups';
 
 /**
  * The read the list still waits for, when what it shows would read as an answer: Alertmanager gives
@@ -27,24 +27,28 @@ export function unanswered(
   if (reads.inventory.asOf === null && FILTER_LABELS.some((l) => filter[l] !== undefined)) {
     return { read: reads.inventory, source: 'the host list' };
   }
-  const partitions = filter.partition !== undefined && canRead && slurmInstalled;
-  if (partitions && reads.slurmHosts.asOf === null) {
-    return { read: reads.slurmHosts, source: 'the Slurm pack' };
+  if (filter.partition !== undefined && canRead && slurmInstalled) {
+    // The pack is asked for its list once its summary has answered: until then the reason is there.
+    const read = reads.slurmSummary.asOf === null ? reads.slurmSummary : reads.slurmHosts;
+    if (read.asOf === null) return { read, source: 'the Slurm pack' };
   }
   return null;
 }
 
 /**
  * Why a label filter matches nothing on this site, for a list that waits for nothing (`unanswered`
- * said null) and has no alert: nothing gives what it reads. null when it is just that none matches.
+ * said null): nothing gives what it reads. null when some alert matches the label filters, hidden
+ * or not by the others, and when it is just that none does.
  */
 export function unknownLabel(
-  filter: Pick<AlertFilter, 'rack' | 'hw' | 'partition'>,
+  filter: AlertFilter,
   reads: Snapshot['reads'],
-  known: ReadonlySet<InventoryFact>,
-  shown: number
+  alerts: Alert[],
+  hosts: ReadonlyMap<string, Host>
 ): string | null {
-  if (shown > 0) return null;
+  const labelled = { ...filter, severities: new Set(SEVERITIES), state: 'all', query: '' } as const;
+  if (filterAlerts(alerts, labelled, hosts).length > 0) return null;
+  const known = knownFacts([...hosts.values()]);
   const facts =
     filter.rack !== undefined && !known.has('rack')
       ? 'racks'
