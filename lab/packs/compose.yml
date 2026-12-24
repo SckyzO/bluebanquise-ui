@@ -6,12 +6,12 @@
 # for mg1: it asks for packs, apache and site.
 #
 # mem_limit of each service: twice its highest memory.peak, rounded up to 64 MiB, as in
-# lab/compose.yml. Measured on 2026-12-23 (docker exec <container> cat /sys/fs/cgroup/memory.peak
-# every second) over two runs of make lab-packs: the packs 143 MiB, a node 35 MiB, the site 121 MiB,
-# Apache 29 MiB, the runner 65 MiB. The packs' limit is set by a login burst instead, 217 MiB under
-# 200 logins, 8 at a time, and the site's is the one of lab/compose.yml, for the same reason. Both
-# figures of the packs are Supervision's alone. With Operation at work, on 2026-12-24: the packs 171 MiB,
-# the BMCs 22 MiB.
+# lab/compose.yml. Measured on 2026-12-24 (docker exec <container> cat /sys/fs/cgroup/memory.peak
+# every second) over two runs of make lab-packs, Supervision then Operation: the packs 184 MiB, the
+# BMCs 23 MiB, a node 23 MiB, the site 147 MiB, Apache 26 MiB, the runner 71 MiB. A node had reached
+# 35 MiB on 2026-12-23, and keeps the limit of that day. The packs' limit is set by a login burst
+# instead: 256 MiB after 200 logins to Operation, 8 at a time, on make lab-packs-up, and 267 MiB after
+# 200 more. The site's is the one of lab/compose.yml, for the same reason.
 services:
   # The packs' daemons and their Apache, as on a management host.
   packs:
@@ -20,7 +20,7 @@ services:
     pull_policy: never
     hostname: mg1
     init: true
-    mem_limit: 448m
+    mem_limit: 576m
     networks: [real]
     volumes:
       - faults:/faults

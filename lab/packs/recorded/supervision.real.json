@@ -44,7 +44,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036505,
+        "as_of": 1798130517,
         "cluster": {
           "state": "unknown",
           "text": "3 unknown"
@@ -52,7 +52,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798036505,
+            "as_of": 1798130517,
             "state": "unknown",
             "text": "never probed",
             "url": "hosts/c001"
@@ -127,9 +127,17 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-23T14:35:08+00:00",
+          "finished": "2026-12-24T16:42:01+00:00",
           "host": "c001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC c001-bmc via REDFISH for c001\nOK: BMC c001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -187,15 +195,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "368e1c0f-ef22-4ab3-a225-dd4b95ed6b3e",
+          "request_id": "b5fd617e-5291-453d-bd63-3888e26cab3a",
           "ssh": true,
-          "started": "2026-12-23T14:35:07+00:00"
+          "started": "2026-12-24T16:42:00+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_compute",
           "host": "c001",
-          "last_probe": "2026-12-23T14:35:08+00:00",
+          "last_probe": "2026-12-24T16:42:01+00:00",
           "latched": false,
           "maintenance": false,
           "state": "ok"
@@ -217,7 +225,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036506,
+        "as_of": 1798130519,
         "cluster": {
           "state": "ok",
           "text": "3 ok"
@@ -225,7 +233,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798036508,
+            "as_of": 1798130521,
             "state": "ok",
             "text": "ok",
             "url": "hosts/c001"
@@ -256,7 +264,7 @@
             "failed": [],
             "group": "fn_compute",
             "host": "c001",
-            "last_probe": "2026-12-23T14:35:08+00:00",
+            "last_probe": "2026-12-24T16:42:01+00:00",
             "latched": false,
             "maintenance": false,
             "state": "ok"
@@ -277,6 +285,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -310,9 +319,17 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-23T14:35:10+00:00",
+          "finished": "2026-12-24T16:42:03+00:00",
           "host": "g001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC g001-bmc via REDFISH for g001\nOK: BMC g001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -370,15 +387,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "3e270a4f-0842-4490-a5fa-c49a2ed48acd",
+          "request_id": "15c245f0-54d0-43b5-97ca-23a8503ed8e5",
           "ssh": true,
-          "started": "2026-12-23T14:35:09+00:00"
+          "started": "2026-12-24T16:42:02+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-23T14:35:10+00:00",
+          "last_probe": "2026-12-24T16:42:03+00:00",
           "latched": false,
           "maintenance": false,
           "state": "ok"
@@ -400,7 +417,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036506,
+        "as_of": 1798130519,
         "cluster": {
           "state": "ok",
           "text": "3 ok"
@@ -408,7 +425,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798036510,
+            "as_of": 1798130523,
             "state": "ok",
             "text": "ok",
             "url": "hosts/g001"
@@ -439,7 +456,7 @@
             "failed": [],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-23T14:35:10+00:00",
+            "last_probe": "2026-12-24T16:42:03+00:00",
             "latched": false,
             "maintenance": false,
             "state": "ok"
@@ -460,6 +477,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -589,7 +607,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "OPTIONS, HEAD, GET"
+        "allow": "HEAD, OPTIONS, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -600,7 +618,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "OPTIONS, HEAD, GET"
+        "allow": "HEAD, OPTIONS, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -611,7 +629,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "OPTIONS, HEAD, GET"
+        "allow": "HEAD, OPTIONS, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -622,7 +640,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "POST, OPTIONS"
+        "allow": "OPTIONS, POST"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -633,7 +651,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "OPTIONS, DELETE, POST"
+        "allow": "DELETE, POST, OPTIONS"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -644,7 +662,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "OPTIONS, DELETE, POST"
+        "allow": "DELETE, POST, OPTIONS"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -665,7 +683,7 @@
       "status": 200,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "OPTIONS, HEAD, GET"
+        "allow": "HEAD, OPTIONS, GET"
       },
       "body": ""
     },
@@ -798,9 +816,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "57d44975-4716-4081-aec1-1b751c5faebc",
+        "job": "7eb70732-7d3d-41e2-ac75-3140630c0340",
         "message": "Probe of c001 requested",
-        "url": "api/jobs/57d44975-4716-4081-aec1-1b751c5faebc"
+        "url": "api/jobs/7eb70732-7d3d-41e2-ac75-3140630c0340"
       }
     },
     {
@@ -810,11 +828,11 @@
       "body": {
         "action": "probe",
         "by": "jdoe",
-        "ended": 1798036515,
+        "ended": 1798130529,
         "host": "c001",
-        "job": "57d44975-4716-4081-aec1-1b751c5faebc",
+        "job": "7eb70732-7d3d-41e2-ac75-3140630c0340",
         "message": "c001: every probe passed",
-        "started": 1798036514,
+        "started": 1798130527,
         "state": "success"
       }
     },
@@ -847,10 +865,10 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036515,
+        "as_of": 1798130529,
         "contract": 1,
         "failed": [],
-        "last_probe": "2026-12-23T14:35:15+00:00",
+        "last_probe": "2026-12-24T16:42:09+00:00",
         "latched": false,
         "refresh": 86400,
         "state": "ok",
@@ -937,7 +955,7 @@
           "active": true,
           "by": "jdoe",
           "reason": "why",
-          "since": "2026-12-23T14:35:16+00:00"
+          "since": "2026-12-24T16:42:10+00:00"
         },
         "probes": {
           "drift": {
@@ -947,9 +965,17 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-23T14:35:15+00:00",
+          "finished": "2026-12-24T16:42:09+00:00",
           "host": "c001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC c001-bmc via REDFISH for c001\nOK: BMC c001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -1007,15 +1033,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "57d44975-4716-4081-aec1-1b751c5faebc",
+          "request_id": "7eb70732-7d3d-41e2-ac75-3140630c0340",
           "ssh": true,
-          "started": "2026-12-23T14:35:14+00:00"
+          "started": "2026-12-24T16:42:08+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_compute",
           "host": "c001",
-          "last_probe": "2026-12-23T14:35:15+00:00",
+          "last_probe": "2026-12-24T16:42:09+00:00",
           "latched": false,
           "maintenance": true,
           "state": "maintenance"
@@ -1032,7 +1058,7 @@
           "kind": "MaintenanceStart",
           "message": "why",
           "number": 2,
-          "time": "2026-12-23T14:35:16+00:00"
+          "time": "2026-12-24T16:42:10+00:00"
         }
       ]
     },
@@ -1045,7 +1071,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036506,
+        "as_of": 1798130519,
         "cluster": {
           "state": "ok",
           "text": "2 ok, 1 maintenance"
@@ -1053,7 +1079,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798036516,
+            "as_of": 1798130530,
             "state": "maintenance",
             "text": "maintenance",
             "url": "hosts/c001"
@@ -1084,7 +1110,7 @@
             "failed": [],
             "group": "fn_compute",
             "host": "c001",
-            "last_probe": "2026-12-23T14:35:15+00:00",
+            "last_probe": "2026-12-24T16:42:09+00:00",
             "latched": false,
             "maintenance": true,
             "state": "maintenance"
@@ -1105,6 +1131,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "1",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -1124,7 +1151,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "error": "c001 is already in maintenance (since 2026-12-23T14:35:16+00:00, by jdoe)"
+        "error": "c001 is already in maintenance (since 2026-12-24T16:42:10+00:00, by jdoe)"
       }
     },
     {
@@ -1162,9 +1189,17 @@
             "stderr": ""
           },
           "failed": ["ssh_check_dmesg_errors"],
-          "finished": "2026-12-23T14:35:18+00:00",
+          "finished": "2026-12-24T16:42:13+00:00",
           "host": "c001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC c001-bmc via REDFISH for c001\nOK: BMC c001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -1207,7 +1242,7 @@
             },
             "ssh_check_ram_ecc_errors": {
               "args": null,
-              "duration": 0.2,
+              "duration": 0.1,
               "error": false,
               "exit_code": 0,
               "stderr": "",
@@ -1222,15 +1257,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "8b9d58b7-a42d-428c-96fa-0cee8cd5a1f6",
+          "request_id": "5fb6784f-18f4-49e2-8f25-d4dab19f9752",
           "ssh": true,
-          "started": "2026-12-23T14:35:17+00:00"
+          "started": "2026-12-24T16:42:12+00:00"
         },
         "summary": {
           "failed": ["ssh_check_dmesg_errors"],
           "group": "fn_compute",
           "host": "c001",
-          "last_probe": "2026-12-23T14:35:18+00:00",
+          "last_probe": "2026-12-24T16:42:13+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1246,7 +1281,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_dmesg_errors",
           "number": 4,
-          "time": "2026-12-23T14:35:18+00:00"
+          "time": "2026-12-24T16:42:13+00:00"
         }
       ]
     },
@@ -1259,7 +1294,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036506,
+        "as_of": 1798130519,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1267,7 +1302,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798036518,
+            "as_of": 1798130533,
             "state": "error",
             "text": "failed: ssh_check_dmesg_errors",
             "url": "hosts/c001"
@@ -1298,7 +1333,7 @@
             "failed": ["ssh_check_dmesg_errors"],
             "group": "fn_compute",
             "host": "c001",
-            "last_probe": "2026-12-23T14:35:18+00:00",
+            "last_probe": "2026-12-24T16:42:13+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -1319,6 +1354,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "0",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -1338,9 +1374,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "ee7b1cab-8c5b-4f16-9550-b1de0b6b6680",
+        "job": "157582f6-7ec8-4ab5-9822-4074fee948b5",
         "message": "Probe of c001 requested",
-        "url": "api/jobs/ee7b1cab-8c5b-4f16-9550-b1de0b6b6680"
+        "url": "api/jobs/157582f6-7ec8-4ab5-9822-4074fee948b5"
       }
     },
     {
@@ -1350,11 +1386,11 @@
       "body": {
         "action": "probe",
         "by": "jdoe",
-        "ended": 1798036520,
+        "ended": 1798130535,
         "host": "c001",
-        "job": "ee7b1cab-8c5b-4f16-9550-b1de0b6b6680",
+        "job": "157582f6-7ec8-4ab5-9822-4074fee948b5",
         "message": "c001: failed: ssh_check_dmesg_errors",
-        "started": 1798036519,
+        "started": 1798130534,
         "state": "failed"
       }
     },
@@ -1391,9 +1427,17 @@
             "ssh_check_services",
             "drift"
           ],
-          "finished": "2026-12-23T14:35:23+00:00",
+          "finished": "2026-12-24T16:42:18+00:00",
           "host": "c002",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC c002-bmc via REDFISH for c002\nOK: BMC c002-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0,
@@ -1451,9 +1495,9 @@
               "stdout": ""
             }
           },
-          "request_id": "7eba6583-66f6-4e1d-a3c8-e130eed79d45",
+          "request_id": "f97735a6-aec4-40fb-90ce-d4144df2a873",
           "ssh": false,
-          "started": "2026-12-23T14:35:23+00:00"
+          "started": "2026-12-24T16:42:18+00:00"
         },
         "summary": {
           "failed": [
@@ -1469,7 +1513,7 @@
           ],
           "group": "fn_compute",
           "host": "c002",
-          "last_probe": "2026-12-23T14:35:23+00:00",
+          "last_probe": "2026-12-24T16:42:18+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1485,7 +1529,7 @@
           "kind": "Error",
           "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
           "number": 1,
-          "time": "2026-12-23T14:35:23+00:00"
+          "time": "2026-12-24T16:42:18+00:00"
         }
       ]
     },
@@ -1498,7 +1542,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036510,
+        "as_of": 1798130523,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1506,7 +1550,7 @@
         "contract": 1,
         "hosts": {
           "c002": {
-            "as_of": 1798036523,
+            "as_of": 1798130538,
             "state": "error",
             "text": "failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
             "url": "hosts/c002"
@@ -1547,7 +1591,7 @@
             ],
             "group": "fn_compute",
             "host": "c002",
-            "last_probe": "2026-12-23T14:35:23+00:00",
+            "last_probe": "2026-12-24T16:42:18+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -1568,6 +1612,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "0",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "0",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "0",
@@ -1587,9 +1632,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "62686fba-b305-4342-9190-60468c272289",
+        "job": "89813e53-e4aa-4300-be04-bc3fb778c51d",
         "message": "Probe of c002 requested",
-        "url": "api/jobs/62686fba-b305-4342-9190-60468c272289"
+        "url": "api/jobs/89813e53-e4aa-4300-be04-bc3fb778c51d"
       }
     },
     {
@@ -1599,11 +1644,11 @@
       "body": {
         "action": "probe",
         "by": "jdoe",
-        "ended": 1798036524,
+        "ended": 1798130539,
         "host": "c002",
-        "job": "62686fba-b305-4342-9190-60468c272289",
+        "job": "89813e53-e4aa-4300-be04-bc3fb778c51d",
         "message": "c002: failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
-        "started": 1798036523,
+        "started": 1798130538,
         "state": "failed"
       }
     },
@@ -1630,9 +1675,17 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-23T14:35:26+00:00",
+          "finished": "2026-12-24T16:42:21+00:00",
           "host": "c002",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC c002-bmc via REDFISH for c002\nOK: BMC c002-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -1690,15 +1743,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "f0b51250-4375-42a5-9a31-4ecc19f72795",
+          "request_id": "47bf1396-33fe-44d1-a9c6-8da26cf3df06",
           "ssh": true,
-          "started": "2026-12-23T14:35:25+00:00"
+          "started": "2026-12-24T16:42:20+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_compute",
           "host": "c002",
-          "last_probe": "2026-12-23T14:35:26+00:00",
+          "last_probe": "2026-12-24T16:42:21+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1714,7 +1767,7 @@
           "kind": "Error",
           "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
           "number": 1,
-          "time": "2026-12-23T14:35:23+00:00"
+          "time": "2026-12-24T16:42:18+00:00"
         }
       ]
     },
@@ -1727,7 +1780,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036510,
+        "as_of": 1798130523,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1735,7 +1788,7 @@
         "contract": 1,
         "hosts": {
           "c002": {
-            "as_of": 1798036526,
+            "as_of": 1798130541,
             "state": "error",
             "text": "error not acknowledged",
             "url": "hosts/c002"
@@ -1766,7 +1819,7 @@
             "failed": [],
             "group": "fn_compute",
             "host": "c002",
-            "last_probe": "2026-12-23T14:35:26+00:00",
+            "last_probe": "2026-12-24T16:42:21+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -1787,6 +1840,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -1807,6 +1861,205 @@
       },
       "body": {
         "message": "c002 acknowledged"
+      }
+    },
+    {
+      "case": "bmc/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "maintenance": {
+          "active": false,
+          "by": null,
+          "reason": null,
+          "since": null
+        },
+        "probes": {
+          "drift": {
+            "duration": 0.1,
+            "error": false,
+            "findings": [],
+            "stderr": ""
+          },
+          "failed": ["check_bmc"],
+          "finished": "2026-12-24T16:42:24+00:00",
+          "host": "c002",
+          "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.1,
+              "error": true,
+              "exit_code": 2,
+              "stderr": "",
+              "stdout": "Checking BMC c002-bmc via REDFISH for c002\nCRITICAL: 2 issue(s) found on BMC c002-bmc\n  - Could not read Systems collection: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))\n  - Could not read Chassis collection: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))\n"
+            },
+            "ssh_check_disk_smart": {
+              "args": null,
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking SMART health...\nChecking disk: /dev/nvme0n1\nOK: /dev/nvme0n1 SMART health PASSED\nOK: All disks healthy\n"
+            },
+            "ssh_check_dmesg_errors": {
+              "args": "crit",
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking dmesg for messages with level: crit\nOK: No dmesg entries found at level 'crit'\n"
+            },
+            "ssh_check_fs_usage": {
+              "args": "/ 90",
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking FS usage on: / (threshold: 90%)\nOK: FS usage is 42%\n"
+            },
+            "ssh_check_ib_errors": {
+              "args": null,
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking InfiniBand error counters\nOK: SymbolErrorCounter = 0\nOK: LinkDownedCounter = 0\nOK: PortRcvErrors = 0\nOK: PortXmitDiscards = 0\nOK: No IB errors detected\n"
+            },
+            "ssh_check_mce_errors": {
+              "args": null,
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking for MCE hardware errors...\nOK: No MCE errors detected\n"
+            },
+            "ssh_check_ram_ecc_errors": {
+              "args": null,
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking for ECC memory errors...\nEDAC subsystem not present on this system.\nmcelog not installed; skipping MCE check.\nOK: No ECC errors detected\n"
+            },
+            "ssh_check_services": {
+              "args": "sshd,slurmd",
+              "duration": 0.1,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
+            }
+          },
+          "request_id": "74cd0ee9-01e2-4907-aef0-1d4eead14f9d",
+          "ssh": true,
+          "started": "2026-12-24T16:42:23+00:00"
+        },
+        "summary": {
+          "failed": ["check_bmc"],
+          "group": "fn_compute",
+          "host": "c002",
+          "last_probe": "2026-12-24T16:42:24+00:00",
+          "latched": true,
+          "maintenance": false,
+          "state": "error"
+        }
+      }
+    },
+    {
+      "case": "bmc/events",
+      "part": "events",
+      "host": "c002",
+      "body": [
+        {
+          "kind": "Error",
+          "message": "Failed: check_bmc",
+          "number": 3,
+          "time": "2026-12-24T16:42:24+00:00"
+        }
+      ]
+    },
+    {
+      "case": "bmc/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130523,
+        "cluster": {
+          "state": "error",
+          "text": "2 ok, 1 error"
+        },
+        "contract": 1,
+        "hosts": {
+          "c002": {
+            "as_of": 1798130544,
+            "state": "error",
+            "text": "failed: check_bmc",
+            "url": "hosts/c002"
+          }
+        },
+        "pack": "supervision",
+        "refresh": 86400,
+        "version": "1.1.0"
+      }
+    },
+    {
+      "case": "bmc/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "counts": {
+          "error": 1,
+          "maintenance": 0,
+          "ok": 2,
+          "unknown": 0
+        },
+        "hosts": [
+          {
+            "failed": ["check_bmc"],
+            "group": "fn_compute",
+            "host": "c002",
+            "last_probe": "2026-12-24T16:42:24+00:00",
+            "latched": true,
+            "maintenance": false,
+            "state": "error"
+          }
+        ]
+      }
+    },
+    {
+      "case": "bmc/exporter",
+      "part": "series",
+      "host": "c002",
+      "body": {
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"ok\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"error\"}": "1",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"maintenance\"}": "0",
+        "bluebanquise_supervision_host_state{host=\"<host>\",group=\"fn_compute\",state=\"unknown\"}": "0",
+        "bluebanquise_supervision_host_latched{host=\"<host>\",group=\"fn_compute\"}": "1",
+        "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_compute\"}": "0",
+        "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_compute\"}": "number",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"check_bmc\"}": "0",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_disk_smart\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_dmesg_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_fs_usage\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ib_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_mce_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_ram_ecc_errors\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"ssh_check_services\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_compute\",probe=\"drift\"}": "1"
       }
     },
     {
@@ -1832,9 +2085,17 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-23T14:35:28+00:00",
+          "finished": "2026-12-24T16:42:28+00:00",
           "host": "g001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC g001-bmc via REDFISH for g001\nOK: BMC g001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -1892,15 +2153,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "9435ae91-2fbe-4441-ae10-a607ce467432",
+          "request_id": "47da842a-60a9-4577-bb7c-b865cf2336f8",
           "ssh": true,
-          "started": "2026-12-23T14:35:27+00:00"
+          "started": "2026-12-24T16:42:27+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-23T14:35:28+00:00",
+          "last_probe": "2026-12-24T16:42:28+00:00",
           "latched": false,
           "maintenance": false,
           "state": "ok"
@@ -1922,7 +2183,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036522,
+        "as_of": 1798130537,
         "cluster": {
           "state": "ok",
           "text": "3 ok"
@@ -1930,7 +2191,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798036528,
+            "as_of": 1798130548,
             "state": "ok",
             "text": "ok",
             "url": "hosts/g001"
@@ -1961,7 +2222,7 @@
             "failed": [],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-23T14:35:28+00:00",
+            "last_probe": "2026-12-24T16:42:28+00:00",
             "latched": false,
             "maintenance": false,
             "state": "ok"
@@ -1982,6 +2243,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -2009,15 +2271,23 @@
         },
         "probes": {
           "drift": {
-            "duration": 0.2,
+            "duration": 0.1,
             "error": false,
             "findings": [],
             "stderr": ""
           },
           "failed": ["ssh_check_gpu_nvidia"],
-          "finished": "2026-12-23T14:35:30+00:00",
+          "finished": "2026-12-24T16:42:30+00:00",
           "host": "g001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC g001-bmc via REDFISH for g001\nOK: BMC g001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -2075,15 +2345,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "41fc604f-f652-48f4-ab36-db870f5cf6ae",
+          "request_id": "a2c07467-e304-42b0-97ba-afa80a23488b",
           "ssh": true,
-          "started": "2026-12-23T14:35:29+00:00"
+          "started": "2026-12-24T16:42:29+00:00"
         },
         "summary": {
           "failed": ["ssh_check_gpu_nvidia"],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-23T14:35:30+00:00",
+          "last_probe": "2026-12-24T16:42:30+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -2099,7 +2369,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_gpu_nvidia",
           "number": 1,
-          "time": "2026-12-23T14:35:30+00:00"
+          "time": "2026-12-24T16:42:30+00:00"
         }
       ]
     },
@@ -2112,7 +2382,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036522,
+        "as_of": 1798130537,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -2120,7 +2390,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798036530,
+            "as_of": 1798130550,
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia",
             "url": "hosts/g001"
@@ -2151,7 +2421,7 @@
             "failed": ["ssh_check_gpu_nvidia"],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-23T14:35:30+00:00",
+            "last_probe": "2026-12-24T16:42:30+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -2172,6 +2442,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -2207,9 +2478,17 @@
             "stderr": ""
           },
           "failed": ["ssh_check_gpu_nvidia", "drift"],
-          "finished": "2026-12-23T14:35:32+00:00",
+          "finished": "2026-12-24T16:42:32+00:00",
           "host": "g001",
           "probes": {
+            "check_bmc": {
+              "args": null,
+              "duration": 0.3,
+              "error": false,
+              "exit_code": 0,
+              "stderr": "",
+              "stdout": "Checking BMC g001-bmc via REDFISH for g001\nOK: BMC g001-bmc reports no sensor or log issues\n"
+            },
             "ssh_check_disk_smart": {
               "args": null,
               "duration": 0.1,
@@ -2267,15 +2546,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "5f3b4f5d-37e7-4dc4-97f5-81820a820aec",
+          "request_id": "0e2a7fdb-83f6-4995-bf5d-4a725f4b63ab",
           "ssh": true,
-          "started": "2026-12-23T14:35:31+00:00"
+          "started": "2026-12-24T16:42:31+00:00"
         },
         "summary": {
           "failed": ["ssh_check_gpu_nvidia", "drift"],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-23T14:35:32+00:00",
+          "last_probe": "2026-12-24T16:42:32+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -2291,7 +2570,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_gpu_nvidia, drift",
           "number": 3,
-          "time": "2026-12-23T14:35:32+00:00"
+          "time": "2026-12-24T16:42:32+00:00"
         }
       ]
     },
@@ -2304,7 +2583,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798036522,
+        "as_of": 1798130537,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -2312,7 +2591,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798036532,
+            "as_of": 1798130552,
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia, drift",
             "url": "hosts/g001"
@@ -2343,7 +2622,7 @@
             "failed": ["ssh_check_gpu_nvidia", "drift"],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-23T14:35:32+00:00",
+            "last_probe": "2026-12-24T16:42:32+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -2364,6 +2643,7 @@
         "bluebanquise_supervision_host_maintenance{host=\"<host>\",group=\"fn_gpu\"}": "0",
         "bluebanquise_supervision_host_last_probe_timestamp_seconds{host=\"<host>\",group=\"fn_gpu\"}": "number",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh\"}": "1",
+        "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"check_bmc\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_disk_smart\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_dmesg_errors\"}": "1",
         "bluebanquise_supervision_probe_ok{host=\"<host>\",group=\"fn_gpu\",probe=\"ssh_check_fs_usage\"}": "1",
@@ -2383,7 +2663,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_dmesg_errors",
           "number": 6,
-          "time": "2026-12-23T14:35:36+00:00"
+          "time": "2026-12-24T16:42:36+00:00"
         }
       ]
     }

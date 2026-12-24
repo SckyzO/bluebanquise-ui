@@ -68,18 +68,6 @@ const LAB_ROOT = because("The root is a page of the lab's own", [
 
 export const SUPERVISION: Exception[] = [
   // Until the next packs of #272.
-  ...because('The real nodes have no BMC, and no check_bmc, before Operation joins', [
-    on('answer', ['*/host'], 'body.probes.probes.check_bmc', 'missing', 'object'),
-    ...['fn_compute', 'fn_gpu'].map((group) =>
-      on(
-        'series',
-        ['*/exporter'],
-        `body.bluebanquise_supervision_probe_ok{host="<host>",group="${group}",probe="check_bmc"}`,
-        'missing',
-        '"1"'
-      )
-    ),
-  ]),
   ...because('The real nodes have no on_fail, and no Action event, before Slurm joins', [
     on(
       'events',
@@ -87,6 +75,7 @@ export const SUPERVISION: Exception[] = [
         'klog/events',
         'no-ssh/events',
         'over/events',
+        'bmc/events',
         'gpu-hot/events',
         'gpu-xid/events',
         'gpu-lost/events',
@@ -166,7 +155,7 @@ export const SUPERVISION: Exception[] = [
     on('answer', ['*/host'], 'body.probes.probes.*.stdout', 'string', 'empty string'),
     on(
       'answer',
-      ['klog/host', 'gpu-hot/host', 'gpu-xid/host', 'gpu-lost/host'],
+      ['klog/host', 'bmc/host', 'gpu-hot/host', 'gpu-xid/host', 'gpu-lost/host'],
       'body.probes.probes.*.stderr',
       'empty string',
       'string'
@@ -175,7 +164,7 @@ export const SUPERVISION: Exception[] = [
   ...because('The exit code of a probe is not read', [
     on(
       'answer',
-      ['klog/host', 'gpu-xid/host', 'gpu-lost/host'],
+      ['klog/host', 'bmc/host', 'gpu-xid/host', 'gpu-lost/host'],
       'body.probes.probes.*.exit_code',
       '2',
       '1'
@@ -249,6 +238,7 @@ export const SUPERVISION: Exception[] = [
   ...because('No page reads the probes of a host that was never probed', [
     ...[
       'ssh',
+      'check_bmc',
       'ssh_check_disk_smart',
       'ssh_check_dmesg_errors',
       'ssh_check_fs_usage',

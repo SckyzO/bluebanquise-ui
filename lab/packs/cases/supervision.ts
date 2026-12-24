@@ -234,6 +234,33 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
     cases: [{ name: 'acknowledge', step: acknowledge }],
   },
   {
+    name: 'bmc',
+    real: {
+      host: 'c002',
+      prepare: async (c) => {
+        await cleanNodes(c);
+        await c.forgetEvents('c002');
+        setFault('c002', 'bmc', 'dead');
+        await c.probe('c002');
+      },
+    },
+    // The world starts with this error latched on c330.
+    lab: {
+      host: 'c330',
+      prepare: async (c) => {
+        await newWorld(c);
+        await c.write('c330', acknowledge);
+        await c.forgetEvents('c330');
+        await c.probe('c330');
+        await actionOf(c, 'c330');
+      },
+    },
+    names: { check_bmc: /Could not read Systems|no answer from/ },
+    events: ['Error'],
+    // Operation powers c002 through this BMC.
+    after: { real: cleanNodes, lab: async () => {} },
+  },
+  {
     name: 'gpu-hot',
     real: {
       host: 'g001',

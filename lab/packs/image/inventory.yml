@@ -1,7 +1,7 @@
 # The three nodes of the real packs, with the probes the lab gives a compute node and a GPU node
 # (GROUP_CHECKS in src/sim/checks.ts), function and hardware groups together. The arguments keep the
 # type an administrator would write. Their BMCs, with the login they ask for, are played by
-# lab/packs/node/bmc.py. No check_bmc and no on_fail yet: exceptions.ts says so.
+# lab/packs/node/bmc.py. No on_fail yet: exceptions.ts says so.
 all:
   vars:
     # Longer than any run: only the probes a case asks for run.
@@ -32,9 +32,11 @@ all:
         drift_check: true
       hw_supermicro_as2125:
         probes:
+          check_bmc:
           ssh_check_disk_smart:
       hw_dell_xe8640:
         probes:
+          check_bmc:
           ssh_check_pcie_aer_errors:
           ssh_check_disk_smart:
   children:

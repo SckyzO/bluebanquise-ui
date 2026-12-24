@@ -1,0 +1,1696 @@
+{
+  "pack": "operation",
+  "side": "real",
+  "seen": [
+    {
+      "case": "never/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130556,
+        "cluster": {
+          "state": "unknown",
+          "text": "3 unknown"
+        },
+        "contract": 1,
+        "pack": "operation",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c001": {
+            "as_of": 1798130556,
+            "state": "unknown",
+            "text": "power state not read yet",
+            "url": "hosts/c001"
+          }
+        }
+      }
+    },
+    {
+      "case": "never/console",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No console log for c001: /var/log/conman/c001.log does not exist (is the host in conman.conf, is conman running?)"
+      }
+    },
+    {
+      "case": "never/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": null,
+        "bmc": "c001-bmc",
+        "group": "fn_compute",
+        "host": "c001",
+        "power": null,
+        "protocol": "REDFISH",
+        "refresh": 3,
+        "state": "unknown",
+        "text": "power state not read yet"
+      }
+    },
+    {
+      "case": "never/host-summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130556,
+        "contract": 1,
+        "power": null,
+        "refresh": 3,
+        "state": "unknown",
+        "text": "power state not read yet",
+        "url": "hosts/c001"
+      }
+    },
+    {
+      "case": "healthy/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130558,
+        "cluster": {
+          "state": "ok",
+          "text": "3 on"
+        },
+        "contract": 1,
+        "pack": "operation",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c001": {
+            "as_of": 1798130558,
+            "state": "ok",
+            "text": "on",
+            "url": "hosts/c001"
+          }
+        }
+      }
+    },
+    {
+      "case": "healthy/console",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 16,
+        "offset": 197,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "healthy/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130558,
+        "bmc": "c001-bmc",
+        "group": "fn_compute",
+        "host": "c001",
+        "power": "on",
+        "protocol": "REDFISH",
+        "refresh": 3,
+        "state": "ok",
+        "text": "on"
+      }
+    },
+    {
+      "case": "healthy/host-summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130558,
+        "contract": 1,
+        "power": "on",
+        "refresh": 3,
+        "state": "ok",
+        "text": "on",
+        "url": "hosts/c001"
+      }
+    },
+    {
+      "case": "protocol/summary-no-login",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/summary-wrong-password",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/console-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/jobs-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/job-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/power-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/boot-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/power-form",
+      "part": "answer",
+      "host": "c001",
+      "status": 415,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
+      }
+    },
+    {
+      "case": "protocol/path-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try agai"
+    },
+    {
+      "case": "protocol/path-unknown-write",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try agai"
+    },
+    {
+      "case": "protocol/console-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "nope has no BMC in the inventory"
+      }
+    },
+    {
+      "case": "protocol/jobs-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": []
+      }
+    },
+    {
+      "case": "protocol/job-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No job nope"
+      }
+    },
+    {
+      "case": "protocol/job-unknown-uuid",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No job 00000000-0000-4000-8000-000000000000"
+      }
+    },
+    {
+      "case": "protocol/summary-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "GET, HEAD, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/console-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "GET, HEAD, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/jobs-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "GET, HEAD, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/job-delete",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "GET, HEAD, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/power-get",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "POST, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/boot-put",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "POST, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/summary-head",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": ""
+    },
+    {
+      "case": "protocol/summary-options",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "GET, HEAD, OPTIONS"
+      },
+      "body": ""
+    },
+    {
+      "case": "protocol/hosts",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "counts": {
+          "error": 0,
+          "off": 0,
+          "on": 3,
+          "unknown": 0
+        },
+        "hosts": [
+          {
+            "as_of": 1798130558,
+            "bmc": "c001-bmc",
+            "group": "fn_compute",
+            "host": "c001",
+            "power": "on",
+            "protocol": "REDFISH",
+            "state": "ok",
+            "text": "on"
+          },
+          {
+            "as_of": 1798130558,
+            "bmc": "c002-bmc",
+            "group": "fn_compute",
+            "host": "c002",
+            "power": "on",
+            "protocol": "REDFISH",
+            "state": "ok",
+            "text": "on"
+          },
+          {
+            "as_of": 1798130558,
+            "bmc": "g001-bmc",
+            "group": "fn_gpu",
+            "host": "g001",
+            "power": "on",
+            "protocol": "REDFISH",
+            "state": "ok",
+            "text": "on"
+          }
+        ],
+        "refresh": 3
+      }
+    },
+    {
+      "case": "protocol/root",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <base href=\"/webui/operation/\">\n  <title>Operation - BlueBanq"
+    },
+    {
+      "case": "protocol/page",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <base href=\"/webui/operation/\">\n  <title>c001 - BlueBanquise<"
+    },
+    {
+      "case": "protocol/css",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/css; charset=utf-8",
+        "cache-control": "no-cache"
+      },
+      "body": "/* DUPLICATED FILE: any change made to this file must be made identically in every copy below.\n * Copies:\n *   collections/management/roles/bluebanquise_federator/files/webui/static/bluebanquise-webui"
+    },
+    {
+      "case": "protocol/no-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 302,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1",
+        "location": "http://packs/webui/operation/"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://packs/webui/operation/\">here</a>.</p>\n</"
+    },
+    {
+      "case": "protocol/body-list",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "The body must be a JSON object"
+      }
+    },
+    {
+      "case": "protocol/body-broken",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "The body must be a JSON object"
+      }
+    },
+    {
+      "case": "protocol/action-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "action must be one of: on, off, reset"
+      }
+    },
+    {
+      "case": "protocol/device-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "device must be one of: pxe, disk, bios"
+      }
+    },
+    {
+      "case": "protocol/hosts-missing",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is needed: a host or a nodeset, for example c[001-004]"
+      }
+    },
+    {
+      "case": "protocol/hosts-blank",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is needed: a host or a nodeset, for example c[001-004]"
+      }
+    },
+    {
+      "case": "protocol/hosts-number",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is needed: a host or a nodeset, for example c[001-004]"
+      }
+    },
+    {
+      "case": "protocol/hosts-long",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts must be host names, ranges and lists, for example c[001-004],login1"
+      }
+    },
+    {
+      "case": "protocol/hosts-character",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts must be host names, ranges and lists, for example c[001-004],login1"
+      }
+    },
+    {
+      "case": "protocol/hosts-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "not hosts of this pack (no BMC in the inventory): nope"
+      }
+    },
+    {
+      "case": "protocol/hosts-backwards",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: bad range: \"invalid values in range : \"005-002\"\""
+      }
+    },
+    {
+      "case": "protocol/hosts-too-many",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts gives 99999999 hosts, this pack knows 3"
+      }
+    },
+    {
+      "case": "protocol/hosts-open-bracket",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: missing bracket: \"c[001\""
+      }
+    },
+    {
+      "case": "protocol/hosts-empty-element",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: missing nodeset operand with ',' operator: \"c001\""
+      }
+    },
+    {
+      "case": "order/two-prefixes",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "75cb1368-5bb9-4293-bd9c-6ee3772b92f0",
+        "message": "power on requested on c001,g001",
+        "url": "api/jobs/75cb1368-5bb9-4293-bd9c-6ee3772b92f0"
+      }
+    },
+    {
+      "case": "order/two-prefixes",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c001,g001 power on",
+        "ended": 1798130565,
+        "hosts": "c001,g001",
+        "job": "75cb1368-5bb9-4293-bd9c-6ee3772b92f0",
+        "message": "2 hosts: all ok",
+        "parameter": "on",
+        "results": {
+          "c001": {
+            "detail": "already on",
+            "ok": true
+          },
+          "g001": {
+            "detail": "already on",
+            "ok": true
+          }
+        },
+        "started": 1798130563,
+        "state": "success"
+      }
+    },
+    {
+      "case": "order/one-prefix",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "816ce708-060f-40e6-badc-bc7ee2407520",
+        "message": "power on requested on c[001-002]",
+        "url": "api/jobs/816ce708-060f-40e6-badc-bc7ee2407520"
+      }
+    },
+    {
+      "case": "order/one-prefix",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c[001-002] power on",
+        "ended": 1798130567,
+        "hosts": "c[001-002]",
+        "job": "816ce708-060f-40e6-badc-bc7ee2407520",
+        "message": "2 hosts: all ok",
+        "parameter": "on",
+        "results": {
+          "c001": {
+            "detail": "already on",
+            "ok": true
+          },
+          "c002": {
+            "detail": "already on",
+            "ok": true
+          }
+        },
+        "started": 1798130565,
+        "state": "success"
+      }
+    },
+    {
+      "case": "order/twice",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "4ddc9a18-abd2-4eb8-be38-269e7acb5f50",
+        "message": "power on requested on c001",
+        "url": "api/jobs/4ddc9a18-abd2-4eb8-be38-269e7acb5f50"
+      }
+    },
+    {
+      "case": "order/twice",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c001 power on",
+        "ended": 1798130569,
+        "hosts": "c001",
+        "job": "4ddc9a18-abd2-4eb8-be38-269e7acb5f50",
+        "message": "c001: already on",
+        "parameter": "on",
+        "results": {
+          "c001": {
+            "detail": "already on",
+            "ok": true
+          }
+        },
+        "started": 1798130567,
+        "state": "success"
+      }
+    },
+    {
+      "case": "power/on-again",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "2a8fc861-ed9b-4097-8348-6c9bb40e3d18",
+        "message": "power on requested on c002",
+        "url": "api/jobs/2a8fc861-ed9b-4097-8348-6c9bb40e3d18"
+      }
+    },
+    {
+      "case": "power/on-again",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power on",
+        "ended": 1798130571,
+        "hosts": "c002",
+        "job": "2a8fc861-ed9b-4097-8348-6c9bb40e3d18",
+        "message": "c002: already on",
+        "parameter": "on",
+        "results": {
+          "c002": {
+            "detail": "already on",
+            "ok": true
+          }
+        },
+        "started": 1798130569,
+        "state": "success"
+      }
+    },
+    {
+      "case": "power/boot-disk",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "876199de-82ba-4c31-888b-57bb3418afb7",
+        "message": "boot disk requested on c002",
+        "url": "api/jobs/876199de-82ba-4c31-888b-57bb3418afb7"
+      }
+    },
+    {
+      "case": "power/boot-disk",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "boot",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot disk",
+        "ended": 1798130573,
+        "hosts": "c002",
+        "job": "876199de-82ba-4c31-888b-57bb3418afb7",
+        "message": "c002: next boot: disk",
+        "parameter": "disk",
+        "results": {
+          "c002": {
+            "detail": "next boot: disk",
+            "ok": true
+          }
+        },
+        "started": 1798130571,
+        "state": "success"
+      }
+    },
+    {
+      "case": "power/boot-bios",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "727dc2f3-ce23-4713-9ecc-440c02e7b14d",
+        "message": "boot bios requested on c002",
+        "url": "api/jobs/727dc2f3-ce23-4713-9ecc-440c02e7b14d"
+      }
+    },
+    {
+      "case": "power/boot-bios",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "boot",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot bios",
+        "ended": 1798130575,
+        "hosts": "c002",
+        "job": "727dc2f3-ce23-4713-9ecc-440c02e7b14d",
+        "message": "c002: next boot: bios",
+        "parameter": "bios",
+        "results": {
+          "c002": {
+            "detail": "next boot: bios",
+            "ok": true
+          }
+        },
+        "started": 1798130573,
+        "state": "success"
+      }
+    },
+    {
+      "case": "power/reset",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "8a94976d-852a-4518-8760-b8ca42e629c8",
+        "message": "power reset requested on c002",
+        "url": "api/jobs/8a94976d-852a-4518-8760-b8ca42e629c8"
+      }
+    },
+    {
+      "case": "power/reset",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power reset",
+        "ended": 1798130577,
+        "hosts": "c002",
+        "job": "8a94976d-852a-4518-8760-b8ca42e629c8",
+        "message": "c002: reset",
+        "parameter": "reset",
+        "results": {
+          "c002": {
+            "detail": "reset",
+            "ok": true
+          }
+        },
+        "started": 1798130575,
+        "state": "success"
+      }
+    },
+    {
+      "case": "power/log",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "text": "the log of the reset"
+      }
+    },
+    {
+      "case": "power/reset-viewer",
+      "part": "answer",
+      "host": "c002",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "power/two",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "e27585fb-291e-46e1-8bd1-aa62f9ca5d14",
+        "message": "power on requested on c[001-002]",
+        "url": "api/jobs/e27585fb-291e-46e1-8bd1-aa62f9ca5d14"
+      }
+    },
+    {
+      "case": "power/two",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c[001-002] power on",
+        "ended": 1798130579,
+        "hosts": "c[001-002]",
+        "job": "e27585fb-291e-46e1-8bd1-aa62f9ca5d14",
+        "message": "2 hosts: all ok",
+        "parameter": "on",
+        "results": {
+          "c001": {
+            "detail": "already on",
+            "ok": true
+          },
+          "c002": {
+            "detail": "already on",
+            "ok": true
+          }
+        },
+        "started": 1798130577,
+        "state": "success"
+      }
+    },
+    {
+      "case": "off/off",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "9a14ee14-5fbf-49b5-b6c4-03ab916d410e",
+        "message": "power off requested on c002",
+        "url": "api/jobs/9a14ee14-5fbf-49b5-b6c4-03ab916d410e"
+      }
+    },
+    {
+      "case": "off/off",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power off",
+        "ended": 1798130581,
+        "hosts": "c002",
+        "job": "9a14ee14-5fbf-49b5-b6c4-03ab916d410e",
+        "message": "c002: powered off",
+        "parameter": "off",
+        "results": {
+          "c002": {
+            "detail": "powered off",
+            "ok": true
+          }
+        },
+        "started": 1798130579,
+        "state": "success"
+      }
+    },
+    {
+      "case": "off/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130582,
+        "cluster": {
+          "state": "ok",
+          "text": "2 on, 1 off"
+        },
+        "contract": 1,
+        "pack": "operation",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798130582,
+            "state": "ok",
+            "text": "off",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "off/console",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 17,
+        "offset": 197,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "off/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130582,
+        "bmc": "c002-bmc",
+        "group": "fn_compute",
+        "host": "c002",
+        "power": "off",
+        "protocol": "REDFISH",
+        "refresh": 3,
+        "state": "ok",
+        "text": "off"
+      }
+    },
+    {
+      "case": "off/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130582,
+        "contract": 1,
+        "power": "off",
+        "refresh": 3,
+        "state": "ok",
+        "text": "off",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "off/jobs",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "power",
+            "by": "jdoe",
+            "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power off",
+            "ended": 1798130581,
+            "hosts": "c002",
+            "job": "9a14ee14-5fbf-49b5-b6c4-03ab916d410e",
+            "message": "c002: powered off",
+            "parameter": "off",
+            "results": {
+              "c002": {
+                "detail": "powered off",
+                "ok": true
+              }
+            },
+            "started": 1798130579,
+            "state": "success"
+          }
+        ]
+      }
+    },
+    {
+      "case": "off/off-again",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "0f47cd78-80d9-462d-8cac-7db3871feee5",
+        "message": "power off requested on c002",
+        "url": "api/jobs/0f47cd78-80d9-462d-8cac-7db3871feee5"
+      }
+    },
+    {
+      "case": "off/off-again",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power off",
+        "ended": 1798130584,
+        "hosts": "c002",
+        "job": "0f47cd78-80d9-462d-8cac-7db3871feee5",
+        "message": "c002: already off",
+        "parameter": "off",
+        "results": {
+          "c002": {
+            "detail": "already off",
+            "ok": true
+          }
+        },
+        "started": 1798130582,
+        "state": "success"
+      }
+    },
+    {
+      "case": "off/boot-pxe",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "1f155010-6f7b-4a46-a785-09601a30146f",
+        "message": "boot pxe requested on c002",
+        "url": "api/jobs/1f155010-6f7b-4a46-a785-09601a30146f"
+      }
+    },
+    {
+      "case": "off/boot-pxe",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "boot",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot pxe",
+        "ended": 1798130586,
+        "hosts": "c002",
+        "job": "1f155010-6f7b-4a46-a785-09601a30146f",
+        "message": "c002: next boot: pxe",
+        "parameter": "pxe",
+        "results": {
+          "c002": {
+            "detail": "next boot: pxe",
+            "ok": true
+          }
+        },
+        "started": 1798130584,
+        "state": "success"
+      }
+    },
+    {
+      "case": "off/on",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "5ae30237-74d4-4e1a-8a58-7019f1530a72",
+        "message": "power on requested on c002",
+        "url": "api/jobs/5ae30237-74d4-4e1a-8a58-7019f1530a72"
+      }
+    },
+    {
+      "case": "off/on",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power on",
+        "ended": 1798130588,
+        "hosts": "c002",
+        "job": "5ae30237-74d4-4e1a-8a58-7019f1530a72",
+        "message": "c002: powered on",
+        "parameter": "on",
+        "results": {
+          "c002": {
+            "detail": "powered on",
+            "ok": true
+          }
+        },
+        "started": 1798130586,
+        "state": "success"
+      }
+    },
+    {
+      "case": "busy/jobs",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "power",
+            "by": "jdoe",
+            "command": "/usr/bin/bluebanquise-power --json --parallel 16 c001,g001 power on",
+            "ended": null,
+            "hosts": "c001,g001",
+            "job": "4bd284a2-9f61-4103-93dd-f73723de8915",
+            "message": "Running bluebanquise-power",
+            "parameter": "on",
+            "results": {},
+            "started": 1798130590,
+            "state": "running"
+          }
+        ]
+      }
+    },
+    {
+      "case": "busy/reset",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Already in a running job, wait for its end: c001"
+      }
+    },
+    {
+      "case": "busy/boot-two",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Already in a running job, wait for its end: c001"
+      }
+    },
+    {
+      "case": "console/first",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 18,
+        "offset": 197,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "console/nothing-new",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 18,
+        "offset": 197,
+        "reset": false,
+        "text": ""
+      }
+    },
+    {
+      "case": "console/grown",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 18,
+        "offset": 233,
+        "reset": false,
+        "text": "what is new"
+      }
+    },
+    {
+      "case": "console/other-inode",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 18,
+        "offset": 233,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "console/past-the-end",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 18,
+        "offset": 233,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "console/negative",
+      "part": "answer",
+      "host": "g001",
+      "status": 500,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>500 Internal Server Error</title>\n<h1>Internal Server Error</h1>\n<p>The server encountered an internal error and was unable to complete your request. Either the s"
+    },
+    {
+      "case": "console/inode-alone",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 18,
+        "offset": 233,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "console/offset-alone",
+      "part": "answer",
+      "host": "g001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "offset and inode must be numbers"
+      }
+    },
+    {
+      "case": "console/offset-empty",
+      "part": "answer",
+      "host": "g001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "offset and inode must be numbers"
+      }
+    },
+    {
+      "case": "console/offset-decimal",
+      "part": "answer",
+      "host": "g001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "offset and inode must be numbers"
+      }
+    },
+    {
+      "case": "console/offset-word",
+      "part": "answer",
+      "host": "g001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "offset and inode must be numbers"
+      }
+    },
+    {
+      "case": "bmc/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130594,
+        "cluster": {
+          "state": "error",
+          "text": "2 on, 1 BMC error"
+        },
+        "contract": 1,
+        "pack": "operation",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798130595,
+            "state": "error",
+            "text": "BMC error: could not discover Redfish system",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "bmc/console",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "inode": 17,
+        "offset": 197,
+        "reset": true,
+        "text": "from the start"
+      }
+    },
+    {
+      "case": "bmc/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130595,
+        "bmc": "c002-bmc",
+        "group": "fn_compute",
+        "host": "c002",
+        "power": null,
+        "protocol": "REDFISH",
+        "refresh": 3,
+        "state": "error",
+        "text": "BMC error: could not discover Redfish system"
+      }
+    },
+    {
+      "case": "bmc/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798130595,
+        "contract": 1,
+        "power": null,
+        "refresh": 3,
+        "state": "error",
+        "text": "BMC error: could not discover Redfish system",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "bmc/on",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "6d024cf0-95da-4d73-84f6-a39fb971ba85",
+        "message": "power on requested on c002",
+        "url": "api/jobs/6d024cf0-95da-4d73-84f6-a39fb971ba85"
+      }
+    },
+    {
+      "case": "bmc/on",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 power on",
+        "ended": 1798130597,
+        "hosts": "c002",
+        "job": "6d024cf0-95da-4d73-84f6-a39fb971ba85",
+        "message": "c002: could not discover Redfish system",
+        "parameter": "on",
+        "results": {
+          "c002": {
+            "detail": "could not discover Redfish system",
+            "ok": false
+          }
+        },
+        "started": 1798130595,
+        "state": "failed"
+      }
+    },
+    {
+      "case": "bmc/boot-pxe",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "241c3258-2e13-495f-9575-0678411f0ac9",
+        "message": "boot pxe requested on c002",
+        "url": "api/jobs/241c3258-2e13-495f-9575-0678411f0ac9"
+      }
+    },
+    {
+      "case": "bmc/boot-pxe",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "boot",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002 boot pxe",
+        "ended": 1798130599,
+        "hosts": "c002",
+        "job": "241c3258-2e13-495f-9575-0678411f0ac9",
+        "message": "c002: could not discover Redfish system",
+        "parameter": "pxe",
+        "results": {
+          "c002": {
+            "detail": "could not discover Redfish system",
+            "ok": false
+          }
+        },
+        "started": 1798130597,
+        "state": "failed"
+      }
+    },
+    {
+      "case": "bmc/two",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "501fcaea-ab38-41e3-9279-cfe339a7f9e1",
+        "message": "power on requested on c002,g001",
+        "url": "api/jobs/501fcaea-ab38-41e3-9279-cfe339a7f9e1"
+      }
+    },
+    {
+      "case": "bmc/two",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "power",
+        "by": "jdoe",
+        "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002,g001 power on",
+        "ended": 1798130601,
+        "hosts": "c002,g001",
+        "job": "501fcaea-ab38-41e3-9279-cfe339a7f9e1",
+        "message": "2 hosts: 1 ok, 1 failed",
+        "parameter": "on",
+        "results": {
+          "c002": {
+            "detail": "could not discover Redfish system",
+            "ok": false
+          },
+          "g001": {
+            "detail": "already on",
+            "ok": true
+          }
+        },
+        "started": 1798130599,
+        "state": "failed"
+      }
+    },
+    {
+      "case": "bmc/jobs",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "power",
+            "by": "jdoe",
+            "command": "/usr/bin/bluebanquise-power --json --parallel 16 c002,g001 power on",
+            "ended": 1798130601,
+            "hosts": "c002,g001",
+            "job": "501fcaea-ab38-41e3-9279-cfe339a7f9e1",
+            "message": "2 hosts: 1 ok, 1 failed",
+            "parameter": "on",
+            "results": {
+              "c002": {
+                "detail": "could not discover Redfish system",
+                "ok": false
+              },
+              "g001": {
+                "detail": "already on",
+                "ok": true
+              }
+            },
+            "started": 1798130599,
+            "state": "failed"
+          }
+        ]
+      }
+    }
+  ],
+  "failure": null
+}
