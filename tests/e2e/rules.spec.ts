@@ -38,3 +38,40 @@ test('the Rules tab keeps its chip and its search over a reload', async ({ page 
   const rows = page.getByRole('table', { name: 'Rules' }).locator('tbody tr');
   await expect(rows).toHaveText([/^HostOutOfMemory/, /^HostSwapUsageHigh/]);
 });
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+]) {
+  test.describe(`at ${viewport.width} px, with the sidebar open`, () => {
+    test.use({ viewport });
+
+    test('every column of the Rules tab shows without a sideways scroll', async ({ page }) => {
+      await page.goto('/alerts?tab=rules');
+      const table = page.getByRole('table', { name: 'Rules' });
+      const now = table.getByRole('link', { name: /^Alerts of BlueBanquiseHostError: / });
+      await expect(now).toBeVisible();
+      const { hidden, past } = await table.evaluate((el) => {
+        const box = el.parentElement!;
+        const edge = box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+        const last = [...el.querySelectorAll('tr > :last-child')];
+        return {
+          hidden: box.scrollWidth - box.clientWidth,
+          past: Math.max(...last.map((cell) => cell.getBoundingClientRect().right)) - edge,
+        };
+      });
+      expect(hidden).toBe(0);
+      expect(past).toBeLessThanOrEqual(0.5);
+      // Nor does what is in a cell go past it.
+      const cut = await table
+        .getByRole('cell')
+        .evaluateAll((cells) =>
+          cells.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent)
+        );
+      expect(cut).toEqual([]);
+      // The longest name of the demo stays on one line.
+      const name = table.getByText('HostPhysicalComponentTooHot', { exact: true });
+      expect(await name.evaluate((el) => el.getClientRects().length)).toBe(1);
+    });
+  });
+}

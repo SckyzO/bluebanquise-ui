@@ -141,11 +141,18 @@ const NOW_ORDER: RuleNow['kind'][] = [
 
 const MEASURE = 'font-mono text-xs wrap-anywhere';
 
+// The table has the largest widths on a wide screen. They shrink with the window down to 1280 px,
+// where the six columns still fit beside the sidebar; below, the table scrolls in its box. Cosmos
+// cannot add up a clamp(): it counts the largest `minWidth` once for each column, so they all take
+// a sixth of the least width of the table.
+const MIN_WIDTH = '9.875rem';
+
 const COLUMNS: ColumnDef<RuleRow>[] = [
   {
     key: 'rule',
     label: 'Rule',
-    width: '19rem',
+    width: 'clamp(14.75rem, 13.8vw, 19rem)',
+    minWidth: MIN_WIDTH,
     render: (row) => (
       <>
         <span className="font-medium wrap-anywhere">{row.name}</span>
@@ -163,7 +170,8 @@ const COLUMNS: ColumnDef<RuleRow>[] = [
   {
     key: 'thresholds',
     label: 'Thresholds',
-    width: '17.5rem',
+    width: 'clamp(10rem, 12.7vw, 17.5rem)',
+    minWidth: MIN_WIDTH,
     render: (row) => (
       <span className="flex flex-wrap gap-x-4 gap-y-1">
         {row.conditions.map(({ severity, text }, i) => (
@@ -178,7 +186,7 @@ const COLUMNS: ColumnDef<RuleRow>[] = [
   {
     key: 'measure',
     label: 'Measure',
-    minWidth: '20rem',
+    minWidth: MIN_WIDTH,
     render: ({ measures }) =>
       measures.length === 1 ? (
         <span className={MEASURE}>{measures[0]}</span>
@@ -197,19 +205,22 @@ const COLUMNS: ColumnDef<RuleRow>[] = [
   {
     key: 'fires',
     label: 'Fires after',
-    width: '8.5rem',
+    width: 'clamp(7rem, 6.2vw, 8.5rem)',
+    minWidth: MIN_WIDTH,
     render: (row) => <Delay row={row} delay="forMs" />,
   },
   {
     key: 'held',
     label: 'Then held',
-    width: '7.5rem',
+    width: 'clamp(6.75rem, 5.5vw, 7.5rem)',
+    minWidth: MIN_WIDTH,
     render: (row) => <Delay row={row} delay="keepFiringMs" />,
   },
   {
     key: 'now',
     label: 'Now',
-    width: '19rem',
+    width: 'clamp(11rem, 13.8vw, 19rem)',
+    minWidth: MIN_WIDTH,
     render: (row) => <Now name={row.name} now={row.now} />,
     sortable: true,
     sortValue: (row) => NOW_ORDER.indexOf(row.now.kind),
