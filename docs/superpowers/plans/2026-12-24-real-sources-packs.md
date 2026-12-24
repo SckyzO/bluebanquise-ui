@@ -35,7 +35,7 @@ Mine, to check while reading. The first four are for the maintainer to confirm.
 5. **Connections.** A browser keeps 6 to one origin over HTTP/1.1. Prometheus gets 3 (the charts, #122's coverage questions and every poll together), the packs and the federator 2 in all and 1 each, which leaves 1 for Alertmanager and `/me`. So the hosts of `watchHosts` are read one at a time, not 4 as the spec says.
 6. **A pack's reads stop together.** When one of them has to wait (a 401, a hang), the others of that pack fail with the same sentence and send nothing. Each would open a login window of its own.
 7. **`/me` is asked before a pack's read only if its last answer is more than 5 s old.** A hundred hosts in maintenance would otherwise mean two hundred `/me`.
-8. **A pack is "not installed" when its summary is a 404:** at once if it never answered, after two in a row if it did, since Apache may give one while it reloads. Its old data goes then. Its summary is still read every 30 s, its other routes are not. Apache answers that 404, so it costs no password check, and a pack installed later appears by itself. It stays "not installed" until its summary answers: a hang or a 502 after the 404 changes nothing, or a site without Slurm would show its page, and one without Supervision only unknown hosts, at each hiccup of the proxy.
+8. **A pack is "not installed" when its summary is a 404:** at once if it never answered, after two in a row if it did, since Apache may give one while it reloads. Its old data goes then. Its summary is still read every 30 s, its other routes are not. Apache answers that 404, so it costs no password check, and a pack installed later appears by itself. It stays "not installed" while nothing answers in its place: a hang or a 502 after the 404 changes nothing, or a site without Slurm would show its page, and one without Supervision only unknown hosts, at each hiccup of the proxy. Anything else proves that the pack is there, a 401, a 403 and a 500 included, and its failure then shows as any other.
 9. **Until an installed Supervision has answered, every host is unknown.** Today a host reads OK when the other packs say so, while Supervision is silent.
 10. **A viewer's failed checks come from the summary's text** (`failed: ssh_check_gpu_nvidia`, `error not acknowledged`), which the pack writes for everyone. Otherwise a viewer's Now would show no Supervision error at all. For an operator too, the summary says what fails now, and the list adds what its text cannot say (decision 16).
 11. **A viewer never sees who started a maintenance, nor why:** those routes need the operator level. The hosts in maintenance make one row, "In maintenance", with "—" under Who.
@@ -113,7 +113,7 @@ The test beside each file is part of its row.
 
 **Files:**
 - Create: `src/data/readError.ts`, `src/data/packs.ts`
-- Modify: `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs}.ts`, `src/components/eventLooks.ts`, `src/config.ts`, `src/live/{http,poller,gate}.ts` (imports), `src/sim/index.ts`, `src/data/fixtures/snapshot.ts`, `src/app/Notifications.tsx` (it reads `packJobs`: "no data yet" is now while neither Operation nor Slurm has answered)
+- Modify: `src/data/{model,wire,outages,feed}.ts`, `src/data/normalize/{index,parts,summaries,supervision,slurmNodes,jobs}.ts`, `src/components/eventLooks.ts`, `src/config.ts`, `src/live/poller.ts`, `src/live/{http,gate}.ts` (imports), `src/sim/index.ts`, `src/data/fixtures/snapshot.ts`, `src/app/Notifications.tsx` (it reads `packJobs`: "no data yet" is now while neither Operation nor Slurm has answered)
 - Test: beside each
 
 **Interfaces — produces:**
@@ -144,6 +144,8 @@ fromWire(parts, now, refresh, rules, slurmTimeZone: string | null = null)
 ```
 
 - **Not installed:** a summary part whose failure is `absent` counts as no data, from the first when it had none, from the second in a row when it had some. The first of the two changes nothing on screen. Its tile then has `state: 'unknown'`, `asOf: 0` and that failure.
+- **404s are counted apart** in the poller: `failure.count` puts a 403 and a 404 in one row today, so a 403 then a single 404 would make two.
+- **The lists of a pack that is not installed count for nothing,** its hosts and its jobs, or the last ones it gave would stay: reasons and partitions of nodes, errors to acknowledge, actions. In any case a host with no entry in Supervision's summary has `latched: false` and `failed: []`.
 - **Supervision installed and never answered:** every host of the inventory has `packs.supervision: 'unknown'`. Operation and Slurm keep no key for it: not every host has a BMC or runs Slurm.
 - **Each pack's jobs have a state of their own.** An Operation that never answered hides neither Slurm's actions nor their notifications. The feed takes the jobs that had already ended pack by pack, at the first answer of each: today it does so once for all, and the second pack's old jobs would be told as new. Supervision has no such list on a real site: its jobs, which only the demo has, are taken with the first snapshot.
 - **A pack's tile and the banner** take the failures of all its reads: the summary, the hosts, the jobs. The one that began first shows. A list never asked, as for a viewer, counts for nothing.
@@ -172,7 +174,7 @@ expect(failuresOf('error not acknowledged')).toEqual({ failed: [], latched: true
 expect(failuresOf('ok')).toEqual({ failed: [], latched: false });
 ```
 
-  And: a summary with a 404 gives no key, no state and a tile that `isInstalled` refuses, without earlier data, and at the second one with some; an installed Supervision that never answered makes a host that Slurm calls OK unknown; a host the summary calls OK has no failed check and no error to acknowledge, whatever an older list says; one the summary finds failing takes the checks of the text and `latched` of the list; one in maintenance takes both from the list; an `api/hosts` of Slurm with `as_of: null` leaves `reads.slurmHosts.asOf` null; an event of kind `Note` and one of kind `Reboot` are drawn by `Feed` without an error; `validateConfig` refuses `slurm.timeZone: 'Paris'` with "slurm.timeZone must be a time zone, such as Europe/Paris" and keeps null; `outagesOf` names Supervision when its summary answers and its list fails twice, and finds no outage for a viewer whose lists were never asked; the sentence of a refused login, by the field and with another text.
+  And: a summary with a 404 gives no key, no state and a tile that `isInstalled` refuses, without earlier data, and at the second one with some; a 403 then one 404 keeps the data, and a second 404 drops it; Supervision with a host in error, then two 404s, leaves that host with `latched: false` and `failed: []`, and the same for Slurm leaves no reason and no partition; an installed Supervision that never answered makes a host that Slurm calls OK unknown; a host the summary calls OK has no failed check and no error to acknowledge, whatever an older list says; one the summary finds failing takes the checks of the text and `latched` of the list; one in maintenance takes both from the list; an `api/hosts` of Slurm with `as_of: null` leaves `reads.slurmHosts.asOf` null; an event of kind `Note` and one of kind `Reboot` are drawn by `Feed` without an error; `validateConfig` refuses `slurm.timeZone: 'Paris'` with "slurm.timeZone must be a time zone, such as Europe/Paris" and keeps null; `outagesOf` names Supervision when its summary answers and its list fails twice, and finds no outage for a viewer whose lists were never asked; the sentence of a refused login, by the field and with another text.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/components src/config.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The offset of a zone comes from `Intl.DateTimeFormat`, computed twice: once for the time read as UTC, once for the result.
 - [ ] **Step 4: Run** the same with `src/live src/sim src/pages`. Expected: PASS.
@@ -216,7 +218,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 - **A summary is checked:** `contract` is 1, `pack` is the one asked, `hosts` is an object, then its normalizer. Another pack's summary is `unreadable`.
 - **A pack's other reads** start with the first answer of its summary, and stop while that is a 404.
 - **Supervision's list follows its summary** (decision 16): each answer of the summary is compared with the one before, by the `state` and the `text` of each host, a host that comes or goes included. `as_of` does not count: it moves at each pass. One difference or a hundred, the list is read again once, through the `refresh` of its poller. That does nothing while the list waits for its turn, and it need not: the pack answers one request at a time, so the list leaves after the summary. Nor does it while the pack is left alone, or for a viewer.
-- **Not installed lasts** (decision 8): from the 404 that settles it, `fromWire` gets the summary's part as that 404 left it, until an answer.
+- **Not installed lasts** (decision 8): from the 404 that settles it, `fromWire` gets the summary's part as that 404 left it, while the failures are `down` without `refusedLogin`. Any other answer ends this, and the data from before the 404 does not come back with it.
 - **By role:** the operator's reads run while `session.get().role` is not `viewer`, and follow `session.subscribe`. For a viewer their parts are `NO_PART`, whatever was read before.
 - **Hidden tab:** the packs stop, as Prometheus does.
 - **Every poll of Prometheus** goes through the gate of the charts, with `first`: the alerts, the GPUs, and the rules that #122 PR A adds. So does its `queryCovered`, without `first`.
@@ -230,7 +232,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
   - a 401 of Slurm's summary to a good login: one request to Slurm in 10 minutes, all its reads fail with "refused a login that BBUI accepts", and `refusedLogin` is true;
   - ten pack reads in 5 s ask `/me` once; one 6 s later asks again;
   - Slurm's summary is a 404 in HTML: no request to its other routes; when it answers 200, they start;
-  - Slurm's summary is a 404, then hangs, then is a 502 twice: `isInstalled` stays false and no outage names Slurm. The same for Supervision: no host turns unknown;
+  - Slurm's summary is a 404, then hangs, then is a 502 twice: `isInstalled` stays false and no outage names Slurm. The same for Supervision: no host turns unknown. Then a 401: the pack is installed, and its tile says that it refused the login;
   - Supervision's summary takes c017 from `ok` to `failed: check_ping`: `api/hosts` is asked at once, and the host is `latched` with its answer. The next summary is the same but for its `as_of`: nothing more until 2 minutes after that answer. Three hosts that change in one summary make one request;
   - for a viewer, a summary that changes asks for nothing;
   - an operator becomes a viewer: `failed` comes from the summary's text, `slurmReason` is empty, no request to an operator's route; back to operator, they run at once;
@@ -457,10 +459,11 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 - `productionSteps` has no `record` step when `detail.store` is null, so the steps read 1 to 5 on a Slurm node and 1 to 3 elsewhere. `productionRecord` is null then, and the probes' step does not wait for it.
 - `runBlockedReason` says nothing of a step that is not there. Today it would say "step 0".
 - With `supervision` null, Supervision's three steps are `unknown`; they are absent for a host that the pack does not watch (no `packs.supervision`). Slurm's two are absent when Slurm is not installed, which follows from Task 9's `isStale`.
+- **A step that is not there blocks nothing.** `doneBefore` is false today for a step it does not find: without Supervision, Resume would stay "Once Supervision is clear." for ever.
 - `TodoCard` draws a button only with `canAct`: the steps' own, "Run the remaining steps" and "Start maintenance…". The states, the blocked reasons and the links stay.
 - On Now, "Ready to finish" no longer needs a record when there is no store.
 
-- [ ] **Step 1: Write the failing tests:** the steps and their numbers for a Slurm node and another, with and without a store; a host in maintenance whose probes pass and whose error is acknowledged is ready, with "step 4 of 5: End maintenance"; no button in the card as an operator with `CAN_NOTHING`; the demo's card, unchanged.
+- [ ] **Step 1: Write the failing tests:** the steps and their numbers for a Slurm node and another, with and without a store; a drained node on a site without Supervision, and one that Supervision does not watch: Drain is done and Resume is to do; a host in maintenance whose probes pass and whose error is acknowledged is ready, with "step 4 of 5: End maintenance"; no button in the card as an operator with `CAN_NOTHING`; the demo's card, unchanged.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/production.test.ts src/pages/host src/pages/operations/stages.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run it again.** Expected: PASS.
