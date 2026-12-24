@@ -19,7 +19,12 @@
 
 The spec puts a simulator fix in a pull request of its own, after the comparison that finds it. Here a trial has already found the differences, so the fixes go first: #262's host page needs them, and 2b then has no exception to write and remove. If 2b finds one more, it is an exception with an issue number.
 
-The order I would take: #287, 2a, S4c, then #262's 3a and 3b. 2b can come at any time after 2a.
+The order, with the other work on the same files:
+
+1. #287, #122's PR A.
+2. 2a and #122's PR B, side by side: PR B takes `src/sim/index.ts`, which 2a does not touch.
+3. S4c (#133), never beside either of them.
+4. #262's 3a, then 3b. 2b comes after 2a, when its files are free.
 
 ## Decisions
 
