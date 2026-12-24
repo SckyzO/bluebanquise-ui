@@ -27,7 +27,7 @@ const TAB_ICONS: Record<SettingsTab, ElementType> = {
   data: Database,
 };
 
-/** The site configuration, for the admin: a form in the demo, and what the server has on a live site. */
+/** The site configuration, for the admin: a form in the demo, read only on a live site. */
 export function Settings() {
   const { editable } = useConfigOverrides();
   const { role } = useRole();
