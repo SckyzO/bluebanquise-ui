@@ -488,6 +488,20 @@ describe('a console read on from the last answer', () => {
     expect(lines.at(-1)).toBe('2026-12-11 09:00:00 line 450');
   });
 
+  it('reads on after the cap has dropped a line with a character of several bytes', () => {
+    const { w, h, push } = setup();
+    consolePush(w, h, 'PCIe: 4 × NVIDIA H100 80GB HBM3');
+    push(5);
+    const at = consoleWire(h);
+    expect(at.text).toContain('×');
+    push(395);
+    expect(h.console.filter((line) => line.includes('×'))).toEqual([]);
+    const rest = consoleWire(h, at);
+    expect(rest.reset).toBe(false);
+    const added = Array.from({ length: 395 }, (_, i) => `\n2026-12-11 09:00:00 line ${i + 6}`);
+    expect(rest.text).toBe(added.join(''));
+  });
+
   it('starts again once the line the reader stopped at is dropped, its line feed unread', () => {
     const { h, push } = setup();
     push(1);
