@@ -369,6 +369,8 @@ Three paths stay outside the base path and need no login. Ask BBUI's own port fo
 
 While `users.yml` cannot be read, a login that fails gets a 503 and not a 401, since it may be a good one. The pages already open stay as they are and ask again every minute. The accounts of `users.d` still work.
 
+BBUI checks two passwords at once and keeps 200 more waiting, 8 seconds or so for the last one. Past that, a login it does not remember gets a 503 with `Retry-After: 5`, and not a 401. A script that tries passwords over more connections than that keeps out whoever is not logged in yet, for as long as it goes on, while those already logged in go on working: stop it in Apache or at the firewall. A login that passed does not wait: BBUI remembers it until it has not been used for 5 minutes, or until a users file changes. In `/metrics`, `bbui_http_requests_total` counts these answers with `code="503"`.
+
 While the database does not answer, the pages, the login and the relay still work, and the store answers 503. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
 
 `/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":2,"engine":"sqlite"}`, or `postgresql`.
@@ -589,6 +591,7 @@ The messages of a 503:
 - `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice.
 - `BBUI cannot read the cluster's host list. Try again later.` Nothing was written. BBUI asks the packs again after 30 seconds at the earliest, so wait that long. If it goes on, check [the packs' address](#the-packs-address).
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
+- `BBUI is checking too many logins at once. Try again in a few seconds.` Nothing was written. Wait the 5 seconds of its `Retry-After`, then send it again.
 - `BBUI is starting`: wait a few seconds.
 
 A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. Only the report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
