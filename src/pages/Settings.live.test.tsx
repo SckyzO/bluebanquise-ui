@@ -13,7 +13,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** A site's config.json, with a value of its own for each setting but Explore and Thanos. */
+/** A site's config.json, with a value of its own for each setting but Loki's link and Thanos. */
 const FILE = {
   clusterName: 'zephyr',
   links: {
@@ -94,7 +94,7 @@ describe('the settings of a live site', () => {
     expect(rows('General')).toEqual([
       ['Cluster name', 'zephyr'],
       ['Grafana', 'https://grafana.example.org/d/node'],
-      ['Explore', 'Not set'],
+      ['Loki', 'Not set'],
       ['Alertmanager', 'https://alertmanager.example.org'],
       ['Prometheus', 'https://prometheus.example.org'],
       ['Thanos', 'Not set'],
@@ -153,7 +153,7 @@ describe('the settings of a live site', () => {
     await openLive('/settings', {}, 'admin');
     expect(rows('General')).toEqual([
       ['Cluster name', 'Cluster'],
-      ...['Grafana', 'Explore', 'Alertmanager', 'Prometheus', 'Thanos'].map((l) => [l, 'Not set']),
+      ...['Grafana', 'Loki', 'Alertmanager', 'Prometheus', 'Thanos'].map((l) => [l, 'Not set']),
       ['Custom links', 'None'],
     ]);
     expect(rows('Pages')).toEqual([
