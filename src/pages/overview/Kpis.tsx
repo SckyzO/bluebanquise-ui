@@ -1,7 +1,7 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
 import { noDataText, refusalText, waitingForHosts } from '../../data/noData';
-import { hasOperation, waitingForPacks } from '../../data/packs';
+import { hasOperation, waitingForStates } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
@@ -24,10 +24,9 @@ function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
   const sources = useSnapshot(selectSources);
-  const packs = waitingForPacks({ sources, reads });
+  const waiting = waitingForStates({ sources, reads });
   // With no pack, nothing will ever say that a host is OK.
-  if (packs === 'noPack') return null;
-  const waiting = waitingForHosts(reads) ?? packs;
+  if (waiting === 'noPack') return null;
   if (waiting !== null) {
     return <KpiCard label="Hosts OK" icon={Server} value="No data yet" sub={noDataText(waiting)} />;
   }

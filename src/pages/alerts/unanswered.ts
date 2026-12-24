@@ -1,6 +1,6 @@
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
-import { reasonOf, type Unanswered } from '../../data/noData';
+import { reasonOf, waitingForHosts, type Unanswered } from '../../data/noData';
 import { FILTER_LABELS, filterAlerts, SEVERITIES, type AlertFilter } from './groups';
 
 /**
@@ -24,9 +24,8 @@ export function unanswered(
   if ((state === 'all' || state === 'pending') && reads.pending.asOf === null) {
     return { read: reads.pending, source: 'Prometheus' };
   }
-  if (reads.inventory.asOf === null && FILTER_LABELS.some((l) => filter[l] !== undefined)) {
-    return { read: reads.inventory, source: 'the host list' };
-  }
+  const hosts = waitingForHosts(reads);
+  if (hosts !== null && FILTER_LABELS.some((l) => filter[l] !== undefined)) return hosts;
   if (filter.partition !== undefined && canRead && slurmInstalled) {
     if (reads.slurmHosts.asOf === null) {
       return { read: reasonOf(reads.slurmSummary, reads.slurmHosts), source: 'the Slurm pack' };

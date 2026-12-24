@@ -133,8 +133,8 @@ export function slurmCellState(host: Host): SlurmState | 'unknown' | 'none' {
  * The same, as a cell of the map or of a table says it: before Slurm's first answer no host has a
  * state of Slurm, which says nothing of its nodes.
  */
-export function shownSlurmState(host: Host, { reads }: Pick<Snapshot, 'reads'>) {
-  return reads.slurmSummary.asOf === null ? 'unknown' : slurmCellState(host);
+export function shownSlurmState(host: Host, slurmRead: boolean) {
+  return slurmRead ? slurmCellState(host) : 'unknown';
 }
 
 /**
@@ -167,7 +167,7 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
       return power === 'bmc' ? 'error' : power === 'on' ? 'ok' : power;
     }
     case 'slurm':
-      return shownSlurmState(host, snapshot);
+      return shownSlurmState(host, snapshot.reads.slurmSummary.asOf !== null);
     case 'alerts':
       return alertState(host.name, snapshot.alerts);
   }

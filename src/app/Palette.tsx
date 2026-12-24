@@ -21,7 +21,7 @@ import { useNodeAction } from '../components/actions/useNodeAction';
 import type { Snapshot } from '../data/model';
 import { noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
-import { packAnswered } from '../data/packs';
+import { statesKnown } from '../data/packs';
 import { useSnapshot, useSource } from '../data/source';
 import { parseNodeset } from '../data/validate';
 import { focusPageHeading } from './focus';
@@ -67,7 +67,7 @@ export function Palette({
   const silences = useSnapshot(selectSilences);
   const inventoryRead = useSnapshot(selectInventoryRead);
   // Until a pack has answered, a host has no state to give.
-  const answered = useSnapshot(packAnswered);
+  const answered = useSnapshot(statesKnown);
   const { role, canRead, canAct } = useRole();
   const { can } = useSource();
   const access = usePageAccess();

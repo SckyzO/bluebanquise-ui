@@ -2,7 +2,7 @@ import { Badge, Sidebar, toast } from '@sckyzo/cosmos-react';
 import { CircleHelp, CircleX, Hourglass, List, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import type { Snapshot } from '../data/model';
-import { hasNoPack, packAnswered } from '../data/packs';
+import { hasNoPack, statesKnown } from '../data/packs';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { useRole } from './role';
@@ -16,14 +16,13 @@ const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string 
 };
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const selectInventoryRead = (s: Snapshot) => s.reads.inventory.asOf !== null;
 
 // What another pack says of a host while the packs are waited for: unknown is then no news.
 const SAID_MEANWHILE = new Set<PackState>(['error', 'maintenance']);
 
 /**
  * The sidebar section of the hosts that need a look. Nothing when every host is OK, nor on a site
- * with no pack. While the host list or a pack is waited for (`waitingForPacks`), it holds the hosts
+ * with no pack. While the host list or a pack is waited for (`waitingForStates`), it holds the hosts
  * another pack puts in error or in maintenance, else "No host data yet": an empty list would read
  * as all is well. The label names the hosts: the collapsed sidebar does not draw the title.
  *
@@ -34,14 +33,13 @@ const SAID_MEANWHILE = new Set<PackState>(['error', 'maintenance']);
 export function WatchList({ compact = false }: { compact?: boolean }) {
   const hosts = useSnapshot(selectHosts);
   const { canRead } = useRole();
-  const answered = useSnapshot(packAnswered);
+  const known = useSnapshot(statesKnown);
   const noPack = useSnapshot(hasNoPack);
-  const inventoryRead = useSnapshot(selectInventoryRead);
-  const states = answered ? NEEDS_A_LOOK : SAID_MEANWHILE;
+  const states = known ? NEEDS_A_LOOK : SAID_MEANWHILE;
   const listed = useMemo(() => hosts.filter((h) => states.has(h.fed)), [hosts, states]);
   const watched = useMemo(() => watchList(listed), [listed]);
   const total = listed.length;
-  if (noPack || (answered && inventoryRead && total === 0)) return null;
+  if (noPack || (known && total === 0)) return null;
   if (total === 0) {
     return (
       <Sidebar.Section label="Watch list">

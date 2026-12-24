@@ -6,7 +6,7 @@ import { withParams } from '../app/withParams';
 import { SavedFilters } from '../components/SavedFilters';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
-import { waitingForPacks } from '../data/packs';
+import { waitingForStates } from '../data/packs';
 import { useSnapshot } from '../data/source';
 import { GroupsTab } from './hosts/GroupsTab';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
@@ -48,7 +48,7 @@ export function Hosts() {
   const reads = useSnapshot(selectReads);
   const sources = useSnapshot(selectSources);
   const listRead = reads.inventory.asOf !== null;
-  const waiting = waitingForPacks({ sources, reads });
+  const waiting = waitingForStates({ sources, reads });
   // No state can ever come there: the list has none, and no filter on one.
   const noPack = waiting === 'noPack';
   const absent = error?.kind === 'absent';

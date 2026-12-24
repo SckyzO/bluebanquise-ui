@@ -1,7 +1,7 @@
 // Which packs a site has, and which of them have answered.
 import { PACK_NAMES } from './actionNames';
 import type { PackId, Snapshot, SourceTile } from './model';
-import type { Unanswered } from './noData';
+import { waitingForHosts, type Unanswered } from './noData';
 
 /**
  * False for a pack whose summary is a 404. True while it has not answered: its tile then has no age
@@ -16,21 +16,29 @@ export const hasSlurm = (s: Snapshot) => isInstalled(s.sources.slurm);
 
 const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 
+/** The read of the summary of each pack, and what it asks. Empty for a pack that is not installed. */
+export const SUMMARY_READS = PACKS.map(
+  (pack) => ({ key: `${pack}Summary`, source: PACK_NAMES[pack] }) as const
+);
+
 /**
- * What a screen that gives the state of the hosts waits for; null once it can give it. Supervision,
- * while it is installed, must have answered: without it no host reads OK. Else one pack that
- * answered is enough. `noPack` on a site with none: no state will ever come.
+ * What a screen that gives the state of the hosts waits for: the host list, then the packs; null
+ * once it can give it. Supervision, while it is installed, must have answered: without it no host
+ * reads OK. Else one pack that answered is enough. `noPack` on a site with none, whatever the host
+ * list does: no state will ever come.
  */
-export function waitingForPacks({
+export function waitingForStates({
   sources,
   reads,
 }: Pick<Snapshot, 'sources' | 'reads'>): Unanswered | 'noPack' | null {
-  const unprobed = reads.supervisionSummary.asOf === null && isInstalled(sources.supervision);
-  if (!unprobed && PACKS.some((pack) => reads[`${pack}Summary`].asOf !== null)) return null;
   const pack = PACKS.find((p) => isInstalled(sources[p]));
   if (pack === undefined) return 'noPack';
+  const hosts = waitingForHosts(reads);
+  if (hosts !== null) return hosts;
+  const unprobed = reads.supervisionSummary.asOf === null && isInstalled(sources.supervision);
+  if (!unprobed && PACKS.some((p) => reads[`${p}Summary`].asOf !== null)) return null;
   return { read: reads[`${pack}Summary`], source: PACK_NAMES[pack] };
 }
 
-export const packAnswered = (s: Snapshot): boolean => waitingForPacks(s) === null;
-export const hasNoPack = (s: Snapshot): boolean => waitingForPacks(s) === 'noPack';
+export const statesKnown = (s: Snapshot): boolean => waitingForStates(s) === null;
+export const hasNoPack = (s: Snapshot): boolean => waitingForStates(s) === 'noPack';

@@ -19,9 +19,15 @@ import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import { factText, knownFacts } from '../../data/inventoryFacts';
 import type { Host, PackId, Snapshot } from '../../data/model';
-import { noDataText } from '../../data/noData';
+import { noDataText, waitingForHosts } from '../../data/noData';
 import { fold } from '../../data/nodeset';
-import { hasOperation, hasSlurm, hasSupervision, type waitingForPacks } from '../../data/packs';
+import {
+  hasOperation,
+  hasSlurm,
+  hasSupervision,
+  SUMMARY_READS,
+  type waitingForStates,
+} from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
@@ -36,12 +42,7 @@ const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
 const NOT_IN_SUPERVISION = 'Not in Supervision';
 
 /** The reads whose last answer the list shows, and what each asks. */
-const LIST_READS = [
-  { key: 'inventory', source: 'the host list' },
-  { key: 'supervisionSummary', source: PACK_NAMES.supervision },
-  { key: 'operationSummary', source: PACK_NAMES.operation },
-  { key: 'slurmSummary', source: PACK_NAMES.slurm },
-] as const;
+const LIST_READS = [{ key: 'inventory', source: 'the host list' }, ...SUMMARY_READS] as const;
 
 /** The pack each of these columns reads. */
 const COLUMN_PACKS: Partial<Record<string, PackId>> = {
@@ -92,7 +93,7 @@ export function HostsTab({
   group: string | null;
   nodes: string[] | null;
   reads: Snapshot['reads'];
-  waiting: ReturnType<typeof waitingForPacks>;
+  waiting: ReturnType<typeof waitingForStates>;
   /** Why the members of the group could not be read. */
   error: string | null;
   /** Absent when asking again could not help. */
@@ -105,7 +106,8 @@ export function HostsTab({
   const supervision = useSnapshot(hasSupervision);
   const operation = useSnapshot(hasOperation);
   const slurm = useSnapshot(hasSlurm);
-  const listRead = reads.inventory.asOf !== null;
+  const waitingHosts = waitingForHosts(reads);
+  const slurmRead = reads.slurmSummary.asOf !== null;
   const noPack = waiting === 'noPack';
   // Held here to know which columns are filtered on.
   const [filters, setFilters] = useState<Record<string, Set<string>>>({});
@@ -123,7 +125,7 @@ export function HostsTab({
     const known = knownFacts(hosts);
     // Never empty: the column shows only when some host has a rack.
     const rackText = (h: Host) => factText(h, 'rack', known) ?? '';
-    const slurmState = (h: Host) => shownSlurmState(h, { reads });
+    const slurmState = (h: Host) => shownSlurmState(h, slurmRead);
     return [
       {
         key: 'name',
@@ -220,7 +222,7 @@ export function HostsTab({
           ]
         : []),
     ];
-  }, [hosts, noPack, supervision, operation, slurm, reads]);
+  }, [hosts, noPack, supervision, operation, slurm, slurmRead]);
 
   const search = params.get('q') ?? '';
   const setSearch = (q: string) =>
@@ -262,9 +264,9 @@ export function HostsTab({
             {WORST_FIRST.map((state) => (
               <ToggleChip
                 key={state}
-                // A count while a pack is waited for would read its silence as none.
+                // A count while the list or a pack is waited for would read its silence as none.
                 label={
-                  listRead && waiting === null
+                  waiting === null
                     ? `${STATE_CHIPS[state].label} (${counts[state]})`
                     : STATE_CHIPS[state].label
                 }
@@ -281,7 +283,7 @@ export function HostsTab({
           </Tag>
         )}
         {nodes !== null && <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>}
-        {group !== null && shown !== null && listRead && (
+        {group !== null && shown !== null && waitingHosts === null && (
           <span className="text-sm text-(--color-text-secondary)">
             {shown.length} of {hosts.length} hosts
           </span>
@@ -292,8 +294,8 @@ export function HostsTab({
       {LIST_READS.map(({ key, source }) => (
         <RefreshError key={key} error={readRefreshError(reads[key], source)} />
       ))}
-      {!listRead ? (
-        <NoDataYet waiting={{ read: reads.inventory, source: 'the host list' }} />
+      {waitingHosts !== null ? (
+        <NoDataYet waiting={waitingHosts} />
       ) : error !== null ? (
         // Not the table's own error state: it centers it on the table's width, off a phone's screen.
         <ErrorState title="Could not read the groups" description={error} onRetry={onRetry} />
