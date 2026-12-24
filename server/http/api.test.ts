@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BbuiBoard } from '../../src/data/wire';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
+import { auditLine } from '../auth/audit';
 import { CommitUnknown, Outage } from '../db/database';
-import { NoInventory } from '../store/inventory';
+import { NoInventory, type Inventory } from '../store/inventory';
 import type { Caller, ServerStore } from '../store/store';
 import { createApi, type ApiAnswer } from './api';
 import { BadBody } from './body';
@@ -62,11 +63,14 @@ const makeStore = () => ({
 let store: ReturnType<typeof makeStore>;
 let lastVisit: ReturnType<typeof vi.fn<(user: string) => Promise<number | null>>>;
 let clock: number;
+/** The inventory: `c001` to `c003`. */
+let knows: ReturnType<typeof vi.fn<Inventory['knows']>>;
 
 beforeEach(() => {
   store = makeStore();
   lastVisit = vi.fn(async () => null);
   clock = NOW;
+  knows = vi.fn(async () => (host) => ['c001', 'c002', 'c003'].includes(host));
 });
 
 type Asked = { query?: string; body?: unknown; ifNoneMatch?: string; who?: Caller };
@@ -74,6 +78,7 @@ type Asked = { query?: string; body?: unknown; ifNoneMatch?: string; who?: Calle
 const match = (method: string, path: string) =>
   createApi({
     store,
+    inventory: { knows },
     lastVisit,
     status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
     now: () => clock,
@@ -582,6 +587,70 @@ describe('a refusal of the store', () => {
       });
     }
   );
+
+  describe('lost by the database, the line names the hosts of the inventory alone', () => {
+    const lost: [string, () => Error, string][] = [
+      ['an outage', () => new Outage('gone'), 'the database does not answer'],
+      ['a doubt', () => new CommitUnknown('gone'), 'not confirmed, it may have been saved'],
+    ];
+
+    it.each(lost)('%s: not what was typed in place of them', async (_name, error, reason) => {
+      store.addNote.mockRejectedValue(error());
+      const hosts = 'my secret remark, password=hunter2';
+      expect((await call('POST /notes', { body: { ...NOTE, hosts } })).audit).toEqual({
+        action: 'note.add',
+        hosts: '',
+        result: 'failed',
+        message: `${reason}, 2 names not in the inventory`,
+      });
+      expect(knows.mock.calls).toEqual([
+        [['mysecretremark', 'password=hunter2'], JDOE.authorization],
+      ]);
+    });
+
+    it.each(lost)('%s: the known ones, and how many others', async (_name, error, reason) => {
+      store.claim.mockRejectedValue(error());
+      const body = { ...TAKE, hosts: 'c002,hunter2,c001,hunter2' };
+      expect((await call('PUT /claims', { body })).audit).toMatchObject({
+        hosts: 'c[001-002]',
+        message: `${reason}, 1 name not in the inventory`,
+      });
+    });
+
+    it.each(lost)("%s: the logbook's host too", async (_name, error, reason) => {
+      store.addLogbookEntry.mockRejectedValue(error());
+      const { audit } = await call('POST /hosts/hunter2/logbook', { body: LOGBOOK });
+      expect(audit).toMatchObject({
+        hosts: '',
+        message: `${reason}, 1 name not in the inventory`,
+      });
+    });
+
+    it('none without a list', async () => {
+      store.addNote.mockRejectedValue(new Outage('gone'));
+      knows.mockRejectedValue(new NoInventory());
+      expect(await call('POST /notes', { body: NOTE })).toMatchObject({
+        status: 503,
+        body: { error: DOWN },
+        audit: { hosts: '', message: 'the database does not answer, 2 names not checked' },
+      });
+    });
+
+    it('long names do not push the result out of the line', async () => {
+      store.addNote.mockRejectedValue(new Outage('gone'));
+      const hosts = `c001,x[1-90]${'y'.repeat(1000)}`;
+      const { audit } = await call('POST /notes', { body: { ...NOTE, hosts } });
+      expect(auditLine({ ...audit!, user: 'jdoe', pack: 'bbui', job: 'a1' })).toBe(
+        'AUDIT user="jdoe" pack="bbui" action="note.add" hosts="c001" result="failed" job="a1" message="the database does not answer, 90 names not in the inventory"'
+      );
+    });
+
+    it('a visit asks for no host', async () => {
+      store.markRead.mockRejectedValue(new Outage('gone'));
+      await call('PUT /me/last-visit');
+      expect(knows).not.toHaveBeenCalled();
+    });
+  });
 
   it('a first-seen report that the database lost has none', async () => {
     store.reportFirstSeen.mockRejectedValue(new Outage('gone'));

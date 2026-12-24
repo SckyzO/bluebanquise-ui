@@ -77,6 +77,7 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     repository: { lastVisit: async () => null, check: async () => {} },
     // Each test gives the operations it calls.
     store: {} as ServerStore,
+    inventory: { knows: async () => () => true },
     now: () => NOW,
     status: { version: '0.5.0', schema: 2, engine: 'sqlite' },
     audit: (line) => void audits.push(line),

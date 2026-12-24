@@ -7,6 +7,7 @@ import type { Repository } from '../db/repository';
 import { oneLine } from '../oneLine';
 import { relayRoute, type Tool } from '../relay/paths';
 import { sendRelay, type createRelay } from '../relay/relay';
+import type { Inventory } from '../store/inventory';
 import type { ServerStore } from '../store/store';
 import { createApi, type ApiAnswer } from './api';
 import { drain, readJson } from './body';
@@ -26,6 +27,7 @@ type Deps = {
   relay: ReturnType<typeof createRelay>;
   repository: Pick<Repository, 'lastVisit' | 'check'>;
   store: ServerStore;
+  inventory: Inventory;
   /** The time of day, ms. */
   now(): number;
   /** What `/api/v1/status` answers. */
@@ -66,6 +68,7 @@ export function createLiveHandler(deps: Deps): RequestListener {
 
   const api = createApi({
     store: deps.store,
+    inventory: deps.inventory,
     lastVisit: (user) => repository.lastVisit(user),
     status: deps.status,
     now: deps.now,

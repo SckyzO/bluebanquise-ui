@@ -12,7 +12,7 @@ import { entryToWire } from '../../src/store/reads';
 import type { AuditFields } from '../auth/audit';
 import type { Level } from '../auth/users';
 import { CommitUnknown, Outage, type Database } from '../db/database';
-import { NoInventory } from '../store/inventory';
+import { NoInventory, type Inventory } from '../store/inventory';
 import type { Caller, ServerStore } from '../store/store';
 import { BadBody } from './body';
 
@@ -41,6 +41,7 @@ export type ApiMatch = { allow: string } | { level: Level | null; run: Run };
 
 type Deps = {
   store: ServerStore;
+  inventory: Inventory;
   lastVisit(user: string): Promise<number | null>;
   /** What `/status` answers. */
   status: { version: string; schema: number; engine: Database['engine'] };
@@ -241,49 +242,11 @@ function refusalOf(error: unknown): ApiAnswer | null {
   return null;
 }
 
-/**
- * A write and its audit line, on `hosts` or on those it says it wrote, with no line when its message
- * is null: it wrote nothing. A write the database lost has a line too, one that a check refused none.
- */
-async function audited(
-  action: string,
-  hosts: readonly string[],
-  write: () => Promise<{ answer: ApiAnswer; hosts?: readonly string[]; message: string | null }>
-): Promise<ApiAnswer> {
-  const line = (on: readonly string[]) => ({ action, hosts: fold([...on]) });
-  try {
-    const { answer, hosts: written = hosts, message } = await write();
-    if (message === null) return answer;
-    return { ...answer, audit: { ...line(written), result: 'ok', message } };
-  } catch (error) {
-    const refusal = refusalOf(error);
-    const isUnsure = error instanceof CommitUnknown;
-    if (refusal === null || !(isUnsure || error instanceof Outage)) throw error;
-    const message = isUnsure
-      ? 'not confirmed, it may have been saved'
-      : 'the database does not answer';
-    return { ...refusal, audit: { ...line(hosts), result: 'failed', message } };
-  }
-}
-
 // Characters as the checks count them, not UTF-16 units.
 function lengthOf(text: string): string {
   const { length } = [...text];
   return `${length} character${length === 1 ? '' : 's'}`;
 }
-
-/** Writes an entry on `hosts`, and gives it as `toBody` makes it. */
-const adding = (
-  action: string,
-  hosts: readonly string[],
-  add: () => Promise<StoreEntry>,
-  toBody: (entry: StoreEntry) => unknown
-) =>
-  audited(action, hosts, async () => {
-    const entry = await add();
-    const message = `${entry.id}, ${lengthOf(entry.text)}`;
-    return { answer: { status: 201, body: toBody(entry) }, message };
-  });
 
 function noteOf(entry: StoreEntry): BbuiNote {
   const { id, hosts, text, author, created_at } = entryToWire(entry);
@@ -305,10 +268,72 @@ const hasTag = (header: string | undefined, etag: string): boolean =>
         .replace(/-gzip"$/, '"') === etag
   );
 
-export function createApi({ store, lastVisit, status, now }: Deps): {
+export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   /** What answers `rel`, the path under the base, or null when it is no route. */
   match(method: string, rel: string): ApiMatch | null;
 } {
+  /**
+   * The hosts of a line about a write that was lost. The store checks them as it writes, so these
+   * may be anything that was typed: only the names the cluster has are given, the others counted.
+   */
+  async function namedOf(who: Caller, sent: readonly string[]) {
+    const names = [...new Set(sent)];
+    if (names.length === 0) return { hosts: '', others: '' };
+    const count = (n: number) => `, ${n} name${n === 1 ? '' : 's'} not`;
+    let known: (host: string) => boolean;
+    try {
+      known = await inventory.knows(names, who.authorization);
+    } catch (error) {
+      if (!(error instanceof NoInventory)) throw error;
+      return { hosts: '', others: `${count(names.length)} checked` };
+    }
+    const kept = names.filter(known);
+    const left = names.length - kept.length;
+    return { hosts: fold(kept), others: left === 0 ? '' : `${count(left)} in the inventory` };
+  }
+
+  /**
+   * A write of `who` and its audit line, on `hosts` or on those it says it wrote, with no line when
+   * its message is null: it wrote nothing. A write the database lost has a line too, one that a
+   * check refused none.
+   */
+  async function audited(
+    who: Caller,
+    action: string,
+    hosts: readonly string[],
+    write: () => Promise<{ answer: ApiAnswer; hosts?: readonly string[]; message: string | null }>
+  ): Promise<ApiAnswer> {
+    try {
+      const { answer, hosts: written = hosts, message } = await write();
+      if (message === null) return answer;
+      return { ...answer, audit: { action, hosts: fold([...written]), result: 'ok', message } };
+    } catch (error) {
+      const refusal = refusalOf(error);
+      const isUnsure = error instanceof CommitUnknown;
+      if (refusal === null || !(isUnsure || error instanceof Outage)) throw error;
+      const reason = isUnsure
+        ? 'not confirmed, it may have been saved'
+        : 'the database does not answer';
+      const named = await namedOf(who, hosts);
+      const message = reason + named.others;
+      return { ...refusal, audit: { action, hosts: named.hosts, result: 'failed', message } };
+    }
+  }
+
+  /** Writes an entry on `hosts`, and gives it as `toBody` makes it. */
+  const adding = (
+    who: Caller,
+    action: string,
+    hosts: readonly string[],
+    add: () => Promise<StoreEntry>,
+    toBody: (entry: StoreEntry) => unknown
+  ) =>
+    audited(who, action, hosts, async () => {
+      const entry = await add();
+      const message = `${entry.id}, ${lengthOf(entry.text)}`;
+      return { answer: { status: 201, body: toBody(entry) }, message };
+    });
+
   async function me({ who: { user, role } }: ApiRequest): Promise<ApiAnswer> {
     let visit: number | null;
     try {
@@ -346,7 +371,13 @@ export function createApi({ store, lastVisit, status, now }: Deps): {
     const fields = await fieldsOf(request);
     const hosts = someNodes(textIn(fields, 'hosts'), 'A note');
     const text = textIn(fields, 'text');
-    return adding('note.add', hosts, () => store.addNote(request.who, hosts, text), noteOf);
+    return adding(
+      request.who,
+      'note.add',
+      hosts,
+      () => store.addNote(request.who, hosts, text),
+      noteOf
+    );
   }
 
   async function addLogbookEntry(request: ApiRequest, host: string): Promise<ApiAnswer> {
@@ -358,13 +389,13 @@ export function createApi({ store, lastVisit, status, now }: Deps): {
       ticket: optionalText(fields, 'ticket'),
     };
     const add = () => store.addLogbookEntry(request.who, host, entry);
-    return adding('logbook.add', [host], add, logbookOf);
+    return adding(request.who, 'logbook.add', [host], add, logbookOf);
   }
 
   async function recordAction(request: ApiRequest): Promise<ApiAnswer> {
     const record = actionOf(await fieldsOf(request));
     const add = () => store.recordAction(request.who, record);
-    return adding('journal.add', record.hosts, add, entryToWire);
+    return adding(request.who, 'journal.add', record.hosts, add, entryToWire);
   }
 
   async function claim(request: ApiRequest): Promise<ApiAnswer> {
@@ -373,7 +404,7 @@ export function createApi({ store, lastVisit, status, now }: Deps): {
     const isBoolean = (value: unknown) => typeof value === 'boolean';
     const takeOver = field<boolean>(fields, 'take_over', isBoolean, 'true or false');
     const action = takeOver ? 'claim.take-over' : 'claim.take';
-    return audited(action, hosts, async () => {
+    return audited(request.who, action, hosts, async () => {
       const taken = await store.claim(request.who, hosts, takeOver);
       // Nothing was left to take.
       if (taken === null) return { answer: { status: 200, body: null }, message: null };
@@ -385,7 +416,7 @@ export function createApi({ store, lastVisit, status, now }: Deps): {
 
   async function release(request: ApiRequest): Promise<ApiAnswer> {
     const hosts = someNodes(textIn(await fieldsOf(request), 'hosts'), 'A release');
-    return audited('claim.release', hosts, async () => ({
+    return audited(request.who, 'claim.release', hosts, async () => ({
       answer: { status: 204 },
       hosts: await store.release(request.who, hosts),
       message: '',
@@ -393,7 +424,7 @@ export function createApi({ store, lastVisit, status, now }: Deps): {
   }
 
   const markRead = ({ who }: ApiRequest) =>
-    audited('visit.mark', [], async () => ({
+    audited(who, 'visit.mark', [], async () => ({
       answer: { status: 200, body: { last_visit: iso(await store.markRead(who)) } },
       message: '',
     }));

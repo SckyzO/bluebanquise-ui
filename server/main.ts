@@ -108,6 +108,7 @@ function liveHandler(
       stop,
     });
   const repository = createRepository(database, log);
+  const inventory = createInventory({ packsUrl, fetch, now, log });
   const timeOfDay = () => Date.now();
   return createLiveHandler({
     ...served,
@@ -115,11 +116,8 @@ function liveHandler(
     verify,
     relay: createRelay({ ...asking, tools, slurmJobs }),
     repository,
-    store: createServerStore({
-      repository,
-      inventory: createInventory({ packsUrl, fetch, now, log }),
-      now: timeOfDay,
-    }),
+    store: createServerStore({ repository, inventory, now: timeOfDay }),
+    inventory,
     now: timeOfDay,
     status: { version: APP_VERSION, schema: database.opened.schema, engine: database.engine },
     audit: (line) => io.out(line),
