@@ -1,0 +1,179 @@
+// BBUI's store over HTTP: the operations of src/store/operations.ts on the API of wire.ts ("BBUI
+// store, API v1"). It reads no clock, logs nothing, and keeps only the last board and its tag.
+import { StoreError, type RefusalKind } from '../store/errors';
+import type { StoreOperations } from '../store/operations';
+import { expand, fold } from './nodeset';
+import type {
+  BbuiBoard,
+  BbuiHostRecord,
+  BbuiJournalEntry,
+  BbuiJournalPage,
+  BbuiLogbookEntry,
+  BbuiNote,
+  BbuiThread,
+} from './wire';
+
+/** Sends a request. `path` is relative to `api/v1/`: the caller adds the base, the login and a time limit. */
+export type Send = (
+  path: string,
+  init: { method: string; headers: Record<string, string>; body?: string }
+) => Promise<{ status: number; etag: string | null; text(): Promise<string> }>;
+
+type Answer = Awaited<ReturnType<Send>>;
+
+const KINDS: Partial<Record<number, RefusalKind>> = {
+  400: 'invalid',
+  403: 'forbidden',
+  404: 'unknown',
+  409: 'conflict',
+};
+
+// What the server takes in one first-seen report: it refuses the whole of one with a longer key or
+// with more of them. Its body is 1 MiB at most, so the keys stop short of it.
+const MAX_KEYS = 5000;
+const MAX_KEY = 1000;
+const MAX_KEY_BYTES = 2000;
+const MAX_KEYS_BYTES = 1_000_000;
+
+// A time that no ISO string can write goes as it is: the server refuses it, after the level.
+function time(at: number): string {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? String(at) : date.toISOString();
+}
+
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+
+function keysToSend(keys: string[]): string[] {
+  const sent: string[] = [];
+  let bytes = 0;
+  for (const key of keys) {
+    if (key.length > MAX_KEY || bytesOf(key) > MAX_KEY_BYTES) continue;
+    // As the body writes it, with its comma.
+    bytes += bytesOf(JSON.stringify(key)) + 1;
+    if (sent.length === MAX_KEYS || bytes > MAX_KEYS_BYTES) break;
+    sent.push(key);
+  }
+  return sent;
+}
+
+/** What a call that did not succeed rejects with. */
+async function failureOf(answer: Answer): Promise<Error> {
+  let sentence: unknown;
+  try {
+    sentence = (JSON.parse(await answer.text()) as { error?: unknown } | null)?.error;
+  } catch {
+    // Not the server's JSON: the login's page, or a proxy's.
+  }
+  if (typeof sentence !== 'string') return new Error(`BBUI answered ${answer.status}`);
+  const kind = KINDS[answer.status];
+  return kind ? new StoreError(kind, sentence) : new Error(sentence);
+}
+
+/** The JSON of an answer that has one. */
+async function bodyOf<T>(answer: Answer): Promise<T> {
+  if (answer.status !== 200 && answer.status !== 201) throw await failureOf(answer);
+  const text = await answer.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(`BBUI answered ${answer.status}`);
+  }
+}
+
+export function createStoreHttp(send: Send): StoreOperations {
+  let last: { today: string; etag: string; board: BbuiBoard } | null = null;
+
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    send(path, { method: 'GET', headers });
+
+  const write = (method: 'POST' | 'PUT', path: string, body?: unknown) =>
+    send(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+
+  async function read<T>(path: string): Promise<T> {
+    return bodyOf<T>(await get(path));
+  }
+
+  /** A write that writes an entry: gives its id. */
+  async function add(path: string, body: unknown): Promise<string> {
+    const answer = await write('POST', path, body);
+    return (await bodyOf<BbuiNote | BbuiLogbookEntry | BbuiJournalEntry>(answer)).id;
+  }
+
+  /** A write that is answered nothing. */
+  async function done(method: 'POST' | 'PUT', path: string, body: unknown): Promise<void> {
+    const answer = await write(method, path, body);
+    if (answer.status !== 204) throw await failureOf(answer);
+  }
+
+  const hostPath = (name: string) => `hosts/${encodeURIComponent(name)}`;
+
+  return {
+    host: (name) => read<BbuiHostRecord>(hostPath(name)),
+
+    async board(today) {
+      const day = time(today);
+      const held = last?.today === day ? last : null;
+      const headers: Record<string, string> = held ? { 'If-None-Match': held.etag } : {};
+      const answer = await get(`board?${new URLSearchParams({ today: day })}`, headers);
+      if (held && answer.status === 304) return held.board;
+      const board = await bodyOf<BbuiBoard>(answer);
+      last = answer.etag === null ? null : { today: day, etag: answer.etag, board };
+      return board;
+    },
+
+    journal(q) {
+      const params = new URLSearchParams({
+        q: q.text,
+        since: time(q.since),
+        offset: String(q.offset),
+        limit: String(q.limit),
+      });
+      if (q.chip !== null) params.set('chip', q.chip);
+      if (q.hosts.length > 0) params.set('hosts', fold(q.hosts));
+      if (q.by !== null) params.set('by', q.by);
+      if (q.plan !== null) params.set('plan', q.plan);
+      return read<BbuiJournalPage>(`journal?${params}`);
+    },
+
+    thread: (hosts, since) =>
+      read<BbuiThread>(`thread?${new URLSearchParams({ hosts: fold(hosts), since: time(since) })}`),
+
+    addNote: (hosts, text) => add('notes', { hosts: fold(hosts), text }),
+
+    addLogbookEntry: (host, entry) => add(`${hostPath(host)}/logbook`, entry),
+
+    recordAction({ hosts, action, text, outSince, batches }) {
+      return add('journal', {
+        hosts: fold(hosts),
+        action,
+        text,
+        // Left out when undefined.
+        out_since: typeof outSince === 'number' ? time(outSince) : outSince,
+        // JSON writes null for what is no number, which says there are no batches.
+        batches: batches === undefined || Number.isFinite(batches) ? batches : String(batches),
+      });
+    },
+
+    async claim(hosts, takeOver) {
+      // The server asks for a node: with none, there is nothing to take.
+      if (hosts.length === 0) return [];
+      const answer = await write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver });
+      const taken = await bodyOf<BbuiBoard['claims'][number] | null>(answer);
+      return taken === null ? [] : expand(taken.hosts);
+    },
+
+    release: (hosts) => done('POST', 'claims/release', { hosts: fold(hosts) }),
+
+    async markRead() {
+      const answer = await write('PUT', 'me/last-visit');
+      return Date.parse((await bodyOf<{ last_visit: string }>(answer)).last_visit);
+    },
+
+    reportFirstSeen: (at, keys) =>
+      done('PUT', 'first-seen', { at: time(at), keys: keysToSend(keys) }),
+  };
+}

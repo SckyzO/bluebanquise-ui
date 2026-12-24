@@ -1,7 +1,7 @@
 // BBUI's store as one user calls it, in the wire of wire.ts ("BBUI store, API v1"): what the UI's
-// store calls use today, and nothing more. The simulator answers at once (src/sim/store.ts), a
-// server over HTTP, later. The plans and the silence links, which need a worker to run them, are
-// apart: a store with no worker does without.
+// store calls use today, and nothing more. The simulator answers at once (src/sim/store.ts), the
+// server over HTTP (src/data/storeHttp.ts). The plans and the silence links, which need a worker to
+// run them, are apart: a store with no worker does without.
 import type { JournalQuery } from '../data/model';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
@@ -13,7 +13,7 @@ import type {
   BbuiThread,
 } from '../data/wire';
 
-/** An answer the simulated store gives at once, and a server over HTTP later. */
+/** An answer given at once, as the simulated store does, or promised, as over HTTP. */
 export type Awaitable<T> = T | Promise<T>;
 
 /**

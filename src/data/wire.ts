@@ -426,14 +426,12 @@ export interface BbuiLogbookPost {
  * backend takes the author from the login, never from the body.
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
- * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state; 403 for a
+ * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state, 413 for a
+ * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
  * viewer, on every write but the last visit, and on the journal and the thread, which are free text):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
- * | `POST /api/v1/hosts/<host>/notes`   | `{ text }`                                                        | 201, `BbuiNote`                                                                                        |
- * | `PUT /api/v1/hosts/<host>/claim`    | none                                                              | 200, `BbuiClaim`: takes it, or takes it over                                                           |
- * | `DELETE /api/v1/hosts/<host>/claim` | none                                                              | 204; 409 when there is no claim or it is someone else's                                                |
  * | `PUT /api/v1/claims`                | `{ hosts, take_over }`                                            | 200, the new claim (`c-`): the free nodes, with `take_over` the others' too; none when nothing is left |
  * | `POST /api/v1/claims/release`       | `{ hosts }`                                                       | 204: the user's nodes among them leave their claims; 409 when the user holds none                      |
  * | `POST /api/v1/hosts/<host>/logbook` | `BbuiLogbookPost`                                                 | 201, `BbuiLogbookEntry`                                                                                |
@@ -441,10 +439,10 @@ export interface BbuiLogbookPost {
  * | `POST /api/v1/journal`              | `{ hosts, action, text, out_since, batches }`                     | 201, `BbuiJournalEntry`: the record of an action; `out_since` for End maintenance and Resume only, `batches` for a power change sent in batches |
  * | `PUT /api/v1/me/last-visit`         | none                                                              | 200, `{ last_visit }`: now                                                                             |
  * | `PUT /api/v1/first-seen`            | `{ at, keys }`                                                    | 204: a key held keeps its time, a new one takes `at`; a key not sent for a day goes                    |
- * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | 201, `BbuiPlan`                                                                                        |
- * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless scheduled                                                                  |
- * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | 200, `BbuiPlan`; 409 unless running and not already ending                                             |
- * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | 201: the store expires it once none of these nodes is in maintenance; 404 for an unknown silence       |
+ * | `POST /api/v1/plans`                | `{ kind, hosts, reason, drain_at, starts_at, ends_at, assignee }` | With S5: 201, `BbuiPlan`                                                                               |
+ * | `POST /api/v1/plans/<id>/cancel`    | `{ reason }`                                                      | With S5: 200, `BbuiPlan`; 409 unless scheduled                                                         |
+ * | `POST /api/v1/plans/<id>/end`       | `{ reason }`                                                      | With S5: 200, `BbuiPlan`; 409 unless running and not already ending                                    |
+ * | `POST /api/v1/silence-links`        | `{ silence_id, hosts }`                                           | With S5: 201; expired once none of these nodes is in maintenance; 404 for an unknown silence           |
  *
  * Notes, logbook entries, claims and plans write their own journal entries in the store; the client
  * writes only the actions'. A claim emptied by a take-over or a release ends with that entry; the
