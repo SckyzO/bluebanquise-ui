@@ -120,7 +120,7 @@ const SEVERITY_ORDER: Record<RuleLine['severity'], number> = { critical: 0, warn
  * The state is Prometheus's. Alertmanager only says whether a firing alert is held back. `alerts`
  * never has one the site ignores.
  */
-function badgeOf(alert: RuleAlert, alerts: Alert[]): Badge {
+export function badgeOf(alert: RuleAlert, alerts: Alert[]): Badge {
   if (alert.ignored) return 'Ignored by BBUI';
   if (alert.state === 'pending') return 'Pending';
   const states = alerts
