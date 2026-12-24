@@ -210,7 +210,7 @@ The Rules tab of Alerts (`/alerts?tab=rules`) lists the alert rules your Prometh
 
 - **Thresholds and Measure**: the rule's expression in two parts, when it compares one thing to a number. Any other expression is written whole, with the severity alone under Thresholds.
 - **Fires after** is the rule's `for`, and **Then held** its `keep_firing_for`.
-- **Now** says how many of its alerts fire, and on which hosts. When none fires, it counts those that are pending, silenced or inhibited. A click leads to the alerts of the rule.
+- **Now** says on how many hosts the rule fires, and which ones. A host counts once, even with several alerts of the rule, and an alert that is about no host adds one. When nothing fires, it counts the pending alerts the same way, then the silenced ones, then the inhibited ones. A click leads to the alerts of the rule.
 
 Four other words can stand under Now:
 
