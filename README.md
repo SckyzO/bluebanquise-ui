@@ -252,7 +252,7 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 - **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. BBUI notifies of an alert that fires while a page is open.
 - **Overview**: the firing alerts, the CPU allocated, GPU allocated and Cluster power tiles, the Cluster power chart, and the state of Alertmanager and Prometheus.
 - **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, with [the thresholds of your alert rules](#the-thresholds-of-a-hosts-charts), and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
-- **Settings**, for an admin only: the values of the site's `config.json` in use, and the file to download. It is read only: to change a value, edit the template on the server.
+- **Settings**, for an admin only: the values of the site's `config.json` in use, read only. To change one, edit its template or the `BBUI_*` variables on the server, then restart BBUI ([Configuration](#configuration)). "Download config.json" writes them as plain values: once you mount that file as the template, the `BBUI_*` variables no longer apply to them.
 - **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
 - **BBUI's store**: the notes, the claims, the logbook of each node and the journal, in [a database](#the-database) of its own. Only [scripts](#the-api-for-scripts) write to it for now. No page shows it yet: the pages come next.
 
@@ -660,7 +660,7 @@ Roles (in the demo, switched in the user menu; on a live site, the level in `use
 | operator | Everything per host and per node, every action, but power on, off and reset on more than one node                                                                                                                                                                                                                                               |
 | admin    | Same as operator, plus power on, off and reset on more than one node, access to Settings and an "Edit inventory" button that is disabled ("Coming next")                                                                                                                                                                                        |
 
-On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and the admin also sets its thresholds in Settings, Operations.
+On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it, and in the demo the admin also sets its thresholds in Settings, Operations.
 
 ## Development
 

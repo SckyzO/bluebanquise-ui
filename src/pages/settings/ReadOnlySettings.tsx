@@ -39,7 +39,7 @@ export function ReadOnlySettings() {
         {/* A fixed sentence: the default role, `alert`, would announce it. */}
         <AlertBanner intent="info" role="none">
           These settings come from the site&apos;s <code>config.json</code>. To change one, edit its
-          template on the server.
+          template or the <code>BBUI_*</code> variables on the server, then restart BBUI.
         </AlertBanner>
         {/* Columns, not a grid, whose rows would leave a hole under each shorter card. */}
         <div className="gap-6 xl:columns-2 [&>*]:break-inside-avoid [&>:not(:last-child)]:mb-6">
@@ -57,7 +57,7 @@ export function ReadOnlySettings() {
               {labelOf(LAYOUTS, slurm.partitionsLayout)}
             </DescriptionList.Item>
             <DescriptionList.Item label="Cards limit">
-              {slurm.partitionsCardsMax}
+              {`${slurm.partitionsCardsMax}, with Auto`}
             </DescriptionList.Item>
             <DescriptionList.Item label="Verdict colour out of production">
               {labelOf(VERDICT_COLOR_OPTIONS, hosts.verdictColor)}
@@ -82,7 +82,11 @@ export function ReadOnlySettings() {
             <Written label="Host down alert" text={formatMatchers(alerts.hostDown)} />
             <Written label="Ignored alerts" text={alerts.ignore && formatMatchers(alerts.ignore)} />
             <Written label="Cluster-wide alerts" text={alerts.clusterWide.join(', ')} />
-            <Written label="Labels that name the host" text={hosts.labels.join(', ')} />
+            <Written
+              label="Labels that name the host"
+              text={hosts.labels.join(', ')}
+              none="None, instance only"
+            />
             <Written label="Name of a BMC" text={hosts.bmcName} />
           </ValuesCard>
           <ValuesCard id="tile-expressions" title="Tile expressions">

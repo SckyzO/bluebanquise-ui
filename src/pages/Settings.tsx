@@ -3,6 +3,7 @@ import { Database, Gauge, LayoutGrid, PanelsTopLeft, Settings2 } from 'lucide-re
 import type { ElementType } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useConfigOverrides } from '../app/configOverridesContext';
+import { usePageAccess } from '../app/pages';
 import { useRole } from '../app/role';
 import { LeaveGuard } from './settings/LeaveGuard';
 import { ReadOnlySettings } from './settings/ReadOnlySettings';
@@ -30,9 +31,9 @@ const TAB_ICONS: Record<SettingsTab, ElementType> = {
 /** The site configuration, for the admin: a form in the demo, read only on a live site. */
 export function Settings() {
   const { editable } = useConfigOverrides();
-  const { role } = useRole();
+  const access = usePageAccess();
   if (editable) return <EditableSettings />;
-  return role === 'admin' ? <ReadOnlySettings /> : <Navigate to="/profile" replace />;
+  return access('/settings') === 'open' ? <ReadOnlySettings /> : <Navigate to="/profile" replace />;
 }
 
 /**

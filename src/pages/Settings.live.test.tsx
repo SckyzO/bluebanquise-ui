@@ -78,7 +78,7 @@ describe('the settings of a live site', () => {
     await openLive('/settings', {}, 'admin', CONFIG);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     expect(main()).toHaveTextContent(
-      "These settings come from the site's config.json. To change one, edit its template on the server."
+      "These settings come from the site's config.json. To change one, edit its template or the BBUI_* variables on the server, then restart BBUI."
     );
     // A fixed sentence: a screen reader does not announce it.
     expect(within(main()).queryByRole('alert')).toBeNull();
@@ -109,7 +109,7 @@ describe('the settings of a live site', () => {
     expect(others).toEqual([]);
     expect(rows('Pages')).toEqual([
       ['Partitions layout', 'Table'],
-      ['Cards limit', '7'],
+      ['Cards limit', '7, with Auto'],
       ['Verdict colour out of production', 'Worst system'],
     ]);
     expect(rows('Node map')).toEqual([
@@ -158,7 +158,7 @@ describe('the settings of a live site', () => {
     ]);
     expect(rows('Pages')).toEqual([
       ['Partitions layout', 'Auto'],
-      ['Cards limit', '4'],
+      ['Cards limit', '4, with Auto'],
       ['Verdict colour out of production', 'By risk'],
     ]);
     expect(rows('Node map')).toEqual([
@@ -171,6 +171,15 @@ describe('the settings of a live site', () => {
       ['Cluster-wide alerts', 'None'],
     ]);
     expect(main()).not.toHaveTextContent(/demo|simulated|phase 2|mg1|:3100/i);
+  });
+
+  it('says that the instance label alone names the host when the site lists no other', async () => {
+    const hosts = { ...LIVE_DEFAULTS.hosts, labels: [] };
+    await openLive('/settings', {}, 'admin', { ...LIVE_DEFAULTS, hosts });
+    expect(rows('Alerts and hosts')).toContainEqual([
+      'Labels that name the host',
+      'None, instance only',
+    ]);
   });
 
   it('is read only: no tab, no field and no Save', async () => {
@@ -218,8 +227,19 @@ describe('the settings of a live site', () => {
     ]);
   });
 
-  it.each(['viewer', 'operator'] as const)('sends the %s to Profile', async (role) => {
-    const { router } = await openLive('/settings', {}, role, CONFIG);
+  it('opens for an admin from an old link to a tab of the form', async () => {
+    await openLive('/settings?tab=data', {}, 'admin', CONFIG);
+    expect(cards()).toContain('General');
+    expect(rows('General')).toContainEqual(['Cluster name', 'zephyr']);
+  });
+
+  it.each([
+    ['viewer', '/settings'],
+    ['operator', '/settings'],
+    ['viewer', '/settings?tab=data'],
+    ['operator', '/settings?tab=data'],
+  ] as const)('sends the %s who opens %s to Profile', async (role, path) => {
+    const { router } = await openLive(path, {}, role, CONFIG);
     expect(router.state.location.pathname).toBe('/profile');
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
