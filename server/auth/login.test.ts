@@ -44,13 +44,25 @@ async function pass(): Promise<void> {
 }
 
 describe('a pass', () => {
-  it('is remembered for 5 minutes', async () => {
+  it('is remembered until it has not been used for 5 minutes', async () => {
     expect(LOGIN_TTL_MS).toBe(300_000);
     await pass();
+    now += 300_000;
+    void cache.verify('h', 'pw', 'jdoe');
+    expect(calls).toBe(2);
+  });
+
+  it('lasts as long as it is used', async () => {
+    await pass();
+    for (const minutes of [4, 8, 12]) {
+      now = 1_000 + minutes * 60_000;
+      expect(await cache.verify('h', 'pw', 'jdoe')).toBe(true);
+    }
+    expect(calls).toBe(1);
     now += 299_999;
     expect(await cache.verify('h', 'pw', 'jdoe')).toBe(true);
     expect(calls).toBe(1);
-    now += 1;
+    now += 300_000;
     void cache.verify('h', 'pw', 'jdoe');
     expect(calls).toBe(2);
   });
@@ -68,8 +80,10 @@ describe('a pass', () => {
     expect(calls).toBe(3);
   });
 
-  it('is forgotten when the users change', async () => {
+  it('is forgotten when the users change, even if it was just used', async () => {
     await pass();
+    now += 240_000;
+    expect(await cache.verify('h', 'pw', 'jdoe')).toBe(true);
     version++;
     void cache.verify('h', 'pw', 'jdoe');
     expect(calls).toBe(2);

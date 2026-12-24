@@ -348,7 +348,7 @@ Three paths stay outside the base path and need no login. Ask BBUI's own port fo
 
 While `users.yml` cannot be read, a login that fails gets a 503 and not a 401, since it may be a good one. The pages already open stay as they are and ask again every minute. The accounts of `users.d` still work.
 
-BBUI checks two passwords at once and keeps 32 more waiting. Past that, a login it does not remember gets a 503 with `Retry-After: 5`, and not a 401: a script that tries passwords cannot make the others wait without end. A login that passed is remembered for 5 minutes and does not wait. In `/metrics`, `bbui_http_requests_total` counts these answers with `code="503"`.
+BBUI checks two passwords at once and keeps 32 more waiting. Past that, a login it does not remember gets a 503 with `Retry-After: 5`, and not a 401: a script that tries passwords cannot make the others wait without end. A login that passed does not wait: BBUI remembers it until it has not been used for 5 minutes, or until a users file changes. In `/metrics`, `bbui_http_requests_total` counts these answers with `code="503"`.
 
 While the database does not answer, the pages, the login and the relay still work, and the store answers 503. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
 

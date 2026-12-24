@@ -53,11 +53,14 @@ function createLine(): <T>(check: () => Promise<T>) => Promise<T> {
   };
 }
 
-/** A `verify` that remembers the logins that pass, for `LOGIN_TTL_MS`. Rejects with `TooManyLogins`. */
+/**
+ * A `verify` that remembers the logins that pass, until they have not been used for `LOGIN_TTL_MS`.
+ * Rejects with `TooManyLogins`.
+ */
 export function createLoginCache(deps: LoginCacheDeps): {
   verify(hash: string, password: string, user: string): Promise<boolean>;
 } {
-  /** When each login that passed stops being remembered. */
+  /** When each login that passed stops being remembered, unless it is used before. */
   const passed = new Map<string, number>();
   const running = new Map<string, Promise<boolean>>();
   const inLine = createLine();
@@ -79,7 +82,11 @@ export function createLoginCache(deps: LoginCacheDeps): {
       }
       const key = keyOf(hash, password, user);
       const until = passed.get(key);
-      if (until !== undefined && deps.now() < until) return true;
+      if (until !== undefined && deps.now() < until) {
+        // Whoever is at work stays out of the line, however long it stays full.
+        passed.set(key, deps.now() + LOGIN_TTL_MS);
+        return true;
+      }
       const shared = running.get(key);
       if (shared) return shared;
 
