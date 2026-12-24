@@ -272,12 +272,12 @@ const FIRST_SEEN_KEPT = 86_400_000;
  * store holds keeps its time, a new one takes `at`, or now when a client's clock is ahead. A key
  * goes a day after it was last sent, not at once: a UI whose pack went stale sends none, and the
  * times must not start over when the pack comes back. The revision moves only when a key comes or
- * goes, as the board shows the times alone. Throws, and changes nothing, for a key
+ * goes, as the board shows the times alone. Throws, and changes nothing, for a time or a key
  * `checkFirstSeen` refuses. Who may report is the caller's to check (src/sim/store.ts), as for the
  * other writes.
  */
 export function reportFirstSeen(w: World, at: number, keys: string[]): void {
-  checkFirstSeen(keys);
+  checkFirstSeen(at, keys);
   const { firstSeen } = w.bbui;
   let changed = false;
   for (const [key, seen] of firstSeen) {

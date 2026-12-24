@@ -241,7 +241,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     });
 
     it('records an action with its reason and its batches, and an action on no node', async () => {
-      const record = { hosts: [a], action: 'Power reset', text: 'Hung', batches: 2 };
+      const record = { hosts: [a, b], action: 'Power reset', text: 'Hung', batches: 2 };
       const [id, span] = await during(() => op.recordAction(record));
       expect(id).toMatch(JOURNAL_ID);
       const { entries } = await op.journal(query(span.from, { hosts: [a] }));
@@ -249,7 +249,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
         {
           id,
           kind: 'action',
-          hosts: a,
+          hosts: fold([a, b]),
           action: 'Power reset',
           text: 'Hung',
           ...NO_FIELDS,
@@ -286,7 +286,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect([entry?.id, entry?.action, entry?.text]).toEqual([id, 'Power reset', 'Hung']);
     });
 
-    it('refuses an action with no name, one of 101 characters or with a control character, or no batch', async () => {
+    it('refuses an action with no name, one of 101 characters or with a control character, no batch, or more batches than nodes', async () => {
       const before = await revision();
       const refusedWith = (change: Partial<ActionRecord>) =>
         refusal(() => op.recordAction({ hosts: [a], action: 'Resume', text: '', ...change }));
@@ -297,9 +297,11 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await refusedWith({ action: 'Power\0reset' })).toEqual(
         invalid('No control character (tab, escape…) in an action name.')
       );
-      for (const batches of [0, -1, 1.5]) {
+      for (const batches of [0, -1, 1.5, 2]) {
         expect(await refusedWith({ batches }), String(batches)).toEqual(
-          invalid('An action goes in a whole number of batches, 1 or more.')
+          invalid(
+            'An action goes in a whole number of batches, 1 or more, with a node at least in each.'
+          )
         );
       }
       expect(await revision()).toBe(before);

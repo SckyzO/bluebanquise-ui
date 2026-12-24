@@ -6,6 +6,7 @@ import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
   checkClaim,
+  checkFirstSeen,
   checkNote,
   checkPlan,
   checkPlanChange,
@@ -156,9 +157,9 @@ describe("the writes' checks", () => {
       'One line only: the reason holds a line break.'
     );
     expect(check({ action: 'Resume', text: '' }, 'jdoe')).toThrow(
-      'An action goes in a whole number of batches, 1 or more.'
+      'An action goes in a whole number of batches, 1 or more, with a node at least in each.'
     );
-    expect(check({ action: 'Resume', text: '', batches: 1 }, 'jdoe')).toThrow(
+    expect(check({ hosts: ['c1'], action: 'Resume', text: '', batches: 1 }, 'jdoe')).toThrow(
       'The time the nodes left production is not a valid time.'
     );
   });
@@ -187,6 +188,30 @@ describe("the writes' checks", () => {
         new StoreError('invalid', 'The time the nodes left production is not a valid time.')
       );
     }
+  });
+
+  it('takes as many batches as nodes at most, and none on no node', () => {
+    const check = (hosts: string[], batches: number) => () =>
+      checkActionRecord({ hosts, action: 'Power off', text: '', batches }, 'jdoe', NOW, known);
+    expect(check(['c1', 'c2'], 2)).not.toThrow();
+    const refused = new StoreError(
+      'invalid',
+      'An action goes in a whole number of batches, 1 or more, with a node at least in each.'
+    );
+    expect(check(['c1', 'c2'], 3)).toThrow(refused);
+    expect(check([], 1)).toThrow(refused);
+  });
+
+  it('checkFirstSeen refuses a time no board could write, then a null character', () => {
+    for (const at of [NaN, Infinity, -9e15]) {
+      expect(() => checkFirstSeen(at, ['\0']), String(at)).toThrow(
+        new StoreError('invalid', 'The time a signal was first seen is not a valid time.')
+      );
+    }
+    expect(() => checkFirstSeen(NOW, ['c1|check:ssh', '\0'])).toThrow(
+      new StoreError('invalid', 'The key of a signal cannot hold a null character.')
+    );
+    expect(() => checkFirstSeen(NOW, ['c1|check:ssh'])).not.toThrow();
   });
 
   it('checkClaim, checkRelease and checkSilenceLink refuse in their order', () => {

@@ -178,13 +178,13 @@ describe('recordAction', () => {
     const w = createWorld(NOW);
     recordAction(
       w,
-      { hosts: ['c018', 'c019'], action: 'Power off', text: 'rack', batches: 3 },
+      { hosts: ['c018', 'c019'], action: 'Power off', text: 'rack', batches: 2 },
       'jdoe'
     );
     recordAction(w, { hosts: ['c020'], action: 'Drain', text: 'fan' }, 'jdoe');
     const wire = journalPage(w.bbui.entries, query({})).entries;
     const of = (action: string) => wire.find((e) => e.action === action);
-    expect(of('Power off')?.batches).toBe(3);
+    expect(of('Power off')?.batches).toBe(2);
     expect(of('Drain')).not.toHaveProperty('batches');
   });
 
@@ -1078,6 +1078,18 @@ describe('last visits and first-seen times', () => {
     w.now += 2 * DAY;
     reportFirstSeen(w, w.now, [DRAIN]);
     expect(w.bbui.firstSeen).toEqual(new Map([[DRAIN, { at: w.now, lastSent: w.now }]]));
+  });
+});
+
+describe('a first-seen time that is not a time', () => {
+  it('is refused, and the board still reads', () => {
+    const w = createWorld(NOW);
+    const before = structuredClone(w.bbui);
+    expect(() => reportFirstSeen(w, NaN, ['c018|check:ssh'])).toThrow(
+      'The time a signal was first seen is not a valid time.'
+    );
+    expect(w.bbui).toEqual(before);
+    expect(() => boardOf(w, JDOE, NOW)).not.toThrow();
   });
 });
 
