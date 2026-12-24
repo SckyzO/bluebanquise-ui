@@ -238,6 +238,14 @@ describe('ruleRows', () => {
       expect(nowOf([], [], true, [all[0], MEMORY[1]])).toEqual({ kind: 'quiet' });
     });
 
+    it('nothing sure of an old answer that had ignored alerts, unless the rules are ignored', () => {
+      const old = [alert({ ignored: true })];
+      expect(nowOf(old, [], false)).toEqual({ kind: 'unknown' });
+      const [critical, warning] = MEMORY.map((r) => ({ ...r, ignored: true }));
+      expect(nowOf(old, [], false, [critical, MEMORY[1]])).toEqual({ kind: 'unknown' });
+      expect(nowOf(old, [], false, [critical, warning])).toEqual({ kind: 'ignored' });
+    });
+
     it('nothing of an ignored alert beside one that is not', () => {
       const ruleAlerts = [alert({ ignored: true, host: 'c1' }), alert({ state: 'pending' })];
       expect(nowOf(ruleAlerts)).toEqual({ kind: 'pending', count: 1, hosts: ['mg1'] });

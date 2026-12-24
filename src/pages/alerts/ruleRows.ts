@@ -57,9 +57,12 @@ function nowOf(rules: AlertRule[], said: Said[], known: boolean): RuleNow {
     );
     return { kind, count: hosts.length + on.filter((host) => host === null).length, hosts };
   }
-  // The alerts left are ignored ones. Before "unknown": the rules say it with no alert at all.
-  if (said.length > 0 || rules.every((r) => r.ignored)) return { kind: 'ignored' };
-  return { kind: known && rules.every((r) => r.evaluated) ? 'quiet' : 'unknown' };
+  // Before "unknown": the rules say it with no alert at all.
+  if (rules.every((r) => r.ignored)) return { kind: 'ignored' };
+  if (!known) return { kind: 'unknown' };
+  // The alerts left are ignored ones.
+  if (said.length > 0) return { kind: 'ignored' };
+  return { kind: rules.every((r) => r.evaluated) ? 'quiet' : 'unknown' };
 }
 
 /** 0 for the worst severity that fires, and the last for a row that does not fire. */
