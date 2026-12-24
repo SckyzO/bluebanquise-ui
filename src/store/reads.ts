@@ -1,10 +1,49 @@
-// The journal's reads over the store's entries: the Journal tab's page and an issue's thread.
+// The store's reads over its records: a host's record, the Journal tab's page and an issue's
+// thread.
 import { chipOf } from '../data/journalKinds';
 import type { JournalQuery } from '../data/model';
 import { fold } from '../data/nodeset';
-import type { BbuiJournalEntry, BbuiJournalPage, BbuiThread } from '../data/wire';
-import { iso } from './board';
+import type { Identity } from '../data/source';
+import type { BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage, BbuiThread } from '../data/wire';
+import { iso, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
+import { readsText } from './roles';
+
+/**
+ * What the store keeps about a host, as `who` reads it, newest first: the notes whose set holds it,
+ * its logbook and the claim that holds it. A viewer gets every entry, who and when, with null for
+ * what was typed. Whether the inventory has the host is the caller's to check.
+ */
+export function hostRecord(
+  store: Pick<BoardStore, 'entries' | 'claims'>,
+  name: string,
+  who: Identity
+): BbuiHostRecord {
+  const canRead = readsText(who.role);
+  const claim = store.claims.find((c) => c.hosts.includes(name));
+  const on = (kind: StoreEntry['kind']) =>
+    store.entries.filter((e) => e.kind === kind && e.hosts.includes(name));
+  return {
+    host: name,
+    notes: on('note').map((n) => ({
+      id: n.id,
+      hosts: fold(n.hosts),
+      text: canRead ? n.text : null,
+      author: n.by,
+      created_at: iso(n.at),
+    })),
+    claim: claim === undefined ? null : { user: claim.by, since: iso(claim.since) },
+    logbook: on('logbook').map((e) => ({
+      id: e.id,
+      text: canRead ? e.text : null,
+      part: canRead ? e.part : null,
+      serial: canRead ? e.serial : null,
+      ticket: canRead ? e.ticket : null,
+      author: e.by,
+      created_at: iso(e.at),
+    })),
+  };
+}
 
 export const entryToWire = (e: StoreEntry): BbuiJournalEntry => ({
   id: e.id,
@@ -57,7 +96,7 @@ const THREAD_LIMIT = 200;
 /**
  * The thread of an issue: the entries since then whose set holds one of the hosts (an action on
  * no host is in no thread), the 200 newest, given oldest first. `more` when the window held more.
- * The entries come newest first, as the world keeps them.
+ * The entries come newest first, as the store keeps them.
  */
 export function threadOf(
   entries: readonly StoreEntry[],

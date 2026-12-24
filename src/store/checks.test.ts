@@ -204,14 +204,20 @@ describe("the writes' checks", () => {
 
   it('checkFirstSeen refuses a time no board could write, then a null character', () => {
     for (const at of [NaN, Infinity, -9e15]) {
-      expect(() => checkFirstSeen(at, ['\0']), String(at)).toThrow(
+      expect(() => checkFirstSeen(at, ['\0'], NOW), String(at)).toThrow(
         new StoreError('invalid', 'The time a signal was first seen is not a valid time.')
       );
     }
-    expect(() => checkFirstSeen(NOW, ['c1|check:ssh', '\0'])).toThrow(
+    expect(() => checkFirstSeen(NOW, ['c1|check:ssh', '\0'], NOW)).toThrow(
       new StoreError('invalid', 'The key of a signal cannot hold a null character.')
     );
-    expect(() => checkFirstSeen(NOW, ['c1|check:ssh'])).not.toThrow();
+    expect(() => checkFirstSeen(NOW, ['c1|check:ssh'], NOW)).not.toThrow();
+  });
+
+  it('checkFirstSeen keeps a time that has passed, and takes now for one still to come', () => {
+    expect(checkFirstSeen(NOW - 1, [], NOW)).toBe(NOW - 1);
+    expect(checkFirstSeen(NOW, [], NOW)).toBe(NOW);
+    expect(checkFirstSeen(NOW + 1, [], NOW)).toBe(NOW);
   });
 
   it('checkClaim, checkRelease and checkSilenceLink refuse in their order', () => {

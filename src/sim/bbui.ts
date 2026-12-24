@@ -22,6 +22,7 @@ import {
 import { endedClaims, leave, releaseOf, takeOf, type StoreClaim } from '../store/claims';
 import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
 import { StoreError } from '../store/errors';
+import { firstSeenChange } from '../store/firstSeen';
 import { expireSilence, silenceState } from './alerts';
 import { notResponding } from './slurm';
 import { supervisionState } from './supervision';
@@ -264,35 +265,21 @@ export function markRead(w: World, user: string, at = w.now): number {
   return at;
 }
 
-// A first-seen key not sent for this long goes (store design, section 10).
-const FIRST_SEEN_KEPT = 86_400_000;
-
 /**
  * A UI reports the signals it shows that have no time of their own, `<host>|<cause>`: a key the
- * store holds keeps its time, a new one takes `at`, or now when a client's clock is ahead. A key
- * goes a day after it was last sent, not at once: a UI whose pack went stale sends none, and the
- * times must not start over when the pack comes back. The revision moves only when a key comes or
- * goes, as the board shows the times alone. Throws, and changes nothing, for a time or a key
- * `checkFirstSeen` refuses. Who may report is the caller's to check (src/sim/store.ts), as for the
- * other writes.
+ * store holds keeps its time, a new one takes the time `checkFirstSeen` keeps of `at`. A key goes a
+ * day after it was last sent, not at once: a UI whose pack went stale sends none, and the times
+ * must not start over when the pack comes back (`firstSeenChange`). The revision moves only when a
+ * key comes or goes, as the board shows the times alone. Throws, and changes nothing, for a time or
+ * a key `checkFirstSeen` refuses. Who may report is the caller's to check (src/sim/store.ts), as
+ * for the other writes.
  */
 export function reportFirstSeen(w: World, at: number, keys: string[]): void {
-  checkFirstSeen(at, keys);
+  const since = checkFirstSeen(at, keys, w.now);
   const { firstSeen } = w.bbui;
-  let changed = false;
-  for (const [key, seen] of firstSeen) {
-    if (w.now - seen.lastSent < FIRST_SEEN_KEPT) continue;
-    firstSeen.delete(key);
-    changed = true;
-  }
-  for (const key of keys) {
-    const seen = firstSeen.get(key);
-    if (seen !== undefined) {
-      seen.lastSent = w.now;
-    } else {
-      firstSeen.set(key, { at: Math.min(at, w.now), lastSent: w.now });
-      changed = true;
-    }
-  }
-  if (changed) w.bbui.revision++;
+  const { gone, fresh, kept } = firstSeenChange(firstSeen, keys, w.now);
+  for (const key of gone) firstSeen.delete(key);
+  for (const key of fresh) firstSeen.set(key, { at: since, lastSent: w.now });
+  for (const key of kept) firstSeen.get(key)!.lastSent = w.now;
+  if (gone.length > 0 || fresh.length > 0) w.bbui.revision++;
 }
