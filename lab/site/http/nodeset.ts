@@ -40,7 +40,11 @@ export function nodesetSize(text: string): number | null {
 /** What comes before the number a name ends with, if any, and that number. */
 const PREFIX_AND_NUMBER = /^(.*\D)?(\d*)$/;
 
-/** ClusterShell's order, in which the packs handle hosts: by prefix, then by number, the shorter ones first. */
+/**
+ * ClusterShell's order, in which the packs handle hosts: by prefix, then by number, the shorter ones
+ * first. It holds for names that end with their only number, as the lab's do. ClusterShell compares
+ * the other numbers of a name as numbers too: r01c2n1 before r01c10n1, c2-ib before c10-ib.
+ */
 function byPrefixThenNumber(a: string, b: string): number {
   const [, prefixA = '', numberA] = PREFIX_AND_NUMBER.exec(a)!;
   const [, prefixB = '', numberB] = PREFIX_AND_NUMBER.exec(b)!;

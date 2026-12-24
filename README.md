@@ -837,7 +837,9 @@ gpu-xid/host, gpu-lost/host
 
 The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts` and `operation.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
-The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, and when an exception matches nothing.
+The text of a console is not compared. No `conmand` runs, so the text of the real side is one that `lab/packs/` writes itself. In its place, each side says where the text starts: `from the start`, `what is new`, or empty when there is none. It is replaced before the files are written, so `dist-lab/packs/` does not hold the text either.
+
+The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, when an exception matches nothing, and when the container of the packs or of the BMCs has stopped, even after the last answer. The calls that the BMCs refused are shown after the report and do not fail the run: a new version of the packs may ask for something that `lab/packs/node/bmc.py` does not play.
 
 ### Settling a difference
 
