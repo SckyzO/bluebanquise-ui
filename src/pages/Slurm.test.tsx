@@ -671,6 +671,16 @@ describe('the KPI row', () => {
     expect(screen.getByRole('button', { name: /would run: sum\(b\)/ })).toBeInTheDocument();
   });
 
+  it('says nothing of a chart in the tooltips: these tiles draw none', async () => {
+    await renderKpis();
+    for (const label of ['CPUs allocated', 'GPUs allocated']) {
+      const trailing = screen.getByText(label).parentElement!.nextElementSibling as HTMLElement;
+      expect(within(trailing).getByRole('button')).toHaveAccessibleName(
+        /^Prometheus expression: sum\(slurm_\w+\) \/ sum\(slurm_\w+\)$/
+      );
+    }
+  });
+
   it('shows the default expressions in the tooltips, with no badge', async () => {
     await renderKpis();
     expect(screen.queryByText('Simulated')).toBeNull();

@@ -79,7 +79,10 @@ export function MetricKpi({
   return (
     <KpiCard
       label={label}
-      labelTrailing={<ExpressionNote kpi={kpi} start={tile.start} since={tile.since} />}
+      // The line about the generated past is the chart's: a tile with none has no such line.
+      labelTrailing={
+        <ExpressionNote kpi={kpi} {...(spark && { start: tile.start, since: tile.since })} />
+      }
       icon={icon}
       loading={tile.pending}
       value={
