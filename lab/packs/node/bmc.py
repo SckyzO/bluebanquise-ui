@@ -19,6 +19,8 @@ CHASSIS = ROOT + '/Chassis/1'
 RESET = SYSTEM + '/Actions/ComputerSystem.Reset'
 # The power state that each ResetType bluebanquise-power sends leaves behind.
 RESETS = {'On': 'On', 'ForceOff': 'Off', 'ForceRestart': 'On'}
+# The boot devices it sends, for pxe, disk and bios.
+BOOTS = {'Pxe', 'Hdd', 'BiosSetup'}
 
 # Host -> the power state and the boot device of its BMC, from its first request on.
 systems = {}
@@ -68,6 +70,9 @@ class Bmc(BaseHTTPRequestHandler):
         system = systems.setdefault(self.host, {'power': 'On', 'boot': 'None'})
         if call in (f'GET {ROOT}/Systems', f'GET {ROOT}/Chassis'):
             return 200, {'Members': [{'@odata.id': f'{path}/1'}]}
+        # Asked by the report that bluebanquise-power writes when an action fails (debug_bmc).
+        if call == f'GET {ROOT}/Managers':
+            return 200, {'Members': []}
         if call == f'GET {CHASSIS}':
             return 200, {'Id': '1', 'Status': {'Health': 'OK'}}
         if call == f'GET {SYSTEM}':
@@ -80,7 +85,7 @@ class Bmc(BaseHTTPRequestHandler):
             }
         if call == f'PATCH {SYSTEM}':
             device = text_in(self.data, 'Boot', 'BootSourceOverrideTarget')
-            if not device:
+            if device not in BOOTS:
                 return 400, not_played(call, self.data)
             system['boot'] = device
             return 200, {}
