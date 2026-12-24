@@ -4,7 +4,7 @@ import type { VerdictColor } from '../../data/verdict';
 
 export const SERVICES: { key: keyof Config['links']; label: string }[] = [
   { key: 'grafana', label: 'Grafana' },
-  { key: 'explore', label: 'Explore' },
+  { key: 'explore', label: 'Loki' },
   { key: 'alertmanager', label: 'Alertmanager' },
   { key: 'prometheus', label: 'Prometheus' },
   { key: 'thanos', label: 'Thanos' },

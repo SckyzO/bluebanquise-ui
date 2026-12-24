@@ -1,7 +1,8 @@
-// What make lab-packs prints: the differences that have no exception, the exceptions that match
-// nothing, and the cases that did not run as they say. Any of them fails the run.
+// What make lab-packs prints, for each pack: the differences that have no exception, the exceptions
+// that match nothing, and the cases that did not run as they say. Any of them fails the run.
 import { auditByCase } from './audit.ts';
 import { compare, type Difference } from './compare.ts';
+import type { PackCases } from './cases/situation.ts';
 import { applyExceptions, type Exception } from './exceptions.ts';
 import type { Part, Run, Seen, Side } from './seen.ts';
 
@@ -73,6 +74,7 @@ function twice(side: Side, seen: Seen[]): string[] {
   return [...again].map((key) => `seen twice on the ${side} side: ${key}`);
 }
 
+/** The report of one pack. */
 export function report(input: {
   source: string;
   real: Run;
@@ -103,8 +105,8 @@ export function report(input: {
   const never = [...expected.keys()].filter((name) => !ran.has(name));
   if (never.length > 0) problems.push(`never ran: ${never.join(', ')}`);
 
-  const realAudit = auditByCase(input.realLog);
-  const labAudit = auditByCase(input.labLog);
+  const realAudit = auditByCase(input.realLog, real.pack);
+  const labAudit = auditByCase(input.labLog, lab.pack);
   problems.push(
     ...twice('real', real.seen),
     ...twice('lab', lab.seen),
@@ -199,22 +201,40 @@ export function report(input: {
   };
 }
 
-// node lab/packs/report.ts <folder>: the report on the run that ask.ts and packs.sh left there.
+/**
+ * The report of each pack, one after the other. It passes when they all do. `read` gives a file that
+ * ask.ts or packs.sh wrote, by its name.
+ */
+export function reportAll(
+  packs: readonly PackCases[],
+  source: string,
+  read: (name: string) => string
+): { text: string; ok: boolean } {
+  const reports = packs.map(({ pack, expected, exceptions }) =>
+    report({
+      source,
+      real: JSON.parse(read(`${pack}.real.json`)) as Run,
+      lab: JSON.parse(read(`${pack}.lab.json`)) as Run,
+      realLog: read('packs.log'),
+      labLog: read('site.log'),
+      expected,
+      exceptions,
+    })
+  );
+  return {
+    text: reports.map(({ text }) => text).join('\n\n'),
+    ok: reports.every(({ ok }) => ok),
+  };
+}
+
+// node lab/packs/report.ts <folder>: the reports on the run that ask.ts and packs.sh left there.
 if (import.meta.main) {
   // Loaded here, as only the program needs them.
   const { readFileSync } = await import('node:fs');
-  const { SITUATIONS, expectedOf } = await import('./cases/supervision.ts');
-  const { SUPERVISION } = await import('./exceptions.ts');
-  const read = (name: string) => readFileSync(`${process.argv[2]}/${name}`, 'utf8');
-  const { text, ok } = report({
-    source: process.env.LAB_PACKS_SOURCE ?? 'unknown source',
-    real: JSON.parse(read('real.json')) as Run,
-    lab: JSON.parse(read('lab.json')) as Run,
-    realLog: read('packs.log'),
-    labLog: read('site.log'),
-    expected: expectedOf(SITUATIONS),
-    exceptions: SUPERVISION,
-  });
+  const { PACKS } = await import('./registry.ts');
+  const { text, ok } = reportAll(PACKS, process.env.LAB_PACKS_SOURCE ?? 'unknown source', (name) =>
+    readFileSync(`${process.argv[2]}/${name}`, 'utf8')
+  );
   console.log(text);
   if (!ok) process.exitCode = 1;
 }

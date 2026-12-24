@@ -1,6 +1,7 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { auditLine, type AuditFields } from '../auth/audit';
 import { checkRequest, type AuthDeps, type Refusal } from '../auth/check';
+import { TooManyLogins } from '../auth/login';
 import type { UsersSource } from '../auth/users';
 import type { Database } from '../db/database';
 import type { Repository } from '../db/repository';
@@ -44,6 +45,9 @@ const RELAY = '/relay/';
 const MAX_BODY = 1_048_576;
 const NOT_ALLOWED = { error: 'Method not allowed' };
 const UNCHECKED = 'BBUI cannot check logins at the moment. Try again later.';
+const BUSY = 'BBUI is checking too many logins at once. Try again in a few seconds.';
+/** In seconds. A line that stays full frees a place every 40 ms or so. */
+const BUSY_RETRY = '5';
 
 /** What an answer of this file counts as. The pages count their own. */
 function routeOf(rel: string): Route {
@@ -100,6 +104,19 @@ export function createLiveHandler(deps: Deps): {
     const { status, headers, body } = refusal;
     if (refusal.audit !== null) audit(req, { ...refusal.audit, hosts: '', result: 'refused' });
     front.text(req, res, routeOf(rel), status, body, headers);
+  }
+
+  /** The 503 of a login that BBUI could not check: it may well be a good one. */
+  function unchecked(
+    req: IncomingMessage,
+    res: ServerResponse,
+    rel: string,
+    why: string,
+    extra?: Record<string, string>
+  ): void {
+    const route = routeOf(rel);
+    if (route === 'other') front.text(req, res, route, 503, `${why}\n`, extra);
+    else json(req, res, route, 503, { error: why }, extra);
   }
 
   /** Sends an answer of the API. One with no body gives no length: on a 304, it would be the board's. */
@@ -161,14 +178,20 @@ export function createLiveHandler(deps: Deps): {
     const level = tool?.level ?? (route !== null && 'level' in route ? route.level : null);
     // Before the check: it reads the same users, and they may change while it runs.
     const readable = users.readable();
-    const checked = await checkRequest(request, level, auth);
+    let checked: Awaited<ReturnType<typeof checkRequest>>;
+    try {
+      checked = await checkRequest(request, level, auth);
+    } catch (error) {
+      if (!(error instanceof TooManyLogins)) throw error;
+      unchecked(req, res, rel, BUSY, { 'Retry-After': BUSY_RETRY });
+      return;
+    }
     if ('refusal' in checked) {
       // users.yml is broken, so a good login may fail: an open page would take a 401 for the last
       // word and stop asking. The same answer to any login, known or not. Without one, the 401 is
       // still what makes a browser ask for it: the users of users.d can log in.
       if (checked.refusal.status === 401 && authorization !== undefined && !readable) {
-        if (routeOf(rel) === 'other') front.text(req, res, 'other', 503, `${UNCHECKED}\n`);
-        else json(req, res, routeOf(rel), 503, { error: UNCHECKED });
+        unchecked(req, res, rel, UNCHECKED);
         return;
       }
       refuse(req, res, rel, checked.refusal);

@@ -1,9 +1,17 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { clearFaults, setFault, sshAnswers, startProbes } from './nodes.ts';
+import {
+  addToConsole,
+  clearFaults,
+  openConsole,
+  setFault,
+  sshAnswers,
+  startProbes,
+  startWorker,
+} from './nodes.ts';
 
 let folder: string;
 let servers: Server[];
@@ -35,6 +43,25 @@ it('sets and clears the faults of a node', () => {
   clearFaults('c001', folder);
   expect(existsSync(join(folder, 'c001'))).toBe(false);
   clearFaults('c001', folder);
+});
+
+it('writes the console of a host as conmand does, and adds to it', () => {
+  mkdirSync(join(folder, 'console'));
+  const log = () => readFileSync(join(folder, 'console', 'c001.log'), 'utf8');
+  openConsole('c001', folder);
+  const opened = log();
+  expect(opened).toMatch(/^\r\n<ConMan> Console \[c001\] log opened at .* UTC\.\r\n/);
+  expect(opened).toMatch(/ c001 login: $/);
+  addToConsole('c001', 'root\r\n', folder);
+  expect(log()).toBe(`${opened}root\r\n`);
+  // A fault cleared leaves the logs.
+  clearFaults('c001', folder);
+  expect(log()).not.toBe('');
+});
+
+it("lets Operation's worker start", () => {
+  startWorker(folder);
+  expect(existsSync(join(folder, 'start-worker'))).toBe(true);
 });
 
 it('takes a node for up only once it speaks SSH', async () => {

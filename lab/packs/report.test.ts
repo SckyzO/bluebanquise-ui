@@ -143,9 +143,9 @@ it('fails when the real probe does not name the cause of its own fault', () => {
 it('compares the AUDIT lines of each case', () => {
   const log = (job: string) =>
     [
-      `AUDIT user="jdoe" job="${markOf('a/b')}" message="m"`,
-      `AUDIT user="jdoe" job="${job}" message="m"`,
-      `AUDIT user="jdoe" job="${END}" message="m"`,
+      `AUDIT user="jdoe" pack="supervision" job="${markOf('a/b')}" message="m"`,
+      `AUDIT user="jdoe" pack="supervision" job="${job}" message="m"`,
+      `AUDIT user="jdoe" pack="supervision" job="${END}" message="m"`,
     ].join('\n');
   const { ok, text } = on([answer('a/b')], [answer('a/b')], { realLog: log('j'), labLog: log('') });
   expect(ok).toBe(false);
@@ -170,7 +170,7 @@ it('fails on a part that a case did not give, even when neither side gave it', (
 });
 
 it('fails on a write whose mark is not in a log', () => {
-  const mark = `AUDIT user="jdoe" job="${markOf('a/b')}" message="m"`;
+  const mark = `AUDIT user="jdoe" pack="supervision" job="${markOf('a/b')}" message="m"`;
   const sides: [Seen[], Seen[]] = [[answer('a/b')], [answer('a/b')]];
   const audited: Expected = { parts: ['answer', 'audit'] };
   expect(expecting(audited, ...sides, { realLog: mark, labLog: mark }).ok).toBe(true);

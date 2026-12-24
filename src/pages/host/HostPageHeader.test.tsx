@@ -351,6 +351,8 @@ describe('HostPageHeader', () => {
   });
 
   it('says State unknown with its reason on the why line on stale-slurm', () => {
+    // Just after midnight, the data would date from the day before, and the line would say the day.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 14, 12) });
     const world = createWorld(Date.now());
     stale(world, 'slurm');
     mount('c098', { source: createSimulatorSource(world) });

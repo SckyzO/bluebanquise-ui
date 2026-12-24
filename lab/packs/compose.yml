@@ -6,10 +6,16 @@
 # for mg1: it asks for packs, apache and site.
 #
 # mem_limit of each service: twice its highest memory.peak, rounded up to 64 MiB, as in
-# lab/compose.yml. Measured on 2026-12-23 (docker exec <container> cat /sys/fs/cgroup/memory.peak
-# every second) over two runs of make lab-packs: the packs 143 MiB, a node 35 MiB, the site 121 MiB,
-# Apache 29 MiB, the runner 65 MiB. The packs' limit is set by a login burst instead, 217 MiB under
-# 200 logins, 8 at a time, and the site's is the one of lab/compose.yml, for the same reason.
+# lab/compose.yml. Measured on 2026-12-24 (docker exec <container> cat /sys/fs/cgroup/memory.peak
+# every second) over two runs of make lab-packs, Supervision then Operation: the packs 184 MiB, the
+# BMCs 23 MiB, a node 23 MiB, the site 147 MiB, Apache 26 MiB, the runner 71 MiB. A node had reached
+# 35 MiB on 2026-12-23, and keeps the limit of that day. The packs' limit is set by a login burst
+# instead: 256 MiB after 200 logins to Operation, 8 at a time, on make lab-packs-up, and 267 MiB after
+# 200 more. Past 4 at a time on one pack, logins wait their turn: waitress serves each API with its
+# default of 4 threads, and a password check holds 32 MiB (scrypt 32768:8:1, lab/users/users.yml). So
+# the checks of one pack hold 128 MiB at most, and those of both packs at once, which the burst did not
+# try, twice that. memory.peak also counts the page cache. The site's limit is the one of
+# lab/compose.yml, set by a login burst too.
 services:
   # The packs' daemons and their Apache, as on a management host.
   packs:
@@ -18,17 +24,17 @@ services:
     pull_policy: never
     hostname: mg1
     init: true
-    mem_limit: 448m
+    mem_limit: 576m
     networks: [real]
     volumes:
       - faults:/faults
       - ../users:/etc/bluebanquise/webui:ro
-    # Healthy when the API answers through Apache, with a login asked for, and the exporter answers.
+    # Healthy when both APIs answer through Apache, with a login asked for, and the exporter answers.
     healthcheck:
       test:
         [
           'CMD-SHELL',
-          '[ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/supervision/api/summary)" = 401 ] && curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
+          'for pack in supervision operation; do [ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/$$pack/api/summary)" = 401 ] || exit 1; done; curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
         ]
       interval: 30s
       start_period: 30s
@@ -52,6 +58,25 @@ services:
   g001:
     <<: *node
     hostname: g001
+
+  # The BMCs of the three nodes, in Redfish: one server, which tells them apart by name.
+  bmc:
+    image: ${LAB_PACKS_NODE_IMAGE:?}
+    pull_policy: never
+    command: [/usr/sbin/lab-bmc]
+    init: true
+    mem_limit: 64m
+    networks:
+      real:
+        aliases: [c001-bmc, c002-bmc, g001-bmc]
+    volumes:
+      - faults:/faults:ro
+    healthcheck:
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/443']
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+    labels: *labels
 
   # The lab's site, as in lab/compose.yml, answering as today's packs. None of the tools runs: it
   # needs their addresses all the same.
@@ -120,7 +145,8 @@ networks:
   lab: {}
 
 volumes:
-  # The faults of the nodes. In memory, and writable by the runner, which is not root.
+  # The faults of the nodes and of their BMCs, and the console logs. In memory, and writable by the
+  # runner, which is not root.
   faults:
     driver: local
     driver_opts: { type: tmpfs, device: tmpfs, o: 'mode=1777' }

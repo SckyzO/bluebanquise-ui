@@ -252,6 +252,12 @@ describe('the Settings page', () => {
     ).toBeInTheDocument();
   });
 
+  it("names the link to Loki as the sidebar does, and keeps config.json's key, explore", () => {
+    show('admin', '/settings?tab=general');
+    expect(field('Loki')).toHaveValue(DEFAULT_CONFIG.links.explore);
+    expect(screen.queryByRole('textbox', { name: 'Explore' })).toBeNull();
+  });
+
   it('switching tabs replaces the history entry and keeps the other parameters', () => {
     show('admin', '/settings?alert=a1&range=6h');
     open('Pages');

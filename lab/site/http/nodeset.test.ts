@@ -33,6 +33,20 @@ describe('readHosts', () => {
     });
   });
 
+  it('gives the hosts in the order of ClusterShell: by prefix, then by number, each one once', () => {
+    const known = ['c001', 'c002', 'c010', 'g001', 'login', 'login1', 'login2', 'login10'];
+    const hostsOf = (hosts: string) => readHosts({ hosts }, known, OPERATION);
+    expect(hostsOf('g001,c010,c002')).toEqual({ hosts: ['c002', 'c010', 'g001'] });
+    expect(hostsOf('login10,login2,login')).toEqual({ hosts: ['login', 'login2', 'login10'] });
+    expect(hostsOf('c002,c[001-002],c002')).toEqual({ hosts: ['c001', 'c002'] });
+  });
+
+  it('names the unknown hosts in that order too', () => {
+    expect(readHosts({ hosts: 'x1,c999,c001' }, KNOWN, OPERATION)).toEqual({
+      error: 'not hosts of this pack (no BMC in the inventory): c999,x1',
+    });
+  });
+
   it.each([
     [{}, 'hosts is needed: a host or a nodeset, for example c[001-004]'],
     [{ hosts: 4 }, 'hosts is needed: a host or a nodeset, for example c[001-004]'],

@@ -1,5 +1,7 @@
-// The AUDIT lines of a pack's log, by case. The runner marks both logs: around each write, it sends a
-// form, which both sides refuse with an AUDIT line that carries the X-BlueBanquise-Job header.
+// The AUDIT lines of one pack in a side's log, by case. The runner marks both logs: around each write,
+// it sends the pack a form, which both sides refuse with an AUDIT line that carries the
+// X-BlueBanquise-Job header.
+import type { Pack } from './seen.ts';
 
 const MARK = 'case:';
 
@@ -12,14 +14,15 @@ export const END = MARK;
 /** `name="value"`, the value quoted as JSON quotes it. */
 const FIELD = /(\w+)=("(?:[^"\\]|\\.)*")/g;
 
-/** The lines between a case's mark and the next one, the marks' own lines left out. */
-export function auditByCase(log: string): Map<string, Record<string, string>[]> {
+/** The pack's lines between a case's mark and the next one, the marks' own lines left out. */
+export function auditByCase(log: string, pack: Pack): Map<string, Record<string, string>[]> {
   const cases = new Map<string, Record<string, string>[]>();
   let current: Record<string, string>[] | null = null;
   for (const line of log.split('\n')) {
     if (!line.startsWith('AUDIT ')) continue;
     const fields: Record<string, string> = {};
     for (const [, name, value] of line.matchAll(FIELD)) fields[name] = JSON.parse(value) as string;
+    if (fields.pack !== pack) continue;
     if (fields.job === END) {
       current = null;
     } else if (fields.job?.startsWith(MARK)) {

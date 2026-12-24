@@ -3,11 +3,13 @@
 #
 #   image [site] The images built: the packs' and their nodes', and the lab's site for the comparison.
 #   test  The comparison (make lab-packs): the real packs, their nodes and the lab's site under a
-#         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both,
-#         the report (report.ts), then everything down, whatever happened. What each side gave stays
-#         in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
-#   up    The real packs and their three nodes, without the lab's side (make lab-packs-up), on
-#         127.0.0.1:18180, one per machine. The probe daemon starts once the nodes answer.
+#         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both
+#         and of the BMCs, the report (report.ts), then everything down, whatever happened. What each
+#         side gave stays in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
+#         It also fails when the packs or the BMCs have stopped, even with every answer in.
+#   up    The real packs, their three nodes and the BMCs, without the lab's side (make lab-packs-up),
+#         on 127.0.0.1:18180, one per machine. The probe daemon and Operation's worker start once the
+#         nodes answer.
 #   down  The packs of up stopped, and their volume dropped (make lab-packs-down).
 #   clean-image The packs' and the nodes' images removed (make clean-lab-packs). The site's is
 #         lab-image's.
@@ -37,18 +39,21 @@ LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
 export LAB_PACKS_RESULTS LAB_PACKS_SOURCE
 export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_IMAGE LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE
 
-# The collection the image installs, and the compose file that a clone adds.
-management=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections/management
+# The folder of the two collections the image installs, and the compose file that a clone adds.
+collections=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections
 clone_file=()
 # Reads PACKS_DIR, for the commands that build or start the packs. Empty is unset: make exports it.
 use_clone() {
   [ -n "${PACKS_DIR:-}" ] || return 0
-  if [ ! -f "$PACKS_DIR/collections/management/galaxy.yml" ]; then
-    echo "lab-packs: $PACKS_DIR/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" >&2
-    exit 1
-  fi
-  management=$(cd "$PACKS_DIR/collections/management" && pwd -P)
-  PACKS_PROBES=$management/roles/bluebanquise_supervision/files/probes
+  local collection
+  for collection in management infrastructure; do
+    if [ ! -f "$PACKS_DIR/collections/$collection/galaxy.yml" ]; then
+      echo "lab-packs: $PACKS_DIR/collections/$collection/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" >&2
+      exit 1
+    fi
+  done
+  collections=$(cd "$PACKS_DIR/collections" && pwd -P)
+  PACKS_PROBES=$collections/management/roles/bluebanquise_supervision/files/probes
   LAB_PACKS_SOURCE="the clone at $(cd "$PACKS_DIR" && pwd -P), not the pinned commit"
   export PACKS_PROBES
   clone_file=(-f lab/packs/compose.clone.yml)
@@ -89,30 +94,50 @@ packs_test() {
   # A run killed outright left its containers, and its faults in their volume.
   "${compose_down[@]}"
 
-  local status=0
+  local status=0 stopped=0
   if ! spawn "${compose[@]}" up -d --wait --wait-timeout 60; then
-    echo "lab-packs: a container did not start, the last lines of the packs:" >&2
-    packs_tail
+    local service
+    for service in packs bmc; do
+      echo "lab-packs: a container did not start, the last lines of $service:" >&2
+      tail_of "$service"
+    done
     exit 1
   fi
   spawn "${compose[@]}" run --rm runner node lab/packs/ask.ts || status=$?
-  packs_ended
+  still_running || stopped=1
   "${compose[@]}" logs --no-color --no-log-prefix packs > "$LAB_PACKS_RESULTS/packs.log"
+  "${compose[@]}" logs --no-color --no-log-prefix bmc > "$LAB_PACKS_RESULTS/bmc.log"
   "${compose[@]}" logs --no-color --no-log-prefix site > "$LAB_PACKS_RESULTS/site.log"
   # After a side that stopped too: the report says what is missing.
   spawn "${compose[@]}" run --rm runner node lab/packs/report.ts dist-lab/packs || status=$?
+  # Last, or the report would hide it. It fails nothing: a refused call that changes an answer is in
+  # the report.
+  if [ -s "$LAB_PACKS_RESULTS/bmc.log" ]; then
+    echo "lab-packs: the log of the BMCs is not empty. They write the calls that they refuse (upstream may ask for something new) and their own errors:" >&2
+    cat "$LAB_PACKS_RESULTS/bmc.log" >&2
+  fi
+  # Every answer may be in: a daemon can crash after the last request.
+  [ "$status" -ne 0 ] || status=$stopped
   exit "$status"
 }
 
-# The last lines of the packs' log, when a daemon that ended has stopped their container.
-packs_ended() {
-  [ -z "$("${compose[@]}" ps --status running --services packs)" ] || return 0
-  echo "lab-packs: the packs' container has stopped, its last lines:" >&2
-  packs_tail
+# Whether the packs and the BMCs still run, with the last lines of the one that does not. A daemon
+# that ends stops the packs' container.
+still_running() {
+  local running service all=0
+  running=$("${compose[@]}" ps --status running --services packs bmc) || running=
+  for service in packs bmc; do
+    if ! grep -qxF "$service" <<< "$running"; then
+      echo "lab-packs: the container of $service has stopped, its last lines:" >&2
+      tail_of "$service"
+      all=1
+    fi
+  done
+  return "$all"
 }
 
 # Never fails: the caller has an error of its own to give.
-packs_tail() { "${compose[@]}" logs --no-color --no-log-prefix --tail 20 packs >&2 || true; }
+tail_of() { "${compose[@]}" logs --no-color --no-log-prefix --tail 20 "$1" >&2 || true; }
 
 # On every exit of packs_test: the project down, the exit status kept. When a signal cut a client
 # short, a first down ends a run, and the one below removes what an up that went on has started
@@ -143,20 +168,25 @@ packs_up() {
   fi
   up+=("${clone_file[@]}")
   trap '[ $? -eq 0 ] || echo "lab-packs-up: failed: make lab-packs-down removes what it left" >&2' EXIT
-  "${up[@]}" up -d --wait --wait-timeout 60 packs c001 c002 g001
-  # The daemon latches an error on a node that does not answer SSH yet.
+  "${up[@]}" up -d --wait --wait-timeout 60 packs c001 c002 g001 bmc
+  # The probe daemon latches an error on a node that does not answer SSH yet. The BMCs answer: up waited.
   # shellcheck disable=SC2016 # The variables are the container's.
-  "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes'
+  "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes /faults/start-worker'
   echo "Supervision: http://127.0.0.1:18180/webui/supervision/"
+  echo "Operation: http://127.0.0.1:18180/webui/operation/"
   echo "Logins: lab/users/users.yml"
   echo "A fault on c001, which its next probe finds:"
   echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'"
+  echo "The BMC of c001 dead, until that file goes:"
+  echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo dead > /faults/c001/bmc'"
+  echo "A line in the console of c001:"
+  echo "  docker compose -p $up_project exec packs sh -c 'echo \"c001 login:\" >> /faults/console/c001.log'"
 }
 
 case "${1:-}" in
   image)
     use_clone
-    docker build -t "$LAB_PACKS_IMAGE" --build-context "management=$management" lab/packs/image
+    docker build -t "$LAB_PACKS_IMAGE" --build-context "collections=$collections" lab/packs/image
     docker build -t "$LAB_PACKS_NODE_IMAGE" lab/packs/node
     if [ "${2:-}" = site ]; then docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .; fi
     ;;

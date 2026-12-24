@@ -230,7 +230,7 @@ The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. 
 - **Pages are protected too,** not only the API, as in the packs: the login window comes before the UI (my call).
 - **The users files.** BBUI reads `users.yml`, then `users.d/*.yml`, by the rules of `webui_auth.py`: the same order, the same "first definition wins", the same required fields, the same levels. A user valid for the packs is valid for BBUI, and the reverse. The files are read again as soon as one of them changes.
 - **Hashes.** `scrypt` and `pbkdf2:sha256` in Werkzeug's format, checked with Node's `crypto`. A hash that does not parse refuses the login and logs one line. An unknown user gets a check against a dummy hash, so the answer takes as long as for a known user.
-- **The cost of a check** (my call). A scrypt check takes about 80 ms, and the UI calls the store on every refresh. The server keeps the users it has checked in memory, keyed by a SHA-256 of the user, the password and the stored hash. An entry lives 5 minutes, and the cache empties when a users file changes. Changing a password or a role therefore takes effect at once, as in the packs.
+- **The cost of a check** (my call). A scrypt check takes about 80 ms, and the UI calls the store on every refresh. The server keeps the users it has checked in memory, keyed by a SHA-256 of the user, the password and the stored hash. An entry lives until it has not been used for 5 minutes (each use renews it since 2026-12-24), and the cache empties when a users file changes. Changing a password or a role therefore takes effect at once, as in the packs.
 - **Writes are JSON or nothing:** 415 otherwise, as in the packs. That is their defense against a form posted from another site. No CORS headers are ever sent.
 - **Audit lines.** Every write that reached the store prints one line in the packs' format, with `result="failed"` when the database lost it. A first-seen report prints none, since every open page sends them, and neither does a write that a check refused, since it wrote nothing and its message may quote what was typed. A line carries `pack="bbui"`, for example `AUDIT user="jdoe" pack="bbui" action="note.add" hosts="c017" result="ok" job="" message="n-412, 84 characters"`. The same escaping and 8000-character cut apply (my call). journald and Loki then hold BBUI's writes next to the packs'.
 - **No free text in audit lines** (my call). For a note, a logbook entry, a watch-list reason or a plan's reason, the message gives the entry's id and its length, not the text. The store is where the text lives. A secret pasted into a note by mistake therefore never reaches journald or Loki, and redacting the note removes it (section 9).
@@ -703,7 +703,7 @@ S6 and S7 can be built alongside each other, and S8 alongside S6 and S7.
 2. One Node process serves the UI, the API and the worker, and nginx leaves the image.
 3. BBUI listens on port 8099 of the host, with the host's network.
 4. Pages are protected as well as the API in live mode. Logging out is "close the browser".
-5. A checked login is kept in memory for 5 minutes, and the cache empties when a users file changes.
+5. A checked login is kept in memory until it has not been used for 5 minutes, and the cache empties when a users file changes.
 6. BBUI prints audit lines in the packs' format, with `pack="bbui"`.
 7. The worker's account is `bbui` at the `operator` level, never used for power, with its password in a podman secret.
 8. No MariaDB, no server-sent events, no WebSocket.

@@ -103,6 +103,32 @@ describe('compare', () => {
     expect(diff(map, list)).toEqual(['body.hosts object | list']);
     expect(diff(list, map)).toEqual(['body.hosts list | object']);
   });
+  it('compares the result of the host of the case, and no other', () => {
+    const job = (host: string, detail: string, ok = false) => ({
+      host,
+      part: 'job' as const,
+      body: { hosts: host, results: { [host]: { ok, detail }, g001: { ok: true, detail: host } } },
+    });
+    const mute = 'could not discover Redfish system';
+    expect(diff(job('c002', mute), job('c330', mute))).toEqual([]);
+    expect(diff(job('c002', mute), job('c330', 'no answer', true))).toEqual([
+      `body.results.<host>.detail "${mute}" | "no answer"`,
+      'body.results.<host>.ok false | true',
+    ]);
+    expect(diff(job('c002', mute), { ...job('c330', mute), body: { hosts: 'c330' } })).toEqual([
+      'body.results object | missing',
+    ]);
+  });
+  it('compares what a power job is asked, a power state and the reset of a console by value', () => {
+    expect(
+      diff(
+        { body: { parameter: 'on', power: 'on' } },
+        { body: { parameter: 'reset', power: 'off' } }
+      )
+    ).toEqual(['body.parameter "on" | "reset"', 'body.power "on" | "off"']);
+    const console = (reset: boolean) => ({ body: { inode: 1, offset: 20, reset, text: 'a' } });
+    expect(diff(console(true), console(false))).toEqual(['body.reset true | false']);
+  });
   it('compares Allow as a set, Location by its path, and not the text of a page', () => {
     expect(
       diff({ headers: { allow: 'POST, OPTIONS' } }, { headers: { allow: 'OPTIONS, POST' } })
