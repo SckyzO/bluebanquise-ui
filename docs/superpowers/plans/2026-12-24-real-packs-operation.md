@@ -14,10 +14,12 @@
 
 | PR | Title | Waits on | Tasks |
 |---|---|---|---|
-| 2a | `fix(sim): answer as the real Operation pack` | #287, which edits the same files of `src/sim/` | 1 and 2 |
+| 2a | `fix(sim): answer as the real Operation pack` | #287, which edits the same files of `src/sim/`. Never beside S4c (#133), which edits `scenarios.ts` and `index.test.ts` | 1 and 2 |
 | 2b | `feat(lab): compare the lab with the real Operation pack` | 2a | 3 to 6 |
 
 The spec puts a simulator fix in a pull request of its own, after the comparison that finds it. Here a trial has already found the differences, so the fixes go first: #262's host page needs them, and 2b then has no exception to write and remove. If 2b finds one more, it is an exception with an issue number.
+
+The order I would take: #287, 2a, S4c, then #262's 3a and 3b. 2b can come at any time after 2a.
 
 ## Decisions
 
@@ -26,7 +28,7 @@ The first four are for the maintainer to confirm.
 1. **2a comes before 2b,** as above.
 2. **The demo's console looks like a real one.** `conmand` writes the date in front of each line, and its own notes start with `<ConMan>`. It writes nothing when a host is powered off or on through its BMC. So the `[conman] power off through bluebanquise-power` lines go, and the notes and dates change. This differs from the approved mockup.
 3. **The demo's results use the tool's words:** `reset`, `next boot: pxe`, `could not discover Redfish system`, in place of `reset sent, booting`, `next boot set to the network (PXE)`, `BMC error: no answer`. Also different from the mockup.
-4. **A running power job shows no result before it ends.** The real pack gives `results: {}` until the tool has done every host; the simulator fills it 16 hosts at a time. So the result of a long action goes from "running" to "done" for all its nodes at once. Otherwise #264 would build on a progress that no site gives. Slurm's worker writes its results at the end too: PR 3's to settle.
+4. **A running power job shows no result before it ends.** The real pack gives `results: {}` until the tool has done every host; the simulator fills it 16 hosts at a time. So an action on 33 hosts reads "0/33" until it ends, then "Success", and its nodes are all done at once. Otherwise #264 would build on a progress that no site gives. Slurm's worker writes its results at the end too: PR 3's to settle.
 5. **No `conmand` during a run.** The runner writes the log files, in the format the trial recorded. A real `conmand` would need a serial line behind each BMC, and would compare nothing more: the pack only reads files.
 6. **The BMCs are a Python file in the node's image,** not a folder of their own as the spec says. The dev image has neither Python nor `openssl`, and the node's has the first and can install the second.
 7. **The packs run one after the other,** Supervision then Operation, since the lab has one world. The run goes from about 1 to about 2 minutes.
@@ -73,7 +75,7 @@ Run on 2026-12-24 with the real pack at the pinned commit, thrown away since. It
 | `inode` without `offset` | Ignored | 400 | 2b, `lab/site/http/operation.ts` |
 | A negative `offset` | 500 | 200 | Exception: BBUI never sends one. A fault of the pack: a note for upstream in `lab/reference/README.md` |
 | Too many hosts | `this pack knows 3` | `this pack knows 488` | Exception: the size of each side |
-| `hosts` of the job that keeps c001 busy | 2 hosts | 33 hosts | Exception: the lab needs more than one batch |
+| `hosts` of the job that keeps c001 busy | 2 hosts | 129 hosts | Exception: the lab's job must outlast the requests |
 | `command` of a job | The command line | Absent | Exception: not read |
 | The end of the message for a bad nodeset | ClusterShell's words | Ours | Exception: BBUI builds the nodeset itself |
 | A host with no console log | 404, naming the file | Always a log | Exception |
@@ -90,7 +92,7 @@ For its plan 3 (branch `docs/plan-live-packs`), read at `991057e`:
 - **`offset` counts the bytes of the file, not of `text`,** which has lost its carriage returns and colors. Send back the one received, never compute it. Its rule on a first answer above 65,536 is right.
 - **A color cut between two answers** leaves a few characters such as `[32m` on screen. That is a limit of the pack: nothing to do in BBUI.
 - **The 404 of a host with no log** is `No console log for c001: /var/log/conman/c001.log does not exist (is the host in conman.conf, is conman running?)`. The lab never gives it: only a fixture can test it.
-- **The recorded runs move:** Task 7 reads `lab/packs/recorded/real.json`, which becomes `supervision.real.json` in 2b.
+- **The recorded runs move:** Task 7 reads `lab/packs/recorded/real.json`, which becomes `supervision.real.json` in 2b. The second of the two to merge corrects the path.
 - **For #264:** a job starts with the message `Waiting for the worker`, up to a second, and `results` is `{}` until it ends.
 - The summary, the power states, the jobs and the refusals are as its plan has them.
 
@@ -98,7 +100,7 @@ For its plan 3 (branch `docs/plan-live-packs`), read at `991057e`:
 
 - Those of PR 1's plan, but for "PR 1 changes nothing in `src/`".
 - 2a: branch `fix/operation-wire`. 2b: branch `feat/lab-real-operation`. Each from the latest `origin/main`, in its own worktree.
-- 2b changes nothing in `src/`.
+- 2b changes nothing in `src/`, but for that path if #262's 3b is in.
 - The simulator stays deterministic: dates come from `w.now`, in UTC.
 - The commit stays named once, in `lab/packs/packs.sh`. The BMCs' password is `admin-lab`, and their key is made by the build of an image that is never pushed.
 - The BMCs publish no port, and `lab-packs-up` still publishes `127.0.0.1:18180` only.
@@ -157,9 +159,9 @@ export function consoleWire(h: SimHost, since?: { offset: number; inode: number 
 - **`lab/site/http/operation.ts`** passes `offset` and `inode` to `consoleWire`, and compares nothing itself.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `consoleWire`: the first answer; nothing new gives `text: ''` and `reset: false`; three pushes read one by one, put end to end after the first answer, equal the whole text, with an open prompt before them and a line that holds `×`; 450 pushes, then an offset from before them gives `reset: true` and the 400 lines kept, and an offset from after the 100th push reads on; another inode, and an offset past the end, give `reset: true`.
+  - `consoleWire`: the first answer; nothing new gives `text: ''` and `reset: false`; three pushes read one by one, put end to end after the first answer, equal the whole text, with an open prompt before them and a line that holds `×`; 450 pushes, then an offset from before them gives `reset: true` and the 400 lines kept, and an offset from after the 100th push reads on; an offset at the end of a line that has no line feed yet, once that line is dropped, gives `reset: true`; another inode, and an offset past the end, give `reset: true`.
   - `fromConsole`: `2026-12-24 09:30:36 [  OK  ] Started OpenSSH` is `ok`, `<ConMan> Console [c001] log opened at 2026-12-24 09:30:33 UTC.` is `dim`, `2026-12-24 09:30:33 c001 login: ` has no tone, and each keeps its text.
-  - `power off` adds no line. `power on` adds the boot, its first line dated 260 ms after the action. The tests of `upAt` pass unchanged.
+  - `power off` adds no line, and the two tests that end on a `[conman] power` line change. `power on` adds the boot, its first line dated 260 ms after the action. The tests of `upAt` pass unchanged.
   - The route: a second call after a push, with the first answer's `offset` and `inode`, gives the new line alone.
 - [ ] **Step 2: Run** `flock /tmp/bbui-e2e.lock ./devctl run pnpm vitest run src/sim/operation.test.ts src/sim/index.test.ts src/data/normalize/console.test.ts lab/site/http/operation.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -229,8 +231,8 @@ export class Client {
 path: (host: string, seen: readonly Seen[]) => string;
 /** The body, when it names the host. */
 jsonOf?: (host: string) => unknown;
-/** What is recorded of the answer's body. */
-keep?: (body: unknown, host: string, seen: readonly Seen[]) => unknown;
+/** What is recorded of the body, when the answer has the case's status. Another answer is recorded whole. */
+keep?: (body: unknown, host: string) => unknown;
 
 // supervision.ts: probe, hosts, events, forgetEvents, rememberEvents and read, moved as they are.
 export class SupervisionClient extends Client {}
@@ -250,7 +252,7 @@ export interface Case<C extends Client> {
 }
 /** Today's fields, `prepare`, `first` and `cases` typed by C, and: */
 export interface Situation<C extends Client> {
-  /** Run after the last case, a failure included. */
+  /** Always run last, even when `prepare`, a `before` or a case has thrown. The first failure is the one reported. */
   after?: OnEach<C>;
 }
 /** The loop of today's ask.ts. A failure stops this pack on this side, and no other. */
@@ -277,7 +279,7 @@ export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh' | 'bmc';
 - The mark goes to `/api/mark` for every pack.
 - `compare.ts`: `results` follows the rule of `hosts`, the entry of the case's host only. `detail`, `ok`, `parameter`, `power` and the console's `reset` are compared by value: today `true` and `false` pass as the same.
 
-- [ ] **Step 1: Write the failing tests:** `auditByCase` on a log that mixes two packs' lines; `compare` on two jobs whose `results` hold `c002` and `c330`, equal but for the host, then with another `detail`; two consoles that differ by `reset` alone; `jsonOf`, `path` and `keep` get what they are typed for; `after` runs when a case has thrown; `askPack` with a pack whose `prepare` throws leaves the next one its run, and the report prints both and fails.
+- [ ] **Step 1: Write the failing tests:** `auditByCase` on a log that mixes two packs' lines; `compare` on two jobs whose `results` hold `c002` and `c330`, equal but for the host, then with another `detail`; two consoles that differ by `reset` alone; `jsonOf` and `path` get what they are typed for; `keep` is not called on an answer with another status; `after` runs when `prepare` has thrown and when a case has, and its own failure does not hide theirs; `askPack` with a pack whose `prepare` throws leaves the next one its run, and the report prints both and fails.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run lab/packs`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Supervision's cases and exceptions do not change here. The recorded logs hold the old path of the marks, which nothing reads: Task 6 records them again.
 - [ ] **Step 4: Run it again,** then `make lab-packs`. Expected: PASS, and Supervision's report counts as many differences and exceptions as on `main`.
@@ -291,7 +293,7 @@ export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh' | 'bmc';
 
 Operation uses `Client` as it is, with no `read`. **"The reads"** below are four cases that a function gives: `summary` (as `akim`, `listed`, the case's host only), `console`, `host` and `host-summary`. **`jobs`** is `api/jobs?host=<host>`, its newest job kept.
 
-**A console's text is replaced before it is recorded,** since each side has its own: an empty text stays empty, one that starts with the first line of the situation's first answer becomes `from the start`, any other `what is new`.
+**A console's text is replaced before it is recorded,** since each side has its own: an empty text stays empty, one whose first line that is not empty starts with `<ConMan> Console [<host>] log opened at` becomes `from the start`, any other `what is new`. The runner writes that note at the head of each log. `offset`, `inode` and `reset` stay as they are: the next requests read them.
 
 | Situation | Real | Lab | Cases, in order |
 |---|---|---|---|
@@ -301,17 +303,17 @@ Operation uses `Client` as it is, with no `read`. **"The reads"** below are four
 | `order` | c001 | c001 | Power on of `g001,c001`, of `c002,c001` and of `c001,c001`, each followed |
 | `power` | c002, on | c002, on | On, already on; boot `disk`; boot `bios`; reset, then that job's log, and that job as `akim`; power on of `c[001-002]` |
 | `off` | c002, on | c002, on | Off; the reads, once the summary says `off`; `jobs`; off again; boot `pxe`; on |
-| `busy` | c001, in a job on `c001,g001` that g001's `slow` BMC holds, once it says `Running bluebanquise-power` | c001, in a job on `c[001,033-064]`, 3 batches of 1.3 s | `jobs`; a reset of c001 and a boot of `c[001-002]` (409). After: `slow` removed, the job ended |
+| `busy` | c001, in a job on `c001,g001` that g001's `slow` BMC holds, once it says `Running bluebanquise-power` | c001, in a job on `c[001,033-160]`, 9 batches of 1.3 s | `jobs`; a reset of c001 and a boot of `c[001-002]` (409). After: `slow` removed, the job ended |
 | `console` | g001 | g001 | First, nothing new, grown, another inode, an offset past the end, a negative one, `inode` alone, `offset` alone, and an offset that is empty, a decimal or a word |
 | `bmc` | c002, its BMC `dead` | c330 | The reads; power on, boot `pxe`, power on of `<host>,g001`, each followed; `jobs` |
 
 - Every write case checks its `AUDIT` line, or that there is none, as Supervision's do.
 - `prepare` clears the faults of the three nodes, and waits for the summary to say the state the situation needs: the real one follows a job by up to 3 s.
 - `grown`: the runner adds a line to the file on the real side, and in the lab calls `power()` of `world.ts` on g001, off then on, which waits for the end of the boot.
-- **`lab/site/`:** `readHosts` gives the hosts in ClusterShell's order, by prefix then by number. `inode` without `offset` is a first call.
+- **`lab/site/`:** `readHosts` gives the hosts in ClusterShell's order, by prefix then by number. Slurm's writes use it too, and its real pack reads a nodeset with ClusterShell as well. `inode` without `offset` is a first call.
 - **Exceptions** in a new `OPERATION` list, from the table of differences. Those that Supervision has too share their reason.
 
-- [ ] **Step 1: Write the failing tests:** `readHosts` on `g001,c010,c002`; the route with `inode` alone; in `operation.test.ts`, as in `supervision.test.ts`, the names are unique and each situation has its expectations.
+- [ ] **Step 1: Write the failing tests:** `readHosts` on `g001,c010,c002`; a drain of `c002,c001` in `slurm.test.ts`; the route with `inode` alone; the console's text: a first answer is `from the start`, and what follows an open prompt, which starts with a line feed, is `what is new`; in `operation.test.ts`, as in `supervision.test.ts`, the names are unique and each situation has its expectations.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run lab/packs lab/site/http`. Expected: FAIL.
 - [ ] **Step 3: Implement,** then run `make lab-packs` and settle each difference as the spec's section 6 says. One that is in no row of the table above goes in the pull request's text.
 - [ ] **Step 4: Run** `make lab-packs` three times. Expected: PASS, with the same counts.
@@ -336,6 +338,7 @@ Operation uses `Client` as it is, with no `read`. **"The reads"** below are four
 ## Not compared, or not known
 
 - **A log's rotation, and the 64 and 256 KiB limits:** the simulator keeps 400 lines and never rotates. The trial saw the first two on the real side, and #262 tests them on fixtures.
+- **`Waiting for the worker`,** the message of a job for its first second at most: the lab never gives it.
 - **IPMI, and a real BMC.** With IPMI the tool's texts may differ.
 - **A real `conmand` on a real serial line.** The format above comes from a file that stood in for one.
 - **`make lab-packs` takes about 2 minutes** by addition: the two packs were never run in one go.
