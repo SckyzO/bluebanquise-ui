@@ -3,6 +3,7 @@
 import { StoreError, type RefusalKind } from '../store/errors';
 import type { StoreOperations } from '../store/operations';
 import { expand, fold } from './nodeset';
+import { FIRST_SEEN_MAX_KEYS, isFirstSeenKey } from './validate';
 import type {
   BbuiBoard,
   BbuiHostRecord,
@@ -28,11 +29,7 @@ const KINDS: Partial<Record<number, RefusalKind>> = {
   409: 'conflict',
 };
 
-// What the server takes in one first-seen report: it refuses the whole of one with a longer key or
-// with more of them. Its body is 1 MiB at most, so the keys stop short of it.
-const MAX_KEYS = 5000;
-const MAX_KEY = 1000;
-const MAX_KEY_BYTES = 2000;
+// A body is 1 MiB at most: the keys of a first-seen report stop short of it.
 const MAX_KEYS_BYTES = 1_000_000;
 
 // A time that no ISO string can write goes as it is: the server refuses it, after the level.
@@ -47,10 +44,10 @@ function keysToSend(keys: string[]): string[] {
   const sent: string[] = [];
   let bytes = 0;
   for (const key of keys) {
-    if (key.length > MAX_KEY || bytesOf(key) > MAX_KEY_BYTES) continue;
+    if (!isFirstSeenKey(key)) continue;
     // As the body writes it, with its comma.
     bytes += bytesOf(JSON.stringify(key)) + 1;
-    if (sent.length === MAX_KEYS || bytes > MAX_KEYS_BYTES) break;
+    if (sent.length === FIRST_SEEN_MAX_KEYS || bytes > MAX_KEYS_BYTES) break;
     sent.push(key);
   }
   return sent;

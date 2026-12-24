@@ -44,3 +44,23 @@ it('of two entries of the same millisecond, the higher id comes first', async ()
   expect(new Set(entries.map((e) => e.created_at)).size).toBe(1);
   expect(entries.map((e) => e.id)).toEqual(ids.reverse());
 });
+
+// One key over the server's limits loses the whole report: the client leaves it out.
+it('takes a first-seen report at the limits, without the keys over them', async () => {
+  const h = await start();
+  const op = h.as({ user: 'jdoe', role: 'operator' });
+  // 1001 characters, and 2001 bytes in UTF-8.
+  const over = ['x'.repeat(1001), '€'.repeat(667)];
+  // 1000 characters, and 2000 bytes too for the second.
+  const atLimit = ['x'.repeat(1000), 'é'.repeat(1000)];
+  const short = Array.from({ length: 4998 }, (_, index) => `c001|reason ${index}`);
+  await op.reportFirstSeen(h.now(), [...over, ...atLimit, ...short, 'one too many']);
+  const now = h.now();
+  const seen = Object.keys((await op.board(now - (now % 86_400_000))).first_seen);
+  expect(seen.sort()).toEqual([...atLimit, ...short].sort());
+  // More than a body holds: what is sent fits in one.
+  await op.reportFirstSeen(
+    h.now(),
+    short.map((key) => key.padEnd(900, 'x'))
+  );
+});

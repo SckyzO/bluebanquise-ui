@@ -4,6 +4,12 @@ import { JOURNAL_CHIPS, type JournalChip } from '../../src/data/journalKinds';
 import type { JournalQuery } from '../../src/data/model';
 import { expandBounded, fold, NodesetError } from '../../src/data/nodeset';
 import type { ActionRecord } from '../../src/data/runAction';
+import {
+  FIRST_SEEN_KEY_BYTES,
+  FIRST_SEEN_KEY_MAX,
+  FIRST_SEEN_MAX_KEYS,
+  isFirstSeenKey,
+} from '../../src/data/validate';
 import type { BbuiLogbookEntry, BbuiNote } from '../../src/data/wire';
 import { iso } from '../../src/store/board';
 import type { StoreEntry } from '../../src/store/entries';
@@ -58,10 +64,6 @@ const HOST_PATH = /^\/hosts\/([^/]+)(\/[^/]+)?$/;
 
 const PAGE = 50;
 const MAX_PAGE = 200;
-const MAX_KEYS = 5000;
-const MAX_KEY = 1000;
-// PostgreSQL refuses a key over 2704 bytes in its index.
-const MAX_KEY_BYTES = 2000;
 
 const invalid = (message: string) => new StoreError('invalid', message);
 
@@ -200,11 +202,13 @@ function actionOf(fields: Fields): ActionRecord {
 
 function keysOf(fields: Fields): string[] {
   const keys = field(fields, 'keys', isStrings, 'a list of strings');
-  if (keys.length > MAX_KEYS) {
-    throw invalid(`A report has at most ${MAX_KEYS} keys: this one has ${keys.length}.`);
+  if (keys.length > FIRST_SEEN_MAX_KEYS) {
+    throw invalid(`A report has at most ${FIRST_SEEN_MAX_KEYS} keys: this one has ${keys.length}.`);
   }
-  if (keys.some((key) => key.length > MAX_KEY || Buffer.byteLength(key) > MAX_KEY_BYTES)) {
-    throw invalid(`A key is at most ${MAX_KEY} characters and ${MAX_KEY_BYTES} bytes in UTF-8.`);
+  if (!keys.every(isFirstSeenKey)) {
+    throw invalid(
+      `A key is at most ${FIRST_SEEN_KEY_MAX} characters and ${FIRST_SEEN_KEY_BYTES} bytes in UTF-8.`
+    );
   }
   return keys;
 }
