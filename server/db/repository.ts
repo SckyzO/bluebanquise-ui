@@ -116,7 +116,8 @@ function reads(query: Statements['query']): Reads {
       return rows.map(toEntry);
     },
     async entriesOn(hosts, from = Number.MIN_SAFE_INTEGER) {
-      const once = [...new Set(hosts)];
+      // No row holds a null character, and PostgreSQL refuses a value with one.
+      const once = [...new Set(hosts)].filter((host) => !host.includes('\0'));
       if (once.length === 0) return [];
       const rows = await query(
         `SELECT id, ${ENTRY_COLUMNS} FROM entries

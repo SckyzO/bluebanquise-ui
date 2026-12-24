@@ -2,6 +2,7 @@
 // write is one transaction, which reads the clock once, so that the entries follow each other in
 // the order of their times.
 import type { JournalQuery } from '../../src/data/model';
+import { expand, fold, NodesetError } from '../../src/data/nodeset';
 import type { ActionRecord } from '../../src/data/runAction';
 import type { StoreRole } from '../../src/data/source';
 import type {
@@ -31,6 +32,7 @@ import {
   type StoreClaim,
 } from '../../src/store/claims';
 import type { StoreEntry } from '../../src/store/entries';
+import { StoreError } from '../../src/store/errors';
 import { firstSeenChange } from '../../src/store/firstSeen';
 import { hostRecord, journalPage, threadOf } from '../../src/store/reads';
 import { needReader, needWriter } from '../../src/store/roles';
@@ -43,8 +45,7 @@ export type Caller = { user: string; role: StoreRole; authorization: string };
 /**
  * The store as `src/store/operations.ts` describes it, for the caller of each operation. A refusal
  * rejects with a `StoreError`, and changes nothing. Every operation may reject with an `Outage`;
- * a write also with a `CommitUnknown`, and any but `markRead` and `reportFirstSeen` with a
- * `NoInventory`.
+ * a write also with a `CommitUnknown`, and one that names a host with a `NoInventory`.
  */
 export type ServerStore = {
   revision(): Promise<number>;
@@ -68,6 +69,20 @@ type Rows = Reads & Writes;
 
 const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
 
+/**
+ * Throws, `invalid`, for hosts that could not be read back once written. An entry keeps them folded,
+ * and `expand` limits the names of a bracket: pieces that pass one by one may join in one that does
+ * not.
+ */
+function needReadable(hosts: string[]): void {
+  try {
+    expand(fold(hosts));
+  } catch (error) {
+    if (error instanceof NodesetError) throw new StoreError('invalid', error.message);
+    throw error;
+  }
+}
+
 /** Takes the hosts out of the claims `held`. */
 async function leaveClaims(rows: Rows, held: StoreClaim[], hosts: string[]): Promise<void> {
   const kept = new Set(leave(held, hosts));
@@ -85,7 +100,7 @@ export function createServerStore(deps: {
   const { repository, inventory, now } = deps;
 
   /**
-   * A write that names hosts, `known` saying which the cluster has. The role comes first: a write
+   * A write on hosts, `known` saying which the cluster has. The role comes first: a write
    * that will be refused asks the packs nothing. They are asked before the transaction, which
    * holds up the other writes.
    */
@@ -95,7 +110,13 @@ export function createServerStore(deps: {
     work: (rows: Rows, known: (host: string) => boolean, at: number) => Promise<T>
   ): Promise<T> {
     needWriter(who);
-    const known = await inventory.knows(hosts, who.authorization);
+    let known = (_: string) => false;
+    // With no host there is nothing to ask: a silence with no host matcher is recorded after it
+    // has gone, whatever the packs answer.
+    if (hosts.length > 0) {
+      needReadable(hosts);
+      known = await inventory.knows(hosts, who.authorization);
+    }
     return repository.write((rows) => work(rows, known, now()));
   }
 
@@ -181,7 +202,17 @@ export function createServerStore(deps: {
     recordAction: (who, record) =>
       writeOn(who, record.hosts, (rows, known, at) => {
         const kept = checkActionRecord(record, who.user, at, known);
-        return add(rows, { kind: 'action', ...NO_FIELDS, ...kept, by: who.user, at });
+        return add(rows, {
+          kind: 'action',
+          hosts: kept.hosts,
+          action: kept.action,
+          text: kept.text,
+          ...NO_FIELDS,
+          by: who.user,
+          at,
+          outSince: kept.outSince,
+          batches: kept.batches,
+        });
       }),
 
     claim: (who, hosts, takeOver) =>

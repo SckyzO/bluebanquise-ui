@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../../src/data/model';
+import { expand } from '../../src/data/nodeset';
+import type { ActionRecord } from '../../src/data/runAction';
 import { openDatabase, type Database, type Statements, type Value } from '../db/database';
 import { createRepository, type Repository } from '../db/repository';
 import { failure } from '../db/testing';
@@ -299,6 +301,71 @@ describe('createServerStore on a SQLite file', () => {
     );
     expect(await count('first_seen')).toBe(0);
     expect(logs).toEqual([]);
+  });
+
+  it('refuses a node set that it could not read back, before the packs are asked', async () => {
+    // Each piece passes, and the bracket that joins them has more characters than one may.
+    const hosts = expand('cluster-a-compute[0001-5000],cluster-a-compute[5001-9999]');
+    cluster = new Set(['c001', ...hosts]);
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    asked = [];
+    const refused = {
+      name: 'StoreError',
+      kind: 'invalid',
+      message: 'The node set has names that are too long',
+    };
+    const record = { hosts, action: 'Power reset', text: '' };
+    const errors = [
+      await failure(store.addNote(JDOE, hosts, 'PDU swap')),
+      await failure(store.recordAction(JDOE, record)),
+      await failure(store.claim(JDOE, hosts, false)),
+      await failure(store.release(JDOE, hosts)),
+    ];
+    for (const error of errors) expect(error).toMatchObject(refused);
+    // The role comes first.
+    expect(await failure(store.addNote(AKIM, hosts, 'x'))).toMatchObject({ kind: 'forbidden' });
+    expect(asked).toEqual([]);
+    expect([await count('entries'), await count('claims')]).toEqual([1, 0]);
+    expect((await store.journal(JDOE, everything)).total).toBe(1);
+    expect(Object.keys((await store.board(JDOE, TODAY)).last_updates)).toEqual(['c001']);
+  });
+
+  it('a write that names no host asks the packs nothing', async () => {
+    cluster = null;
+    const silence = { hosts: [], action: 'Silence', text: 'Network cut' };
+    expect(await store.recordAction(JDOE, silence)).toMatchObject({ id: 'j-1', hosts: [] });
+    expect(await failure(store.addNote(JDOE, [], 'x'))).toMatchObject({
+      message: 'A note needs a node.',
+    });
+    expect(await failure(store.release(JDOE, []))).toMatchObject({
+      message: 'A release needs a node.',
+    });
+    expect(await store.claim(JDOE, [], false)).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('takes nothing from an action record but its own fields', async () => {
+    const forged = { kind: 'note', part: 'DIMM', plan: 'p-1', by: 'root', at: 1, id: 'n-9' };
+    const record: ActionRecord = { hosts: ['c001'], action: 'Power reset', text: 'Hung' };
+    const entry = await store.recordAction(JDOE, { ...record, ...forged });
+    expect(entry).toEqual({
+      ...record,
+      id: 'j-1',
+      kind: 'action',
+      part: null,
+      serial: null,
+      ticket: null,
+      by: 'jdoe',
+      at: NOW,
+    });
+  });
+
+  it('a name with a null character is on no entry', async () => {
+    await store.addNote(JDOE, ['c001'], 'Fan noisy');
+    const sent = await statementsOf(() => store.thread(JDOE, ['c001', 'c\0'], 0));
+    expect(sent.flat()).not.toContain('c\0');
+    expect((await store.thread(JDOE, ['c001', 'c\0'], 0)).entries).toHaveLength(1);
+    expect(await failure(store.host(JDOE, 'c\0'))).toMatchObject({ kind: 'unknown' });
   });
 
   it('a write that fails half way leaves no row', async () => {

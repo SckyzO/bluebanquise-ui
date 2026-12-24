@@ -77,6 +77,9 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(await repository.entriesSince(0, NOW)).toEqual([]);
       expect(await repository.entriesOn(['c400', 'nope'])).toEqual([both[1]]);
       expect(await repository.entriesOn(HOSTS, NOW + 1)).toEqual([]);
+      // PostgreSQL refuses a null character in a value.
+      expect(await repository.entriesOn(['c\0'])).toEqual([]);
+      expect(await repository.entriesOn(['c400', 'c\0'])).toEqual([both[1]]);
       expect(logs).toEqual([]);
     });
 
