@@ -4,6 +4,7 @@ import type { JournalQuery } from '../data/model';
 import { expand } from '../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS } from '../data/silences';
 import type { StoreEntry } from '../store/entries';
+import { journalPage, threadOf } from '../store/reads';
 import { expireSilence, silence, silenceState } from './alerts';
 import {
   addLogbookEntry,
@@ -19,7 +20,7 @@ import {
   write,
 } from './bbui';
 import { STEPS } from './steps';
-import { bbuiHost, boardOf, journalPage, threadOf } from './serialize/bbui';
+import { bbuiHost, boardOf } from './serialize/bbui';
 import { advance, createWorld, host, type SimAlert, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
