@@ -41,8 +41,9 @@ beforeAll(async () => {
 /** Whether Prometheus has a sample of the host for the line's selector, read as the live source does. */
 async function covers(line: RuleLine, host: string): Promise<boolean> {
   const query = coverageQuery(line, host, hosts, RANGE_MS);
+  const time = String(Date.now() / 1000);
   const answer = await get<PromQueryResponse>(
-    `relay/prometheus/api/v1/query?${new URLSearchParams({ query })}`
+    `relay/prometheus/api/v1/query?${new URLSearchParams({ query, time })}`
   );
   return answer.data.result.length > 0;
 }
