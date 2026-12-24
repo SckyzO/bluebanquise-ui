@@ -2,7 +2,7 @@
 // nodes, which say when a change has taken effect.
 import { request } from 'node:http';
 import { text } from 'node:stream/consumers';
-import { until, type Client } from './client.ts';
+import { until } from './client.ts';
 
 const CONTROL = 'http://site:8081/lab/api/';
 const POWER = 'http://apache/webui/operation/api/power';
@@ -54,11 +54,8 @@ export function metrics(
   });
 }
 
-/** A new world. Its events are numbered from 1 again, so the client's marks go. */
-export async function reset(c: Client): Promise<void> {
-  await post(`${CONTROL}reset`, {}, 200);
-  c.rememberEvents();
-}
+/** A new world. Its events are numbered from 1 again. */
+export const reset = (): Promise<void> => post(`${CONTROL}reset`, {}, 200);
 
 /** Selects the scenario, before its first step. */
 export const select = (id: 'gpu'): Promise<void> => post(`${CONTROL}scenario`, { id }, 200);

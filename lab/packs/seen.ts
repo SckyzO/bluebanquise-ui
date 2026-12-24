@@ -1,5 +1,7 @@
 // What the runner saw, as ask.ts writes it and report.ts reads it.
 
+export type Pack = 'supervision' | 'operation';
+
 /** The real packs, or the lab's imitation. */
 export type Side = 'real' | 'lab';
 
@@ -20,9 +22,9 @@ export interface Seen {
   body: unknown;
 }
 
-/** Everything one side gave. */
+/** Everything one pack gave on one side. */
 export interface Run {
-  pack: 'supervision';
+  pack: Pack;
   side: Side;
   seen: Seen[];
   /** Why it stopped early. */

@@ -11,7 +11,7 @@ const file = (name: string) => readFileSync(new URL(`recorded/${name}`, import.m
 const json = (name: string) => JSON.parse(file(name)) as Run;
 
 const reportWith = (exceptions: Exception[], change: (real: Run, lab: Run) => void = () => {}) => {
-  const [real, lab] = [json('real.json'), json('lab.json')];
+  const [real, lab] = [json('supervision.real.json'), json('supervision.lab.json')];
   change(real, lab);
   return report({
     source: 'recorded',

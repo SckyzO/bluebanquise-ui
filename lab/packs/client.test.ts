@@ -41,7 +41,7 @@ beforeEach(async () => {
 });
 afterEach(() => new Promise((done) => server.close(done)));
 
-const client = () => new Client('real', { base, exporter: `${base}/metrics` });
+const client = () => new Client('real', base);
 
 describe('run', () => {
   it('records the status, the body and the headers that are compared, and follows no redirect', async () => {
@@ -94,16 +94,69 @@ describe('run', () => {
     const c = client();
     await c.run('healthy/probe', 'c001', probe);
     expect(got).toEqual([
-      'POST /api/hosts/c001/probe [case:healthy/probe] form',
+      'POST /api/mark [case:healthy/probe] form',
       'POST /api/hosts/c001/probe',
       'GET /api/jobs/j1',
       'GET /api/jobs/j1',
       'GET /api/jobs/j1',
-      'POST /api/hosts/c001/probe [case:] form',
+      'POST /api/mark [case:] form',
     ]);
     expect(c.seen.map(({ part, body }) => ({ part, body }))).toEqual([
       { part: 'answer', body: { job: 'j1' } },
       { part: 'job', body: { job: 'j1', state: 'success' } },
+    ]);
+  });
+
+  it('gives the path the host and what this side has given, and the body the host', async () => {
+    const bodies: string[] = [];
+    handler = (_req, res, body) => {
+      bodies.push(body);
+      json(res, 200, { offset: 42 });
+    };
+    const c = client();
+    await c.run('console/first', 'g001', { ...get, path: (host) => `/api/hosts/${host}/console` });
+    await c.run('console/next', 'g001', {
+      ...get,
+      path: (host, seen) => {
+        const { offset } = seen.at(-1)!.body as { offset: number };
+        return `/api/hosts/${host}/console?offset=${offset}`;
+      },
+    });
+    await c.run('power/on', 'c002', {
+      method: 'POST',
+      path: () => '/api/power',
+      jsonOf: (host) => ({ action: 'on', hosts: host }),
+      status: 200,
+    });
+    expect(got).toEqual([
+      'GET /api/hosts/g001/console',
+      'GET /api/hosts/g001/console?offset=42',
+      'POST /api/mark [case:power/on] form',
+      'POST /api/power',
+      'POST /api/mark [case:] form',
+    ]);
+    expect(bodies).toEqual(['', '', '{"action":"on","hosts":"c002"}']);
+  });
+
+  it('records what the step keeps of the body, and all of an answer with another status', async () => {
+    let status = 202;
+    handler = (req, res) => {
+      if (req.method === 'POST') json(res, status, { job: 'j1', hosts: 'c001', other: 1 });
+      else json(res, 200, { state: 'success' });
+    };
+    const kept: Step = {
+      ...probe,
+      keep: (body, host) => ({ [host]: (body as { hosts: string }).hosts }),
+    };
+    const c = client();
+    // The job is followed all the same.
+    await c.run('a/kept', 'c001', kept);
+    status = 409;
+    await c.run('a/refused', 'c001', kept);
+    expect(c.seen.map(({ case: name, part, body }) => ({ name, part, body }))).toEqual([
+      { name: 'a/kept', part: 'answer', body: { c001: 'c001' } },
+      { name: 'a/kept', part: 'job', body: { state: 'success' } },
+      { name: 'a/refused', part: 'answer', body: { job: 'j1', hosts: 'c001', other: 1 } },
     ]);
   });
 
@@ -113,23 +166,25 @@ describe('run', () => {
     await new Promise<void>((done) => closed.listen(0, '127.0.0.1', done));
     const { port } = closed.address() as AddressInfo;
     await new Promise((done) => closed.close(done));
-    const c = new Client('real', { base: `http://127.0.0.1:${port}`, exporter: '' });
+    const c = new Client('real', `http://127.0.0.1:${port}`);
     await expect(c.run('healthy/host', 'c001', get)).rejects.toThrow(/healthy\/host.*ECONNREFUSED/);
   });
 });
 
 describe('what prepare uses', () => {
-  it('writes and probes with no mark and no record', async () => {
+  it('writes, gets and follows a job with no mark and no record', async () => {
     handler = (req, res) => {
       if (req.url === '/api/jobs/j1')
         json(res, 200, { state: 'failed', message: 'c001: failed: x' });
-      else json(res, 202, { job: 'j1' });
+      else if (req.method === 'POST') json(res, 202, { job: 'j1' });
+      else json(res, 200, { state: 'on' });
     };
     const c = client();
-    await c.write('c001', { ...probe, follow: undefined });
-    expect(await c.probe('c001')).toMatchObject({ state: 'failed', message: 'c001: failed: x' });
+    await c.write('c001', probe);
+    expect(await c.get('c001', get)).toEqual({ state: 'on' });
+    expect(await c.end('c001', 'j1')).toEqual({ state: 'failed', message: 'c001: failed: x' });
     expect(c.seen).toEqual([]);
-    expect(got.some((line) => line.includes('form'))).toBe(false);
+    expect(got).toEqual(['POST /api/hosts/c001/probe', 'GET /api/hosts/c001', 'GET /api/jobs/j1']);
   });
 
   it('rejects a write that does not give its status', async () => {
@@ -137,60 +192,5 @@ describe('what prepare uses', () => {
     await expect(client().write('c001', { ...probe, status: 200 })).rejects.toThrow(
       /409.*not in maintenance/
     );
-  });
-});
-
-describe('read', () => {
-  const event = (number: number) => ({ number, kind: 'Error' });
-  let events: { number: number; kind: string }[];
-  beforeEach(() => {
-    events = [event(1), event(2)];
-    handler = (req, res) => {
-      const hosts = ['c001', 'c002'].map((host) => ({ host, state: 'ok' }));
-      if (req.url === '/api/hosts/c001/events') json(res, 200, { events });
-      else if (req.url === '/api/hosts') json(res, 200, { counts: { ok: 2 }, hosts });
-      else if (req.url === '/api/summary') json(res, 200, { hosts: { c001: {}, c002: {} } });
-      else if (req.url === '/metrics') {
-        res.end('x{host="c001"} 1\nx{host="c002"} 0\n');
-      } else json(res, 200, { summary: { host: 'c001' } });
-    };
-  });
-  const bodyOf = (c: Client, name: string) => c.seen.find((seen) => seen.case === name)?.body;
-
-  it('records what the host answers, and only its own entries', async () => {
-    const c = client();
-    await c.read('healthy', 'c001');
-    expect(c.seen.map(({ case: name, part }) => `${name} ${part}`)).toEqual([
-      'healthy/host answer',
-      'healthy/events events',
-      'healthy/summary answer',
-      'healthy/hosts answer',
-      'healthy/exporter series',
-    ]);
-    expect(bodyOf(c, 'healthy/hosts')).toEqual({
-      counts: { ok: 2 },
-      hosts: [{ host: 'c001', state: 'ok' }],
-    });
-    expect(bodyOf(c, 'healthy/summary')).toEqual({ hosts: { c001: {} } });
-    expect(bodyOf(c, 'healthy/exporter')).toEqual({ 'x{host="<host>"}': '1' });
-  });
-
-  it('gives the events alone when asked', async () => {
-    const c = client();
-    await c.read('starting-events', 'c001', 'events');
-    expect(c.seen.map((seen) => seen.case)).toEqual(['starting-events/events']);
-  });
-
-  it('gives the events since forgetEvents, and all of them after rememberEvents', async () => {
-    const c = client();
-    await c.read('a', 'c001');
-    expect(bodyOf(c, 'a/events')).toEqual(events);
-    await c.forgetEvents('c001');
-    events = [...events, event(3)];
-    await c.read('b', 'c001');
-    expect(bodyOf(c, 'b/events')).toEqual([event(3)]);
-    c.rememberEvents();
-    await c.read('c', 'c001');
-    expect(bodyOf(c, 'c/events')).toEqual(events);
   });
 });

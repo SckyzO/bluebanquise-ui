@@ -1,30 +1,11 @@
 // Supervision: the same situations on the real pack and on the lab, and the requests sent in each.
 // The two sides hold different hosts. Situations run in this order, on each side.
-import { until, type Client, type Step } from '../client.ts';
+import { until, type Step } from '../client.ts';
 import { clearFaults, setFault, startProbes } from '../nodes.ts';
 import type { Expected } from '../report.ts';
-import type { Part } from '../seen.ts';
+import type { SupervisionClient } from '../supervision.ts';
 import { gpuAbove, nextStep, power, reset, select } from '../world.ts';
-
-export interface Case {
-  name: string;
-  step: Step;
-}
-export interface Situation {
-  name: string;
-  real: { host: string; prepare: (c: Client) => Promise<void> };
-  lab: { host: string; prepare: (c: Client) => Promise<void> };
-  /** Run before the reads. */
-  first?: Case[];
-  /** What `Client.read` records, after `first`: everything by default, nothing, or the events alone. */
-  reads?: false | 'events';
-  /** The kinds of the events the real pack writes, none by default. */
-  events?: string[];
-  /** Run after the reads. */
-  cases?: Case[];
-  /** Per probe, the cause that its output must name. */
-  names?: Record<string, RegExp>;
-}
+import { expectedCases, type Situation } from './situation.ts';
 
 const NODES = ['c001', 'c002', 'g001'];
 const EXT4 = 'crit|EXT4-fs error (device nvme0n1p3)';
@@ -50,7 +31,7 @@ const stopMaintenance = (status: number) =>
 const probe = on('POST', 'probe', 202, { json: {}, follow: true });
 
 /** The real nodes healthy again: no fault, no maintenance, no error left to acknowledge. */
-async function cleanNodes(c: Client): Promise<void> {
+async function cleanNodes(c: SupervisionClient): Promise<void> {
   NODES.forEach((host) => clearFaults(host));
   for (const { host, state, latched, maintenance } of await c.hosts()) {
     if (maintenance) await c.write(host, stopMaintenance(200));
@@ -60,19 +41,25 @@ async function cleanNodes(c: Client): Promise<void> {
 }
 
 /** The lab's on_fail writes an Action event 1.6 s after a new error: without the wait, it comes and goes. */
-const actionOf = (c: Client, host: string): Promise<void> =>
+const actionOf = (c: SupervisionClient, host: string): Promise<void> =>
   until(
     `the Action event of ${host}`,
     async () => (await c.events(host)).some((event) => event.kind === 'Action'),
     20_000
   );
 
-export const SITUATIONS: Situation[] = [
+/** A new world in the lab: its events are numbered from 1 again, so the client's marks go. */
+async function newWorld(c: SupervisionClient): Promise<void> {
+  await reset();
+  c.rememberEvents();
+}
+
+export const SITUATIONS: Situation<SupervisionClient>[] = [
   {
     name: 'never',
     // The probe daemon has not started.
     real: { host: 'c001', prepare: async () => {} },
-    lab: { host: 'c301', prepare: reset },
+    lab: { host: 'c301', prepare: newWorld },
   },
   {
     name: 'healthy',
@@ -90,7 +77,7 @@ export const SITUATIONS: Situation[] = [
     lab: {
       host: 'c001',
       prepare: async (c) => {
-        await reset(c);
+        await newWorld(c);
         await c.probe('c001');
       },
     },
@@ -190,7 +177,7 @@ export const SITUATIONS: Situation[] = [
     lab: {
       host: 'c017',
       prepare: async (c) => {
-        await reset(c);
+        await newWorld(c);
         await c.write('c017', acknowledge);
         await c.forgetEvents('c017');
         await c.probe('c017');
@@ -215,7 +202,7 @@ export const SITUATIONS: Situation[] = [
     lab: {
       host: 'c002',
       prepare: async (c) => {
-        await reset(c);
+        await newWorld(c);
         await c.forgetEvents('c002');
         await power('c002', 'off');
         await c.probe('c002');
@@ -260,7 +247,7 @@ export const SITUATIONS: Situation[] = [
     lab: {
       host: 'g042',
       prepare: async (c) => {
-        await reset(c);
+        await newWorld(c);
         await select('gpu');
         await c.forgetEvents('g042');
         await nextStep();
@@ -332,23 +319,16 @@ export const SITUATIONS: Situation[] = [
         await c.probe('c001');
       },
     },
-    lab: { host: 'c017', prepare: reset },
+    lab: { host: 'c017', prepare: newWorld },
     reads: 'events',
     events: ['Error'],
   },
 ];
 
-/** What each case must give, by its name. */
-export function expectedOf(situations: Situation[]): Map<string, Expected> {
-  const expected = new Map<string, Expected>();
-  for (const { name, first = [], reads, events = [], cases = [], names } of situations) {
-    for (const one of [...first, ...cases]) {
-      const { method, status, follow } = one.step;
-      const parts: Part[] = ['answer'];
-      if (follow) parts.push('job');
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) parts.push('audit');
-      expected.set(`${name}/${one.name}`, { status, parts });
-    }
+/** What each case must give, by its name, and what `SupervisionClient.read` records. */
+export function expectedOf(situations: Situation<SupervisionClient>[]): Map<string, Expected> {
+  const expected = expectedCases(situations);
+  for (const { name, reads, events = [], names } of situations) {
     if (reads === false) continue;
     expected.set(`${name}/events`, { parts: ['events'], events });
     if (reads === 'events') continue;

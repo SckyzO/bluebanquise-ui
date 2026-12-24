@@ -1,11 +1,11 @@
-// The real nodes' faults. Each node reads its folder of a shared volume: the stand-ins of
-// node/bin/ answer as a healthy node when there is nothing in it.
+// The faults of the real nodes and of their BMCs. Each node reads its folder of a shared volume: the
+// stand-ins of node/bin/ and the BMC (node/bmc.py) answer as healthy ones when there is nothing in it.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { until } from './client.ts';
 
-export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh';
+export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh' | 'bmc';
 
 const FOLDER = '/faults';
 const START_MS = 60_000;

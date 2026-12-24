@@ -34,7 +34,14 @@ const BY_VALUE = new Set([
   'findings',
   'url',
   'hosts',
+  'detail',
+  'ok',
+  'parameter',
+  'power',
+  'reset',
 ]);
+/** The fields with an entry per host, in a list or a map: only that of the case's host is compared. */
+const PER_HOST = new Set(['hosts', 'results']);
 /** The fields about the whole cluster: everything under them depends on hosts the case does not control. */
 const WHOLE_CLUSTER = new Set(['cluster', 'counts']);
 
@@ -102,7 +109,7 @@ export function compare(real: Seen, lab: Seen): Difference[] {
 
   /** `field` is the name of the closest field: the entries of a list follow its rule. */
   const walk = (path: string, field: string, a: unknown, b: unknown, wholeCluster: boolean) => {
-    if (field === 'hosts') {
+    if (PER_HOST.has(field)) {
       // onlyHost gives a list and a map the same form: a side that changed from one to the other
       // would pass.
       if ([a, b].every((hosts) => typeof hosts === 'object' && hosts !== null)) {
