@@ -6,6 +6,38 @@ const KEPT_MS = 10 * 60_000;
 const BETWEEN_READS_MS = 30_000;
 const TIMEOUT_MS = 5000;
 
+// What to set, at the end of a log line.
+const CHECK_URL = ': check BBUI_PACKS_URL';
+const NOT_A_LIST = `the packs did not answer with a host list${CHECK_URL}`;
+const UNKNOWN_AUTHORITY = [
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+];
+
+/** The line of an answer other than 200. */
+function refusalLine(status: number): string {
+  const line = `the packs answered ${status}`;
+  // About the writer, not about a setting.
+  if (status === 401 || status === 403) return `${line}: they refused the writer's login`;
+  return line + CHECK_URL;
+}
+
+/** The line of a request that threw. It never quotes the error: it may hold the login. */
+function failureLine(error: unknown, late: boolean): string {
+  if (late) return `the packs did not answer in ${TIMEOUT_MS / 1000} seconds${CHECK_URL}`;
+  if (error instanceof SyntaxError) return NOT_A_LIST;
+  const code = errorCode(error);
+  const line = `the packs do not answer: ${code}`;
+  if (UNKNOWN_AUTHORITY.includes(code)) {
+    return `${line}: set NODE_EXTRA_CA_CERTS to their certificate authority`;
+  }
+  if (code === 'CERT_HAS_EXPIRED') return `${line}: renew their certificate`;
+  return line + CHECK_URL;
+}
+
 /** No list was ever read. The message is the 503's. */
 export class NoInventory extends Error {
   constructor() {
@@ -36,9 +68,10 @@ export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory 
   /** When the last read ended, whether it worked or failed. */
   let readAt = -Infinity;
   let reading: Promise<void> | null = null;
-  let logged = false;
+  /** The last line logged since a read worked. */
+  let logged: string | null = null;
 
-  /** The names, or why there are none. No line of it quotes an error: it may hold the login. */
+  /** The names, or the log line that says why there are none. */
   async function ask(authorization: string): Promise<Set<string> | string> {
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     try {
@@ -52,18 +85,15 @@ export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory 
       if (status !== 200) {
         // Left unread, the body would hold its connection.
         response.body?.cancel().catch(() => {});
-        const hint = status >= 300 && status < 400 ? ': check BBUI_PACKS_URL' : '';
-        return `the packs answered ${status}${hint}`;
+        return refusalLine(status);
       }
       const answer: unknown = await response.json();
-      if (!isHostList(answer)) return 'the packs did not answer with a host list';
+      if (!isHostList(answer)) return NOT_A_LIST;
       // A cluster has hosts: with none, every write that names one would be refused.
       if (answer.hosts.length === 0) return 'the packs gave an empty host list';
       return new Set(answer.hosts.map(({ host }) => host));
     } catch (error) {
-      if (signal.aborted) return `the packs did not answer in ${TIMEOUT_MS / 1000} seconds`;
-      if (error instanceof SyntaxError) return 'the packs did not answer with a host list';
-      return `the packs do not answer: ${errorCode(error)}`;
+      return failureLine(error, signal.aborted);
     }
   }
 
@@ -72,13 +102,13 @@ export function createInventory({ packsUrl, fetch, now, log }: Deps): Inventory 
     readAt = now();
     if (typeof answer === 'string') {
       // The old list stays, whatever its age.
-      if (!logged) log(answer);
-      logged = true;
+      if (answer !== logged) log(answer);
+      logged = answer;
       return;
     }
     list = answer;
     listAt = readAt;
-    logged = false;
+    logged = null;
   }
 
   return {

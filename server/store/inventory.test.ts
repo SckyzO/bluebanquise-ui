@@ -26,6 +26,10 @@ function setup(answer: () => Response | Promise<Response> = () => list('c001', '
 }
 
 const errno = (code: string, message: string) => Object.assign(new Error(message), { code });
+/** A fetch that fails as Node's does, with the login wherever an error could quote it. */
+const failing = (code: string) => () =>
+  Promise.reject(new TypeError(AUTH, { cause: errno(code, AUTH) }));
+const NOT_A_LIST = 'the packs did not answer with a host list: check BBUI_PACKS_URL';
 const down = () => Promise.reject(new TypeError('fetch failed', { cause: { code: 'x' } }));
 
 afterEach(() => vi.restoreAllMocks());
@@ -95,45 +99,87 @@ describe('createInventory', () => {
       site.at += 1000;
     }
     expect(fetch).toHaveBeenCalledTimes(2);
+    site.at = 60 * MINUTE + 30_000;
+    await ask(['c001']);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it('logs one line until a read works', async () => {
-    const { site, ask } = setup(status(500));
-    const at = async (time: number) => {
-      site.at = time;
+  it('counts the 30 s from the end of a read', async () => {
+    let answer!: (response: Response) => void;
+    const { site, fetch, ask } = setup(() => new Promise((resolve) => (answer = resolve)));
+    const first = ask(['c001']);
+    site.at = 5000;
+    answer(list('c001'));
+    await first;
+    site.packs = () => list('c001', 'c009');
+    site.at = 34_999;
+    expect(await ask(['c009'])).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    site.at = 35_000;
+    expect(await ask(['c009'])).toEqual(['c009']);
+  });
+
+  it('logs a line when it changes, and again after a read that works', async () => {
+    const { site, ask } = setup(status(401));
+    let time = 0;
+    const read = async (packs: () => Response) => {
+      site.packs = packs;
+      site.at = time += 20 * MINUTE;
       await ask(['c001']).catch(() => {});
     };
-    await at(0);
-    await at(30_000);
-    expect(site.lines).toEqual(['the packs answered 500']);
-    site.packs = () => list('c001');
-    await at(60_000);
-    site.packs = status(503);
-    await at(20 * MINUTE);
-    expect(site.lines).toEqual(['the packs answered 500', 'the packs answered 503']);
+    const refused = "the packs answered 401: they refused the writer's login";
+    const broken = 'the packs answered 500: check BBUI_PACKS_URL';
+    await read(status(401));
+    await read(status(401));
+    expect(site.lines).toEqual([refused]);
+    await read(status(500));
+    await read(status(500));
+    expect(site.lines).toEqual([refused, broken]);
+    await read(() => list('c001'));
+    await read(status(500));
+    expect(site.lines).toEqual([refused, broken, broken]);
   });
 
   it.each<[string, () => Response | Promise<Response>, string]>([
     ['a redirect', status(301), 'the packs answered 301: check BBUI_PACKS_URL'],
-    ['a 401', status(401), 'the packs answered 401'],
-    ['a page', () => new Response('<html>'), 'the packs did not answer with a host list'],
-    ['another JSON', () => Response.json({ a: 1 }), 'the packs did not answer with a host list'],
-    ['null', () => Response.json(null), 'the packs did not answer with a host list'],
-    [
-      'a host without name',
-      () => Response.json({ hosts: [{ group: 'fn_compute' }] }),
-      'the packs did not answer with a host list',
-    ],
+    ['a 401', status(401), "the packs answered 401: they refused the writer's login"],
+    ['a 403', status(403), "the packs answered 403: they refused the writer's login"],
+    ['a 404', status(404), 'the packs answered 404: check BBUI_PACKS_URL'],
+    ['a page', () => new Response('<html>'), NOT_A_LIST],
+    ['another JSON', () => Response.json({ a: 1 }), NOT_A_LIST],
+    ['null', () => Response.json(null), NOT_A_LIST],
+    ['a host without name', () => Response.json({ hosts: [{ group: 'fn_compute' }] }), NOT_A_LIST],
     ['an empty list', () => list(), 'the packs gave an empty host list'],
     [
       'a failed fetch that quotes the login',
       () => Promise.reject(new TypeError(`"${AUTH}" is an invalid header value`)),
-      'the packs do not answer: TypeError',
+      'the packs do not answer: TypeError: check BBUI_PACKS_URL',
     ],
     [
       'a refused connection',
-      () => Promise.reject(new TypeError(AUTH, { cause: errno('ECONNREFUSED', AUTH) })),
-      'the packs do not answer: ECONNREFUSED',
+      failing('ECONNREFUSED'),
+      'the packs do not answer: ECONNREFUSED: check BBUI_PACKS_URL',
+    ],
+    ...[
+      'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      'SELF_SIGNED_CERT_IN_CHAIN',
+      'DEPTH_ZERO_SELF_SIGNED_CERT',
+      'UNABLE_TO_GET_ISSUER_CERT',
+      'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+    ].map((code): [string, () => Promise<Response>, string] => [
+      `an unknown authority (${code})`,
+      failing(code),
+      `the packs do not answer: ${code}: set NODE_EXTRA_CA_CERTS to their certificate authority`,
+    ]),
+    [
+      'a certificate for another name',
+      failing('ERR_TLS_CERT_ALTNAME_INVALID'),
+      'the packs do not answer: ERR_TLS_CERT_ALTNAME_INVALID: check BBUI_PACKS_URL',
+    ],
+    [
+      'an expired certificate',
+      failing('CERT_HAS_EXPIRED'),
+      'the packs do not answer: CERT_HAS_EXPIRED: renew their certificate',
     ],
   ])('counts %s as a failed read, and keeps the old list', async (_, packs, line) => {
     const { site, ask } = setup();
@@ -167,6 +213,6 @@ describe('createInventory', () => {
     expect(timeout).toHaveBeenCalledWith(5000);
     time.abort(new DOMException('too slow', 'TimeoutError'));
     await expect(asked).rejects.toThrow(NONE);
-    expect(site.lines).toEqual(['the packs did not answer in 5 seconds']);
+    expect(site.lines).toEqual(['the packs did not answer in 5 seconds: check BBUI_PACKS_URL']);
   });
 });
