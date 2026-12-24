@@ -513,13 +513,13 @@ curl gives a meaning of its own to the brackets of an address, so pass a node se
 
 The limits:
 
-| What                   | At most                                            |
-| ---------------------- | -------------------------------------------------- |
-| The body of a request  | 1 MiB                                              |
-| A node set             | 10,000 nodes, and 2048 characters as it is written |
-| A page of the journal  | 200 entries with `limit`, 50 without it            |
-| A note or a repair     | 1000 characters, on one line                       |
-| A part, serial, ticket | 100 characters each, on one line                   |
+| What                   | At most                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| The body of a request  | 1 MiB                                                                        |
+| A node set             | 10,000 nodes, and 2048 characters in an address (the journal and the thread) |
+| A page of the journal  | 200 entries with `limit`, 50 without it                                      |
+| A note or a repair     | 1000 characters, on one line                                                 |
+| A part, serial, ticket | 100 characters each, on one line                                             |
 
 BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML.
 

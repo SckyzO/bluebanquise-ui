@@ -2,7 +2,7 @@
 // and the audit line's print are the handler's (live.ts).
 import { JOURNAL_CHIPS, type JournalChip } from '../../src/data/journalKinds';
 import type { JournalQuery } from '../../src/data/model';
-import { expandBounded, fold, NodesetError } from '../../src/data/nodeset';
+import { expand, expandBounded, fold, NodesetError } from '../../src/data/nodeset';
 import type { ActionRecord } from '../../src/data/runAction';
 import {
   FIRST_SEEN_KEY_BYTES,
@@ -96,12 +96,15 @@ function timeOf(text: string, name: string): number {
   return at;
 }
 
-/** The nodes of a set, none for an empty one: whether that is enough is the store's to say. */
-function nodesOf(text: string): string[] {
+/**
+ * The nodes of a set, none for an empty one: whether that is enough is the store's to say. A body
+ * gives them with `expand`, which its size bounds already.
+ */
+function nodesOf(text: string, read = expand): string[] {
   if (text.trim() === '') return [];
   let hosts: string[];
   try {
-    hosts = expandBounded(text);
+    hosts = read(text);
   } catch (error) {
     if (error instanceof NodesetError) throw invalid(error.message);
     throw error;
@@ -217,7 +220,7 @@ function journalQuery(query: string): JournalQuery {
   return {
     text: params.get('q') ?? '',
     chip: chip as JournalChip | null,
-    hosts: nodesOf(params.get('hosts') ?? ''),
+    hosts: nodesOf(params.get('hosts') ?? '', expandBounded),
     by: params.get('by'),
     plan: params.get('plan'),
     since: since === null ? 0 : timeOf(since, 'since'),
@@ -235,9 +238,15 @@ const STATUS: Record<RefusalKind, number> = {
   conflict: 409,
 };
 
+/** The longest sentence of a refusal: it may quote what was sent, which a body makes long. */
+const MAX_SENTENCE = 4096;
+
 /** The answer to what a route rejected with, or null for a bug. */
 function refusalOf(error: unknown): ApiAnswer | null {
-  const say = (status: number, message: string) => ({ status, body: { error: message } });
+  const say = (status: number, message: string) => {
+    const isLong = message.length > MAX_SENTENCE;
+    return { status, body: { error: isLong ? `${message.slice(0, MAX_SENTENCE)}…` : message } };
+  };
   if (error instanceof StoreError) return say(STATUS[error.kind], error.message);
   if (error instanceof BadBody) {
     const answer = say(error.status, error.message);
@@ -368,7 +377,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
 
   async function thread({ who, query }: ApiRequest): Promise<ApiAnswer> {
     const params = paramsOf(query);
-    const hosts = nodesOf(params.need('hosts'));
+    const hosts = nodesOf(params.need('hosts'), expandBounded);
     const since = timeOf(params.need('since'), 'since');
     return { status: 200, body: await store.thread(who, hosts, since) };
   }

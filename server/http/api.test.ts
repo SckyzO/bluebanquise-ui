@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fold } from '../../src/data/nodeset';
 import type { BbuiBoard } from '../../src/data/wire';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
@@ -541,10 +542,32 @@ describe('a body', () => {
     expect(await refused('c[1-9999999]')).toEqual(
       invalid('The range 1-9999999 has more than 10000 hosts')
     );
-    expect(await refused('c'.repeat(2049))).toEqual(
-      invalid('A node set is at most 2048 characters')
-    );
     expect(await refused('c[1')).toEqual(invalid('"[" not closed in "c[1"'));
+    // As long as a body may be: told in a sentence, not in a page.
+    const long = 1_048_000;
+    const tooLong = invalid('The node set has names that are too long');
+    expect(await refused('c'.repeat(long))).toEqual(tooLong);
+    expect(await refused(`c${'[1]'.repeat(long / 3)}`)).toEqual(tooLong);
+    expect(await refused('c,'.repeat(long / 2))).toEqual(
+      invalid('The node set has more than 10000 hosts')
+    );
+    for (const hosts of [','.repeat(long), '['.repeat(long), `c[1-${'9'.repeat(long)}]`]) {
+      const { status, body } = await refused(hosts);
+      expect(status).toBe(400);
+      expect((body as { error: string }).error).toMatch(/^[^]{4096}…$/);
+    }
+  });
+
+  // Every other node of a cluster: nothing folds, and the set is longer than an address may hold.
+  it('takes a node set of more than 2048 characters, a query does not', async () => {
+    const nodes = Array.from({ length: 1000 }, (_, index) => `c${1000 + 2 * index}`);
+    const hosts = fold(nodes);
+    expect(hosts.length).toBeGreaterThan(2048);
+    await call('POST /journal', { body: { ...ACTION, hosts } });
+    expect(store.recordAction.mock.calls[0]![1].hosts).toEqual(nodes);
+    const refused = invalid('A node set is at most 2048 characters');
+    expect(await call('GET /journal', { query: `hosts=${hosts}` })).toEqual(refused);
+    expect(await call('GET /thread', { query: `hosts=${hosts}&since=${AT}` })).toEqual(refused);
   });
 
   it('has 5000 first-seen keys at most, of 1000 characters and 2000 bytes', async () => {

@@ -60,6 +60,14 @@ describe('fold', () => {
     expect(expand(fold(names))).toEqual(names);
   });
 
+  // A body may hold one: read digit by digit, not once from each.
+  it('reads a long name at once', () => {
+    const name = `${'1'.repeat(190_000)}x`;
+    const asked = performance.now();
+    expect(fold([name, 'c2', 'c1'])).toBe(`${name},c[1-2]`);
+    expect(performance.now() - asked).toBeLessThan(1000);
+  });
+
   it('keeps a name whose number is beyond the safe integer range as it is', () => {
     // As a number, 2^53 + 1 reads as 2^53: another name.
     expect(fold(['n9007199254740993'])).toBe('n9007199254740993');
