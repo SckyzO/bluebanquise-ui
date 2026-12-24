@@ -15,6 +15,8 @@ export type LiveSettings = Address & {
   mode: 'live';
   usersDir: string;
   tools: ToolSettings;
+  /** Where the packs' web UI is, for the federator's host list. */
+  packsUrl: string;
   database: DatabaseSettings;
 };
 export type Settings = (Address & { mode: 'demo' }) | LiveSettings;
@@ -165,6 +167,7 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
       loki: env.BBUI_LOKI_API ? readUrl('BBUI_LOKI_API', env.BBUI_LOKI_API) : null,
       slurmrestd: readSlurmrestd(env),
     },
+    packsUrl: readUrl('BBUI_PACKS_URL', env.BBUI_PACKS_URL || 'http://127.0.0.1/webui'),
     database: readDatabase(env),
   };
 }
