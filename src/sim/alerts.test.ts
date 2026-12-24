@@ -9,6 +9,9 @@ import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
+// 2 hours of the whole cluster: a loaded machine once took more than Vitest's 5 s.
+const LONG_RUN_TIMEOUT = 20_000;
+
 const read = (w: World) => readWire(serialize(w, w.now), w.now);
 const alertsOf = (w: World) => read(w).alerts;
 const find = (w: World, name: string, hostName: string | null) =>
@@ -167,28 +170,32 @@ describe('silence', () => {
     expect(find(w, 'NodeDown', 'c002')?.state).toBe('firing');
   });
 
-  it('records the silence as Alertmanager does, with its comment, and lets it end', () => {
-    const w = createWorld(NOW);
-    const id = silence(
-      w,
-      { alertname: 'NodeHighLoad', hosts: ['login3'], endsAt: until(w, 2), comment: COMMENT },
-      'jdoe'
-    );
-    const am = serialize(w, w.now).silences.find((s) => s.id === id)!;
-    expect(am).toMatchObject({
-      createdBy: 'jdoe',
-      comment: COMMENT,
-      status: { state: 'active' },
-      startsAt: new Date(NOW).toISOString(),
-      endsAt: new Date(NOW + 2 * 3600e3).toISOString(),
-    });
-    expect(am.matchers).toEqual([
-      { name: 'alertname', value: 'NodeHighLoad', isRegex: false, isEqual: true },
-      { name: 'host', value: 'login3', isRegex: false, isEqual: true },
-    ]);
-    run(w, 2 * 3600 + 1);
-    expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('firing');
-  });
+  it(
+    'records the silence as Alertmanager does, with its comment, and lets it end',
+    () => {
+      const w = createWorld(NOW);
+      const id = silence(
+        w,
+        { alertname: 'NodeHighLoad', hosts: ['login3'], endsAt: until(w, 2), comment: COMMENT },
+        'jdoe'
+      );
+      const am = serialize(w, w.now).silences.find((s) => s.id === id)!;
+      expect(am).toMatchObject({
+        createdBy: 'jdoe',
+        comment: COMMENT,
+        status: { state: 'active' },
+        startsAt: new Date(NOW).toISOString(),
+        endsAt: new Date(NOW + 2 * 3600e3).toISOString(),
+      });
+      expect(am.matchers).toEqual([
+        { name: 'alertname', value: 'NodeHighLoad', isRegex: false, isEqual: true },
+        { name: 'host', value: 'login3', isRegex: false, isEqual: true },
+      ]);
+      run(w, 2 * 3600 + 1);
+      expect(find(w, 'NodeHighLoad', 'login3')?.state).toBe('firing');
+    },
+    LONG_RUN_TIMEOUT
+  );
 
   it('silences a pending alert, which fires silenced', () => {
     const w = createWorld(NOW);

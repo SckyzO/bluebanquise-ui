@@ -10,7 +10,7 @@ import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 
-// 10 minutes of the whole cluster: under a second here, and a busy GitHub runner can be far slower.
+// Up to 50 minutes of the whole cluster: under a second here, and a busy GitHub runner can be far slower.
 const LONG_RUN_TIMEOUT = 20_000;
 
 const run = (w: World, seconds: number) => {
@@ -74,18 +74,22 @@ describe('the GPU allocation history', () => {
 });
 
 describe('cluster series', () => {
-  it('are sampled every 5 s and keep at most 360 points', () => {
-    const w = createWorld(NOW);
-    run(w, 3000);
-    const { cpuAllocRatio } = snapshotOf(w);
-    const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
-    for (const points of series) {
-      expect(points).toHaveLength(360);
-      const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
-      expect(new Set(gaps)).toEqual(new Set([5000]));
-      expect(last(points).t).toBe(w.now);
-    }
-  });
+  it(
+    'are sampled every 5 s and keep at most 360 points',
+    () => {
+      const w = createWorld(NOW);
+      run(w, 3000);
+      const { cpuAllocRatio } = snapshotOf(w);
+      const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
+      for (const points of series) {
+        expect(points).toHaveLength(360);
+        const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
+        expect(new Set(gaps)).toEqual(new Set([5000]));
+        expect(last(points).t).toBe(w.now);
+      }
+    },
+    LONG_RUN_TIMEOUT
+  );
 
   it('follow the power state: powering 32 nodes off lowers the next sample', () => {
     const w = createWorld(NOW);

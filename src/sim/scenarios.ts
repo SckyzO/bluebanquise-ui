@@ -79,7 +79,7 @@ export interface Scenario {
   steps: ScenarioStep[];
 }
 
-// Moves the heat of a host to `to` degrees in `ms`, a degree at a time, on the world clock.
+// Moves the heat of the host's GPU 2 to `to` degrees in `ms`, a degree at a time, on the world clock.
 function ramp({ w, later }: ScenarioContext, name: string, to: number, ms: number): void {
   const h = host(w, name);
   const from = h.heat;
