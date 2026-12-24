@@ -20,7 +20,15 @@ import {
   summaryNow,
   type Answer,
 } from '../live/fixtures/site';
-import { flat, forbidden, openLive, pass, PROMETHEUS_DOWN, SECOND } from './fixtures/livePage';
+import {
+  flat,
+  forbidden,
+  openLive,
+  pass,
+  PROMETHEUS_DOWN,
+  SECOND,
+  tileCells,
+} from './fixtures/livePage';
 
 // jsdom has no scrollIntoView: Cosmos keeps the selected item in view with it.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -133,8 +141,9 @@ describe.each([
     expect(panel('Jobs')).toHaveTextContent(
       'Not connected yetThis card needs slurmrestd. It comes with a next version.'
     );
-    // Neither the Jobs tile nor anything that acts.
+    // Neither the Jobs tile, nor a hole in its place, nor anything that acts.
     expect(within(main()).getAllByText('Jobs')).toHaveLength(1);
+    expect(tileCells()).toHaveLength(4);
     expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();
     expect(screen.queryByLabelText('Nodes')).toBeNull();
     expect(asked).toContain(SLURM_HOSTS);

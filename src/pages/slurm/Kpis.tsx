@@ -1,7 +1,7 @@
 import { Badge, KpiCard, KpiGrid } from '@sckyzo/cosmos-react';
 import { Activity, CircleCheck, CircleX, Cpu, CirclePause, Gpu, TriangleAlert } from 'lucide-react';
-import { useMemo } from 'react';
-import { Needs } from '../../app/notConnected';
+import { useContext, useMemo } from 'react';
+import { MissingContext } from '../../app/site';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { MetricKpi } from '../overview/MetricKpi';
@@ -38,6 +38,8 @@ export function Kpis() {
   const why = waiting ?? notRead ?? (stale ? STALE : null);
   // Amber is for a source that answered and went quiet: no data yet reads neutral.
   const old = none === 'Stale';
+  // Asked here: the grid keeps a cell for a child that draws nothing.
+  const hasJobs = !useContext(MissingContext).includes('slurmrestd');
   return (
     <KpiGrid>
       <KpiCard
@@ -84,9 +86,7 @@ export function Kpis() {
           sub="of the Slurm GPUs"
         />
       )}
-      <Needs part="slurmrestd" instead={null}>
-        <JobsKpi />
-      </Needs>
+      {hasJobs && <JobsKpi />}
     </KpiGrid>
   );
 }
