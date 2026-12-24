@@ -50,6 +50,8 @@ test.describe('an operator', () => {
   test('sees every host on the map and on Hosts, filtered as Supervision says', async ({
     page,
   }) => {
+    // The filtered list may wait for the next summary of the pack, 30 s away.
+    test.setTimeout(90_000);
     const names = await hostNames();
     expect(names).toHaveLength(488);
     await page.goto('');
