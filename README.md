@@ -4,7 +4,7 @@ One pane over a BlueBanquise cluster. It puts what the packs know (Supervision, 
 
 It does not replace Grafana, Alertmanager or Loki. It shows what matters now and links to those tools, host prefilled, for the deep dive.
 
-This is a proof of concept. By default it is a demo: it runs on a simulated 488-host cluster, in the browser, and reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator. That has started: [live mode](#live-mode) puts the UI on a real site, behind the site's login, and shows its alerts and its metrics. The other pages do not read the site's data yet.
+This is a proof of concept. By default it is a demo: it runs on a simulated 488-host cluster, in the browser, and reloading the page resets the cluster. The data layer follows the real API formats, so real sources can replace the simulator. That has started: [live mode](#live-mode) puts the UI on a real site, behind the site's login, and shows what its packs say of the hosts, with its alerts and its metrics. Operations, Logs and the details of a host are not read yet.
 
 Screens, as the demo has them:
 
@@ -155,6 +155,21 @@ There is no `BBUI_*` variable for it: a deployment sets `alerts` in its own temp
 }
 ```
 
+### The Slurm server's time zone
+
+On a live site, Slurm gives the time of a node's drain reason in the local time of its server, with no zone. `slurm.timeZone` names that zone, such as `Europe/Paris`. When it is not set, BBUI reads the time in the zone of the browser, and the age of a drain is wrong for whoever sits in another one. A name that is not a time zone shows the warning banner.
+
+There is no `BBUI_*` variable for it: a deployment sets it in its own template, mounted as for `kpis` above. Settings has no field for it, but "Download config.json" writes the value in use, and on a live site Settings shows it. The demo does not use it.
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "slurm": { "partitionsLayout": "${BBUI_SLURM_PARTITIONS_LAYOUT}", "partitionsCardsMax": "${BBUI_SLURM_PARTITIONS_CARDS_MAX}", "timeZone": "Europe/Paris" }
+}
+```
+
 ### Which host an alert is about
 
 BBUI looks for the host of an alert in its labels: `host`, then `node`, then `instance` without its port. When `instance` is the name of a BMC, the host is the one the BMC belongs to. A name that is not in the inventory is no host, and the alert then counts for the whole cluster. Four keys of `config.json` change this for a site that labels its alerts otherwise:
@@ -266,20 +281,31 @@ There is no `BBUI_*` variable for them. Set them in your own template, mounted a
 
 ## Live mode
 
-With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It is the first part of [phase 2](#phase-2): the pages read Alertmanager, Prometheus and the federator's list of hosts, and not yet the packs, Loki or slurmrestd. What a site gets today:
+With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It is the first part of [phase 2](#phase-2): the pages read the packs, Alertmanager, Prometheus and the federator's list of hosts, and not yet Loki or slurmrestd. Of the packs, they read what covers the whole cluster, not the routes of one host. What a site gets today:
 
 - **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change.
 - **A relay** to Alertmanager, Prometheus, Loki and slurmrestd, read only.
 - **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab lists [your alert rules](#the-rules-tab). BBUI notifies of an alert that fires while a page is open.
-- **Overview**: the firing alerts, the CPU allocated, GPU allocated and Cluster power tiles, the Cluster power chart, and the state of Alertmanager and Prometheus.
+- **Overview**: the cluster map, the hosts that are OK, the firing alerts, the CPU allocated and GPU allocated tiles, the Power state tile (Cluster power without the Operation pack), the Cluster power chart, a tile for each pack, Alertmanager and Prometheus, and for an operator the recent actions of the Operation and Slurm packs.
+- **Hosts**: every host, with its state, what Supervision says of it, its power and its Slurm state, and for an operator the probe groups in a second tab. The watch list of the sidebar and the search hold the same states.
+- **Slurm**, for an operator: the partitions, the nodes by Slurm state, the CPUs and GPUs allocated, the nodes out of production with their reason and since when, and the last drains and resumes. Its Jobs card says "Not connected yet".
 - **A host's page**, `/hosts/<name>`: its load, memory, temperature and BMC power, with [the thresholds of your alert rules](#the-thresholds-of-a-hosts-charts), and its GPUs when it has some. An alert's host links to it, and an operator's search finds it.
 - **Settings**, for an admin only: the values of the site's `config.json` in use, read only. To change one, edit its template or the `BBUI_*` variables on the server, then restart BBUI ([Configuration](#configuration)). "Download config.json" writes them as plain values: once you mount that file as the template, the `BBUI_*` variables no longer apply to them.
-- **The rest of the UI**, with the name and the role of whoever is logged in. Operations, Hosts, Slurm and Logs say "Not connected yet" and name what they wait for, and so do the other cards of the Overview and of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
+- **The rest of the UI**, with the name and the role of whoever is logged in. Operations and Logs say "Not connected yet" and name what they wait for, and so do the Operations tiles and the Activity card of the Overview and the other cards of a host's page. Profile works as in the demo, without the role switch. The links to Grafana and the other tools open in a new tab.
 - **BBUI's store**: the notes, the claims, the logbook of each node and the journal, in [a database](#the-database) of its own. Only [scripts](#the-api-for-scripts) write to it for now. No page shows it yet: the pages come next.
 
-The pages of a live site are read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, its alert rules every minute while a host's charts or the Rules tab are open, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a tool misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
+The pages of a live site are read only for now: no silence and no action goes out. The pages read Alertmanager every 10 seconds, the alerts of Prometheus every 15, its alert rules every minute while a host's charts or the Rules tab are open, the packs every 30 seconds, and the list of hosts every 10 minutes; a tab in the background reads Alertmanager alone. When a source misses two reads in a row, a banner says which one and since when, and the pages keep what it gave last. The banner goes with its next answer.
 
 The list of hosts comes from the BlueBanquise federator, at `/webui/cluster/api/hosts` on the address BBUI is served from. Until it answers, any name that an alert gives counts as a host, and a host's page has no GPUs.
+
+The browser asks the packs itself, at `/webui/<pack>/api/` on the same address, with the login of whoever reads:
+
+- **Every role** reads the summary of each pack, `api/summary`.
+- **An operator** also reads Slurm's nodes and the last jobs of Operation and Slurm every 30 seconds, and Supervision's hosts every 2 minutes, or at once when its summary changes a host. A viewer sends no request to these routes: they have no Slurm page, no reason and no job.
+- **A pack that is not there.** When the summary of a pack is a 404, the pack counts as not installed: its tile says so, and its columns, its map layer and, for Slurm, its page are gone.
+- **A pack that says nothing.** A request that hangs is given up after 35 seconds, and the pack is then left alone for 2 minutes. One that refuses a login BBUI accepts is left alone for 10. Its hosts turn gray once its data is older than three of its refresh periods. While Supervision is installed and has never answered, every host reads Unknown, and the Hosts OK tile gives no figure.
+
+The packs of today work as they are. The groups of each host in the federator's list, and Supervision's `api/groups`, are [proposals to BlueBanquise](lab/reference/README.md): without them, Hosts has no Groups tab, and no rack, hardware or OS is known. Set [`slurm.timeZone`](#the-slurm-servers-time-zone) to the zone of the Slurm server.
 
 BBUI finds a site's hosts, alerts and metrics by their names, so check these settings of `config.json` against yours: [which host an alert is about](#which-host-an-alert-is-about), and [the expressions of the tiles](#tile-expressions). What a site must run is in [docs/monitoring-requirements.md](docs/monitoring-requirements.md).
 
@@ -749,7 +775,7 @@ make dev         # Vite dev server on http://localhost:5173
 
 ## The lab
 
-The lab is a simulated BlueBanquise site: the packs, the federator, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. BBUI runs there in [live mode](#live-mode), from the runtime image, and shows the lab's alerts and metrics; for every screen, use `make run`. The lab is for building phase 2 against real tools and the packs' wire formats. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
+The lab is a simulated BlueBanquise site: the packs, the federator, slurmrestd and the exporters play the simulator's cluster behind Apache, with real Prometheus, Alertmanager, Loki, Alloy and Grafana reading them. BBUI runs there in [live mode](#live-mode), from the runtime image, and shows what a live site reads of the lab; for every screen, use `make run`. The lab is for building phase 2 against real tools and the packs' wire formats. Never run it on a site: its accounts, data and open ports are for one machine. Its design is in [the lab spec](docs/superpowers/specs/2026-12-16-lab-design.md), and its reference configuration, with what it proposes to the BlueBanquise collection, is in [`lab/reference/`](lab/reference/README.md).
 
 ```bash
 make lab-up      # start it, and print the URLs
@@ -796,7 +822,7 @@ make lab-scenario S=gpu AUTO=1 # autoplay
 make lab-logs                  # follow the site's log
 ```
 
-Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. The GPU scenario also writes in BBUI's store, as `jdoe`: step 5 takes `g042`, unless someone holds it already, and step 6 writes the swap in its logbook. `make lab-reset` leaves both there, and nothing ends the claim: [release it](#the-api-for-scripts) to start again without it. The site's log says when BBUI refuses one of them, or when there was nothing to take. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for a pack or Loki.
+Start from `make lab-reset`, so that the world is at its baseline. The baseline is not all green: some hosts are already in error or in maintenance. Autoplay moves every 45 seconds, and a rule's `for` can be a minute: in the GPU scenario, `BlueBanquiseHostError` is still pending after step 4 when step 5 comes and resolves it. Go step by step to see every alert fire. The GPU scenario also writes in BBUI's store, as `jdoe`: step 5 takes `g042`, unless someone holds it already, and step 6 writes the swap in its logbook. `make lab-reset` leaves both there, and nothing ends the claim: [release it](#the-api-for-scripts) to start again without it. The site's log says when BBUI refuses one of them, or when there was nothing to take. A step's link opens its page in BBUI, which says "Not connected yet" where it waits for the details of a host or for Loki.
 
 ### Today's packs
 
@@ -892,7 +918,7 @@ Changes reach `main` through pull requests, and I merge them once CI is green.
 
 ## Phase 2
 
-[Live mode](#live-mode) has the login, the relay, and the pages that read Alertmanager and Prometheus. The packs, Loki and slurmrestd come next, source by source, as [the sources spec](docs/superpowers/specs/2026-12-22-real-sources-design.md) lays out, with the pages of BBUI's own store. The plan, first written in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
+[Live mode](#live-mode) has the login, the relay, and the pages that read the packs' cluster-wide lists, Alertmanager and Prometheus. The details of each host, Loki and slurmrestd come next, source by source, as [the sources spec](docs/superpowers/specs/2026-12-22-real-sources-design.md) lays out, with the pages of BBUI's own store. The plan, first written in [the design spec](docs/superpowers/specs/2026-12-11-bluebanquise-ui-poc-design.md) (section 6.7), is to put the real sources behind the same normalizers:
 
 - the packs' APIs (summary contract v1), Alertmanager v2, the Prometheus HTTP API and Loki;
 - the cross-host event feed and the `AUDIT` lines from Loki (journal of the pack daemons), Slurm batch jobs from slurmrestd;
@@ -911,7 +937,8 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 ## Known limitations
 
-- Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and shows only what Alertmanager, Prometheus and the federator give. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
+- Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and shows only what the packs, Alertmanager, Prometheus and the federator give. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
+- On a live site, while a list of a pack gets no answer, that pack's summary is read about every 2 min 30, not every 30 s, so its hosts can turn gray in between.
 - Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.
 - A power change on more than 8 nodes goes in batches from the browser, so its tab must stay open and in front: a browser slows the timers of a hidden tab (Chrome, once it has been hidden five minutes, to about one a minute), and the batches go late. Closing the tab stops the batches not sent yet, and the journal entry, written with the first batch, still names every host.

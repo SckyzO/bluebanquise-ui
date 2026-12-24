@@ -1,10 +1,27 @@
 # Monitoring requirements
 
-This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager and Prometheus today, and the rest once real sources replace the simulator everywhere (phase 2, see the README). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
+This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager, Prometheus, the federator and the packs' cluster-wide lists today, and the rest once real sources replace the simulator everywhere (phase 2, see the README). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
 
 "To confirm" marks something the repository does not settle, or that I could not check against the exporter's documentation.
 
 The Slurm page, the Operation power state, the host console and the pack events do not come from Prometheus. They come from the pack APIs and slurmrestd (`src/app/sources.ts`).
+
+## The packs and the federator
+
+A live site asks them from the browser, on the address BBUI is served from, so Apache must serve both there (README, "Live mode"). The packs of today answer all of them but `api/groups`, which BBUI proposes and does without.
+
+| Route                                      | Level    | Read                                                | What it feeds                                        |
+| ------------------------------------------ | -------- | --------------------------------------------------- | ---------------------------------------------------- |
+| `/webui/cluster/api/hosts`                 | viewer   | Every 10 minutes                                    | The hosts of the cluster                             |
+| `/webui/<pack>/api/summary`                | viewer   | Every 30 s                                          | The state of each host, the pack's tile              |
+| `/webui/supervision/api/hosts`             | operator | Every 2 minutes, and when the summary changes a host | Failed checks, errors to acknowledge                 |
+| `/webui/slurm/api/hosts`                   | operator | Every 30 s                                          | Partitions, drain reasons and their time             |
+| `/webui/operation/api/jobs`, `/webui/slurm/api/jobs` | operator | Every 30 s                                | Recent actions                                       |
+| `/webui/supervision/api/groups`            | operator | When the Hosts page asks, kept 10 minutes           | The Groups tab (proposed, `lab/reference/README.md`) |
+
+- The summaries follow the packs' contract 1 (`SummaryV1` in `src/data/wire.ts`). A pack whose summary is a 404 counts as not installed.
+- The federator's `groups` of each host give its rack, hardware and OS. They are a proposal too: without them, those are not known.
+- Slurm gives the time of a reason with no zone: set `slurm.timeZone` in `config.json` to the zone of the Slurm server (README, "The Slurm server's time zone").
 
 ## Labels BBUI relies on
 
@@ -165,4 +182,4 @@ A silence made from the UI matches on `alertname` and `host` equal (`silence` in
 
 ## Keeping this page true
 
-When a metric, a recording rule, a PromQL or LogQL expression, an alert name or a label changes in the files named above, change the row here. The files to check are `src/data/wire.ts`, `src/data/promql.ts`, `src/data/hostOf.ts`, `src/data/range.ts`, `src/config.ts`, `src/pages/logql.ts`, `src/sim/inventory.ts`, `src/sim/alerts.ts` and `src/sim/rules.ts`. The lab's columns and paragraphs follow `lab/reference/`, `lab/config/demo.yml` and `lab/config/rules/prod/`.
+When a metric, a recording rule, a PromQL or LogQL expression, an alert name or a label changes in the files named above, change the row here. The files to check are `src/data/wire.ts`, `src/data/promql.ts`, `src/data/hostOf.ts`, `src/data/range.ts`, `src/live/reads.ts`, `src/config.ts`, `src/pages/logql.ts`, `src/sim/inventory.ts`, `src/sim/alerts.ts` and `src/sim/rules.ts`. The lab's columns and paragraphs follow `lab/reference/`, `lab/config/demo.yml` and `lab/config/rules/prod/`.
