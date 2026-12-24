@@ -136,14 +136,14 @@ describe('MetricTiles threshold lines', () => {
         r.condition?.value === 85 ? { ...r, condition: { ...r.condition, value: 95 } } : r
       );
     const rules = { data: hotter, at: 0, failure: null };
-    await tiles({ rules: { subscribe: () => () => {}, get: () => rules } });
+    await tiles({ rules: { ...simulator.rules, get: () => rules } });
     expect(scales.get('Temperature')).toEqual({ min: 20, max: 95 });
   });
 
   it('has the curve alone, with no colour and no text, while the rules are unknown', async () => {
     const failure = { kind: 'down' as const, message: 'down', since: 0, count: 3 };
     const rules = { data: null, at: null, failure };
-    await tiles({ rules: { subscribe: () => () => {}, get: () => rules } });
+    await tiles({ rules: { ...simulator.rules, get: () => rules } });
     expect(intents.get('Memory used')).toBe('neutral');
     expect(lines.get('Memory used')).toEqual([]);
     expect(tooltips.get('Memory used')!(93)).toBe('93 %');

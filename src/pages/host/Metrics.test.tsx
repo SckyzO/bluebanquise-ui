@@ -421,7 +421,7 @@ function driven() {
     ...sim,
     subscribe,
     getSnapshot: () => snapshot,
-    rules: { subscribe, get: () => part },
+    rules: { subscribe, get: () => part, refresh: () => {} },
     queryCovered,
     queryRange,
   };
@@ -531,6 +531,7 @@ describe('the thresholds of the alert rules', () => {
     await open(source, 'c001');
     expect(charts.size).toBe(4);
     expect(beside('Memory used')).toBe(NO_THRESHOLD);
+    expect(within(card('Memory used')).queryByRole('link')).toBeNull();
     expect(within(card('Memory used')).queryByText(/^(warning|critical) /)).toBeNull();
     expect(linesOf('Memory used')).toEqual([]);
     expect(chartOf('Memory used').referenceBands).toEqual([]);
@@ -548,6 +549,12 @@ describe('the thresholds of the alert rules', () => {
       expect(beside(title), title).toBeNull();
     }
     expect(queryCovered).toHaveBeenCalledTimes(2);
+  });
+
+  it("links the rule's name to its row in the Rules tab", async () => {
+    await open(driven().source, 'mg1');
+    const link = within(card('Memory used')).getByRole('link', { name: 'HostOutOfMemory' });
+    expect(link).toHaveAttribute('href', '/alerts?tab=rules&q=HostOutOfMemory');
   });
 
   it('colours the value in red above the critical threshold, and says so', async () => {
@@ -854,6 +861,8 @@ describe('the thresholds of the alert rules', () => {
           state: 'firing',
           activeAt: NOW - 11 * MINUTE,
           keepFiringSince: null,
+          ignored: false,
+          labels: {},
         },
       ],
     });
@@ -890,6 +899,19 @@ describe('the thresholds of the alert rules', () => {
     expect(linesOf('Memory used')).toEqual([90, 95]);
     await show('mg1', false);
     expect(linesOf('Memory used')).toEqual([95]);
+  });
+
+  it('says that the site ignores an alert, with no colour of its own', async () => {
+    const { source, publish, snapshot } = driven();
+    await open(source, 'mg1');
+    await publish({ ruleAlerts: snapshot().ruleAlerts.map((a) => ({ ...a, ignored: true })) });
+    expect(beside('Memory used')).toBe('Ignored by BBUI HostOutOfMemory, warning, fires in 2 min');
+    const { className } = within(card('Memory used')).getByText('Ignored by BBUI');
+    await publish({ ruleAlerts: snapshot().ruleAlerts.map((a) => ({ ...a, ignored: false })) });
+    // Neutral, as "Pending" is.
+    expect(within(card('Memory used')).getByText('Pending')).toHaveClass(className, {
+      exact: true,
+    });
   });
 
   it('reads the alerts of this host alone', async () => {

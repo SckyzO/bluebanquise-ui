@@ -59,15 +59,25 @@ export interface AlertGroup {
   hosts: string;
 }
 
-const RANK = new Map(SEVERITIES.map((s, i) => [s, i]));
+/** 0 for the worst. */
+export const rankOf = (severity: Alert['severity']) => SEVERITIES.indexOf(severity);
+
+/** The items of each name, in the order the names first appear. */
+export function byName<T extends { name: string }>(list: T[]): Map<string, T[]> {
+  const named = new Map<string, T[]>();
+  for (const one of list) {
+    const same = named.get(one.name);
+    if (same === undefined) named.set(one.name, [one]);
+    else same.push(one);
+  }
+  return named;
+}
 
 /** Alerts by alertname, the worst severity first, then the most firing, then by name. */
 export function groupAlerts(alerts: Alert[]): AlertGroup[] {
-  const byName = new Map<string, Alert[]>();
-  for (const a of alerts) byName.set(a.name, [...(byName.get(a.name) ?? []), a]);
-  const groups = [...byName].map(([name, list]): AlertGroup => {
+  const groups = [...byName(alerts)].map(([name, list]): AlertGroup => {
     const severity = list.reduce<Alert['severity']>(
-      (worst, a) => (RANK.get(a.severity)! < RANK.get(worst)! ? a.severity : worst),
+      (worst, a) => (rankOf(a.severity) < rankOf(worst) ? a.severity : worst),
       list[0]!.severity
     );
     return {
@@ -81,8 +91,6 @@ export function groupAlerts(alerts: Alert[]): AlertGroup[] {
   });
   return groups.sort(
     (a, b) =>
-      RANK.get(a.severity)! - RANK.get(b.severity)! ||
-      b.firing - a.firing ||
-      (a.name < b.name ? -1 : 1)
+      rankOf(a.severity) - rankOf(b.severity) || b.firing - a.firing || (a.name < b.name ? -1 : 1)
   );
 }

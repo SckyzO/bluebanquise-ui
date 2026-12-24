@@ -55,8 +55,10 @@ describe('limitsOf', () => {
       query: '',
       forMs: 0,
       keepFiringMs: 0,
+      evaluated: true,
       error: null,
       condition: { measure: 'instance:node_memory_available:percent', op: '<', value },
+      ignored: false,
     })!;
   const thresholds = (warning: number | null, critical: number | null): Thresholds => ({
     warning: warning === null ? null : line('warning', warning),

@@ -59,7 +59,7 @@ function fakeSource(
     queryRange: unused,
     queryGpuRange,
     queryGpus,
-    rules: { subscribe: () => () => {}, get: () => NO_PART },
+    rules: { subscribe: () => () => {}, get: () => NO_PART, refresh: () => {} },
     queryCovered: () => Promise.resolve(new Set()),
     act: {
       ack: unused,

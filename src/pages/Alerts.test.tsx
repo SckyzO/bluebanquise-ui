@@ -10,6 +10,7 @@ import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { NO_PART } from '../data/normalize/parts';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput, useGlobalShortcuts } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
@@ -23,6 +24,9 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
 }));
+
+// jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
+Element.prototype.scrollIntoView = () => {};
 
 afterEach(() => vi.clearAllMocks());
 
@@ -1377,5 +1381,151 @@ describe('the filters in the URL', () => {
     renderAlerts('operator', createSimulatorSource(), '/?severity=bogus&state=nope');
     expect(screen.getByRole('button', { name: 'Critical', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
+  });
+});
+
+describe('the tabs', () => {
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+  /** The simulator, whose reads of the alert rules are counted. */
+  const watched = () => {
+    const base = createSimulatorSource();
+    const subscribe = vi.fn(base.rules.subscribe);
+    return { base, subscribe, source: { ...base, rules: { ...base.rules, subscribe } } };
+  };
+
+  it.each(['viewer', 'operator'] as const)(
+    'are Alerts and Rules, with their counts, for a %s',
+    (role) => {
+      renderAlerts(role);
+      expect(tab(/^Alerts/)).toHaveTextContent(/^Alerts11$/);
+      expect(tab(/^Rules/)).toHaveTextContent(/^Rules14$/);
+      expect(tab(/^Alerts/)).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(tab(/^Rules/));
+      expect(search()).toBe('?tab=rules');
+      expect(screen.getByRole('table', { name: 'Rules' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('Filter alerts')).toBeNull();
+      fireEvent.click(tab(/^Alerts/));
+      expect(search()).toBe('');
+      expect(screen.getByLabelText('Filter alerts')).toBeInTheDocument();
+    }
+  );
+
+  it('count nothing before the first answers', () => {
+    const base = createSimulatorSource();
+    const from = base.getSnapshot();
+    // The pending ones come from Prometheus, which has answered.
+    const snapshot: Snapshot = {
+      ...from,
+      alerts: from.alerts.filter((a) => a.state === 'pending'),
+      reads: { ...from.reads, alerts: { asOf: null, failure: null } },
+    };
+    expect(snapshot.alerts).toHaveLength(1);
+    renderAlerts('operator', {
+      ...base,
+      getSnapshot: () => snapshot,
+      rules: { ...base.rules, get: () => NO_PART },
+    });
+    expect(tab(/^Alerts/)).toHaveTextContent(/^Alerts$/);
+    expect(tab(/^Rules/)).toHaveTextContent(/^Rules$/);
+  });
+
+  it('read the rules on Rules alone', () => {
+    const { source, subscribe } = watched();
+    renderAlerts('operator', source);
+    expect(subscribe).not.toHaveBeenCalled();
+    fireEvent.click(tab(/^Rules/));
+    expect(subscribe).toHaveBeenCalled();
+  });
+
+  it('drop the filters of the tab they leave, in the same entry', () => {
+    renderAlerts('operator', undefined, [
+      '/other',
+      '/?x=1&severity=critical&state=firing&q=disk&rack=r01',
+    ]);
+    fireEvent.click(tab(/^Rules/));
+    expect(search()).toBe('?x=1&tab=rules');
+    fireEvent.click(screen.getByRole('button', { name: /^Critical/ }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'memory' } });
+    expect(search()).toBe('?x=1&tab=rules&rule=critical&q=memory');
+    // The open tab, again, changes nothing.
+    fireEvent.click(tab(/^Rules/));
+    expect(search()).toBe('?x=1&tab=rules&rule=critical&q=memory');
+    fireEvent.click(tab(/^Alerts/));
+    expect(search()).toBe('?x=1');
+    fireEvent.click(screen.getByText('Back in history'));
+    expect(screen.getByTestId('path')).toHaveTextContent('/other');
+  });
+
+  it('are Alerts for an unknown one, and for a link that names none', () => {
+    renderAlerts('operator', undefined, '/?tab=bogus&severity=critical');
+    expect(tab(/^Alerts/)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Critical', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Warning', pressed: false })).toBeInTheDocument();
+  });
+
+  it('take the reader from a rule to its alerts', () => {
+    renderAlerts('operator', undefined, '/?tab=rules&rule=firing');
+    fireEvent.click(screen.getByRole('link', { name: /^Alerts of NodeDown: / }));
+    expect(search()).toBe('?q=NodeDown');
+    expect(tab(/^Alerts/)).toHaveAttribute('aria-selected', 'true');
+    expect(headers().map((h) => h.dataset.group)).toEqual(['NodeDown']);
+  });
+
+  it('link to the alerts of Prometheus on Rules, and to Alertmanager on Alerts', () => {
+    const source = createSimulatorSource();
+    renderAlerts('operator', source, '/?tab=rules', 'local', source.director);
+    expect(screen.queryByRole('button', { name: 'Alertmanager' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Prometheus' }));
+    expect(toast).toHaveBeenCalledWith(
+      'Prometheus',
+      expect.objectContaining({ description: 'Would open http://mg1:9090/alerts' })
+    );
+    fireEvent.click(tab(/^Alerts/));
+    expect(screen.queryByRole('button', { name: 'Prometheus' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
+  });
+
+  it('show the new threshold of a rule file reloaded while Rules is open', () => {
+    const base = createSimulatorSource();
+    let part = base.rules.get();
+    let publish = () => {};
+    const subscribe = (listener: () => void) => {
+      publish = listener;
+      return () => {};
+    };
+    renderAlerts(
+      'operator',
+      { ...base, rules: { ...base.rules, subscribe, get: () => part } },
+      '/?tab=rules&q=HostOutOfMemory'
+    );
+    const row = () => screen.getByRole('row', { name: /^HostOutOfMemory/ });
+    expect(row()).toHaveTextContent('Warning< 10Critical< 5');
+    const field = screen.getByRole('searchbox');
+    const data = part.data!.map((rule) =>
+      rule.condition?.value === 10 ? { ...rule, condition: { ...rule.condition, value: 12 } } : rule
+    );
+    act(() => {
+      part = { data, at: Date.now(), failure: null };
+      publish();
+    });
+    expect(row()).toHaveTextContent('Warning< 12Critical< 5');
+    // The same page: what was typed in it stays.
+    expect(screen.getByRole('searchbox')).toBe(field);
+    expect(field).toHaveValue('HostOutOfMemory');
+  });
+
+  it('ask for the rules again on Retry', () => {
+    const base = createSimulatorSource();
+    const refresh = vi.fn();
+    const failure = { kind: 'down', message: 'No.', since: 0, count: 1 } as const;
+    const part = { data: null, at: null, failure };
+    renderAlerts(
+      'operator',
+      { ...base, rules: { ...base.rules, get: () => part, refresh } },
+      '/?tab=rules'
+    );
+    expect(tab(/^Rules/)).toHaveTextContent(/^Rules$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });

@@ -85,6 +85,12 @@ export function alertmanagerAlertUrl(
   ]);
 }
 
+/** The alerts page of Prometheus: its alert rules, with what they alert on. */
+export function prometheusAlertsUrl(links: Config['links']): string | null {
+  if (links.prometheus === null) return null;
+  return `${links.prometheus.replace(/\/+$/, '')}/alerts`;
+}
+
 /** The Prometheus expression browser on every series of the host. */
 export function prometheusUrl(
   links: Config['links'],

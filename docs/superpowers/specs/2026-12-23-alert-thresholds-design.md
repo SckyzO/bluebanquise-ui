@@ -191,7 +191,7 @@ The Memory and Temperature tiles draw both lines and write "warning 90 %, critic
 | Then held | `keep_firing_for`, "No" for 0. Same rule when they differ |
 | Now | "4 firing" and the folded node list, "whole cluster" without a host, "1 pending", "1 silenced", or "Quiet" |
 
-- **Order** (my call): firing first, the worst severity first, then by name. Rule and Now sort.
+- **Order** (my call): firing first, the worst severity first, then in error, pending, silenced and inhibited, then the rest. By name inside each group. Rule and Now sort.
 - **Chips:** All, Firing now, Critical, Warning, Info, each with its count of rows. **Search** on the name and the expression, kept in the address (`q`), as the link from a chart uses it.
 - **Now** links to the Alerts tab filtered on that name.
 - **Without fresh alerts from Prometheus**, by the same rule as on a chart, a row with no known alert reads "Unknown", not "Quiet", and the "Firing now" chip has no count (my call).
