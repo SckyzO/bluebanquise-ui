@@ -190,7 +190,7 @@ BBUI knows three series. A rule draws a line when it compares one of them, with 
 | `instance:node_memory_available:percent` | Memory used | `<` or `<=` | 100 minus the number |
 | `node_hwmon_temp_celsius`                | Temperature | `>` or `>=` | the number           |
 
-For example, `instance:node_memory_available:percent{fn!="fn_compute"} < 10` draws a line at 90 %, on the hosts its matchers keep. A rule written another way has no line: one that computes the percentage itself, or that joins two conditions with `and`. An `info` rule has none either.
+For example, `instance:node_memory_available:percent{fn!="fn_compute"} < 10` draws a line at 90 %, on the hosts its matchers keep. A rule written another way has no line: one that computes the percentage itself, or that joins two conditions with `and`. An `info` rule has none either. A rule with no `severity` label, or with a value other than `critical`, `warning` and `info`, counts as a warning.
 
 BBUI asks Prometheus which of these rules cover the host, by the labels of [the section above](#which-host-an-alert-is-about). When two rules of the same severity cover it, the line is the lowest.
 

@@ -114,21 +114,22 @@ export interface AlertRule {
 - `== `, `!=` and an `info` rule draw nothing.
 - The matchers are read by `parseMatchers`, which comes with PR 2a of #131. A selector it cannot read draws nothing.
 
-**Coverage.** For each rule that could draw a line, BBUI asks Prometheus whether the rule's selector has a sample for this host over the chart's range:
+**Coverage.** For each rule that could draw a line, BBUI asks Prometheus whether the rule's selector has a sample for this host over the chart's range. For the host `login.a` over 30 minutes:
 
 ```
 count(
-  present_over_time(<series>{<the rule's matchers>, host="mg1"}[<range>])
-  or present_over_time(<series>{<the rule's matchers>, node="mg1"}[<range>])
-  or present_over_time(<series>{<the rule's matchers>, instance=~"mg1(-bmc)?(:[0-9]+)?"}[<range>])
+  present_over_time(instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter",host="login.a"}[1800s])
+  or present_over_time(instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter",host="",node="login.a"}[1800s])
+  or present_over_time(instance:node_memory_available:percent{job!~"fn_(compute|gpu)_node_exporter",host="",node="",instance=~"login\\.a(-bmc)?(:[0-9]+)?"}[1800s])
 )
 ```
 
-- The three branches are those of the host's other queries (`src/data/promql.ts`, PR 2b of #131), with the site's own label settings.
+- The three branches are those of the host's other queries (`src/data/promql.ts`, PR 2b of #131), with the site's own label settings. Each one leaves out the series that a label before it names.
 - Over the range, not at this instant: a host that has just gone down keeps the lines its curve was drawn with.
 - Rules with the same selector share one query. It runs when the host, the range or the rules change, not at every refresh.
 - When two rules of one severity cover the host, the line is the one reached first. The text beside the chart still speaks of any of them that fires.
 - A failed query is asked again at the next read of the rules. A host that had no sample and comes back is asked again too.
+- While a selector has no sample for this host, it is asked again at each read of the rules, alone: a node that comes back can have its first memory point before Prometheus has recorded the series of the rule. A selector that covers the host is not asked again until the host, the range or the rules change, and a failure takes no line away.
 
 **Known limit** (my call): the Temperature chart draws the hottest sensor. A rule may leave a sensor out, as the production one does with two chips. If that sensor is the hottest, the value can turn amber with no alert. The rule beside the chart then shows no state.
 
@@ -151,15 +152,15 @@ On Memory used and Temperature, as in the mockup:
 | No line to draw on this host | No alert threshold to draw for this host |
 | The rules never answered | Thresholds unknown: Prometheus did not give its rules |
 | The rules answered, the alerts did not | `HostOutOfMemory` fires after 5 min above, alert state unknown |
-| Nothing wrong, but Prometheus cannot evaluate one of the rules of the chart (my call) | The lines stay. The same text: `HostOutOfMemory` fires after 5 min above, alert state unknown |
+| Nothing wrong, but Prometheus cannot evaluate one of the rules of the chart (my call) | `HostOutOfMemory` fires after 5 min above, alert state unknown |
 
 - **The state is Prometheus's own**, from `GET /api/v1/alerts`, which gives the pending and the firing alerts with the time each became active. BBUI already reads this route, and keeps only the pending ones today. Alertmanager says whether the alert is silenced or inhibited. Reading "firing" from Alertmanager alone would leave a hole: for some seconds, or for good when Prometheus cannot reach it, an alert is no longer pending and not there yet, and the text would say that all is well.
-- BBUI never decides by itself that an alert should fire. With several, the worst severity that fires is shown, then the worst pending. When a rule gives one alert per sensor, one still above the threshold comes before a held one, then the oldest counts. When all are held, the last one to end counts: until then, the rule still fires on the host. I decided this on 2026-12-24.
+- BBUI never decides by itself that an alert should fire. With several, the worst severity that fires is shown, then the worst that is silenced or inhibited, then the worst pending. When a rule gives one alert per sensor, one still above the threshold comes before a held one, then the oldest counts. When all are held, the last one to end counts: until then, the rule still fires on the host. I decided this on 2026-12-24.
 - **"For 3 min"** counts from the end of the rule's `for`.
 - **"Fires in"** is the pending alert's start plus `for`. Past that time, the text says "fires at the next evaluation" (my call).
 - **"Held"** is when Prometheus gives the alert a `keepFiringSince`, the time its condition ended. "Ends in" is that time plus `keep_firing_for`. Past it, the text says "ends at the next evaluation" (my call).
 - **Without `for`**, "fires at once above" replaces "fires after …".
-- **"Alert state unknown"** (my call) shows when Prometheus's alerts never answered, or their last answer is stale by the rule of #131 (three periods). A silent Alertmanager does not hide a state, only whether it is silenced. An alert already read as firing or pending keeps its text; only "nothing wrong" is not said without proof.
+- **"Alert state unknown"** (my call) shows when Prometheus's alerts never answered, or their last answer is stale by the rule of #131 (three periods). A silent Alertmanager does not hide a state, only whether it is silenced. An alert already read as firing or pending keeps its text; only "nothing wrong" is not said without proof. The lines stay, here and for a rule that Prometheus cannot evaluate.
 - **While the card says "No sample"**, there is no text.
 - **On pause** (my call), the text freezes with the chart and the value. An alert that starts after the pause would otherwise sit beside an older value, and read as held.
 - **With no answer yet**, the text is empty rather than wrong.
