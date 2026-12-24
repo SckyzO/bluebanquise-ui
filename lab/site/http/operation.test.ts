@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { OperationConsole } from '../../../src/data/wire';
+import { consolePush } from '../../../src/sim/operation';
 import { packJobs } from '../../../src/sim/serialize/jobs';
 import { consoleWire } from '../../../src/sim/serialize/console';
 import { operationSummary } from '../../../src/sim/serialize/operation';
@@ -30,6 +32,23 @@ describe('the console', () => {
     const { offset, inode } = consoleWire(pack.world.byName.get('c001')!);
     const res = await pack.call('GET', `api/hosts/c001/console?offset=${offset}&inode=${inode}`);
     expect(res.json()).toEqual({ offset, inode, reset: false, text: '' });
+  });
+
+  it('gives what was written since the offset of the last answer', async () => {
+    const first = (await pack.call('GET', 'api/hosts/c001/console')).json() as OperationConsole;
+    consolePush(pack.world, pack.world.byName.get('c001')!, 'root', Date.UTC(2026, 11, 24, 9, 30));
+    const res = await pack.call(
+      'GET',
+      `api/hosts/c001/console?offset=${first.offset}&inode=${first.inode}`
+    );
+    // The line feed ends the prompt, which was still open.
+    const text = '\n2026-12-24 09:30:00 root';
+    expect(res.json()).toEqual({
+      offset: first.offset + text.length,
+      inode: first.inode,
+      reset: false,
+      text,
+    });
   });
 
   it('answers 400 for an offset that is not a number', async () => {

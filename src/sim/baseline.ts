@@ -8,7 +8,7 @@ import { HOUR } from '../data/validate';
 import { computeAlerts } from './alerts';
 import { addLogbookEntry, addNote, claimHosts, markRead, recordAction } from './bbui';
 import { genLogs } from './logs';
-import { initialConsole } from './operation';
+import { consolePush, initialConsole, NO_BMC } from './operation';
 import { createPlan } from './planner';
 import { uuid, uuidFromSix } from './rng';
 import { forMs } from './rules';
@@ -283,11 +283,11 @@ function baselineAlerts(w: World, now: number): void {
 
 /** Puts a new world in the baseline state. */
 export function baseline(w: World, now: number): void {
-  for (const h of w.hosts) h.console = initialConsole(h.inv.name);
+  for (const h of w.hosts) h.console = initialConsole(h.inv.name, h.upAt);
   const dmesg = 'ssh_check_dmesg_errors';
   const ext4 =
     'EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0';
-  host(w, 'c017').console.push(`[10834.551902] ${ext4}`);
+  consolePush(w, host(w, 'c017'), `[10834.551902] ${ext4}`, now - 3 * HOUR);
   latch(w, 'c017', { [dmesg]: ext4 }, now - 3 * HOUR);
   drain(w, 'c017', `[supervision] ${dmesg}`, now - 3 * HOUR + 2000);
   pushEvent(
@@ -324,7 +324,7 @@ export function baseline(w: World, now: number): void {
   });
 
   const bmc = required(host(w, 'c330').inv.bmcIp, 'the BMC address of c330');
-  host(w, 'c330').power = { state: 'bmc', detail: 'Redfish timeout after 10 s' };
+  host(w, 'c330').power = { state: 'bmc', detail: NO_BMC };
   latch(
     w,
     'c330',
@@ -337,7 +337,6 @@ export function baseline(w: World, now: number): void {
     drain(w, name, '[jdoe] DIMM B2 swap', now - 2 * HOUR);
   }
   host(w, 'c212').power = { state: 'off', detail: '' };
-  host(w, 'c212').console.push('[conman] power off through bluebanquise-power');
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);

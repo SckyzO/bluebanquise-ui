@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { gpuSample } from './metrics';
+import { NO_BMC } from './operation';
 import { serialize } from './serialize';
 import { ack, maintStart, maintStop, probe, probePass } from './supervision';
 import { STEPS } from './steps';
@@ -195,7 +196,7 @@ describe('probePass', () => {
     expect(h.sup.failed).not.toHaveProperty('check_bmc');
     expect(names).toContain('check_bmc');
 
-    h.power = { state: 'bmc', detail: 'Redfish timeout after 10 s' };
+    h.power = { state: 'bmc', detail: NO_BMC };
     probePass(w, h, NOW + 1000);
     expect(Object.keys(h.sup.failed)).toEqual(['check_bmc']);
   });
@@ -203,7 +204,7 @@ describe('probePass', () => {
   it('a host that lost its power fails the gate, every via-SSH check and bmc', () => {
     const w = createWorld(NOW);
     const h = host(w, 'c129');
-    h.power = { state: 'bmc', detail: 'Redfish: no route to host (rack power lost)', lost: true };
+    h.power = { state: 'bmc', detail: NO_BMC, lost: true };
     probePass(w, h, NOW);
     expect(Object.keys(h.sup.failed)).toEqual([
       'ssh',

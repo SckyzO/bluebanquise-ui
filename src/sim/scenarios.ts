@@ -7,7 +7,7 @@ import { actionName } from '../data/actionNames';
 import type { ActionRequest } from '../data/runAction';
 import type { StoreActions } from '../data/source';
 import { GPU_MODEL, xidLine } from './gpus';
-import { bootSequence, consolePush } from './operation';
+import { bootSequence, consolePush, NO_BMC } from './operation';
 import { endPlanNow, startPlanNow } from './planner';
 import { forMs } from './rules';
 import { loseNode, restoreNode } from './slurm';
@@ -309,11 +309,7 @@ const rack: Scenario = {
         rackHosts().forEach((name, i) =>
           later(i * 90, (w) => {
             const h = host(w, name);
-            h.power = {
-              state: 'bmc',
-              detail: 'Redfish: no route to host (rack power lost)',
-              lost: true,
-            };
+            h.power = { state: 'bmc', detail: NO_BMC, lost: true };
             loseNode(w, h);
             probePass(w, h, w.now, later);
           })
@@ -339,7 +335,7 @@ const rack: Scenario = {
           later(i * 70, (w) => {
             const h = host(w, name);
             h.power = { state: 'on', detail: '' };
-            const up = bootSequence(w, h, 0, 'on');
+            const up = bootSequence(w, h, 0);
             after(w, up, () => {
               if (h.power.state === 'on') restoreNode(w, h);
             });

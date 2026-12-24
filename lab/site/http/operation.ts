@@ -28,15 +28,12 @@ function consoleOf({ world, params, query }: Ctx): Reply {
   const h = world.byName.get(host);
   if (h === undefined)
     return { status: 404, body: { error: `${host} has no BMC in the inventory` } };
-  const current = consoleWire(h);
   const [offset, inode] = [query.get('offset'), query.get('inode')];
-  if (offset === null && inode === null) return ok(current);
+  if (offset === null && inode === null) return ok(consoleWire(h));
   if (!isInteger(offset) || !isInteger(inode)) {
     return { status: 400, body: { error: 'offset and inode must be numbers' } };
   }
-  return Number(offset) === current.offset && Number(inode) === current.inode
-    ? ok({ offset: current.offset, inode: current.inode, reset: false, text: '' })
-    : ok(current);
+  return ok(consoleWire(h, { offset: Number(offset), inode: Number(inode) }));
 }
 
 /** Power or boot: `field` of the body is one of `allowed`, then the hosts, then the job. */
