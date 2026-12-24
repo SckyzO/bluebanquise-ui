@@ -19,7 +19,7 @@ import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from '../components/actions/NodeActionDialogs';
 import { useNodeAction } from '../components/actions/useNodeAction';
 import type { Snapshot } from '../data/model';
-import { noDataText } from '../data/noData';
+import { HOST_LIST, noDataText } from '../data/noData';
 import { fold } from '../data/nodeset';
 import { statesKnown } from '../data/packs';
 import { useSnapshot, useSource } from '../data/source';
@@ -201,7 +201,7 @@ export function Palette({
         <CommandPalette.List>
           <CommandPalette.Empty>
             {canRead && inventoryRead.asOf === null
-              ? `No page matches. ${noDataText({ read: inventoryRead, source: 'the host list' })}`
+              ? `No page matches. ${noDataText({ read: inventoryRead, source: HOST_LIST })}`
               : 'Nothing matches.'}
           </CommandPalette.Empty>
           {/* First, so that Enter on an exact host name opens it; "Show these hosts" is one arrow key away, the node-set actions two. */}

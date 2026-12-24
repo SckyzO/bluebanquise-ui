@@ -33,7 +33,10 @@ export function reasonOf(summary: ReadState, list: ReadState): ReadState {
   return !holds(list.failure) && summary.asOf === null ? summary : list;
 }
 
+/** How a sentence names the host list, as what a read asks. */
+export const HOST_LIST = 'the host list';
+
 /** The host list, which every count of hosts needs, while it has not answered. */
 export function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
-  return reads.inventory.asOf === null ? { read: reads.inventory, source: 'the host list' } : null;
+  return reads.inventory.asOf === null ? { read: reads.inventory, source: HOST_LIST } : null;
 }

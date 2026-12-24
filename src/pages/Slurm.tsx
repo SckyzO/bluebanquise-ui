@@ -8,6 +8,7 @@ import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
 import type { Snapshot } from '../data/model';
+import { HOST_LIST } from '../data/noData';
 import { readRefreshError } from '../data/refreshError';
 import { DrainForm } from './slurm/DrainForm';
 import { Jobs } from './slurm/Jobs';
@@ -25,7 +26,7 @@ const selectReads = (s: Snapshot) => s.reads;
 function OldData() {
   const reads = useSnapshot(selectReads);
   const errors = new Set([
-    readRefreshError(reads.inventory, 'the host list'),
+    readRefreshError(reads.inventory, HOST_LIST),
     ...[reads.slurmSummary, reads.slurmHosts, reads.slurmJobs].map((r) =>
       readRefreshError(r, 'Slurm')
     ),

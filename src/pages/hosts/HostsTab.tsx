@@ -19,7 +19,7 @@ import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import { factText, knownFacts } from '../../data/inventoryFacts';
 import type { Host, PackId, Snapshot } from '../../data/model';
-import { noDataText, waitingForHosts } from '../../data/noData';
+import { HOST_LIST, noDataText, waitingForHosts } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import {
   hasOperation,
@@ -42,7 +42,7 @@ const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
 const NOT_IN_SUPERVISION = 'Not in Supervision';
 
 /** The reads whose last answer the list shows, and what each asks. */
-const LIST_READS = [{ key: 'inventory', source: 'the host list' }, ...SUMMARY_READS] as const;
+const LIST_READS = [{ key: 'inventory', source: HOST_LIST }, ...SUMMARY_READS] as const;
 
 /** The pack each of these columns reads. */
 const COLUMN_PACKS: Partial<Record<string, PackId>> = {
