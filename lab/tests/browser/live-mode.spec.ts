@@ -32,11 +32,11 @@ test.describe('an operator', () => {
     const sidebar = page.locator('aside');
     for (const { name, shows } of [
       { name: 'Operations', shows: 'Not connected yet' },
-      { name: 'Hosts', shows: 'Not connected yet' },
-      { name: 'Slurm', shows: 'Not connected yet' },
+      { name: 'Hosts', shows: /^488 hosts, \d+ need a look$/ },
+      { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
       { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
       { name: 'Logs', shows: 'Not connected yet' },
-      { name: 'Overview', shows: 'This card needs the Supervision pack.' },
+      { name: 'Overview', shows: 'This card needs the details of each host.' },
     ]) {
       await sidebar.getByRole('link', { name, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();
