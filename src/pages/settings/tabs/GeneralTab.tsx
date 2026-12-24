@@ -1,8 +1,9 @@
 import { FormRow, IconPicker, Input, Repeater, Toggle } from '@sckyzo/cosmos-react';
 import type { Ref } from 'react';
 import { DEFAULT_LINK_ICON, LINK_ICONS, loadAllIcons, useIconName } from '../../../app/linkIcons';
-import { CUSTOM_LINKS_MAX, type Config, type CustomLink } from '../../../config';
+import { CUSTOM_LINKS_MAX, type CustomLink } from '../../../config';
 import type { SettingsFields } from '../fields';
+import { SERVICES } from '../labels';
 import { SettingsSection } from '../SettingsSection';
 import {
   CLUSTER_NAME,
@@ -11,14 +12,6 @@ import {
   linkField,
   parseCustomLinks,
 } from '../useConfigDraft';
-
-const LINKS: { key: keyof Config['links']; label: string }[] = [
-  { key: 'grafana', label: 'Grafana' },
-  { key: 'explore', label: 'Explore' },
-  { key: 'alertmanager', label: 'Alertmanager' },
-  { key: 'prometheus', label: 'Prometheus' },
-  { key: 'thanos', label: 'Thanos' },
-];
 
 /**
  * A row's icon. Named by the row; Cosmos adds the picked icon's name: "Icon, Wiki book-open". A
@@ -74,7 +67,7 @@ export function GeneralTab({
         title="Services"
         description="The tools the UI links to, alerts and queries included"
       >
-        {LINKS.map(({ key, label }) => (
+        {SERVICES.map(({ key, label }) => (
           <FormRow key={key} label={label}>
             {text(linkField(key))}
           </FormRow>
