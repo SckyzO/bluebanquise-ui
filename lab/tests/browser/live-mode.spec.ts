@@ -50,6 +50,30 @@ test.describe('an operator', () => {
     expect(seen.refused).toEqual([]);
     expect(seen.errors).toEqual([]);
   });
+
+  test('reads the alert rules Prometheus runs, in the Rules tab', async ({ page }) => {
+    const seen = follow(page);
+    // Not from the Overview: leaving it cancels the reads of its curves, which count as refused.
+    await page.goto('alerts');
+    await page.getByRole('tab', { name: /^Rules/ }).click();
+    const rowOf = (name: string) =>
+      page
+        .getByRole('table', { name: 'Rules' })
+        .getByRole('row')
+        .filter({ has: page.getByText(name, { exact: true }) });
+    const memory = rowOf('HostOutOfMemory');
+    await expect(memory).toContainText('Warning< 10Critical< 5');
+    await expect(memory).toContainText("On the host's Memory used chart");
+    // In no simple form: the whole expression, as Prometheus writes it.
+    await expect(rowOf('HostInstanceFlapping')).toContainText(
+      'changes(up[30m]) > 4 and (time() - node_boot_time_seconds > 600)'
+    );
+    await expect(page.getByText(/^Read from Prometheus .+ ago$/)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    expect(seen.refused).toEqual([]);
+    expect(seen.errors).toEqual([]);
+  });
 });
 
 test.describe('a viewer', () => {

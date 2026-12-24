@@ -256,6 +256,8 @@ describe('fromRuleAlerts', () => {
         state: 'firing',
         activeAt: Date.parse('2026-11-15T12:29:20.123Z'),
         keepFiringSince: Date.parse('2026-11-15T12:40:00.987Z'),
+        ignored: false,
+        labels: { alertname: 'HostOutOfMemory', host: 'c017', severity: 'critical' },
       },
     ]);
   });
@@ -281,12 +283,17 @@ describe('fromRuleAlerts', () => {
     expect(read(wire({ keepFiringSince: '0001-01-01T00:00:00Z' }))[0]!.keepFiringSince).toBeNull();
   });
 
-  it('leaves an ignored alert out', () => {
+  it('keeps an alert the site ignores, and flags it', () => {
     const rules: AlertRules = {
       ...DEFAULT_ALERT_RULES,
       ignore: [{ name: 'alertname', op: '=', value: 'HostOutOfMemory' }],
     };
-    expect(fromRuleAlerts(answer(wire()), rules, null)).toEqual([]);
+    const other = wire({ labels: { alertname: 'NodeDown', host: 'c017' } });
+    const found = fromRuleAlerts(answer(wire(), other), rules, null);
+    expect(found.map((a) => [a.name, a.ignored])).toEqual([
+      ['HostOutOfMemory', true],
+      ['NodeDown', false],
+    ]);
   });
 
   it('gives the same list whatever the order of the answer', () => {

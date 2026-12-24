@@ -372,6 +372,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         if (snapshot.now - rulesPart.at >= RULES_EVERY_MS) rulesPart = rulesReadAt(snapshot.now);
         return rulesPart;
       },
+      refresh() {
+        rulesPart = rulesReadAt(snapshot.now);
+        publish();
+      },
     },
     queryCovered: (q) => new Promise((resolve) => resolve(coveredSelectors(world, q))),
     // The store answers a viewer 403: the journal holds free text. Its refusal rejects.

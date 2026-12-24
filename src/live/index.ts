@@ -157,7 +157,8 @@ export function createLiveSource({
   const alertRules = createPoller({
     read: async (signal) => {
       const { name, url, check } = reads.alertRules;
-      return fromRules(await gate(signal, () => http.json(name, url, check, signal)));
+      const answer = await gate(signal, () => http.json(name, url, check, signal));
+      return fromRules(answer, rules.ignore);
     },
     periodMs: reads.alertRules.periodMs,
     clock,
@@ -320,6 +321,7 @@ export function createLiveSource({
         return () => rulesListeners.delete(listener);
       },
       get: alertRules.part,
+      refresh: alertRules.refresh,
     },
     queryJournal: notConnected,
     queryThread: notConnected,

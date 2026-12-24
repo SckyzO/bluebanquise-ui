@@ -208,10 +208,12 @@ export interface DataSource {
   /**
    * Prometheus' `GET /api/v1/rules`: its alert rules. They are read while someone subscribes, and
    * the last answer is kept. `get` gives the same object until the next answer or failure.
+   * `refresh` reads them now, for those who subscribe.
    */
   readonly rules: {
     subscribe(listener: () => void): () => void;
     get(): Part<AlertRule[]>;
+    refresh(): void;
   };
   /**
    * The selectors, among those of `lines`, that have a sample of the host over

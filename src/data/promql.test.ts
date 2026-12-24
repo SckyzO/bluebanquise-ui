@@ -107,8 +107,10 @@ describe('coverageQuery', () => {
       query: `${measure} < 10`,
       forMs: 300_000,
       keepFiringMs: 0,
+      evaluated: true,
       error: null,
       condition: { measure, op: '<', value: 10 },
+      ignored: false,
     })!;
   const AVAILABLE = 'instance:node_memory_available:percent';
 

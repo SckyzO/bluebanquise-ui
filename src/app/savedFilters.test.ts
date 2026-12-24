@@ -68,6 +68,12 @@ describe('saved filters', () => {
     expect(defaultFilterName('hosts', 'state=error')).toBe('Error');
     expect(defaultFilterName('hosts', '')).toBe('All hosts');
     expect(defaultFilterName('alerts', '')).toBe('All alerts');
+    expect(defaultFilterName('alerts', 'tab=rules')).toBe('All rules');
+    expect(defaultFilterName('alerts', 'tab=rules&rule=critical')).toBe('Rules: critical');
+    expect(defaultFilterName('alerts', 'tab=rules&rule=firing')).toBe('Rules: firing');
+    expect(defaultFilterName('alerts', 'tab=rules&rule=critical&q=memory')).toBe(
+      'Rules: critical, "memory"'
+    );
     // No severity picked is written `severity=`.
     expect(defaultFilterName('alerts', 'severity=&state=firing')).toBe('No severity, firing');
     expect(defaultFilterName('alerts', 'severity=')).toBe('No severity');

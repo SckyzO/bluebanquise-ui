@@ -18,6 +18,9 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   applyAppearance: vi.fn(),
 }));
 
+// jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
+Element.prototype.scrollIntoView = () => {};
+
 const KEY = 'bbui.preferences';
 const stored = (): SavedFilter[] =>
   (JSON.parse(localStorage.getItem(KEY) ?? '{}') as { savedFilters?: SavedFilter[] })
@@ -290,6 +293,24 @@ describe('the Save dialog and the focus', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rack g03' }));
     expect(where()).toBe('/hosts?state=ok&group=rack_g03');
     expect(await screen.findByText('16 of 488 hosts')).toBeInTheDocument();
+  });
+
+  it('saves the filters of the rules, and opens them on Rules again', () => {
+    show('/alerts?tab=rules&rule=critical&q=memory');
+    const dialog = within(openDialog());
+    expect(
+      dialog.getByText(/^Keeps the chip and the search of the rules now set on this page/)
+    ).toBeVisible();
+    expect(dialog.getByLabelText('Name')).toHaveValue('Rules: critical, "memory"');
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Alerts/ }));
+    expect(where()).toBe('/alerts');
+    openSaved();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rules: critical, "memory"' }));
+    expect(where()).toBe('/alerts?tab=rules&rule=critical&q=memory');
+    expect(screen.getByRole('table', { name: 'Rules' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toHaveValue('memory');
+    expect(screen.getByRole('button', { name: /^Critical/, pressed: true })).toBeInTheDocument();
   });
 
   it('describes what each page saves', () => {
