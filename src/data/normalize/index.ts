@@ -17,7 +17,7 @@ import { fromFederator } from './federator';
 import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
-import { fromClusterMetrics, fromPromRange } from './metrics';
+import { fromPromRange } from './metrics';
 import { firstFailure, NO_PART, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
@@ -251,7 +251,6 @@ export function fromWire(
       operation: packJobs.operation.data ?? [],
       slurm: packJobs.slurm.data ?? [],
     }),
-    metrics: fromClusterMetrics(parts.metrics),
     // Client-side: the feed adds them (data/feed.ts).
     notifications: [],
   };

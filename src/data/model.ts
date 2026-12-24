@@ -583,13 +583,6 @@ export interface Snapshot {
   actions: ActionJob[];
   /** Newest first, at most 40 (data/feed.ts). */
   notifications: Notification[];
-  /** The last 30 minutes of the cluster, every 5 s, as Prometheus answers them. */
-  metrics: {
-    /** CPUs allocated over CPUs of the Slurm nodes, 0 to 1. */
-    cpuAllocRatio: Series;
-    /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
-    gpuAllocRatio: Series;
-  };
   /** BBUI's own store, as its board gives it to the user: the same object until it changes. */
   board: Board;
 }

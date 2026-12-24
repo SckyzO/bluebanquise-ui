@@ -7,7 +7,6 @@ import { amAlerts, amSilences, promAlerts } from './alerts';
 import { lokiLogs } from './loki';
 import { packJobs } from './jobs';
 import { audit } from './journal';
-import { clusterMetrics } from './metrics';
 import { operationSummary } from './operation';
 import { slurmHosts, slurmSummary } from './slurm';
 import { slurmrestdJobs } from './slurmrestd';
@@ -28,7 +27,6 @@ export function serialize(w: World, now: number): WireBundle {
     silences: amSilences(w, now),
     pending: promAlerts(w),
     logs: lokiLogs(w),
-    metrics: clusterMetrics(w),
     jobs: slurmrestdJobs(w),
     audit: audit(w),
     supervisionEvents: supervisionEvents(w),

@@ -1,7 +1,7 @@
 // One part per read of a source: its last answer, the time of that answer, and the failure since.
 // The reads of a site answer, fail and come late each on their own.
 import type { FailureKind, InventoryHost, PackId, ReadFailure } from '../model';
-import type { ClusterMetricsWire, PackJob, SummaryV1, WireBundle } from '../wire';
+import type { PackJob, SummaryV1, WireBundle } from '../wire';
 
 /**
  * `data` is the last answer and `at` its time in ms, both null until the first one. `failure` is
@@ -31,18 +31,14 @@ export function firstFailure(reads: Part<unknown>[]): ReadFailure | null {
   return failures.sort((a, b) => a.since - b.since)[0] ?? null;
 }
 
-/**
- * What `fromWire` reads. The summaries and the jobs are one read per pack, the cluster series one
- * per query.
- */
+/** What `fromWire` reads. The summaries and the jobs are one read per pack. */
 export type WireParts = Omit<
   { [K in keyof WireBundle]: Part<WireBundle[K]> },
-  'summaries' | 'metrics' | 'packJobs'
+  'summaries' | 'packJobs'
 > & {
   summaries: Record<PackId, Part<SummaryV1>>;
   /** Supervision keeps no such list on a real site: its part never answers there. */
   packJobs: Record<PackId, Part<PackJob[]>>;
-  metrics: { [K in keyof ClusterMetricsWire]: Part<ClusterMetricsWire[K]> };
   inventory: Part<readonly InventoryHost[]>;
 };
 
@@ -59,7 +55,6 @@ export const NO_PARTS: WireParts = {
   silences: NO_PART,
   pending: NO_PART,
   logs: NO_PART,
-  metrics: { cpuAllocRatio: NO_PART, gpuAllocRatio: NO_PART },
   audit: NO_PART,
   supervisionEvents: NO_PART,
   packJobs: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
@@ -90,10 +85,6 @@ export function partsOf(
     silences: part(wire.silences),
     pending: part(wire.pending),
     logs: part(wire.logs),
-    metrics: {
-      cpuAllocRatio: part(wire.metrics.cpuAllocRatio),
-      gpuAllocRatio: part(wire.metrics.gpuAllocRatio),
-    },
     audit: part(wire.audit),
     supervisionEvents: part(wire.supervisionEvents),
     packJobs: {

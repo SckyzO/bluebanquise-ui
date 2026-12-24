@@ -350,15 +350,6 @@ export interface PromQueryRangeResponse {
   };
 }
 
-/**
- * The ratios the Slurm page reads from the snapshot, one answer each. The Overview asks for its
- * series as range queries (`DataSource.queryRange`).
- */
-export interface ClusterMetricsWire {
-  cpuAllocRatio: PromQueryRangeResponse;
-  gpuAllocRatio: PromQueryRangeResponse;
-}
-
 /** An instant query answers a `vector`: one result per series, its sample at the time asked. */
 export interface PromQueryResponse {
   status: 'success';
@@ -645,8 +636,6 @@ export interface WireBundle {
   pending: PromAlertsResponse;
   /** Loki `GET /loki/api/v1/query_range`. */
   logs: LokiQueryResponse;
-  /** Prometheus `GET /api/v1/query_range`, the last 30 minutes of the cluster series. */
-  metrics: ClusterMetricsWire;
   /**
    * Loki, the AUDIT lines of the pack APIs (`{unit=~"bluebanquise-.*-api"} |= "AUDIT"`): one line
    * per write action, as the journal has it.

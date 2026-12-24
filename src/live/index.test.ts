@@ -95,7 +95,7 @@ describe('createLiveSource', () => {
   it('gives what they answer, in the model of the pages', async () => {
     const { snapshot } = opened();
     await pass(SECOND);
-    const { hosts, inventory, alerts, silences, sources, reads, metrics } = snapshot();
+    const { hosts, inventory, alerts, silences, sources, reads } = snapshot();
     expect(hosts.map((h) => h.name)).toEqual(['c017', 'c018', 'c212', 'c330', 'g042', 'mg1']);
     expect(hosts[0]).toMatchObject({
       group: 'fn_compute',
@@ -118,7 +118,6 @@ describe('createLiveSource', () => {
     expect(sources.loki.state).toBe('unknown');
     expect(reads.inventory.asOf).toBe(START);
     expect(reads.jobs.asOf).toBeNull();
-    expect(metrics.cpuAllocRatio.points).toEqual([]);
     expect(inventory.find((h) => h.name === 'g042')?.gpus).toEqual(
       Array(4).fill('NVIDIA H100 80GB HBM3')
     );
@@ -241,14 +240,7 @@ describe('the snapshots', () => {
     const [first] = snapshots;
     const last = snapshots.at(-1)!;
     expect(last).not.toBe(first);
-    for (const key of [
-      'hosts',
-      'inventory',
-      'silences',
-      'board',
-      'metrics',
-      'unreached',
-    ] as const) {
+    for (const key of ['hosts', 'inventory', 'silences', 'board', 'unreached'] as const) {
       expect(last[key], key).toBe(first![key]);
     }
     expect(last.alerts).not.toBe(first!.alerts);

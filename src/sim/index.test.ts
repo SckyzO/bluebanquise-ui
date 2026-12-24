@@ -124,7 +124,7 @@ describe('createSimulatorSource', () => {
     expect(source.hostDetail('zz9')).toBeNull();
   });
 
-  it('answers a range query for a host series, and the cluster series come with the snapshot', async () => {
+  it('answers a range query for a host series and for a cluster series', async () => {
     const source = createSimulatorSource();
     const { now } = source.getSnapshot();
     const ask = (metric: 'cpu' | 'powerW', host: string) =>
@@ -132,7 +132,13 @@ describe('createSimulatorSource', () => {
     const power = await ask('powerW', 'c001');
     expect(power.name).toBe('ipmi_dcmi_power_consumption_watts');
     expect((await ask('cpu', 'c001')).points).toHaveLength(180);
-    expect(source.getSnapshot().metrics.cpuAllocRatio.points).toHaveLength(360);
+    const ratio = {
+      metric: 'cpuAllocRatio',
+      start: now - 1_800_000,
+      end: now,
+      stepMs: 5000,
+    } as const;
+    expect((await source.queryRange(ratio)).points).toHaveLength(360);
     // c330 has a BMC that does not answer: no power sample, the node exporter still answers.
     expect((await ask('powerW', 'c330')).points).toEqual([]);
     expect((await ask('cpu', 'c330')).points).toHaveLength(180);
