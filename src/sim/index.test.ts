@@ -386,7 +386,7 @@ describe('createSimulatorSource actions', () => {
       expect(page.entries).toHaveLength(Math.min(page.total, query().limit));
       source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       await expect(source.queryJournal(query())).rejects.toThrow(
-        'The journal holds notes and reasons: operators only.'
+        'operator level needed, jdoe is viewer'
       );
       // Back to a role that may read it, the same history comes back.
       source.director.setIdentity({ user: 'jdoe', role: 'admin' });
@@ -397,7 +397,9 @@ describe('createSimulatorSource actions', () => {
       const source = createSimulatorSource();
       await expect(source.queryThread(['c017'], 0)).resolves.toMatchObject({ more: false });
       source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
-      await expect(source.queryThread(['c017'], 0)).rejects.toThrow('operators only');
+      await expect(source.queryThread(['c017'], 0)).rejects.toThrow(
+        'operator level needed, jdoe is viewer'
+      );
     });
 
     it('queryProbeGroups gives the groups in the order written, and refuses a viewer', async () => {
@@ -431,7 +433,7 @@ describe('createSimulatorSource actions', () => {
       const source = createSimulatorSource();
       source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
       source.director.reset();
-      await expect(source.queryJournal(query())).rejects.toThrow('operators only');
+      await expect(source.queryJournal(query())).rejects.toThrow('operator level needed');
     });
   });
 
@@ -464,6 +466,43 @@ describe('createSimulatorSource actions', () => {
     expect(source.hostDetail('c017')?.store.claim).toBeNull();
     expect(listener).toHaveBeenCalledTimes(3);
     unsubscribe();
+  });
+
+  it('a scenario plays while the page shows a viewer', () => {
+    const source = createSimulatorSource();
+    const { director } = source;
+    director.setIdentity({ user: 'akim', role: 'viewer' });
+    director.select('gpu');
+    const { steps } = director.getState().scenario!;
+    steps.forEach((_, i) => {
+      director.next();
+      expect(director.getState()).toMatchObject({ step: i, error: null });
+      // The store ends the claim on a tick, once g042 is back: none runs here.
+      const claim = source.hostDetail('g042')!.store.claim;
+      expect(claim?.by, steps[i].label).toBe(i < 4 ? undefined : 'jdoe');
+    });
+    expect(steps).toHaveLength(8);
+    // The page as a viewer has it: who and when, and no text.
+    const swapped = { by: 'jdoe', at: NOW };
+    expect(source.hostDetail('g042')!.store.logbook).toMatchObject([
+      { ...swapped, text: '', part: null, serial: null, ticket: null },
+    ]);
+    director.setIdentity({ user: 'jdoe', role: 'operator' });
+    expect(source.hostDetail('g042')!.store.logbook).toMatchObject([
+      { ...swapped, text: 'GPU 2 swapped', ticket: 'RMA #4471' },
+    ]);
+  });
+
+  it('a write of the page goes through whatever the role: its own gates decide', () => {
+    const source = createSimulatorSource();
+    source.director.setIdentity({ user: 'jdoe', role: 'viewer' });
+    const note = source.store.addNote(['c001'], 'Not sent to c001: the role was lost', 'jdoe');
+    expect(note).toMatch(/^n-/);
+    const id = source.act.silence(
+      { hosts: ['c001'], endsAt: NOW + 3_600_000, comment: 'PDU' },
+      'jdoe'
+    );
+    expect(() => source.store.linkSilence(id, ['c001'])).not.toThrow();
   });
 
   it("a release of another's claim throws and publishes nothing", () => {

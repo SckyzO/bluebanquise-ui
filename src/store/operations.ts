@@ -1,6 +1,7 @@
 // BBUI's store as one user calls it, in the wire of wire.ts ("BBUI store, API v1"): what the UI's
 // store calls use today, and nothing more. The simulator answers at once (src/sim/store.ts), a
-// server over HTTP, later.
+// server over HTTP, later. The plans and the silence links, which need a worker to run them, are
+// apart: a store with no worker does without.
 import type { JournalQuery } from '../data/model';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
@@ -18,10 +19,11 @@ export type Awaitable<T> = T | Promise<T>;
 /**
  * The store's operations as one user calls them. The author of a write is that user, who comes
  * from the caller (the session, in phase 2), never from a parameter. A refusal throws, or rejects,
- * with the message the user sees, and changes nothing.
+ * with a `StoreError`: its kind, and the message the user sees. It changes nothing. Every write but
+ * `markRead` is refused to a viewer, before anything else is checked.
  */
 export interface StoreOperations {
-  /** `GET /api/v1/hosts/<host>`: what the store keeps about the host. */
+  /** `GET /api/v1/hosts/<host>`: what the store keeps about the host. A viewer gets no text. */
   host(name: string): Awaitable<BbuiHostRecord>;
   /** `GET /api/v1/board?today=`: the user's board, `today` being midnight in their zone. */
   board(today: number): Awaitable<BbuiBoard>;
@@ -41,8 +43,12 @@ export interface StoreOperations {
   release(hosts: string[]): Awaitable<void>;
   /** `PUT /api/v1/me/last-visit`: the user's last visit is now; gives its time, ms. */
   markRead(): Awaitable<number>;
-  /** `PUT /api/v1/first-seen`: a viewer's report changes nothing. */
+  /** `PUT /api/v1/first-seen`: a time later than now is now. */
   reportFirstSeen(at: number, keys: string[]): Awaitable<void>;
+}
+
+/** The operations on the plans and the silence links, as `StoreOperations`: refused to a viewer. */
+export interface PlanOperations {
   /** `POST /api/v1/plans`: gives the plan's id. */
   plan(input: PlanInput): Awaitable<string>;
   /** `POST /api/v1/plans/<id>/cancel`. */

@@ -27,6 +27,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 86_400_000;
 const ISO_NOW = '2026-12-11T09:00:00.000Z';
+const JDOE = { user: 'jdoe', role: 'operator' } as const;
 const POST = { text: 'entry', part: null, serial: null, ticket: null };
 
 // The seeds take the ids before FIRST: twenty entries, five claims that take two ids each (one for
@@ -92,7 +93,7 @@ describe('addNote', () => {
     const note = addNote(w, expand('c[001-004]'), 'PDU A swapped', 'jdoe');
     expect(w.bbui.entries).toHaveLength(count + 1);
     for (const name of ['c001', 'c002', 'c003', 'c004']) {
-      expect(bbuiHost(w, name).notes).toEqual([
+      expect(bbuiHost(w, name, JDOE).notes).toEqual([
         {
           id: note.id,
           hosts: 'c[001-004]',
@@ -102,7 +103,7 @@ describe('addNote', () => {
         },
       ]);
     }
-    expect(bbuiHost(w, 'c005').notes).toEqual([]);
+    expect(bbuiHost(w, 'c005', JDOE).notes).toEqual([]);
   });
 });
 
@@ -313,7 +314,7 @@ describe('one list of entries', () => {
       expect.objectContaining({ id: 'j-25', kind: 'claim', action: 'take' }),
     ]);
     // The host record reads the same rows: no text is stored twice.
-    const record = bbuiHost(w, 'c017');
+    const record = bbuiHost(w, 'c017', JDOE);
     expect(record.notes.map((n) => n.id)).toEqual([id('n')]);
     expect(record.logbook.map((e) => e.id)).toEqual([id('l', 1)]);
   });
@@ -900,7 +901,7 @@ describe('bbuiWorker', () => {
     w.now += MIN;
     bbuiWorker(w, w.now);
     expect(claimOf(w, 'c018')).toBeUndefined();
-    expect(bbuiHost(w, 'c018').claim).toBeNull();
+    expect(bbuiHost(w, 'c018', JDOE).claim).toBeNull();
     // Whoever takes it next takes a free node: a new claim, its own id and time, and a take.
     expect(claimHosts(w, ['c018'], 'mlefevre', false)).toEqual(['c018']);
     expect(claimOf(w, 'c018')).toEqual({
@@ -1087,7 +1088,7 @@ describe('bbuiHost', () => {
     w.now += 60_000;
     addNote(w, ['c017'], 'new', 'mlefevre');
     addNote(w, ['c018'], 'elsewhere', 'jdoe');
-    expect(bbuiHost(w, 'c017')).toEqual({
+    expect(bbuiHost(w, 'c017', JDOE)).toEqual({
       host: 'c017',
       notes: [
         {
@@ -1106,8 +1107,13 @@ describe('bbuiHost', () => {
 
   it('answers an empty list for a host with no note, and throws for an unknown one', () => {
     const w = createWorld(NOW);
-    expect(bbuiHost(w, 'c018')).toEqual({ host: 'c018', notes: [], claim: null, logbook: [] });
-    expect(bbuiHost(w, 'c211').logbook).toEqual([
+    expect(bbuiHost(w, 'c018', JDOE)).toEqual({
+      host: 'c018',
+      notes: [],
+      claim: null,
+      logbook: [],
+    });
+    expect(bbuiHost(w, 'c211', JDOE).logbook).toEqual([
       {
         id: 'l-18',
         text: 'DIMM B2 replaced',
@@ -1118,7 +1124,7 @@ describe('bbuiHost', () => {
         created_at: '2026-12-11T07:30:00.000Z',
       },
     ]);
-    expect(() => bbuiHost(w, 'nope')).toThrow('nope');
+    expect(() => bbuiHost(w, 'nope', JDOE)).toThrow('nope');
   });
 });
 
@@ -1136,7 +1142,6 @@ const query = (change: Partial<JournalQuery>): JournalQuery => ({
 });
 
 describe('boardOf', () => {
-  const JDOE = { user: 'jdoe', role: 'operator' } as const;
   const TODAY = Date.UTC(2026, 11, 11);
   const resume = (w: World, name: string, text: string, outSince: number | null) =>
     recordAction(w, { hosts: [name], action: 'Resume', text, outSince }, 'alice');

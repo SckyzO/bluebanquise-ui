@@ -1,12 +1,15 @@
 // The store's contract: what any store answers to the operations of operations.ts, as the lab's
 // accounts call them. src/sim/store.test.ts runs it on the simulated store, and phase 2's server
-// runs it over HTTP. It reads no clock of its own: every time comes from the harness.
+// runs it over HTTP. The plans have a suite of their own, which a store without them leaves out. It
+// reads no clock of its own: every time comes from the harness.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
 import { fold } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
+import type { ActionRecord } from '../data/runAction';
 import type { Identity } from '../data/source';
-import type { Awaitable, StoreOperations } from './operations';
+import { StoreError, type RefusalKind } from './errors';
+import type { Awaitable, PlanOperations, StoreOperations } from './operations';
 
 /**
  * One store to run the suite on, made fresh for each case. The store's worker does not run during
@@ -20,10 +23,15 @@ export interface StoreHarness {
   as(who: Identity): StoreOperations;
   /** At least three Slurm nodes the store knows, named by no claim, plan or entry. */
   free: string[];
-  /** A node the store knows that is not a Slurm node, named by no claim, plan or entry. */
-  notSlurm: string;
   /** A node the store does not know. */
   unknown: string;
+}
+
+/** One store that also keeps plans and silence links, to run their suite on. */
+export interface PlanHarness extends StoreHarness {
+  as(who: Identity): StoreOperations & PlanOperations;
+  /** A node the store knows that is not a Slurm node, named by no claim, plan or entry. */
+  notSlurm: string;
   /** Makes a silence Alertmanager keeps, on these nodes, and gives its id. */
   silence(hosts: string[]): Awaitable<string>;
 }
@@ -49,15 +57,24 @@ function utcWindow(from: number, to: number): string {
   return `from ${start} to ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end} UTC`;
 }
 
-/** The message a call is refused with, the same for a throw and a rejection. */
-async function refusal(call: () => unknown): Promise<string> {
+/** What a call is refused with, the same for a throw and a rejection. Another error is no refusal. */
+async function refusal(call: () => unknown): Promise<{ kind: RefusalKind; message: string }> {
   try {
     await call();
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    if (e instanceof StoreError) return { kind: e.kind, message: e.message };
+    throw e;
   }
   throw new Error('The store took a call it must refuse.');
 }
+
+// The refusals expected, by kind.
+const refused = (kind: RefusalKind) => (message: string) => ({ kind, message });
+const invalid = refused('invalid');
+const unknown = refused('unknown');
+const conflict = refused('conflict');
+/** What the viewer is told, whatever they asked that a viewer may not. */
+const TOO_LOW = refused('forbidden')('operator level needed, akim is viewer');
 
 /** The store's clock just before and just after a write: the times it stamps lie between. */
 interface Span {
@@ -106,6 +123,33 @@ const pduSwap = (now: number, hosts: string[]): PlanInput => ({
 
 const NO_FIELDS = { part: null, serial: null, ticket: null } as const;
 
+// The board of `who`, today being midnight UTC of the store's day.
+async function readBoard(h: StoreHarness, who: StoreOperations) {
+  const now = h.now();
+  return who.board(now - (now % DAY));
+}
+
+// Runs a write, and gives what it gave with the store's clock around it.
+async function timed<T>(h: StoreHarness, write: () => Awaitable<T>): Promise<[T, Span]> {
+  const from = h.now();
+  const value = await write();
+  return [value, { from, to: h.now() }];
+}
+
+// Runs the writes in turn, and gives the names of those that left the revision where it was.
+async function unmoved(
+  revision: () => Promise<number>,
+  writes: [string, () => Awaitable<unknown>][]
+): Promise<string[]> {
+  const stuck: string[] = [];
+  for (const [what, write] of writes) {
+    const before = await revision();
+    await write();
+    if ((await revision()) <= before) stuck.push(what);
+  }
+  return stuck;
+}
+
 /** Registers the suite under `name`; `harness` gives a fresh store for each case. */
 export function storeContract(name: string, harness: () => Awaitable<StoreHarness>): void {
   describe(name, () => {
@@ -125,20 +169,9 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       viewer = h.as(AKIM);
     });
 
-    // Midnight UTC of the store's day.
-    const today = () => {
-      const now = h.now();
-      return now - (now % DAY);
-    };
-    const boardOf = async (who: StoreOperations) => who.board(today());
+    const boardOf = (who: StoreOperations) => readBoard(h, who);
     const revision = async () => (await boardOf(op)).revision;
-
-    // Runs a write, and gives what it gave with the store's clock around it.
-    async function during<T>(write: () => Awaitable<T>): Promise<[T, Span]> {
-      const from = h.now();
-      const value = await write();
-      return [value, { from, to: h.now() }];
-    }
+    const during = <T>(write: () => Awaitable<T>) => timed(h, write);
 
     it("a note on several nodes is one note, on each node's record", async () => {
       const [id, span] = await during(() => op.addNote([a, b], '  Fan noisy  '));
@@ -158,16 +191,18 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     it('refuses a note on no node, an unknown node, a blank text, two lines or 1001 characters, and writes nothing', async () => {
       const before = await revision();
       const { notes } = await op.host(a);
-      expect(await refusal(() => op.addNote([], 'Fan noisy'))).toBe('A note needs a node.');
-      expect(await refusal(() => op.addNote([a, h.unknown], 'Fan noisy'))).toBe(
-        `${h.unknown} is not in the inventory`
+      expect(await refusal(() => op.addNote([], 'Fan noisy'))).toEqual(
+        invalid('A note needs a node.')
       );
-      expect(await refusal(() => op.addNote([a], '   '))).toBe('A note is required.');
-      expect(await refusal(() => op.addNote([a], 'Fan\nnoisy'))).toBe(
-        'One line only: the note holds a line break.'
+      expect(await refusal(() => op.addNote([a, h.unknown], 'Fan noisy'))).toEqual(
+        unknown(`${h.unknown} is not in the inventory`)
       );
-      expect(await refusal(() => op.addNote([a], 'x'.repeat(1001)))).toBe(
-        'At most 1000 characters: this note has 1001.'
+      expect(await refusal(() => op.addNote([a], '   '))).toEqual(invalid('A note is required.'));
+      expect(await refusal(() => op.addNote([a], 'Fan\nnoisy'))).toEqual(
+        invalid('One line only: the note holds a line break.')
+      );
+      expect(await refusal(() => op.addNote([a], 'x'.repeat(1001)))).toEqual(
+        invalid('At most 1000 characters: this note has 1001.')
       );
       expect(await revision()).toBe(before);
       expect((await op.host(a)).notes).toEqual(notes);
@@ -196,13 +231,13 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     });
 
     it('refuses a blank entry and a part of 101 characters, naming the field', async () => {
-      expect(await refusal(() => op.addLogbookEntry(a, { text: '  ', ...NO_FIELDS }))).toBe(
-        'An entry is required.'
+      expect(await refusal(() => op.addLogbookEntry(a, { text: '  ', ...NO_FIELDS }))).toEqual(
+        invalid('An entry is required.')
       );
       const part = 'x'.repeat(101);
       expect(
         await refusal(() => op.addLogbookEntry(a, { ...NO_FIELDS, text: 'DIMM swapped', part }))
-      ).toBe('At most 100 characters: this part has 101.');
+      ).toEqual(invalid('At most 100 characters: this part has 101.'));
     });
 
     it('records an action with its reason and its batches, and an action on no node', async () => {
@@ -241,6 +276,36 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
         author: 'jdoe',
         created_at: within(found?.created_at, noneSpan),
       });
+    });
+
+    it('keeps the name and the reason of an action trimmed', async () => {
+      const [id, span] = await during(() =>
+        op.recordAction({ hosts: [a], action: ' Power reset\n', text: ' Hung ' })
+      );
+      const [entry] = (await op.journal(query(span.from, { hosts: [a] }))).entries;
+      expect([entry?.id, entry?.action, entry?.text]).toEqual([id, 'Power reset', 'Hung']);
+    });
+
+    it('refuses an action with no name, one of 101 characters or with a control character, no batch, or a time out that has not come', async () => {
+      const before = await revision();
+      const refusedWith = (change: Partial<ActionRecord>) =>
+        refusal(() => op.recordAction({ hosts: [a], action: 'Resume', text: '', ...change }));
+      expect(await refusedWith({ action: ' ' })).toEqual(invalid('An action name is required.'));
+      expect(await refusedWith({ action: 'x'.repeat(101) })).toEqual(
+        invalid('At most 100 characters: this action name has 101.')
+      );
+      expect(await refusedWith({ action: 'Power\0reset' })).toEqual(
+        invalid('No control character (tab, escape…) in an action name.')
+      );
+      for (const batches of [0, -1, 1.5, NaN]) {
+        expect(await refusedWith({ batches }), String(batches)).toEqual(
+          invalid('An action goes in a whole number of batches, 1 or more.')
+        );
+      }
+      expect(await refusedWith({ outSince: h.now() + HOUR })).toEqual(
+        invalid('The nodes cannot have left production later than now.')
+      );
+      expect(await revision()).toBe(before);
     });
 
     it('a return is in back with its time out, titled by the logbook written meanwhile', async () => {
@@ -298,9 +363,11 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     it("releases the user's own nodes, and refuses none, no claim and another's", async () => {
       await op.claim([a], false);
       await other.claim([b], false);
-      expect(await refusal(() => op.release([]))).toBe('A release needs a node.');
-      expect(await refusal(() => op.release([c]))).toBe(`There is no claim on ${c}.`);
-      expect(await refusal(() => op.release([b]))).toBe(`mlefevre is on ${b}, not jdoe.`);
+      expect(await refusal(() => op.release([]))).toEqual(invalid('A release needs a node.'));
+      expect(await refusal(() => op.release([c]))).toEqual(conflict(`There is no claim on ${c}.`));
+      expect(await refusal(() => op.release([b]))).toEqual(
+        conflict(`mlefevre is on ${b}, not jdoe.`)
+      );
 
       const [, span] = await during(() => op.release([a, b]));
       expect((await op.host(a)).claim).toBe(null);
@@ -344,149 +411,35 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect((await boardOf(op)).first_seen[key]).toBe(iso(now - 5 * MINUTE));
     });
 
-    it('plans a maintenance, scheduled, with its created entry', async () => {
+    it('a signal seen later than now is seen now', async () => {
+      const key = `${a}|slurm:drain:fan`;
+      const [, span] = await during(() => op.reportFirstSeen(h.now() + HOUR, [key]));
+      within((await boardOf(op)).first_seen[key], span);
+    });
+
+    it('refuses a signal whose key has a null character', async () => {
       const now = h.now();
-      const [id, span] = await during(() => op.plan(pduSwap(now, [a, b])));
-      expect(id).toMatch(/^p-\d+$/);
-      const plan = (await boardOf(op)).plans.find((p) => p.id === id);
-      expect(plan).toEqual({
-        id,
-        kind: 'maintenance',
-        hosts: fold([a, b]),
-        reason: 'PDU swap',
-        drain_at: iso(now + HOUR),
-        starts_at: iso(now + HOUR),
-        ends_at: iso(now + 2 * HOUR),
-        assignee: 'jdoe',
-        author: 'jdoe',
-        created_at: within(plan?.created_at, span),
-        state: 'scheduled',
-        held: null,
-      });
-      const { entries } = await op.journal(query(span.from, { plan: id }));
-      expect(entries[0]?.id).toMatch(JOURNAL_ID);
-      expect(entries).toEqual([
-        {
-          id: entries[0]?.id,
-          kind: 'plan',
-          hosts: fold([a, b]),
-          action: 'created',
-          text: 'PDU swap',
-          ...NO_FIELDS,
-          plan: id,
-          author: 'jdoe',
-          created_at: within(entries[0]?.created_at, span),
-        },
-      ]);
-    });
-
-    it('refuses the nodes, the window, who intervenes and the reason the checks refuse', async () => {
-      const now = h.now();
-      const input = pduSwap(now, [a, b]);
-      const refused = (change: Partial<PlanInput>) =>
-        refusal(() => op.plan({ ...input, ...change }));
-      expect(await refused({ hosts: [] })).toBe('A plan needs a node.');
-      expect(await refused({ hosts: [a, h.unknown] })).toBe(`${h.unknown} is not in the inventory`);
-      expect(await refused({ drainAt: now + MINUTE, startsAt: now + MINUTE })).toBe(
-        'Start at least 5 minutes from now.'
-      );
-      expect(await refused({ endsAt: input.startsAt })).toBe('End after the start.');
-      expect(await refused({ assignee: 'j doe' })).toBe(
-        'Who intervenes is a user name: letters, digits, . _ or -.'
-      );
-      expect(await refused({ reason: '-f' })).toBe('A reason cannot start with "-".');
-    });
-
-    it('refuses a Drain only plan with no Slurm node', async () => {
-      const input = { ...pduSwap(h.now(), [h.notSlurm]), kind: 'drain' as const };
-      expect(await refusal(() => op.plan(input))).toBe('None of them is a Slurm node.');
-    });
-
-    it('refuses a node another plan holds then, naming it and its window in UTC', async () => {
-      const input = pduSwap(h.now(), [a, b]);
-      // Its window starts at its drain, 10 minutes before its start.
-      const first = { ...input, drainAt: input.startsAt - 10 * MINUTE };
-      await op.plan(first);
-      expect(await refusal(() => other.plan({ ...input, reason: 'Other' }))).toBe(
-        `${a} is in "PDU swap" ${utcWindow(first.drainAt, first.endsAt)}.`
-      );
-    });
-
-    it('cancels a scheduled plan, once', async () => {
-      const since = h.now();
-      const id = await op.plan(pduSwap(since, [a, b]));
-      const [, span] = await during(() => op.cancelPlan(id, 'Postponed'));
-      expect((await boardOf(op)).plans.find((p) => p.id === id)?.state).toBe('cancelled');
-      const { entries } = await op.journal(query(since, { plan: id }));
-      expect(entries.map((e) => e.action)).toEqual(['cancelled', 'created']);
-      expect(entries[0]?.id).toMatch(JOURNAL_ID);
-      expect(entries[0]).toEqual({
-        id: entries[0]?.id,
-        kind: 'plan',
-        hosts: fold([a, b]),
-        action: 'cancelled',
-        text: 'Postponed',
-        ...NO_FIELDS,
-        plan: id,
-        author: 'jdoe',
-        created_at: within(entries[0]?.created_at, span),
-      });
-      expect(await refusal(() => op.cancelPlan(id, 'Postponed'))).toBe(
-        `Plan ${id} is cancelled: only a scheduled plan can be cancelled.`
-      );
-    });
-
-    it('End now takes a running plan only, and a change needs a known plan and a reason', async () => {
-      const id = await op.plan(pduSwap(h.now(), [a, b]));
-      expect(await refusal(() => op.endPlan(id, 'Done early'))).toBe(
-        `Plan ${id} is scheduled: only a running plan can be ended.`
-      );
-      expect(await refusal(() => op.cancelPlan(id, '  '))).toBe('A reason is required.');
-      expect(await refusal(() => op.cancelPlan('p-999999', 'Postponed'))).toBe(
-        'There is no plan p-999999.'
-      );
-      expect(await refusal(() => op.endPlan('p-999999', 'Done early'))).toBe(
-        'There is no plan p-999999.'
-      );
-    });
-
-    it('links a silence without moving the revision, and refuses no node, an unknown node or silence', async () => {
-      const silence = await h.silence([a]);
       const before = await revision();
-      await op.linkSilence(silence, [a]);
+      const key = `${a}|slurm:drain:fan`;
+      expect(await refusal(() => op.reportFirstSeen(now, [key, `${b}|slurm:drain:f\0n`]))).toEqual(
+        invalid('The key of a signal cannot hold a null character.')
+      );
       expect(await revision()).toBe(before);
-      expect(await refusal(() => op.linkSilence(silence, []))).toBe('A silence link needs a node.');
-      expect(await refusal(() => op.linkSilence(silence, [h.unknown]))).toBe(
-        `${h.unknown} is not in the inventory`
-      );
-      expect(await refusal(() => op.linkSilence('no-such-silence', [a]))).toBe(
-        'No silence has the id no-such-silence'
-      );
+      // The others pass: a key carries a Slurm reason, and one odd reason must not drop the report.
+      const odd = `${a}|slurm:drain:fan\t\u001b[31m\nnoisy`;
+      await op.reportFirstSeen(now, [odd]);
+      expect((await boardOf(op)).first_seen[odd]).toBe(iso(now));
     });
 
     it('every write moves the revision', async () => {
-      let plan = '';
-      const writes: [string, () => Awaitable<unknown>][] = [
+      const stuck = await unmoved(revision, [
         ['note', () => op.addNote([a], 'Fan noisy')],
         ['logbook entry', () => op.addLogbookEntry(a, { text: 'Fan swapped', ...NO_FIELDS })],
         ['action', () => op.recordAction({ hosts: [a], action: 'Power reset', text: 'Hung' })],
         ['claim', () => op.claim([a], false)],
         ['release', () => op.release([a])],
         ['visit', () => op.markRead()],
-        [
-          'plan',
-          async () => {
-            plan = await op.plan(pduSwap(h.now(), [a, b]));
-          },
-        ],
-        ['cancel', () => op.cancelPlan(plan, 'Postponed')],
-      ];
-      const stuck: string[] = [];
-      for (const [what, write] of writes) {
-        const before = await revision();
-        await write();
-        if ((await revision()) <= before) stuck.push(what);
-      }
+      ]);
       expect(stuck).toEqual([]);
     });
 
@@ -529,7 +482,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
-    it("a viewer's board has no text, no title, no plan reason and no first-seen time", async () => {
+    it("a viewer's board has no text, no title and no first-seen time", async () => {
       const now = h.now();
       const key = `${a}|slurm:drain:fan`;
       await op.addNote([a], 'Fan noisy');
@@ -539,45 +492,296 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
         text: 'Fans back',
         outSince: now - HOUR,
       });
-      const plan = await op.plan(pduSwap(now, [a, b]));
       await op.reportFirstSeen(now, [key]);
-      // What the board shows of them: a's last update is the plan's created entry, the newest.
+      // What the board shows of them: a's last update is the return, the newest.
       const shown = async (who: StoreOperations) => {
         const board = await boardOf(who);
         const ret = board.back.find((e) => e.id === back);
-        return {
-          update: board.last_updates[a]?.text,
-          back: [ret?.text, ret?.title],
-          reason: board.plans.find((p) => p.id === plan)?.reason,
-        };
+        return { update: board.last_updates[a]?.text, back: [ret?.text, ret?.title] };
       };
-      expect(await shown(viewer)).toEqual({ update: null, back: [null, null], reason: null });
+      expect(await shown(viewer)).toEqual({ update: null, back: [null, null] });
       expect((await boardOf(viewer)).first_seen).toEqual({});
-      expect(await shown(op)).toEqual({
-        update: 'PDU swap',
-        back: ['Fans back', 'Fan noisy'],
-        reason: 'PDU swap',
-      });
+      expect(await shown(op)).toEqual({ update: 'Fans back', back: ['Fans back', 'Fan noisy'] });
       expect((await boardOf(op)).first_seen[key]).toBe(iso(now));
     });
 
-    it('a viewer is refused the journal and the thread', async () => {
-      expect(await refusal(() => viewer.journal(query(h.now())))).toBe(
-        'The journal holds notes and reasons: operators only.'
+    it("a viewer's host record has who and when, and no text", async () => {
+      const [note, noteSpan] = await during(() => op.addNote([a, b], 'Fan noisy'));
+      const [entry, entrySpan] = await during(() =>
+        op.addLogbookEntry(a, { text: 'Fan swapped', part: 'Fan', serial: 'SN-42', ticket: 'T-7' })
       );
-      expect(await refusal(() => viewer.thread([a], h.now()))).toBe(
-        'The thread holds notes and reasons: operators only.'
-      );
+      const [, claimSpan] = await during(() => op.claim([a], false));
+      const record = await viewer.host(a);
+      expect(record).toEqual({
+        host: a,
+        notes: [
+          {
+            id: note,
+            hosts: fold([a, b]),
+            text: null,
+            author: 'jdoe',
+            created_at: within(record.notes[0]?.created_at, noteSpan),
+          },
+        ],
+        claim: { user: 'jdoe', since: within(record.claim?.since, claimSpan) },
+        logbook: [
+          {
+            id: entry,
+            text: null,
+            ...NO_FIELDS,
+            author: 'jdoe',
+            created_at: within(record.logbook[0]?.created_at, entrySpan),
+          },
+        ],
+      });
     });
 
-    it("a viewer's first-seen report changes nothing", async () => {
-      const key = `${a}|slurm:drain:fan`;
-      await viewer.reportFirstSeen(h.now(), [key]);
-      expect(Object.keys((await boardOf(op)).first_seen)).not.toContain(key);
+    it('a viewer is refused the journal and the thread', async () => {
+      expect(await refusal(() => viewer.journal(query(h.now())))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.thread([a], h.now()))).toEqual(TOO_LOW);
+    });
+
+    it('a viewer writes nothing', async () => {
+      const before = await revision();
+      const entry = { text: 'Fan swapped', ...NO_FIELDS };
+      const record = { hosts: [a], action: 'Power reset', text: 'Hung' };
+      expect(await refusal(() => viewer.addNote([a], 'Fan noisy'))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.addLogbookEntry(a, entry))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.recordAction(record))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.claim([a], false))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.release([a]))).toEqual(TOO_LOW);
+      expect(
+        await refusal(() => viewer.reportFirstSeen(h.now(), [`${a}|slurm:drain:fan`]))
+      ).toEqual(TOO_LOW);
+      expect(await revision()).toBe(before);
+    });
+
+    it('a viewer is refused before anything else is checked', async () => {
+      const blank = { text: ' ', ...NO_FIELDS };
+      const nameless = { hosts: [h.unknown], action: ' ', text: '' };
+      expect(await refusal(() => viewer.addNote([], ' '))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.addLogbookEntry(h.unknown, blank))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.recordAction(nameless))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.claim([h.unknown], false))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.release([]))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.reportFirstSeen(h.now(), ['\0']))).toEqual(TOO_LOW);
+    });
+
+    it('a viewer marks their visit', async () => {
+      const [at, span] = await during(() => viewer.markRead());
+      inSpan(at, span);
+      expect((await boardOf(viewer)).me).toEqual({ user: 'akim', last_visit: iso(at) });
     });
 
     it('an unknown node has no record', async () => {
-      expect(await refusal(() => op.host(h.unknown))).toBe(`${h.unknown} is not in the inventory`);
+      expect(await refusal(() => op.host(h.unknown))).toEqual(
+        unknown(`${h.unknown} is not in the inventory`)
+      );
+    });
+  });
+}
+
+/** Registers the suite of the plans and the silence links under `name`, as `storeContract` does. */
+export function planContract(name: string, harness: () => Awaitable<PlanHarness>): void {
+  describe(name, () => {
+    let h: PlanHarness;
+    let a: string;
+    let b: string;
+    let op: StoreOperations & PlanOperations;
+    let other: StoreOperations & PlanOperations;
+    let viewer: StoreOperations & PlanOperations;
+
+    beforeEach(async () => {
+      h = await harness();
+      [a, b] = h.free;
+      op = h.as(JDOE);
+      other = h.as(MLEFEVRE);
+      viewer = h.as(AKIM);
+    });
+
+    const boardOf = (who: StoreOperations) => readBoard(h, who);
+    const revision = async () => (await boardOf(op)).revision;
+    const during = <T>(write: () => Awaitable<T>) => timed(h, write);
+
+    it('plans a maintenance, scheduled, with its created entry', async () => {
+      const now = h.now();
+      const [id, span] = await during(() => op.plan(pduSwap(now, [a, b])));
+      expect(id).toMatch(/^p-\d+$/);
+      const plan = (await boardOf(op)).plans.find((p) => p.id === id);
+      expect(plan).toEqual({
+        id,
+        kind: 'maintenance',
+        hosts: fold([a, b]),
+        reason: 'PDU swap',
+        drain_at: iso(now + HOUR),
+        starts_at: iso(now + HOUR),
+        ends_at: iso(now + 2 * HOUR),
+        assignee: 'jdoe',
+        author: 'jdoe',
+        created_at: within(plan?.created_at, span),
+        state: 'scheduled',
+        held: null,
+      });
+      const { entries } = await op.journal(query(span.from, { plan: id }));
+      expect(entries[0]?.id).toMatch(JOURNAL_ID);
+      expect(entries).toEqual([
+        {
+          id: entries[0]?.id,
+          kind: 'plan',
+          hosts: fold([a, b]),
+          action: 'created',
+          text: 'PDU swap',
+          ...NO_FIELDS,
+          plan: id,
+          author: 'jdoe',
+          created_at: within(entries[0]?.created_at, span),
+        },
+      ]);
+    });
+
+    it('refuses the nodes, the window, who intervenes and the reason the checks refuse', async () => {
+      const now = h.now();
+      const input = pduSwap(now, [a, b]);
+      const refusedWith = (change: Partial<PlanInput>) =>
+        refusal(() => op.plan({ ...input, ...change }));
+      expect(await refusedWith({ hosts: [] })).toEqual(invalid('A plan needs a node.'));
+      expect(await refusedWith({ hosts: [a, h.unknown] })).toEqual(
+        unknown(`${h.unknown} is not in the inventory`)
+      );
+      expect(await refusedWith({ drainAt: now + MINUTE, startsAt: now + MINUTE })).toEqual(
+        invalid('Start at least 5 minutes from now.')
+      );
+      expect(await refusedWith({ endsAt: input.startsAt })).toEqual(
+        invalid('End after the start.')
+      );
+      expect(await refusedWith({ assignee: 'j doe' })).toEqual(
+        invalid('Who intervenes is a user name: letters, digits, . _ or -.')
+      );
+      expect(await refusedWith({ reason: '-f' })).toEqual(
+        invalid('A reason cannot start with "-".')
+      );
+    });
+
+    it('refuses a Drain only plan with no Slurm node', async () => {
+      const input = { ...pduSwap(h.now(), [h.notSlurm]), kind: 'drain' as const };
+      expect(await refusal(() => op.plan(input))).toEqual(invalid('None of them is a Slurm node.'));
+    });
+
+    it('refuses a node another plan holds then, naming it and its window in UTC', async () => {
+      const input = pduSwap(h.now(), [a, b]);
+      // Its window starts at its drain, 10 minutes before its start.
+      const first = { ...input, drainAt: input.startsAt - 10 * MINUTE };
+      await op.plan(first);
+      expect(await refusal(() => other.plan({ ...input, reason: 'Other' }))).toEqual(
+        conflict(`${a} is in "PDU swap" ${utcWindow(first.drainAt, first.endsAt)}.`)
+      );
+    });
+
+    it('cancels a scheduled plan, once', async () => {
+      const since = h.now();
+      const id = await op.plan(pduSwap(since, [a, b]));
+      const [, span] = await during(() => op.cancelPlan(id, 'Postponed'));
+      expect((await boardOf(op)).plans.find((p) => p.id === id)?.state).toBe('cancelled');
+      const { entries } = await op.journal(query(since, { plan: id }));
+      expect(entries.map((e) => e.action)).toEqual(['cancelled', 'created']);
+      expect(entries[0]?.id).toMatch(JOURNAL_ID);
+      expect(entries[0]).toEqual({
+        id: entries[0]?.id,
+        kind: 'plan',
+        hosts: fold([a, b]),
+        action: 'cancelled',
+        text: 'Postponed',
+        ...NO_FIELDS,
+        plan: id,
+        author: 'jdoe',
+        created_at: within(entries[0]?.created_at, span),
+      });
+      expect(await refusal(() => op.cancelPlan(id, 'Postponed'))).toEqual(
+        conflict(`Plan ${id} is cancelled: only a scheduled plan can be cancelled.`)
+      );
+    });
+
+    it('End now takes a running plan only, and a change needs a known plan and a reason', async () => {
+      const id = await op.plan(pduSwap(h.now(), [a, b]));
+      expect(await refusal(() => op.endPlan(id, 'Done early'))).toEqual(
+        conflict(`Plan ${id} is scheduled: only a running plan can be ended.`)
+      );
+      expect(await refusal(() => op.cancelPlan(id, '  '))).toEqual(
+        invalid('A reason is required.')
+      );
+      expect(await refusal(() => op.cancelPlan('p-999999', 'Postponed'))).toEqual(
+        unknown('There is no plan p-999999.')
+      );
+      expect(await refusal(() => op.endPlan('p-999999', 'Done early'))).toEqual(
+        unknown('There is no plan p-999999.')
+      );
+    });
+
+    it('links a silence without moving the revision, and refuses no node, an unknown node or silence', async () => {
+      const silence = await h.silence([a]);
+      const before = await revision();
+      await op.linkSilence(silence, [a]);
+      expect(await revision()).toBe(before);
+      expect(await refusal(() => op.linkSilence(silence, []))).toEqual(
+        invalid('A silence link needs a node.')
+      );
+      expect(await refusal(() => op.linkSilence(silence, [h.unknown]))).toEqual(
+        unknown(`${h.unknown} is not in the inventory`)
+      );
+      expect(await refusal(() => op.linkSilence('no-such-silence', [a]))).toEqual(
+        unknown('No silence has the id no-such-silence')
+      );
+    });
+
+    it('a plan made and a plan cancelled move the revision', async () => {
+      let plan = '';
+      const stuck = await unmoved(revision, [
+        [
+          'plan',
+          async () => {
+            plan = await op.plan(pduSwap(h.now(), [a, b]));
+          },
+        ],
+        ['cancel', () => op.cancelPlan(plan, 'Postponed')],
+      ]);
+      expect(stuck).toEqual([]);
+    });
+
+    it("a viewer's board has a plan without its reason", async () => {
+      const id = await op.plan(pduSwap(h.now(), [a, b]));
+      // a's last update is the plan's created entry.
+      const shown = async (who: StoreOperations) => {
+        const board = await boardOf(who);
+        const plan = board.plans.find((p) => p.id === id);
+        return {
+          update: board.last_updates[a]?.text,
+          reason: plan?.reason,
+          assignee: plan?.assignee,
+        };
+      };
+      expect(await shown(viewer)).toEqual({ update: null, reason: null, assignee: 'jdoe' });
+      expect(await shown(op)).toEqual({
+        update: 'PDU swap',
+        reason: 'PDU swap',
+        assignee: 'jdoe',
+      });
+    });
+
+    it('a viewer writes nothing', async () => {
+      const input = pduSwap(h.now(), [a, b]);
+      const id = await op.plan(input);
+      const silence = await h.silence([a]);
+      const before = await revision();
+      expect(await refusal(() => viewer.plan({ ...input, hosts: [h.notSlurm] }))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.cancelPlan(id, 'Postponed'))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.endPlan(id, 'Done early'))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.linkSilence(silence, [a]))).toEqual(TOO_LOW);
+      expect(await revision()).toBe(before);
+      // Before anything else is checked.
+      expect(await refusal(() => viewer.plan({ ...input, hosts: [] }))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.cancelPlan('p-999999', ' '))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.endPlan('p-999999', ' '))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.linkSilence('no-such-silence', []))).toEqual(TOO_LOW);
     });
   });
 }

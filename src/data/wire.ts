@@ -387,7 +387,8 @@ export interface BbuiNote {
   id: string;
   /** The node set it was written on: a note on several nodes is one note. */
   hosts: string;
-  text: string;
+  /** Null for a viewer. */
+  text: string | null;
   author: string;
   created_at: string;
 }
@@ -398,10 +399,13 @@ export interface BbuiClaim {
   since: string;
 }
 
-/** A node logbook entry: a repair, with the part, serial and ticket when there are any. */
+/**
+ * A node logbook entry: a repair, with the part, serial and ticket when there are any. For a viewer
+ * the four are null.
+ */
 export interface BbuiLogbookEntry {
   id: string;
-  text: string;
+  text: string | null;
   part: string | null;
   serial: string | null;
   ticket: string | null;
@@ -422,8 +426,8 @@ export interface BbuiLogbookPost {
  * backend takes the author from the login, never from the body.
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
- * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state; 403 on
- * the journal, the thread and on first-seen for a viewer, who reads no free text):
+ * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state; 403 for a
+ * viewer, on every write but the last visit, and on the journal and the thread, which are free text):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |

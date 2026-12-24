@@ -137,6 +137,18 @@ describe('fromBbuiHost', () => {
     ]);
   });
 
+  it("keeps a viewer's entries, whose text is null, as empty ones", () => {
+    const at = '2026-12-11T09:00:00Z';
+    const none = { text: null, part: null, serial: null, ticket: null };
+    const store = fromBbuiHost({
+      ...record([{ id: 'n-1', hosts: 'c017', text: null, author: 'jdoe', created_at: at }]),
+      logbook: [{ id: 'l-2', ...none, author: 'alice', created_at: at }],
+    });
+    const ms = Date.UTC(2026, 11, 11, 9);
+    expect(store.notes).toEqual([{ id: 'n-1', hosts: ['c017'], text: '', by: 'jdoe', at: ms }]);
+    expect(store.logbook).toEqual([{ ...none, id: 'l-2', text: '', by: 'alice', at: ms }]);
+  });
+
   it('has no claim when the wire has none, or when its time does not parse', () => {
     expect(fromBbuiHost(record([])).claim).toBeNull();
     const bad = { ...record([]), claim: { user: 'jdoe', since: 'soon' } };

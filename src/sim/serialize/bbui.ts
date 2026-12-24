@@ -12,16 +12,20 @@ import type {
   BbuiThread,
 } from '../../data/wire';
 import { buildBoard, iso } from '../../store/board';
+import { needKnown } from '../../store/checks';
 import type { StoreEntry } from '../../store/entries';
-import { claimOf } from '../bbui';
-import { host, type World } from '../world';
+import { readsText } from '../../store/roles';
+import { claimOf, known } from '../bbui';
+import type { World } from '../world';
 
 /**
- * What the store keeps about a host, newest first: the notes whose set holds it, its logbook and
- * the claim that holds it. Throws for a host the inventory lacks.
+ * What the store keeps about a host, as `who` reads it, newest first: the notes whose set holds it,
+ * its logbook and the claim that holds it. A viewer gets every entry, who and when, with null for
+ * what was typed. Throws for a host the inventory lacks.
  */
-export function bbuiHost(w: World, name: string): BbuiHostRecord {
-  host(w, name);
+export function bbuiHost(w: World, name: string, who: Identity): BbuiHostRecord {
+  needKnown([name], known(w));
+  const canRead = readsText(who.role);
   const claim = claimOf(w, name);
   const on = (kind: StoreEntry['kind']) =>
     w.bbui.entries.filter((e) => e.kind === kind && e.hosts.includes(name));
@@ -30,17 +34,17 @@ export function bbuiHost(w: World, name: string): BbuiHostRecord {
     notes: on('note').map((n) => ({
       id: n.id,
       hosts: fold(n.hosts),
-      text: n.text,
+      text: canRead ? n.text : null,
       author: n.by,
       created_at: iso(n.at),
     })),
     claim: claim === undefined ? null : { user: claim.by, since: iso(claim.since) },
     logbook: on('logbook').map((e) => ({
       id: e.id,
-      text: e.text,
-      part: e.part,
-      serial: e.serial,
-      ticket: e.ticket,
+      text: canRead ? e.text : null,
+      part: canRead ? e.part : null,
+      serial: canRead ? e.serial : null,
+      ticket: canRead ? e.ticket : null,
       author: e.by,
       created_at: iso(e.at),
     })),

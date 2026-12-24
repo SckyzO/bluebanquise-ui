@@ -12,6 +12,7 @@ import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
   checkClaim,
+  checkFirstSeen,
   checkNote,
   checkRelease,
   checkSilenceLink,
@@ -20,6 +21,7 @@ import {
 } from '../store/checks';
 import { endedClaims, leave, releaseOf, takeOf, type StoreClaim } from '../store/claims';
 import { ENTRY_PREFIX, type StoreEntry } from '../store/entries';
+import { StoreError } from '../store/errors';
 import { expireSilence, silenceState } from './alerts';
 import { notResponding } from './slurm';
 import { supervisionState } from './supervision';
@@ -101,14 +103,14 @@ export function addLogbookEntry(
 /**
  * Records an action sent through BBUI. The text is the reason, one line of at most
  * `STORE_TEXT_MAX` characters, or empty for an action that asked none; no host is a silence with no
- * host matcher. Throws, and changes nothing, for an unknown host, an empty user or a refused text.
+ * host matcher. Throws, and changes nothing, for what `checkActionRecord` refuses.
  */
 export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): StoreEntry {
-  checkActionRecord(record, user, known(w));
+  checkActionRecord(record, user, w.now, known(w));
   return write(w, {
     kind: 'action',
     hosts: [...record.hosts],
-    action: record.action,
+    action: record.action.trim(),
     text: record.text.trim(),
     ...NO_FIELDS,
     by: user,
@@ -158,8 +160,7 @@ export function claimHosts(
 
 /**
  * The user lets go of their hosts among these, and writes `release`; the other hosts stay as they
- * are. Throws, and changes nothing, for an unknown host, or when the user holds none of them: the
- * store's 409.
+ * are. Throws, and changes nothing, for an unknown host, or when the user holds none of them.
  */
 export function releaseHosts(w: World, hosts: string[], user: string): void {
   checkRelease(hosts, user, known(w));
@@ -198,7 +199,7 @@ function clear(w: World, h: SimHost, alerting: ReadonlySet<string>): boolean {
 export function linkSilence(w: World, silenceId: string, hosts: string[]): void {
   checkSilenceLink(hosts, known(w));
   if (!w.silences.some((s) => s.id === silenceId)) {
-    throw new Error(`No silence has the id ${silenceId}`);
+    throw new StoreError('unknown', `No silence has the id ${silenceId}`);
   }
   w.bbui.silenceLinks.push({ silence: silenceId, hosts: [...new Set(hosts)] });
 }
@@ -268,13 +269,15 @@ const FIRST_SEEN_KEPT = 86_400_000;
 
 /**
  * A UI reports the signals it shows that have no time of their own, `<host>|<cause>`: a key the
- * store holds keeps its time, a new one takes `at`. A key goes a day after it was last sent, not at
- * once: a UI whose pack went stale sends none, and the times must not start over when the pack comes
- * back. The revision moves only when a key comes or goes, as the board shows the times alone. Who
- * may report is the caller's to check (src/sim/store.ts), as for the journal: a viewer's report
- * changes nothing there, and the server answers it 403.
+ * store holds keeps its time, a new one takes `at`, or now when a client's clock is ahead. A key
+ * goes a day after it was last sent, not at once: a UI whose pack went stale sends none, and the
+ * times must not start over when the pack comes back. The revision moves only when a key comes or
+ * goes, as the board shows the times alone. Throws, and changes nothing, for a key
+ * `checkFirstSeen` refuses. Who may report is the caller's to check (src/sim/store.ts), as for the
+ * other writes.
  */
 export function reportFirstSeen(w: World, at: number, keys: string[]): void {
+  checkFirstSeen(keys);
   const { firstSeen } = w.bbui;
   let changed = false;
   for (const [key, seen] of firstSeen) {
@@ -287,7 +290,7 @@ export function reportFirstSeen(w: World, at: number, keys: string[]): void {
     if (seen !== undefined) {
       seen.lastSent = w.now;
     } else {
-      firstSeen.set(key, { at, lastSent: w.now });
+      firstSeen.set(key, { at: Math.min(at, w.now), lastSent: w.now });
       changed = true;
     }
   }

@@ -1,6 +1,7 @@
 // The store's claims and their rules: what a user takes, what they let go of, and when a claim
 // ends. They read the claims as given: the caller keeps them and writes the entries they call for.
 import { fold } from '../data/nodeset';
+import { StoreError } from './errors';
 
 /** A claim (`c-`): the nodes one user took together. */
 export interface StoreClaim {
@@ -52,7 +53,7 @@ export function takeOf(
 
 /**
  * The user's own hosts among these, each once, in the order given: what a release lets go of.
- * Throws when the user holds none of them, the store's 409: nobody holds them, or others do.
+ * Throws, `conflict`, when the user holds none of them: nobody holds them, or others do.
  */
 export function releaseOf(
   claims: readonly StoreClaim[],
@@ -64,9 +65,11 @@ export function releaseOf(
   const mine = names.filter((name) => held.get(name)?.by === user);
   if (mine.length === 0) {
     const others = names.filter((name) => held.has(name));
-    if (others.length === 0) throw new Error(`There is no claim on ${fold(names)}.`);
+    if (others.length === 0)
+      throw new StoreError('conflict', `There is no claim on ${fold(names)}.`);
     const by = [...new Set(others.map((name) => held.get(name)!.by))];
-    throw new Error(
+    throw new StoreError(
+      'conflict',
       `${by.join(', ')} ${by.length === 1 ? 'is' : 'are'} on ${fold(others)}, not ${user}.`
     );
   }

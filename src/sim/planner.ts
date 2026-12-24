@@ -7,6 +7,7 @@ import { actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
 import { drainFrom, type PlanInput } from '../data/plans';
 import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
+import { StoreError } from '../store/errors';
 import {
   PLAN_USER,
   cancelRefusal,
@@ -259,7 +260,7 @@ function schedulePlan(w: World, plan: SimPlan): void {
 
 function planOf(w: World, id: string): SimPlan {
   const plan = w.bbui.plans.find((p) => p.id === id);
-  if (plan === undefined) throw new Error(`There is no plan ${id}.`);
+  if (plan === undefined) throw new StoreError('unknown', `There is no plan ${id}.`);
   return plan;
 }
 
@@ -274,7 +275,7 @@ export function createPlan(w: World, input: PlanInput, user: string, at = w.now)
   const hosts = checkPlan(input, id, user, w.now, known(w));
   const isSlurm = (name: string) => host(w, name).slurm !== null;
   const conflict = planConflictError(w.bbui.plans, { ...input, hosts }, isSlurm, w.now);
-  if (conflict !== null) throw new Error(conflict);
+  if (conflict !== null) throw conflict;
   const drainAt = drainFrom(input.drainAt, w.now);
 
   w.bbui.nextId++;
@@ -310,7 +311,7 @@ export function createPlan(w: World, input: PlanInput, user: string, at = w.now)
 // End now, by a person or the Director: a running plan whose end has not run yet.
 function endable(plan: SimPlan): void {
   const refused = endRefusal(plan);
-  if (refused !== null) throw new Error(refused);
+  if (refused !== null) throw new StoreError('conflict', refused);
 }
 
 /**
@@ -323,7 +324,7 @@ export function cancelPlan(w: World, id: string, reason: string, user: string): 
   const plan = planOf(w, id);
   checkPlanChange(reason, user);
   const refused = cancelRefusal(plan);
-  if (refused !== null) throw new Error(refused);
+  if (refused !== null) throw new StoreError('conflict', refused);
   plan.state = 'cancelled';
   plan.cancelledAt = w.now;
   plan.epoch++;
