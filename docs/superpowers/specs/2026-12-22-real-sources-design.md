@@ -175,7 +175,8 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 | Alertmanager alerts and silences | 10 s | viewer |
 | Prometheus alerts | 15 s | viewer |
 | Prometheus, the Overview's numbers | 30 s | viewer |
-| Supervision `api/hosts`, Slurm `api/hosts` | 30 s | operator |
+| Slurm `api/hosts` | 30 s | operator |
+| Supervision `api/hosts` | 2 min | operator |
 | Operation and Slurm `api/jobs` | 30 s | operator |
 | Loki, the packs' audit lines | 30 s | operator |
 | Loki, the names of the units | 10 min | operator |
@@ -184,7 +185,7 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 
 - **No general log lines in the snapshot.** `Snapshot.logs` goes: the host page's log card and section, and the Logs page, each run their own query (`queryLogs`), and the unit filter reads the names above. Loki's tile counts the pack events of the last 24 hours.
 - **By role.** The source starts after `/me` and never asks for what the role cannot read, so a 403 is a real surprise and not a normal answer.
-- **The packs' reads, corrected with PR 3's plan.** Prometheus gets 3 connections, its two polls and the charts together; the packs and the federator 2 in all, and 1 each. That leaves 1 for Alertmanager and `/me`. `/me` is asked before a pack's read only when its last answer is more than 5 s old. When one read of a pack has to wait, the others of that pack wait with it.
+- **The packs' reads, corrected with PR 3's plan.** Prometheus gets 3 connections, its polls and the charts together; the packs and the federator 2 in all, and 1 each. That leaves 1 for Alertmanager and `/me`. `/me` is asked before a pack's read only when its last answer is more than 5 s old. When one read of a pack has to wait, the others of that pack wait with it.
 - **One failure stays alone.** Each read has its own timer, its own last answer and its own error. A read never starts while the one before is still running. A failure is dated from the last answer, the time its tile shows, or from its own question when that left more than 35 s later: a host list read every 10 minutes has not been silent for ten.
 - **The questions of a page** (added while building the live source), its charts and the GPUs table, go to Prometheus three at a time, and the others wait for their turn. Over HTTP/1.1 a browser keeps six connections to a site, so a Prometheus that hangs would else hold them all, and the alerts of Alertmanager would come late. A page that is left gives its questions up. When one finds Prometheus down, those that wait fail with it.
 - **A hidden tab** keeps Alertmanager only, for the notifications. The rest stops, the charts of the page included, and runs at once when the tab shows again.
@@ -317,7 +318,7 @@ max(
 | Two answers in a row that BBUI cannot read | The same banner, which then says "Alertmanager has given no answer BBUI can read for 40 seconds." The tile gives its last text and its age, then what came in place of the data: "3 firing, 2 minutes ago. Alertmanager answered something BBUI cannot read." |
 | Three refresh periods without a new answer | The tile says "Stale". A pack's hosts turn gray |
 | No answer since the page opened | "No data yet" on the tile; the pages say which source they wait for |
-| A pack's summary is a 404 | "Not installed on this site": no banner, and its columns and pages are absent. The summary alone is still read, so a pack installed later appears |
+| A pack's summary is a 404, twice in a row when it had answered before | "Not installed on this site": no banner, and its columns and pages are absent. The summary alone is still read, so a pack installed later appears |
 | A pack or the federator does not answer within 35 s | The banner at once, and the next try 2 minutes later: the request may be a login window left open, and each try can open another |
 | HTTP 500 | Something answered, with nothing BBUI can read: the banner says so, not "has not answered" |
 | 403 | "Your account cannot read <source>." Never an outage |
