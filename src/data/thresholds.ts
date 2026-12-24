@@ -97,7 +97,7 @@ export function levelOf(t: Thresholds, value: number | undefined): 'warning' | '
 }
 
 export type RuleNote = {
-  badge: 'Pending' | 'Firing' | 'Silenced' | 'Inhibited' | null;
+  badge: 'Pending' | 'Firing' | 'Silenced' | 'Inhibited' | 'Ignored by BBUI' | null;
   /** The rule the text names, null when it names none. */
   rule: string | null;
   /** Follows the badge and the rule's name. */
@@ -107,11 +107,21 @@ export type RuleNote = {
 type Badge = NonNullable<RuleNote['badge']>;
 
 // What is said first, when a host has several alerts.
-const BADGE_ORDER: Record<Badge, number> = { Firing: 0, Silenced: 1, Inhibited: 1, Pending: 2 };
+const BADGE_ORDER: Record<Badge, number> = {
+  Firing: 0,
+  Silenced: 1,
+  Inhibited: 1,
+  Pending: 2,
+  'Ignored by BBUI': 3,
+};
 const SEVERITY_ORDER: Record<RuleLine['severity'], number> = { critical: 0, warning: 1 };
 
-/** The state is Prometheus's. Alertmanager only says whether a firing alert is held back. */
+/**
+ * The state is Prometheus's. Alertmanager only says whether a firing alert is held back. `alerts`
+ * never has one the site ignores.
+ */
 function badgeOf(alert: RuleAlert, alerts: Alert[]): Badge {
+  if (alert.ignored) return 'Ignored by BBUI';
   if (alert.state === 'pending') return 'Pending';
   const states = alerts
     .filter((a) => a.name === alert.name && a.severity === alert.severity && a.host === alert.host)

@@ -9,7 +9,10 @@ const SEVERITIES: readonly Alert['severity'][] = ['critical', 'warning', 'info']
 /** The names of the inventory's hosts, or null while it has not answered. */
 type Known = ReadonlySet<string> | null;
 
-/** An alert the site ignores is nowhere: no list, no count, no notification. */
+/**
+ * An alert the site ignores is in no list, no count and no notification. Only the alerts of the
+ * rules keep it, flagged.
+ */
 const isKept =
   ({ ignore }: AlertRules) =>
   ({ labels }: { labels: Record<string, string> }) =>
@@ -97,20 +100,21 @@ export const fromPromFiring = (r: PromAlertsResponse, rules: AlertRules, known: 
 
 /**
  * The pending and the firing alerts of `GET /api/v1/alerts`, as the rules see them. In the order of
- * their labels: Prometheus has none, and the same answer must give the same list.
+ * their labels: Prometheus has none, and the same answer must give the same list. Those the site
+ * ignores stay, flagged: "nothing fires" would be false.
  */
 export function fromRuleAlerts(
   r: PromAlertsResponse,
   rules: AlertRules,
   known: Known
 ): RuleAlert[] {
+  const kept = isKept(rules);
   return r.data.alerts
     .flatMap((alert) =>
       alert.state === 'pending' || alert.state === 'firing'
         ? [{ ...alert, state: alert.state }]
         : []
     )
-    .filter(isKept(rules))
     .map((alert) => {
       const { state, labels, annotations } = alert;
       const { name, severity, host } = alertFields(labels, annotations, rules, known);
@@ -123,6 +127,7 @@ export function fromRuleAlerts(
         state,
         activeAt: Date.parse(alert.activeAt),
         keepFiringSince: ended > 0 ? ended : null,
+        ignored: !kept(alert),
       };
       return { id: labelSetId(labels), found };
     })

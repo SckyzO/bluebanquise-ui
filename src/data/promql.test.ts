@@ -109,6 +109,7 @@ describe('coverageQuery', () => {
       keepFiringMs: 0,
       error: null,
       condition: { measure, op: '<', value: 10 },
+      ignored: false,
     })!;
   const AVAILABLE = 'instance:node_memory_available:percent';
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseMatchers } from '../matchers';
 import type { PromAlertingRule, PromRulesResponse } from '../wire';
 import { conditionOf, fromRules } from './rules';
 
@@ -61,6 +62,7 @@ describe('fromRules', () => {
         keepFiringMs: 600_000,
         error: null,
         condition: { measure: 'instance:node_memory_available:percent', op: '<', value: 10 },
+        ignored: false,
       },
     ]);
   });
@@ -93,5 +95,34 @@ describe('fromRules', () => {
   it('leaves out a rule that does not alert', () => {
     const recording = { ...rule, type: 'recording' } as unknown as PromAlertingRule;
     expect(fromRules(answer(recording))).toEqual([]);
+  });
+
+  describe('flags a rule whose every alert the site ignores', () => {
+    const ignored = (matchers: string, labels: Record<string, string> = {}) =>
+      fromRules(answer({ ...rule, labels }), parseMatchers(matchers))[0]!.ignored;
+
+    it('by its name', () => {
+      expect(ignored('alertname="HostOutOfMemory"')).toBe(true);
+      expect(ignored('alertname=~"Host.+"')).toBe(true);
+      expect(ignored('alertname="NodeDown"')).toBe(false);
+      // The name of the rule wins over a label of that name.
+      expect(ignored('alertname="Other"', { alertname: 'Other' })).toBe(false);
+    });
+
+    it('by a label it sets, with every matcher', () => {
+      expect(ignored('team="storage"', { team: 'storage' })).toBe(true);
+      expect(ignored('team!="storage"', { team: 'network' })).toBe(true);
+      expect(ignored('team="storage"', { team: 'network' })).toBe(false);
+      const both = 'alertname="HostOutOfMemory", team="storage"';
+      expect(ignored(both, { team: 'storage' })).toBe(true);
+      expect(ignored(both, { team: 'network' })).toBe(false);
+    });
+
+    it('not by a label the series can add to the alert', () => {
+      expect(ignored('env!="prod"')).toBe(false);
+      expect(ignored('alertname="HostOutOfMemory", env!="prod"')).toBe(false);
+      // Nor by one whose value Prometheus writes for each alert.
+      expect(ignored('team!="storage"', { team: '{{ $labels.team }}' })).toBe(false);
+    });
   });
 });

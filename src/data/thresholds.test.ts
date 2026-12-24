@@ -194,6 +194,7 @@ describe('ruleNote', () => {
     state: 'firing',
     activeAt: NOW - activeMs,
     keepFiringSince: null,
+    ignored: false,
     ...over,
   });
   const pending = (activeMs: number, over: Partial<RuleAlert> = {}) =>
@@ -433,6 +434,34 @@ describe('ruleNote', () => {
 
     it('does not make a pending alert silenced', () => {
       expect(note({ ruleAlerts: [pending(0)], alerts: [am('silenced')] }).badge).toBe('Pending');
+    });
+  });
+
+  describe('ignored by the site', () => {
+    const ignored = { ignored: true } as const;
+
+    it('has its own badge, and the text of its state', () => {
+      const badge = 'Ignored by BBUI';
+      const rule = 'HostOutOfMemory';
+      expect(note({ ruleAlerts: [active(8 * MINUTE, ignored)] })).toEqual({
+        badge,
+        rule,
+        text: ', warning, for 3 min',
+      });
+      expect(note({ ruleAlerts: [pending(4 * MINUTE, ignored)] })).toEqual({
+        badge,
+        rule,
+        text: ', warning, fires in 1 min',
+      });
+    });
+
+    it('comes after an alert that is not, even a pending one of a lower severity', () => {
+      const worse = active(8 * MINUTE, { ...ignored, severity: 'critical' });
+      expect(note({ ruleAlerts: [worse, active(8 * MINUTE)] })).toMatchObject({
+        badge: 'Firing',
+        text: ', warning, for 3 min',
+      });
+      expect(note({ ruleAlerts: [worse, pending(4 * MINUTE)] }).badge).toBe('Pending');
     });
   });
 

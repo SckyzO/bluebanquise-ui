@@ -427,6 +427,8 @@ export interface AlertRule {
   error: string | null;
   /** The query split in two when it has the simple form (normalize/rules.ts), else null. */
   condition: { measure: string; op: '<' | '<=' | '>' | '>=' | '==' | '!='; value: number } | null;
+  /** The site ignores every alert of this rule, by its name and the labels it sets. */
+  ignored: boolean;
 }
 
 export type RuleCondition = NonNullable<AlertRule['condition']>;
@@ -440,6 +442,8 @@ export interface RuleAlert {
   activeAt: number;
   /** When the condition ended, for an alert `keep_firing_for` holds; else null. */
   keepFiringSince: number | null;
+  /** The site ignores it: `Snapshot.alerts` does not have it. */
+  ignored: boolean;
 }
 
 /** An Alertmanager silence. */

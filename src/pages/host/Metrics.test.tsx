@@ -854,6 +854,7 @@ describe('the thresholds of the alert rules', () => {
           state: 'firing',
           activeAt: NOW - 11 * MINUTE,
           keepFiringSince: null,
+          ignored: false,
         },
       ],
     });
@@ -890,6 +891,19 @@ describe('the thresholds of the alert rules', () => {
     expect(linesOf('Memory used')).toEqual([90, 95]);
     await show('mg1', false);
     expect(linesOf('Memory used')).toEqual([95]);
+  });
+
+  it('says that the site ignores an alert, with no colour of its own', async () => {
+    const { source, publish, snapshot } = driven();
+    await open(source, 'mg1');
+    await publish({ ruleAlerts: snapshot().ruleAlerts.map((a) => ({ ...a, ignored: true })) });
+    expect(beside('Memory used')).toBe('Ignored by BBUI HostOutOfMemory, warning, fires in 2 min');
+    const { className } = within(card('Memory used')).getByText('Ignored by BBUI');
+    await publish({ ruleAlerts: snapshot().ruleAlerts.map((a) => ({ ...a, ignored: false })) });
+    // Neutral, as "Pending" is.
+    expect(within(card('Memory used')).getByText('Pending')).toHaveClass(className, {
+      exact: true,
+    });
   });
 
   it('reads the alerts of this host alone', async () => {
