@@ -145,7 +145,7 @@ describe("the writes' checks", () => {
       action: '',
       text: 'fan\nswap',
       batches: 0,
-      outSince: NOW + 1,
+      outSince: NaN,
     };
     const check = (change: Partial<ActionRecord>, user: string) => () =>
       checkActionRecord({ ...bad, hosts: [], ...change }, user, NOW, known);
@@ -159,12 +159,34 @@ describe("the writes' checks", () => {
       'An action goes in a whole number of batches, 1 or more.'
     );
     expect(check({ action: 'Resume', text: '', batches: 1 }, 'jdoe')).toThrow(
-      'The nodes cannot have left production later than now.'
+      'The time the nodes left production is not a valid time.'
     );
-    // Now has come, and no time is known.
-    const good = { action: 'Resume', text: '', batches: 1 };
-    expect(check({ ...good, outSince: NOW }, 'jdoe')).not.toThrow();
-    expect(check({ ...good, outSince: null }, 'jdoe')).not.toThrow();
+  });
+
+  it('checkActionRecord gives the record as the store keeps it: trimmed, a time out to come as unknown', () => {
+    const given = { hosts: ['c1'], action: ' Resume ', text: ' Fan swapped\n' };
+    const kept = { hosts: ['c1'], action: 'Resume', text: 'Fan swapped' };
+    const checked = (change: Partial<ActionRecord>) =>
+      checkActionRecord({ ...given, ...change }, 'jdoe', NOW, known);
+    expect(checked({})).toEqual(kept);
+    expect(checked({})).not.toHaveProperty('outSince');
+    expect(checked({ outSince: NOW - 1 })).toEqual({ ...kept, outSince: NOW - 1 });
+    expect(checked({ outSince: NOW })).toEqual({ ...kept, outSince: NOW });
+    expect(checked({ outSince: NOW + 1 })).toEqual({ ...kept, outSince: null });
+    expect(checked({ outSince: null })).toEqual({ ...kept, outSince: null });
+  });
+
+  it('refuses what JSON cannot carry: a time or a number of batches that is not a number', () => {
+    const record = { hosts: ['c1'], action: 'Resume', text: '' };
+    const check = (change: Partial<ActionRecord>) => () =>
+      checkActionRecord({ ...record, ...change }, 'jdoe', NOW, known);
+    expect(check({ batches: NaN })).toThrow('An action goes in a whole number of batches');
+    // Past what a date holds, no board could write it.
+    for (const outSince of [NaN, Infinity, -Infinity, -9e15]) {
+      expect(check({ outSince }), String(outSince)).toThrow(
+        new StoreError('invalid', 'The time the nodes left production is not a valid time.')
+      );
+    }
   });
 
   it('checkClaim, checkRelease and checkSilenceLink refuse in their order', () => {

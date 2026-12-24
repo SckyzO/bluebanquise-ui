@@ -103,21 +103,21 @@ export function addLogbookEntry(
 /**
  * Records an action sent through BBUI. The text is the reason, one line of at most
  * `STORE_TEXT_MAX` characters, or empty for an action that asked none; no host is a silence with no
- * host matcher. Throws, and changes nothing, for what `checkActionRecord` refuses.
+ * host matcher. Kept as `checkActionRecord` gives it; throws, and changes nothing, for what it refuses.
  */
 export function recordAction(w: World, record: ActionRecord, user: string, at = w.now): StoreEntry {
-  checkActionRecord(record, user, w.now, known(w));
+  const kept = checkActionRecord(record, user, w.now, known(w));
   return write(w, {
     kind: 'action',
-    hosts: [...record.hosts],
-    action: record.action.trim(),
-    text: record.text.trim(),
+    hosts: [...kept.hosts],
+    action: kept.action,
+    text: kept.text,
     ...NO_FIELDS,
     by: user,
     at,
     // Only the records that carry it: the others' entries keep their shape.
-    ...(record.outSince === undefined ? {} : { outSince: record.outSince }),
-    ...(record.batches === undefined ? {} : { batches: record.batches }),
+    ...(kept.outSince === undefined ? {} : { outSince: kept.outSince }),
+    ...(kept.batches === undefined ? {} : { batches: kept.batches }),
   });
 }
 

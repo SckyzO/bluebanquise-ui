@@ -286,7 +286,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect([entry?.id, entry?.action, entry?.text]).toEqual([id, 'Power reset', 'Hung']);
     });
 
-    it('refuses an action with no name, one of 101 characters or with a control character, no batch, or a time out that has not come', async () => {
+    it('refuses an action with no name, one of 101 characters or with a control character, or no batch', async () => {
       const before = await revision();
       const refusedWith = (change: Partial<ActionRecord>) =>
         refusal(() => op.recordAction({ hosts: [a], action: 'Resume', text: '', ...change }));
@@ -297,14 +297,11 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await refusedWith({ action: 'Power\0reset' })).toEqual(
         invalid('No control character (tab, escape…) in an action name.')
       );
-      for (const batches of [0, -1, 1.5, NaN]) {
+      for (const batches of [0, -1, 1.5]) {
         expect(await refusedWith({ batches }), String(batches)).toEqual(
           invalid('An action goes in a whole number of batches, 1 or more.')
         );
       }
-      expect(await refusedWith({ outSince: h.now() + HOUR })).toEqual(
-        invalid('The nodes cannot have left production later than now.')
-      );
       expect(await revision()).toBe(before);
     });
 
@@ -326,6 +323,17 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
         text: 'PSU fixed',
         title: 'PSU swapped',
       });
+    });
+
+    it('an action whose time out has not come is kept, its time unknown', async () => {
+      const action = 'End maintenance';
+      const outOf = async (id: string) =>
+        (await boardOf(op)).back.find((e) => e.id === id)?.out_since;
+      const now = h.now();
+      const ahead = { hosts: [a], action, text: 'PSU fixed', outSince: now + HOUR };
+      expect(await outOf(await op.recordAction(ahead))).toBeNull();
+      // Now has come.
+      expect(await outOf(await op.recordAction({ ...ahead, outSince: now }))).toBe(iso(now));
     });
 
     it("takes the free nodes, and another's only with take over", async () => {

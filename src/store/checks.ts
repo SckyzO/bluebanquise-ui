@@ -73,21 +73,26 @@ export function logbookFields(
   return { text: entry.text.trim(), part, serial, ticket };
 }
 
+// Whether a date can hold the time: not NaN, nor so far that no answer could write it.
+const isTime = (at: number) => !Number.isNaN(new Date(at).getTime());
+
 /** The longest name an action takes. */
 const ACTION_NAME_MAX = 100;
 
 /**
  * An action record's checks: every host known, a user, a name of one line of at most
  * `ACTION_NAME_MAX` characters, a reason of one line of at most `STORE_TEXT_MAX` characters or none,
- * then, when it has them, a whole number of batches and a time out that has come. No host is
- * allowed: a silence with no host matcher.
+ * then, when it has them, a whole number of batches and a valid time out. No host is allowed: a
+ * silence with no host matcher. Gives the record as the store keeps it, its name and reason trimmed.
+ * A time out later than `now` is kept as unknown: the action has gone to its pack already, so a clock
+ * ahead of the store's must not lose its record.
  */
 export function checkActionRecord(
   record: ActionRecord,
   user: string,
   now: number,
   known: (host: string) => boolean
-): void {
+): ActionRecord {
   needKnown(record.hosts, known);
   needUser(user, 'An action');
   const error =
@@ -98,10 +103,12 @@ export function checkActionRecord(
   if (batches !== undefined && !(Number.isInteger(batches) && batches >= 1)) {
     throw new StoreError('invalid', 'An action goes in a whole number of batches, 1 or more.');
   }
-  // A time that is not a number fails too.
-  if (outSince !== undefined && outSince !== null && !(outSince <= now)) {
-    throw new StoreError('invalid', 'The nodes cannot have left production later than now.');
+  const kept = { ...record, action: record.action.trim(), text: record.text.trim() };
+  if (outSince === undefined || outSince === null) return kept;
+  if (!isTime(outSince)) {
+    throw new StoreError('invalid', 'The time the nodes left production is not a valid time.');
   }
+  return { ...kept, outSince: outSince <= now ? outSince : null };
 }
 
 /**
