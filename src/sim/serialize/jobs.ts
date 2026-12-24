@@ -58,7 +58,11 @@ export function packJobs(w: World): PackJobs {
       ended: j.ended === null ? null : seconds(j.ended),
       ...(j.reason !== '' && { reason: j.reason }),
       ...(!isProbeJob(j) && {
-        results: Object.fromEntries(Object.entries(j.results).map(([h, r]) => [h, { ...r }])),
+        // The Operation worker writes the results once the tool has done every host.
+        results:
+          j.pack === 'operation' && j.state === 'running'
+            ? {}
+            : Object.fromEntries(Object.entries(j.results).map(([h, r]) => [h, { ...r }])),
       }),
     };
     jobs[j.pack].push(job);

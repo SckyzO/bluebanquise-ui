@@ -487,8 +487,8 @@ describe('the scheduler', () => {
     );
   };
 
-  // c330's BMC does not answer at load ("Redfish timeout after 10 s"), yet the host runs and its
-  // slurmd answers: Slurm schedules on it, the BMC plays no part.
+  // c330's BMC does not answer at load ("could not discover Redfish system"), yet the host runs and
+  // its slurmd answers: Slurm schedules on it, the BMC plays no part.
   it('gives a new job to a node whose host runs while its BMC does not answer', () => {
     const w = createWorld(NOW);
     expect(host(w, 'c330').power.state).toBe('bmc');

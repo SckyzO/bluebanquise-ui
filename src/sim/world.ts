@@ -57,6 +57,8 @@ export interface SimHost {
   };
   /** The conman log of the host, at most `caps.console` lines, the oldest first. */
   console: string[];
+  /** Bytes of the console log before `console`: the lines the cap has dropped, line feeds included. */
+  consoleDropped: number;
   /** When the last boot of the host ended, ms since 1970. */
   upAt: number;
   /** The last Xid of each GPU, 0 for none: one per GPU, empty on a host with no GPU. */
@@ -346,6 +348,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
         maintenance: null,
       },
       console: [],
+      consoleDropped: 0,
       upAt:
         day -
         (1 + Math.floor(hash(i, 13, 0) * 29)) * 86_400_000 -

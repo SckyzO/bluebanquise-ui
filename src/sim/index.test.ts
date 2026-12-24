@@ -195,7 +195,9 @@ describe('createSimulatorSource', () => {
 
   it('gives the console of a host with its detail', () => {
     const source = createSimulatorSource();
-    expect(source.hostDetail('c001')?.console.at(-1)?.text).toBe('c001 login: ');
+    expect(source.hostDetail('c001')?.console.at(-1)?.text).toMatch(
+      /^[\d-]{10} [\d:]{8} c001 login: $/
+    );
   });
 
   it('powers hosts through act.power, and publishes at once', () => {
