@@ -98,7 +98,7 @@ The test beside each file is part of its row.
 |---|---|---|---|
 | **#122 PR B** | `src/data/model.ts`, `src/live/index.ts`, `src/sim/index.ts`, `README.md` | `src/data/{model,source}.ts`, `src/live/index.ts`, `src/sim/index.ts`, `README.md` | `README.md` |
 | **#272 2a** | `src/sim/index.test.ts` | `src/data/normalize/console.ts` and its test, `src/sim/operation.ts`, `src/sim/index.test.ts` | None |
-| **#272 2b** | `README.md`, `CLAUDE.md` | `README.md`, `CLAUDE.md`, and the path of `lab/packs/recorded/real.json` | `README.md` |
+| **#272 2b** | `README.md`, `CLAUDE.md` | `README.md`, `CLAUDE.md`, and the path of `lab/packs/recorded/supervision.real.json` | `README.md` |
 | **S4c** (#133) | `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Slurm.test.tsx`, `src/app/Palette.test.tsx` | `src/data/{source,runAction}.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/{NowTab,IssuePanel}.tsx`, `src/pages/operations/fixtures/`, `src/pages/host/HostActionDialogs.tsx`, `src/pages/Host.test.tsx` | None |
 | **S4d** (#133), after 3b | `src/live/{index,reads,http}.ts` | `src/live/index.ts`, `src/data/source.ts`, `src/sim/index.ts`, `src/pages/Operations.tsx`, `src/pages/operations/NowTab.tsx`, `src/pages/overview/OperationsTiles.tsx`, the host page | `README.md` |
 | **#263**, after 3b | Nearly all of `src/data` and `src/live`, `src/pages/{Overview,Slurm}.tsx`, `src/pages/slurm/{Kpis,Jobs}.tsx`, `src/app/{startLive,site,notConnected}*` | `src/data/hostJournal.ts`, `src/pages/host/{LatestLogs,JobsCard,JournalCard}.tsx`, `src/pages/host/SectionPage.tsx` | `src/app/{startLive,site,notConnected}*` |
@@ -106,7 +106,7 @@ The test beside each file is part of its row.
 
 - **The order:** #122 PR A (#287) is in. Then #272's 2a and #122 PR B side by side, S4c, 3a, 3b, S4d, #263. 3c can start at any time.
 - **Why it holds:** 3a and #122 PR B both change `src/live/index.ts`, and so does S4c. 3b needs 2a, which settles the console's text, and S4c, which rewrites the calls of the pages it changes.
-- **2b comes after 2a, when its files are free.** It renames `recorded/real.json` to `recorded/supervision.real.json`: of 2b and 3b, the second to merge corrects the path.
+- **2b comes after 2a, when its files are free.** It is in: the recorded run is `recorded/supervision.real.json`, the path that 3b reads.
 
 ---
 
@@ -205,8 +205,9 @@ export const LOGIN_FRESH_MS = 5_000;
 // packs.ts
 export type PackServer = PackId | 'cluster';
 /** One `Http` per pack: one request at a time to each, two in all, and one wait for all its reads. */
-export function createPacks(deps: { http: Http; clock: Clock }): (server: PackServer) => Http;
-export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 404 is left alone
+export function createPacks(deps: { http: Http; clock: Clock }): (server: PackServer, options?: { first?: boolean }) => Http;
+export const ABSENT_ONCE_MS = 60_000;   // how long a proposed route is left alone after a 404
+export const ABSENT_MS = 3_600_000;     // and after two in a row
 ```
 
 | Read | URL | Period | Level |
@@ -225,7 +226,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 - **By role:** `wanted()` of `src/live/index.ts` names the reads to run, so the role goes there. The operator's reads run while `session.get().role` is not `viewer`, and follow `session.subscribe`. For a viewer their parts are `NO_PART`, whatever was read before.
 - **Hidden tab:** the packs stop, as Prometheus does.
 - **Every poll of Prometheus** goes through the gate of the charts, with `first`: the alerts, the GPUs, and the alert rules, which already go through it since #287, without `first`. `queryCovered` stays as it is. The gate is made in `src/live/index.ts`, whose `AT_ONCE` and its comment then count every read of Prometheus.
-- **`queryProbeGroups`:** visits together share one request. A 404 rejects with the kind `absent`, and is remembered for an hour.
+- **`queryProbeGroups`:** visits together share one request. A 404 rejects with the kind `absent`. It is remembered for a minute, since Apache may give one while it reloads, and for an hour after a second one in a row.
 
 - [ ] **Step 1: Write the failing tests** on the fake clock and the fake `fetch`:
   - the URLs and periods of the table, for an operator and for a viewer, over 2 minutes;
@@ -371,7 +372,7 @@ export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail):
 - The simulator gives every part, `reads` at `w.now`, `events` as the snapshot has them, `watchHosts` does nothing, and `tailConsole` calls back at once and when the text changes.
 - The live source gives `loading`, then `supervision: null` and `store: null`, until Task 8.
 
-- [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/real.json`, or `supervision.real.json` once 2b is in (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change, and a dated line cut in the middle of its `[  OK  ]`; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
+- [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/supervision.real.json` (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change, and a dated line cut in the middle of its `[  OK  ]`; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/sim/index.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement,** then follow the compiler. Callers that need a detail test `detail?.status === 'ready'`.
 - [ ] **Step 4: Run** `make check` and `make test-screens`. Expected: PASS, no picture differs.
@@ -388,7 +389,7 @@ export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail):
 
 ```ts
 export function createHosts(deps: {
-  packs: (server: PackServer) => Http; clock: Clock; now(): number; changed(): void;
+  packs: (server: PackServer, options?: { first?: boolean }) => Http; clock: Clock; now(): number; changed(): void;
   /** What `api/hosts` and the summary say of a host in maintenance: read again when it changes. */
   signature(host: string): string;
 }): {
@@ -406,6 +407,10 @@ export const MAINTENANCE_MAX = 100;
 | Federator `hosts/<host>` | At once, then every 10 min | Never |
 | Operation `hosts/<host>/console` | Every 5 s, from the last `offset` and `inode`, while the Console section shows | Never |
 
+- **A route that hangs, settled first.** These routes and the console go through the same `createPacks` as the lists. One that hangs leaves its whole pack alone for 2 minutes, and starves the lists, Slurm's jobs and the probe groups each time it is asked again. The route that hung comes back after the others of its server. With its own test, before the rest of this task.
+- **`first`** is for the summaries and the host list only: no route of a host takes it.
+- **A wait** reaches the caller as `ReadError.waitMs`. The poller honours it, and so must a reader without one.
+- **By role:** `watchHosts` and `tailConsole` take the signal of the `operator` AbortController of `src/live/index.ts`. `sessionChanged` drops their data when the operator becomes a viewer, and `summaryRead` drops a pack's host details when the pack becomes absent.
 - **One request at a time.** The `page` hosts go before the `maintenance` ones, and the pollers of Task 2 between two of them.
 - **Two watchers of one host** make one read, at the deeper depth. A host nobody watches keeps its last answers for 5 minutes, then loses them.
 - **Past 100 hosts in maintenance,** the first 100 by name are read.
@@ -431,6 +436,8 @@ export const MAINTENANCE_MAX = 100;
 
 The verdict, the four system tiles, the attention rows and the steps all read a pack's silence in `production.ts`, so it is settled there:
 
+- **Whether a pack is there is `isInstalled`; whether it gave data is `reads`.** `reads.slurmSummary.asOf` is null too when the summary answered and names no host.
+- **After a tab hidden for more than 3 refresh periods,** every host is unknown until the packs answer, about a second. Decide what the verdict shows meanwhile before this page and Now show it.
 - **A pack that is not installed is never stale.** Today a pack with no answer is stale on every host, so a site without Slurm would have no host in production, and two unknown steps on each.
 - **`productionOf` without Supervision installed:** Slurm alone tells. A host that Slurm does not list either is "State unknown", with "No pack says whether it is in production". With Supervision installed, its silence still makes the state unknown, as today.
 - **`noFreshData` for Supervision** says "Never probed" only when the pack has answered for this host. Before, it says "No data yet from Supervision"; for a host the pack does not have, "Supervision does not watch this host".
@@ -489,6 +496,8 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 | The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." Nothing about a pack that is not installed |
 | The issue panel | No jobs, and no "No running job", while `reads.jobs` has no answer |
 | The Overview | Two tiles side by side: "Issues", every open one, and "In maintenance". The hand-over line keeps its link to Operations only |
+
+A tile that a component hides by returning null still takes a cell of `KpiGrid`: the condition goes in the parent, as in `src/pages/overview/Kpis.tsx`.
 
 **Two host-down alerts on one node** are one signal, whatever their names, when `alerts.hostDown` matches both: the second is not under "Also". Nodes down under two names make one row: `itemsOf` groups them by the flag `hostDown` alone, and the row's `cause` stays the alert of its first node. The demo has one name and does not change. Silencing such a row by one alert's name would miss the others: #265 settles it.
 
