@@ -27,6 +27,13 @@ const heading = (name: string) => async (page: Page) => {
 };
 
 const HOST = 'c017';
+// What the alert rules say beside the Memory and Temperature charts comes after the heading, and
+// adds lines: a page measured before it would be pictured too short.
+const thresholds = async (page: Page) => {
+  await heading(HOST)(page);
+  await expect(page.getByText('No alert threshold to draw for this host')).toBeVisible();
+  await expect(page.getByText('HostPhysicalComponentTooHot')).toBeVisible();
+};
 const HOST_SUB_PAGES = ['probes', 'metrics', 'jobs', 'journal', 'logs', 'console', 'inventory'];
 const SETTINGS_TABS = ['general', 'pages', 'node-map', 'operations', 'data'] as const;
 const PROFILE_TABS = [
@@ -57,7 +64,7 @@ const visits: Visit[] = [
   ...HOST_SUB_PAGES.map((sub) => ({
     name: `host-${sub}`,
     url: `/hosts/${HOST}/${sub}`,
-    ready: heading(HOST),
+    ready: sub === 'metrics' ? thresholds : heading(HOST),
   })),
   { name: 'alerts', url: '/alerts', ready: heading('Alerts') },
   {
