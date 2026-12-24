@@ -20,7 +20,7 @@ type Deps = {
   users: UsersSource;
   verify(hash: string, password: string, user: string): Promise<boolean>;
   relay: ReturnType<typeof createRelay>;
-  repository: Repository;
+  repository: Pick<Repository, 'lastVisit' | 'check'>;
   /** What `/api/v1/status` answers. */
   status: { version: string; schema: number; engine: Database['engine'] };
   /** An audit line, on stdout, as the packs print theirs. */

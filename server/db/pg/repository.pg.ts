@@ -1,0 +1,153 @@
+import { randomBytes } from 'node:crypto';
+import { Client } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createServerStore, type Caller } from '../../store/store';
+import { openDatabase, type Database } from '../database';
+import { createRepository, type Repository } from '../repository';
+
+// The repository's SQL where PostgreSQL may differ from SQLite: many rows in one statement, the
+// numbers of BIGINT, ON CONFLICT, and two connections that write at once.
+
+const servers = (process.env.BBUI_TEST_PG ?? '').split(' ').filter((url) => url !== '');
+if (servers.length === 0) throw new Error('BBUI_TEST_PG names no server: run make test-pg');
+
+const NOW = 1_766_000_000_000;
+const HOSTS = Array.from({ length: 400 }, (_, index) => `c${String(index + 1).padStart(3, '0')}`);
+
+const NOTE = {
+  kind: 'note',
+  hosts: HOSTS,
+  action: null,
+  text: 'PDU swap',
+  part: null,
+  serial: null,
+  ticket: null,
+  by: 'jdoe',
+  at: NOW,
+} as const;
+
+describe.each(servers.map((url) => [new URL(url).hostname, url]))(
+  'createRepository on %s',
+  (_, server) => {
+    let admin: Client;
+    let name: string;
+    let databases: Database[];
+    let logs: string[];
+    let repository: Repository;
+
+    beforeAll(async () => {
+      admin = new Client(server);
+      await admin.connect();
+    });
+    afterAll(() => admin.end());
+
+    /** A BBUI of its own on the test's database. */
+    async function open(): Promise<Repository> {
+      const url = Object.assign(new URL(server), { pathname: `/${name}` }).href;
+      const log = (line: string) => void logs.push(line);
+      const deps = { appVersion: '0.5.0', now: () => NOW, log };
+      const db = await openDatabase({ engine: 'postgresql', url }, deps);
+      databases.push(db);
+      return createRepository(db, log);
+    }
+
+    beforeEach(async () => {
+      name = `test_${randomBytes(6).toString('hex')}`;
+      await admin.query(`CREATE DATABASE ${name}`);
+      databases = [];
+      logs = [];
+      repository = await open();
+    });
+    afterEach(async () => {
+      for (const db of databases) await db.close();
+    });
+
+    it('gives back an entry as it was written', async () => {
+      const note = { ...NOTE, hosts: [...HOSTS] };
+      const added = await repository.write((rows) => rows.addEntry(note));
+      expect(added).toEqual({ ...note, id: 'n-1' });
+      const reset = { ...note, kind: 'action', hosts: [], action: 'Power reset' } as const;
+      const action = { ...reset, hosts: [], outSince: NOW - 1, batches: 2 };
+      await repository.write((rows) => rows.addEntry(action));
+      const both = [
+        { ...action, id: 'j-2' },
+        { ...note, id: 'n-1', outSince: null },
+      ];
+      expect(await repository.entriesSince(NOW)).toEqual(both);
+      expect(await repository.entriesSince(0, NOW)).toEqual([]);
+      expect(await repository.entriesOn(['c400', 'nope'])).toEqual([both[1]]);
+      expect(await repository.entriesOn(HOSTS, NOW + 1)).toEqual([]);
+      expect(logs).toEqual([]);
+    });
+
+    it('takes hosts out of their claims, and never gives an id twice', async () => {
+      const claim = { hosts: [...HOSTS], by: 'jdoe', since: NOW };
+      const first = await repository.write((rows) => rows.addClaim(claim));
+      expect(await repository.claims()).toEqual([{ ...claim, id: 'c-1' }]);
+      await repository.write((rows) => rows.leaveClaims(HOSTS.slice(1), []));
+      expect(await repository.claims()).toEqual([{ ...claim, id: 'c-1', hosts: ['c001'] }]);
+      await repository.write((rows) => rows.leaveClaims(['c001'], [first]));
+      expect(await repository.claims()).toEqual([]);
+      expect((await repository.write((rows) => rows.addClaim(claim))).id).toBe('c-2');
+    });
+
+    it('a broken constraint is no outage, and leaves no row', async () => {
+      const claim = { hosts: ['c001'], by: 'jdoe', since: NOW };
+      await repository.write((rows) => rows.addClaim(claim));
+      const twice = repository.write((rows) =>
+        rows.addClaim({ ...claim, hosts: ['c002', 'c001'] })
+      );
+      await expect(twice).rejects.toThrow(/unique/i);
+      expect(await repository.claims()).toEqual([{ ...claim, id: 'c-1' }]);
+      expect(logs).toEqual([]);
+    });
+
+    it('keeps the first time of 5000 keys, and when each was last sent', async () => {
+      const keys = Array.from({ length: 5000 }, (_, index) => `c001|reason ${index}`);
+      await repository.write((rows) => rows.sendFirstSeen(keys, NOW - 5, NOW));
+      await repository.write((rows) => rows.sendFirstSeen(keys.slice(1), NOW, NOW + 1));
+      const seen = await repository.firstSeen();
+      expect(seen.size).toBe(5000);
+      expect(seen.get(keys[0]!)).toEqual({ at: NOW - 5, lastSent: NOW });
+      expect(seen.get(keys[1]!)).toEqual({ at: NOW - 5, lastSent: NOW + 1 });
+      await repository.write((rows) => rows.dropFirstSeen(keys.slice(1)));
+      expect([...(await repository.firstSeen()).keys()]).toEqual([keys[0]]);
+    });
+
+    it('moves the revision and the last visit', async () => {
+      for (const at of [NOW, NOW + 1]) {
+        await repository.write(async (rows) => {
+          await rows.setLastVisit('jdoe', at);
+          await rows.moveRevision();
+        });
+      }
+      expect(await repository.lastVisit('jdoe')).toBe(NOW + 1);
+      expect(await repository.revision()).toBe(2);
+    });
+
+    it('two takes at once, from two BBUI, give one claim', async () => {
+      const inventory = { knows: async () => () => true };
+      const stores = [repository, await open()].map((rows) =>
+        createServerStore({ repository: rows, inventory, now: () => NOW })
+      );
+      const users = ['jdoe', 'alice'].map((user): Caller => ({
+        user,
+        role: 'operator',
+        authorization: '',
+      }));
+      for (let round = 0; round < 20; round += 1) {
+        const [a, b, c] = ['a', 'b', 'c'].map((host) => `${host}${round}`) as [
+          string,
+          string,
+          string,
+        ];
+        const taken = await Promise.all([
+          stores[0]!.claim(users[0]!, [a, b], false),
+          stores[1]!.claim(users[1]!, [b, c], false),
+        ]);
+        expect(taken.flatMap((claim) => claim?.hosts ?? []).sort()).toEqual([a, b, c]);
+      }
+      expect((await repository.claims()).flatMap((claim) => claim.hosts)).toHaveLength(60);
+    });
+  }
+);

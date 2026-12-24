@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openDatabase, type Database } from './database';
+import { StoreError } from '../../src/store/errors';
+import { CommitUnknown, openDatabase, Outage, type Database } from './database';
 import { createRepository } from './repository';
 
 describe('createRepository on a SQLite file', () => {
@@ -31,6 +32,17 @@ describe('createRepository on a SQLite file', () => {
     await db.close();
   });
 
+  it('a broken constraint is no outage, and leaves no row', async () => {
+    const { claims, write } = createRepository(db, log);
+    const claim = { hosts: ['c001'], by: 'jdoe', since: 1 };
+    await write((rows) => rows.addClaim(claim));
+    const twice = write((rows) => rows.addClaim({ ...claim, hosts: ['c002', 'c001'] }));
+    await expect(twice).rejects.toThrow(/unique/i);
+    expect(await claims()).toEqual([{ ...claim, id: 'c-1' }]);
+    expect(logs).toEqual([]);
+    await db.close();
+  });
+
   it('checks that the database answers', async () => {
     const { check } = createRepository(db, log);
     await expect(check()).resolves.toBeUndefined();
@@ -42,47 +54,61 @@ describe('createRepository on a SQLite file', () => {
 });
 
 describe('createRepository when the database stops answering', () => {
-  /** A database that fails with `error` three times, then answers. */
-  function failing(error: Error): Database {
-    let left = 3;
-    return {
+  const stopped = 'the database does not answer: Connection terminated';
+  const back = 'the database answers again';
+
+  /** A database that fails with `error`, null for one that answers. */
+  function setup() {
+    const site = { error: null as Error | null };
+    const logs: string[] = [];
+    const query = async () => {
+      if (site.error) throw site.error;
+      return [];
+    };
+    const db: Database = {
       engine: 'postgresql',
       opened: { from: 1, schema: 1, copy: null },
-      query: async () => {
-        if (left === 0) return [];
-        left -= 1;
-        throw error;
+      query,
+      write: async (work) => {
+        if (site.error) throw site.error;
+        return work({ query });
       },
-      write: () => Promise.reject(error),
       close: async () => {},
     };
+    return { site, logs, repository: createRepository(db, (line) => logs.push(line)) };
   }
 
-  it.each([
-    [
-      'its message',
-      new Error('Connection terminated\n  unexpectedly'),
-      'Connection terminated unexpectedly',
-    ],
-    [
-      'its code when there is no message',
-      Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' }),
-      'ECONNREFUSED',
-    ],
-    [
-      'nothing else that the error holds',
-      Object.assign(new Error('Invalid URL'), { input: 'postgresql://bbui:s3cret@db/bbui' }),
-      'Invalid URL',
-    ],
-  ])('says so once, with %s, and once when it answers again', async (_, error, reason) => {
-    const logs: string[] = [];
-    const { lastVisit, check } = createRepository(failing(error), (line) => logs.push(line));
-    await expect(lastVisit('jdoe')).rejects.toBe(error);
-    await expect(check()).rejects.toBe(error);
-    await expect(lastVisit('jdoe')).rejects.toBe(error);
-    expect(logs).toEqual([`the database does not answer: ${reason}`]);
-    await check();
+  it('says so once, and once when it answers again, for a read and a write alike', async () => {
+    const { site, logs, repository } = setup();
+    const { lastVisit, check, write } = repository;
+    const outage = new Outage('Connection terminated');
+    site.error = outage;
+    await expect(lastVisit('jdoe')).rejects.toBe(outage);
+    await expect(check()).rejects.toBe(outage);
+    await expect(write((rows) => rows.moveRevision())).rejects.toBe(outage);
+    expect(logs).toEqual([stopped]);
+    site.error = null;
+    await write((rows) => rows.moveRevision());
     expect(await lastVisit('jdoe')).toBeNull();
-    expect(logs).toEqual([`the database does not answer: ${reason}`, 'the database answers again']);
+    expect(logs).toEqual([stopped, back]);
+    site.error = outage;
+    await expect(write((rows) => rows.moveRevision())).rejects.toBe(outage);
+    expect(logs).toEqual([stopped, back, stopped]);
+  });
+
+  it('says nothing of a refused statement, a refusal of the rules or a doubt about a commit', async () => {
+    const { site, logs, repository } = setup();
+    for (const error of [
+      new Error('UNIQUE constraint failed'),
+      new CommitUnknown('Query read timeout'),
+    ]) {
+      site.error = error;
+      await expect(repository.check()).rejects.toBe(error);
+      await expect(repository.write((rows) => rows.moveRevision())).rejects.toBe(error);
+    }
+    site.error = null;
+    const refusal = new StoreError('conflict', 'alice is on c001, not jdoe.');
+    await expect(repository.write(() => Promise.reject(refusal))).rejects.toBe(refusal);
+    expect(logs).toEqual([]);
   });
 });
