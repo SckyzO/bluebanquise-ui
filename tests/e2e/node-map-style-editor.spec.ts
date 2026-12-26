@@ -67,7 +67,16 @@ for (const width of [390, 1440]) {
       .click();
     await page.keyboard.press('Escape');
     const reset = presets.getByRole('button', { name: 'Reset all' });
-    await expect(presets.getByText('Edited: 1 state')).toBeVisible();
+    const count = presets.getByText('Edited: 1 state');
+    await expect(count).toBeVisible();
+    // The count is on one line, with the button under it where the card is too narrow for both.
+    const text = await count.boundingBox();
+    const button = await reset.boundingBox();
+    if (!text || !button) throw new Error('the card has no count or no button');
+    expect(text.height).toBeLessThan(25);
+    if (width === 390) expect(button.y).toBeGreaterThanOrEqual(text.y + text.height - 0.5);
+    else expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
+
     await checked.focus();
     await page.keyboard.press('Tab');
     await expect(reset).toBeFocused();

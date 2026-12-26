@@ -159,8 +159,8 @@ export function NodeMapStyleEditor({
           preview: <PresetPreview preset={id} />,
           action:
             id === value.preset && edited > 0 ? (
-              <div className="flex items-center gap-2 text-sm text-(--color-text-muted)">
-                <span>{`Edited: ${plural(edited)}`}</span>
+              <div className="flex flex-wrap items-center justify-center gap-x-2 text-sm text-(--color-text-muted)">
+                <span className="whitespace-nowrap">{`Edited: ${plural(edited)}`}</span>
                 <Button variant="ghost" size="sm" onClick={resetAll}>
                   Reset all
                 </Button>
