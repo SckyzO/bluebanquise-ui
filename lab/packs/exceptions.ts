@@ -446,14 +446,17 @@ const NO_SLURM_ROUTE = [
 ];
 const WHY = '[jdoe] why';
 const SWAP = '[jdoe] disk "swap" é — 50 % | done"';
-/** What the real pack says of the host in each situation that reads it: its state, the text and the reason. */
+/**
+ * What the real pack says of the host in each situation that reads it: its state, Slurm's, whether
+ * it is drained, the text and the reason.
+ */
 const NODE_STATES = [
-  ['healthy', 'ok', 'idle', ''],
-  ['drain', 'maintenance', `drained: ${SWAP}`, SWAP],
-  ['resumed', 'error', `idle* (not responding): ${WHY}`, WHY],
-  ['draining', 'maintenance', `draining: ${WHY}`, WHY],
-  ['down', 'error', `down* (not responding): ${WHY}`, WHY],
-  ['ctld', 'ok', 'idle', WHY],
+  ['healthy', 'ok', 'idle', false, 'idle', ''],
+  ['drain', 'maintenance', 'drained', true, `drained: ${SWAP}`, SWAP],
+  ['resumed', 'error', 'idle*', false, `idle* (not responding): ${WHY}`, WHY],
+  ['draining', 'maintenance', 'draining', false, `draining: ${WHY}`, WHY],
+  ['down', 'error', 'down*', false, `down* (not responding): ${WHY}`, WHY],
+  ['ctld', 'ok', 'idle', false, 'idle', WHY],
 ];
 /** What a command of Slurm says when the controller does not answer. */
 const noController = (format: string) =>
@@ -491,12 +494,12 @@ export const SLURM: Exception[] = [
     ...['as_of', 'refresh'].map((field) =>
       on('answer', ['*/host', '*/host-summary'], `body.${field}`, 'number', 'missing')
     ),
-    on('answer', ['*/host', '*/host-summary'], 'body.drained', 'boolean', 'missing'),
-    on('answer', ['*/host', '*/host-summary'], 'body.slurm_state', 'string', 'missing'),
-    ...NODE_STATES.flatMap(([situation, state, text, reason]) => {
+    ...NODE_STATES.flatMap(([situation, state, slurmState, drained, text, reason]) => {
       const cases = [`${situation}/host`, `${situation}/host-summary`];
       return [
         on('answer', cases, 'body.state', JSON.stringify(state), 'missing'),
+        on('answer', cases, 'body.slurm_state', JSON.stringify(slurmState), 'missing'),
+        on('answer', cases, 'body.drained', JSON.stringify(drained), 'missing'),
         on('answer', cases, 'body.text', JSON.stringify(text), 'missing'),
         on('answer', cases, 'body.reason', JSON.stringify(reason), 'missing'),
       ];
@@ -570,6 +573,7 @@ export const SLURM: Exception[] = [
     'A real node does not respond after a resume, until its slurmd registers. The lab puts it back at once: #311',
     [
       on('answer', ['resumed/summary', 'resumed/hosts'], `${HOST_ENTRY}.state`, '"error"', '"ok"'),
+      on('answer', ['resumed/hosts'], `${HOST_ENTRY}.slurm_state`, '"idle*"', '"idle"'),
       on(
         'answer',
         ['resumed/summary', 'resumed/hosts'],
@@ -580,7 +584,7 @@ export const SLURM: Exception[] = [
     ]
   ),
   ...because(
-    'Slurm keeps the reason of a drain and its time after the resume, even if the node goes down later. The lab clears them. BBUI shows them on a node that is out, and in the journal line of an on_fail drain',
+    "The stand-in keeps the reason of a drain and its time after the resume, even if the node goes down later: read in Slurm's source, not checked on a Slurm that runs. The lab clears them. BBUI shows them on a node that is out, and in the journal line of an on_fail drain",
     [
       on(
         'answer',
