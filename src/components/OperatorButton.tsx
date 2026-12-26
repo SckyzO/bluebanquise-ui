@@ -26,13 +26,7 @@ export function OperatorButton({
       <Tooltip content={refused}>
         {/* A disabled button takes no focus: its wrapper does, so the tooltip can be reached. */}
         <span tabIndex={0}>
-          {/* Cosmos greys a disabled primary button only to half its fill, which still reads as
-              enabled: a refused primary one is drawn as a secondary one, as a greyed action is. */}
-          <Button
-            {...props}
-            variant={props.variant && props.variant !== 'primary' ? props.variant : 'secondary'}
-            disabled
-          />
+          <Button {...props} disabled />
         </span>
       </Tooltip>
     );
