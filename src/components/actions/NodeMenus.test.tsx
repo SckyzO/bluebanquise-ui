@@ -113,6 +113,11 @@ describe('NodeMenus', () => {
     expect(menu.getByRole('group', { name: 'Alertmanager' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Supervision' })).toBeInTheDocument();
     expect(menu.getByRole('group', { name: 'Slurm' })).toBeInTheDocument();
+    for (const name of ['Alertmanager', 'Supervision', 'Slurm']) {
+      expect(
+        menu.getByText(name, { exact: true }).parentElement?.querySelector('svg')
+      ).not.toBeNull();
+    }
     expect(menu.getAllByRole('separator')).toHaveLength(2);
     expectItems(menu, [
       'Silence…',

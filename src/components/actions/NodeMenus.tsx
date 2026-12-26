@@ -9,18 +9,21 @@ import {
   CircleOff,
   CirclePause,
   CirclePlay,
+  Cpu,
+  DoorOpen,
   Ellipsis,
   HardDrive,
   Layers,
   LogOut,
+  type LucideIcon,
   MessageSquare,
   Network,
   Power,
   RefreshCw,
   RotateCw,
   Settings,
+  ShieldCheck,
   Wrench,
-  type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { focusIfLost } from '../../app/focus';
@@ -64,6 +67,15 @@ const GROUP_LABELS: Record<MenuGroup, string> = {
   supervision: 'Supervision',
   slurm: 'Slurm',
   inventory: 'Inventory',
+};
+
+/** The icons of the Actions menu's groups. The Power menu's two groups have none. */
+const GROUP_ICONS: Partial<Record<MenuGroup, LucideIcon>> = {
+  production: DoorOpen,
+  alertmanager: Bell,
+  supervision: ShieldCheck,
+  slurm: Cpu,
+  inventory: Layers,
 };
 
 const POWER_GROUPS: MenuGroup[] = ['power', 'boot'];
@@ -136,7 +148,7 @@ function MenuGroups({
   });
   return shown.flatMap(({ group, list }, i) => {
     const element = (
-      <Menu.Group key={group} label={GROUP_LABELS[group]}>
+      <Menu.Group key={group} label={GROUP_LABELS[group]} icon={GROUP_ICONS[group]}>
         {list.map((item) => {
           const danger = DANGER.has(item.key);
           return (

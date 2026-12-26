@@ -247,8 +247,10 @@ describe('ResultView', () => {
   });
 
   it('96 done rows scroll in the dialog, whose body is a tab stop while it scrolls', () => {
-    // jsdom lays nothing out: what holds the rows gets its height, and they overflow it.
-    const holdsRows = (el: Element) => el.querySelector(':scope > ul[aria-label="Nodes"]') !== null;
+    // jsdom lays nothing out: the body, around the box of the list, gets its height, and the rows
+    // overflow it.
+    const holdsRows = (el: Element) =>
+      el.querySelector(':scope > div > ul[aria-label="Nodes"]') !== null;
     const content = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (
       this: Element
     ) {
@@ -269,7 +271,7 @@ describe('ResultView', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(96);
     // All done: no Retry among the rows, so what scrolls takes the keyboard itself.
     expect(within(list).queryByRole('button')).not.toBeInTheDocument();
-    expect(list.parentElement).toHaveAttribute('tabindex', '0');
+    expect(list.parentElement?.parentElement).toHaveAttribute('tabindex', '0');
   });
 
   it('the journal line', () => {
@@ -301,6 +303,9 @@ describe('ResultView', () => {
     expect(row('c001')).toHaveTextContent('c001Not done yet: Batch 1 of 3, at 11:21:00');
     expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3, at 11:21:10');
     expect(row('c017')).toHaveTextContent('c017Not done yet: Batch 3 of 3, at 11:21:20');
+    // Only the batch that went runs: the others wait for their time.
+    expect(row('c001')).toHaveAttribute('data-status', 'running');
+    expect(row('c009')).toHaveAttribute('data-status', 'pending');
 
     // Batch 2 goes as job j-power-2: its results come from that job.
     act(() => void vi.advanceTimersByTime(BATCH_GAP_MS));

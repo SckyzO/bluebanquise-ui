@@ -1,5 +1,4 @@
-import { Button, Modal, ProgressBar, Spinner } from '@sckyzo/cosmos-react';
-import { CircleCheck, CircleX } from 'lucide-react';
+import { Button, Modal, OutcomeList, ProgressBar } from '@sckyzo/cosmos-react';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useMatch, useNavigate } from 'react-router';
 import { formatClock, formatWhen, useTimeZone } from '../../app/time';
@@ -11,7 +10,8 @@ import type { MaintenanceStep, SentAction } from './useBatches';
 /** An action the dialog sent: never Probe now, a button with no dialog. */
 export type DialogSent = SentAction & { key: DialogKey };
 
-type RowState = 'done' | 'failed' | 'pending';
+/** `waiting`: its batch is not sent yet. */
+type RowState = 'done' | 'failed' | 'running' | 'waiting';
 
 interface Row {
   host: string;
@@ -27,7 +27,8 @@ interface Row {
 const STATE_WORD: Record<RowState, string> = {
   done: 'Done',
   failed: 'Failed',
-  pending: 'Not done yet',
+  running: 'Not done yet',
+  waiting: 'Not done yet',
 };
 
 const selectActions = (s: Snapshot) => s.actions;
@@ -39,7 +40,7 @@ const NO_RESULT = 'The job ended with no result for this node.';
 /** A take-out's node between its two steps. */
 const MAINTENANCE_NEXT = 'drained, maintenance next';
 
-function rowOf(host: string, job: ActionJob | undefined, pending: string | null): Row {
+function rowOf(host: string, job: ActionJob | undefined, text: string | null): Row {
   const result = job?.results[host];
   if (result !== undefined) {
     return { host, state: result.ok ? 'done' : 'failed', text: result.detail };
@@ -47,7 +48,7 @@ function rowOf(host: string, job: ActionJob | undefined, pending: string | null)
   if (job !== undefined && job.state !== 'running') {
     return { host, state: 'failed', text: NO_RESULT };
   }
-  return { host, state: 'pending', text: pending };
+  return { host, state: 'running', text };
 }
 
 /**
@@ -90,21 +91,12 @@ function rowsOf(
     if (batch.refused !== null) {
       return batch.hosts.map((host) => ({ host, state: 'failed' as const, text: batch.refused }));
     }
-    const job = batch.job === null ? undefined : jobs.get(batch.job);
     const when = `Batch ${i + 1} of ${batches.length}, at ${formatClock(batch.sentAt ?? batch.due, timeZone)}`;
-    return batch.hosts.map((host) => rowOf(host, job, when));
+    const id = batch.job;
+    if (id === null)
+      return batch.hosts.map((host) => ({ host, state: 'waiting' as const, text: when }));
+    return batch.hosts.map((host) => rowOf(host, jobs.get(id), when));
   });
-}
-
-function Mark({ state }: { state: RowState }) {
-  if (state === 'done') {
-    return <CircleCheck aria-hidden className="size-4 text-green-600 dark:text-green-400" />;
-  }
-  if (state === 'failed') {
-    return <CircleX aria-hidden className="size-4 text-red-600 dark:text-red-400" />;
-  }
-  // The row says it: the spinner's own status would say "Loading" once per node.
-  return <Spinner size="xs" decorative />;
 }
 
 /**
@@ -159,24 +151,18 @@ export function ResultView({
           size="sm"
           aria-label="Nodes done"
         />
-        <ul aria-label="Nodes" className="divide-y divide-(--color-border)">
-          {rows.map((row) => (
-            <li
-              key={row.host}
-              className="grid grid-cols-[4rem_1rem_1fr_auto] items-center gap-2 py-1.5 text-sm"
-            >
-              <span className="font-mono">{row.host}</span>
-              <Mark state={row.state} />
-              <span>
-                <span className="sr-only">
-                  {STATE_WORD[row.state]}
-                  {row.text === null ? '' : ': '}
-                </span>
-                {row.text}
-              </span>
-              {/* A retry is a new result: while a node is left to wait for, or a batch to send,
-                    it would hide the one being watched. */}
-              {finished && row.state === 'failed' && (
+        <OutcomeList
+          aria-label="Nodes"
+          items={rows.map((row) => ({
+            id: row.host,
+            name: <span className="font-mono">{row.host}</span>,
+            status: row.state === 'waiting' ? 'pending' : row.state,
+            statusLabel: STATE_WORD[row.state],
+            detail: row.text,
+            // A retry is a new result: while a node is left to wait for, or a batch to send, it would
+            // hide the one being watched.
+            action:
+              finished && row.state === 'failed' ? (
                 <Button
                   variant="secondary"
                   size="xs"
@@ -185,10 +171,9 @@ export function ResultView({
                 >
                   Retry
                 </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+              ) : undefined,
+          }))}
+        />
         <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
           Journal: <strong className="font-semibold">{journalLead(sent)}</strong>,{' '}
           {`"${sent.reason}"`}
