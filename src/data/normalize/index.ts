@@ -1,7 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import type { Host, PackId, ReadState, SourceTile, Snapshot } from '../model';
+import type { Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
@@ -19,7 +19,7 @@ import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromPromRange } from './metrics';
-import { firstFailure, NO_PART, type Part, type WireParts } from './parts';
+import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
@@ -84,8 +84,6 @@ function toolTile(reads: Part<unknown>[], text: string, refresh: number): Source
 // Before the inventory answers, and where nobody looks for lost alerts: always these two lists.
 const NO_HOSTS: Snapshot['inventory'] = [];
 const NONE_LOST: Snapshot['unreached'] = [];
-
-const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, failure });
 
 const namesNoHost = ({ data }: Part<SummaryV1>) =>
   data !== null && Object.keys(data.hosts).length === 0;

@@ -1666,11 +1666,9 @@ describe('what the source cannot do yet', () => {
     leave();
   });
 
-  it('has no line to follow, of the logs nor of a console', () => {
+  it('has no line of the logs to follow', () => {
     const { source } = liveSite();
     const heard = vi.fn();
-    source.watchHosts(['c017'], 'page')();
-    source.tailConsole('c017', heard)();
     source.tailLogs({} as never, heard)();
     source.setTimeZone('UTC');
     expect(heard).not.toHaveBeenCalled();

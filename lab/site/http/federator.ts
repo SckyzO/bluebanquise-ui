@@ -1,20 +1,13 @@
 import { groupsOf } from '../../../src/sim/checks';
 import { required } from '../../../src/data/inventoryFacts';
 import type { InventoryHost } from '../../../src/data/model';
-import type { FederatorHosts } from '../../../src/data/wire';
+import type { FederatorHost, FederatorHosts } from '../../../src/data/wire';
 import type { Proposed } from '../proposed';
 import type { Route } from './router';
 
 // The routes of bluebanquise-federator, under /webui/cluster/: the hosts of the inventory, and one
 // host with its groups and network interfaces. Both are reads, and neither gives the BMC. The
 // groups in the list are a field proposed to the federator (proposal 7 of lab/reference/README.md).
-
-export type FederatorHost = {
-  host: string;
-  group: string;
-  groups: string[];
-  network_interfaces: { interface: string; ip4: string; network: string }[];
-};
 
 const sortedGroups = (inv: InventoryHost): string[] => [...groupsOf(inv)].sort();
 

@@ -10,28 +10,38 @@ import {
   fromRuleAlerts,
   fromRules,
   fromSilences,
+  fromSupervisionConfig,
   fromSupervisionGroups,
+  fromSupervisionHost,
 } from '../data/normalize';
+import { appendConsole, NO_CONSOLE } from '../data/normalize/console';
+import { addressesOf } from '../data/normalize/federator';
 import { fromPackJobs } from '../data/normalize/jobs';
 import { NO_PARTS } from '../data/normalize/parts';
 import { fromSlurmHosts } from '../data/normalize/slurmNodes';
 import { failuresOf, fromSummaries, packTile, powerOf, slurmOf } from '../data/normalize/summaries';
+import { fromSupervisionEvents } from '../data/normalize/supervision';
 import { GPU_INVENTORY } from '../data/promql';
 import { SOURCE_NAMES } from '../data/sourceNames';
 import type {
   AmAlertV2,
   AmSilenceV2,
+  FederatorHost,
   FederatorHosts,
+  OperationConsole,
   PackJob,
   PromAlertsResponse,
   PromQueryResponse,
   PromRulesResponse,
   SlurmHosts,
   SummaryV1,
+  SupervisionEvents,
   SupervisionGroups,
+  SupervisionHostConfig,
+  SupervisionHostDetail,
   SupervisionHosts,
 } from '../data/wire';
-import { listAt, readable, resultOf, summaryOf } from './checks';
+import { isConsole, listAt, objectAt, readable, resultOf, summaryOf } from './checks';
 import type { PackServer } from './packs';
 
 export type Read<T> = {
@@ -58,6 +68,20 @@ const SUPERVISION_HOSTS_PERIOD_MS = 120_000;
 /** `GET /webui/<pack>/api/jobs`, of Operation and of Slurm. */
 export type JobList = { jobs: PackJob[] };
 
+/** A route of one host: hosts.ts and console.ts say how often it is read. */
+export type HostRoute<T> = Pick<Read<T>, 'name' | 'check'> & {
+  server: PackServer;
+  url(host: string): string;
+};
+
+/** What the routes of a host answer, each under the part of `HostDetail.reads` it fills. */
+export type HostAnswers = {
+  supervision: SupervisionHostDetail;
+  events: SupervisionEvents;
+  config: SupervisionHostConfig;
+  inventory: FederatorHost;
+};
+
 export type Reads = {
   hosts: Read<FederatorHosts>;
   summaries: Record<PackId, Read<SummaryV1>>;
@@ -72,12 +96,17 @@ export type Reads = {
   prometheusAlerts: Read<PromAlertsResponse>;
   gpus: Read<PromQueryResponse>;
   alertRules: Read<PromRulesResponse>;
+  hostRoutes: { [R in keyof HostAnswers]: HostRoute<HostAnswers[R]> };
+  console: HostRoute<OperationConsole>;
 };
 
 const nameOf = (pack: PackId) => SOURCE_NAMES.find(({ id }) => id === pack)!.name;
 
 /** Where a server beside BBUI, not under it, has its routes. */
 const apiOf = (server: PackServer) => `/webui/${server}/api/`;
+
+const hostUrl = (server: PackServer, rest: string) => (host: string) =>
+  `${apiOf(server)}hosts/${encodeURIComponent(host)}${rest}`;
 
 /** All that `fromWire` reads in a summary. */
 function trySummary(pack: PackId, summary: SummaryV1) {
@@ -107,12 +136,14 @@ const jobsRead = (pack: 'operation' | 'slurm'): Read<JobList> => ({
   ),
 });
 
+const FEDERATOR = "The cluster's host list";
+
 export function readsOf(basePath: string, rules: AlertRules): Reads {
   const alertmanager = `${basePath}relay/alertmanager/api/v2/`;
   const prometheus = `${basePath}relay/prometheus/api/v1/`;
   return {
     hosts: {
-      name: "The cluster's host list",
+      name: FEDERATOR,
       url: `${apiOf('cluster')}hosts`,
       periodMs: INVENTORY_PERIOD_MS,
       check: readable(listAt('hosts'), fromFederator),
@@ -183,6 +214,44 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       check: readable(listAt('data', 'groups'), (r: PromRulesResponse) =>
         fromRules(r, rules.ignore)
       ),
+    },
+    hostRoutes: {
+      supervision: {
+        name: nameOf('supervision'),
+        server: 'supervision',
+        url: hostUrl('supervision', ''),
+        check: readable(objectAt('summary'), (d: SupervisionHostDetail) =>
+          fromSupervisionHost(d, null)
+        ),
+      },
+      events: {
+        name: nameOf('supervision'),
+        server: 'supervision',
+        url: hostUrl('supervision', '/events'),
+        check: readable(listAt('events'), (e: SupervisionEvents) =>
+          fromSupervisionEvents({ host: e })
+        ),
+      },
+      config: {
+        name: nameOf('supervision'),
+        server: 'supervision',
+        url: hostUrl('supervision', '/config'),
+        check: readable(objectAt('probes'), fromSupervisionConfig),
+      },
+      inventory: {
+        name: FEDERATOR,
+        server: 'cluster',
+        url: hostUrl('cluster', ''),
+        check: readable(listAt('network_interfaces'), (h: FederatorHost) =>
+          addressesOf(h.network_interfaces)
+        ),
+      },
+    },
+    console: {
+      name: nameOf('operation'),
+      server: 'operation',
+      url: hostUrl('operation', '/console'),
+      check: readable(isConsole, (a: OperationConsole) => appendConsole(NO_CONSOLE, a)),
     },
   };
 }

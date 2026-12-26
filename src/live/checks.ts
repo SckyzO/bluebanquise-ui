@@ -14,6 +14,18 @@ export const listAt =
   (body: unknown) =>
     Array.isArray(at(body, ...names));
 
+/** An answer that has an object under this name. */
+export const objectAt = (name: string) => (body: unknown) => {
+  const value = at(body, name);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+};
+
+/** The next part of a console: its `offset` and its `inode` go back in the next question. */
+export const isConsole = (body: unknown) =>
+  typeof at(body, 'text') === 'string' &&
+  typeof at(body, 'offset') === 'number' &&
+  typeof at(body, 'inode') === 'number';
+
 /** An answer of Prometheus' query API with results of this type. */
 export const resultOf = (type: 'vector' | 'matrix') => (body: unknown) =>
   at(body, 'status') === 'success' &&
@@ -21,16 +33,8 @@ export const resultOf = (type: 'vector' | 'matrix') => (body: unknown) =>
   listAt('data', 'result')(body);
 
 /** The summary of this pack, in the version of the contract that BBUI knows. */
-export const summaryOf = (pack: PackId) => (body: unknown) => {
-  const hosts = at(body, 'hosts');
-  return (
-    at(body, 'contract') === 1 &&
-    at(body, 'pack') === pack &&
-    typeof hosts === 'object' &&
-    hosts !== null &&
-    !Array.isArray(hosts)
-  );
-};
+export const summaryOf = (pack: PackId) => (body: unknown) =>
+  at(body, 'contract') === 1 && at(body, 'pack') === pack && objectAt('hosts')(body);
 
 /**
  * A check for `Http.json`. `shape` looks at the top level only. `normalize` runs once for nothing:

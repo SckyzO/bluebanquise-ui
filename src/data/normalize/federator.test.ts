@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromFederator } from './federator';
+import { addressesOf, fromFederator } from './federator';
 
 describe('fromFederator', () => {
   it('reads the rack, the hardware and the OS of a host in its groups', () => {
@@ -36,5 +36,21 @@ describe('fromFederator', () => {
       [null, null, null],
     ]);
     expect(hosts.map((h) => h.group)).toEqual(['fn_compute', 'none']);
+  });
+});
+
+describe('addressesOf', () => {
+  const at = (name: string, ip4: string) => ({ interface: name, ip4, network: 'net' });
+
+  it('takes the first interface with an address, and the first of InfiniBand with one', () => {
+    const [eno1, eno2] = [at('eno1', ''), at('eno2', '10.10.0.17')];
+    const [ib0, ib1] = [at('ib0', ''), at('ib1', '10.20.0.17')];
+    expect(addressesOf([eno1, eno2, ib0, ib1])).toEqual({ ip: '10.10.0.17', ibIp: '10.20.0.17' });
+  });
+
+  it('gives none that the host does not have', () => {
+    expect(addressesOf([at('eno1', '10.10.0.17')])).toEqual({ ip: '10.10.0.17', ibIp: null });
+    expect(addressesOf([at('eno1', '')])).toEqual({ ip: null, ibIp: null });
+    expect(addressesOf([])).toEqual({ ip: null, ibIp: null });
   });
 });

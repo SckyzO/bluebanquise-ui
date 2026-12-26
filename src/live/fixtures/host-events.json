@@ -1,0 +1,17 @@
+{
+  "events": [
+    {
+      "by": "jdoe",
+      "kind": "MaintenanceStart",
+      "message": "why",
+      "number": 2,
+      "time": "2026-12-24T17:35:18+00:00"
+    },
+    {
+      "kind": "Error",
+      "message": "Failed: ssh_check_dmesg_errors",
+      "number": 4,
+      "time": "2026-12-24T17:35:22+00:00"
+    }
+  ]
+}

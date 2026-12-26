@@ -39,21 +39,26 @@ const GAP_MS = 180_000;
 const rowOf = (kind: FailureKind) =>
   isSilence(kind) ? 'silence' : kind === 'absent' ? 'absent' : 'refusal';
 
-/**
- * Repeats `read`, one period after the end of the one before, so never two at once. It ends for
- * good when the login is refused: nothing reads again until the page loads anew.
- */
-export function createPoller<T>({
-  read,
-  periodMs,
+export type Tally<T> = {
+  /** The same object until the next answer or failure. */
+  part(): Part<T>;
+  answered(data: T): void;
+  /**
+   * Notes the failure of a question that was due at `dueAt` and left at `leftAt`, on the browser's
+   * clock. Gives the least time before the next one when asking costs the reader something, else
+   * null.
+   */
+  failed(error: unknown, at: { leftAt: number; dueAt: number }): number | null;
+  /** Drops the part: what was read before says nothing any more. */
+  forget(): void;
+};
+
+/** The last answer of a read and its failures in a row, dated and counted, whoever repeats it. */
+export function createTally<T>({
   clock,
   now,
   confirmAbsent = false,
-  changed,
 }: {
-  read(signal: AbortSignal): Promise<T>;
-  periodMs: number;
-  /** The browser's own, which holds the waits: a correction would stretch or cut them. */
   clock: Clock;
   /** The site's time, which dates the answers and the failures. */
   now(): number;
@@ -63,20 +68,8 @@ export function createPoller<T>({
    * part as it was, the failure it had included.
    */
   confirmAbsent?: boolean;
-  /** Called after each answer and each failure. */
-  changed(): void;
-}): Poller<T> {
+}): Tally<T> {
   let part: Part<T> = NO_PART;
-  let state: 'stopped' | 'running' | 'over' = 'stopped';
-  let reading: AbortController | null = null;
-  let cancelNext = () => {};
-  // For `ms` from `since` a read costs the reader something: neither refresh() nor start() brings
-  // it forward.
-  let hold = { since: 0, ms: 0 };
-  // Never more than the hold itself, even when the clock has gone back since.
-  const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
-  /** When the read after the last failure was due, on the browser's clock. */
-  let dueAt = 0;
   /**
    * How many of the failures since the last answer are this read's own, counted as in `count`: not
    * one that was not sent, while another read of its pack has the pack left alone.
@@ -84,10 +77,6 @@ export function createPoller<T>({
   let own = 0;
   /** Since when a 404 waits for a second one; null when none does. */
   let absentSince: number | null = null;
-
-  const readAfter = (ms: number) => {
-    cancelNext = clock.after(ms, () => void run());
-  };
 
   /**
    * Since when a source gives nothing, at its first failure: its last answer, which is the time of
@@ -104,8 +93,7 @@ export function createPoller<T>({
     return at !== null && left >= at && left - at <= NEXT_MS ? at : left;
   }
 
-  /** Notes the failure, and gives the time before the next read. */
-  function fail(error: unknown, leftAt: number): number {
+  function failed(error: unknown, { leftAt, dueAt }: { leftAt: number; dueAt: number }) {
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
     const { kind, message, waitMs, refusedLogin, unasked } =
@@ -129,7 +117,7 @@ export function createPoller<T>({
         const { failure } = part;
         part = { ...part, failure: holds(failure) ? { ...failure, since: absentSince } : null };
       }
-      return Math.min(periodMs, RETRY_MS);
+      return null;
     }
     // A tool that refused for an hour and goes silent has been silent for one read.
     const row =
@@ -149,10 +137,63 @@ export function createPoller<T>({
     const failure = { kind, message, since, count: count + tries, refusedLogin };
     const unsent = holds(failure) && own < 2 && { unasked: true };
     part = { ...part, failure: { ...failure, ...unsent } };
-    if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
-    hold = { since: clock.now(), ms: waitMs };
-    return hold.ms;
+    return waitMs ?? null;
   }
+
+  return {
+    part: () => part,
+    answered(data) {
+      part = { data, at: now(), failure: null };
+      own = 0;
+      absentSince = null;
+    },
+    failed,
+    forget() {
+      part = NO_PART;
+      own = 0;
+      absentSince = null;
+    },
+  };
+}
+
+/**
+ * Repeats `read`, one period after the end of the one before, so never two at once. It ends for
+ * good when the login is refused: nothing reads again until the page loads anew.
+ */
+export function createPoller<T>({
+  read,
+  periodMs,
+  clock,
+  now,
+  confirmAbsent,
+  changed,
+}: {
+  read(signal: AbortSignal): Promise<T>;
+  periodMs: number;
+  /** The browser's own, which holds the waits: a correction would stretch or cut them. */
+  clock: Clock;
+  /** The site's time, which dates the answers and the failures. */
+  now(): number;
+  /** As for `createTally`. */
+  confirmAbsent?: boolean;
+  /** Called after each answer and each failure. */
+  changed(): void;
+}): Poller<T> {
+  const tally = createTally<T>({ clock, now, confirmAbsent });
+  let state: 'stopped' | 'running' | 'over' = 'stopped';
+  let reading: AbortController | null = null;
+  let cancelNext = () => {};
+  // For `ms` from `since` a read costs the reader something: neither refresh() nor start() brings
+  // it forward.
+  let hold = { since: 0, ms: 0 };
+  // Never more than the hold itself, even when the clock has gone back since.
+  const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
+  /** When the read after the last failure was due, on the browser's clock. */
+  let dueAt = 0;
+
+  const readAfter = (ms: number) => {
+    cancelNext = clock.after(ms, () => void run());
+  };
 
   async function run(): Promise<void> {
     const mine = new AbortController();
@@ -163,16 +204,16 @@ export function createPoller<T>({
     try {
       const data = await read(mine.signal);
       if (mine.signal.aborted) return;
-      part = { data, at: now(), failure: null };
-      own = 0;
-      absentSince = null;
+      tally.answered(data);
     } catch (error) {
       if (mine.signal.aborted) return;
       if (error instanceof LoginRefused) {
         state = 'over';
         return;
       }
-      waitMs = fail(error, leftAt);
+      const leastMs = tally.failed(error, { leftAt, dueAt });
+      if (leastMs !== null) hold = { since: clock.now(), ms: leastMs };
+      waitMs = leastMs ?? Math.min(periodMs, RETRY_MS);
       dueAt = clock.now() + waitMs;
     }
     reading = null;
@@ -181,7 +222,7 @@ export function createPoller<T>({
   }
 
   return {
-    part: () => part,
+    part: tally.part,
     start() {
       if (state !== 'stopped') return;
       state = 'running';
@@ -204,10 +245,6 @@ export function createPoller<T>({
       cancelNext();
       void run();
     },
-    forget() {
-      part = NO_PART;
-      own = 0;
-      absentSince = null;
-    },
+    forget: tally.forget,
   };
 }

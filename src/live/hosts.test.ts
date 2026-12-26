@@ -1,0 +1,701 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Role } from '../app/role';
+import type { HostDetail } from '../data/model';
+import { holds } from '../data/normalize/parts';
+import {
+  absent,
+  down,
+  hang,
+  hostDetail,
+  HOSTS,
+  json,
+  liveSite,
+  opened,
+  refuse,
+  routesOf,
+  SUMMARIES,
+  summaryNow,
+  SUPERVISION_HOSTS,
+  supervisionList,
+  type Answer,
+} from './fixtures/site';
+import { HUNG_WAIT_MS, READ_TIMEOUT_MS } from './http';
+import { ABSENT_MS } from './packs';
+
+const START = Date.parse('2026-12-23T10:00:00Z');
+const SECOND = 1_000;
+const MINUTE = 60_000;
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+type Site = ReturnType<typeof opened>;
+
+function openedBy(role: Role, first: Record<string, Answer> = {}, site = liveSite()): Site {
+  site.become({ user: 'jdoe', role });
+  return opened(first, site);
+}
+/** A site whose lists have answered: what a page finds when the reader comes to it. */
+async function settled(first: Record<string, Answer> = {}, role: Role = 'operator') {
+  const site = openedBy(role, first);
+  await pass(SECOND);
+  return site;
+}
+/** When each of these was asked, in seconds since `from`. */
+const timesOf = ({ requests }: Site, path: string, from = START) =>
+  requests
+    .filter((one) => one.path === path && one.at >= from)
+    .map(({ at }) => (at - from) / SECOND);
+const every = (seconds: number, last: number) =>
+  Array.from({ length: Math.floor(last / seconds) + 1 }, (_, i) => i * seconds);
+const isOfHost = (path: string) => /\/hosts\/./.test(path);
+/** The routes of a host asked so far, in order. */
+const askedOfHosts = ({ asked }: Site) => asked.filter(isOfHost);
+/** What the source says of a host its list has. */
+function detailOf({ source }: Site, name: string): HostDetail {
+  const read = source.hostDetail(name);
+  if (read?.status !== 'ready') throw new Error(`${name} is not ready`);
+  return read;
+}
+const NO_ANSWER = { asOf: null, failure: null };
+const error = (status: number, message: string) => () => json({ error: message }, status);
+/** An answer that takes `ms`, whatever happens to its question. */
+const late =
+  (ms: number, answer: Answer): Answer =>
+  async (query, signal) => {
+    await pause(ms);
+    return answer(query, signal);
+  };
+
+/** `count` hosts in maintenance: what the lists say of them, and routes that take `ms` each. */
+function inMaintenance(count: number, ms: number) {
+  const names = Array.from({ length: count }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
+  const states: Record<string, 'maintenance' | 'error'> = {};
+  const stateOf = (host: string) => states[host] ?? 'maintenance';
+  const [listed] = supervisionList().hosts;
+  const summary = () => {
+    const now = summaryNow('supervision');
+    const ofHost = (host: string) => ({
+      state: stateOf(host),
+      text: stateOf(host),
+      url: `hosts/${host}`,
+      as_of: now.as_of,
+    });
+    return { ...now, hosts: Object.fromEntries(names.map((host) => [host, ofHost(host)])) };
+  };
+  const answers: Record<string, Answer> = {
+    [HOSTS]: () => json({ hosts: names.map((host) => ({ host, group: 'fn_compute' })) }),
+    [SUMMARIES.supervision]: () => json(summary()),
+    [SUPERVISION_HOSTS]: () =>
+      json({
+        hosts: names.map((host) => ({
+          ...listed!,
+          host,
+          state: stateOf(host),
+          latched: false,
+          failed: [],
+        })),
+      }),
+  };
+  for (const host of names) {
+    answers[routesOf(host).detail] = late(ms, () => json(hostDetail(host, 'jdoe')));
+    answers[routesOf(host).events] = late(ms, () => json({ events: [] }));
+  }
+  return { names, states, answers };
+}
+
+describe('a host that a page shows', () => {
+  const { detail, events, config, federator } = routesOf('c017');
+
+  it('is read at once, then each route at its period', async () => {
+    const site = openedBy('operator');
+    site.source.watchHosts(['c017'], 'page');
+    await pass(11 * MINUTE);
+    expect(timesOf(site, detail)).toEqual(every(30, 660));
+    expect(timesOf(site, events)).toEqual(every(30, 660));
+    expect(timesOf(site, config)).toEqual([0, 600]);
+    expect(timesOf(site, federator)).toEqual([0, 600]);
+    expect(site.asked).not.toContain(routesOf('c017').console);
+  });
+
+  it('gives its checks, its events, its configuration and its addresses', async () => {
+    const site = await settled();
+    expect(detailOf(site, 'c017')).toMatchObject({
+      supervision: null,
+      events: [],
+      inventory: { ip: null, ibIp: null },
+      reads: { supervision: NO_ANSWER, events: NO_ANSWER, config: NO_ANSWER, inventory: NO_ANSWER },
+    });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    const c017 = detailOf(site, 'c017');
+    expect(c017.supervision).toMatchObject({
+      lastProbe: Date.parse('2026-12-24T17:35:22+00:00'),
+      config: { sshUser: { value: 'root' } },
+      maintenance: null,
+    });
+    expect(c017.supervision!.probes.filter(({ ok }) => ok === false)).toMatchObject([
+      { id: 'ssh_check_dmesg_errors', args: 'crit' },
+    ]);
+    expect(c017.events.map(({ id, host }) => [id, host])).toEqual([
+      ['supervision/c017/4', 'c017'],
+      ['supervision/c017/2', 'c017'],
+    ]);
+    expect(c017.inventory).toMatchObject({
+      rack: 'r01',
+      ip: '10.10.0.17',
+      ibIp: '10.20.0.17',
+      bmcIp: null,
+    });
+    const read = { asOf: START + SECOND, failure: null };
+    expect(c017.reads).toEqual({
+      supervision: read,
+      events: read,
+      config: read,
+      inventory: read,
+    });
+  });
+
+  it('comes out with a snapshot, one part after the other', async () => {
+    const site = await settled({ [events]: hang });
+    site.source.watchHosts(['c017'], 'page');
+    const before = site.snapshot();
+    await pass(1_100);
+    expect(site.snapshot()).not.toBe(before);
+    expect(detailOf(site, 'c017').supervision).not.toBeNull();
+    expect(detailOf(site, 'c017').reads.events).toEqual(NO_ANSWER);
+  });
+
+  it('is the same object until a snapshot or a part of its own', async () => {
+    const site = await settled({ [events]: late(300, () => json({ events: [] })) });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(100);
+    const { snapshot } = site;
+    const [at, first] = [snapshot(), site.source.hostDetail('c017')];
+    expect(site.source.hostDetail('c017')).toBe(first);
+    await pass(250);
+    expect(snapshot()).toBe(at);
+    const second = site.source.hostDetail('c017');
+    expect(second).not.toBe(first);
+    expect(site.source.hostDetail('c017')).toBe(second);
+  });
+
+  it('waits for the summary of the pack, and asks nothing of one that is not installed', async () => {
+    const site = openedBy('operator', { [SUMMARIES.supervision]: absent });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(2 * MINUTE);
+    expect(askedOfHosts(site)).toEqual([federator]);
+    delete site.answers[SUMMARIES.supervision];
+    site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    await pass(30 * SECOND);
+    expect(site.asked).toContain(detail);
+  });
+
+  it('loses what the pack said when the pack goes, and keeps the addresses', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.answers[SUMMARIES.supervision] = absent;
+    await pass(70 * SECOND);
+    const c017 = detailOf(site, 'c017');
+    expect(c017).toMatchObject({ supervision: null, events: [] });
+    expect(c017.reads).toMatchObject({
+      supervision: NO_ANSWER,
+      events: NO_ANSWER,
+      config: NO_ANSWER,
+      inventory: { failure: null },
+    });
+    expect(c017.inventory.ip).toBe('10.10.0.17');
+    const from = Date.now();
+    await pass(5 * MINUTE);
+    expect(timesOf(site, detail, from)).toEqual([]);
+  });
+
+  it('is not asked for once its pack has gone, though it was next in line', async () => {
+    const site = openedBy('operator');
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.answers[SUMMARIES.supervision] = late(200, absent);
+    await pass(2 * MINUTE);
+    // The detail waits behind the summary, whose second 404 says that the pack has gone.
+    expect(timesOf(site, SUMMARIES.supervision).slice(0, 3)).toEqual([0, 30, 60.2]);
+    expect(timesOf(site, detail)).toEqual([0, 30.2]);
+  });
+
+  it('is not asked for a name the inventory does not have', async () => {
+    const site = await settled();
+    site.source.watchHosts(['zz9'], 'page');
+    await pass(MINUTE);
+    expect(askedOfHosts(site)).toEqual([]);
+    expect(site.source.hostDetail('zz9')).toBeNull();
+  });
+
+  it('puts its name in the address as it must be written', async () => {
+    const name = 'a b/c';
+    const site = openedBy('operator', {
+      [HOSTS]: () => json({ hosts: [{ host: name, group: 'fn_compute' }] }),
+    });
+    site.source.watchHosts([name], 'page');
+    await pass(SECOND);
+    expect(site.asked).toContain(`${SUPERVISION_HOSTS}/a%20b%2Fc/events`);
+  });
+});
+
+describe('the hosts in maintenance', () => {
+  it('are read at once, then after 5 minutes, without what never changes', async () => {
+    const site = openedBy('operator');
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(11 * MINUTE);
+    const { detail, events, config, federator } = routesOf('c212');
+    expect(timesOf(site, detail)).toEqual([0, 300, 600]);
+    expect(timesOf(site, events)).toEqual([0, 300, 600]);
+    expect(site.asked).not.toContain(config);
+    expect(site.asked).not.toContain(federator);
+  });
+
+  it('are the first 100 by name, one request at a time, and the summary goes on', async () => {
+    const { names, answers } = inMaintenance(120, SECOND);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts([...names].reverse(), 'maintenance');
+    await pass(4 * MINUTE);
+    const asked = askedOfHosts(site);
+    expect(asked).toHaveLength(200);
+    expect(new Set(asked).size).toBe(200);
+    expect(asked[0]).toBe(routesOf('n001').detail);
+    expect(asked).toContain(routesOf('n100').events);
+    expect(asked).not.toContain(routesOf('n101').detail);
+    for (const { out } of site.requests) {
+      expect(out.filter(isOfHost).length).toBeLessThanOrEqual(1);
+    }
+    const times = timesOf(site, SUMMARIES.supervision);
+    const gaps = times.slice(1).map((time, i) => time - times[i]!);
+    expect(times.length).toBeGreaterThanOrEqual(8);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(31);
+    expect(detailOf(site, 'n100').supervision?.maintenance?.by).toBe('jdoe');
+    expect(detailOf(site, 'n101').supervision).toBeNull();
+  });
+
+  it('are read again alone when the lists say something else of one', async () => {
+    const { names, states, answers } = inMaintenance(20, 0);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    await pass(10 * SECOND);
+    expect(askedOfHosts(site)).toHaveLength(40);
+    states.n007 = 'error';
+    await pass(MINUTE);
+    const { detail, events } = routesOf('n007');
+    expect(askedOfHosts(site).slice(40)).toEqual([detail, events]);
+  });
+
+  it('are not read again when a list first answers, nor for a new pass of the probes', async () => {
+    let last_probe = '2026-12-23T09:48:29.000Z';
+    const site = openedBy('operator', {
+      [SUPERVISION_HOSTS]: late(5 * SECOND, () => json(supervisionList({ c212: { last_probe } }))),
+    });
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(10 * SECOND);
+    last_probe = '2026-12-23T10:00:29.000Z';
+    await pass(4 * MINUTE);
+    expect(askedOfHosts(site)).toHaveLength(2);
+  });
+
+  it('are asked again soon after a silence, and after the period when the pack refuses', async () => {
+    const [c018, c212] = [routesOf('c018').detail, routesOf('c212').detail];
+    const site = openedBy('operator', {
+      [c018]: error(404, 'c018 is not a supervised host'),
+      [c212]: down,
+    });
+    site.source.watchHosts(['c018', 'c212'], 'maintenance');
+    await pass(100 * SECOND);
+    expect(timesOf(site, c018)).toEqual([0]);
+    expect(timesOf(site, c212)).toEqual([0, 30, 60, 90]);
+  });
+});
+
+describe('the watchers', () => {
+  const { detail, events } = routesOf('c017');
+
+  it('make one read of a host watched twice, as often as the page asks', async () => {
+    const site = openedBy('operator');
+    const leavePage = site.source.watchHosts(['c017'], 'page');
+    site.source.watchHosts(['c017', 'c212'], 'maintenance');
+    await pass(61 * SECOND);
+    expect(timesOf(site, detail)).toEqual([0, 30, 60]);
+    expect(timesOf(site, routesOf('c212').detail)).toEqual([0]);
+    leavePage();
+    // From the last answer: the page that leaves costs nothing.
+    await pass(6 * MINUTE);
+    expect(timesOf(site, detail)).toEqual([0, 30, 60, 360]);
+  });
+
+  it('put the host of a page before those that wait', async () => {
+    const { names, answers } = inMaintenance(20, SECOND);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    await pass(3_500);
+    const before = askedOfHosts(site).length;
+    site.source.watchHosts(['n015'], 'page');
+    await pass(2 * SECOND);
+    const { detail: first, events: second } = routesOf('n015');
+    expect(askedOfHosts(site).slice(before, before + 2)).toEqual([first, second]);
+  });
+
+  it.each<[string, Answer, number]>([
+    // c018 does not wait behind it.
+    ['ends when it is given up', hang, 300],
+    ['comes all the same', late(5 * SECOND, () => json(hostDetail('c017', 'marie'))), 6 * SECOND],
+  ])('never show c017 under the name of c018: its answer %s', async (_, answer, ms) => {
+    const site = await settled({
+      [detail]: answer,
+      [routesOf('c018').detail]: late(200, () => json(hostDetail('c018', 'jdoe'))),
+    });
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(100);
+    leave();
+    site.source.watchHosts(['c018'], 'page');
+    await pass(ms);
+    expect(detailOf(site, 'c018').supervision?.maintenance?.by).toBe('jdoe');
+    await pass(10 * SECOND);
+    expect(detailOf(site, 'c018').supervision?.maintenance?.by).toBe('jdoe');
+    expect(detailOf(site, 'c017')).toMatchObject({
+      supervision: null,
+      reads: { supervision: NO_ANSWER },
+    });
+  });
+
+  it('read one host more alone, when a page replaces its list by a longer one', async () => {
+    const { names, answers } = inMaintenance(10, SECOND);
+    const site = openedBy('operator', answers);
+    const leave = site.source.watchHosts(names.slice(0, 9), 'maintenance');
+    // One of them is being read.
+    await pass(5_500);
+    leave();
+    site.source.watchHosts(names, 'maintenance');
+    await pass(MINUTE);
+    const asked = askedOfHosts(site);
+    expect(asked).toHaveLength(20);
+    expect(new Set(asked).size).toBe(20);
+  });
+
+  it('find what was read less than 5 minutes before, and ask what is due only', async () => {
+    const site = await settled();
+    const from = Date.now();
+    site.source.watchHosts(['c017'], 'page')();
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    leave();
+    await pass(9 * SECOND);
+    site.source.watchHosts(['c017'], 'page')();
+    const again = site.source.watchHosts(['c017'], 'page');
+    expect(detailOf(site, 'c017').supervision).not.toBeNull();
+    await pass(21 * SECOND);
+    expect(timesOf(site, detail, from)).toEqual([0, 30]);
+    again();
+    await pass(4 * MINUTE);
+    expect(detailOf(site, 'c017').supervision).not.toBeNull();
+    expect(timesOf(site, detail, from)).toEqual([0, 30]);
+    await pass(MINUTE);
+    expect(detailOf(site, 'c017')).toMatchObject({
+      supervision: null,
+      events: [],
+      inventory: { ip: null },
+      reads: { supervision: NO_ANSWER },
+    });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(0);
+    expect(timesOf(site, detail, from)).toHaveLength(3);
+  });
+
+  it('read again a host that changed since its page last read it', async () => {
+    const changes: Parameters<typeof summaryNow>[1] = {};
+    const site = openedBy('operator', {
+      [SUMMARIES.supervision]: () => json(summaryNow('supervision', changes)),
+    });
+    await pass(20 * SECOND);
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    changes.c017 = { state: 'maintenance', text: 'maintenance' };
+    await pass(10 * SECOND);
+    expect(timesOf(site, detail)).toEqual([20]);
+    leave();
+    site.source.watchHosts(['c017'], 'maintenance');
+    await pass(5 * MINUTE);
+    expect(timesOf(site, detail)).toEqual([20, 35, 335]);
+  });
+
+  it('leave no timer behind, and ask nothing more', async () => {
+    const site = await settled();
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.leave();
+    // They hold the source by themselves.
+    await pass(MINUTE);
+    expect(timesOf(site, detail, START + SECOND)).toEqual([0, 30, 60]);
+    leave();
+    leave();
+    await pass(SECOND);
+    expect(vi.getTimerCount()).toBe(0);
+    site.asked.length = 0;
+    await pass(10 * MINUTE);
+    expect(site.asked).toEqual([]);
+  });
+
+  it('may leave as an answer comes', async () => {
+    const site = await settled();
+    const leave = site.source.watchHosts(['c017'], 'page');
+    site.source.subscribe(() => leave());
+    await pass(MINUTE);
+    expect(timesOf(site, detail)).toHaveLength(1);
+    expect(timesOf(site, events).length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('the reads of a host stop', () => {
+  const { detail } = routesOf('c017');
+
+  it('while the tab is hidden, and run at once when it shows', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    site.asked.length = 0;
+    site.hide(true);
+    await pass(10 * MINUTE);
+    expect(askedOfHosts(site)).toEqual([]);
+    expect(detailOf(site, 'c017').supervision).not.toBeNull();
+    site.hide(false);
+    await pass(SECOND);
+    const { events, config, federator } = routesOf('c017');
+    expect(askedOfHosts(site).sort()).toEqual([detail, events, config, federator].sort());
+  });
+
+  it('while the tab is hidden, and run at once however short that was', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(5 * SECOND);
+    site.hide(true);
+    await pass(5 * SECOND);
+    site.hide(false);
+    await pass(0);
+    expect(timesOf(site, routesOf('c212').detail)).toEqual([1, 11]);
+  });
+
+  it('and give up the one on its way when the tab hides, which is asked once on return', async () => {
+    const site = await settled({ [detail]: hang });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.hide(true);
+    site.answers[detail] = late(SECOND, () => json(hostDetail('c017')));
+    site.hide(false);
+    await pass(20 * SECOND);
+    expect(timesOf(site, detail)).toHaveLength(2);
+    expect(detailOf(site, 'c017').reads.supervision.failure).toBeNull();
+  });
+
+  it('while the machine sleeps, and run at once when it wakes', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(5 * SECOND);
+    site.asked.length = 0;
+    vi.setSystemTime(Date.now() + 2 * MINUTE);
+    await pass(2 * SECOND);
+    expect(askedOfHosts(site)).toHaveLength(2);
+  });
+
+  it('for good when the login is refused', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.session.refuse();
+    site.asked.length = 0;
+    site.source.watchHosts(['c018'], 'page');
+    await pass(10 * MINUTE);
+    expect(site.asked).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('for good when they find the login refused', async () => {
+    const site = await settled();
+    await pass(6 * SECOND);
+    site.login(() => Promise.resolve('refused'));
+    site.source.watchHosts(['c017'], 'page');
+    await pass(20 * SECOND);
+    expect(askedOfHosts(site)).toEqual([]);
+    expect(detailOf(site, 'c017').reads.supervision).toEqual(NO_ANSWER);
+  });
+
+  it('for a viewer, who asks for none, until an operator logs in', async () => {
+    const site = await settled({}, 'viewer');
+    site.source.watchHosts(['c017'], 'page');
+    await pass(MINUTE);
+    expect(askedOfHosts(site)).toEqual([]);
+    site.become({ user: 'jdoe', role: 'operator' });
+    await pass(SECOND);
+    expect(askedOfHosts(site)).toHaveLength(4);
+  });
+
+  it('when the operator becomes a viewer, whose page has nothing of them', async () => {
+    const site = await settled({ [routesOf('c017').events]: hang });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    expect(detailOf(site, 'c017').supervision).not.toBeNull();
+    site.become({ user: 'akim', role: 'viewer' });
+    expect(detailOf(site, 'c017')).toMatchObject({
+      supervision: null,
+      events: [],
+      inventory: { ip: null },
+      reads: { supervision: NO_ANSWER, events: NO_ANSWER, config: NO_ANSWER, inventory: NO_ANSWER },
+    });
+    site.asked.length = 0;
+    await pass(5 * MINUTE);
+    expect(askedOfHosts(site)).toEqual([]);
+    expect(detailOf(site, 'c017').reads.events).toEqual(NO_ANSWER);
+  });
+});
+
+describe('a route of a host that fails', () => {
+  const { detail, events, config } = routesOf('c017');
+
+  it('keeps its data, and counts its failures as the lists do', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.answers[detail] = down;
+    await pass(30 * SECOND);
+    const first = detailOf(site, 'c017').reads.supervision;
+    expect(first).toMatchObject({
+      asOf: START + SECOND,
+      failure: { kind: 'down', count: 1, since: START + SECOND },
+    });
+    expect(holds(first.failure)).toBe(false);
+    await pass(30 * SECOND);
+    const { reads, supervision } = detailOf(site, 'c017');
+    expect(holds(reads.supervision.failure)).toBe(true);
+    expect(reads.events.failure).toBeNull();
+    expect(supervision).not.toBeNull();
+    delete site.answers[detail];
+    await pass(30 * SECOND);
+    expect(detailOf(site, 'c017').reads.supervision.failure).toBeNull();
+  });
+
+  it('and gives a lone 404 changes nothing until a second one', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    site.answers[detail] = absent;
+    await pass(30 * SECOND);
+    expect(detailOf(site, 'c017').reads.supervision.failure).toBeNull();
+    await pass(30 * SECOND);
+    const c017 = detailOf(site, 'c017');
+    expect(c017.reads.supervision.failure?.kind).toBe('absent');
+    expect(c017.supervision).toBeNull();
+  });
+
+  it.each(['page', 'maintenance'] as const)(
+    'and hangs leaves its pack alone first, then its own route: c018 (%s) goes on',
+    async (depth) => {
+      const site = openedBy('operator', { [detail]: hang });
+      site.source.watchHosts(['c017'], 'page');
+      site.source.watchHosts(['c018'], depth);
+      const back = (READ_TIMEOUT_MS + HUNG_WAIT_MS) / SECOND;
+      await pass(back * SECOND - 1);
+      expect(askedOfHosts(site).filter((path) => path.startsWith(SUPERVISION_HOSTS))).toEqual([
+        detail,
+      ]);
+      // Nothing was sent for c018: it says so, and the federator answered meanwhile.
+      expect(detailOf(site, 'c018').reads.supervision.failure).toMatchObject({
+        message: 'Supervision took more than 35 seconds.',
+        unasked: true,
+      });
+      expect(detailOf(site, 'c017').inventory.ip).toBe('10.10.0.17');
+      await pass(5 * SECOND);
+      expect(site.asked).toContain(events);
+      await pass(30 * MINUTE);
+      const read = timesOf(site, routesOf('c018').detail);
+      expect(read.length).toBeGreaterThanOrEqual(depth === 'page' ? 10 : 5);
+      const times = timesOf(site, SUMMARIES.supervision).filter((time) => time > back);
+      const gaps = times.slice(1).map((time, i) => time - times[i]!);
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(66);
+      expect(detailOf(site, 'c018').supervision).not.toBeNull();
+      expect(detailOf(site, 'c017').reads.events.failure).toBeNull();
+    }
+  );
+
+  it('and refuses the login is left alone with its pack for ten minutes', async () => {
+    const site = await settled({ [detail]: refuse });
+    site.source.watchHosts(['c017', 'c018'], 'page');
+    await pass(9 * MINUTE);
+    expect(askedOfHosts(site).filter((path) => path.startsWith(SUPERVISION_HOSTS))).toEqual([
+      detail,
+    ]);
+  });
+
+  it('with a body it cannot read says so, and the page goes on', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const site = await settled({
+      [detail]: () => json({ summary: { last_probe: null }, probes: null }),
+      [events]: () => json([]),
+    });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    const { reads } = detailOf(site, 'c017');
+    expect(reads.supervision.failure?.kind).toBe('unreadable');
+    expect(reads.events.failure?.message).toBe('Supervision answered something BBUI cannot read.');
+    expect(reads.inventory.failure).toBeNull();
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  it('of a site with no /config: no host asks it for an hour', async () => {
+    const site = await settled({ [config]: absent });
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    expect(detailOf(site, 'c017')).toMatchObject({
+      supervision: { config: null },
+      reads: { config: { asOf: null, failure: { kind: 'absent' } } },
+    });
+    expect(detailOf(site, 'c017').supervision!.probes.length).toBeGreaterThan(5);
+    leave();
+    site.source.watchHosts(['c018'], 'page');
+    await pass(ABSENT_MS - 10 * SECOND);
+    const isConfig = (path: string) => path.endsWith('/config');
+    expect(site.asked.filter(isConfig)).toEqual([config]);
+    expect(detailOf(site, 'c018').reads.config).toEqual(NO_ANSWER);
+    await pass(40 * SECOND);
+    expect(site.asked.filter(isConfig)).toEqual([config, routesOf('c018').config]);
+    expect(detailOf(site, 'c018').supervision?.config).not.toBeNull();
+  });
+
+  it('for a host the pack does not watch says nothing of /config', async () => {
+    const unknown = error(404, 'c017 is not a supervised host');
+    const site = await settled({ [detail]: unknown, [events]: unknown, [config]: unknown });
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    const c017 = detailOf(site, 'c017');
+    expect(c017.supervision).toBeNull();
+    expect(c017.reads.supervision.failure).toMatchObject({
+      kind: 'absent',
+      message: 'c017 is not a supervised host',
+    });
+    leave();
+    site.source.watchHosts(['c018'], 'page');
+    await pass(5 * SECOND);
+    expect(detailOf(site, 'c018').supervision?.config).not.toBeNull();
+  });
+});
+
+it('reads on when the clock of the browser is set back', async () => {
+  const site = await settled();
+  site.source.watchHosts(['c212'], 'maintenance');
+  await pass(10 * SECOND);
+  vi.setSystemTime(Date.now() - 60 * MINUTE);
+  await pass(5 * SECOND);
+  site.asked.length = 0;
+  await pass(10 * MINUTE + 5 * SECOND);
+  expect(site.asked.filter((path) => path === routesOf('c212').detail).length).toBe(2);
+});

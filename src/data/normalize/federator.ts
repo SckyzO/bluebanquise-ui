@@ -1,6 +1,6 @@
-// The federator's list of hosts.
+// The federator's list of hosts, and what it says of one.
 import type { InventoryHost } from '../model';
-import type { FederatorHosts } from '../wire';
+import type { FederatorHosts, FederatorInterface } from '../wire';
 
 const RACK = 'rack_';
 
@@ -23,4 +23,16 @@ export function fromFederator(answer: FederatorHosts): InventoryHost[] {
       bmcIp: null,
     };
   });
+}
+
+/**
+ * The addresses of a host, from the interfaces of `GET /webui/cluster/api/hosts/<host>`: the first
+ * that has one, and the first of those that is InfiniBand's.
+ */
+export function addressesOf(
+  interfaces: readonly FederatorInterface[]
+): Pick<InventoryHost, 'ip' | 'ibIp'> {
+  const used = interfaces.filter(({ ip4 }) => ip4 !== '');
+  const infiniband = used.find(({ interface: name }) => name.startsWith('ib'));
+  return { ip: used[0]?.ip4 ?? null, ibIp: infiniband?.ip4 ?? null };
 }

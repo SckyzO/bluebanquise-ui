@@ -1,6 +1,6 @@
 // One part per read of a source: its last answer, the time of that answer, and the failure since.
 // The reads of a site answer, fail and come late each on their own.
-import type { FailureKind, InventoryHost, PackId, ReadFailure } from '../model';
+import type { FailureKind, InventoryHost, PackId, ReadFailure, ReadState } from '../model';
 import type { PackJob, SummaryV1, WireBundle } from '../wire';
 
 /**
@@ -11,6 +11,9 @@ import type { PackJob, SummaryV1, WireBundle } from '../wire';
 export type Part<T> =
   | { data: T; at: number; failure: ReadFailure | null }
   | { data: null; at: null; failure: ReadFailure | null };
+
+/** The part without its data. */
+export const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, failure });
 
 /** No answer, or one that makes no sense. The other kinds are answers: the tool is there. */
 export const isSilence = (kind: FailureKind) => kind === 'down' || kind === 'unreadable';

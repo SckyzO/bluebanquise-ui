@@ -205,6 +205,21 @@ export interface FederatorHosts {
   hosts: { host: string; group: string; groups?: string[] }[];
 }
 
+/** `ip4` is empty for an interface with no address. */
+export interface FederatorInterface {
+  interface: string;
+  ip4: string;
+  network: string;
+}
+
+/** `GET /webui/cluster/api/hosts/<host>` of the federator, the interfaces in the inventory's order. */
+export interface FederatorHost {
+  host: string;
+  group: string;
+  groups: string[];
+  network_interfaces: FederatorInterface[];
+}
+
 // ─── Alertmanager API v2 ─────────────────────────────────────────────────────────
 // prometheus/alertmanager v0.35.1, api/v2/openapi.yaml: gettableAlert, gettableSilence.
 
