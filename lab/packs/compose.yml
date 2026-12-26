@@ -29,12 +29,13 @@ services:
     volumes:
       - faults:/faults
       - ../users:/etc/bluebanquise/webui:ro
-    # Healthy when both APIs answer through Apache, with a login asked for, and the exporter answers.
+    # Healthy when the three APIs answer through Apache, with a login asked for, and the exporter
+    # answers.
     healthcheck:
       test:
         [
           'CMD-SHELL',
-          'for pack in supervision operation; do [ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/$$pack/api/summary)" = 401 ] || exit 1; done; curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
+          'for pack in supervision operation slurm; do [ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/$$pack/api/summary)" = 401 ] || exit 1; done; curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
         ]
       interval: 30s
       start_period: 30s

@@ -1,0 +1,139 @@
+#!/usr/bin/python3 -I
+# sinfo, squeue and scontrol for the Slurm pack, linked under those names: no Slurm runs. It plays the
+# pack's command lines and on_fail's on the nodes that start.sh writes, and refuses any other. The
+# files under /faults add jobs, take a node down, and slow or stop the controller.
+import fcntl
+import json
+import os
+import sys
+import time
+
+STATE = '/var/lib/lab-slurm/nodes.json'
+FAULTS = '/faults'
+PING = 2  # Seconds a resumed node stays "not responding".
+
+
+def fault(name):
+    try:
+        with open(os.path.join(FAULTS, name)) as f:
+            return f.read().split()
+    except FileNotFoundError:
+        return []
+
+
+def fail(message):
+    sys.exit(message)
+
+
+def jobs_of(name):
+    return fault(name + '/slurm').count('job')
+
+
+# The node, the state and the reason of an update that the pack or on_fail sends, else None.
+def update_of(args):
+    if args[:1] != ['update']:
+        return None
+    pairs = [arg.partition('=') for arg in args[1:]]
+    keys = [key for key, _, _ in pairs]
+    values = [value for _, _, value in pairs]
+    if (keys == ['NodeName', 'State', 'Reason'] and values[1] == 'DRAIN') or (
+            keys == ['nodename', 'state', 'reason'] and values[1] == 'drain'):
+        return values[0], 'drain', values[2]
+    if keys == ['NodeName', 'State'] and values[1] == 'RESUME':
+        return values[0], 'resume', ''
+    return None
+
+
+def word(name, node):
+    busy = jobs_of(name) > 0
+    if node['drain']:
+        state = 'draining' if busy else 'drained'
+    elif node['down']:
+        state = 'down'
+    else:
+        state = 'mixed' if busy else 'idle'
+    if time.time() < node['answers_at'] or 'down' in fault(name + '/slurm'):
+        state += '*'
+    return state
+
+
+# One line per node and partition. The CPUs are allocated/idle/other/total.
+def sinfo_line(name, node, partition):
+    total = node['cpus']
+    allocated = total // 4 if jobs_of(name) else 0
+    out = node['drain'] or node['down']
+    idle, other = (0, total - allocated) if out else (total - allocated, 0)
+    at = 'Unknown'
+    if node['reason_time']:
+        at = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(node['reason_time']))
+    cpus = '{}/{}/{}/{}'.format(allocated, idle, other, total)
+    return '|'.join([name, word(name, node), cpus, at, partition, node['reason'] or 'none'])
+
+
+def set_reason(node, reason):
+    node.update(reason=reason, reason_time=int(time.time()))
+
+
+def update(nodes, name, state, reason):
+    node = nodes.get(name)
+    if node is None:
+        fail('slurm_update error: Invalid node name specified')
+    if state == 'drain':
+        if len(reason) >= 2 and reason[0] == reason[-1] == '"':
+            reason = reason[1:-1]
+        if not reason:
+            fail('You must specify a reason when DOWNING or DRAINING a node. Request denied')
+        node['drain'] = True
+        set_reason(node, reason)
+    else:
+        if not (node['drain'] or node['down']):
+            fail('slurm_update error: Invalid node state transition')
+        node.update(drain=False, down=False, answers_at=time.time() + PING)
+
+
+def main():
+    tool, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+    change = update_of(args) if tool == 'scontrol' else None
+    states = tool == 'sinfo' and args == ['--noheader', '--Node', '--format=%N|%T|%C|%H|%P|%E']
+    names = tool == 'sinfo' and args == ['--noheader', '--Node', '--format=%N']
+    jobs = tool == 'squeue' and args == ['--noheader', '--format=%T']
+    if not (change or states or names or jobs):
+        fail('lab-slurm: refused: {}'.format(' '.join([tool] + args)))
+
+    while 'slow' in fault('slurm-ctld'):
+        time.sleep(0.2)
+    if 'dead' in fault('slurm-ctld'):
+        prefix = {'sinfo': 'slurm_load_partitions', 'squeue': 'slurm_load_jobs error',
+                  'scontrol': 'slurm_update error'}[tool]
+        fail(prefix + ': Unable to contact slurm controller (connect failure)')
+
+    # Locked: on_fail and the worker may write at once. Closing the file gives the lock back.
+    with open(STATE, 'r+') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        nodes = json.load(f)
+
+        def save():
+            f.seek(0)
+            f.truncate()
+            json.dump(nodes, f)
+
+        for name, node in nodes.items():
+            if 'down' in fault(name + '/slurm') and not node['down']:
+                node['down'] = True
+                if not node['reason']:
+                    set_reason(node, 'Not responding')
+                save()
+        if change:
+            update(nodes, *change)
+            save()
+        elif jobs:
+            for name in nodes:
+                for _ in range(jobs_of(name)):
+                    print('RUNNING')
+        else:
+            for name, node in sorted(nodes.items()):
+                for partition in node['partitions']:
+                    print(name if names else sinfo_line(name, node, partition))
+
+
+main()

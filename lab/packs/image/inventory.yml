@@ -8,8 +8,9 @@ all:
     bluebanquise_supervision_loop_interval: 86400
     # The runner reads the exporter over the network.
     bluebanquise_supervision_exporter_bind: 0.0.0.0
-    # Short, so that a case does not wait for the power state it changed.
+    # Short, so that a case does not wait for the power or Slurm state it changed.
     bluebanquise_operation_status_interval: 3
+    bluebanquise_slurm_refresh_interval: 3
     # The accounts are those of lab/users/, mounted over what the role writes.
     bluebanquise_webui_users: []
     bluebanquise_supervision_checks:
