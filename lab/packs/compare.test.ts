@@ -129,6 +129,17 @@ describe('compare', () => {
     const console = (reset: boolean) => ({ body: { inode: 1, offset: 20, reset, text: 'a' } });
     expect(diff(console(true), console(false))).toEqual(['body.reset true | false']);
   });
+  it("compares a node's Slurm state, and whether it is drained, by value", () => {
+    expect(
+      diff(
+        { body: { hosts: { c001: { slurm_state: 'draining', drained: false } } } },
+        { body: { hosts: { c001: { slurm_state: 'drained', drained: true } } } }
+      )
+    ).toEqual([
+      'body.hosts.<host>.drained false | true',
+      'body.hosts.<host>.slurm_state "draining" | "drained"',
+    ]);
+  });
   it('compares Allow as a set, Location by its path, and not the text of a page', () => {
     expect(
       diff({ headers: { allow: 'POST, OPTIONS' } }, { headers: { allow: 'OPTIONS, POST' } })

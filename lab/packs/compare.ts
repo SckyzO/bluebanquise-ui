@@ -39,6 +39,8 @@ const BY_VALUE = new Set([
   'parameter',
   'power',
   'reset',
+  'slurm_state',
+  'drained',
 ]);
 /** The fields with an entry per host, in a list or a map: only that of the case's host is compared. */
 const PER_HOST = new Set(['hosts', 'results']);

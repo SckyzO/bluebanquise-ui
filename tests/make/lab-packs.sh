@@ -34,7 +34,8 @@ cat > "$dir/bin/docker" << 'EOF'
 # logged. Every other call is logged, with PACKS_PROBES and the images' tags beside it. `up` answers
 # FAKE_UP_STATUS, the runner FAKE_ASK_STATUS and FAKE_REPORT_STATUS, by the program it runs, and `down`
 # FAKE_DOWN_STATUS (0 by default); `ps --status` of compose names FAKE_RUNNING, `packs` and `bmc` by
-# default. The log of a service is a line that names it, that of `bmc` FAKE_BMC_LOG when it is set.
+# default. The log of a service is a line that names it, that of `packs` FAKE_PACKS_LOG and that of
+# `bmc` FAKE_BMC_LOG when they are set.
 # FAKE_BLOCK names `up` or `run`: that command blocks until the file FAKE_RELEASE exists, which a
 # `down` that comes after it creates, then logs "<command> returned". A blocked command also ends with the check's files.
 if [ "${1:-}" = ps ]; then
@@ -64,7 +65,9 @@ for arg in "$@"; do
       exit 0
       ;;
     logs)
-      if [ "${!#}" != bmc ] || [ -z "${FAKE_BMC_LOG+set}" ]; then
+      if [ "${!#}" = packs ] && [ -n "${FAKE_PACKS_LOG:-}" ]; then
+        printf '%s\n' "$FAKE_PACKS_LOG"
+      elif [ "${!#}" != bmc ] || [ -z "${FAKE_BMC_LOG+set}" ]; then
         echo "the log of ${!#}"
       elif [ -n "$FAKE_BMC_LOG" ]; then
         echo "$FAKE_BMC_LOG"
@@ -152,19 +155,20 @@ PACKS_DIR=/nowhere packs 1 image
 grep -qF "lab-packs: /nowhere/collections/management/galaxy.yml not found" "$dir/out" || fail "PACKS_DIR=/nowhere: no message"
 no_docker "PACKS_DIR=/nowhere"
 
-# 4. up: the packs, their nodes and the BMCs only, then the probe daemon and Operation's worker let go
-#    once the nodes answer.
+# 4. up: the packs, their nodes and the BMCs only, then the probe daemon and the workers of Operation
+#    and of Slurm let go once the nodes answer.
 up_files="-f lab/packs/compose.yml -f lab/packs/compose.up.yml"
 project="bbui-lab-packs-$hash-up"
 up_calls() { # <what> <compose files>
   [ "$(sed -n 1p "$FAKE_LOG")" = "compose -p $project $2 up -d --wait --wait-timeout 60 packs c001 c002 g001 bmc" ] || fail "$1: the services started"
-  sed -n 2p "$FAKE_LOG" | grep -qE "^compose -p $project $2 exec -T packs bash -c .*/dev/tcp/.*touch /faults/start-probes /faults/start-worker$" || fail "$1: the probe daemon and the worker are not let go after the nodes answer"
+  sed -n 2p "$FAKE_LOG" | grep -qE "^compose -p $project $2 exec -T packs bash -c .*/dev/tcp/.*touch /faults/start-probes /faults/start-worker /faults/start-slurm$" || fail "$1: the probe daemon and the workers are not let go after the nodes answer"
   [ "$(wc -l < "$FAKE_LOG")" -eq 2 ] || fail "$1: not two docker calls"
   [ "$(cut -d' ' -f1-3 "$FAKE_ENV" | sort -u)" = "$packs_tag $node_tag $site_tag" ] || fail "$1: the images are not this worktree's"
 }
 packs 0 up
 up_calls "up" "$up_files"
-for line in "http://127.0.0.1:18180/webui/supervision/" "http://127.0.0.1:18180/webui/operation/" "lab/users/users.yml" \
+for line in "http://127.0.0.1:18180/webui/supervision/" "http://127.0.0.1:18180/webui/operation/" "http://127.0.0.1:18180/webui/slurm/" "lab/users/users.yml" \
+  "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo job > /faults/c001/slurm'" \
   "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'" \
   "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo dead > /faults/c001/bmc'" \
   "docker compose -p $project exec packs sh -c 'echo \"c001 login:\" >> /faults/console/c001.log'"; do
@@ -243,6 +247,16 @@ grep -qF "$bmc_log" "$dir/out" || fail "test, the BMCs refused a call: no messag
 grep -qxF 'c001-bmc: "GET /redfish/v1/New HTTP/1.1" 404' "$dir/out" || fail "test, the BMCs refused a call: it is not shown"
 FAKE_BMC_LOG='' packs 0 test
 grep -qF "$bmc_log" "$dir/out" && fail "test, the BMCs refused nothing: a message all the same"
+# The command lines that the stand-in commands of Slurm have refused too: the worker and on_fail log
+# them, inside lines of their own. No other line of that log is shown.
+slurm_log="lab-packs: Slurm's stand-in commands have refused command lines"
+refused='12:00:00 [ERROR] drain of c001 failed: lab-slurm: refused: scontrol show node c001'
+FAKE_PACKS_LOG=$'12:00:00 [INFO] starting\n'"$refused" packs 0 test
+grep -qF "$slurm_log" "$dir/out" || fail "test, Slurm's stand-in refused a command: no message"
+grep -qxF "$refused" "$dir/out" || fail "test, Slurm's stand-in refused a command: its line is not shown"
+grep -qF '[INFO] starting' "$dir/out" && fail "test, Slurm's stand-in refused a command: the rest of the log is shown"
+FAKE_PACKS_LOG='12:00:00 [INFO] starting' packs 0 test
+grep -qF "$slurm_log" "$dir/out" && fail "test, Slurm's stand-in refused nothing: a message all the same"
 FAKE_DOWN_STATUS=1 packs 1 test
 grep -qF "could not tear down $project" "$dir/out" || fail "test, down fails: no message naming $project"
 PACKS_DIR="$clone" packs 0 test
