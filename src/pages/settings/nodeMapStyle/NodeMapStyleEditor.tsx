@@ -10,7 +10,7 @@ import {
   SegmentedControl,
 } from '@sckyzo/cosmos-react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { LAYER_LABELS, LAYER_STATES, stateLabel, type Layer } from '../../../components/mapLayers';
 import {
   editedCount,
@@ -126,15 +126,6 @@ export function NodeMapStyleEditor({
   const alone = list.filter((f) => !f.identical);
   const same = list.filter((f) => f.identical);
 
-  // The banners are a polite status read when they appear, not Cosmos's assertive alert on every
-  // change: the region stays mounted, and its banners give up their own `alert` role. This leans on
-  // AlertBanner's role being a constant prop in Cosmos 0.14.0, so React never sets it back; a new
-  // version that sets it again breaks the tests that assert no `alert`. Row in docs/cosmos-ports.md.
-  const region = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    region.current?.querySelectorAll('[role="alert"]').forEach((el) => el.removeAttribute('role'));
-  });
-
   // A reset removes the button that was pressed: the focus goes to what stays, not to the page.
   const pickers = useRef(new Map<string, HTMLButtonElement>());
   const layerControl = useRef<HTMLButtonElement>(null);
@@ -192,7 +183,8 @@ export function NodeMapStyleEditor({
         }}
       />
 
-      {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}
+      {/* Five layers do not fit a phone's width as a segmented control: a menu there. Not its
+          `narrow="select"`, which leaves the warning out and gives no ref to the menu. */}
       <div className="sm:hidden">
         <Select
           ref={layerSelect}
@@ -226,14 +218,16 @@ export function NodeMapStyleEditor({
       <div className="@container">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
           <div className="flex min-w-0 flex-col gap-3">
-            <div ref={region} role="status" className="flex flex-col gap-2 empty:hidden">
+            {/* One polite region that stays mounted, so what appears in it is read: its banners
+                announce nothing themselves. */}
+            <div role="status" className="flex flex-col gap-2 empty:hidden">
               {alone.length > 0 && (
-                <AlertBanner intent="warning">
+                <AlertBanner intent="warning" role="none">
                   <Sentence {...aloneSentence(value, alone)} />
                 </AlertBanner>
               )}
               {same.length > 0 && (
-                <AlertBanner intent="danger">
+                <AlertBanner intent="danger" role="none">
                   <Sentence {...sameSentence(value, same)} />
                 </AlertBanner>
               )}
