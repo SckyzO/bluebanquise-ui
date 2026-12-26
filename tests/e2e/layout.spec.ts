@@ -223,7 +223,10 @@ test.describe('slurm partitions at 1 600 px', () => {
   test('cards of a row end together, and the table bar fills its column', async ({ page }) => {
     await page.goto('/slurm');
     const panelBox = await box(panel(page, 'Partitions'), 'Partitions');
-    const bar = page.getByRole('table', { name: 'Partitions' }).getByRole('img').first();
+    const bar = page
+      .getByRole('table', { name: 'Partitions by node state' })
+      .getByRole('img')
+      .first();
     await expect(bar).toBeVisible();
     const barWidth = (await box(bar, 'the first state bar')).width;
     expect(barWidth, 'the bar fills its column').toBeGreaterThanOrEqual(200);
@@ -471,7 +474,7 @@ for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const [url, name] of [
       ['/', 'Recent actions'],
-      ['/slurm', 'Last Slurm actions'],
+      ['/slurm', 'Slurm drains and resumes'],
       ['/hosts/c212/journal', 'Actions on this host'],
     ]) {
       await page.goto(url);
