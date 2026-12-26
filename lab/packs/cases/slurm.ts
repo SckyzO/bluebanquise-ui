@@ -2,9 +2,11 @@
 // The two sides hold different hosts. Situations run in this order, on each side.
 import { until, type Client, type Step } from '../client.ts';
 import { clearFaults, setController, setFault, startSlurm } from '../nodes.ts';
+import { SupervisionClient } from '../supervision.ts';
 import { reset } from '../world.ts';
 import type { Case, Situation } from './situation.ts';
 import { freed, get, given, JOBS, occupy, ofHost, SUMMARY, to, type Hosts } from './steps.ts';
+import { cleanNodes as cleanProbes, EXT4 } from './supervision.ts';
 
 const NODES = ['c001', 'c002', 'g001'];
 /** The real worker reads Slurm every 3 s, and 5 s after the read that follows a job. */
@@ -90,6 +92,10 @@ async function drainThenResume(c: Client): Promise<void> {
   await send(c, 'c002', drain('why'));
   await send(c, 'c002', resume());
 }
+
+/** The real Supervision, whose probe drains the node of `on-fail`. */
+const supervision = (): SupervisionClient =>
+  new SupervisionClient('real', 'http://packs/webui/supervision', 'http://packs:9810/metrics');
 
 /** Holds c001 with a drain of `hosts`. */
 const hold = (c: Client, hosts: string): Promise<void> =>
@@ -308,6 +314,25 @@ export const SITUATIONS: Situation<Client>[] = [
     // The world starts with this one.
     lab: { host: 'c145', prepare: reset },
     cases: reads(),
+  },
+  {
+    name: 'on-fail',
+    real: {
+      host: 'c001',
+      prepare: async (c) => {
+        await cleanNodes(c);
+        const probes = supervision();
+        // on_fail runs on a new error only, and Supervision's cases leave one on c001.
+        await cleanProbes(probes);
+        setFault('c001', 'dmesg', EXT4);
+        await probes.probe('c001');
+        await says(c, 'c001', 'drained');
+      },
+    },
+    // The world starts with this one, drained by the same probe.
+    lab: { host: 'c017', prepare: reset },
+    cases: reads(),
+    after: { real: () => cleanProbes(supervision()), lab: async () => {} },
   },
   {
     name: 'busy',

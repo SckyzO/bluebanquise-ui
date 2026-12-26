@@ -93,26 +93,6 @@ const LAB_ROOT = because("The root is a page of the lab's own", [
 ]);
 
 export const SUPERVISION: Exception[] = [
-  // Until the next packs of #272.
-  ...because('The real nodes have no on_fail, and no Action event, before Slurm joins', [
-    on(
-      'events',
-      [
-        'klog/events',
-        'no-ssh/events',
-        'over/events',
-        'bmc/events',
-        'gpu-hot/events',
-        'gpu-xid/events',
-        'gpu-lost/events',
-        'starting-events/events',
-      ],
-      'body.1',
-      'missing',
-      'Action event'
-    ),
-  ]),
-
   // On purpose.
   ...because(
     'The real probe reads the first GPU only: proposal 5 of lab/reference/README.md, which the lab has',
@@ -125,6 +105,7 @@ export const SUPERVISION: Exception[] = [
       on('answer', ['gpu-hot/host'], 'body.summary.latched', 'false', 'true'),
       on('answer', ['gpu-hot/host'], 'body.summary.state', '"ok"', '"error"'),
       on('events', ['gpu-hot/events'], 'body.0', 'missing', 'Error event'),
+      on('events', ['gpu-hot/events'], 'body.1', 'missing', 'Action event'),
       on('answer', ['gpu-hot/summary', 'gpu-hot/hosts'], `${HOST_ENTRY}.state`, '"ok"', '"error"'),
       on(
         'answer',
@@ -228,7 +209,9 @@ export const SUPERVISION: Exception[] = [
       'ISO time with an offset',
       'ISO time with Z'
     ),
-    on('events', ['*/events'], 'body.0.time', 'ISO time with an offset', 'ISO time with Z'),
+    ...['body.0.time', 'body.1.time'].map((path) =>
+      on('events', ['*/events'], path, 'ISO time with an offset', 'ISO time with Z')
+    ),
   ]),
   ...because(FLASK_PAGE, [
     on('answer', NO_ROUTE, 'headers.content-type', HTML_TYPE, JSON_TYPE),
@@ -445,17 +428,19 @@ const NO_SLURM_ROUTE = [
   'protocol/summary-options',
 ];
 const WHY = '[jdoe] why';
+const PROBE = '[supervision] ssh_check_dmesg_errors';
 const SWAP = '[jdoe] disk "swap" é — 50 % | done"';
 /**
  * What the real pack says of the host in each situation that reads it: its state, Slurm's, whether
  * it is drained, the text and the reason.
  */
 const NODE_STATES = [
-  ['healthy', 'ok', 'idle', false, 'idle', ''],
+  ['healthy', 'ok', 'idle', false, 'idle', PROBE],
   ['drain', 'maintenance', 'drained', true, `drained: ${SWAP}`, SWAP],
   ['resumed', 'error', 'idle*', false, `idle* (not responding): ${WHY}`, WHY],
   ['draining', 'maintenance', 'draining', false, `draining: ${WHY}`, WHY],
   ['down', 'error', 'down*', false, `down* (not responding): ${WHY}`, WHY],
+  ['on-fail', 'maintenance', 'drained', true, `drained: ${PROBE}`, PROBE],
   ['ctld', 'ok', 'idle', false, 'idle', WHY],
 ];
 /** What a command of Slurm says when the controller does not answer. */
@@ -489,7 +474,6 @@ export const SLURM: Exception[] = [
       on('answer', ['*/host'], `body.${field}`, 'string', 'missing')
     ),
     on('answer', ['*/host'], 'body.partitions', 'list', 'missing'),
-    on('answer', ['healthy/host'], 'body.reason_time', 'empty string', 'missing'),
     on('answer', ['*/host'], 'body.reason_time', 'string', 'missing'),
     ...['as_of', 'refresh'].map((field) =>
       on('answer', ['*/host', '*/host-summary'], `body.${field}`, 'number', 'missing')
@@ -593,9 +577,11 @@ export const SLURM: Exception[] = [
         `"${WHY}"`,
         '""'
       ),
+      // Of the drain by Supervision's last situation.
+      on('answer', ['healthy/hosts'], `${HOST_ENTRY}.reason`, `"${PROBE}"`, '""'),
       on(
         'answer',
-        ['resumed/hosts', 'resumed/settled', 'ctld/hosts'],
+        ['healthy/hosts', 'resumed/hosts', 'resumed/settled', 'ctld/hosts'],
         `${HOST_ENTRY}.reason_time`,
         'string',
         'empty string'

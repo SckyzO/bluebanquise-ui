@@ -45,7 +45,7 @@ AUDIT user="jdoe" pack="supervision" action="POST /api/mark" hosts="" result="re
 AUDIT user="jdoe" pack="supervision" action="maintenance.start" hosts="c001" result="ok" job="" message="c001 is now in maintenance (why)"
 AUDIT user="jdoe" pack="supervision" action="POST /api/mark" hosts="" result="refused" job="case:" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
 AUDIT user="jdoe" pack="supervision" action="POST /api/mark" hosts="" result="refused" job="case:maintenance/start-again" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
-AUDIT user="jdoe" pack="supervision" action="maintenance.start" hosts="c001" result="failed" job="" message="c001 is already in maintenance (since 2026-12-26T12:40:15+00:00, by jdoe) (why)"
+AUDIT user="jdoe" pack="supervision" action="maintenance.start" hosts="c001" result="failed" job="" message="c001 is already in maintenance (since 2026-12-26T13:07:43+00:00, by jdoe) (why)"
 AUDIT user="jdoe" pack="supervision" action="POST /api/mark" hosts="" result="refused" job="case:" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
 AUDIT user="jdoe" pack="supervision" action="POST /api/mark" hosts="" result="refused" job="case:maintenance/stop" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
 AUDIT user="jdoe" pack="supervision" action="maintenance.stop" hosts="c001" result="ok" job="" message="c001 is no longer in maintenance (why)"

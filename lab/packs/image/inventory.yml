@@ -1,7 +1,7 @@
 # The three nodes of the real packs, with the probes the lab gives a compute node and a GPU node
 # (GROUP_CHECKS in src/sim/checks.ts), function and hardware groups together. The arguments keep the
 # type an administrator would write. Their BMCs, with the login they ask for, are played by
-# lab/packs/node/bmc.py. No on_fail yet: exceptions.ts says so.
+# lab/packs/node/bmc.py.
 all:
   vars:
     # Longer than any run: only the probes a case asks for run.
@@ -13,6 +13,8 @@ all:
     bluebanquise_slurm_refresh_interval: 3
     # The accounts are those of lab/users/, mounted over what the role writes.
     bluebanquise_webui_users: []
+    # What on_fail runs as root. Slurm's stand-in plays it.
+    bluebanquise_supervision_sudoers_commands: [/usr/bin/scontrol]
     bluebanquise_supervision_checks:
       fn_compute:
         probes:
@@ -23,6 +25,8 @@ all:
           ssh_check_mce_errors:
           ssh_check_ram_ecc_errors:
         drift_check: true
+        actions:
+          on_fail: 'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="[supervision] $SUPERVISION_PROBES"'
       fn_gpu:
         probes:
           ssh_check_dmesg_errors: crit
@@ -31,6 +35,8 @@ all:
           ssh_check_gpu_nvidia: 85
           ssh_check_ib_errors:
         drift_check: true
+        actions:
+          on_fail: 'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="[supervision] $SUPERVISION_PROBES"'
       hw_supermicro_as2125:
         probes:
           check_bmc:

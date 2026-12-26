@@ -844,11 +844,11 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision and Operation packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. Slurm and the federator are not compared yet.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
 
 ```bash
 make build-image  # once: the comparison runs in the dev image
-make lab-packs    # the comparison: about two minutes once the images are built
+make lab-packs    # the comparison: about three and a half minutes once the images are built
 ```
 
 It publishes nothing and removes its containers when it ends. Run it when `lab/site/` or `src/sim/` changes what a pack answers, and when the pinned commit moves. What each side answered stays in `dist-lab/packs/`.
@@ -864,18 +864,18 @@ gpu-xid/host, gpu-lost/host
     lab:  1
 ```
 
-The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts` and `operation.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
+The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts`, `operation.ts` and `slurm.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
 The text of a console is not compared. No `conmand` runs, so the text of the real side is one that `lab/packs/` writes itself. In its place, each side says where the text starts: `from the start`, `what is new`, or empty when there is none. It is replaced before the files are written, so `dist-lab/packs/` does not hold the text either.
 
-The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, when an exception matches nothing, and when the container of the packs or of the BMCs has stopped, even after the last answer. The calls that the BMCs refused are shown after the report and do not fail the run: a new version of the packs may ask for something that `lab/packs/node/bmc.py` does not play.
+The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, when an exception matches nothing, and when the container of the packs or of the BMCs has stopped, even after the last answer. The calls that the BMCs refused and the command lines that Slurm's stand-ins refused are shown after the report and do not fail the run: a new version of the packs may ask for something that `lab/packs/node/bmc.py` or `lab/packs/image/slurm/lab-slurm` does not play.
 
 ### Settling a difference
 
 - **BBUI reads the field, or will:** fix the lab, with a unit test.
 - **BBUI does not, or the lab is ahead on purpose:** add an exception to the pack's list in `lab/packs/exceptions.ts`, with its reason. It holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
 
-An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `supervision.real.json`, `supervision.lab.json`, `operation.real.json` and `operation.lab.json` from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
+An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `<pack>.real.json` and `<pack>.lab.json`, for `supervision`, `operation` and `slurm`, from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
 
 ### Moving the pinned commit
 
@@ -890,7 +890,7 @@ make lab-packs-up PACKS_DIR=../bluebanquise
 make lab-packs PACKS_DIR=../bluebanquise
 ```
 
-`make lab-packs-up` prints the address of each pack, and the commands that set a fault or write to a console by hand. The accounts are those of [the lab](#accounts). What a node, its BMC and its console do is set by files in `/faults/`:
+`make lab-packs-up` prints the address of each pack, and the commands that set a fault or write to a console by hand. The accounts are those of [the lab](#accounts). What a node, its BMC, its console and Slurm do is set by files in `/faults/`:
 
 | File                 | Content                                                | Effect                                                                   |
 | -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -899,13 +899,15 @@ make lab-packs PACKS_DIR=../bluebanquise
 | `<host>/stopped`     | One service per line                                   | `systemctl` says these services are inactive                             |
 | `<host>/no-ssh`      | Empty                                                  | The node refuses SSH                                                     |
 | `<host>/bmc`         | `dead` or `slow`                                       | The BMC closes the connection, or holds each request until the file goes |
+| `<host>/slurm`       | `job` or `down`, one per line                          | A job runs on the node, or it is down, and stays so until a resume       |
+| `slurm-ctld`         | `slow` or `dead`                                       | Slurm's commands wait until the file goes, or fail                       |
 | `console/<host>.log` | The lines of the console                               | Operation serves them; without the file, the host has no console log     |
 
-The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file.
+The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file. Slurm's three commands are one file, `lab/packs/image/slurm/lab-slurm`, which keeps the state of the nodes. A probe that finds a new error drains its node there: Supervision's `on_fail` calls `scontrol`.
 
 ### Memory
 
-The limits of the comparison's containers add up to 1.7 GiB. The packs' container peaked at 184 MiB during a run, and at 267 MiB under bursts of logins.
+The limits of the comparison's containers add up to 1.75 GiB. The packs' container peaked at 211 MiB during a run, at 307 MiB under a burst of logins to one pack, and at 527 MiB under bursts to the three at once.
 
 ## CI and release
 
