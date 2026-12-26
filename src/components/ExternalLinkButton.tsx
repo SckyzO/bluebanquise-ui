@@ -1,4 +1,4 @@
-import { Button, IconButton, Tooltip } from '@sckyzo/cosmos-react';
+import { Button, IconButton } from '@sckyzo/cosmos-react';
 import { ExternalLink, type LucideIcon } from 'lucide-react';
 import { useOpenLink } from '../app/openLink';
 
@@ -9,7 +9,7 @@ type DataAttributes = { [name: `data-${string}`]: string | undefined };
  * A deep link to a tool, or nothing when its `url` is null: the site has not set that link. A ghost
  * button with the icon last by default; `secondary` draws it as the buttons beside it, the icon
  * first. With an `icon`, an outline icon-only button named `aria-label`, or else `label`, with a
- * tooltip that says `tooltip`, or else that name: Cosmos's `IconButton` draws no tooltip of its own.
+ * tooltip that says `tooltip`, or else that name.
  */
 export function ExternalLinkButton({
   label,
@@ -43,13 +43,17 @@ export function ExternalLinkButton({
   if (url === null) return null;
   const open = () => openLink(label, url);
   if (Icon) {
-    const name = ariaLabel ?? label;
     return (
-      <Tooltip content={tooltip ?? name}>
-        <IconButton {...data} variant="outline" size="sm" aria-label={name} onClick={open}>
-          <Icon aria-hidden />
-        </IconButton>
-      </Tooltip>
+      <IconButton
+        {...data}
+        variant="outline"
+        size="sm"
+        aria-label={ariaLabel ?? label}
+        tooltip={tooltip ?? true}
+        onClick={open}
+      >
+        <Icon aria-hidden />
+      </IconButton>
     );
   }
   return (

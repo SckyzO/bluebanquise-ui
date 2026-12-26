@@ -294,8 +294,8 @@ describe('the command palette', () => {
     const { acts } = open();
     type('c[001-004]');
     for (const name of ['Probe now', 'Drain…', 'Start maintenance…', 'Power reset…']) {
-      // Power reset… is there for an operator too, disabled with why: its name goes on with it.
-      expect(item(new RegExp(`^${name}`))).toBeInTheDocument();
+      // Power reset… is there for an operator too, disabled with why.
+      expect(item(name)).toBeInTheDocument();
     }
     fireEvent.click(item('Probe now'));
     expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
@@ -309,29 +309,16 @@ describe('the command palette', () => {
     await act(async () => {
       await new Promise((done) => requestAnimationFrame(done));
     });
+    // In the set's own group, so that a screen reader hears which nodes it is for.
+    const group = screen.getByRole('group', { name: '17 nodes: c[001-017]' });
     // The options in the order drawn, each by the start of its text: its name.
-    const texts = screen.getAllByRole('option').map((el) => el.textContent ?? '');
+    const texts = within(group)
+      .getAllByRole('option')
+      .map((el) => el.textContent ?? '');
     const at = (name: string) => texts.findIndex((text) => text.startsWith(name));
     const order = ['Show these hosts', 'Probe now', 'Drain…', 'Start maintenance…', 'Power reset…'];
-    expect(order.map(at)).toEqual(order.map((_, i) => at(order[0]!) + i));
-    expect(item(/^Power reset…/)).toHaveAttribute('aria-disabled', 'true');
-  });
-
-  it('names the group of the disabled set actions after the set, for a screen reader only', () => {
-    open();
-    type('c[001-017]');
-    // Browsed, the disabled actions are not read outside the set they belong to.
-    const group = screen.getByRole('group', { name: '17 nodes: c[001-017], not available' });
-    expect(within(group).getByRole('option', { name: /^Power reset…/ })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-    // The eye reads them as the set's: its own caption is right above.
-    const heading = document.getElementById(group.getAttribute('aria-labelledby')!)!;
-    expect(heading.closest('[cmdk-group]')).toHaveClass('[&_[cmdk-group-heading]]:sr-only');
-    expect(within(heading).getByText('17 nodes: c[001-017], not available')).toHaveClass(
-      'normal-case'
-    );
+    expect(order.map(at)).toEqual(order.map((_, i) => i));
+    expect(item('Power reset…')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it("captions the node set in its own case: '17 nodes', then c[001-017]", () => {
@@ -397,9 +384,9 @@ describe('the command palette', () => {
   it(`Power reset… on two nodes is disabled for an operator with "${ADMIN_ONLY}"`, () => {
     const { acts } = open();
     type('c[001-002]');
-    const reset = item(/^Power reset…/);
+    const reset = item('Power reset…');
     expect(reset).toHaveAttribute('aria-disabled', 'true');
-    expect(reset).toHaveTextContent(ADMIN_ONLY);
+    expect(reset).toHaveAccessibleDescription(ADMIN_ONLY);
     // Picking it does nothing: the palette stays open, and no action dialog comes.
     fireEvent.click(reset);
     expect(screen.getByRole('combobox')).toBeInTheDocument();
@@ -519,9 +506,9 @@ describe('the command palette', () => {
     open();
     type('io[01-02]');
     expect(item('Probe now')).toBeInTheDocument();
-    const drain = item(/^Drain…/);
+    const drain = item('Drain…');
     expect(drain).toHaveAttribute('aria-disabled', 'true');
-    expect(drain).toHaveTextContent(NO_SLURM_NODE);
+    expect(drain).toHaveAccessibleDescription(NO_SLURM_NODE);
   });
 
   it('gives a viewer the pages that open for them, and no action', () => {
