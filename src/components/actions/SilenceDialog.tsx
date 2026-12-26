@@ -31,7 +31,6 @@ import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
 import { useSnapshot, useSource } from '../../data/source';
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
-import { ScrollRegion } from '../ScrollRegion';
 import { useFormWrite } from '../useStoreWrite';
 import { DialogContext, ImpactList, NodeTags, Refusal, TypedCount } from './ActionDialog';
 import { ALERTMANAGER, nodesText, shortId } from './actionText';
@@ -157,52 +156,50 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
         description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${made.by}`}
         onClose={onClose}
       />
-      <ScrollRegion label={title}>
-        <Modal.Body className="space-y-3">
-          <p role="status" className="text-sm font-medium">
-            {made.until && made.linked
-              ? `${created}. It ends with the maintenance of ${fold(made.hosts)}, on ${ends} at the latest.`
-              : `${created}, ends ${ends}.`}
+      <Modal.Body className="relative space-y-3">
+        <p role="status" className="text-sm font-medium">
+          {made.until && made.linked
+            ? `${created}. It ends with the maintenance of ${fold(made.hosts)}, on ${ends} at the latest.`
+            : `${created}, ends ${ends}.`}
+        </p>
+        {made.until && !made.linked && (
+          <p className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400">
+            <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span className="sr-only">Warning: </span>
+            <span>
+              Not linked to the maintenance: it ends then, even if the maintenance ends first.
+            </span>
           </p>
-          {made.until && !made.linked && (
-            <p className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400">
-              <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-              <span className="sr-only">Warning: </span>
-              <span>
-                Not linked to the maintenance: it ends then, even if the maintenance ends first.
-              </span>
+        )}
+        {made.muted.length > 0 ? (
+          <div>
+            <p id={mutedId} className="mb-1 text-sm font-medium">
+              Mutes now
             </p>
-          )}
-          {made.muted.length > 0 ? (
-            <div>
-              <p id={mutedId} className="mb-1 text-sm font-medium">
-                Mutes now
-              </p>
-              <ul aria-labelledby={mutedId} className="space-y-0.5 text-sm">
-                {made.muted.map((text) => (
-                  <li key={text}>{text}</li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            // Nothing it holds was firing: the alert in scope may not be, while others are.
-            <p className="text-sm">
-              {made.alertname === null
-                ? `No alert fired on ${where}: the silence mutes them once they do.`
-                : `${made.alertname} did not fire on ${fold(made.hosts)}: the silence mutes it once it does.`}
-            </p>
-          )}
-          <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
-            Journal:{' '}
-            <strong className="font-semibold">
-              {made.alertname === null
-                ? `${made.by} silenced every alert of ${fold(made.hosts)}`
-                : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`}
-            </strong>
-            , {`"${made.comment}"`}
+            <ul aria-labelledby={mutedId} className="space-y-0.5 text-sm">
+              {made.muted.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          // Nothing it holds was firing: the alert in scope may not be, while others are.
+          <p className="text-sm">
+            {made.alertname === null
+              ? `No alert fired on ${where}: the silence mutes them once they do.`
+              : `${made.alertname} did not fire on ${fold(made.hosts)}: the silence mutes it once it does.`}
           </p>
-        </Modal.Body>
-      </ScrollRegion>
+        )}
+        <p className="rounded-lg border border-(--color-border) bg-(--color-bg-base) px-3 py-2 text-sm">
+          Journal:{' '}
+          <strong className="font-semibold">
+            {made.alertname === null
+              ? `${made.by} silenced every alert of ${fold(made.hosts)}`
+              : `${made.by} silenced ${made.alertname} on ${fold(made.hosts)}`}
+          </strong>
+          , {`"${made.comment}"`}
+        </p>
+      </Modal.Body>
       <Modal.Footer>
         <Button ref={close} onClick={onClose}>
           Close
@@ -254,7 +251,6 @@ export function SilenceDialog({
   const timeZone = useTimeZone();
   const commentField = useRef<HTMLInputElement>(null);
   const impactId = useId();
-  const hintId = useId();
   const matchersId = useId();
   const timesId = useId();
   const refusedId = useId();
@@ -386,13 +382,10 @@ export function SilenceDialog({
   ];
 
   return (
-    // As the action dialog: the panel keeps to the screen, and its body scrolls between the title
-    // and the buttons.
     <Modal
       open
       onClose={onClose}
       size="lg"
-      className="flex max-h-[calc(100dvh-2rem)] flex-col"
       initialFocus={commentField}
       returnFocus={returnFocus}
       // The impact describes the dialog, read on open after its title.
@@ -407,121 +400,116 @@ export function SilenceDialog({
             description={<DialogContext systems={[ALERTMANAGER]} context={context} />}
             onClose={onClose}
           />
-          <ScrollRegion label={title}>
-            <Modal.Body className="space-y-4">
-              <NodeTags hosts={hosts} leftOut={null} onRemove={remove} fallback={commentField} />
+          <Modal.Body className="relative space-y-4">
+            <NodeTags hosts={hosts} leftOut={null} onRemove={remove} fallback={commentField} />
+            <RadioGroup
+              legend="Scope"
+              value={scope}
+              onChange={(next) => {
+                setScope(next);
+                edited();
+              }}
+              options={[
+                ...names.map((name) => ({ value: name, label: `Only ${name}` })),
+                { value: EVERY, label: `Every alert of ${where}` },
+              ]}
+            />
+            <div className="space-y-2">
+              <div>
+                <p id={matchersId} className="mb-1.5 text-sm font-medium">
+                  Matchers
+                </p>
+                <ul
+                  aria-labelledby={matchersId}
+                  className="rounded-lg border border-(--color-border) px-3 py-2 font-mono text-xs"
+                >
+                  {matcherLines(scopeName, hosts).map((line) => (
+                    <MatcherLine key={line} line={line} />
+                  ))}
+                </ul>
+              </div>
+              <ImpactList id={impactId} lines={lines} />
+            </div>
+            <div className="space-y-2">
               <RadioGroup
-                legend="Scope"
-                value={scope}
-                onChange={(next) => {
-                  setScope(next);
+                legend="For"
+                orientation="horizontal"
+                value={choice}
+                onChange={choose}
+                options={forOptions}
+              />
+              {choice === CUSTOM && (
+                <div>
+                  <div className="grid grid-cols-2 items-end gap-2">
+                    <DatePicker
+                      label="End"
+                      fullWidth
+                      value={custom.day}
+                      format={formatPickerDay}
+                      fromDate={pickerDay(now, timeZone)}
+                      toDate={pickerDay(now + CUSTOM_RANGE_MS[1], timeZone)}
+                      // A click on the day picked clears it: the day stays.
+                      onChange={(d) => {
+                        if (d) setCustom((c) => ({ ...c, day: pickedDay(d) }));
+                        edited();
+                      }}
+                    />
+                    <TimePicker
+                      aria-label="End time"
+                      fullWidth
+                      hourCycle="h23"
+                      value={custom.clock}
+                      aria-invalid={customError !== null || undefined}
+                      aria-describedby={customError === null ? undefined : timesId}
+                      onChange={(clock) => {
+                        setCustom((c) => ({ ...c, clock }));
+                        edited();
+                      }}
+                    />
+                  </div>
+                  <p
+                    id={timesId}
+                    aria-live="polite"
+                    className="mt-1 text-xs text-red-700 empty:hidden dark:text-red-400"
+                  >
+                    {customError}
+                  </p>
+                </div>
+              )}
+            </div>
+            <div>
+              <Input
+                ref={commentField}
+                label="Comment"
+                required
+                autoComplete="off"
+                labelTrailing={
+                  <span className="font-mono text-xs text-(--color-text-secondary)">
+                    {[...comment.trim()].length}/{SILENCE_ASK.max}
+                  </span>
+                }
+                value={comment}
+                // An empty field is not an error yet: Confirm is disabled, and the label says it
+                // is required.
+                error={comment.trim() === '' ? undefined : (commentError ?? undefined)}
+                description={`Alertmanager keeps it, signed ${user}.`}
+                onChange={(e) => {
+                  setComment(e.target.value);
                   edited();
                 }}
-                options={[
-                  ...names.map((name) => ({ value: name, label: `Only ${name}` })),
-                  { value: EVERY, label: `Every alert of ${where}` },
-                ]}
               />
-              <div className="space-y-2">
-                <div>
-                  <p id={matchersId} className="mb-1.5 text-sm font-medium">
-                    Matchers
-                  </p>
-                  <ul
-                    aria-labelledby={matchersId}
-                    className="rounded-lg border border-(--color-border) px-3 py-2 font-mono text-xs"
-                  >
-                    {matcherLines(scopeName, hosts).map((line) => (
-                      <MatcherLine key={line} line={line} />
-                    ))}
-                  </ul>
-                </div>
-                <ImpactList id={impactId} lines={lines} />
-              </div>
-              <div className="space-y-2">
-                <RadioGroup
-                  legend="For"
-                  orientation="horizontal"
-                  value={choice}
-                  onChange={choose}
-                  options={forOptions}
-                />
-                {choice === CUSTOM && (
-                  <div>
-                    <div className="grid grid-cols-2 items-end gap-2">
-                      <DatePicker
-                        label="End"
-                        fullWidth
-                        value={custom.day}
-                        format={formatPickerDay}
-                        fromDate={pickerDay(now, timeZone)}
-                        toDate={pickerDay(now + CUSTOM_RANGE_MS[1], timeZone)}
-                        // A click on the day picked clears it: the day stays.
-                        onChange={(d) => {
-                          if (d) setCustom((c) => ({ ...c, day: pickedDay(d) }));
-                          edited();
-                        }}
-                      />
-                      <TimePicker
-                        aria-label="End time"
-                        fullWidth
-                        hourCycle="h23"
-                        value={custom.clock}
-                        aria-invalid={customError !== null || undefined}
-                        aria-describedby={customError === null ? undefined : timesId}
-                        onChange={(clock) => {
-                          setCustom((c) => ({ ...c, clock }));
-                          edited();
-                        }}
-                      />
-                    </div>
-                    <p
-                      id={timesId}
-                      aria-live="polite"
-                      className="mt-1 text-xs text-red-700 empty:hidden dark:text-red-400"
-                    >
-                      {customError}
-                    </p>
-                  </div>
-                )}
-              </div>
-              <div>
-                <Input
-                  ref={commentField}
-                  label="Comment"
-                  required
-                  autoComplete="off"
-                  labelTrailing={
-                    <span className="font-mono text-xs text-(--color-text-secondary)">
-                      {[...comment.trim()].length}/{SILENCE_ASK.max}
-                    </span>
-                  }
-                  value={comment}
-                  // An empty field is not an error yet: Confirm is disabled, and the label says it
-                  // is required.
-                  error={comment.trim() === '' ? undefined : (commentError ?? undefined)}
-                  aria-describedby={hintId}
-                  onChange={(e) => {
-                    setComment(e.target.value);
-                    edited();
-                  }}
-                />
-                <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
-                  Alertmanager keeps it, signed {user}.
-                </p>
-              </div>
-              {asksCount && (
-                <TypedCount
-                  count={hosts.length}
-                  value={typed}
-                  onChange={(value) => {
-                    setTyped(value);
-                    edited();
-                  }}
-                />
-              )}
-            </Modal.Body>
-          </ScrollRegion>
+            </div>
+            {asksCount && (
+              <TypedCount
+                count={hosts.length}
+                value={typed}
+                onChange={(value) => {
+                  setTyped(value);
+                  edited();
+                }}
+              />
+            )}
+          </Modal.Body>
           <Modal.Footer className="flex-wrap">
             <Button variant="secondary" onClick={onClose}>
               Cancel

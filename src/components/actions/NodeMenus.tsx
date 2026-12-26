@@ -28,7 +28,6 @@ import { useRole } from '../../app/role';
 import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot, useSource } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
-import { MenuLabel } from '../MenuLabel';
 import { OperatorButton } from '../OperatorButton';
 import { NO_NODE_CHECKED } from './guards';
 import { handleCount, menuItems, servesGroups, type MenuGroup, type MenuItem } from './menuItems';
@@ -79,15 +78,6 @@ const ACTION_GROUPS: MenuGroup[] = [
 const POWER_TOOLTIP =
   'Operation runs bluebanquise-power through the BMC. Off and reset kill the running jobs.';
 
-/**
- * How long the pointer or the focus stays on a menu's trigger before its tooltip opens. As an item
- * opens its dialog, the menu gives the focus back to the trigger and the dialog takes it at once:
- * Cosmos's `Tooltip` reads that focus and that blur, in one task, against the state it rendered, and
- * stayed open over the dialog, so the first Escape closed it and not the dialog. With a delay, the
- * blur cancels the opening before it is due (docs/cosmos-ports.md).
- */
-const TRIGGER_TOOLTIP_DELAY_MS = 300;
-
 const selectSources = (s: Snapshot) => s.sources;
 const selectSilences = (s: Snapshot) => s.silences;
 
@@ -106,9 +96,8 @@ function descriptionOf(item: MenuItem, total: number): string {
 }
 
 /**
- * The tooltip of a menu's trigger, after a delay. With no node to act on, the trigger is disabled
- * and takes no focus: its wrapper does, so the tooltip that says why can be reached, as
- * `OperatorButton` does.
+ * The tooltip of a menu's trigger. With no node to act on, the trigger is disabled and takes no
+ * focus: its wrapper does, so the tooltip that says why can be reached, as `OperatorButton` does.
  */
 function TriggerTooltip({
   none,
@@ -126,11 +115,7 @@ function TriggerTooltip({
       </Tooltip>
     );
   }
-  return (
-    <Tooltip content={content} delay={TRIGGER_TOOLTIP_DELAY_MS}>
-      {children}
-    </Tooltip>
-  );
+  return <Tooltip content={content}>{children}</Tooltip>;
 }
 
 /** The groups of a menu, in this order, that have an item, with a line between two of them. */
@@ -171,7 +156,7 @@ function MenuGroups({
               }
               onSelect={() => onPick(item)}
             >
-              <MenuLabel danger={danger}>{item.label}</MenuLabel>
+              {item.label}
             </Menu.Item>
           );
         })}
