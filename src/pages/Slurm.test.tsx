@@ -235,14 +235,14 @@ describe('the tables', () => {
         h.name === 'c211' ? { ...h, packs: { ...h.packs, slurm: 'unknown' } } : h
       ),
     }));
-    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
     const row = table.getByRole('row', { name: /c211/ });
     expect(within(row).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
   });
 
   it('gives the date of every node out of production, from the reason time', () => {
     renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
     for (const name of ['c145', 'c017', 'c098', 'g013']) {
       const row = table.getByRole('row', { name: new RegExp(name) });
       expect(within(row).queryByText('—'), name).not.toBeInTheDocument();
@@ -251,7 +251,7 @@ describe('the tables', () => {
 
   it('lists the drained nodes with their reason, and a Resume for each', () => {
     const { resume } = renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
     const row = table.getByRole('row', { name: /c211/ });
     expect(within(row).getByText('[jdoe] DIMM B2 swap')).toBeInTheDocument();
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe('the tables', () => {
     expect(screen.queryByLabelText('Nodes')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();
     expect(screen.queryByText(/add it to the form/)).toBeNull();
-    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
     expect(table.getAllByText('[jdoe] DIMM B2 swap')).not.toHaveLength(0);
     expect(table.queryByRole('columnheader', { name: 'Resume' })).toBeNull();
     fireEvent.click(mapCell('c001'));
@@ -273,7 +273,7 @@ describe('the tables', () => {
 
   it('Resume from Out of production writes "Resume" in the journal', () => {
     const { recordAction } = renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
     fireEvent.click(table.getByRole('button', { name: 'Resume c211' }));
     expect(recordAction).toHaveBeenCalledExactlyOnceWith(
       { hosts: ['c211'], action: 'Resume', text: '', outSince: expect.any(Number) },
@@ -291,7 +291,7 @@ describe('the tables', () => {
     vi.useFakeTimers();
     try {
       renderSlurm({}, undefined, answering);
-      const table = () => within(screen.getByRole('table', { name: 'Nodes out of production' }));
+      const table = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
       const buttons = table().getAllByRole('button', { name: /^Resume / });
       act(() => buttons.at(-1)!.focus());
       for (const button of buttons) fireEvent.click(button);
@@ -307,7 +307,7 @@ describe('the tables', () => {
     vi.useFakeTimers();
     try {
       renderSlurm({}, undefined, answering);
-      const table = () => within(screen.getByRole('table', { name: 'Nodes out of production' }));
+      const table = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
       const resumes = () => table().getAllByRole('button', { name: /^Resume / });
       const [first, second] = resumes();
       const gone = first.getAttribute('aria-label')!;

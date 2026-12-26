@@ -20,7 +20,7 @@ test('io01 shows "Not Slurm nodes: io01"', async ({ page }) => {
 });
 
 test('drain c[001-004] "disk swap" lists 4 nodes as "[jdoe] disk swap"', async ({ page }) => {
-  const rows = page.getByRole('table', { name: 'Nodes out of production' }).getByRole('row');
+  const rows = page.getByRole('table', { name: 'Out of production in Slurm' }).getByRole('row');
   const listed = rows.filter({ has: page.getByRole('cell', { name: '[jdoe] disk swap' }) });
   // The table is not empty before (nodes drained by others), and holds none of ours.
   await expect(rows.nth(1)).toBeVisible();

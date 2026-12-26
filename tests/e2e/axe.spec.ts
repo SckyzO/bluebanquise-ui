@@ -31,7 +31,7 @@ const PAGES = [
   {
     // Its tables scroll sideways on a phone, each one then a region beside its card's.
     url: '/slurm',
-    ready: (page: Page) => page.getByRole('table', { name: 'Nodes out of production' }),
+    ready: (page: Page) => page.getByRole('table', { name: 'Out of production in Slurm' }),
   },
 ];
 

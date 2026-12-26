@@ -40,7 +40,7 @@ async function expectNoFrame(inner: Locator) {
 const INSIDE_A_CARD: [string, string, (page: Page) => Locator][] = [
   ['Recent actions', '/', (p) => p.getByRole('table', { name: 'Recent actions' })],
   ['Slurm jobs', '/slurm', (p) => p.getByRole('table', { name: 'Running jobs' })],
-  ['Out of production', '/slurm', (p) => p.getByRole('table', { name: 'Nodes out of production' })],
+  ['Out of production', '/slurm', (p) => p.getByRole('table', { name: 'Out of production in Slurm' })],
   ['Slurm actions', '/slurm', (p) => p.getByRole('table', { name: 'Slurm drains and resumes' })],
   ['Probes', '/hosts/c001/probes', (p) => p.getByRole('group', { name: 'Probes' })],
 ];
