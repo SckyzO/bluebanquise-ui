@@ -949,7 +949,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - Operations reads a host regex silence only as a list of names or a prefix followed by `.*`. Alerts still lists every silence.
 - The Cosmos components the issue panel and its thread work around are in [docs/cosmos-ports.md](docs/cosmos-ports.md): `CommentComposer` (no limit, no error, no single-line mode), a non-modal `Drawer` that still traps Tab and has no size past `lg` for the panel's 45rem, and `DataTable` with no handle on a row. Cosmos 0.18.0 closes these; the app has yet to drop its own versions ([#142](https://github.com/SckyzO/bluebanquise-ui/issues/142)).
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
-- `LogViewer` and `LogEntryDetail` write their times without the zone, so the Logs status line and the host Logs section say "Times in UTC." beside them, and the drawer's header says "Time in UTC".
+- The lists of log lines do not repeat the zone on every line: in UTC, the Logs status line, the host Logs section and the Logs card of the host Overview each say "Times in UTC." once. The detail of a line writes the zone after its time.
 - On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.19.0 closed.
 
 ## Documentation

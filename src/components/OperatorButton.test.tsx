@@ -19,26 +19,21 @@ const as = (role: Role, ui: ReactElement, can: Can = CAN_ALL) =>
 const classesOf = (name: string) => screen.getByRole('button', { name }).className;
 
 describe('OperatorButton', () => {
-  it('a refused primary button does not keep the primary look', () => {
-    const operator = as('operator', <OperatorButton needs="store">Take it</OperatorButton>);
-    const primary = classesOf('Take it');
-    operator.unmount();
-    as('viewer', <OperatorButton needs="store">Take it</OperatorButton>);
-    expect(classesOf('Take it')).not.toBe(primary);
-  });
-
-  it('a refused button looks the same whatever variant it was asked for', () => {
-    const asked = as('viewer', <OperatorButton needs="store">Take it</OperatorButton>);
-    const primary = classesOf('Take it');
-    asked.unmount();
-    as(
-      'viewer',
-      <OperatorButton needs="store" variant="secondary">
-        Take it
-      </OperatorButton>
-    );
-    expect(classesOf('Take it')).toBe(primary);
-  });
+  it.each(['primary', 'secondary'] as const)(
+    'a refused %s button keeps its variant, which Cosmos greys',
+    (variant) => {
+      const button = (
+        <OperatorButton needs="store" variant={variant}>
+          Take it
+        </OperatorButton>
+      );
+      const operator = as('operator', button);
+      const enabled = classesOf('Take it').split(' ');
+      operator.unmount();
+      as('viewer', button);
+      expect(classesOf('Take it').split(' ')).toEqual(expect.arrayContaining(enabled));
+    }
+  );
 
   it('a refused button stays disabled, reachable by its wrapper, and an operator `why` refuses too', () => {
     as(

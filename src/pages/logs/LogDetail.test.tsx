@@ -22,11 +22,15 @@ const drawer = (times: 'local' | 'utc') =>
   );
 
 describe('LogDetail', () => {
-  it('the drawer says "Time in UTC" in UTC, nothing in Local', () => {
-    const utc = drawer('utc');
-    expect(screen.getByText('Time in UTC')).toBeInTheDocument();
-    utc.unmount();
-    drawer('local');
+  it.each([
+    ['utc', 'UTC'],
+    ['local', undefined],
+  ] as const)('the time names its zone (%s)', (times, timeZone) => {
+    drawer(times);
+    const zone = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'short' })
+      .formatToParts(line.time)
+      .find((part) => part.type === 'timeZoneName')!.value;
+    expect(screen.getByText(/^Dec 14, 2026/).textContent.endsWith(` ${zone}`)).toBe(true);
     expect(screen.queryByText('Time in UTC')).not.toBeInTheDocument();
   });
 });

@@ -17,16 +17,13 @@ export function LogDetail({
   const timeZone = useTimeZone();
   return (
     <Drawer open={line !== null} onClose={onClose} ariaLabel="Log line">
-      <Drawer.Header
-        title="Log line"
-        description={timeZone === 'UTC' ? 'Time in UTC' : undefined}
-        onClose={onClose}
-      />
+      <Drawer.Header title="Log line" onClose={onClose} />
       <Drawer.Body>
         {line !== null && (
           <LogEntryDetail
             line={line}
             timeZone={timeZone}
+            showZone
             onFilterValue={(field, value) => {
               onFilter(field, String(value));
               onClose();
