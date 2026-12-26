@@ -159,7 +159,7 @@ export const SITUATIONS: Situation<Client>[];
 
 **Files:**
 - Create: `lab/packs/rule.ts`, `lab/packs/rule.test.ts`
-- Modify: `lab/packs/registry.ts`, `lab/packs/recorded.test.ts`; record `lab/packs/recorded/cluster.*.json` again
+- Modify: `lab/packs/registry.ts`, `lab/packs/cases/federator.ts`, `lab/packs/recorded.test.ts`; record `lab/packs/recorded/cluster.*.json` again
 
 **Interfaces — produces:**
 
@@ -175,14 +175,14 @@ export const BBUI_ANSWERS: readonly string[];
 
 - **The lines** read `maintenance + error: maintenance`, `none: unknown` for the empty set, and `91 s old, read every 30 s: old` (or `fresh`).
 - **`answersOf`** takes `const HOST_STATES`, `function hostState` and `function isStale` out of the text, each from the start of its line to its end, and runs them in a `node:vm` context whose `Date.now` is fixed. The page is `/`, the script `/static/bluebanquise-webui.js`. The 19 answers are computed inside the script that `runInContext` runs, with a limit of 1 s: that limit does not cover a function called from outside later. `node:vm` does not confine hostile code. The runner's container does: it publishes nothing and mounts `lab/packs/` read-only, the results and the faults.
-- **The registry** records the case `protocol/rule`, last, so that a page that has changed leaves the other cases compared. Its body is `{ state: … }`, which `compare.ts` takes by value: the page's answers on the real side, `BBUI_ANSWERS` on the lab's. The runner does not have `src/`, hence the list. The pack's `expected` names the case, or a run that skips it on both sides would pass.
+- **A last situation of its own,** `page`, on c001 and with no `cases`. The registry's `read` records the case `page/rule` for it, and for no other. `askPack` calls `read` before the `cases` of a situation, so in `protocol` a page that has changed would stop them all. Here every other case is compared, and the report still fails. The body is `{ state: … }`, which `compare.ts` takes by value: the page's answers on the real side, `BBUI_ANSWERS` on the lab's. The runner does not have `src/`, hence the list. The pack's `expected` names the case, or a run that skips it on both sides would pass.
 
 - [ ] **Step 1: Write the failing tests** in `rule.test.ts`:
   - `BBUI_ANSWERS` has the 19 lines that `fedState` and `isStale` of `src/data/rules.ts` give, whose times are in milliseconds.
   - `answersOf` on a small page and script of the test's own, where `ok` comes before `error`, gives `error + ok: ok`: the rule comes from the text.
   - `answersOf` on a page whose `hostState` never ends throws, in about a second.
   - `answersOf` on a page without `hostState` throws `the federator's page has no hostState any more`.
-  - In `recorded.test.ts`: with one line of the real side's rule changed, the report fails. It fails too with `protocol/rule` taken out of both sides.
+  - In `recorded.test.ts`: with one line of the real side's rule changed, the report fails. It fails too with `page/rule` taken out of both sides.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run lab/packs/rule.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `make lab-packs` twice. Expected: PASS, with the same counts. Record the run, then run `./devctl run pnpm vitest run lab/packs`. Expected: PASS.
