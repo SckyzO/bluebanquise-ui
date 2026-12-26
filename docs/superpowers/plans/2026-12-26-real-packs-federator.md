@@ -81,7 +81,7 @@ With `LAB_PROPOSED=0` the lab leaves `groups` out of the list, so proposal 7 nee
 **Files:**
 - Modify: `lab/packs/image/{playbook.yml,inventory.yml,start.sh}`, `lab/packs/compose.yml`, `lab/packs/packs.sh`
 - Modify: `lab/site/http/pack.ts`, `lab/site/http/testing.ts`, `lab/site/site.ts`, `lab/site/main.ts`, `lab/config/apache/packs.conf`
-- Test: `tests/make/lab-packs.sh`, `lab/site/http/federator.test.ts`, `lab/site/site.test.ts`, `lab/tests/federator.test.ts`
+- Test: `tests/make/lab-packs.sh`, `lab/site/http/{federator,root,supervision}.test.ts` (the last two make a pack's handler themselves, and need `print` too), `lab/site/site.test.ts`, `lab/tests/federator.test.ts`
 
 **Interfaces — produces:**
 
@@ -91,7 +91,7 @@ With `LAB_PROPOSED=0` the lab leaves `groups` out of the list, so proposal 7 nee
 print(line: string): void;
 ```
 
-- **`recordRefusal`** prints `auditLine({ user, pack: 'cluster', action, hosts: '', result: 'refused', job, message })` (`server/auth/audit.ts`) for the federator, in place of its line in the log. Nothing goes to Loki: BBUI's query for the audit lines reads the units `bluebanquise-*-api`, and the federator's is `bluebanquise-federator`. `main.ts` gives the same function to the journal's printer.
+- **`recordRefusal`** prints `auditLine({ user, pack: 'cluster', action, hosts: '', result: 'refused', job, message })` (`server/auth/audit.ts`) for the federator, in place of its line in the log. Nothing goes to Loki: BBUI's query for the audit lines reads the units `bluebanquise-*-api`, and the federator's is `bluebanquise-federator`. `main.ts` gives `printLine` (`lab/site/cli.ts`), and its journal's printer uses it too.
 - **`packs.conf`** gains the first line of the federator's own template: `RedirectMatch "^/webui/?$" "/webui/cluster/"`.
 - **Playbook.** `bluebanquise.management.bluebanquise_federator`, before Supervision.
 - **Inventory.** `bluebanquise_webui_packs`, with `cluster`, `supervision`, `operation` and `slurm` and their labels, in this order. The three hosts that a case asks for take the groups and the addresses that the lab gives the hosts of the same name, so that both can be compared by value:
@@ -107,10 +107,11 @@ print(line: string): void;
 - **`packs.sh up`** prints `Federator: http://127.0.0.1:18180/webui/cluster/` first.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `federator.test.ts` of the site: the 415 of a form prints `AUDIT user="jdoe" pack="cluster" action="POST /api/hosts" hosts="" result="refused" job="" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"`, and logs nothing. With `X-BlueBanquise-Job: a"b` it is one line, with `job="a\"b"`. The journal stays as it was.
+  - `federator.test.ts` of the site: the 415 of a form prints `AUDIT user="jdoe" pack="cluster" action="POST /api/hosts" hosts="" result="refused" job="" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"`, and logs nothing. It replaces the test "is one line in the log when it is refused, and none in the journal". With `X-BlueBanquise-Job: a"b` it is one line, with `job="a\"b"`. The journal stays as it was.
+  - `site.test.ts`, through `startSite`: that line reaches `print`, and not `log`.
   - `lab/tests/federator.test.ts`: `/webui` and `/webui/` give 302 to `/webui/cluster/`, and `/webui/bbui/` still answers BBUI.
   - `tests/make/lab-packs.sh`: `up` prints the federator's address.
-- [ ] **Step 2: Run** `./devctl run pnpm vitest run lab/site/http/federator.test.ts` and `tests/make/lab-packs.sh`. Expected: FAIL.
+- [ ] **Step 2: Run** `./devctl run pnpm vitest run lab/site/http/federator.test.ts lab/site/site.test.ts` and `tests/make/lab-packs.sh`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run them again.** Expected: PASS.
 - [ ] **Step 5: Run** `make lab-packs-up`. As `akim`, `/webui/cluster/api/hosts` lists `c001`, `c002`, `g001` and `mg1`, and `api/hosts/c001` is a 403. As `jdoe`, it gives four groups and two interfaces. Then `make lab-packs-down`, and `make lab-packs`: the three reports pass with the counts of `main`.
@@ -163,29 +164,25 @@ export const SITUATIONS: Situation<Client>[];
 **Interfaces — produces:**
 
 ```ts
-export interface Rule {
-  /** The state of a host, from those that the packs give it. */
-  hostState(states: string[]): string;
-  /** In seconds. */
-  isStale(age: number, refresh: number): boolean;
-}
-/** The rule of the federator's page and of its script. Throws with the name of what it does not find. */
-export function ruleOf(page: string, script: string): Rule;
-/** The rule as BBUI has it: src/data/rules.ts, which the runner does not have. */
-export const BBUI_RULE: Rule;
-/** What a rule answers: a line for each of the 16 sets of states, and one for 0, 90 and 91 s at a refresh of 30 s. */
-export function answersOf(rule: Rule): string[];
+/**
+ * What the rule of the federator's page answers: a line for each of the 16 sets of states, and one
+ * for data 0, 90 and 91 s old at a refresh of 30 s. Throws with the name of what it does not find.
+ */
+export function answersOf(page: string, script: string): string[];
+/** The same 19 lines as BBUI has them: rule.test.ts holds them to src/data/rules.ts. */
+export const BBUI_ANSWERS: readonly string[];
 ```
 
-- **`ruleOf`** takes `const HOST_STATES`, `function hostState` and `function isStale` out of the text, each from the start of its line to its end, and runs them in a `node:vm` context whose `Date.now` is fixed, with a limit of 1 s. The page is `/`, the script `/static/bluebanquise-webui.js`. `node:vm` does not confine hostile code. The runner's container does: it publishes nothing and mounts `lab/packs/` read-only, the results and the faults.
-- **The registry** records it as the case `compute/rule`, with the body `{ state: answersOf(…) }`, which `compare.ts` takes by value. The real side gives the page's rule, the lab's side `BBUI_RULE`. The pack's `expected` names the case, or a run that skips it on both sides would pass.
-- **`BBUI_RULE`** is a second copy, since `lab/packs/` runs in Node without `src/`. `rule.test.ts` holds it to the first.
+- **The lines** read `maintenance + error: maintenance`, `none: unknown` for the empty set, and `91 s old, read every 30 s: old` (or `fresh`).
+- **`answersOf`** takes `const HOST_STATES`, `function hostState` and `function isStale` out of the text, each from the start of its line to its end, and runs them in a `node:vm` context whose `Date.now` is fixed. The page is `/`, the script `/static/bluebanquise-webui.js`. The 19 answers are computed inside the script that `runInContext` runs, with a limit of 1 s: that limit does not cover a function called from outside later. `node:vm` does not confine hostile code. The runner's container does: it publishes nothing and mounts `lab/packs/` read-only, the results and the faults.
+- **The registry** records the case `protocol/rule`, last, so that a page that has changed leaves the other cases compared. Its body is `{ state: … }`, which `compare.ts` takes by value: the page's answers on the real side, `BBUI_ANSWERS` on the lab's. The runner does not have `src/`, hence the list. The pack's `expected` names the case, or a run that skips it on both sides would pass.
 
 - [ ] **Step 1: Write the failing tests** in `rule.test.ts`:
-  - `answersOf(BBUI_RULE)` equals the same lines made with `fedState` and `isStale` of `src/data/rules.ts`, whose times are in milliseconds.
-  - `ruleOf` on a small page and script of the test's own, with the order `ok`, `error`, gives that order: the rule comes from the text.
-  - `ruleOf` on a page without `hostState` throws `the federator's page has no hostState any more`.
-  - In `recorded.test.ts`: with one line of the real side's rule changed, the report fails. It fails too with `compute/rule` taken out of both sides.
+  - `BBUI_ANSWERS` has the 19 lines that `fedState` and `isStale` of `src/data/rules.ts` give, whose times are in milliseconds.
+  - `answersOf` on a small page and script of the test's own, where `ok` comes before `error`, gives `error + ok: ok`: the rule comes from the text.
+  - `answersOf` on a page whose `hostState` never ends throws, in about a second.
+  - `answersOf` on a page without `hostState` throws `the federator's page has no hostState any more`.
+  - In `recorded.test.ts`: with one line of the real side's rule changed, the report fails. It fails too with `protocol/rule` taken out of both sides.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run lab/packs/rule.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `make lab-packs` twice. Expected: PASS, with the same counts. Record the run, then run `./devctl run pnpm vitest run lab/packs`. Expected: PASS.
@@ -193,10 +190,10 @@ export function answersOf(rule: Rule): string[];
 
 ### Task 4: Memory, docs, checks
 
-**Files:** `lab/packs/compose.yml`, `README.md`, `CLAUDE.md`
+**Files:** `lab/packs/compose.yml`, `README.md`, `CLAUDE.md`, the spec
 
 - [ ] **Step 1: Measure** the memory over two runs, then under bursts of logins, as `compose.yml` tells, the four packs at once included. Set the packs' limit to 768m: the password checks of four packs hold 512 MiB at most, and the daemons use about 160 MiB at rest. The limits then add up to 1.88 GiB.
-- [ ] **Step 2: Docs.** README, "The real packs": the federator is compared, so "The federator is not compared yet" goes; the case file; `cluster` among the recorded files; the rule check, and what to do when it fails (`src/data/rules.ts`, then `BBUI_RULE`); the memory. "The packs' addresses are APIs" gains the redirect of `/webui/`. CLAUDE.md: `lab/packs/` compares the four packs, and nothing is left.
+- [ ] **Step 2: Docs.** README, "The real packs": the federator is compared, so "The federator is not compared yet" goes; the case file; `cluster` among the recorded files; the rule check, and what to do when it fails (`src/data/rules.ts`, then `BBUI_ANSWERS`); the memory. "The packs' addresses are APIs" gains the redirect of `/webui/`. CLAUDE.md: `lab/packs/` compares the four packs, and nothing is left. The spec, "What is unknown": the federator's host list depends on our inventory only.
 - [ ] **Step 3: Run** `make check`, `make test-e2e`, `make test-e2e-image`, `make lab-test` and `make lab-packs`. Expected: PASS.
 - [ ] **Step 4: Commit** `docs(lab): say that the federator is compared`.
 
@@ -218,3 +215,4 @@ None of them is needed to check the imitation, which is what #272 asks for.
 - **A site whose lists differ.** Every pack of the trial was installed from the same inventory, at the same time.
 - **Another pack in `bluebanquise_webui_packs`.** The federator's map would use it. BBUI knows three.
 - **The order of the groups,** decision 4.
+- **Names with capitals.** The role sorts the groups of a host without regard to case, and takes the first `fn_` one in that order. The lab sorts by character. The lab's names have no capital.
