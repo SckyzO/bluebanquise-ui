@@ -198,7 +198,7 @@ describe('NodeMapStyleEditor', () => {
     renderEditor(mixAs('violet'));
     slurm();
     const sign = (state: string) =>
-      screen.getByText(state, { selector: 'label, label *, span' }).querySelector('svg');
+      screen.getByText(state, { selector: 'span' }).querySelector('svg');
     expect(sign('Mixed')).not.toBeNull();
     expect(sign('Idle')).toBeNull();
     // The sign is drawn only: the name of the row stays its state's.

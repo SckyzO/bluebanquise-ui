@@ -75,9 +75,8 @@ for (const width of [390, 1440]) {
     // An arrow moves the choice from a radio only.
     await page.keyboard.press('ArrowDown');
     await expect(checked).toBeChecked();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(reset).toBeFocused();
 
-    await reset.focus();
     await page.keyboard.press('Enter');
     await expect(reset).toHaveCount(0);
     await expect(checked).toBeChecked();
