@@ -31,11 +31,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'operations',
-        element: (
-          <Needs part="hostDetails" heading="Operations">
-            <Operations />
-          </Needs>
-        ),
+        element: <Operations />,
         handle: titled('Operations'),
       },
       {

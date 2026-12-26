@@ -10,22 +10,28 @@ import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
 import { LIVE_DEFAULTS } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import type { PromQueryRangeResponse } from '../../data/wire';
+import hosts from '../../live/fixtures/hosts.json';
 import {
   ALERTS,
   down,
+  hostDetail,
   HOSTS,
   json,
   liveSite,
   PENDING,
   QUERY,
   RANGE,
+  routesOf,
   SILENCES,
   SUMMARIES,
+  summaryNow,
+  SUPERVISION_HOSTS,
+  supervisionList,
   type Answer,
 } from '../../live/fixtures/site';
 
 /** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = ['hostDetails', 'loki', 'slurmrestd'];
+export const NOT_READ: readonly SitePart[] = ['loki', 'slurmrestd'];
 
 export const SECOND = 1000;
 export const pass = (ms: number) =>
@@ -66,6 +72,35 @@ export const ALL_DOWN = {
   ...ALERTMANAGER_DOWN,
   ...PROMETHEUS_DOWN,
 };
+
+/** A site where these hosts, new ones or not, are in maintenance, each by whom it says. */
+export function maintenances(by: Record<string, string>): Record<string, Answer> {
+  const names = Object.keys(by);
+  const others = <T extends { host: string }>(list: T[]) =>
+    list.filter(({ host }) => !names.includes(host));
+  const group = 'fn_compute';
+  return {
+    [HOSTS]: () =>
+      json({ hosts: [...others(hosts.hosts), ...names.map((host) => ({ host, group }))] }),
+    [SUMMARIES.supervision]: () => {
+      const summary = summaryNow('supervision');
+      const said = { ...summary.hosts.c212!, state: 'maintenance', text: 'maintenance' };
+      const added = Object.fromEntries(names.map((name) => [name, said]));
+      return json({ ...summary, hosts: { ...summary.hosts, ...added } });
+    },
+    [SUPERVISION_HOSTS]: () => {
+      const list = supervisionList();
+      const said = list.hosts.find(({ host }) => host === 'c212')!;
+      return json({
+        ...list,
+        hosts: [...others(list.hosts), ...names.map((host) => ({ ...said, host }))],
+      });
+    },
+    ...Object.fromEntries(
+      names.map((name) => [routesOf(name).detail, () => json(hostDetail(name, by[name]))])
+    ),
+  };
+}
 
 /** The cells of the first row of tiles: Cosmos gives one to a child that draws nothing too. */
 export const tileCells = () => [...document.querySelector('[style*="--kpi-grid-cols-"]')!.children];

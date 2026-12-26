@@ -40,6 +40,26 @@ describe('StaleNotices', () => {
     expect(notice).toHaveTextContent(/No data yet$/);
   });
 
+  it('Alertmanager says it as the packs do; its old alerts are not left out', () => {
+    renderNotices([{ pack: 'alertmanager', since: null }]);
+    expect(screen.getByRole('listitem').firstElementChild).toHaveTextContent(
+      /^Alertmanager has not answered yet: alerts are left out until it answers\.$/
+    );
+    renderNotices([{ pack: 'alertmanager', since: NOW - 58 * MINUTE }]);
+    expect(screen.getAllByRole('listitem')[1]!.firstElementChild).toHaveTextContent(
+      /^Alertmanager has no fresh data since 08:02 UTC\.$/
+    );
+  });
+
+  it('a source that answers with a refusal gives it in the place of "not answered yet"', () => {
+    renderNotices([
+      { pack: 'supervision', since: null, why: 'Your account cannot read Supervision.' },
+    ]);
+    expect(screen.getByRole('listitem').firstElementChild).toHaveTextContent(
+      /^Your account cannot read Supervision: checks and maintenances are left out until it answers\.$/
+    );
+  });
+
   it('says nothing while every pack is fresh', () => {
     const { container } = renderNotices([]);
     expect(container).toBeEmptyDOMElement();

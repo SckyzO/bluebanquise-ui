@@ -1,0 +1,579 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIVE_DEFAULTS } from '../config';
+import { parseMatchers } from '../data/matchers';
+import type { SlurmHosts, SupervisionHostDetail } from '../data/wire';
+import hosts from '../live/fixtures/hosts.json';
+import {
+  absent,
+  ALERTS,
+  amAlert,
+  down,
+  hang,
+  hostDetail,
+  HOSTS,
+  json,
+  PROBE_GROUPS,
+  routesOf,
+  SLURM_HOSTS,
+  SUMMARIES,
+  summaryNow,
+  SUPERVISION_HOSTS,
+  supervisionList,
+  type Answer,
+} from '../live/fixtures/site';
+import slurmHosts from '../live/fixtures/slurm-hosts.json';
+import {
+  ALERTMANAGER_DOWN,
+  forbidden,
+  maintenances,
+  openLive,
+  PACKS_DOWN,
+  pass,
+  SECOND,
+} from './fixtures/livePage';
+
+// jsdom has no scrollIntoView, which Cosmos calls.
+const realScrollIntoView = Element.prototype.scrollIntoView;
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+const MINUTE = 60 * SECOND;
+const BOTH = ['operator', 'viewer'] as const;
+type Reader = (typeof BOTH)[number];
+
+const main = () => screen.getByRole('main');
+const table = () => screen.getByRole('table', { name: 'Items' });
+const headers = () =>
+  within(table())
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent);
+/** The words of the cell of a row, by its column. */
+type Row = Record<'Stage' | 'What' | 'Nodes' | 'Age' | 'Who' | 'Last update', string>;
+const rows = (): Row[] => {
+  const names = headers();
+  return within(table())
+    .getAllByRole('row')
+    .slice(1)
+    .map(
+      (row) =>
+        Object.fromEntries(
+          [...row.querySelectorAll('th, td')].map((cell, i) => [names[i], cell.textContent])
+        ) as Row
+    );
+};
+/** The row that holds a host. */
+const rowOf = (host: string) => rows().find((row) => row.Nodes?.includes(host));
+/** The node set of each row, without the rack that may name it. */
+const nodes = () => rows().map((row) => row.Nodes.split(' ')[0]);
+const stages = () =>
+  within(screen.getByRole('radiogroup', { name: 'Stages' })).getAllByRole('radio');
+const stage = (name: string) => stages().find((s) => s.textContent.startsWith(name))!;
+const notices = () =>
+  within(main())
+    .queryAllByText(/left out until it answers|shown as unknown|has no fresh data/)
+    .map((el) => el.textContent);
+/** The requests to the routes of one host of Supervision. */
+const ofHosts = (asked: string[]) => asked.filter((p) => p.startsWith(`${SUPERVISION_HOSTS}/`));
+
+/** The answers of a site as it is today: no groups in the host list, and no `/config`. */
+const TODAY: Record<string, Answer> = {
+  [HOSTS]: () => json({ hosts: hosts.hosts.map(({ host, group }) => ({ host, group })) }),
+  [PROBE_GROUPS]: absent,
+  ...Object.fromEntries(hosts.hosts.map(({ host }) => [routesOf(host).config, absent])),
+};
+const BY_JDOE = { [routesOf('c212').detail]: () => json(hostDetail('c212', 'jdoe')) };
+
+const ok = { state: 'ok', text: 'ok' } as const;
+const idle = { state: 'ok', text: 'idle' } as const;
+/** A site where nothing is wrong. */
+const QUIET: Record<string, Answer> = {
+  [ALERTS]: () => json([]),
+  [SUMMARIES.supervision]: () => json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+  [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle, c212: idle })),
+};
+
+/** c018 drained by alice, and nothing else of it. */
+const DRAINED: Record<string, Answer> = {
+  [ALERTS]: () => json([]),
+  [SUMMARIES.slurm]: () =>
+    json(summaryNow('slurm', { c018: { state: 'maintenance', text: 'drained: [alice] IB link' } })),
+  [SLURM_HOSTS]: () => {
+    const list = slurmHosts as SlurmHosts;
+    const drained = {
+      slurm_state: 'drained',
+      reason: '[alice] IB link',
+      reason_time: '2026-12-23T08:00:00',
+    };
+    return json({
+      ...list,
+      hosts: list.hosts.map((h) => (h.host === 'c018' ? { ...h, ...drained } : h)),
+    });
+  },
+};
+
+describe.each([
+  ['with the routes BBUI proposes', true],
+  ['as it is today', false],
+])('Now on a live site, %s', (_, proposed) => {
+  const open = async (
+    path = '/operations',
+    answers: Record<string, Answer> = {},
+    role: Reader = 'operator',
+    config = LIVE_DEFAULTS
+  ) => {
+    const first = { ...(proposed ? {} : TODAY), ...BY_JDOE, ...answers };
+    const site = await openLive(path, first, role, config);
+    // The hosts in maintenance are asked for once the summary has named them.
+    await pass(SECOND);
+    return site;
+  };
+
+  it.each(BOTH)('lists what needs a person, as %s', async (role) => {
+    await open('/operations', {}, role);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Operations');
+    expect(main()).toHaveTextContent(`Cluster, 6 hosts. You are jdoe (${role}).`);
+    expect(nodes()).toEqual(['c018', 'c017', 'c330', 'c212']);
+    expect(headers()).toEqual(['Stage', 'What', 'Nodes', 'Age', 'Who', 'Last update']);
+    expect(rowOf('c017')!.What).toBe(
+      'ErrorKernel errors (dmesg)Also: HostSystemLoadHigh (1), Slurm drained (1)'
+    );
+    // The one host of its rack, where the site gives the racks.
+    expect(rowOf('c330')!.What).toBe(`ErrorBMC answers (bmc)${proposed ? ' in rack r11' : ''}`);
+    // A failed check has no time of its own without a store.
+    expect(rowOf('c330')!.Age).toBe('unknown');
+    expect(stages().map((s) => s.textContent)).toEqual([
+      expect.stringMatching(/^Detected33 nodes, oldest 3 h 55 \(c018\)$/),
+      expect.stringMatching(/^In maintenance11 node$/),
+    ]);
+    expect(notices()).toEqual([]);
+    expect(main()).toHaveTextContent('1 firing alert is not about a host: Alerts');
+  });
+
+  it.each(BOTH)('has nothing that takes a store, as %s', async (role) => {
+    await open('/operations', {}, role);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('region', { name: /Since your visit|In the last 24/ })).toBeNull();
+    expect(
+      screen.queryByRole('radio', { name: /^(Taken|Back today|All|Mine|Unclaimed)/ })
+    ).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Who' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Group by person' })).toBeNull();
+    for (const name of ['Plan a maintenance', 'Add a note', 'Mark as read', /^Take/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByText('Demo')).toBeNull();
+    expect(screen.queryByText('New')).toBeNull();
+    expect(main()).not.toHaveTextContent('nobody');
+    expect(screen.getByRole('textbox', { name: 'Filter nodes, causes' })).toBeVisible();
+  });
+
+  it('groups by cause or by rack, where the site has racks', async () => {
+    await open();
+    const groupBy = screen.queryByRole('combobox', { name: 'Group by' });
+    // One way to group is no choice.
+    if (!proposed) return expect(groupBy).toBeNull();
+    expect(
+      within(groupBy!)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Group by cause', 'Group by rack']);
+  });
+
+  it.each([
+    'tab=journal',
+    'tab=planned',
+    'tab=journal&kind=notes&since=2026-12-22T08:00:00.000Z',
+    'stage=taken',
+    'stage=back',
+    'who=mine',
+    'who=unclaimed',
+    'groupby=person',
+    'since=visit',
+    'since=visit&stage=back',
+  ])('opens on everything from ?%s', async (query) => {
+    await open(`/operations?${query}`);
+    expect(nodes()).toEqual(['c018', 'c017', 'c330', 'c212']);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(stages().every((s) => s.getAttribute('aria-checked') === 'false')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Show all stages' })).toBeNull();
+    expect(main()).not.toHaveTextContent(/In the last 24 hours|Since your visit|new since/);
+  });
+
+  it('keeps ?stage=maintenance and ?q=', async () => {
+    const { router } = await open('/operations?stage=maintenance');
+    expect(nodes()).toEqual(['c212']);
+    await act(() => router.navigate('/operations?q=c33'));
+    expect(nodes()).toEqual(['c330']);
+    await act(() => router.navigate('/operations?q=nothing'));
+    expect(main()).toHaveTextContent('Nothing for these filters');
+  });
+
+  describe('a host in maintenance', () => {
+    it('says who started it, why, since when and its next step', async () => {
+      const { router } = await open('/operations', {
+        [routesOf('c212').detail]: () => json(hostDetail('c212', 'mlefevre')),
+      });
+      const row = rowOf('c212')!;
+      expect(row).toMatchObject({ Stage: 'Maintenance', Who: expect.stringMatching(/mlefevre$/) });
+      expect(row.Who).not.toContain('started by');
+      expect(row.What).toContain('why');
+      expect(row.Age).toMatch(/^since /);
+      expect(row['Last update']).toBe('step 2 of 5: Probe now');
+      // The to-do card has the same one.
+      await act(() => router.navigate('/hosts/c212/logs'));
+      expect(document.querySelector('[data-next-line]')).toHaveTextContent('Step 2: ');
+    });
+
+    it('says "you" to who started it', async () => {
+      await open();
+      expect(rowOf('c212')!.Who).toMatch(/you$/);
+    });
+
+    it('says no more than that to a viewer, and asks nothing of it', async () => {
+      const { asked } = await open('/operations', {}, 'viewer');
+      await pass(6 * MINUTE);
+      expect(rowOf('c212')).toMatchObject({
+        What: expect.stringMatching(/^MaintenanceIn maintenance/),
+        Age: 'unknown',
+        Who: expect.stringMatching(/^—/),
+        'Last update': expect.stringMatching(/^—/),
+      });
+      expect(ofHosts(asked)).toEqual([]);
+    });
+
+    it('has a dash until its details come', async () => {
+      const { answers } = await open('/operations', { [routesOf('c212').detail]: hang });
+      expect(rowOf('c212')).toMatchObject({
+        Who: expect.stringMatching(/^—/),
+        'Last update': expect.stringMatching(/^—/),
+      });
+      answers[routesOf('c212').detail] = BY_JDOE[routesOf('c212').detail]!;
+      await pass(5 * MINUTE);
+      expect(rowOf('c212')!.Who).toMatch(/you$/);
+    });
+
+    it('has no time when Supervision gives none', async () => {
+      const detail = hostDetail('c212', 'alice');
+      const untimed = { ...detail, maintenance: { ...detail.maintenance, since: null } };
+      await open('/operations', { [routesOf('c212').detail]: () => json(untimed) });
+      expect(rowOf('c212')).toMatchObject({ Age: 'unknown', Who: expect.stringMatching(/alice$/) });
+    });
+
+    it('is grouped by who started it, and why', async () => {
+      const by = { c212: 'jdoe', c401: 'jdoe', c402: 'alice' };
+      const { asked } = await open('/operations?stage=maintenance', maintenances(by));
+      expect(rows().map(({ Nodes, Who }) => [Nodes, Who.replace(/^[A-Z]/, '')])).toEqual([
+        ['c[212,401] (2)', 'you'],
+        ['c402', 'alice'],
+      ]);
+      expect(rowOf('c[212,401]')!['Last update']).toBe('0 of 2 ready to finish');
+      expect(new Set(ofHosts(asked)).size).toBe(6);
+    });
+
+    it('is ready to finish once the probes pass and the error is acknowledged', async () => {
+      const failed = hostDetail('c212', 'jdoe');
+      const passed: SupervisionHostDetail = {
+        ...failed,
+        summary: { ...failed.summary, failed: [], latched: false },
+        probes: failed.probes && {
+          ...failed.probes,
+          failed: [],
+          probes: Object.fromEntries(
+            Object.entries(failed.probes.probes).map(([id, p]) => [id, { ...p, error: false }])
+          ),
+        },
+      };
+      await open('/operations', { [routesOf('c212').detail]: () => json(passed) });
+      expect(rowOf('c212')!['Last update']).toBe('step 4 of 5: End maintenance');
+      expect(stage('In maintenance')).toHaveTextContent('1 node, 1 ready to finish');
+    });
+
+    it('names an error under it by the check of its own events', async () => {
+      // Latched, with no check failing now: only its events say which it was.
+      await open('/operations', {
+        [SUPERVISION_HOSTS]: () => json(supervisionList({ c212: { latched: true } })),
+      });
+      expect(rowOf('c212')!.What).toBe(
+        'MaintenancewhyAlso: Kernel errors (1), DemoHostDown (1), Slurm drained (1)'
+      );
+    });
+  });
+
+  it('names the alert that says that a host is down once, whatever its names', async () => {
+    const hostDown = parseMatchers('alertname=~"HostInstanceDown|DemoHostDown"')!;
+    const config = { ...LIVE_DEFAULTS, alerts: { ...LIVE_DEFAULTS.alerts, hostDown } };
+    const alerts = [
+      amAlert('HostInstanceDown', { host: 'c017' }),
+      amAlert('DemoHostDown', { host: 'c017' }),
+      amAlert('DemoHostDown', { host: 'c018' }),
+    ];
+    await open('/operations', { ...QUIET, [ALERTS]: () => json(alerts) }, 'operator', config);
+    expect(rows().map(({ Nodes, What }) => [Nodes, What])).toEqual([
+      // Both of the hosts of rack r01, where the site gives the racks.
+      proposed
+        ? ['c[017-018] (r01, 2)', 'CriticalRack r01 is down']
+        : ['c[017-018] (2)', 'CriticalNode down'],
+    ]);
+  });
+
+  describe('a drain', () => {
+    it('says who asked for it', async () => {
+      await open('/operations', DRAINED);
+      expect(rowOf('c018')!.What).toBe('DrainedSlurm: drained, IB link');
+      expect(rowOf('c018')!.Who).toMatch(/^—/);
+      expect(rowOf('c018')!['Last update']).toMatch(/ ago: Drain by alice$/);
+    });
+
+    it('says only that to a viewer', async () => {
+      await open('/operations', DRAINED, 'viewer');
+      expect(rowOf('c018')).toMatchObject({
+        What: 'DrainedSlurm: drained',
+        'Last update': expect.stringMatching(/^—/),
+      });
+      expect(main()).not.toHaveTextContent(/alice|IB link/);
+    });
+  });
+
+  describe('with no row', () => {
+    it.each(BOTH)('says that there is nothing to handle, as %s', async (role) => {
+      await open('/operations', QUIET, role);
+      expect(main()).toHaveTextContent('Nothing to handle');
+      expect(stage('Detected')).toHaveTextContent('Detected00 nodes');
+    });
+
+    it.each([
+      ['Alertmanager', { ...QUIET, [ALERTS]: hang }],
+      ['Supervision', { ...QUIET, [SUMMARIES.supervision]: hang }],
+      ['Slurm', { ...QUIET, [SUMMARIES.slurm]: hang }],
+      ['the host list', { ...QUIET, [HOSTS]: hang }],
+      ['the host list', { [HOSTS]: hang, [ALERTS]: hang, ...PACKS_DOWN }],
+    ])('waits for %s', async (source, answers) => {
+      await open('/operations', answers);
+      expect(main()).toHaveTextContent(`No data yet from ${source}No answer yet from ${source}.`);
+      expect(main()).not.toHaveTextContent('Nothing to handle');
+      // No zero, but where all that would count has answered.
+      expect(stage('Detected')).toHaveTextContent(`Detected—No answer yet from ${source}.`);
+      const settled = source === 'Alertmanager' || source === 'Slurm';
+      expect(stage('In maintenance')).toHaveTextContent(
+        settled ? 'In maintenance00 nodes' : `In maintenance—No answer yet from ${source}.`
+      );
+    });
+
+    it('waits for no pack that is not installed', async () => {
+      const none = { [SUMMARIES.supervision]: absent, [SUMMARIES.slurm]: absent };
+      await open('/operations', { ...QUIET, ...none, [SUMMARIES.operation]: absent });
+      expect(main()).toHaveTextContent('Nothing to handle');
+      expect(notices()).toEqual([]);
+    });
+
+    it('says why the source gives nothing', async () => {
+      await open('/operations', { ...QUIET, [ALERTS]: forbidden });
+      expect(main()).toHaveTextContent(
+        'No data yet from AlertmanagerYour account cannot read Alertmanager.'
+      );
+      expect(notices()).toEqual([
+        'Your account cannot read Alertmanager: alerts are left out until it answers.',
+      ]);
+    });
+  });
+
+  it('says nothing of the hosts before the host list has answered', async () => {
+    await open('/operations', { [HOSTS]: hang });
+    expect(main()).toHaveTextContent('Cluster. You are jdoe (operator).');
+    expect(main()).not.toHaveTextContent('not about a host');
+  });
+
+  it('counts the alert of a machine that the site does not have with those about no host', async () => {
+    const alerts = [amAlert('DiskFull', { host: 'zz9' }), amAlert('Watchdog', {})];
+    await open('/operations', { [ALERTS]: () => json(alerts) });
+    expect(main()).toHaveTextContent('2 firing alerts are not about a host: Alerts');
+    expect(main()).not.toHaveTextContent('zz9');
+  });
+
+  describe('its notices', () => {
+    it('say which source has not answered yet', async () => {
+      await open('/operations', { ...ALERTMANAGER_DOWN, ...PACKS_DOWN });
+      expect(notices()).toEqual([
+        'Supervision has not answered yet: checks and maintenances are left out until it answers.',
+        'Operation has not answered yet: power is shown as unknown.',
+        'Slurm has not answered yet: drains and downs are left out until it answers.',
+        'Alertmanager has not answered yet: alerts are left out until it answers.',
+      ]);
+    });
+
+    it('wait for a Slurm that has not read its nodes yet', async () => {
+      await open('/operations', {
+        [SUMMARIES.slurm]: () => json({ ...summaryNow('slurm'), hosts: {} }),
+      });
+      expect(notices()).toEqual([
+        'Slurm has not answered yet: drains and downs are left out until it answers.',
+      ]);
+    });
+
+    it('have one sentence for a pack that goes silent, once its data is old', async () => {
+      const { answers } = await open();
+      answers[SUMMARIES.slurm] = down;
+      // Two failures: the general state does without it, and Now keeps what it said.
+      await pass(62 * SECOND);
+      expect(notices()).toEqual([]);
+      expect(rowOf('c017')!.What).toContain('Slurm drained (1)');
+      await pass(60 * SECOND);
+      expect(notices()).toEqual([
+        expect.stringMatching(
+          /^Slurm has no fresh data since .*: drains and downs are left out until it answers\.$/
+        ),
+      ]);
+      expect(rowOf('c017')!.What).not.toContain('Slurm drained');
+    });
+
+    it('do not call out the alerts that a silent Alertmanager gave', async () => {
+      const { answers } = await open();
+      Object.assign(answers, ALERTMANAGER_DOWN);
+      await pass(62 * SECOND);
+      expect(notices()).toEqual([
+        expect.stringMatching(/^Alertmanager has no fresh data since [^:]*:\d\d[^:]*\.$/),
+      ]);
+      expect(nodes()).toContain('c018');
+    });
+  });
+
+  it('lists the alerts and the Slurm nodes of a site without Supervision, with no notice', async () => {
+    const { asked } = await open('/operations', { [SUMMARIES.supervision]: absent });
+    expect(nodes()).toEqual(['c018', 'c212', 'c017']);
+    expect(rowOf('c017')!.What).toContain('HostSystemLoadHigh');
+    expect(rowOf('c212')!.What).toContain('DemoHostDown');
+    expect(notices()).toEqual([]);
+    expect(ofHosts(asked)).toEqual([]);
+  });
+
+  it('drops what a pack said once it is no longer installed', async () => {
+    const { answers } = await open('/operations', { [ALERTS]: () => json([]) });
+    expect(nodes()).toEqual(['c017', 'c330', 'c212']);
+    answers[SUMMARIES.supervision] = absent;
+    answers[SUMMARIES.slurm] = absent;
+    // Two 404 in a row, 30 s apart.
+    await pass(62 * SECOND);
+    expect(main()).toHaveTextContent('Nothing to handle');
+    expect(notices()).toEqual([]);
+  });
+
+  describe('the panel of a row', () => {
+    const panel = () => screen.getByRole('dialog');
+    const columns = () =>
+      within(within(panel()).getByRole('table', { name: 'Nodes' }))
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent);
+
+    it.each(BOTH)('has nobody, no thread and no job, as %s', async (role) => {
+      await open('/operations?issue=c017', {}, role);
+      expect(panel()).toHaveTextContent('Kernel errors (dmesg)');
+      expect(columns()).toEqual(['Node', 'Cause', 'Slurm', 'Power']);
+      expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
+      expect(panel()).not.toHaveTextContent(/nobody|running job|Thread|Jobs/);
+      expect(within(panel()).getAllByRole('button')).toHaveLength(1);
+      expect(within(panel()).getByRole('link', { name: 'Show these hosts' })).toBeVisible();
+    });
+
+    it('says who started a maintenance, and its next step', async () => {
+      await open('/operations?issue=c212', {
+        [routesOf('c212').detail]: () => json(hostDetail('c212', 'mlefevre')),
+      });
+      expect(panel()).toHaveTextContent(/1 node, since .*, started by mlefevre/);
+      expect(panel()).toHaveTextContent('Step 2: Probe now');
+    });
+
+    it('has no column for a pack that is not installed', async () => {
+      await open('/operations?issue=c330', {
+        [SUMMARIES.slurm]: absent,
+        [SUMMARIES.operation]: absent,
+      });
+      expect(columns()).toEqual(['Node', 'Cause']);
+    });
+
+    it('does not call a node out of Slurm while Slurm has not answered', async () => {
+      await open('/operations?issue=c330', { [SUMMARIES.slurm]: hang });
+      expect(panel()).not.toHaveTextContent('Not a Slurm node');
+    });
+
+    it('names no one on the same cause elsewhere', async () => {
+      const alerts = [
+        amAlert('DiskFull', { host: 'c018' }),
+        { ...amAlert('DiskFull', { host: 'g042' }), startsAt: '2026-12-23T09:00:00.000Z' },
+      ];
+      await open('/operations?issue=c018', { [ALERTS]: () => json(alerts) });
+      expect(panel()).toHaveTextContent(/DiskFull also on g042, for 1 h$|on g042, for 1 h(?!,)/);
+    });
+
+    it('does not say that an issue is over before the sources have answered', async () => {
+      const { answers } = await open('/operations?issue=c018', { [ALERTS]: hang });
+      expect(panel()).toHaveTextContent('No data yet from Alertmanager');
+      expect(panel()).not.toHaveTextContent('This issue is over');
+      answers[ALERTS] = () => json([]);
+      await pass(60 * SECOND);
+      expect(panel()).toHaveTextContent('This issue is over');
+    });
+
+    it('opens from a click on its row', async () => {
+      const { router } = await open();
+      fireEvent.click(within(table()).getByText('c330'));
+      expect(router.state.location.search).toBe('?issue=c330');
+      expect(panel()).toHaveTextContent('BMC answers (bmc)');
+    });
+  });
+});
+
+/** Over a hundred hosts, drawn at each answer. */
+const CROWD_TIMEOUT = 30_000;
+
+describe('Now with more hosts in maintenance than BBUI reads', () => {
+  const names = Array.from({ length: 119 }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
+  const crowd = maintenances(Object.fromEntries(['c212', ...names].map((n) => [n, 'alice'])));
+  const SAID = 'The first 100 of 120 hosts in maintenance show who and why';
+
+  it(
+    'says so to an operator, and reads the first 100',
+    async () => {
+      const { asked } = await openLive('/operations?stage=maintenance', crowd);
+      await pass(5 * SECOND);
+      expect(screen.getByText(SAID)).toBeVisible();
+      expect(ofHosts(asked)).toHaveLength(200);
+      expect(rows().map(({ Nodes, Who }) => [Nodes, Who.replace(/^A/, '')])).toEqual([
+        ['c212,n[001-099] (100)', 'alice'],
+        ['n[100-119] (20)', expect.stringMatching(/^—/)],
+      ]);
+    },
+    CROWD_TIMEOUT
+  );
+
+  it(
+    'says nothing of it to a viewer, who sees none',
+    async () => {
+      const { asked } = await openLive('/operations', crowd, 'viewer');
+      await pass(5 * SECOND);
+      expect(rowOf('n[001-119]')!.Nodes).toContain('(120)');
+      expect(screen.queryByText(/The first 100/)).toBeNull();
+      expect(ofHosts(asked)).toEqual([]);
+    },
+    CROWD_TIMEOUT
+  );
+
+  it(
+    'says nothing of it at 100',
+    async () => {
+      const some = names.slice(0, 99);
+      const by = Object.fromEntries(['c212', ...some].map((n) => [n, 'alice']));
+      await openLive('/operations', maintenances(by));
+      expect(rowOf('n[001-099]')!.Nodes).toContain('(100)');
+      expect(screen.queryByText(/The first 100/)).toBeNull();
+    },
+    CROWD_TIMEOUT
+  );
+});

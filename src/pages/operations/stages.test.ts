@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import type { HostDetail } from '../../data/model';
+import type { ClusterEvent, HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
 import { backRowsOf } from './backToday';
@@ -9,6 +9,7 @@ import {
   HOUR,
   MINUTE,
   NOW,
+  errorEvent,
   makeBoard,
   makeHost,
   makeItem,
@@ -301,6 +302,43 @@ describe('ready to finish', () => {
       ready: 0,
       lastUpdate: { kind: 'step', step: 2, total: 5, text: 'Probe now' },
     });
+  });
+
+  it('is not known of nodes that Supervision gave no detail of', () => {
+    const unread = ['c220', 'c221'].map((name) =>
+      maintenanceNode(name, { since: NOW - HOUR, by: 'mlefevre', reason: 'disk swap' })
+    );
+    const rowOf = (names: string[]) =>
+      stagesOf(
+        stagesInput({
+          items: [makeItem({ hosts: names, kind: 'maintenance', startIsFallback: true })],
+          snapshot: makeSnapshot({ hosts: unread.map((n) => n.host) }),
+          details: new Map<string, HostDetail>(
+            unread.map((n) => [n.host.name, { ...n.detail, supervision: null, store: null }])
+          ),
+        })
+      ).rows[0]!;
+    expect(rowOf(['c220'])).toMatchObject({ ready: 0, lastUpdate: null });
+    expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: null });
+  });
+
+  it("reads the host's own events: a note counts from the error that began it all", () => {
+    const { host, detail } = maintenanceNode(
+      'c220',
+      { since: NOW - HOUR, by: 'mlefevre', reason: 'disk' },
+      { record: NOW - 2 * HOUR }
+    );
+    const latched = { ...host, latched: true };
+    const recordWith = (events: ClusterEvent[]) =>
+      stepsOfHosts(
+        ['c220'],
+        makeSnapshot({ hosts: [latched] }),
+        new Map<string, HostDetail>([['c220', { ...detail, host: latched, events }]])
+      )
+        .get('c220')!
+        .find((step) => step.id === 'record')!.state;
+    const error = errorEvent('c220', NOW - 3 * HOUR, ['ssh_check_dmesg_errors']);
+    expect([recordWith([error]), recordWith([])]).toEqual(['done', 'todo']);
   });
 
   const since = NOW - 2 * HOUR;

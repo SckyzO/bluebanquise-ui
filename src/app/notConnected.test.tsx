@@ -19,7 +19,6 @@ describe('Needs', () => {
   });
 
   it.each([
-    ['hostDetails', 'the details of each host'],
     ['loki', 'Loki'],
     ['slurmrestd', 'slurmrestd'],
   ] as const)('says that %s is not connected yet', (part, name) => {
@@ -61,16 +60,13 @@ describe('Needs', () => {
 
   it('speaks of the page under a heading, and of the card under a title', () => {
     render(
-      <MissingContext value={['hostDetails']}>
-        <Needs part="hostDetails" heading="Operations" />
-        <Needs part="hostDetails" title="BlueBanquise packs" />
+      <MissingContext value={['loki']}>
+        <Needs part="loki" heading="Logs" />
+        <Needs part="loki" title="Activity" />
       </MissingContext>
     );
-    const needs = (what: string) =>
-      `This ${what} needs the details of each host. It comes with a next version.`;
-    expect(screen.getByRole('region', { name: 'BlueBanquise packs' })).toHaveTextContent(
-      needs('card')
-    );
+    const needs = (what: string) => `This ${what} needs Loki. It comes with a next version.`;
+    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent(needs('card'));
     expect(screen.getAllByText(/ needs /).map((p) => p.textContent)).toEqual([
       needs('page'),
       needs('card'),

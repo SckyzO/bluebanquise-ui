@@ -361,7 +361,7 @@ describe('signals', () => {
       expect(item.also.map((a) => a.label)).toEqual(['Node down', 'Kernel errors', 'AHighLoad']);
     });
 
-    it('several on a node: the most severe leads, and the others are listed once each', () => {
+    it('several on a node are one signal, whatever their names: the most severe', () => {
       const items = itemsOfCase({
         hosts: [makeHost('c001')],
         alerts: [
@@ -372,9 +372,44 @@ describe('signals', () => {
         ],
         hostDown: TWO_NAMES,
       });
-      expect(named(items)).toEqual([
-        ['Node down', ['c001'], [{ label: 'DemoHostDown', count: 1 }]],
+      expect(named(items)).toEqual([['Node down', ['c001'], []]]);
+      expect(items[0].cause).toBe('alert:HostInstanceDown');
+    });
+
+    it('one that fires leads one that is silenced: the node is not silenced', () => {
+      const [item] = itemsOfCase({
+        hosts: [makeHost('c001')],
+        alerts: [
+          makeAlert({
+            name: 'HostInstanceDown',
+            severity: 'critical',
+            host: 'c001',
+            state: 'silenced',
+            silencedBy: ['s1'],
+          }),
+          makeAlert({ name: 'DemoHostDown', host: 'c001' }),
+        ],
+        silences: [silence({ id: 's1', endsAt: NOW + HOUR })],
+        hostDown: TWO_NAMES,
+      });
+      expect([item.title, item.cause, item.silencedUntil, item.also]).toEqual([
+        'Node down',
+        'alert:DemoHostDown',
+        null,
+        [],
       ]);
+    });
+
+    it('nodes down under two names are one row, by the alert of its first node', () => {
+      const items = itemsOfCase({
+        hosts: makeHosts('c[001-002]'),
+        alerts: [
+          makeAlert({ name: 'DemoHostDown', host: 'c001', since: NOW - MINUTE }),
+          makeAlert({ name: 'HostInstanceDown', host: 'c002', since: NOW - 2 * MINUTE }),
+        ],
+        hostDown: TWO_NAMES,
+      });
+      expect(named(items)).toEqual([['Node down', ['c001', 'c002'], []]]);
       expect(items[0].cause).toBe('alert:HostInstanceDown');
     });
 
@@ -1085,4 +1120,32 @@ describe('the planned maintenance scenario', () => {
     },
     SCENARIO_TIMEOUT
   );
+});
+
+describe('what the routes of a host in maintenance add', () => {
+  const host = makeHost('c001', {
+    latched: true,
+    packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' },
+  });
+  const read = maintenanceDetail(host, { since: NOW - HOUR, by: 'jdoe', reason: 'DIMM swap' });
+  const itemWith = (detail: HostDetail) => {
+    const snapshot = makeSnapshot({ hosts: [host] });
+    const details = new Map([[host.name, detail]]);
+    return itemsOf(snapshot, snapshot.board, details, DEFAULT_OPERATIONS, HOST_DOWN)[0]!;
+  };
+
+  it('its events name the check of its latched error', () => {
+    const events = [errorEvent('c001', NOW - 2 * HOUR, ['ssh_check_dmesg_errors'])];
+    expect(itemWith({ ...read, events }).also).toEqual([{ label: 'Kernel errors', count: 1 }]);
+    expect(itemWith(read).also).toEqual([{ label: 'Latched error', count: 1 }]);
+  });
+
+  it('a maintenance that Supervision gives no start of has no age, and keeps its author', () => {
+    const item = itemWith(maintenanceDetail(host, { since: NaN, by: 'alice', reason: 'BIOS' }));
+    expect([item.startIsFallback, item.start, item.maintenance]).toEqual([
+      true,
+      NOW,
+      { since: NOW, by: 'alice', reason: 'BIOS' },
+    ]);
+  });
 });

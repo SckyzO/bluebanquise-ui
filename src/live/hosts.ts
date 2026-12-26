@@ -5,6 +5,7 @@ import type { HostDetail } from '../data/model';
 import { fromSupervisionConfig, fromSupervisionHost } from '../data/normalize';
 import { holds, isSilence, stateOf, type Part } from '../data/normalize/parts';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
+import { MAINTENANCE_MAX } from '../data/production';
 import { ReadError } from '../data/readError';
 import type { FederatorInterface } from '../data/wire';
 import type { Clock } from './clock';
@@ -16,8 +17,6 @@ import type { HostAnswers, HostRoute, Reads } from './reads';
 type Depth = 'page' | 'maintenance';
 type Route = keyof HostAnswers;
 
-/** How many hosts in maintenance are read, the first by name: each takes two requests. */
-export const MAINTENANCE_MAX = 100;
 /** How long the answers of a host that nobody watches any more are kept: a reader comes back. */
 const KEPT_MS = 300_000;
 /** How long after a recovery of a server the next one brings no host in maintenance forward. */

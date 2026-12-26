@@ -13,13 +13,15 @@ import { DEFAULT_APPEARANCE } from '../../../app/appearance';
 
 /**
  * A source that holds one snapshot until the test publishes the next, and spies on what the Now
- * tab calls: `hostDetail` (null unless `details` has it) and `store.reportFirstSeen`.
+ * tab calls: `hostDetail` (null unless `details` has it), `watchHosts` and `store.reportFirstSeen`.
  */
 export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = () => null) {
   let snapshot = first;
   const listeners = new Set<() => void>();
   const reportFirstSeen = vi.fn<DataSource['store']['reportFirstSeen']>(() => Promise.resolve());
   const hostDetail = vi.fn<DataSource['hostDetail']>(details);
+  const unwatch = vi.fn();
+  const watchHosts = vi.fn<DataSource['watchHosts']>(() => unwatch);
   const source = {
     can: CAN_ALL,
     subscribe(listener: () => void) {
@@ -28,12 +30,16 @@ export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = 
     },
     getSnapshot: () => snapshot,
     hostDetail,
+    watchHosts,
+    tailConsole: () => () => {},
     store: { reportFirstSeen },
   } as unknown as DataSource;
   return {
     source,
     reportFirstSeen,
     hostDetail,
+    watchHosts,
+    unwatch,
     publish(next: Snapshot) {
       snapshot = next;
       for (const listener of listeners) listener();

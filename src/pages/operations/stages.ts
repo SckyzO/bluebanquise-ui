@@ -4,6 +4,7 @@
 // A stage comes from the state, never a click.
 import type { OperationsConfig } from '../../config';
 import { actionName } from '../../data/actionNames';
+import { hostEvents } from '../../data/hostEvents';
 import { eventLabel } from '../../data/journalKinds';
 import type {
   Alert,
@@ -70,7 +71,7 @@ export type LastUpdate =
     }
   /** One node in maintenance: its first step not done, by its name, which a viewer reads too. */
   | { kind: 'step'; step: number; total: number; text: string | null }
-  /** Several nodes in maintenance: "2 of 4 ready to finish". */
+  /** Several nodes in maintenance: "2 of 4 ready to finish". None when no detail of theirs is read. */
   | { kind: 'ready'; ready: number; total: number }
   /** Back today: how long the nodes were out; null when the entry does not say. */
   | { kind: 'out'; ms: number | null };
@@ -190,15 +191,18 @@ function readsOf(snapshot: Snapshot, hosts: Iterable<string>): Reads {
   };
 }
 
-/** A node's steps back to production; null until its detail is read. */
+/**
+ * A node's steps back to production; null until Supervision's detail of it is read, which gives
+ * them all but Slurm's.
+ */
 function stepsOf(name: string, details: StagesInput['details'], r: Reads): ProductionStep[] | null {
   const detail = details.get(name);
   const host = r.hosts.get(name);
-  if (detail === undefined || host === undefined) return null;
+  if (detail === undefined || detail.supervision === null || host === undefined) return null;
   return productionSteps({
     detail: { ...detail, host },
     alerts: r.alerts.get(name) ?? [],
-    events: r.events.get(name) ?? [],
+    events: hostEvents(r.events.get(name) ?? [], detail),
     sources: r.sources,
     reads: r.reads,
     now: r.now,
@@ -324,7 +328,9 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
   const who = whoOf(item, hosts, input.board);
   const steps = hosts.map((name) => stepsOf(name, input.details, r));
   const ready = steps.filter(isReady).length;
-  let lastUpdate: LastUpdate | null = { kind: 'ready', ready, total: hosts.length };
+  let lastUpdate: LastUpdate | null = steps.every((s) => s === null)
+    ? null
+    : { kind: 'ready', ready, total: hosts.length };
   if (hosts.length === 1) {
     const only = steps[0];
     const next = only === null ? null : nextStep(only);

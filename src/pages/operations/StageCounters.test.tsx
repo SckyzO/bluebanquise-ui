@@ -66,4 +66,41 @@ describe('StageCounters', () => {
     ).toBe(false);
     expect(screen.queryByRole('button', { name: 'Show all stages' })).not.toBeInTheDocument();
   });
+
+  it('shows the stages it is given', () => {
+    render(
+      <StageCounters
+        counters={COUNTERS}
+        stages={['detected', 'maintenance']}
+        stage={null}
+        onStage={() => {}}
+      />
+    );
+    expect(screen.getAllByRole('radio').map((s) => s.textContent)).toEqual([
+      'Detected55 nodes, oldest 3 h (svc4)',
+      'In maintenance23 nodes, 2 ready to finish',
+    ]);
+  });
+
+  it('gives no zero while a source is still to answer, and the count of what it knows', () => {
+    const read = { asOf: null, failure: null };
+    const waiting = {
+      detected: { read, source: 'Alertmanager' },
+      maintenance: { read, source: 'Supervision' },
+    };
+    const none = { ...COUNTERS.maintenance, count: 0, line: '0 nodes' };
+    render(
+      <StageCounters
+        counters={{ ...COUNTERS, maintenance: none }}
+        stages={['detected', 'maintenance']}
+        waiting={waiting}
+        stage={null}
+        onStage={() => {}}
+      />
+    );
+    expect(screen.getAllByRole('radio').map((s) => s.textContent)).toEqual([
+      'Detected55 nodes, oldest 3 h (svc4)',
+      'In maintenance—No answer yet from Supervision.',
+    ]);
+  });
 });

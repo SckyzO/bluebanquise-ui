@@ -859,15 +859,15 @@ describe('IssuePanel', () => {
     expect(resume).toHaveAccessibleDescription('Operator role needed.');
   });
 
-  it('on a source that only reads, an operator reads the whole issue and has nothing to press', async () => {
+  it('on a source that only reads, an operator reads the whole issue and has nothing to press', () => {
     renderAt('/operations?issue=c098', {
       world: createWorld(NOW),
       wrap: (real) => ({ ...real, can: CAN_NOTHING }),
     });
     const dialog = panel('Slurm: drained, IB link flapping, investigating');
     expect(within(nodesTable(dialog)).getByRole('link', { name: 'c098' })).toBeInTheDocument();
-    expect(await within(dialog).findByRole('list', { name: 'Thread' })).toBeInTheDocument();
-    // No composer, no box to check, no claim, no menu: Close alone is left.
+    // No thread, no composer, no box to check, no claim, no menu: Close alone is left.
+    expect(within(dialog).queryByRole('heading', { name: 'Thread' })).toBeNull();
     expect(within(dialog).queryByRole('textbox')).toBeNull();
     expect(within(dialog).queryByRole('checkbox')).toBeNull();
     expect(within(dialog).getAllByRole('button')).toEqual([

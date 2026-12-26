@@ -27,8 +27,8 @@ export function Operations() {
   const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const [params, setParams] = useSearchParams();
-  const tab = tabOf(params.get('tab'));
-  const { sinceVisit, groupby } = nowParams(params);
+  const tab = tabOf(params.get('tab'), can);
+  const { sinceVisit, groupby } = nowParams(params, can);
   // Now's data, read once per snapshot on every tab: the tab's badge and the band need it too.
   const ops = useOperations(sinceVisit ? 'visit' : 'today', groupby);
   // Read again with every snapshot, so the band clears as soon as Mark as read moves the visit.
@@ -64,13 +64,19 @@ export function Operations() {
     []
   );
 
+  // No number of hosts before the host list has answered: a 0 would be one.
+  const cluster =
+    snapshot.reads.inventory.asOf === null
+      ? clusterName
+      : `${clusterName}, ${snapshot.hosts.length} hosts`;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         as="h1"
         title="Operations"
-        description={`${clusterName}, ${snapshot.hosts.length} hosts. You are ${user} (${role}).`}
-        meta={<DemoBadge what="claims, notes, the journal and the plans" />}
+        description={`${cluster}. You are ${user} (${role}).`}
+        meta={can.store && <DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
           can.store && (
             <>
@@ -95,27 +101,36 @@ export function Operations() {
           )
         }
       />
-      <HandoverBand handover={handover} canRead={canRead} />
-      <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
-        <Tabs.List>
-          <Tabs.Trigger value="now" badge={issues}>
-            Now
-          </Tabs.Trigger>
-          <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
-          <Tabs.Trigger value="planned" badge={planned}>
-            Planned
-          </Tabs.Trigger>
-        </Tabs.List>
-        <Tabs.Panel value="now">
+      {can.store ? (
+        <>
+          <HandoverBand handover={handover} canRead={canRead} />
+          <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
+            <Tabs.List>
+              <Tabs.Trigger value="now" badge={issues}>
+                Now
+              </Tabs.Trigger>
+              <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
+              <Tabs.Trigger value="planned" badge={planned}>
+                Planned
+              </Tabs.Trigger>
+            </Tabs.List>
+            <Tabs.Panel value="now">
+              <NowTab ops={ops} />
+            </Tabs.Panel>
+            <Tabs.Panel value="journal">
+              <JournalTab />
+            </Tabs.Panel>
+            <Tabs.Panel value="planned">
+              <PlannedTab />
+            </Tabs.Panel>
+          </Tabs>
+        </>
+      ) : (
+        // Now alone, as far from the header as a tab's panel is from its tabs.
+        <div className="pt-5">
           <NowTab ops={ops} />
-        </Tabs.Panel>
-        <Tabs.Panel value="journal">
-          <JournalTab />
-        </Tabs.Panel>
-        <Tabs.Panel value="planned">
-          <PlannedTab />
-        </Tabs.Panel>
-      </Tabs>
+        </div>
+      )}
       {noting && canWrite && <NoteDialog onClose={() => setNoting(false)} />}
       {planning && canWrite && (
         <PlanDialog at={null} onClose={() => setPlanning(false)} returnFocus={planOpener} />

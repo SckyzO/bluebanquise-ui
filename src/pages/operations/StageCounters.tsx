@@ -1,46 +1,62 @@
 import { Button, PipelineStages } from '@sckyzo/cosmos-react';
+import { noDataText } from '../../data/noData';
 import { NO_UPDATE_TONE } from './age';
 import { STAGE_ORDER } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { Stages } from './stages';
 import type { Stage } from './types';
+import type { Waiting } from './useOperations';
 
 const STAGES = Object.keys(STAGE_ORDER) as Stage[];
+const NO_WAIT: Waiting = {};
+
+/** A count is a number: one that nothing can say yet is not a number, and reads as a dash. */
+const countText = (count: number) => (Number.isNaN(count) ? '—' : String(count));
 
 /**
- * The four counters above Now's table (spec §5). A pick filters the table on its stage. Once a
- * stage is picked `PipelineStages` keeps one picked, so "Show all stages" follows the strip.
+ * The four counters above Now's table (spec §5), or those of `stages`. A pick filters the table on
+ * its stage. Once a stage is picked `PipelineStages` keeps one picked, so "Show all stages" follows
+ * the strip. A stage that counts none while a source is still to answer (`waiting`) says which.
  */
 export function StageCounters({
   counters,
+  stages = STAGES,
+  waiting = NO_WAIT,
   stage,
   onStage,
 }: {
   counters: Stages['counters'];
+  stages?: readonly Stage[];
+  waiting?: Waiting;
   stage: Stage | null;
   onStage(stage: Stage | null): void;
 }) {
+  const unanswered = (id: Stage) => (counters[id].count === 0 ? (waiting[id] ?? null) : null);
+  const lineOf = (id: Stage) => {
+    const wait = unanswered(id);
+    if (wait !== null) return noDataText(wait);
+    const { line, overdue } = counters[id];
+    // A line that warns takes the table's No update color.
+    return overdue ? <span className={NO_UPDATE_TONE}>{line}</span> : line;
+  };
   return (
     <div className="flex flex-col items-start gap-2">
       <PipelineStages
         aria-label="Stages"
         className="w-full"
         showConversion={false}
-        stages={STAGES.map((id) => ({
+        // Cosmos's own format, but where a count is not one.
+        formatCount={stages.some((id) => unanswered(id) !== null) ? countText : undefined}
+        stages={stages.map((id) => ({
           id,
           label: counters[id].label,
-          count: counters[id].count,
-          // A line that warns takes the table's No update color.
-          amount: counters[id].overdue ? (
-            <span className={NO_UPDATE_TONE}>{counters[id].line}</span>
-          ) : (
-            counters[id].line
-          ),
+          count: unanswered(id) === null ? counters[id].count : NaN,
+          amount: lineOf(id),
           intent: STAGE_INTENT[id],
         }))}
         // An empty id, not undefined, keeps it controlled with no stage picked.
         selectedId={stage ?? ''}
-        onSelectedChange={(id) => onStage(STAGES.find((s) => s === id) ?? null)}
+        onSelectedChange={(id) => onStage(stages.find((s) => s === id) ?? null)}
       />
       {stage !== null && (
         <Button variant="link" size="sm" onClick={() => onStage(null)}>

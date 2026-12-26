@@ -137,6 +137,31 @@ describe('operations params', () => {
     expect(withTab(q('issue=c330'), 'planned').toString()).toBe('tab=planned');
   });
 
+  it('without a store, a link to what needs one opens Now as if it had no parameter', () => {
+    const none = { store: false };
+    for (const tab of ['now', 'journal', 'planned', null]) expect(tabOf(tab, none)).toBe('now');
+    const plain = nowParams(q(''), none);
+    for (const link of [
+      'stage=taken',
+      'stage=back',
+      'who=mine',
+      'who=unclaimed',
+      'groupby=person',
+      'since=visit',
+    ]) {
+      expect(nowParams(q(link), none), link).toEqual(plain);
+    }
+    expect(nowParams(q('stage=maintenance&groupby=rack&q=c01&issue=c017'), none)).toEqual({
+      stage: 'maintenance',
+      who: 'all',
+      groupby: 'rack',
+      q: 'c01',
+      sinceVisit: false,
+      issue: 'c017',
+    });
+    expect(nowParams(q('stage=detected'), none).stage).toBe('detected');
+  });
+
   it("?group= is the Journal's filter and does not set Now's grouping", () => {
     expect(nowParams(q('group=rack')).groupby).toBe('cause');
     expect(nowParams(q('group=person')).groupby).toBe('cause');

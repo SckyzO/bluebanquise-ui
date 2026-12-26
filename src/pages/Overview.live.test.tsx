@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -7,6 +7,7 @@ import {
   down,
   firing,
   hang,
+  hostDetail,
   HOSTS,
   json,
   absent,
@@ -15,10 +16,12 @@ import {
   QUERY,
   RANGE,
   refuse,
+  routesOf,
   SILENCES,
   SLURM_JOBS,
   SUMMARIES,
   summaryNow,
+  SUPERVISION_HOSTS,
   type Answer,
 } from '../live/fixtures/site';
 import {
@@ -26,6 +29,7 @@ import {
   ALL_DOWN,
   flat,
   forbidden,
+  maintenances,
   notFound,
   openLive,
   PACKS_DOWN,
@@ -87,14 +91,9 @@ describe('the overview of a live site', () => {
     expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
-    for (const [title, part] of [
-      ['Operations', 'the details of each host'],
-      ['Activity', 'Loki'],
-    ] as const) {
-      expect(screen.getByRole('region', { name: title })).toHaveTextContent(
-        `Not connected yetThis card needs ${part}. It comes with a next version.`
-      );
-    }
+    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent(
+      'Not connected yetThis card needs Loki. It comes with a next version.'
+    );
     expectNoNone();
   });
 
@@ -810,4 +809,84 @@ describe('the watch list before the host list has answered', () => {
     expect(tile('Hosts OK')).toHaveTextContent('6 / 6');
     expect(screen.queryByText('Watch list')).toBeNull();
   });
+});
+
+describe('the two tiles of Operations', () => {
+  const card = (label: string) => screen.getByText(label).closest('a')!;
+  const ofHosts = (asked: string[]) =>
+    asked.filter((path) => path.startsWith(`${SUPERVISION_HOSTS}/`));
+
+  it.each(['operator', 'viewer'] as const)(
+    'count the open issues and the maintenances, as %s',
+    async (role) => {
+      await openLive('/', {}, role);
+      expect(card('Issues')).toHaveTextContent(/^Issues33 nodes, oldest 3 h 55 \(c018\)$/);
+      expect(card('Issues')).toHaveAttribute('href', '/operations?stage=detected');
+      // The details are not read here: no start to give.
+      expect(card('In maintenance')).toHaveTextContent(/^In maintenance11 node$/);
+      expect(card('In maintenance')).toHaveAttribute('href', '/operations?stage=maintenance');
+      expect([...card('Issues').closest('[style*="--kpi-grid-cols-"]')!.children]).toHaveLength(2);
+      for (const gone of ['Issues, nobody on it', 'Back in production today']) {
+        expect(screen.queryByText(gone)).toBeNull();
+      }
+      expect(main()).not.toHaveTextContent(/nobody|Planned|Nothing new|In the last 24 hours/);
+      expect(within(main()).getByRole('link', { name: 'Operations' })).toHaveAttribute(
+        'href',
+        '/operations'
+      );
+    }
+  );
+
+  it('give the oldest maintenance once Now has read them all', async () => {
+    const detail = { [routesOf('c212').detail]: () => json(hostDetail('c212', 'jdoe')) };
+    const { router } = await openLive('/operations', detail);
+    await act(() => router.navigate('/'));
+    await pass(SECOND);
+    expect(card('In maintenance')).toHaveTextContent(
+      /^In maintenance11 node, oldest since .+ \(c212\)$/
+    );
+  });
+
+  it.each([
+    ['Alertmanager', { [ALERTS]: hang }, false],
+    ['Supervision', { [SUMMARIES.supervision]: hang }, true],
+    ['the host list', { [HOSTS]: hang }, true],
+  ])('give no zero while %s is still to answer', async (source, waiting, both) => {
+    const idle = { state: 'ok', text: 'idle' } as const;
+    const ok = { state: 'ok', text: 'ok' } as const;
+    await openLive('/', {
+      [ALERTS]: () => json([]),
+      [SUMMARIES.supervision]: () =>
+        json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle, c212: idle })),
+      ...waiting,
+    });
+    const none = `No data yetNo answer yet from ${source}.`;
+    expect(card('Issues')).toHaveTextContent(`Issues${none}`);
+    expect(card('In maintenance')).toHaveTextContent(
+      both ? `In maintenance${none}` : 'In maintenance00 nodes'
+    );
+  });
+
+  it('say that there is no issue once all have answered', async () => {
+    const idle = { state: 'ok', text: 'idle' } as const;
+    const ok = { state: 'ok', text: 'ok' } as const;
+    await openLive('/', {
+      [ALERTS]: () => json([]),
+      [SUMMARIES.supervision]: () =>
+        json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle, c212: idle })),
+    });
+    expect(card('Issues')).toHaveTextContent(/^Issues0no issue$/);
+  });
+
+  it('ask for no host, whatever is in maintenance', async () => {
+    const names = Array.from({ length: 100 }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
+    const crowd = maintenances(Object.fromEntries(names.map((n) => [n, 'alice'])));
+    const { asked } = await openLive('/', crowd);
+    expect(card('In maintenance')).toHaveTextContent('101 nodes');
+    await pass(10 * 60 * SECOND);
+    expect(asked.filter((path) => path === SUMMARIES.supervision).length).toBeGreaterThan(5);
+    expect(ofHosts(asked)).toEqual([]);
+  }, 60_000);
 });

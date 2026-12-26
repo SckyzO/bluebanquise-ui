@@ -5,7 +5,6 @@ import { Panel } from '../components/Panel';
 import { MissingContext, ToolsContext, type SitePart } from './site';
 
 const NAMES: Record<SitePart, string> = {
-  hostDetails: 'the details of each host',
   loki: 'Loki',
   slurmrestd: 'slurmrestd',
 };
@@ -29,7 +28,7 @@ export function Needs({
 }) {
   const missing = useContext(MissingContext);
   const tools = useContext(ToolsContext);
-  const configured = part === 'hostDetails' || tools.has(part);
+  const configured = tools.has(part);
   if (configured && !missing.includes(part)) return children;
   const needs = `This ${title === undefined ? 'page' : 'card'} needs ${NAMES[part]}`;
   const state = (

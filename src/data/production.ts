@@ -92,6 +92,9 @@ export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';
 }
 
+/** How many hosts in maintenance a live site reads, the first by name: each takes two requests. */
+export const MAINTENANCE_MAX = 100;
+
 /**
  * The states that have an item in the Actions menu: a latched error, a Slurm drain or down, a
  * maintenance. A pack with no fresh data counts nothing: its state is unknown.

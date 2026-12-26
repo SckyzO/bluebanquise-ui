@@ -3,8 +3,17 @@
 // past a share of it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
 import { checkLabel, checkShort } from '../../data/checks';
+import { hostEvents } from '../../data/hostEvents';
 import { matches, type AlertMatcher } from '../../data/matchers';
-import type { Alert, Board, Host, HostDetail, Plan, Snapshot } from '../../data/model';
+import type {
+  Alert,
+  Board,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  Plan,
+  Snapshot,
+} from '../../data/model';
 import { inMaintenance, isStale, slurmReasonParts } from '../../data/production';
 import { planSuffix } from '../../data/validate';
 import type { Chip, Item, Signal } from './types';
@@ -47,9 +56,12 @@ const checksOf = (text: string) =>
 
 /** The alerts of a host that are a signal. */
 interface HostAlerts {
-  /** The one that says it is down, the most severe, then oldest, of those that do. */
+  /**
+   * The one that says it is down: of those that do, one that fires before one that is silenced,
+   * then the most severe, then the oldest.
+   */
   down: Alert | undefined;
-  /** The others, at most one per name, the most severe, then oldest, first. */
+  /** Those that say something else, at most one per name, the most severe, then oldest, first. */
   others: Alert[];
 }
 
@@ -75,17 +87,27 @@ function hostAlertsOf(list: Alert[], isDown: (a: Alert) => boolean): HostAlerts 
   const sorted = [...list].sort(bySeverity);
   // Looked for before the names are told apart: a more severe alert of the same name can be about
   // something else, another job's exporter say.
-  const down = sorted.find(isDown);
+  const saysDown = sorted.filter(isDown);
+  const down = saysDown.find((a) => a.state === 'firing') ?? saysDown[0];
   // Two alerts of one name are one cause on the node: the first, the most severe, stands for it.
   const names = new Set<string>();
   const others = sorted.filter((a) => {
-    if (a === down || names.has(a.name)) return false;
-    if (a.name === down?.name && isDown(a)) return false;
+    // Two that say that the host is down are one signal, whatever their names.
+    if (isDown(a) || names.has(a.name)) return false;
     names.add(a.name);
     return true;
   });
   return { down, others };
 }
+
+const isError = (e: ClusterEvent) => e.kind === 'Error' && e.src === 'supervision';
+
+/** The Supervision errors of a host among its events, newest first. */
+const errorsOf = (events: readonly ClusterEvent[]): SupervisionError[] =>
+  events
+    .filter(isError)
+    .map((e) => ({ ts: e.ts, checks: checksOf(e.text) }))
+    .sort((a, b) => b.ts - a.ts);
 
 function readsOf(
   snapshot: Snapshot,
@@ -103,15 +125,18 @@ function readsOf(
     else list.push(a);
   }
   const alerts = new Map([...byHost].map(([host, list]) => [host, hostAlertsOf(list, isDown)]));
-  const errors = new Map<string, SupervisionError[]>();
+  const events = new Map<string, ClusterEvent[]>();
   for (const e of snapshot.events) {
-    if (e.kind !== 'Error' || e.src !== 'supervision' || e.host === null) continue;
-    const event = { ts: e.ts, checks: checksOf(e.text) };
-    const list = errors.get(e.host);
-    if (list === undefined) errors.set(e.host, [event]);
-    else list.push(event);
+    if (!isError(e) || e.host === null) continue;
+    const list = events.get(e.host);
+    if (list === undefined) events.set(e.host, [e]);
+    else list.push(e);
   }
-  for (const list of errors.values()) list.sort((a, b) => b.ts - a.ts);
+  // A host in maintenance has events of its own routes too.
+  for (const [host, detail] of details) {
+    events.set(host, hostEvents(events.get(host) ?? [], detail));
+  }
+  const errors = new Map([...events].map(([host, list]) => [host, errorsOf(list)]));
   return {
     sources: snapshot.sources,
     now: snapshot.now,
@@ -214,9 +239,10 @@ function maintenanceSignal(
   // Supervision's summary says maintenance, its detail says who, why and since when. Until the
   // detail is read, the node is still in maintenance, not in some issue of its other signals, with
   // no time of its own.
-  const read = detail?.supervision?.maintenance ?? null;
-  const maintenance = read ?? { by: '', reason: '', since: now };
-  const { by, reason } = maintenance;
+  const read = detail?.supervision?.maintenance ?? { by: '', reason: '', since: NaN };
+  const { by, reason } = read;
+  // Supervision may also know who and why, and not since when.
+  const at = Number.isNaN(read.since) ? null : read.since;
   return {
     cause: `maint:${by}:${reason}`,
     label: reason === '' ? 'In maintenance' : reason,
@@ -224,11 +250,11 @@ function maintenanceSignal(
     also: 'In maintenance',
     chip: 'Maintenance',
     rank: 4,
-    at: read === null ? null : read.since,
+    at,
     silencedUntil: null,
     summary: null,
     hostDown: false,
-    maintenance,
+    maintenance: { by, reason, since: at ?? now },
   };
 }
 
@@ -405,8 +431,9 @@ export function itemsOf(
       others,
       maintenance,
     };
-    // A node that is down shares no item with one that has an alert of the same name.
-    const key = `${raw.hostDown ? HOST_DOWN : ''}${raw.cause}`;
+    // The nodes that are down share an item, whatever the alert that says it, and none with a node
+    // that has an alert of the same name.
+    const key = raw.hostDown ? HOST_DOWN : raw.cause;
     const nodes = byCause.get(key);
     if (nodes === undefined) byCause.set(key, [node]);
     else nodes.push(node);

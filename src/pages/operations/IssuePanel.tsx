@@ -3,7 +3,8 @@
 // and its claim, the host page's controls on the checked nodes, the nodes, what they have in
 // common, the thread, and Show these hosts. A drawer with no backdrop: the table stays in reach
 // beside it. A viewer reads states and names only (spec §12): the public titles, the nodes as text,
-// no thread, and every action disabled. An action the source cannot do is absent.
+// no thread, and every action disabled. An action the source cannot do is absent, and so are the
+// thread and who is on the nodes without a store.
 import {
   Avatar,
   Button,
@@ -25,7 +26,7 @@ import {
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { cellState, slurmCellState } from '../../components/mapLayers';
+import { cellState, shownSlurmState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { menuItems, type MenuItem } from '../../components/actions/menuItems';
@@ -39,13 +40,15 @@ import { useStoreQueue } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
+import { noDataText } from '../../data/noData';
+import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
-import { useSnapshot, useSource } from '../../data/source';
+import { useSnapshot, useSource, type Can } from '../../data/source';
 import { formatDuration } from './age';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
-import { factsOf } from './facts';
+import { factsOf, whoIsOn } from './facts';
 import { alertOf, itemOfHost } from './issues';
-import { ChipBadge } from './ItemsTable';
+import { ChipBadge, Nothing } from './ItemsTable';
 import { nodeCount } from './planned';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
@@ -73,17 +76,23 @@ const PANEL_WIDTH = 'w-[45rem]';
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
  * holds; with someone on it, "mlefevre is on 3 of 4 nodes since 09:10", from the first claim. A
- * start that is the snapshot's time is no age to say.
+ * start that is the snapshot's time is no age to say, and without a store nobody is on it.
  */
-function itemLine(item: Item, board: Board, now: number, timeZone: string | undefined): string {
-  const { holders, startedBy } = whoOf(item, item.hosts, board);
+function itemLine(
+  item: Item,
+  board: Board,
+  now: number,
+  timeZone: string | undefined,
+  can: Can
+): string {
+  const { holders } = whoOf(item, item.hosts, board);
   const total = item.hosts.length;
   if (holders.length === 0) {
     const since = item.startIsFallback
       ? []
       : [`since ${formatWhen(item.start, now, timeZone)} (${formatDuration(now - item.start)})`];
-    const nobody = startedBy === null ? 'nobody on it' : `started by ${startedBy}`;
-    return [nodeCount(total), ...since, nobody].join(', ');
+    const who = whoIsOn(item, board, can);
+    return [nodeCount(total), ...since, ...(who === null ? [] : [who])].join(', ');
   }
   const held = holders.flatMap((h) => h.hosts);
   const first = Math.min(...held.map((name) => board.claimByHost.get(name)!.since));
@@ -157,19 +166,11 @@ function causeOf(
   return said(label, summary ? `${label}: ${summary}` : label);
 }
 
-/** A dash, which a screen reader reads as a word. */
-function Nothing({ word }: { word: string }) {
-  return (
-    <span className={MUTED}>
-      <span aria-hidden="true">—</span>
-      <span className="sr-only">{word}</span>
-    </span>
-  );
-}
-
 /**
  * The nodes, each with its cause, its Slurm state, its running jobs, its power and who holds it,
  * every node checked but `unchecked` where they are `selectable`. A Back row's nodes have no cause.
+ * No column for a pack the site does not have, for the jobs before Slurm has given them, nor for
+ * who without a store.
  */
 function IssueNodes({
   item,
@@ -189,6 +190,7 @@ function IssueNodes({
   onUncheck(hosts: ReadonlySet<string>): void;
 }) {
   const { canRead } = useRole();
+  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const { now } = snapshot;
   // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every
@@ -240,53 +242,71 @@ function IssueNodes({
               },
             },
           ]),
-      {
-        key: 'slurm',
-        label: 'Slurm',
-        width: '9rem',
-        render: (h) => {
-          const state = slurmCellState(h);
-          return state === 'none' ? (
-            <span className={MUTED}>Not a Slurm node</span>
-          ) : (
-            <NodeStateBadge layer="slurm" state={state} />
-          );
-        },
-      },
-      {
-        key: 'jobs',
-        label: 'Jobs',
-        width: '4rem',
-        align: 'end',
-        render: (h) => jobs.get(h.name) ?? 0,
-      },
-      {
-        key: 'power',
-        label: 'Power',
-        width: '8rem',
-        render: (h) => <NodeStateBadge layer="power" state={cellState(h, 'power', snapshot)} />,
-      },
-      {
-        key: 'who',
-        label: 'Who',
-        width: '7.5rem',
-        render: (h) => {
-          const by = board.claimByHost.get(h.name)?.by;
-          if (by === undefined) return <span className={MUTED}>nobody</span>;
-          const name = by === board.me.user ? 'you' : by;
-          // A long name holds on its line: hovered, it reads whole.
-          return (
-            <span className="flex min-w-0 items-center gap-2">
-              <Avatar name={by} size="xs" />
-              <span className="truncate" title={name}>
-                {name}
-              </span>
-            </span>
-          );
-        },
-      },
+      ...(hasSlurm(snapshot)
+        ? [
+            {
+              key: 'slurm',
+              label: 'Slurm',
+              width: '9rem',
+              render: (h: Host) => {
+                const state = shownSlurmState(h, snapshot.reads.slurmSummary.asOf !== null);
+                return state === 'none' ? (
+                  <span className={MUTED}>Not a Slurm node</span>
+                ) : (
+                  <NodeStateBadge layer="slurm" state={state} />
+                );
+              },
+            },
+          ]
+        : []),
+      ...(snapshot.reads.jobs.asOf !== null
+        ? [
+            {
+              key: 'jobs',
+              label: 'Jobs',
+              width: '4rem',
+              align: 'end' as const,
+              render: (h: Host) => jobs.get(h.name) ?? 0,
+            },
+          ]
+        : []),
+      ...(hasOperation(snapshot)
+        ? [
+            {
+              key: 'power',
+              label: 'Power',
+              width: '8rem',
+              render: (h: Host) => (
+                <NodeStateBadge layer="power" state={cellState(h, 'power', snapshot)} />
+              ),
+            },
+          ]
+        : []),
+      ...(can.store
+        ? [
+            {
+              key: 'who',
+              label: 'Who',
+              width: '7.5rem',
+              render: (h: Host) => {
+                const by = board.claimByHost.get(h.name)?.by;
+                if (by === undefined) return <span className={MUTED}>nobody</span>;
+                const name = by === board.me.user ? 'you' : by;
+                // A long name holds on its line: hovered, it reads whole.
+                return (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Avatar name={by} size="xs" />
+                    <span className="truncate" title={name}>
+                      {name}
+                    </span>
+                  </span>
+                );
+              },
+            },
+          ]
+        : []),
     ],
-    [canRead, item, steps, now, jobs, snapshot, board]
+    [canRead, can.store, item, steps, now, jobs, snapshot, board]
   );
   // In inventory order, as the item lists them.
   const held = new Set(hosts);
@@ -335,7 +355,7 @@ function IssueFacts({
   const timeZone = useTimeZone();
   // Per snapshot, not per render: the Slurm fact expands every running job.
   const { facts, expire } = useMemo(() => {
-    const facts = factsOf(item, snapshot, items, board, canRead, timeZone);
+    const facts = factsOf(item, snapshot, items, board, canRead, timeZone, can);
     if (!canSilence || !facts.some((f) => f.kind === 'silence')) return { facts, expire: null };
     const held = new Set(item.hosts);
     const nodes = snapshot.hosts.filter((h) => held.has(h.name));
@@ -468,6 +488,8 @@ export function IssuePanel({
   // An item that ends under the panel takes its controls with it: the heading keeps the focus,
   // unless a dialog over the panel has it.
   const over = hosts === null;
+  // Before all that Now reads has answered, a node it does not list may still have an issue.
+  const waiting = ops.waiting.detected ?? null;
   useLayoutEffect(() => {
     if (!over) return;
     if (focusIsLost() || dialog()?.contains(document.activeElement) === true) {
@@ -576,8 +598,12 @@ export function IssuePanel({
           <div ref={body} className="flex flex-col gap-6">
             {hosts === null ? (
               <EmptyState
-                title="This issue is over"
-                description={`No item on Now holds ${node} now.`}
+                title={
+                  waiting === null ? 'This issue is over' : `No data yet from ${waiting.source}`
+                }
+                description={
+                  waiting === null ? `No item on Now holds ${node} now.` : noDataText(waiting)
+                }
               />
             ) : (
               <>
@@ -586,7 +612,7 @@ export function IssuePanel({
                     {item !== null && <ChipBadge chip={item.chip} />}
                     <span>
                       {item !== null
-                        ? itemLine(item, board, now, timeZone)
+                        ? itemLine(item, board, now, timeZone, can)
                         : backLine(back!, now, timeZone)}
                     </span>
                   </p>
@@ -643,7 +669,7 @@ export function IssuePanel({
                 {/* Keyed by the node: a comment being typed stays with the item it was typed on, and
                     the panel moved to another row starts an empty one. Not by the nodes, or a node
                     joining the item would wipe it. */}
-                {canRead && (
+                {canRead && can.store && (
                   <Thread
                     key={node}
                     queue={queue}
