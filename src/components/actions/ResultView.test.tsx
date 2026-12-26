@@ -246,19 +246,18 @@ describe('ResultView', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/hosts/c304');
   });
 
-  it('96 done rows scroll in a labelled region, a tab stop while it scrolls', () => {
-    // jsdom lays nothing out: the region gets its height and its content theirs, as in
-    // ScrollRegion's own tests. 96 rows overflow it.
-    const isRegion = (el: Element | null) => el?.getAttribute('role') === 'region';
+  it('96 done rows scroll in the dialog, whose body is a tab stop while it scrolls', () => {
+    // jsdom lays nothing out: what holds the rows gets its height, and they overflow it.
+    const holdsRows = (el: Element) => el.querySelector(':scope > ul[aria-label="Nodes"]') !== null;
     const content = vi
-      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return isRegion(this.parentElement) ? 3000 : 0;
+      .spyOn(Element.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: Element) {
+        return holdsRows(this) ? 3000 : 0;
       });
     const client = vi
-      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return isRegion(this) ? 600 : 0;
+      .spyOn(Element.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: Element) {
+        return holdsRows(this) ? 600 : 0;
       });
     onTestFinished(() => {
       content.mockRestore();
@@ -266,11 +265,11 @@ describe('ResultView', () => {
     });
     const { publish } = mountResult(sentDrain(names(96)));
     publish(Object.fromEntries(names(96).map((h) => [h, DRAINED])));
-    const region = screen.getByRole('region', { name: 'Drain 96 nodes' });
-    expect(within(region).getAllByRole('listitem')).toHaveLength(96);
-    // All done: no Retry among the rows, so the region itself takes the keyboard.
-    expect(within(region).queryByRole('button')).not.toBeInTheDocument();
-    expect(region).toHaveAttribute('tabindex', '0');
+    const list = screen.getByRole('list', { name: 'Nodes' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(96);
+    // All done: no Retry among the rows, so what scrolls takes the keyboard itself.
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument();
+    expect(list.parentElement).toHaveAttribute('tabindex', '0');
   });
 
   it('the journal line', () => {
