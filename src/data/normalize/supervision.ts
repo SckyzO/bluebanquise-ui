@@ -123,6 +123,12 @@ const checksOfPass = (pass: NonNullable<SupervisionHostDetail['probes']>): Check
     pass.drift !== undefined
   );
 
+/** A time that the pack may not give, or not as a time. */
+function timeOf(text: string | null): number | null {
+  const time = Date.parse(text ?? '');
+  return Number.isNaN(time) ? null : time;
+}
+
 /**
  * The Supervision part of a host page, from `GET /webui/supervision/api/hosts/<host>`. `config`
  * fixes the checks, their order and their arguments; the pack answers the last pass of each. The
@@ -163,7 +169,7 @@ export function fromSupervisionHost(
     }),
     maintenance: maintenance.active
       ? {
-          since: Date.parse(maintenance.since ?? ''),
+          since: timeOf(maintenance.since),
           by: maintenance.by ?? '',
           reason: maintenance.reason ?? '',
         }

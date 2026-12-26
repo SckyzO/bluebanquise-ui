@@ -9,6 +9,7 @@ import {
   dataAt,
   isStale,
   latchedAt,
+  maintenanceTail,
   noFreshData,
   productionOf,
   slurmReasonParts,
@@ -99,13 +100,12 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     return say('neutral', 'Unknown', noFreshData('supervision', said, when));
   }
   if (listed === 'maintenance') {
-    const record = supervision?.maintenance ?? null;
+    const record = supervision?.maintenance ?? { since: null, by: '', reason: '' };
+    const because = record.reason === '' ? '' : `: ${record.reason}`;
     return say(
       'warning',
       'Maintenance',
-      record === null
-        ? 'In maintenance'
-        : `In maintenance since ${when(record.since)} by ${record.by}: ${record.reason}`,
+      `In maintenance${maintenanceTail(record, when)}${because}`,
       host.hiddenError ? 'Error under maintenance' : null
     );
   }

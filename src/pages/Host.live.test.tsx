@@ -262,6 +262,34 @@ describe.each([
     });
   });
 
+  describe('in a maintenance of which Supervision does not say all', () => {
+    const untold = (maintenance: Partial<ReturnType<typeof hostDetail>['maintenance']>) => {
+      const detail = hostDetail('c212', 'jdoe');
+      const told = { ...detail, maintenance: { ...detail.maintenance, ...maintenance } };
+      return { [routesOf('c212').detail]: () => json(told) };
+    };
+
+    it.each([
+      ['its start', { since: null }, 'by jdoe: why', 'by jdoe; '],
+      ['who, why and since when', { since: null, by: null, reason: null }, '', '; '],
+    ])('draws every section without %s', async (_, maintenance, tail, why) => {
+      const { router } = await open('c212', untold(maintenance));
+      await pass(SECOND);
+      expect(verdict()[1]).toContain(`in maintenance${tail && ' '}${why}`);
+      for (const section of ['', ...linkNames().slice(1)].map((s) => s!.replace(/\d.*/, ''))) {
+        const path = section === 'Events' ? 'journal' : section.toLowerCase();
+        await act(() => router.navigate(`/hosts/c212/${path}`));
+        await pass(100);
+        expect(router.state.location.pathname).toMatch(new RegExp(`/${path}$`));
+        expect(heading(), section).toHaveTextContent('c212');
+        expect(
+          within(tile('Supervision')).getByText(`In maintenance${tail && ` ${tail}`}`)
+        ).toBeVisible();
+        expect(main(), section).not.toHaveTextContent(/NaN|Invalid|since null| by [;:]/);
+      }
+    });
+  });
+
   describe('while the packs do not answer', () => {
     it('draws the charts, and never says that a probe ran or did not', async () => {
       const { router } = await open('c017', PACKS_DOWN);
@@ -440,7 +468,9 @@ describe.each([
         [OPERATION_JOBS]: () => json({ jobs: [] }),
         [SLURM_JOBS]: () => json({ jobs: [] }),
       });
-      expect(card('Actions')).toHaveTextContent(`None among the last 50 jobs of ${name}.`);
+      expect(
+        within(card('Actions')!).getByText(`None among the last 50 jobs of ${name}`)
+      ).toBeVisible();
       expect(card('Actions')).not.toHaveTextContent('each pack');
     });
 
@@ -456,6 +486,21 @@ describe.each([
         'Could not refresh: Your account cannot read Operation.'
       );
       expect(card('Actions')).toHaveTextContent(kept);
+    });
+
+    it.each([
+      ['without a row', 'g042'],
+      ['above its rows', 'c212'],
+    ])('say it of each list that is refused, %s', async (_, host) => {
+      const { answers } = await open(`${host}/journal`);
+      answers[OPERATION_JOBS] = forbidden;
+      answers[SLURM_JOBS] = forbidden;
+      await pass(5 * MINUTE);
+      const said = within(card('Actions')!).getAllByText(/^Could not refresh: /);
+      expect(said.map((el) => el.textContent)).toEqual([
+        'Could not refresh: Your account cannot read Operation.',
+        'Could not refresh: Your account cannot read Slurm.',
+      ]);
     });
 
     it('say that a list of jobs that the pack no longer has is old', async () => {
@@ -637,6 +682,28 @@ describe('the page of a host before the host list answers', () => {
     expect(charts.getAllByRole('heading', { level: 3 })).toHaveLength(4);
     expect(charts.getAllByText('now')).toHaveLength(4);
     expect(screen.queryByText(/No host named/)).toBeNull();
+  });
+
+  it.each<[string, Answer, string]>([
+    ['refuses the account', forbidden, 'Your account cannot read the host list.'],
+    ['is not there', absent, "The cluster's host list answered HTTP 404."],
+    ['does not answer', down, 'The tool does not answer'],
+  ])('says why it has only the charts when the list %s', async (_, answer, why) => {
+    const { answers } = await openLive('/hosts/c017', { [HOSTS]: answer });
+    await pass(40 * SECOND);
+    expect(within(main()).getByText(why)).toBeVisible();
+    expect(card('Metrics')).toBeVisible();
+    answers[HOSTS] = () => json(hosts);
+    await pass(31 * SECOND);
+    expect(within(main()).queryByText(why)).toBeNull();
+    expect(tile('Supervision')).toBeVisible();
+  });
+
+  it('says nothing while the list is on its way', async () => {
+    await openLive('/hosts/c017', { [HOSTS]: hang });
+    await pass(20 * SECOND);
+    expect(card('Metrics')).toBeVisible();
+    expect(main()).not.toHaveTextContent(/host list|No data yet/);
   });
 
   it('does not carry the pause of one host to the next', async () => {

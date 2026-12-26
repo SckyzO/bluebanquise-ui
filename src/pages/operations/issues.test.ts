@@ -1141,7 +1141,7 @@ describe('what the routes of a host in maintenance add', () => {
   });
 
   it('a maintenance that Supervision gives no start of has no age, and keeps its author', () => {
-    const item = itemWith(maintenanceDetail(host, { since: NaN, by: 'alice', reason: 'BIOS' }));
+    const item = itemWith(maintenanceDetail(host, { since: null, by: 'alice', reason: 'BIOS' }));
     expect([item.startIsFallback, item.start, item.maintenance]).toEqual([
       true,
       NOW,

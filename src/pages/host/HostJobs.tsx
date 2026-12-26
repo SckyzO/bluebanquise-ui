@@ -11,12 +11,13 @@ import { noDataText, type Unanswered } from '../../data/noData';
 import { Panel } from '../../components/Panel';
 
 const SHOWN = 6;
+const NONE_OLD: readonly string[] = [];
 
 /** The jobs that ran on the host, newest first, with their progress while they run. */
 export function HostJobs({
   jobs,
   waiting,
-  old = null,
+  old = NONE_OLD,
   listed,
   only = null,
   now,
@@ -24,8 +25,8 @@ export function HostJobs({
   jobs: ActionJob[];
   /** A pack whose list has not come, null when they all have: only then is this all of them. */
   waiting: Unanswered | null;
-  /** Why a list that came is old, null when none is. */
-  old?: string | null;
+  /** Why each list that came and is old is so. */
+  old?: readonly string[];
   /** BBUI starts no job: it knows those of the packs' lists alone, which stop at 50. */
   listed: boolean;
   /** The one pack of the site that lists its jobs, null when two do. */
@@ -58,14 +59,16 @@ export function HostJobs({
   if (rows.length === 0) {
     return (
       <Panel title="Actions" sub="Jobs of the packs on this host" fill>
-        <RefreshError error={old} className="mb-2" />
+        {old.map((error, i) => (
+          <RefreshError key={i} error={error} className="mb-2" />
+        ))}
         {waiting !== null ? (
           <NoDataYet waiting={waiting} />
         ) : listed ? (
           <EmptyState
             compact
             icon={Zap}
-            title={`None among the last 50 jobs of ${only === null ? 'each pack' : `${only}.`}`}
+            title={`None among the last 50 jobs of ${only ?? 'each pack'}`}
           />
         ) : (
           <EmptyState
@@ -80,7 +83,9 @@ export function HostJobs({
   }
   return (
     <Panel title="Actions" sub="Jobs of the packs on this host" flush fill>
-      <RefreshError error={old} className="px-4 pt-3" />
+      {old.map((error, i) => (
+        <RefreshError key={i} error={error} className="px-4 pt-3" />
+      ))}
       {waiting !== null && (
         <p className="px-4 pt-3 text-xs text-(--color-text-secondary)">{noDataText(waiting)}</p>
       )}

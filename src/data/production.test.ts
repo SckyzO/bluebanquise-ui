@@ -194,7 +194,11 @@ describe('noHostDataText', () => {
   });
 
   it('takes the word of a summary that lists the host over a 404', () => {
-    expect(says(ABSENT, { supervision: 'ok' })).toBe('No data yet from Supervision');
+    // Its message would say that the host is not one of its own.
+    const message = 'c018 is not a supervised host';
+    expect(says({ ...ABSENT, message }, { supervision: 'ok' })).toBe(
+      'No data yet from Supervision'
+    );
   });
 });
 
@@ -312,7 +316,7 @@ describe('productionSteps', () => {
     const errorAt = mockup.events.find((e) => e.kind === 'Error')!.ts;
     const drainAt = mockup.detail.host.slurmReasonAt!;
     expect(errorAt).toBeLessThan(drainAt);
-    expect(errorAt).toBeLessThan(mockup.detail.supervision.maintenance!.since);
+    expect(errorAt).toBeLessThan(mockup.detail.supervision.maintenance!.since!);
     expect(leftProductionAt(mockup)).toBe(errorAt);
     // A note between the error and the drain counts.
     const note = { text: 'x', by: 'a', at: errorAt + 1 };
@@ -344,6 +348,19 @@ describe('productionSteps', () => {
     expect(leftProductionAt(slurm)).toBeNull();
     const supervision = hostFixture('never-supervision', 'c017');
     expect(leftProductionAt(supervision)).toBe(supervision.detail.host.slurmReasonAt);
+  });
+
+  it('goes by the other marks when Supervision does not say when the maintenance began', () => {
+    const mockup = hostFixture('c017-mockup');
+    const { supervision } = mockup.detail;
+    const maintenance = { ...supervision.maintenance!, since: null };
+    const input = {
+      ...mockup,
+      detail: { ...mockup.detail, supervision: { ...supervision, maintenance } },
+    };
+    expect(leftProductionAt({ ...input, events: [] })).toBe(mockup.detail.host.slurmReasonAt);
+    const undrained = bend(input, { events: [], host: { slurmReasonAt: null } });
+    expect(leftProductionAt(undrained)).toBeNull();
   });
 
   it('says no start time is known on a host that left with no mark', () => {
@@ -719,9 +736,9 @@ describe('without a store', () => {
 
   describe('in maintenance', () => {
     const mockup = hostFixture('c017-mockup');
-    const since = mockup.detail.supervision.maintenance!.since;
+    const since = mockup.detail.supervision.maintenance!.since!;
     /** Every probe passing at `lastProbe`, on a source without a store. */
-    const passed = (lastProbe: number, started: number = since): HostInput => {
+    const passed = (lastProbe: number, started: number | null = since): HostInput => {
       const input = bend(mockup, { ok: true, lastProbe });
       const supervision = input.detail.supervision;
       const maintenance = { ...supervision.maintenance!, since: started };
@@ -751,7 +768,7 @@ describe('without a store', () => {
     });
 
     it('does not know of the probes while the start is not known', () => {
-      expect(stepOf(passed(since + 1000, NaN), 'probe')).toEqual({
+      expect(stepOf(passed(since + 1000, null), 'probe')).toEqual({
         id: 'probe',
         state: 'unknown',
       });

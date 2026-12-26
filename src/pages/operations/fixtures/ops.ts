@@ -13,6 +13,7 @@ import type {
   ClusterEvent,
   Host,
   HostDetail,
+  Maintenance,
   Snapshot,
   SourceId,
   SourceTile,
@@ -150,10 +151,7 @@ export function errorEvent(host: string, ts: number, checks: string[]): ClusterE
 }
 
 /** The detail of a node in maintenance, as `itemsOf` reads it: its maintenance only. */
-export function maintenanceDetail(
-  host: Host,
-  maintenance: { since: number; by: string; reason: string }
-): WholeDetail {
+export function maintenanceDetail(host: Host, maintenance: Maintenance): WholeDetail {
   const read = { asOf: NOW, failure: null };
   return {
     status: 'ready',

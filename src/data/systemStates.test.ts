@@ -311,6 +311,17 @@ describe('systemStates', () => {
       });
     });
 
+    it.each([
+      [{ since: null, by: 'jdoe', reason: 'why' }, 'In maintenance by jdoe: why'],
+      [{ since: 0, by: '', reason: 'why' }, 'In maintenance since 1 Jan 1970: why'],
+      [{ since: null, by: 'jdoe', reason: '' }, 'In maintenance by jdoe'],
+      [{ since: null, by: '', reason: '' }, 'In maintenance'],
+    ])('a maintenance says no more than its record: %o', (maintenance, reason) => {
+      const packs = { ...base().detail.host.packs, supervision: 'maintenance' as const };
+      const input = withSup(withHost(base(), { packs }), { maintenance });
+      expect(systemStates(input, () => '1 Jan 1970').supervision.reason).toBe(reason);
+    });
+
     it('some probe not run yet: the reason counts the passed ones honestly', () => {
       const input = base();
       const [first, second, ...rest] = input.detail.supervision.probes;

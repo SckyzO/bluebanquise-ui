@@ -239,10 +239,9 @@ function maintenanceSignal(
   // Supervision's summary says maintenance, its detail says who, why and since when. Until the
   // detail is read, the node is still in maintenance, not in some issue of its other signals, with
   // no time of its own.
-  const read = detail?.supervision?.maintenance ?? { by: '', reason: '', since: NaN };
-  const { by, reason } = read;
+  const read = detail?.supervision?.maintenance ?? { by: '', reason: '', since: null };
   // Supervision may also know who and why, and not since when.
-  const at = Number.isNaN(read.since) ? null : read.since;
+  const { by, reason, since: at } = read;
   return {
     cause: `maint:${by}:${reason}`,
     label: reason === '' ? 'In maintenance' : reason,

@@ -7,6 +7,7 @@ import type {
   ClusterEvent,
   Host,
   HostDetail,
+  Maintenance,
   PackId,
   ProbeResult,
   ReadState,
@@ -60,8 +61,8 @@ export type Production =
 
 /**
  * A pack says nothing fresh of the host: it answers `unknown` for it (its data is older than three
- * refresh periods), or it never answered and has no summary, so no key on the host and a tile with
- * asOf 0. A Slurm that never answered, or whose summary names no host yet, is stale on every host:
+ * refresh periods), or it never answered, so a tile with asOf 0 and, but for Supervision, no key on
+ * the host. A Slurm that never answered, or whose summary names no host yet, is stale on every host:
  * nothing tells its nodes apart. A pack the site does not have is never stale.
  */
 export function isStale({ detail, sources, reads }: ProductionInput, pack: PackId): boolean {
@@ -90,6 +91,17 @@ export function slurmReasonParts(reason: string): { by: string | null; reason: s
 /** Supervision says maintenance: the one test of it, for the pill's count and the to-do card's steps. */
 export function inMaintenance(host: Host): boolean {
   return host.packs.supervision === 'maintenance';
+}
+
+/**
+ * What follows "in maintenance", less what Supervision does not say: " since 09:30 UTC by jdoe",
+ * " by jdoe", or nothing.
+ */
+export function maintenanceTail(
+  { since, by }: Pick<Maintenance, 'since' | 'by'>,
+  when: (t: number) => string
+): string {
+  return `${since === null ? '' : ` since ${when(since)}`}${by === '' ? '' : ` by ${by}`}`;
 }
 
 /** How many hosts in maintenance a live site reads, the first by name: each takes two requests. */
@@ -138,8 +150,8 @@ export function leftProductionAt(input: HostInput): number | null {
   const { host, supervision } = input.detail;
   const marks: number[] = [];
   if (!isStale(input, 'supervision')) {
-    const maintenance = supervision?.maintenance ?? null;
-    if (inMaintenance(host) && maintenance !== null) marks.push(maintenance.since);
+    const since = supervision?.maintenance?.since ?? null;
+    if (inMaintenance(host) && since !== null) marks.push(since);
     const errorAt = productionOf(input).state === 'out' ? latchedAt(input.events) : null;
     if (errorAt !== null) marks.push(errorAt);
   }
@@ -179,6 +191,7 @@ const noDataFrom = (name: string) => `No data yet from ${name}`;
 export function noHostDataText(host: Listed, read: ReadState): string {
   if (notWatched(host, read)) return NOT_WATCHED;
   const { failure } = read;
+  // The message of a 404 says that the pack does not have the host, which its summary lists.
   if (!holds(failure) || failure.kind === 'absent') return noDataFrom(PACK_NAMES.supervision);
   return refusalText(failure, PACK_NAMES.supervision) ?? failure.message;
 }
@@ -319,17 +332,17 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
     const passing = probes.length > 0 && probes.every((p) => p.ok === true);
     // A pass from before the repair proves nothing: from before the record, or, on a source without
-    // a store, from before the maintenance, during which the loop probes nothing. NaN is a start that
-    // Supervision has not said, which no pass is later than.
+    // a store, from before the maintenance, during which the loop probes nothing. No pass is later
+    // than a start that Supervision has not said.
     const noStore = input.detail.store === null;
     const unrecorded = noStore && inMaintenance(host);
-    const start = supervision?.maintenance?.since ?? NaN;
-    const from = unrecorded ? start : (record?.at ?? -Infinity);
+    const start = supervision?.maintenance?.since ?? null;
+    const from = unrecorded ? (start ?? Infinity) : (record?.at ?? -Infinity);
     const counts = lastProbe !== null && lastProbe > from;
     const failing = probes.filter((p) => p.ok === false);
     steps.push(
       unknown('probe', 'supervision') ??
-        (unrecorded && Number.isNaN(start)
+        (unrecorded && start === null
           ? { id: 'probe', state: 'unknown' }
           : passing && counts
             ? { id: 'probe', state: 'done' }

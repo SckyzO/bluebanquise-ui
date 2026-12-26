@@ -417,6 +417,9 @@ export interface JournalQuery {
   limit: number;
 }
 
+/** A maintenance, as Supervision tells it: `since` is null, `by` or `reason` empty, when it does not. */
+export type Maintenance = { since: number | null; by: string; reason: string };
+
 /** What the host page reads beyond the snapshot, in parts that can each be missing. */
 export interface HostDetail {
   status: 'ready';
@@ -436,7 +439,7 @@ export interface HostDetail {
     /** null when the site does not give it. */
     config: ProbeConfig | null;
     /** null when the host is not in maintenance. */
-    maintenance: { since: number; by: string; reason: string } | null;
+    maintenance: Maintenance | null;
   } | null;
   /** What the packs' own routes say of this host, newest first. */
   events: ClusterEvent[];

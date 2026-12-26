@@ -193,7 +193,7 @@ describe('verdictOf', () => {
       `BMC answers (bmc) failed ${durationText(bmcAt, c330.now)} ago; still takes jobs`
     );
     const maint = hostFixture('c017-mockup');
-    const since = maint.detail.supervision.maintenance!.since;
+    const since = maint.detail.supervision.maintenance!.since!;
     expect(verdictOf(maint, [], 'risk', when).why).toBe(
       `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained by mlefevre`
     );
@@ -201,7 +201,7 @@ describe('verdictOf', () => {
 
   it('why: the words of a record that is missing, a drain nobody signed, a down', () => {
     const maint = hostFixture('c017-mockup');
-    const since = maint.detail.supervision.maintenance!.since;
+    const since = maint.detail.supervision.maintenance!.since!;
     const noRecord = withDetail(maint, {
       supervision: { ...maint.detail.supervision, maintenance: null },
     });
@@ -214,6 +214,19 @@ describe('verdictOf', () => {
     expect(verdictOf(down, [], 'risk', when).why).toBe(
       `in maintenance by mlefevre ${durationText(since, maint.now)} ago; down`
     );
+  });
+
+  it.each([
+    [{ since: null, by: 'jdoe' }, 'in maintenance by jdoe'],
+    [{ since: null, by: '' }, 'in maintenance'],
+    [{ since: 0, by: '' }, 'in maintenance for 3 h'],
+  ])('why: a maintenance of which Supervision does not say all, %o', (told, why) => {
+    const maint = { ...hostFixture('c017-mockup'), now: 3 * 3_600_000 };
+    const maintenance = { ...told, reason: '' };
+    const input = withDetail(maint, {
+      supervision: { ...maint.detail.supervision, maintenance },
+    });
+    expect(verdictOf(input, [], 'risk', when).why).toBe(`${why}; drained by mlefevre`);
   });
 
   it('why, in production: the running jobs', () => {

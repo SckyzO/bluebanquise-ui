@@ -445,7 +445,7 @@ export const MAINTENANCE_MAX = 100;
 
 **Files:** those of 3b's row under `src/pages/Host.tsx` and `src/pages/host/`, but `TodoCard`, `NextLine` and `production.ts`; `src/data/{probeOutput,hostJournal,verdict,systemStates}.ts`, and `isStale`, `productionOf`, `dataAt` and `noFreshData` of `src/data/production.ts`; `src/app/{hostRoute,routes,Shell}.tsx`. Delete `ChartsOnly.tsx` and its test. New: `src/pages/Host.live.test.tsx`.
 
-- `Host` calls `watchHosts([name], 'page')`. Until the host list answers it shows the name, the range and the charts (`HostCharts.tsx`), then the whole page. "No host named X" comes only once the inventory has answered.
+- `Host` calls `watchHosts([name], 'page')`. Until the host list answers it shows the name, the range and the charts (`HostCharts.tsx`), with why once the list has failed, then the whole page. "No host named X" comes only once the inventory has answered.
 
 The verdict, the four system tiles, the attention rows and the steps all read a pack's silence in `production.ts`, so it is settled there:
 
@@ -464,7 +464,7 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 | Journal | Named "Events" in the tab, the title and the card when `store` is null: the packs' events only, no filter, no "Demo" badge, "from the packs · 24 h". The address stays `/journal`. `RouteHandle.title` takes `can` as its second argument |
 | Console | Absent when Operation is not installed. Why it waits until the first answer. The pack's own sentence when it has no log |
 | Jobs of Slurm, "N running", "No job running" | Absent without the Slurm pack. `Needs part="slurmrestd"` for the card and the tab, which says "Not configured" on a site without it; the counts and the sentence are absent while `reads.jobs` has no answer |
-| The packs' jobs | From the cluster's lists (decision 17): "None among the last 50 jobs of each pack", of Operation or of Slurm alone where one is installed. A list that came and cannot be read again says "Could not refresh" |
+| The packs' jobs | From the cluster's lists (decision 17): "None among the last 50 jobs of each pack", of Operation or of Slurm alone where one is installed. Each list that came and cannot be read again says "Could not refresh" |
 | Logs, their card | `Needs part="loki"` |
 | Addresses | Identity: "Address" and "InfiniBand", as today. Inventory: one row per interface the federator gives, under its own name, where the demo keeps `eth0` and `ib0` (`InventoryHost` gains `interfaces?: { name: string; ip: string }[]`). The BMC's row is absent |
 | "Open in" | Absent when none of the four links is set |

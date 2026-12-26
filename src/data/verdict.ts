@@ -59,12 +59,11 @@ function outWhy(input: HostInput, when: (t: number) => string): string {
   const parts: string[] = [];
   if (!isStale(input, 'supervision')) {
     if (host.packs.supervision === 'maintenance') {
-      const record = supervision?.maintenance ?? null;
-      parts.push(
-        record === null
-          ? 'in maintenance'
-          : `in maintenance by ${record.by} ${durationText(record.since, input.now)} ago`
-      );
+      const { since, by } = supervision?.maintenance ?? { since: null, by: '' };
+      const age = since === null ? '' : durationText(since, input.now);
+      const who = by === '' ? '' : ` by ${by}`;
+      const time = age && (who === '' ? ` for ${age}` : ` ${age} ago`);
+      parts.push(`in maintenance${who}${time}`);
     } else if (host.packs.supervision === 'error' || host.latched) {
       parts.push(systemStates(input, when).supervision.reason);
     }

@@ -12,6 +12,7 @@ export {
   inMaintenance,
   isStale,
   latchedAt,
+  maintenanceTail,
   leftProductionAt,
   noFreshData,
   productionOf,

@@ -348,6 +348,15 @@ describe('fromSupervisionHost', () => {
       reason: 'disk swap',
     });
   });
+
+  it.each([null, '', 'yesterday'])('gives no start for a maintenance since %o', (since) => {
+    const maint = detail({ maintenance: { active: true, since, by: null, reason: null } });
+    expect(fromSupervisionHost(maint, config).maintenance).toEqual({
+      since: null,
+      by: '',
+      reason: '',
+    });
+  });
 });
 
 /** The answer of the real pack on a host, from a recorded run. */

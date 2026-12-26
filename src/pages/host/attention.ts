@@ -1,12 +1,13 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import { checkShort } from '../../data/checks';
-import type { Alert, PackId, ProbeResult } from '../../data/model';
+import type { Alert, Maintenance, PackId, ProbeResult } from '../../data/model';
 import { SEVERITY_RANK } from '../../data/systemStates';
 import {
   dataAt,
   inMaintenance,
   isStale,
   latchedAt,
+  maintenanceTail,
   noFreshData,
   slurmReasonParts,
   type HostInput,
@@ -21,7 +22,7 @@ export type AttentionRow =
   | { kind: 'failing'; checks: ProbeResult[]; output: string }
   | { kind: 'drained'; by: string | null; reason: string; at: number | null }
   | { kind: 'down'; reason: string; at: number | null }
-  | { kind: 'maintenance'; since: number; by: string; reason: string }
+  | ({ kind: 'maintenance' } & Maintenance)
   | { kind: 'bmc' }
   | { kind: 'alert'; alert: Alert }
   | { kind: 'moreAlerts'; count: number };
@@ -103,7 +104,7 @@ export function attentionText(row: AttentionRow, when: (t: number) => string): s
     case 'down':
       return row.at === null ? 'Slurm: down' : `Slurm: down since ${when(row.at)}`;
     case 'maintenance':
-      return `Supervision: in maintenance since ${when(row.since)} by ${row.by}`;
+      return `Supervision: in maintenance${maintenanceTail(row, when)}`;
     case 'bmc':
       return 'Operation: the BMC does not answer';
     case 'alert':

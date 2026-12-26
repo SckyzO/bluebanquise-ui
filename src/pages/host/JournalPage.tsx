@@ -61,12 +61,12 @@ function Actions({ input, actions }: { input: HostInput; actions: ActionJob[] })
   // A list that came and can no longer be read is old: a silent one is the banner's to say.
   const old = lists
     .map((pack) => readRefreshError(reads[`${pack}Jobs`], PACK_NAMES[pack]))
-    .find((error) => error !== null);
+    .filter((error) => error !== null);
   return (
     <HostJobs
       jobs={actions}
       waiting={waiting}
-      old={old ?? null}
+      old={old}
       listed={!can.actions}
       only={lists.length === 1 ? PACK_NAMES[lists[0]!] : null}
       now={input.now}
