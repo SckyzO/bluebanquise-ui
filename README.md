@@ -844,7 +844,7 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source, 23.11 to 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source: they play 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
 
 ```bash
 make build-image  # once: the comparison runs in the dev image
