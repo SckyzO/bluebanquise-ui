@@ -21,7 +21,7 @@ import type { Actions, DataSource, StoreActions } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
 import { createGate } from './gate';
-import type { Http } from './http';
+import { READ_TIMEOUT_MS, type Http } from './http';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
@@ -233,11 +233,13 @@ export function createLiveSource({
   const given: Record<PackId, Part<SummaryV1>> = { ...NO_PARTS.summaries };
 
   /**
-   * The site's time when a hidden tab or a machine that slept stopped the reads, for the packs that
-   * answered until then: their hosts are judged at that time, not at `now`, until the summary next
-   * answers or fails. Else they would all be gray on return, for the second the packs take.
+   * `at` is the site's time when a hidden tab or a machine that slept stopped the reads, for the
+   * packs that answered until then: their hosts are judged at that time, not at `now`, until the
+   * summary next answers or fails. Else they would all be gray on return, for the second the packs
+   * take. `shownMs` is how long the tab has been shown since, in all: a look too short for an
+   * answer or a failure must not keep the states for ever.
    */
-  const judgedAt = new Map<PackId, number>();
+  const keptStates = new Map<PackId, { at: number; shownMs: number }>();
 
   /** Stops these reads, and drops what they gave: it must not come back as fresh. */
   function drop(gone: Poller<unknown>[]) {
@@ -250,7 +252,7 @@ export function createLiveSource({
   /** After each answer and each failure of a summary. */
   function summaryRead(pack: PackId) {
     awake();
-    judgedAt.delete(pack);
+    keptStates.delete(pack);
     const before = given[pack];
     const part = summaries[pack].part();
     const { data, failure } = part;
@@ -308,6 +310,7 @@ export function createLiveSource({
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
+    const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
     return feed.observe({ ...read, ruleAlerts, unreached, board: NO_BOARD });
   }
@@ -371,8 +374,8 @@ export function createLiveSource({
     if (listeners.size === 0) return;
     for (const pack of PACKS) {
       // One known to be silent turns gray with its age, and one kept already keeps its first time.
-      if (holds(given[pack].failure) || judgedAt.has(pack)) continue;
-      judgedAt.set(pack, lastRun.siteAt);
+      if (holds(given[pack].failure) || keptStates.has(pack)) continue;
+      keptStates.set(pack, { at: lastRun.siteAt, shownMs: 0 });
     }
   }
 
@@ -380,9 +383,24 @@ export function createLiveSource({
     lastRun = { at: clock.now(), siteAt: now() };
   }
 
+  const sinceRun = () => Math.abs(clock.now() - lastRun.at);
+  const hasSlept = () => sinceRun() > ASLEEP_MS;
+
+  /** In a tab shown since the page last ran: the states are kept for the time of one read, no more. */
+  function countShown() {
+    if (hasSlept()) return;
+    for (const [pack, one] of keptStates) {
+      one.shownMs += sinceRun();
+      if (one.shownMs < READ_TIMEOUT_MS) continue;
+      keptStates.delete(pack);
+      changed = true;
+    }
+  }
+
   /** Notes that the page runs, and reads everything after a sleep. */
   function awake() {
-    const slept = Math.abs(clock.now() - lastRun.at) > ASLEEP_MS;
+    if (!hidden.now()) countShown();
+    const slept = hasSlept();
     // Before the time moves on.
     if (slept) keepStates();
     runsNow();
@@ -408,6 +426,7 @@ export function createLiveSource({
   function tabChanged() {
     stopUnwanted();
     if (hidden.now()) {
+      countShown();
       keepStates();
       return;
     }

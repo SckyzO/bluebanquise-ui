@@ -578,7 +578,7 @@ describe('the states of the hosts, when the packs could not be asked', () => {
     expect(isGray(site.snapshot(), 'slurm')).toBe(true);
   });
 
-  it('turn gray when the summary is given up in its turn, after a list known to hang', async () => {
+  it('turn gray after the time of one read, though the summary waits behind a list', async () => {
     const site = await read({ [SLURM_HOSTS]: hang });
     // The list has hung once, the summary has answered since, and the list is out again.
     await pass(97 * SECOND);
@@ -586,11 +586,39 @@ describe('the states of the hosts, when the packs could not be asked', () => {
     site.answers[SUMMARIES.slurm] = hang;
     site.snapshots.length = 0;
     sleep(2 * HOUR);
-    // What is left of the time of the list, then the time of the summary.
-    await pass(2 * READ_TIMEOUT_MS - 3 * SECOND);
+    // The list is given up first, alone, and the summary leaves only then.
+    await pass(READ_TIMEOUT_MS - SECOND);
     for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
     await pass(3 * SECOND);
+    expect(site.snapshot().reads.slurmSummary.failure).toBeNull();
     expect(isGray(site.snapshot(), 'slurm')).toBe(true);
+  });
+
+  it.each([
+    ['30 s', 30 * SECOND, 2],
+    // Shorter than a tick.
+    ['half a second', SECOND / 2, 70],
+  ])('turn gray in looks of %s that never see an answer, and stay so', async (_, look, looks) => {
+    const site = await read();
+    site.answers[SUMMARIES.slurm] = hang;
+    const lookAgain = async () => {
+      site.hide(true);
+      await pass(5 * MINUTE);
+      site.hide(false);
+      await pass(look);
+    };
+    await lookAgain();
+    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+    for (let i = 1; i < looks; i++) await lookAgain();
+    // Hidden, it does not begin anew.
+    site.hide(true);
+    site.snapshots.length = 0;
+    for (let i = 0; i < 5; i++) await lookAgain();
+    expect(site.snapshots.length).toBeGreaterThan(100);
+    for (const s of site.snapshots) {
+      expect(isGray(s, 'slurm')).toBe(true);
+      expect(gray(s, 'operation')).toBe(0);
+    }
   });
 
   it('are gray at once on return for a pack that was silent before', async () => {
@@ -628,6 +656,18 @@ describe('the states of the hosts, when the packs could not be asked', () => {
     sleep(2 * HOUR);
     await pass(10 * SECOND);
     expect(site.snapshot().sources.slurm.asOf).toBeGreaterThan(START + 2 * HOUR);
+    for (const s of site.snapshots) expect(statesOf(s)).toEqual(before);
+  });
+
+  it('stay when the machine sleeps again before the first answer: a sleep is not a look', async () => {
+    const site = await read();
+    const before = statesOf(site.snapshot());
+    answerAll(site, hang);
+    for (let i = 0; i < 2; i++) {
+      sleep(2 * HOUR);
+      await pass(5 * SECOND);
+    }
+    expect(site.snapshots.length).toBeGreaterThan(1);
     for (const s of site.snapshots) expect(statesOf(s)).toEqual(before);
   });
 
