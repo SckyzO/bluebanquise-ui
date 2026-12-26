@@ -28,6 +28,11 @@ const PAGES = [
     url: '/alerts?tab=rules',
     ready: (page: Page) => page.getByRole('link', { name: /^Alerts of NodeDown: / }),
   },
+  {
+    // Its tables scroll sideways on a phone, each one then a region beside its card's.
+    url: '/slurm',
+    ready: (page: Page) => page.getByRole('table', { name: 'Out of production in Slurm' }),
+  },
 ];
 
 const VIEWPORTS = [
