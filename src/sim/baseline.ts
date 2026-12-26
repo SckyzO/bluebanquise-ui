@@ -164,17 +164,17 @@ function storePlans(w: World, now: number): void {
   plan('update', 'g[001-032]', 'Slurm 24.05.5 on partition gpu', 'jdoe', [3, 8, 14]);
 }
 
+// A job that ended well before the run; `detail` is what its pack writes of a host.
 function doneJob(
   w: World,
   pack: ActionJob['pack'],
   action: string,
   hosts: string[],
+  detail: (host: string) => string,
   by: string,
   started: number,
   reason = ''
 ): ActionJob {
-  // The Slurm pack starts a detail with the host's name.
-  const detail = (h: string) => (pack === 'slurm' ? `${h} drained` : action);
   const results = Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: detail(h) }]));
   return {
     id: uuidFromSix(w.rand),
@@ -372,9 +372,34 @@ export function baseline(w: World, now: number): void {
   for (const name of ['c301', 'c302', 'c303']) host(w, name).sup.probed = false;
 
   w.actions.push(
-    doneJob(w, 'operation', 'power off', ['c212'], 'jdoe', now - 2 * HOUR + 90e3),
-    doneJob(w, 'slurm', 'drain', ['c211', 'c212'], 'jdoe', now - 2 * HOUR - MINUTE, 'DIMM B2 swap'),
-    doneJob(w, 'supervision', 'probe', ['g013'], 'mlefevre', now - 4.5 * HOUR)
+    doneJob(
+      w,
+      'operation',
+      'power off',
+      ['c212'],
+      () => 'powered off',
+      'jdoe',
+      now - 2 * HOUR + 90e3
+    ),
+    doneJob(
+      w,
+      'slurm',
+      'drain',
+      ['c211', 'c212'],
+      (h) => `${h} drained`,
+      'jdoe',
+      now - 2 * HOUR - MINUTE,
+      'DIMM B2 swap'
+    ),
+    doneJob(
+      w,
+      'supervision',
+      'probe',
+      ['g013'],
+      () => 'every probe passed',
+      'mlefevre',
+      now - 4.5 * HOUR
+    )
   );
   w.events.sort((a, b) => b.ts - a.ts);
 
