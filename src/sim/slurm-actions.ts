@@ -8,7 +8,10 @@ import { host, type SimHost, type World } from './world';
 // The pack worker runs its wrapper node by node: the time one node takes.
 const STEP_MS = 160;
 
-/** What Slurm says of a resume it refuses (_valid_node_state_change, slurmctld/node_mgr.c). */
+/**
+ * What Slurm says of a resume it refuses (_valid_node_state_change, slurmctld/node_mgr.c). These
+ * are the words of 25.11 and later: 22.05 to 25.05 say "Invalid node state specified".
+ */
 export const notDown = (name: string) =>
   `scontrol update NodeName=${name} State=RESUME failed: slurm_update error: Invalid node state transition`;
 

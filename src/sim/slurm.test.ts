@@ -172,7 +172,8 @@ describe('drain', () => {
     const job = drain(w, ['c001', 'c002', 'c003'], 'disk swap', 'jdoe');
     const wire = () => serialize(w, w.now).packJobs.slurm.find((j) => j.job === job.id)!;
     advance(w, NOW + 160);
-    expect(wire()).toMatchObject({ state: 'running', results: {} });
+    expect(wire().state).toBe('running');
+    expect(wire().results).toEqual({});
     advance(w, NOW + 480);
     expect(wire().results).toEqual({
       c001: { ok: true, detail: 'c001 drained' },
