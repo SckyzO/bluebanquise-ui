@@ -41,7 +41,11 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
       <div className={`grid h-full auto-rows-fr gap-4 ${className ?? ''}`}>
         {SYSTEMS.map(({ id, label, icon, layer }) => {
           const state = states[id];
-          const Mark = markIcon(lookOf(style, layer, state.mark));
+          // A pack the site does not have has no state on its own layer: the dashed square of a host
+          // that is no Slurm node says the same.
+          const Mark = markIcon(
+            state.mark === null ? lookOf(style, 'slurm', 'none') : lookOf(style, layer, state.mark)
+          );
           return (
             <div key={id} role="group" aria-label={label} className="@container/tile min-w-0">
               <KpiCard

@@ -1,8 +1,9 @@
 import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
-import type { HostDetail } from '../../data/model';
+import type { HostDetail, ReadState } from '../../data/model';
 import { Panel } from '../../components/Panel';
 import { driftOf, findingsOf } from './findings';
+import { NoHostData } from './NoHostData';
 
 const COLUMNS: ColumnDef<string>[] = [
   {
@@ -22,7 +23,21 @@ const COLUMNS: ColumnDef<string>[] = [
 ];
 
 /** The drift check of the host, as the last probe pass left it. */
-export function Drift({ supervision }: { supervision: NonNullable<HostDetail['supervision']> }) {
+export function Drift({
+  supervision,
+  read,
+}: {
+  supervision: HostDetail['supervision'];
+  /** The read that gives `supervision`. */
+  read: ReadState;
+}) {
+  if (supervision === null) {
+    return (
+      <Panel title="Drift" sub="Host against inventory" fill>
+        <NoHostData read={read} />
+      </Panel>
+    );
+  }
   const drift = driftOf(supervision);
   return (
     <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false} fill>
@@ -38,7 +53,8 @@ export function Drift({ supervision }: { supervision: NonNullable<HostDetail['su
           compact
           icon={Scale}
           title="No drift result yet"
-          description="The host was never probed."
+          // A pass may have run without it: only a host with no pass was never probed.
+          description={supervision.lastProbe === null ? 'The host was never probed.' : undefined}
         />
       ) : drift.ok ? (
         <p className="flex items-center gap-2 text-sm">

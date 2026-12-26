@@ -20,7 +20,7 @@ const job: ActionJob = {
 describe('HostJobs', () => {
   it('the Job cell shows the first 8 characters of the id, the whole id on hover and to a screen reader', () => {
     const id = 'e5bda637-4b8a-41b5-84b9-3502390c1a90';
-    render(<HostJobs jobs={[{ ...job, id }]} now={5000} />);
+    render(<HostJobs jobs={[{ ...job, id }]} waiting={null} listed={false} now={5000} />);
     const cell = screen.getByRole('cell', { name: id });
     const shown = within(cell).getByText('e5bda637…');
     expect(shown).toHaveAttribute('aria-hidden', 'true');
@@ -29,17 +29,32 @@ describe('HostJobs', () => {
   });
 
   it('names each job by its action name', () => {
-    render(<HostJobs jobs={[job]} now={5000} />);
+    render(<HostJobs jobs={[job]} waiting={null} listed={false} now={5000} />);
     const cells = screen.getAllByRole('cell').map((c) => c.textContent);
     expect(cells).toContain('Operation: Next boot: network (PXE)');
   });
 
   it('says why it is empty, with no table, when the host has no action yet', () => {
-    render(<HostJobs jobs={[]} now={5000} />);
+    render(<HostJobs jobs={[]} waiting={null} listed={false} now={5000} />);
     expect(screen.getByText('No action on this host yet')).toBeInTheDocument();
     expect(
       screen.getByText('Probes, maintenances, drains and power actions run on it show up here.')
     ).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Actions on this host' })).not.toBeInTheDocument();
+  });
+
+  it('says how far it looked where BBUI knows the lists of the packs alone', () => {
+    render(<HostJobs jobs={[]} waiting={null} listed now={5000} />);
+    expect(screen.getByText('None among the last 50 jobs of each pack')).toBeInTheDocument();
+    expect(screen.queryByText('No action on this host yet')).toBeNull();
+  });
+
+  it('does not say none while a list has not come, and shows what the others have', () => {
+    const waiting = { read: { asOf: null, failure: null }, source: 'Slurm' };
+    const { rerender } = render(<HostJobs jobs={[]} waiting={waiting} listed now={5000} />);
+    expect(screen.getByText('No answer yet from Slurm.')).toBeInTheDocument();
+    expect(screen.queryByText(/None among/)).toBeNull();
+    rerender(<HostJobs jobs={[job]} waiting={waiting} listed now={5000} />);
+    expect(screen.getByRole('table', { name: 'Actions on this host' })).toBeInTheDocument();
   });
 });

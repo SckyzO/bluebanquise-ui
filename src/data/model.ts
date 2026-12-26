@@ -124,6 +124,11 @@ export interface InventoryHost {
   ibIp: string | null;
   bmcIp: string | null;
   /**
+   * The network interfaces by name, in the inventory's order, `ip` empty for one with no address:
+   * absent when nothing names them.
+   */
+  interfaces?: { name: string; ip: string }[];
+  /**
    * The GPU names of `hw_specs.gpu`, or on a live site the model of each GPU that Prometheus saw
    * in 7 days: `[]` for none, absent when the inventory does not say.
    */

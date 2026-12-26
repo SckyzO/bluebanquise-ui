@@ -227,7 +227,7 @@ describe('TodoCard', () => {
       },
       { id: 'probe', state: 'failed', failing },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
-      { id: 'endMaint', state: 'unknown', stale: { pack: 'supervision', since: null } },
+      { id: 'endMaint', state: 'unknown', stale: { pack: 'supervision', since: 'neverProbed' } },
       { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' },
     ];
     const { onOpen, onProbe } = show('c017-mockup', { steps });
@@ -547,7 +547,7 @@ describe('TodoCard', () => {
   it('says Blocked and Unknown in the state words, and links a disabled button to its reason', () => {
     const steps: ProductionStep[] = [
       { id: 'record', state: 'todo' },
-      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: 'neverProbed' } },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
     ];
     show('c017', { steps });

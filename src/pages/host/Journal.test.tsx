@@ -216,7 +216,7 @@ describe('JournalLines', () => {
   ];
 
   it('draws each line', () => {
-    render(<JournalLines host="c017" lines={lines} now={NOW} />);
+    render(<JournalLines label="Journal of c017" lines={lines} now={NOW} />);
     const items = within(screen.getByRole('list', { name: 'Journal of c017' })).getAllByRole(
       'listitem'
     );

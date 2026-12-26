@@ -1,7 +1,8 @@
 import { kindLabel } from './eventKinds';
 import type { ClusterEvent, Host, SourceId } from './model';
 import { fold } from './nodeset';
-import type { HostInput } from './production';
+import { isInstalled } from './packs';
+import { noHostDataText, type HostInput } from './production';
 
 export type JournalSource = 'note' | 'logbook' | SourceId;
 
@@ -85,6 +86,19 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
   ];
   // Stable: at an equal time the notes stay before the logbook, which stays before the events.
   return lines.sort((a, b) => b.at - a.at);
+}
+
+/**
+ * Why a host shows no event, while Supervision has given none of it; null when no event means that
+ * nothing happened. A site without Supervision waits for nothing.
+ */
+export function eventsSilence({
+  detail,
+  sources,
+}: Pick<HostInput, 'detail' | 'sources'>): string | null {
+  const { events: read } = detail.reads;
+  if (!isInstalled(sources.supervision)) return null;
+  return read.asOf === null || read.failure?.kind === 'absent' ? noHostDataText(read) : null;
 }
 
 /** The lines of the last 24 h, all of them: the count of the links row. */

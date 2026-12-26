@@ -2,7 +2,8 @@ import { DescriptionList, SectionCard } from '@sckyzo/cosmos-react';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFacts';
-import type { HostDetail, InventoryHost } from '../../data/model';
+import type { HostDetail, InventoryHost, ReadState } from '../../data/model';
+import { noHostDataText } from '../../data/production';
 import { driftOf, findingsOf } from './findings';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -33,12 +34,15 @@ export function IdentityCard({
   inventory,
   known,
   supervision,
+  read,
   partitions,
 }: {
   inventory: InventoryHost;
   /** The facts some host has: this one's are "Unknown" where it lacks them. */
   known: ReadonlySet<InventoryFact>;
   supervision: HostDetail['supervision'];
+  /** The read that gives `supervision`: null on a site without it, which has no drift to say. */
+  read: ReadState | null;
   /** The Slurm partitions of the node; empty when it is not a Slurm node. */
   partitions: string[];
 }) {
@@ -50,7 +54,7 @@ export function IdentityCard({
     (ip !== null || ibIp !== null) && 'addresses',
     bmcIp !== null && 'BMC',
     rack !== null && 'rack',
-    supervision !== null && 'drift',
+    read !== null && 'drift',
   ]
     .filter((part) => part !== false)
     .join(', ');
@@ -91,9 +95,9 @@ export function IdentityCard({
         {partitions.length > 0 && (
           <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
         )}
-        {supervision !== null && (
+        {read !== null && (
           <DescriptionList.Item label="Drift">
-            <Drift supervision={supervision} />
+            {supervision === null ? noHostDataText(read) : <Drift supervision={supervision} />}
           </DescriptionList.Item>
         )}
       </DescriptionList>

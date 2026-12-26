@@ -26,7 +26,7 @@ export interface Verdict {
   state: 'in' | 'out' | 'unknown';
   text: string;
   intent: VerdictIntent;
-  /** One line under the name: the causes out of production, the jobs in production. */
+  /** One line under the name: the causes out of production, the jobs in production. Empty for none. */
   why: string;
 }
 
@@ -82,7 +82,8 @@ function outWhy(input: HostInput, when: (t: number) => string): string {
   return parts.join('; ');
 }
 
-function jobsWhy(running: SlurmJob[]): string {
+function jobsWhy(running: SlurmJob[] | null): string {
+  if (running === null) return '';
   const [first] = running;
   if (first === undefined) return 'No job running';
   const more = running.length > 1 ? ` + ${running.length - 1} more` : '';
@@ -90,12 +91,13 @@ function jobsWhy(running: SlurmJob[]): string {
 }
 
 /**
- * What the host's name says of it. `running` is the host's running jobs, newest start first.
+ * What the host's name says of it. `running` is the host's running jobs, newest start first, null
+ * while nothing has given them.
  * `color` is `hosts.verdictColor`: it only colours a host out of production.
  */
 export function verdictOf(
   input: HostInput,
-  running: SlurmJob[],
+  running: SlurmJob[] | null,
   color: VerdictColor,
   when: (t: number) => string
 ): Verdict {
@@ -108,7 +110,10 @@ export function verdictOf(
       state: 'unknown',
       text: 'State unknown',
       intent: 'neutral',
-      why: noFreshData(production.pack, dataAt(input, production.pack), when),
+      why:
+        production.pack === null
+          ? 'No pack says whether it is in production'
+          : noFreshData(production.pack, dataAt(input, production.pack), when),
     };
   }
   const n = toHandle(input);

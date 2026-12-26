@@ -2,7 +2,19 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
-import type { Alert, ClusterEvent, Host, HostDetail, PackId, ProbeResult, Snapshot } from './model';
+import type {
+  Alert,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  PackId,
+  ProbeResult,
+  ReadState,
+  Snapshot,
+} from './model';
+import { refusalText } from './noData';
+import { holds } from './normalize/parts';
+import { isInstalled } from './packs';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -10,32 +22,51 @@ export interface HostInput {
   alerts: Alert[];
   events: ClusterEvent[];
   sources: Snapshot['sources'];
-  /** Whether the alerts answered, and when: the tile of Alertmanager waits for its silences too. */
-  reads: Pick<Snapshot['reads'], 'alerts'>;
+  /**
+   * Whether the alerts answered, and when: the tile of Alertmanager waits for its silences too. And
+   * whether Slurm gave its nodes: its tile has an age from a summary that names none.
+   */
+  reads: Pick<Snapshot['reads'], 'alerts' | 'slurmSummary'>;
   /** The snapshot's time, ms: how old a record is reads against it, never the wall clock. */
   now: number;
 }
 
 /**
  * What the production rules read of a host: its summary, and the time of each pack's data. Narrow
- * on purpose, so a page that holds a `Host` and no detail (Now) can ask them too.
+ * on purpose, so a page that holds a `Host` and no detail (Now) can ask them too. Without `reads`,
+ * a summary of Slurm that names no host reads as one that does not list this one.
  */
-export type ProductionInput = { detail: Pick<HostDetail, 'host'>; sources: Snapshot['sources'] };
+export type ProductionInput = {
+  detail: Pick<HostDetail, 'host'>;
+  sources: Snapshot['sources'];
+  reads?: Pick<Snapshot['reads'], 'slurmSummary'>;
+};
 
 /** What a rule reads of a host's whole detail, with the time of each pack's data. */
-export type HostDetailInput = Pick<HostInput, 'detail' | 'sources'>;
+export type HostDetailInput = Pick<HostInput, 'detail' | 'sources'> &
+  Pick<ProductionInput, 'reads'>;
+
+/**
+ * The time of what a pack last said of the host, else why there is none: Supervision has never
+ * probed it, or does not watch it. null while the pack has not answered.
+ */
+export type LastData = number | 'neverProbed' | 'notWatched' | null;
 
 export type Production =
   | { state: 'in' }
   | { state: 'out'; toHandle: number }
-  | { state: 'unknown'; pack: 'supervision' | 'slurm' };
+  /** `pack` is the one whose silence leaves it unknown; null when no pack speaks of the host. */
+  | { state: 'unknown'; pack: 'supervision' | 'slurm' | null };
 
 /**
  * A pack says nothing fresh of the host: it answers `unknown` for it (its data is older than three
  * refresh periods), or it never answered and has no summary, so no key on the host and a tile with
- * asOf 0. A Slurm that never answered is stale on every host: nothing tells its nodes apart.
+ * asOf 0. A Slurm that never answered, or whose summary names no host yet, is stale on every host:
+ * nothing tells its nodes apart. A pack the site does not have is never stale.
  */
-export function isStale({ detail, sources }: ProductionInput, pack: PackId): boolean {
+export function isStale({ detail, sources, reads }: ProductionInput, pack: PackId): boolean {
+  if (!isInstalled(sources[pack])) return false;
+  if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return true;
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
@@ -79,15 +110,18 @@ export function toHandle(input: ProductionInput): number {
 /** Operation is not part of it: a host powered off fails its SSH check, so Supervision says it. */
 export function productionOf(input: ProductionInput): Production {
   const { packs } = input.detail.host;
+  const watched = isInstalled(input.sources.supervision);
   const out = (pack: 'supervision' | 'slurm') =>
     !isStale(input, pack) && (packs[pack] === 'maintenance' || packs[pack] === 'error');
   if (out('supervision') || out('slurm')) return { state: 'out', toHandle: toHandle(input) };
   // Supervision vouches for every host: stale, or silent on this one, the state is unknown.
-  if (isStale(input, 'supervision') || packs.supervision !== 'ok') {
+  if (watched && (isStale(input, 'supervision') || packs.supervision !== 'ok')) {
     return { state: 'unknown', pack: 'supervision' };
   }
   // A host that fresh Slurm data does not list is not a Slurm node.
   if (isStale(input, 'slurm')) return { state: 'unknown', pack: 'slurm' };
+  // On a site without Supervision, Slurm alone tells, and only of its nodes.
+  if (!watched && packs.slurm === undefined) return { state: 'unknown', pack: null };
   return { state: 'in' };
 }
 
@@ -113,14 +147,33 @@ export function leftProductionAt(input: HostInput): number | null {
   return marks.length === 0 ? null : Math.min(...marks);
 }
 
+const notWatched = ({ failure }: ReadState) => failure?.kind === 'absent';
+
 /**
  * The time of what a pack says of the host, fresh or not: Supervision's last pass on it, as
- * Supervision has no read time of its own, else the time of the pack's data; null when it never
- * answered.
+ * Supervision has no read time of its own, else the time of the pack's data.
  */
-export function dataAt({ detail, sources }: HostDetailInput, pack: PackId): number | null {
-  if (pack === 'supervision') return detail.supervision?.lastProbe ?? null;
+export function dataAt({ detail, sources, reads }: HostDetailInput, pack: PackId): LastData {
+  if (pack === 'supervision') {
+    if (detail.supervision !== null) return detail.supervision.lastProbe ?? 'neverProbed';
+    return notWatched(detail.reads.supervision) ? 'notWatched' : null;
+  }
+  if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return null;
   return sources[pack].asOf || null;
+}
+
+const NOT_WATCHED = 'Supervision does not watch this host';
+const noDataFrom = (name: string) => `No data yet from ${name}`;
+
+/**
+ * Why there is nothing of what Supervision says of the host, in the place of it: `read` is the read
+ * of it that gave nothing.
+ */
+export function noHostDataText(read: ReadState): string {
+  if (notWatched(read)) return NOT_WATCHED;
+  const { failure } = read;
+  if (!holds(failure)) return noDataFrom(PACK_NAMES.supervision);
+  return refusalText(failure, PACK_NAMES.supervision) ?? failure.message;
 }
 
 /**
@@ -131,16 +184,15 @@ export function dataAt({ detail, sources }: HostDetailInput, pack: PackId): numb
  */
 export function noFreshData(
   pack: PackId,
-  since: number | null,
+  since: LastData,
   when: (t: number) => string,
   form: 'sentence' | 'title' = 'sentence'
 ): string {
   const name = PACK_NAMES[pack];
   const title = form === 'title';
-  if (since === null) {
-    if (pack === 'supervision') return title ? `${name}: never probed` : 'Never probed';
-    return title ? `${name}: no data yet` : `No data yet from ${name}`;
-  }
+  if (since === null) return title ? `${name}: no data yet` : noDataFrom(name);
+  if (since === 'neverProbed') return title ? `${name}: never probed` : 'Never probed';
+  if (since === 'notWatched') return title ? `${name}: does not watch this host` : NOT_WATCHED;
   const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
 }
@@ -161,7 +213,7 @@ export interface ProductionStep {
   /** Why a blocked step cannot be done yet. */
   blockedBy?: string;
   /** The pack that has no fresh data for an unknown step, and the time of its last data. */
-  stale?: { pack: 'supervision' | 'slurm'; since: number | null };
+  stale?: { pack: 'supervision' | 'slurm'; since: LastData };
   /** The record step once done: the record that did it. */
   record?: ProductionRecord;
   /** The probe step failed: the checks the last pass found failing. */

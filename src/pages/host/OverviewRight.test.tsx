@@ -1,11 +1,17 @@
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import type { ClusterEvent, HostDetail, InventoryHost, ProbeResult } from '../../data/model';
+import type {
+  ClusterEvent,
+  HostDetail,
+  InventoryHost,
+  ProbeResult,
+  ReadState,
+} from '../../data/model';
 import type { InventoryFact } from '../../data/inventoryFacts';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
@@ -60,6 +66,9 @@ function supervisionWith(probes: ProbeResult[]): HostDetail['supervision'] {
 
 const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, output: '' } as const;
 
+/** A read that answered. */
+const READ: ReadState = { asOf: 1, failure: null };
+
 const PARTITIONS = ['gpu', 'debug'];
 const ALL_FACTS: ReadonlySet<InventoryFact> = new Set(['rack', 'hw', 'os']);
 const identity = (
@@ -72,6 +81,7 @@ const identity = (
     inventory={inventory}
     known={known}
     supervision={supervision}
+    read={READ}
     partitions={partitions}
   />
 );
@@ -168,6 +178,26 @@ describe('IdentityCard', () => {
       expect(region.getByText('groups, addresses, rack, drift')).toBeInTheDocument();
       expect(terms()).not.toContain('BMC');
     });
+  });
+
+  it('says why there is no drift to say, and leaves the row out without Supervision', () => {
+    const { inventory } = detailOf('c017');
+    const card = (read: ReadState | null) => (
+      <IdentityCard
+        inventory={inventory}
+        known={ALL_FACTS}
+        supervision={null}
+        read={read}
+        partitions={[]}
+      />
+    );
+    const { rerender } = render(card({ asOf: null, failure: null }));
+    open();
+    const drift = screen.getByText('Drift');
+    expect(drift.nextElementSibling).toHaveTextContent('No data yet from Supervision');
+    rerender(card(null));
+    expect(screen.queryByText('Drift')).toBeNull();
+    expect(screen.getByText('groups, addresses, BMC, rack')).toBeInTheDocument();
   });
 
   it('drops the Partitions row when the node has none', () => {
@@ -292,6 +322,43 @@ describe('JournalCard', () => {
     expect(region.queryAllByRole('listitem')).toHaveLength(0);
   });
 
+  describe('without a store', () => {
+    const events = (reads: HostDetail['reads']['events'], list = lines(1)) => {
+      const base = hostFixture('c017');
+      const detail = {
+        ...base.detail,
+        store: null,
+        reads: { ...base.detail.reads, events: reads },
+      };
+      const input = { ...base, detail, events: list, now: NOW };
+      render(
+        <InUtc now={NOW}>
+          <JournalCard input={input} onLogbook={() => {}} />
+        </InUtc>
+      );
+      return screen.getByRole('region', { name: 'Events' });
+    };
+
+    it('is named Events, from the packs, with no badge', () => {
+      const region = within(events(READ));
+      expect(region.getByText('from the packs · 24 h')).toBeInTheDocument();
+      expect(region.queryByText('Demo')).toBeNull();
+      expect(region.getByRole('list', { name: 'Events of c017' })).toBeInTheDocument();
+      expect(region.getByRole('link', { name: 'All events' })).toHaveAttribute(
+        'href',
+        '/hosts/c017/journal'
+      );
+    });
+
+    it('says that nothing happened only once Supervision has answered', () => {
+      expect(events({ asOf: null, failure: null }, [])).toHaveTextContent(
+        'No data yet from Supervision'
+      );
+      cleanup();
+      expect(events(READ, [])).toHaveTextContent('Nothing happened in 24 h');
+    });
+  });
+
   it('All journal lines links to the Journal section', () => {
     const { region } = card(lines(1), noStore);
     const link = region.getByRole('link', { name: 'All journal lines' });
@@ -309,6 +376,7 @@ describe('the right column', () => {
           inventory={detail.inventory}
           known={ALL_FACTS}
           supervision={detail.supervision}
+          read={READ}
           partitions={detail.host.partitions}
         />
         <JournalCard input={hostFixture('c098')} onLogbook={() => {}} />

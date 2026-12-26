@@ -10,12 +10,13 @@ import {
   noFreshData,
   slurmReasonParts,
   type HostInput,
+  type LastData,
 } from './production';
 
 const ALERT_ROWS = 3;
 
 export type AttentionRow =
-  | { kind: 'stale'; pack: PackId; since: number | null }
+  | { kind: 'stale'; pack: PackId; since: LastData }
   | { kind: 'latched'; checks: ProbeResult[]; at: number | null; output: string | null }
   | { kind: 'failing'; checks: ProbeResult[]; output: string }
   | { kind: 'drained'; by: string | null; reason: string; at: number | null }

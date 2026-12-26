@@ -5,7 +5,8 @@ import { vi } from 'vitest';
 import { App } from '../../app/App';
 import type { Role } from '../../app/role';
 import { routes } from '../../app/routes';
-import { MissingContext, type SitePart } from '../../app/site';
+import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
+import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
 import { LIVE_DEFAULTS } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import type { PromQueryRangeResponse } from '../../data/wire';
@@ -74,7 +75,8 @@ export async function openLive(
   path: string,
   first: Record<string, Answer> = {},
   role: Role = 'operator',
-  config = LIVE_DEFAULTS
+  config = LIVE_DEFAULTS,
+  tools: readonly OptionalTool[] = OPTIONAL_TOOLS
 ) {
   const site = liveSite(config);
   Object.assign(site.answers, { [RANGE]: figures }, first);
@@ -82,9 +84,11 @@ export async function openLive(
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <DataSourceProvider source={site.source}>
-      <MissingContext value={NOT_READ}>
-        <App router={router} loaded={{ config, warning: null }} session={site.session} />
-      </MissingContext>
+      <ToolsContext value={new Set(tools)}>
+        <MissingContext value={NOT_READ}>
+          <App router={router} loaded={{ config, warning: null }} session={site.session} />
+        </MissingContext>
+      </ToolsContext>
     </DataSourceProvider>
   );
   await pass(SECOND);

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, LogbookEntry } from './model';
+import type { Host, LogbookEntry, PackId, ReadFailure } from './model';
 import { hostFixture, type FixtureName, type WholeInput } from './fixtures/hosts';
 import {
   dataAt,
   holdsClaim,
+  isStale,
   latchedAt,
   leftProductionAt,
   noFreshData,
+  noHostDataText,
   productionOf,
   productionRecord,
   productionSteps,
@@ -23,6 +25,27 @@ const of = (name: Parameters<typeof hostFixture>[0], on?: string) =>
 const withHost = (name: Parameters<typeof hostFixture>[0], host: Partial<Host>) => {
   const input = hostFixture(name);
   return { ...input, detail: { ...input.detail, host: { ...input.detail.host, ...host } } };
+};
+
+const ABSENT: ReadFailure = {
+  kind: 'absent',
+  message: 'Supervision is not here.',
+  since: 1,
+  count: 2,
+  refusedLogin: false,
+};
+
+/** The same host on a site that does not have these packs. */
+const without = (input: WholeInput, ...packs: PackId[]): WholeInput => {
+  const sources = { ...input.sources };
+  const said = { ...input.detail.host.packs };
+  for (const pack of packs) {
+    sources[pack] = { ...sources[pack], asOf: 0, failure: ABSENT };
+    delete said[pack];
+  }
+  const host = { ...input.detail.host, packs: said };
+  if (packs.includes('slurm')) host.slurm = null;
+  return { ...input, sources, detail: { ...input.detail, host } };
 };
 
 describe('productionOf', () => {
@@ -72,6 +95,100 @@ describe('productionOf', () => {
     const input = withHost('io01', { packs: { supervision: 'ok', operation: 'unknown' } });
     expect(productionOf(input)).toEqual({ state: 'in' });
   });
+
+  it('does not touch a host that is not a Slurm node when Slurm goes silent', () => {
+    // Its last summary stays, and turns the nodes it lists unknown.
+    expect(of('stale-slurm', 'c001')).toEqual({ state: 'unknown', pack: 'slurm' });
+    expect(of('stale-slurm', 'mg1')).toEqual({ state: 'in' });
+  });
+
+  it('waits for a Slurm whose summary names no host: nothing tells its nodes apart', () => {
+    const input = withHost('mg1', {});
+    const { reads } = input;
+    const started = { ...reads, slurmSummary: { asOf: null, failure: null } };
+    expect(productionOf(input)).toEqual({ state: 'in' });
+    expect(productionOf({ ...input, reads: started })).toEqual({ state: 'unknown', pack: 'slurm' });
+    expect(dataAt({ ...input, reads: started }, 'slurm')).toBeNull();
+  });
+
+  describe('on a site without a pack', () => {
+    it('is never stale for want of it', () => {
+      for (const pack of ['supervision', 'operation', 'slurm'] as const) {
+        expect(isStale(without(hostFixture('c001'), pack), pack)).toBe(false);
+      }
+    });
+
+    it('asks Supervision alone where there is no Slurm', () => {
+      expect(productionOf(without(hostFixture('c001'), 'slurm'))).toEqual({ state: 'in' });
+      expect(productionOf(without(hostFixture('never-probed'), 'slurm'))).toEqual({
+        state: 'unknown',
+        pack: 'supervision',
+      });
+      expect(productionSteps(without(hostFixture('c017'), 'slurm')).map((s) => s.id)).toEqual([
+        'record',
+        'probe',
+        'ack',
+        'endMaint',
+      ]);
+    });
+
+    it('asks Slurm alone where there is no Supervision', () => {
+      expect(productionOf(without(hostFixture('c001'), 'supervision'))).toEqual({ state: 'in' });
+      expect(productionOf(without(hostFixture('c098'), 'supervision'))).toEqual({
+        state: 'out',
+        toHandle: 1,
+      });
+      expect(productionOf(without(hostFixture('stale-slurm'), 'supervision'))).toEqual({
+        state: 'unknown',
+        pack: 'slurm',
+      });
+    });
+
+    it('knows nothing of a host that no pack speaks of', () => {
+      const none = { state: 'unknown', pack: null };
+      expect(productionOf(without(hostFixture('mg1'), 'supervision'))).toEqual(none);
+      expect(productionOf(without(hostFixture('c001'), 'supervision', 'slurm'))).toEqual(none);
+    });
+  });
+});
+
+describe('dataAt', () => {
+  const asks = (failure: ReadFailure | null) => {
+    const input = hostFixture('c001');
+    const reads = { ...input.detail.reads, supervision: { asOf: null, failure } };
+    return dataAt(
+      { ...input, detail: { ...input.detail, supervision: null, reads } },
+      'supervision'
+    );
+  };
+
+  it('is the last pass, or that there was none, once Supervision has given the host', () => {
+    const input = hostFixture('c001');
+    expect(dataAt(input, 'supervision')).toBe(input.detail.supervision.lastProbe);
+    expect(dataAt(hostFixture('never-probed'), 'supervision')).toBe('neverProbed');
+  });
+
+  it('is null until then, and says when the pack does not watch the host', () => {
+    expect(asks(null)).toBeNull();
+    expect(asks({ ...ABSENT, kind: 'down' })).toBeNull();
+    expect(asks(ABSENT)).toBe('notWatched');
+  });
+});
+
+describe('noHostDataText', () => {
+  const says = (failure: ReadFailure | null) => noHostDataText({ asOf: null, failure });
+
+  it('says that nothing came, then why once the failure counts', () => {
+    const down: ReadFailure = { ...ABSENT, kind: 'down', message: 'Supervision does not answer.' };
+    expect(says(null)).toBe('No data yet from Supervision');
+    expect(says({ ...down, count: 1 })).toBe('No data yet from Supervision');
+    expect(says(down)).toBe('Supervision does not answer.');
+    expect(says({ ...down, kind: 'refused' })).toBe('Your account cannot read Supervision.');
+  });
+
+  it('says that the pack does not have the host', () => {
+    expect(says(ABSENT)).toBe('Supervision does not watch this host');
+  });
 });
 
 describe('latchedAt', () => {
@@ -98,7 +215,11 @@ describe('noFreshData', () => {
   const when = () => '10:02 UTC';
 
   it('says it as a sentence, for the pill and the tiles', () => {
-    expect(noFreshData('supervision', null, when)).toBe('Never probed');
+    expect(noFreshData('supervision', 'neverProbed', when)).toBe('Never probed');
+    expect(noFreshData('supervision', 'notWatched', when)).toBe(
+      'Supervision does not watch this host'
+    );
+    expect(noFreshData('supervision', null, when)).toBe('No data yet from Supervision');
     expect(noFreshData('supervision', 1, when)).toBe(
       'No fresh data from Supervision, last pass at 10:02 UTC'
     );
@@ -107,7 +228,13 @@ describe('noFreshData', () => {
   });
 
   it("says it pack first, for the reason's prefill", () => {
-    expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: never probed');
+    expect(noFreshData('supervision', 'neverProbed', when, 'title')).toBe(
+      'Supervision: never probed'
+    );
+    expect(noFreshData('supervision', 'notWatched', when, 'title')).toBe(
+      'Supervision: does not watch this host'
+    );
+    expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: no data yet');
     expect(noFreshData('supervision', 1, when, 'title')).toBe(
       'Supervision: no fresh data, last pass at 10:02 UTC'
     );
@@ -482,7 +609,7 @@ describe('productionSteps', () => {
     ]);
     expect(stepOf(hostFixture('never-probed'), 'probe')?.stale).toEqual({
       pack: 'supervision',
-      since: null,
+      since: 'neverProbed',
     });
   });
 

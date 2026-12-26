@@ -211,11 +211,77 @@ describe('systemStates', () => {
     });
     const run = (input: HostInput) => systemStates(input, whenOf(input));
 
-    it('says no probe passed while the pass of the host is not read', () => {
-      const input = base();
-      const out = run({ ...input, detail: { ...input.detail, supervision: null } });
-      expect(out.supervision.reason).not.toMatch(/passed/);
-      expect(out.supervision.at).toBeNull();
+    const unread = (input: WholeInput): HostInput => ({
+      ...input,
+      events: [],
+      detail: { ...input.detail, supervision: null },
+    });
+
+    it('says that the details of a host that is OK have not come', () => {
+      expect(run(unread(base())).supervision).toMatchObject({
+        value: 'OK',
+        intent: 'success',
+        reason: 'No details yet from Supervision',
+        at: null,
+      });
+    });
+
+    it('names the failed checks of the summary while the details have not come', () => {
+      const error = (failed: string[], latched = false) =>
+        run(
+          unread(
+            withHost(base(), {
+              failed,
+              latched,
+              packs: { ...base().detail.host.packs, supervision: 'error' },
+            })
+          )
+        ).supervision;
+      expect(error(['ssh_check_dmesg_errors'])).toMatchObject({
+        value: 'Error',
+        intent: 'danger',
+        reason: 'Kernel errors (dmesg) failed',
+        at: null,
+      });
+      expect(error(['check_bmc', 'ssh', 'drift']).reason).toBe(
+        'BMC answers (bmc) failed and 2 more'
+      );
+      expect(error([], true).reason).toBe('Error latched');
+    });
+
+    it('names them too when the last pass read is from before they failed', () => {
+      const input = withHost(base(), {
+        failed: ['check_bmc'],
+        packs: { ...base().detail.host.packs, supervision: 'error' },
+      });
+      expect(run({ ...input, events: [] }).supervision.reason).toBe('BMC answers (bmc) failed');
+    });
+
+    it('says None for a pack that the site does not have', () => {
+      const input = withHost(base(), { packs: {}, slurm: null, power: 'unknown' });
+      const failure = {
+        kind: 'absent',
+        message: 'Not here.',
+        since: 1,
+        count: 2,
+        refusedLogin: false,
+      } as const;
+      const gone = { ...input.sources.slurm, asOf: 0, failure };
+      const sources = { ...input.sources, supervision: gone, operation: gone, slurm: gone };
+      const none = {
+        intent: 'neutral',
+        value: 'None',
+        reason: 'Not installed on this site',
+        detail: null,
+        at: null,
+        mark: null,
+      };
+      expect(run({ ...input, sources })).toMatchObject({
+        supervision: none,
+        slurm: none,
+        power: none,
+        alerts: { value: 'None firing' },
+      });
     });
 
     it('a host Supervision does not list is Unknown, not OK', () => {

@@ -40,20 +40,18 @@ function byline(line: JournalLine): string {
  * the time moves under the text.
  */
 export function JournalLines({
-  host,
+  label,
   lines,
   now,
 }: {
-  host: string;
+  /** The name of the list: "Journal of c017". */
+  label: string;
   lines: JournalLine[];
   now: number;
 }) {
   const timeZone = useTimeZone();
   return (
-    <ul
-      aria-label={`Journal of ${host}`}
-      className="@container divide-y divide-gray-100 dark:divide-white/5"
-    >
+    <ul aria-label={label} className="@container divide-y divide-gray-100 dark:divide-white/5">
       {lines.map((line) => {
         const by = byline(line);
         return (

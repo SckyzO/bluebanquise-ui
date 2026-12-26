@@ -1,7 +1,10 @@
 import { Badge, HealthCheckList, RelativeTime, type HealthCheck } from '@sckyzo/cosmos-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { HostDetail } from '../../data/model';
 import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
+import type { HostDetail, ReadState } from '../../data/model';
+import { heldError } from '../../data/refreshError';
+import { NeverProbed } from './NoHostData';
 import { ProbeSources } from './ProbeSources';
 import { groupBlocks } from './probeSources';
 
@@ -12,10 +15,13 @@ const rank = (ok: boolean | null) => (ok === false ? 0 : ok === null ? 1 : 2);
 export function Probes({
   host,
   supervision,
+  read,
   now,
 }: {
   host: string;
   supervision: NonNullable<HostDetail['supervision']>;
+  /** The read that gives `supervision`. */
+  read: ReadState;
   now: number;
 }) {
   const { config, lastProbe, probes, maintenance } = supervision;
@@ -45,11 +51,18 @@ export function Probes({
     checks.forEach(({ id }, i) => rows[i]?.toggleAttribute('data-lit', lit.includes(id)));
   }, [checks, config, litGroup]);
   const failed = probes.filter((p) => p.ok === false).length;
+  const allPassed = probes.length > 0 && probes.every((p) => p.ok === true);
   const groups = config?.groups.length ?? null;
   return (
     <div className="@container/probes">
-      {/* The card goes beside the list from 80 rem of the section's width (1 280 px), under it below. */}
-      <div className="grid grid-cols-1 items-start gap-4 @min-[80rem]/probes:grid-cols-[minmax(0,1fr)_34rem]">
+      <RefreshError error={heldError(read, 'Supervision')} className="mb-2" />
+      {/* The card goes beside the list from 80 rem of the section's width (1 280 px), under it below.
+          A site that does not give the configuration has no card: the list takes the width. */}
+      <div
+        className={`grid grid-cols-1 items-start gap-4 ${
+          config === null ? '' : '@min-[80rem]/probes:grid-cols-[minmax(0,1fr)_34rem]'
+        }`}
+      >
         <Panel
           title="Probes"
           sub={
@@ -67,7 +80,7 @@ export function Probes({
           action={
             failed > 0 ? (
               <Badge intent="danger">{failed} failed</Badge>
-            ) : lastProbe !== null ? (
+            ) : lastProbe !== null && allPassed ? (
               <Badge intent="success">All passed</Badge>
             ) : undefined
           }
@@ -82,14 +95,18 @@ export function Probes({
             ref={list}
             className="[&_li[data-lit]]:bg-brand-500/5 dark:[&_li[data-lit]]:bg-brand-500/10 [&_li[data-lit]]:shadow-[inset_3px_0_0_var(--color-brand-500)]"
           >
-            <HealthCheckList
-              ariaLabel="Probes"
-              checks={checks}
-              now={now}
-              nameWidth="14rem"
-              sort="none"
-              card={false}
-            />
+            {lastProbe === null && checks.length === 0 ? (
+              <NeverProbed />
+            ) : (
+              <HealthCheckList
+                ariaLabel="Probes"
+                checks={checks}
+                now={now}
+                nameWidth="14rem"
+                sort="none"
+                card={false}
+              />
+            )}
           </div>
         </Panel>
         {config !== null && (

@@ -112,7 +112,7 @@ describe('attentionRows', () => {
 
   it('a pack that never answered has a stale row with since null', () => {
     expect(attentionRows(hostFixture('never-probed'))).toEqual([
-      { kind: 'stale', pack: 'supervision', since: null },
+      { kind: 'stale', pack: 'supervision', since: 'neverProbed' },
     ]);
     const input = hostFixture('never-operation');
     expect(input.detail.host.packs).not.toHaveProperty('operation');
@@ -201,6 +201,7 @@ describe('attentionText', () => {
         { kind: 'bmc' },
         { kind: 'alert', alert },
         { kind: 'stale', pack: 'slurm', since: 5 },
+        { kind: 'stale', pack: 'supervision', since: 'neverProbed' },
         { kind: 'stale', pack: 'supervision', since: null },
         { kind: 'moreAlerts', count: 2 },
       ] satisfies AttentionRow[]
@@ -220,6 +221,7 @@ describe('attentionText', () => {
       'Alert NodeDown',
       'Slurm: no fresh data since at 5',
       'Supervision: never probed',
+      'Supervision: no data yet',
       '2 more firing alerts',
     ]);
   });

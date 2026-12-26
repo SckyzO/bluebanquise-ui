@@ -1,4 +1,5 @@
 import type { Params, RouteObject } from 'react-router';
+import type { Can } from '../data/source';
 import { Alerts } from '../pages/Alerts';
 import { Hosts } from '../pages/Hosts';
 import { Logs } from '../pages/Logs';
@@ -14,8 +15,8 @@ import { OnSite } from './OnSite';
 import { RequireOperator } from './RoleProvider';
 import { Shell } from './Shell';
 
-// The Topbar title of a route.
-export type RouteHandle = { title: (params: Params) => string };
+// The Topbar title of a route, on a source that can do `can`.
+export type RouteHandle = { title: (params: Params, can: Can) => string };
 
 const titled = (title: string): RouteHandle => ({ title: () => title });
 

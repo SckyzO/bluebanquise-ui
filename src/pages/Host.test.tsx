@@ -323,13 +323,15 @@ describe('the host page', () => {
     expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
   });
 
-  it('draws nothing until the source knows whether it has the host', () => {
+  it('draws the charts, whatever the section, until the source knows whether it has the host', () => {
     const source: DataSource = {
       ...createSimulatorSource(),
       hostDetail: () => ({ status: 'loading' }),
     };
-    mount('/hosts/c017', { source });
-    expect(screen.queryByRole('heading')).toBeNull();
+    mount('/hosts/c017/console', { source });
+    expect(screen.getByRole('heading', { level: 1, name: 'c017' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Metrics' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Host sections' })).toBeNull();
     expect(screen.queryByText(/No host named/)).toBeNull();
   });
 

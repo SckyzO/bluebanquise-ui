@@ -27,12 +27,16 @@ export function fromFederator(answer: FederatorHosts): InventoryHost[] {
 
 /**
  * The addresses of a host, from the interfaces of `GET /webui/cluster/api/hosts/<host>`: the first
- * that has one, and the first of those that is InfiniBand's.
+ * that has one, the first of those that is InfiniBand's, and every interface, an address or not.
  */
 export function addressesOf(
   interfaces: readonly FederatorInterface[]
-): Pick<InventoryHost, 'ip' | 'ibIp'> {
+): Pick<InventoryHost, 'ip' | 'ibIp' | 'interfaces'> {
   const used = interfaces.filter(({ ip4 }) => Boolean(ip4));
   const infiniband = used.find(({ interface: name }) => name.startsWith('ib'));
-  return { ip: used[0]?.ip4 ?? null, ibIp: infiniband?.ip4 ?? null };
+  return {
+    ip: used[0]?.ip4 ?? null,
+    ibIp: infiniband?.ip4 ?? null,
+    interfaces: interfaces.map(({ interface: name, ip4 }) => ({ name, ip: ip4 ?? '' })),
+  };
 }

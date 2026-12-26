@@ -14,24 +14,20 @@ const NAMES: Record<SitePart, string> = {
  * What needs a source, or "Not connected yet" while BBUI has no code to read it. A whole page gives
  * its `heading`, which the state does not draw: a page keeps an h1, for a screen reader and for the
  * focus after a page change. A card gives its `title`, and the state shows in a card of that title.
- * A page that can do better without the source gives what to show `instead`.
  */
 export function Needs({
   part,
   heading,
   title,
-  instead,
   children,
 }: {
   part: SitePart;
   heading?: string;
   title?: string;
-  instead?: ReactNode;
   children?: ReactNode;
 }) {
   const missing = useContext(MissingContext);
   if (!missing.includes(part)) return children;
-  if (instead !== undefined) return instead;
   const state = (
     <EmptyState
       compact={title !== undefined}

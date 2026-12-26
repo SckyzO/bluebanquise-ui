@@ -76,6 +76,45 @@ describe('verdictOf', () => {
     expect(verdictOf(drained, [], 'risk', when).intent).toBe('danger');
   });
 
+  it('names what fails from the summary, before the details of the host', () => {
+    const input = withHost(hostFixture('c330'), { failed: ['check_bmc'], latched: false });
+    const bare: HostInput = {
+      ...input,
+      events: [],
+      detail: { ...input.detail, supervision: null, store: null },
+    };
+    expect(verdictOf(bare, null, 'risk', when).why).toBe(
+      'BMC answers (bmc) failed; still takes jobs'
+    );
+  });
+
+  it('says that no pack tells, on a site where none does', () => {
+    const input = withHost(hostFixture('mg1'), { packs: { operation: 'ok' } });
+    const failure = {
+      kind: 'absent',
+      message: 'Not here.',
+      since: 1,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const supervision = { ...input.sources.supervision, asOf: 0, failure };
+    expect(
+      verdictOf({ ...input, sources: { ...input.sources, supervision } }, null, 'risk', when)
+    ).toEqual({
+      state: 'unknown',
+      text: 'State unknown',
+      intent: 'neutral',
+      why: 'No pack says whether it is in production',
+    });
+  });
+
+  it('says nothing of the jobs while nothing has given them', () => {
+    expect(verdictOf(hostFixture('c001'), null, 'risk', when)).toMatchObject({
+      text: 'In production',
+      why: '',
+    });
+  });
+
   it('N is toHandle, and the text drops it at 0', () => {
     for (const name of ['c017', 'c330'] as const) {
       const input = hostFixture(name);

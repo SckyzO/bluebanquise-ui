@@ -1,8 +1,14 @@
 import { useMemo, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router';
+import { Needs } from '../../app/notConnected';
 import { Console } from '../../components/Console';
+import { NoDataYet } from '../../components/NoDataYet';
+import { Panel } from '../../components/Panel';
+import { RefreshError } from '../../components/RefreshError';
+import { PACK_NAMES } from '../../data/actionNames';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { ActionJob, LogLine, SlurmJob, Snapshot } from '../../data/model';
+import { heldError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { useConsole } from '../../data/useConsole';
 import { Gpus } from './Gpus';
@@ -13,6 +19,7 @@ import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';
 import { JournalPage } from './JournalPage';
 import { Metrics } from './Metrics';
+import { NoHostData } from './NoHostData';
 import { OverviewTab } from './OverviewTab';
 import { Probes } from './Probes';
 import type { HostInput } from './production';
@@ -33,6 +40,8 @@ export type HostOutlet = {
   paused: boolean;
   /** The host's GPUs, null for a host with none. */
   gpus: GpuPresence | null;
+  /** The sections that this site or this host does not have. */
+  absent: ReadonlySet<HostSection>;
   onLogbook: OpenLogbook;
   /** The to-do card, while the host is out of production. */
   todo: ReactNode | undefined;
@@ -40,9 +49,16 @@ export type HostOutlet = {
 
 function ConsoleSection({ host }: { host: string }) {
   const read = useConsole(host);
+  if (read === null) return null;
+  const source = PACK_NAMES.operation;
   // An empty console would say that the log is empty: nothing says so before an answer.
-  if (read === null || read.asOf === null) return null;
-  return <Console host={host} lines={read.lines} />;
+  if (read.asOf === null) return <NoDataYet waiting={{ read, source }} />;
+  return (
+    <>
+      <RefreshError error={heldError(read, source)} className="mb-2" />
+      <Console host={host} lines={read.lines} />
+    </>
+  );
 }
 
 /**
@@ -50,12 +66,14 @@ function ConsoleSection({ host }: { host: string }) {
  * runs twice.
  */
 export function SectionPage() {
-  const { section, input, logs, jobs, actions, paused, gpus, onLogbook, todo } =
+  const { section, input, logs, jobs, actions, paused, gpus, absent, onLogbook, todo } =
     useOutletContext<HostOutlet>();
   const hosts = useSnapshot(selectHosts);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   const { detail, now } = input;
   const { name } = detail.host;
+  // The page is on its way to the Overview.
+  if (absent.has(section)) return null;
   switch (section) {
     case 'overview':
       return (
@@ -66,19 +84,28 @@ export function SectionPage() {
           jobs={jobs}
           paused={paused}
           gpus={gpus}
+          absent={absent}
           onLogbook={onLogbook}
           todo={todo}
         />
       );
     case 'probes':
-      return detail.supervision === null ? null : (
-        <Probes host={name} supervision={detail.supervision} now={now} />
+      return detail.supervision === null ? (
+        <Panel title="Probes">
+          <NoHostData read={detail.reads.supervision} />
+        </Panel>
+      ) : (
+        <Probes
+          host={name}
+          supervision={detail.supervision}
+          read={detail.reads.supervision}
+          now={now}
+        />
       );
     case 'metrics':
       return <Metrics host={name} paused={paused} />;
     case 'gpus':
-      // A host with no GPU: the page goes to the Overview once its GPU answer has come.
-      return gpus === null ? null : (
+      return (
         <Gpus
           host={name}
           inventory={detail.inventory}
@@ -87,14 +114,22 @@ export function SectionPage() {
         />
       );
     case 'jobs':
-      return <JobsTab input={input} jobs={jobs} />;
+      return (
+        <Needs part="slurmrestd" title="Jobs">
+          <JobsTab input={input} jobs={jobs} />
+        </Needs>
+      );
     case 'journal':
       return <JournalPage input={input} actions={actions} onLogbook={onLogbook} />;
     case 'logs':
-      return <HostLogs host={name} logs={logs} />;
+      return (
+        <Needs part="loki" title="Logs">
+          <HostLogs host={name} logs={logs} />
+        </Needs>
+      );
     case 'console':
       return <ConsoleSection host={name} />;
     case 'inventory':
-      return <InventoryTab detail={detail} known={known} />;
+      return <InventoryTab detail={detail} known={known} watched={!absent.has('probes')} />;
   }
 }

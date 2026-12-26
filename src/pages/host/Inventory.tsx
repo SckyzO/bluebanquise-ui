@@ -13,22 +13,24 @@ export function Inventory({
   known: ReadonlySet<InventoryFact>;
 }) {
   const rack = factText(h, 'rack', known);
+  // An inventory that does not name the interfaces has the demo's two.
+  const addresses =
+    h.interfaces ??
+    [
+      { name: 'eth0', ip: h.ip },
+      { name: 'ib0', ip: h.ibIp },
+    ].flatMap(({ name, ip }) => (ip === null ? [] : [{ name, ip }]));
   return (
     <Panel title="Inventory" sub="BlueBanquise facts">
       <DescriptionList compact>
         <DescriptionList.Item label="Groups">
           {groupTexts(h, known).join(', ')}
         </DescriptionList.Item>
-        {h.ip !== null && (
-          <DescriptionList.Item label="eth0" mono>
-            {h.ip}
+        {addresses.map(({ name, ip }) => (
+          <DescriptionList.Item key={name} label={name} mono>
+            {ip === '' ? '—' : ip}
           </DescriptionList.Item>
-        )}
-        {h.ibIp !== null && (
-          <DescriptionList.Item label="ib0" mono>
-            {h.ibIp}
-          </DescriptionList.Item>
-        )}
+        ))}
         {h.bmcIp !== null && (
           <DescriptionList.Item label="BMC" mono>
             {h.name}-bmc at {h.bmcIp}

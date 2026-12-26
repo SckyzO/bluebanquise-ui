@@ -1,16 +1,30 @@
 import { DataTable, EmptyState, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
 import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
+import { NoDataYet } from '../../components/NoDataYet';
 import { ShortJobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
+import type { Unanswered } from '../../data/noData';
 import { Panel } from '../../components/Panel';
 
 const SHOWN = 6;
 
 /** The jobs that ran on the host, newest first, with their progress while they run. */
-export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
+export function HostJobs({
+  jobs,
+  waiting,
+  listed,
+  now,
+}: {
+  jobs: ActionJob[];
+  /** A pack whose list has not come, null when they all have: only then does none mean none. */
+  waiting: Unanswered | null;
+  /** BBUI starts no job: it knows those of the packs' lists alone, which stop at 50. */
+  listed: boolean;
+  now: number;
+}) {
   const rows = useMemo(
     () => [...jobs].sort((a, b) => b.started - a.started).slice(0, SHOWN),
     [jobs]
@@ -37,12 +51,18 @@ export function HostJobs({ jobs, now }: { jobs: ActionJob[]; now: number }) {
   if (rows.length === 0) {
     return (
       <Panel title="Actions" sub="Jobs of the packs on this host" fill>
-        <EmptyState
-          compact
-          icon={Zap}
-          title="No action on this host yet"
-          description="Probes, maintenances, drains and power actions run on it show up here."
-        />
+        {waiting !== null ? (
+          <NoDataYet waiting={waiting} />
+        ) : listed ? (
+          <EmptyState compact icon={Zap} title="None among the last 50 jobs of each pack" />
+        ) : (
+          <EmptyState
+            compact
+            icon={Zap}
+            title="No action on this host yet"
+            description="Probes, maintenances, drains and power actions run on it show up here."
+          />
+        )}
       </Panel>
     );
   }

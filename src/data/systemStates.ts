@@ -1,8 +1,9 @@
 // The four tiles of the host page: what each system says of the host, as one intent, one word, one
 // sentence of reason. Pure rules over what the page already holds; the tiles only draw them.
 import { durationText } from './age';
-import { checkShort } from './checks';
+import { checkLabel, checkShort } from './checks';
 import type { Alert } from './model';
+import { isInstalled } from './packs';
 import { POWER_LOOKS } from './powerLooks';
 import {
   dataAt,
@@ -13,6 +14,7 @@ import {
   slurmReasonParts,
   SLURM_UP,
   type HostInput,
+  type LastData,
 } from './production';
 import { SLURM_LOOKS } from './slurmLooks';
 
@@ -30,9 +32,20 @@ export interface SystemState {
   detail: string | null;
   /** The time of the data the state reads, ms; null when it never answered. */
   at: number | null;
-  /** The state of the system's node map layer, whose look draws the tile's mark. */
-  mark: string;
+  /** The state of the system's node map layer, whose look draws the tile's mark; null for none. */
+  mark: string | null;
 }
+
+const NOT_INSTALLED: SystemState = {
+  intent: 'neutral',
+  value: 'None',
+  reason: 'Not installed on this site',
+  detail: null,
+  at: null,
+  mark: null,
+};
+
+const timeOf = (data: LastData): number | null => (typeof data === 'number' ? data : null);
 
 /** Alert severities, the worst first. */
 export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
@@ -42,19 +55,30 @@ export function systemStates(
   input: HostInput,
   when: (t: number) => string
 ): Record<SystemId, SystemState> {
+  const { supervision, slurm, operation } = input.sources;
   return {
-    supervision: supervisionState(input, when),
-    slurm: slurmState(input, when),
-    power: powerState(input, when),
+    supervision: isInstalled(supervision) ? supervisionState(input, when) : NOT_INSTALLED,
+    slurm: isInstalled(slurm) ? slurmState(input, when) : NOT_INSTALLED,
+    power: isInstalled(operation) ? powerState(input, when) : NOT_INSTALLED,
     alerts: alertsState(input),
   };
+}
+
+/**
+ * The first of the failed checks and how many more, "Kernel errors (dmesg) failed 3 h ago and 1
+ * more". The summary names them before the host's details come, with no time.
+ */
+function failedText(failed: { id: string; label: string }[], since: string): string {
+  const [first] = failed;
+  const more = failed.length > 1 ? ` and ${failed.length - 1} more` : '';
+  return `${first!.label} (${checkShort(first!.id)}) failed${since}${more}`;
 }
 
 function supervisionState(input: HostInput, when: (t: number) => string): SystemState {
   const { detail, events, now } = input;
   const { host, supervision } = detail;
   const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
-  const at = dataAt(input, 'supervision');
+  const said = dataAt(input, 'supervision');
   const ago = (t: number) => `${durationText(t, now)} ago`;
   const listed = isStale(input, 'supervision') ? 'unknown' : (host.packs.supervision ?? 'unknown');
   const say = (
@@ -67,11 +91,11 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     value,
     reason,
     detail: hidden,
-    at,
+    at: timeOf(said),
     mark: listed,
   });
   if (listed === 'unknown') {
-    return say('neutral', 'Unknown', noFreshData('supervision', at, when));
+    return say('neutral', 'Unknown', noFreshData('supervision', said, when));
   }
   if (listed === 'maintenance') {
     const record = supervision?.maintenance ?? null;
@@ -88,15 +112,12 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     const failed = probes.filter((p) => p.ok === false);
     const latched = latchedAt(events);
     if (failed.length > 0) {
-      const first = failed[0]!;
       const since = latched ?? lastProbe;
-      const others = failed.length - 1;
-      return say(
-        'danger',
-        'Error',
-        `${first.label} (${checkShort(first.id)}) failed${since === null ? '' : ` ${ago(since)}`}` +
-          (others > 0 ? ` and ${others} more` : '')
-      );
+      return say('danger', 'Error', failedText(failed, since === null ? '' : ` ${ago(since)}`));
+    }
+    if (host.failed.length > 0) {
+      const named = host.failed.map((id) => ({ id, label: checkLabel(id) }));
+      return say('danger', 'Error', failedText(named, ''));
     }
     return say(
       'danger',
@@ -104,6 +125,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       latched === null ? 'Error latched' : `Error latched ${ago(latched)}`
     );
   }
+  if (supervision === null) return say('success', 'OK', 'No details yet from Supervision');
   const total = probes.length;
   const passed = probes.filter((p) => p.ok === true).length;
   return say(
@@ -119,7 +141,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
 
 function slurmState(input: HostInput, when: (t: number) => string): SystemState {
   const { host } = input.detail;
-  const at = dataAt(input, 'slurm');
+  const said = dataAt(input, 'slurm');
   const ago = (t: number) => `${durationText(t, input.now)} ago`;
   const mark = isStale(input, 'slurm') ? 'unknown' : (host.slurm ?? 'none');
   const say = (intent: SystemIntent, value: string, reason: string): SystemState => ({
@@ -127,11 +149,11 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
     value,
     reason,
     detail: null,
-    at,
+    at: timeOf(said),
     mark,
   });
   if (isStale(input, 'slurm')) {
-    return say('neutral', 'Unknown', noFreshData('slurm', at, when));
+    return say('neutral', 'Unknown', noFreshData('slurm', said, when));
   }
   if (host.slurm === null) return say('neutral', 'None', 'Not a Slurm node');
   const { by, reason } = slurmReasonParts(host.slurmReason);
@@ -161,12 +183,13 @@ const POWER_INTENTS = {
 } as const satisfies Record<string, SystemIntent>;
 
 function powerState(input: HostInput, when: (t: number) => string): SystemState {
-  const at = dataAt(input, 'operation');
+  const said = dataAt(input, 'operation');
+  const at = timeOf(said);
   if (isStale(input, 'operation')) {
     return {
       intent: 'neutral',
       value: 'Unknown',
-      reason: noFreshData('operation', at, when),
+      reason: noFreshData('operation', said, when),
       detail: null,
       at,
       mark: 'unknown',

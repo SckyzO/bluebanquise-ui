@@ -264,7 +264,7 @@ describe('JournalPage', () => {
 describe('InventoryTab', () => {
   it('shows the Inventory and Drift panels, and no logbook', () => {
     const { detail } = hostFixture('c211');
-    render(<InventoryTab detail={detail} known={new Set(['rack', 'hw', 'os'])} />);
+    render(<InventoryTab detail={detail} known={new Set(['rack', 'hw', 'os'])} watched />);
     const inventory = screen.getByRole('region', { name: 'Inventory' });
     const drift = screen.getByRole('region', { name: 'Drift' });
     expect(
@@ -284,12 +284,32 @@ describe('InventoryTab', () => {
         .getAllByRole('term')
         .map((t) => [t.textContent, t.nextElementSibling?.textContent]);
     };
-    const { rerender } = render(<InventoryTab detail={bare} known={new Set()} />);
+    const { rerender } = render(<InventoryTab detail={bare} known={new Set()} watched />);
     expect(rows()).toEqual([['Groups', 'fn_compute']]);
-    rerender(<InventoryTab detail={bare} known={new Set(['rack', 'hw', 'os'])} />);
+    rerender(<InventoryTab detail={bare} known={new Set(['rack', 'hw', 'os'])} watched />);
     expect(rows()).toEqual([
       ['Groups', 'fn_compute, Unknown hardware, Unknown OS'],
       ['Rack', 'Unknown'],
     ]);
+    // The interfaces that the federator names, one with no address included.
+    const interfaces = [
+      { name: 'eno1', ip: '10.10.2.11' },
+      { name: 'eno2', ip: '' },
+    ];
+    const named = { ...bare, inventory: { ...bare.inventory, ip: '10.10.2.11', interfaces } };
+    rerender(<InventoryTab detail={named} known={new Set()} watched />);
+    expect(rows()).toEqual([
+      ['Groups', 'fn_compute'],
+      ['eno1', '10.10.2.11'],
+      ['eno2', '—'],
+    ]);
+  });
+
+  it('takes the whole width on a site with no Supervision, without the drift', () => {
+    const { detail } = hostFixture('c211');
+    render(<InventoryTab detail={detail} known={new Set()} watched={false} />);
+    expect(screen.queryByRole('region', { name: 'Drift' })).toBeNull();
+    const grid = screen.getByRole('region', { name: 'Inventory' }).parentElement!;
+    expect(grid.className).not.toMatch(/grid-cols-2/);
   });
 });

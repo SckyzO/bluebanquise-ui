@@ -1,0 +1,537 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
+import { LIVE_DEFAULTS } from '../config';
+import type { PackId } from '../data/model';
+import error422 from '../live/fixtures/error-422.json';
+import gpuInventory from '../live/fixtures/gpu-inventory.json';
+import gpuNow from '../live/fixtures/gpu-now.json';
+import hosts from '../live/fixtures/hosts.json';
+import {
+  absent,
+  ALERTS,
+  down,
+  hang,
+  hostDetail,
+  HOSTS,
+  json,
+  OPERATION_JOBS,
+  PROBE_GROUPS,
+  QUERY,
+  RANGE,
+  refuse,
+  routesOf,
+  SLURM_JOBS,
+  SUMMARIES,
+  summaryNow,
+  type Answer,
+} from '../live/fixtures/site';
+import { forbidden, openLive, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
+
+// jsdom has no scrollIntoView, which Cosmos calls.
+const realScrollIntoView = Element.prototype.scrollIntoView;
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+const MINUTE = 60 * SECOND;
+const main = () => screen.getByRole('main');
+const card = (name: string) => screen.queryByRole('region', { name });
+const tile = (name: string) => screen.getByRole('group', { name });
+const links = () =>
+  within(screen.getByRole('navigation', { name: 'Host sections' })).getAllByRole('link');
+const linkNames = () => links().map((l) => l.textContent);
+const heading = () => screen.getByRole('heading', { level: 1 });
+/** The line under the name: the verdict, and why. */
+const verdict = () => {
+  const badge = screen.getByText(/^(In production|Out of production.*|State unknown)$/);
+  return [badge.textContent, badge.closest('header, div')!.textContent] as const;
+};
+const said = () => verdict()[0];
+
+/** Each pack that the site does not have. */
+const without = (...packs: PackId[]) =>
+  Object.fromEntries(packs.map((pack) => [SUMMARIES[pack], absent]));
+
+/** The answers of a site as it is today: no groups in the host list, and no `/config`. */
+const today = (host: string): Record<string, Answer> => ({
+  [HOSTS]: () => json({ hosts: hosts.hosts.map(({ host: h, group }) => ({ host: h, group })) }),
+  [PROBE_GROUPS]: absent,
+  [routesOf(host).config]: absent,
+});
+
+/** The GPUs of g042, and none for another host. */
+const gpusOf: Answer = (query) => {
+  const asked = query.get('query')!;
+  if (!asked.includes('"')) return json(gpuInventory);
+  return json(
+    asked.includes('g042') ? gpuNow : { ...gpuNow, data: { ...gpuNow.data, result: [] } }
+  );
+};
+
+const NEVER = /Never probed|never probed|Every probe passed|All passed/;
+
+describe.each([
+  ['with the routes BBUI proposes', true],
+  ['as it is today', false],
+])('the page of a host on a live site, %s', (_, proposed) => {
+  const open = (
+    path: string,
+    answers: Record<string, Answer> = {},
+    config = LIVE_DEFAULTS,
+    tools: readonly OptionalTool[] = OPTIONAL_TOOLS
+  ) => {
+    const host = path.split('/')[0]!;
+    return openLive(
+      `/hosts/${path}`,
+      { [QUERY]: gpusOf, ...(proposed ? {} : today(host)), ...answers },
+      'operator',
+      config,
+      tools
+    );
+  };
+
+  it('opens with its verdict, its tiles, its sections and its cards', async () => {
+    await open('c017');
+    expect(heading()).toHaveTextContent('c017');
+    expect(said()).toBe('Out of production: 2 to fix');
+    expect(main()).toHaveTextContent(/Kernel errors \(dmesg\) failed/);
+    expect(tile('Supervision')).toHaveTextContent('Error');
+    expect(tile('Slurm')).toHaveTextContent('Drained');
+    expect(tile('Power')).toHaveTextContent('On');
+    expect(linkNames()).toEqual([
+      'Overview',
+      expect.stringMatching(/^Probes1\/\d+: 1 of \d+ failed$/),
+      'Metrics',
+      'Jobs',
+      'Events2: 2 in 24 h',
+      'Logs',
+      'Console',
+      'Inventory',
+    ]);
+    for (const name of ['Probes', 'Metrics', 'Jobs', 'Logs', 'Events', 'Identity']) {
+      expect(card(name), name).toBeVisible();
+    }
+  });
+
+  it('has no control, no store, and nothing of the demo', async () => {
+    await open('c018');
+    for (const name of [/Probe now/, /^Power$/, /^Actions/, /I'm on it/, 'Add']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByText('Demo')).toBeNull();
+    expect(screen.queryByText('Open in')).toBeNull();
+  });
+
+  it('has "Open in" for the links that are set', async () => {
+    const grafana = 'https://grafana.example/d/node';
+    await open('c018', {}, { ...LIVE_DEFAULTS, links: { ...LIVE_DEFAULTS.links, grafana } });
+    expect(screen.getByText('Open in')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open in Grafana' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open in Loki' })).toBeNull();
+  });
+
+  describe('its probes', () => {
+    it('come from the last pass, and from the groups where the site gives them', async () => {
+      await open('c017/probes');
+      expect(card('Probes')).toHaveTextContent(/Last pass .*, \d+ checks/);
+      expect(card('Where the probes come from') !== null).toBe(proposed);
+      expect(card('Probes')!.parentElement!.className.includes('34rem')).toBe(proposed);
+    });
+
+    it('wait for Supervision, whose summary says what fails', async () => {
+      const { answers } = await open('c017/probes', { [routesOf('c017').detail]: hang });
+      expect(card('Probes')).toHaveTextContent('No data yet from Supervision');
+      expect(linkNames()[1]).toBe('Probes1: 1 failed');
+      expect(tile('Supervision')).toHaveTextContent('ErrorKernel errors (dmesg) failed');
+      expect(main()).not.toHaveTextContent(NEVER);
+      answers[routesOf('c017').detail] = () => json(hostDetail('c017'));
+      await pass(5 * MINUTE);
+      expect(card('Probes')).toHaveTextContent('Last pass');
+    });
+
+    it('say nothing of a host that is OK before its details come', async () => {
+      await open('c018', { [routesOf('c018').detail]: hang });
+      expect(said()).toBe('In production');
+      expect(tile('Supervision')).toHaveTextContent('OKNo details yet from Supervision');
+      expect(card('Probes')).toHaveTextContent('No data yet from Supervision');
+      expect(main()).not.toHaveTextContent(NEVER);
+    });
+
+    it('are none that Supervision has of a host it does not watch', async () => {
+      const gone = {
+        [SUMMARIES.supervision]: () => json(summaryNow('supervision', { mg1: null })),
+        [routesOf('mg1').detail]: absent,
+        [routesOf('mg1').events]: absent,
+      };
+      const { router } = await open('mg1', gone);
+      const NOT_WATCHED = 'Supervision does not watch this host';
+      expect(said()).toBe('State unknown');
+      expect(tile('Supervision')).toHaveTextContent(`Unknown${NOT_WATCHED}`);
+      for (const name of ['Probes', 'Events']) expect(card(name)).toHaveTextContent(NOT_WATCHED);
+      await act(() => router.navigate('/hosts/mg1/probes'));
+      expect(card('Probes')).toHaveTextContent(NOT_WATCHED);
+      await act(() => router.navigate('/hosts/mg1/inventory'));
+      expect(card('Drift')).toHaveTextContent(NOT_WATCHED);
+      expect(main()).not.toHaveTextContent(NEVER);
+    });
+
+    it('are "Never probed" when Supervision says so', async () => {
+      const detail = hostDetail('c018');
+      const never = {
+        ...detail,
+        summary: { ...detail.summary, last_probe: null },
+        probes: null,
+      };
+      await open('c018', {
+        [SUMMARIES.supervision]: () =>
+          json(summaryNow('supervision', { c018: { state: 'unknown', text: 'never probed' } })),
+        [routesOf('c018').detail]: () => json(never),
+      });
+      expect(tile('Supervision')).toHaveTextContent('UnknownNever probed');
+      expect(card('Probes')).toHaveTextContent(
+        /Never probedThe loop has not reached this host yet\.$/
+      );
+    });
+
+    it('say why they never came, once the failure counts', async () => {
+      await open('c017/probes', { [routesOf('c017').detail]: forbidden });
+      expect(card('Probes')).toHaveTextContent('Your account cannot read Supervision.');
+    });
+
+    it('stay when a later read fails, and say so', async () => {
+      const { answers } = await open('c017/probes');
+      expect(main()).not.toHaveTextContent('Could not refresh');
+      answers[routesOf('c017').detail] = down;
+      await pass(5 * MINUTE);
+      expect(main()).toHaveTextContent('Could not refresh: The tool does not answer');
+      expect(card('Probes')).toHaveTextContent('Last pass');
+    });
+  });
+
+  describe('while the packs do not answer', () => {
+    it('draws the charts, and never says that a probe ran or did not', async () => {
+      const { router } = await open('c017', PACKS_DOWN);
+      await pass(40 * SECOND);
+      expect(said()).toBe('State unknown');
+      expect(verdict()[1]).toContain('No data yet from Supervision');
+      for (const name of ['Supervision', 'Slurm', 'Power']) {
+        expect(tile(name)).toHaveTextContent(/Unknown.*No data yet from/);
+      }
+      for (const section of ['', '/probes', '/journal', '/inventory', '/metrics']) {
+        await act(() => router.navigate(`/hosts/c017${section}`));
+        expect(main(), section).not.toHaveTextContent(NEVER);
+        expect(main(), section).not.toHaveTextContent(/Nothing happened|No event yet|not enabled/);
+      }
+      expect(within(card('Metrics')!).getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    });
+
+    it('keeps "State unknown" for a node of a silent Slurm, and not for another host', async () => {
+      const { answers, router } = await open('c018');
+      expect(said()).toBe('In production');
+      answers[SUMMARIES.slurm] = down;
+      await pass(5 * MINUTE);
+      expect(said()).toBe('State unknown');
+      expect(verdict()[1]).toMatch(/No fresh data from Slurm since/);
+      await act(() => router.navigate('/hosts/mg1'));
+      await pass(SECOND);
+      expect(said()).toBe('In production');
+      expect(tile('Slurm')).toHaveTextContent('NoneNot a Slurm node');
+    });
+
+    it('waits for a Slurm that has not read its nodes yet', async () => {
+      const started = () => json({ ...summaryNow('slurm'), hosts: {} });
+      await open('c018', { [SUMMARIES.slurm]: started });
+      expect(said()).toBe('State unknown');
+      expect(tile('Slurm')).toHaveTextContent('UnknownNo data yet from Slurm');
+    });
+
+    it('keeps its verdict on the return to a tab hidden 5 minutes', async () => {
+      const { answers, hide } = await open('c018');
+      expect(said()).toBe('In production');
+      act(() => hide(true));
+      // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+      for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+      for (const url of Object.values(SUMMARIES)) answers[url] = hang;
+      act(() => hide(false));
+      for (let i = 0; i < 5; i++) {
+        expect(said()).toBe('In production');
+        await pass(200);
+      }
+    });
+  });
+
+  describe('on a site without a pack', () => {
+    const NOT_INSTALLED = 'NoneNot installed on this site';
+
+    it('says "In production" from Supervision alone, without Slurm', async () => {
+      const { router } = await open('c018', without('slurm'));
+      expect(said()).toBe('In production');
+      expect(tile('Slurm')).toHaveTextContent(NOT_INSTALLED);
+      expect(card('Jobs')).toBeNull();
+      expect(linkNames()).not.toContain('Jobs');
+      await act(() => router.navigate('/hosts/c018/jobs'));
+      expect(router.state.location.pathname).toBe('/hosts/c018');
+    });
+
+    it('asks Slurm alone without Supervision, and speaks of no probe', async () => {
+      const idle = summaryNow('slurm', { c018: { state: 'ok', text: 'idle' } });
+      const { asked, router } = await open('c018', {
+        ...without('supervision'),
+        [SUMMARIES.slurm]: () => json(idle),
+      });
+      expect(said()).toBe('In production');
+      expect(tile('Supervision')).toHaveTextContent(NOT_INSTALLED);
+      expect(card('Probes')).toBeNull();
+      expect(linkNames()[1]).toBe('Metrics');
+      // The events of the other packs would show there: nothing is waited for.
+      expect(card('Events')).toHaveTextContent('Nothing happened in 24 h');
+      fireEvent.click(within(card('Identity')!).getByRole('button', { name: /Toggle/ }));
+      expect(card('Identity')).not.toHaveTextContent(/drift/i);
+      await act(() => router.navigate('/hosts/c018/inventory'));
+      expect(card('Drift')).toBeNull();
+      await act(() => router.navigate('/hosts/c018/probes?range=6h'));
+      await pass(100);
+      expect(router.state.location).toMatchObject({ pathname: '/hosts/c018', search: '?range=6h' });
+      expect(heading()).toHaveFocus();
+      expect(asked).not.toContain(routesOf('c018').detail);
+    });
+
+    it('does not know the state of a host that Slurm does not list, without Supervision', async () => {
+      await open('mg1', without('supervision'));
+      expect(said()).toBe('State unknown');
+      expect(verdict()[1]).toContain('No pack says whether it is in production');
+    });
+
+    it('has no power and no console without Operation', async () => {
+      const { router } = await open('c018/console', without('operation'));
+      expect(router.state.location.pathname).toBe('/hosts/c018');
+      expect(tile('Power')).toHaveTextContent(NOT_INSTALLED);
+      expect(linkNames()).not.toContain('Console');
+    });
+
+    it('still draws the page with none of them', async () => {
+      await open('c018', without('supervision', 'operation', 'slurm'));
+      expect(said()).toBe('State unknown');
+      expect(linkNames()).toEqual(['Overview', 'Metrics', 'Events', 'Logs', 'Inventory']);
+      const { router } = await open('c018/journal', without('supervision', 'operation', 'slurm'));
+      expect(router.state.location.pathname).toBe('/hosts/c018/journal');
+    });
+  });
+
+  describe('its events', () => {
+    it('are those of the packs, with nothing to filter nor to add', async () => {
+      await open('c017/journal');
+      const events = card('Events')!;
+      expect(within(events).getAllByRole('listitem')).toHaveLength(2);
+      expect(within(events).getByText('Error: Failed: ssh_check_dmesg_errors')).toBeVisible();
+      expect(within(events).queryByRole('radiogroup')).toBeNull();
+      expect(within(events).queryByRole('textbox')).toBeNull();
+      expect(screen.getByRole('banner')).toHaveTextContent('c017 · Events');
+      expect(main()).not.toHaveTextContent(/Journal|logbook/i);
+    });
+
+    it('are not "none" before Supervision answers', async () => {
+      const { answers } = await open('c018/journal', { [routesOf('c018').events]: hang });
+      expect(card('Events')).toHaveTextContent('No data yet from Supervision');
+      expect(main()).not.toHaveTextContent('No event yet.');
+      answers[routesOf('c018').events] = () => json({ events: [] });
+      await pass(5 * MINUTE);
+      expect(card('Events')).toHaveTextContent('No event yet.');
+    });
+
+    it('stay when a later read fails, and say so', async () => {
+      const { answers } = await open('c017/journal');
+      answers[routesOf('c017').events] = down;
+      await pass(5 * MINUTE);
+      expect(card('Events')).toHaveTextContent('Could not refresh: The tool does not answer');
+      expect(within(card('Events')!).getAllByRole('listitem')).toHaveLength(2);
+    });
+
+    it('go with the jobs of the packs, as far as their lists go', async () => {
+      await open('g042/journal', { [OPERATION_JOBS]: () => json({ jobs: [] }) });
+      expect(card('Actions')).toHaveTextContent('None among the last 50 jobs of each pack');
+    });
+
+    it('do not say that no job ran while a list has not come', async () => {
+      await open('g042/journal', {
+        [OPERATION_JOBS]: () => json({ jobs: [] }),
+        [SLURM_JOBS]: hang,
+      });
+      expect(card('Actions')).toHaveTextContent('No answer yet from Slurm.');
+      expect(card('Actions')).not.toHaveTextContent('None among');
+    });
+  });
+
+  describe('its console', () => {
+    it('shows the log', async () => {
+      await open('c017/console');
+      expect(screen.getByRole('log', { name: 'Console of c017' })).toHaveTextContent('c017 login:');
+    });
+
+    it("gives the pack's own sentence for a host with no log", async () => {
+      const error = 'No console log for c017.';
+      await open('c017/console', { [routesOf('c017').console]: () => json({ error }, 404) });
+      expect(main()).toHaveTextContent(`No data yet${error}`);
+      expect(screen.queryByRole('log')).toBeNull();
+    });
+
+    it('keeps the lines when a later read fails, and says so', async () => {
+      const { answers } = await open('c017/console');
+      answers[routesOf('c017').console] = down;
+      await pass(MINUTE);
+      expect(main()).toHaveTextContent('Could not refresh: The tool does not answer');
+      expect(screen.getByRole('log', { name: 'Console of c017' })).toHaveTextContent('c017 login:');
+    });
+  });
+
+  describe('what BBUI does not read yet', () => {
+    it('says so of the jobs and the logs, and nothing of their number', async () => {
+      const { router } = await open('c018');
+      const needs = (name: string, tool: string) =>
+        expect(card(name)).toHaveTextContent(
+          `Not connected yetThis card needs ${tool}. It comes with a next version.`
+        );
+      needs('Jobs', 'slurmrestd');
+      needs('Logs', 'Loki');
+      expect(linkNames()).toContain('Jobs');
+      expect(main()).not.toHaveTextContent(/No job|0 running/);
+      await act(() => router.navigate('/hosts/c018/jobs'));
+      needs('Jobs', 'slurmrestd');
+      await act(() => router.navigate('/hosts/c018/logs'));
+      needs('Logs', 'Loki');
+    });
+  });
+
+  it('promises no jobs and no logs on a site without slurmrestd and Loki', async () => {
+    const { router } = await open('c018', {}, LIVE_DEFAULTS, []);
+    expect(linkNames()).toEqual(expect.not.arrayContaining(['Jobs', 'Logs']));
+    expect(main()).not.toHaveTextContent('Not connected yet');
+    await act(() => router.navigate('/hosts/c018/logs'));
+    expect(router.state.location.pathname).toBe('/hosts/c018');
+  });
+
+  it('gives the addresses under the names of the federator', async () => {
+    const { router } = await open('c017');
+    fireEvent.click(within(card('Identity')!).getByRole('button', { name: /Toggle/ }));
+    const rows = (name: string) =>
+      Object.fromEntries(
+        within(card(name)!)
+          .getAllByRole('term')
+          .map((t) => [t.textContent, t.nextElementSibling!.textContent])
+      );
+    expect(rows('Identity')).toMatchObject({ Address: '10.10.0.17', InfiniBand: '10.20.0.17' });
+    expect(rows('Identity')).not.toHaveProperty('BMC');
+    await act(() => router.navigate('/hosts/c017/inventory'));
+    expect(rows('Inventory')).toMatchObject({ eno1: '10.10.0.17', ib0: '10.20.0.17' });
+    for (const row of ['eth0', 'BMC']) expect(rows('Inventory')).not.toHaveProperty(row);
+  });
+
+  it('shows the four GPUs of a host that has them, with no threshold it was not given', async () => {
+    const { router } = await open('g042');
+    expect(card('GPUs')).toBeVisible();
+    await act(() => router.navigate('/hosts/g042/gpus'));
+    await pass(SECOND);
+    const gpus = within(card('GPUs')!);
+    expect(gpus.getByText(/^4 × NVIDIA H100 80GB HBM3 · /)).toBeVisible();
+    for (const i of [0, 1, 2, 3]) expect(gpus.getAllByText(`GPU ${i}`)[0]).toBeVisible();
+    expect(gpus.queryByText(/warn above/)).toBeNull();
+  });
+
+  it('watches the host for as long as its page is open', async () => {
+    const { asked, router } = await open('c018');
+    expect(asked).toContain(routesOf('c018').detail);
+    await act(() => router.navigate('/hosts'));
+    asked.length = 0;
+    await pass(5 * MINUTE);
+    expect(asked).not.toContain(routesOf('c018').detail);
+  });
+});
+
+describe('the page of a host before the host list answers', () => {
+  it('has the name, the range and the four charts, whatever the section', async () => {
+    await openLive('/hosts/c017/logs', { [HOSTS]: down });
+    await pass(40 * SECOND);
+    expect(heading()).toHaveTextContent('c017');
+    expect(screen.getByRole('combobox', { name: 'Time range' })).toBeVisible();
+    const charts = within(card('Metrics')!);
+    expect(charts.getAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(charts.getAllByText('now')).toHaveLength(4);
+    expect(screen.queryByText(/No host named/)).toBeNull();
+  });
+
+  it('says that there is no such host only once the list has come', async () => {
+    let release = () => {};
+    await openLive('/hosts/zz9', {
+      [HOSTS]: () => new Promise((resolve) => (release = () => resolve(json(hosts)))),
+    });
+    expect(screen.queryByText(/No host named/)).toBeNull();
+    expect(heading()).toHaveTextContent('zz9');
+    act(release);
+    await pass(2 * SECOND);
+    expect(screen.getByText('No host named zz9')).toBeVisible();
+    expect(heading()).toHaveTextContent('zz9');
+    expect(card('Metrics')).toBeNull();
+  });
+});
+
+describe('the charts of a host on a live site', () => {
+  it('give the sentence of Prometheus on a question it rejects', async () => {
+    await openLive('/hosts/c017/metrics', {
+      [RANGE]: () => json(error422, 422),
+      [QUERY]: hang,
+      [ALERTS]: hang,
+    });
+    expect(within(card('Metrics')!).getAllByText(error422.error)).toHaveLength(4);
+  });
+
+  describe('once the login is refused', () => {
+    const SAID = /Could not|BBUI refused|login/;
+    const charts = () => within(card('Metrics')!);
+
+    it.each([
+      ['a read of Alertmanager', ALERTS],
+      ['a chart', RANGE],
+    ])('by %s, stay, with the time they stop at', async (_, url) => {
+      const { answers } = await openLive('/hosts/g042/metrics');
+      answers[url] = refuse;
+      await pass(MINUTE);
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Your login is no longer accepted\./);
+      expect(card('Metrics')).not.toHaveTextContent(SAID);
+      expect(charts().queryAllByText('now')).toHaveLength(0);
+      expect(charts().getAllByText(/^min .* avg .* max /)).toHaveLength(4);
+    });
+
+    it('by the GPUs, keep the table', async () => {
+      const { answers } = await openLive('/hosts/g042/gpus');
+      answers[QUERY] = refuse;
+      await pass(MINUTE);
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Your login is no longer accepted\./);
+      expect(card('GPUs')).not.toHaveTextContent(SAID);
+      expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
+    });
+
+    it('say nothing when they never had an answer', async () => {
+      await openLive('/hosts/c017/metrics', { [RANGE]: refuse });
+      await pass(20 * SECOND);
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Your login is no longer accepted\./);
+      expect(charts().getAllByText('—')).toHaveLength(4);
+      expect(card('Metrics')).not.toHaveTextContent(SAID);
+      expect(card('Metrics')).not.toHaveTextContent(/min \d/);
+    });
+  });
+});
+
+it('sends no request of the operator level for a viewer', async () => {
+  const { asked } = await openLive('/hosts/c017', {}, 'viewer');
+  await pass(MINUTE);
+  const routes = Object.values(routesOf('c017'));
+  expect(asked.filter((path) => routes.includes(path))).toEqual([]);
+  expect(main()).toHaveTextContent('Host pages need the operator level');
+});

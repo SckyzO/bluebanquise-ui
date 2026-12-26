@@ -1,7 +1,10 @@
-import { Badge, EmptyState, RelativeTime } from '@sckyzo/cosmos-react';
-import { Check, CircleCheck, ClipboardCheck } from 'lucide-react';
+import { Badge, RelativeTime } from '@sckyzo/cosmos-react';
+import { Check, CircleCheck } from 'lucide-react';
+import { RefreshError } from '../../components/RefreshError';
 import { checkShort } from '../../data/checks';
-import type { HostDetail, ProbeResult } from '../../data/model';
+import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
+import { heldError } from '../../data/refreshError';
+import { NeverProbed, NoHostData } from './NoHostData';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -43,25 +46,37 @@ function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number;
 /** The Overview's Probes card: what fails, what never ran, and the passed ones on one line. */
 export function ProbesSummary({
   supervision,
+  read,
   now,
 }: {
-  supervision: NonNullable<HostDetail['supervision']>;
+  supervision: HostDetail['supervision'];
+  /** The read that gives `supervision`. */
+  read: ReadState;
   now: number;
 }) {
+  if (supervision === null) {
+    return (
+      <OverviewCard
+        title="Probes"
+        icon={SECTION_ICONS.probes}
+        action={<SectionLink section="probes">All</SectionLink>}
+        fill
+      >
+        <NoHostData read={read} />
+      </OverviewCard>
+    );
+  }
   const { lastProbe, probes } = supervision;
   const failed = probes.filter((p) => p.ok === false);
   const unknown = probes.filter((p) => p.ok === null);
   const passed = probes.filter((p) => p.ok === true);
-  const action = <SectionLink section="probes">All {probes.length}</SectionLink>;
+  // With no configuration, nothing says how many checks a host never probed has.
+  const all = probes.length === 0 ? 'All' : `All ${probes.length}`;
+  const action = <SectionLink section="probes">{all}</SectionLink>;
   if (lastProbe === null) {
     return (
       <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action} fill>
-        <EmptyState
-          compact
-          icon={ClipboardCheck}
-          title="Never probed"
-          description="The loop has not reached this host yet. Probe now runs its checks."
-        />
+        <NeverProbed />
       </OverviewCard>
     );
   }
@@ -92,6 +107,7 @@ export function ProbesSummary({
       }
       action={action}
     >
+      <RefreshError error={heldError(read, 'Supervision')} className="mb-1" />
       {allPassed ? (
         <div className="@container">
           <ul
