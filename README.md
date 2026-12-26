@@ -303,7 +303,7 @@ The browser asks the packs itself, at `/webui/<pack>/api/` on the same address, 
 - **Every role** reads the summary of each pack, `api/summary`.
 - **An operator** also reads Slurm's nodes and the last jobs of Operation and Slurm every 30 seconds, and Supervision's hosts every 2 minutes, or at once when its summary changes a host. A viewer sends no request to these routes: they have no Slurm page, no reason and no job.
 - **A pack that is not there.** When the summary of a pack is a 404, the pack counts as not installed: its tile says so, and its columns, its map layer and, for Slurm, its page are gone.
-- **A pack that says nothing.** A request that hangs is given up after 35 seconds, and the pack is then left alone for 2 minutes. One that refuses a login BBUI accepts is left alone for 10. Its hosts turn gray once its data is older than three of its refresh periods. While Supervision is installed and has never answered, no host reads OK: each is Unknown, unless another pack puts it in error or in maintenance. The Hosts OK tile then gives no figure.
+- **A pack that says nothing.** A request that hangs is given up after 35 seconds, and the pack is then left alone for 2 minutes. One that refuses a login BBUI accepts is left alone for 10. When it is Operation or Slurm, the general state of the hosts does without it, and the map says so: "Not on the map: Slurm (unavailable)." A node that only Slurm had drained then reads OK. The pack's own layer and columns keep its last data, and turn gray once it is older than three of its refresh periods. When Supervision is silent, its hosts turn gray by the same age. While Supervision is installed and has never answered, no host reads OK: each is Unknown, unless another pack puts it in error or in maintenance. The Hosts OK tile then gives no figure.
 
 The packs of today work as they are. The groups of each host in the federator's list, and Supervision's `api/groups`, are [proposals to BlueBanquise](lab/reference/README.md): without them, Hosts has no Groups tab, and no rack, hardware or OS is known. Set [`slurm.timeZone`](#the-slurm-servers-time-zone) to the zone of the Slurm server.
 
@@ -696,7 +696,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - A host adds up the checks of every inventory group it is in, in the order `bluebanquise_supervision_checks` writes them. For one probe or action name the later group wins, and the drift check and the SSH user come from the last group that sets them.
 - A host powered off is not an error for Operation. A BMC that does not answer is.
 - Data older than 3 x the pack's refresh period is unknown (gray), never green.
-- The federated state has the priority maintenance > error > unknown > ok. A pack with nothing to say about a host does not count.
+- The federated state has the priority maintenance > error > unknown > ok. A pack with nothing to say about a host does not count. A pack that does not answer is not used, and the map names it. Supervision is the exception: its hosts turn gray with the age of its data.
 - In Slurm, drained and draining nodes are maintenance, down nodes are error.
 - A drain reason is stored as `[<user>] <reason>`.
 - A viewer gets the summaries only.
@@ -938,7 +938,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 ## Known limitations
 
 - Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and shows only what the packs, Alertmanager, Prometheus and the federator give. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
-- On a live site, while a list of a pack hangs, that pack's summary is read about every 2 min 30, not every 30 s: with one of Slurm's lists, whose pack refreshes every 30 s, its nodes are then gray about half of the time, for more than a minute at a stretch.
+- On a live site, while a list of a pack hangs, that pack's summary is read about every 2 min 30, not every 30 s: with one of Slurm's lists, the general state then does without Slurm for about 2 minutes, takes it back for about half a minute, and so on. A node that only Slurm has drained goes from Maintenance to OK and back.
 - BBUI reads the summary of a pack every 30 seconds, and a host turns gray once its data is older than three refresh periods of its pack. With a refresh period under about 15 seconds, hosts can turn gray between two reads.
 - Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.
 - Back today, on Operations, reads the journal's End maintenance and Resume entries: actions run outside BBUI leave no entry, so their nodes do not show there.

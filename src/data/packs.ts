@@ -1,7 +1,8 @@
 // Which packs a site has, and which of them have answered.
 import { PACK_NAMES } from './actionNames';
-import type { PackId, Snapshot, SourceTile } from './model';
+import type { PackId, ReadFailure, Snapshot, SourceTile } from './model';
 import { waitingForHosts, type Unanswered } from './noData';
+import { holds } from './normalize/parts';
 
 /**
  * False for a pack whose summary is a 404. True while it has not answered: its tile then has no age
@@ -20,6 +21,20 @@ const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 export const SUMMARY_READS = PACKS.map(
   (pack) => ({ key: `${pack}Summary`, source: PACK_NAMES[pack] }) as const
 );
+
+/**
+ * Whether the federated state does without a pack, as the federator's map does, for a summary that
+ * has a failure that holds. Never Supervision: without it no host reads OK, so its hosts turn gray
+ * with the age of its data.
+ */
+export const isLeftOut = (pack: PackId, summary: { failure: ReadFailure | null }): boolean =>
+  pack !== 'supervision' && holds(summary.failure);
+
+/** The packs of the site that the federated state does without, by name. */
+export const leftOutPacks = ({ sources, reads }: Snapshot): string[] =>
+  PACKS.filter((p) => isInstalled(sources[p]) && isLeftOut(p, reads[`${p}Summary`])).map(
+    (p) => PACK_NAMES[p]
+  );
 
 /**
  * What a screen that gives the state of the hosts waits for: the host list, then the packs; null

@@ -717,6 +717,58 @@ describe('the map of a live site', () => {
   });
 });
 
+describe.each(BOTH)('the general state without a pack that does not answer, as %s', (role) => {
+  const drained = { c018: { state: 'maintenance', text: 'drained: [jdoe] DIMM swap' } } as const;
+  const LEFT_OUT = /Not on the map: [^.]*\./;
+
+  it(
+    'takes the word of the other packs, and names it on the map',
+    async () => {
+      const { answers } = await openLive(
+        '/',
+        { [SUMMARIES.slurm]: () => json(summaryNow('slurm', drained)) },
+        role
+      );
+      expect(host('c018')).toHaveAccessibleName('c018, Maintenance');
+      expect(map()).not.toHaveTextContent('Not on the map');
+      answers[SUMMARIES.slurm] = down;
+      // Two failures, then three refresh periods of the pack: its data is old.
+      for (const wait of [62, 90]) {
+        await pass(wait * SECOND);
+        expect(host('c018')).toHaveAccessibleName('c018, OK');
+        expect(host('c017')).toHaveAccessibleName('c017, Error');
+        expect(tile('Hosts OK')).toHaveTextContent('3 / 6');
+        expect(map()).toHaveTextContent('Not on the map: Slurm (unavailable).');
+      }
+      layer('slurm');
+      expect(host('c018')).toHaveAccessibleName('c018, Unknown or old data');
+      expect(map()).not.toHaveTextContent('Not on the map');
+      layer('fed');
+      answers[SUMMARIES.slurm] = () => json(summaryNow('slurm', drained));
+      await pass(31 * SECOND);
+      expect(host('c018')).toHaveAccessibleName('c018, Maintenance');
+      expect(map()).not.toHaveTextContent('Not on the map');
+    },
+    OUTAGE_TIMEOUT
+  );
+
+  it('names every pack left out, and never Supervision', async () => {
+    await openLive('/', { ...PACKS_DOWN, [SUMMARIES.operation]: forbidden }, role);
+    // One failure of Slurm says nothing yet.
+    expect(map().textContent).toMatch('Not on the map: Operation (unavailable).');
+    await pass(31 * SECOND);
+    expect(LEFT_OUT.exec(map().textContent)?.[0]).toBe(
+      'Not on the map: Operation and Slurm (unavailable).'
+    );
+  });
+
+  it('names none that is not installed', async () => {
+    await openLive('/', SUPERVISION_ONLY, role);
+    await pass(31 * SECOND);
+    expect(map()).not.toHaveTextContent('Not on the map');
+  });
+});
+
 describe.each(BOTH)('a site with Slurm only, as %s', (role) => {
   it('draws what Slurm says, and nothing of the other packs', async () => {
     await openLive('/', { [SUMMARIES.supervision]: absent, [SUMMARIES.operation]: absent }, role);

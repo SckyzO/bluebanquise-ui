@@ -660,6 +660,62 @@ describe('fromWire', () => {
       });
     });
 
+    // The federator's rule: old data is gray, a pack that does not answer is not used.
+    describe('a pack that does not answer', () => {
+      const refused: ReadFailure = { ...failure, kind: 'refused' };
+      const aged = (part: Part<SummaryV1>): Part<SummaryV1> => {
+        const data = part.data!;
+        const old = Object.entries(data.hosts).map(([name, h]) => [name, { ...h, as_of: T - 91 }]);
+        return { ...part, at: NOW, data: { ...data, hosts: Object.fromEntries(old) } };
+      };
+      const silent = (id: keyof WireParts['summaries'], why: ReadFailure | null, old: boolean) => {
+        const { summaries } = why === null ? whole() : summaryBut(id, { failure: why });
+        const part = summaries[id];
+        return snap({ summaries: { ...summaries, [id]: old ? aged(part) : part } });
+      };
+
+      it.each([
+        ['is silent', failure, false],
+        ['is silent, with old data', failure, true],
+        ['refuses the account', refused, false],
+      ])('is left out of the state of its hosts when it %s', (_, why, old) => {
+        const [, b] = silent('slurm', why, old).hosts;
+        // The others call it OK. What Slurm said last stays on its own layer.
+        expect(b).toMatchObject({ fed: 'ok', slurm: 'down' });
+        expect(b.packs.slurm).toBe(old ? 'unknown' : 'error');
+      });
+
+      it.each([
+        ['one failure', once, false, 'error'],
+        ['old data in a good answer', null, true, 'unknown'],
+      ] as const)('still counts after %s', (_, why, old, fed) => {
+        expect(silent('slurm', why, old).hosts[1].fed).toBe(fed);
+      });
+
+      it('hides no error of its own under a maintenance', () => {
+        const [first] = wire.supervisionHosts.hosts;
+        const list = { ...wire.supervisionHosts, hosts: [first] };
+        const supervisionHosts = { data: list, at: NOW, failure: null };
+        // Operation finds the BMC of c in error.
+        expect(snap({ supervisionHosts }).hosts[2].hiddenError).toBe(true);
+        const s = snap({ supervisionHosts, ...summaryBut('operation', { failure }) });
+        expect(s.hosts[2]).toMatchObject({ fed: 'maintenance', hiddenError: false });
+      });
+
+      it('leaves gray a host that no other pack knows', () => {
+        const { summaries } = summaryBut('slurm', { failure });
+        const gone = { ...NO_PART, failure: absent(2) };
+        const s = snap({ summaries: { ...summaries, supervision: gone, operation: gone } });
+        expect(s.hosts.map((h) => h.fed)).toEqual(Array(4).fill('unknown'));
+      });
+
+      it('grays its hosts when it is Supervision, once its data is old', () => {
+        // Slurm and Operation call it OK.
+        expect(silent('supervision', failure, false).hosts[0].fed).toBe('error');
+        expect(silent('supervision', failure, true).hosts[0].fed).toBe('unknown');
+      });
+    });
+
     describe('the errors of a host', () => {
       /** Host a, as the summary has it and as the list, which may be older, does. */
       const hostWith = (

@@ -45,6 +45,7 @@ I settled the first four on 2026-12-24, and approved the plan with them: one sub
 15. **Settings on a live site is one page to read, not the demo's form with its fields locked.** The form edits a draft kept in the browser, which a live site has not. #135 will bring editing, and decide the form then.
 16. **Supervision's `api/hosts` is read every 2 minutes, its summary every 30 s.** Both read every host's events again, in one process. Base BBUI measured one such answer with 488 hosts and made-up data: 0.14 s with 4 events a host, 0.42 s with 40, 1.8 s with 200, and the pack never purges them. The summary gives the state and the failed checks of a host out of maintenance. The list adds whether an error is acknowledged when a check fails too, and what fails under a maintenance. **It is read again at once when a summary changes the state or the text of a host,** or it would contradict the summary for 2 minutes: a check that has just failed would read as acknowledged, and an error would be missing under a maintenance started right after it. That is once per summary at most, so every 30 s at worst, the period the spec had. What the summary's text does not tell may still be 2 minutes old: an acknowledge while the check goes on failing, and a check that changes under a maintenance.
 17. **The host page does not ask `api/jobs?host=`.** It would be two more requests every 30 s for jobs older than the cluster's last 50. #264 may want it, to follow an action.
+18. **A silent Operation or Slurm is left out of the general state** (2026-12-26, while 3a was in review). The spec turned its hosts gray. The federator's README keeps gray for old data and does not use a pack that does not answer: it names it above the map. BBUI now does the same, for a summary whose failure holds, refusals included, as the federator's page does. A silent Supervision still turns its hosts gray (decision 9). `isLeftOut` in `src/data/packs.ts` is the rule. `Host.packs` keeps what each pack said last, for its own layer and columns.
 
 ## Read in the packs
 
@@ -295,7 +296,7 @@ export const ABSENT_MS = 3_600_000;     // and after two in a row
 - Slurm's actions: "No data yet" while `reads.slurmJobs` has no answer, whatever Operation does. "Drains and resumes show up here as soon as one is run" stays, since anyone can run one.
 - The page's readers of `slurmReasonAt` do not change: the zone is settled in the normalizer.
 
-- [ ] **Step 1: Write the failing tests:** each line above; a node drained at 12:00 in Paris, read in a browser in UTC with `slurm.timeZone` set, shows the right age; the pack's "Slurm not read: …" on its tile, and the nodes gray.
+- [ ] **Step 1: Write the failing tests:** each line above; a node drained at 12:00 in Paris, read in a browser in UTC with `slurm.timeZone` set, shows the right age; the pack's "Slurm not read: …" on its tile, and the nodes gray, since the pack answers.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/slurm src/pages/Slurm.live.test.tsx src/pages/Slurm.test.tsx src/data/normalize src/sim/metrics.test.ts src/sim/serialize`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run it again,** then `make typecheck`. Expected: PASS.
@@ -315,6 +316,10 @@ export const ABSENT_MS = 3_600_000;     // and after two in a row
 ---
 
 ## PR 3b: a host, and Now (`feat/live-host`, worktree `../bluebanquise-ui-live-host`)
+
+**Settle first: the gray flash on return to a hidden tab** (my decision, 2026-12-26). The reads stop while the tab is hidden. After more than three refresh periods, 90 s for Slurm, the hosts of a pack are gray for about a second on return, until the packs answer. 3a leaves it so. 3b starts with it, before Task 7, with a test that fails first: a tab hidden for 5 minutes comes back, and no host turns gray before the first answer or the first failure. A pack that then stays silent follows decision 18.
+
+**Then the route that hangs** (Task 8). While a list of Slurm hangs, the general state does without Slurm for about 2 minutes out of 2 min 30, and a node that only Slurm drained goes from Maintenance to OK and back.
 
 ### Task 7: A host in parts
 

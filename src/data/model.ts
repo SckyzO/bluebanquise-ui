@@ -87,7 +87,7 @@ export interface Host {
   os: string | null;
   /** What each pack says, keyed by pack name; a pack with no opinion on the host has no key. */
   packs: Record<string, PackState>;
-  /** Federated state of `packs` (rules.fedState). */
+  /** Federated state of `packs` (rules.fedState), without those that do not answer (isLeftOut). */
   fed: PackState;
   /** An error under maintenance (rules.hasHiddenError). */
   hiddenError: boolean;

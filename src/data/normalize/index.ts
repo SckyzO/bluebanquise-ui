@@ -2,6 +2,7 @@
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import type { Host, PackId, ReadState, SourceTile, Snapshot } from '../model';
+import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
 import {
@@ -171,11 +172,16 @@ export function fromWire(
   const unprobed: Host['packs'] =
     supervision.data === null && !isAbsent(supervision) ? { supervision: 'unknown' } : {};
 
+  const leftOut = new Set<string>(
+    (Object.keys(parts.summaries) as PackId[]).filter((p) => isLeftOut(p, parts.summaries[p]))
+  );
+
   const inventory = parts.inventory.data;
   const hosts = (inventory ?? []).map((h) => {
     const packs = { ...unprobed, ...states.get(h.name) };
     const { failed, latched } = errorsOf(supervision.data?.hosts[h.name], probed.get(h.name));
-    const values = Object.values(packs);
+    const counted = Object.entries(packs).filter(([pack]) => !leftOut.has(pack));
+    const values = counted.map(([, state]) => state);
     const fed = fedState(values);
     const slurmText = slurm.data?.hosts[h.name]?.text;
     return {
