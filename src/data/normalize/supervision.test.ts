@@ -351,12 +351,11 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
   const SKIPPED = 'Skipped: SSH connection to the host failed';
 
   it('gives the checks of the last pass, SSH first, with the arguments of the pass', () => {
-    const { config, probes, lastProbe, maintenance } = fromSupervisionHost(
-      recorded('no-ssh/host'),
-      null
-    );
+    const body = recorded('no-ssh/host');
+    const { config, probes, lastProbe, maintenance } = fromSupervisionHost(body, null);
     expect(config).toBeNull();
-    expect(lastProbe).toBe(Date.UTC(2026, 11, 24, 17, 35, 26));
+    // Each recording of the run has its own time.
+    expect(lastProbe).toBe(Date.parse(body.summary.last_probe!));
     expect(maintenance).toBeNull();
     expect(probes.map(({ id, args, ok, output }) => [id, args, ok, output])).toEqual([
       ['ssh', '', false, 'SSH connection to the host failed'],
