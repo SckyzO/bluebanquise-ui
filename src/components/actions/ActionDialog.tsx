@@ -17,7 +17,6 @@ import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
-import { ScrollRegion } from '../ScrollRegion';
 import {
   actionTitle,
   confirmLabel,
@@ -210,14 +209,10 @@ export function TypedCount({
   return (
     <Input
       ref={ref}
-      // "Type 96 to confirm", the count in bold, as the mockup has it: Cosmos's `label` is a
-      // string, so the count and the rest of the sentence follow it in `labelTrailing`, inside the
-      // label. The label's space keeps the words apart in the field's name.
-      label="Type "
-      labelTrailing={
-        <span>
-          <strong>{count}</strong> to confirm
-        </span>
+      label={
+        <>
+          Type <strong>{count}</strong> to confirm
+        </>
       }
       placeholder={String(count)}
       description={COUNT_HINT}
@@ -277,15 +272,7 @@ function ActionForm({
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
   const countField = useRef<HTMLInputElement>(null);
-  const hintId = useId();
   const refusedId = useId();
-  // The batch notice is said once with the dialog, not announced: the layout effect drops the
-  // `alert` role Cosmos gives every AlertBanner, as the node map style editor does. It holds while
-  // the role stays a constant prop (docs/cosmos-ports.md).
-  const notice = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    notice.current?.querySelectorAll('[role="alert"]').forEach((el) => el.removeAttribute('role'));
-  });
 
   // The cursor at the end of the prefill, where the user goes on typing.
   useLayoutEffect(() => {
@@ -322,64 +309,56 @@ function ActionForm({
         description={<DialogContext systems={systemsOf(key)} context={context} />}
         onClose={onClose}
       />
-      {/* The scroller between the title and the buttons: a tab stop while it scrolls, so the
-          keyboard reaches what no field or button in it can bring into view. */}
-      <ScrollRegion label={actionTitle(key, hosts)}>
-        <Modal.Body className="space-y-4">
-          <NodeTags
-            hosts={hosts}
-            leftOut={leftOutText(start.leftOut)}
-            onRemove={remove}
-            fallback={reasonField}
+      {/* `relative`: the texts for screen readers alone are placed against the body, which clips them,
+          and not against the panel, which would scroll too (docs/cosmos-ports.md). */}
+      <Modal.Body className="relative space-y-4">
+        <NodeTags
+          hosts={hosts}
+          leftOut={leftOutText(start.leftOut)}
+          onRemove={remove}
+          fallback={reasonField}
+        />
+        {batches > 1 && (
+          // Read with the dialog, and not again when a removed node changes the count.
+          <AlertBanner intent={rule.danger ? 'danger' : 'warning'} role="none">
+            {batchText(batches)}
+          </AlertBanner>
+        )}
+        <div>
+          <Input
+            ref={reasonField}
+            label="Reason"
+            required
+            autoComplete="off"
+            labelTrailing={
+              <span className="font-mono text-xs text-(--color-text-secondary)">
+                {[...reason.trim()].length}/{rule.max}
+              </span>
+            }
+            value={reason}
+            // An empty field is not an error yet: Confirm is disabled, and the label says it is
+            // required.
+            error={reason.trim() === '' ? undefined : (error ?? undefined)}
+            description={reasonHint(key, user)}
+            onChange={(e) => {
+              setReason(e.target.value);
+              onEdit();
+            }}
           />
-          {batches > 1 && (
-            <div ref={notice}>
-              <AlertBanner intent={rule.danger ? 'danger' : 'warning'}>
-                {batchText(batches)}
-              </AlertBanner>
-            </div>
-          )}
-          <div>
-            <Input
-              ref={reasonField}
-              label="Reason"
-              required
-              autoComplete="off"
-              labelTrailing={
-                <span className="font-mono text-xs text-(--color-text-secondary)">
-                  {[...reason.trim()].length}/{rule.max}
-                </span>
-              }
-              value={reason}
-              // An empty field is not an error yet: Confirm is disabled, and the label says it is
-              // required.
-              error={reason.trim() === '' ? undefined : (error ?? undefined)}
-              // Cosmos shows the error in place of its description: the hint is a line of its own,
-              // so where the reason goes stays said while it is refused.
-              aria-describedby={hintId}
-              onChange={(e) => {
-                setReason(e.target.value);
-                onEdit();
-              }}
-            />
-            <p id={hintId} className="mt-1 text-xs text-(--color-text-secondary)">
-              {reasonHint(key, user)}
-            </p>
-          </div>
-          {lines.length > 0 && <ImpactList id={impactId} lines={lines} />}
-          {asksCount && (
-            <TypedCount
-              ref={countField}
-              count={hosts.length}
-              value={typed}
-              onChange={(value) => {
-                setTyped(value);
-                onEdit();
-              }}
-            />
-          )}
-        </Modal.Body>
-      </ScrollRegion>
+        </div>
+        {lines.length > 0 && <ImpactList id={impactId} lines={lines} />}
+        {asksCount && (
+          <TypedCount
+            ref={countField}
+            count={hosts.length}
+            value={typed}
+            onChange={(value) => {
+              setTyped(value);
+              onEdit();
+            }}
+          />
+        )}
+      </Modal.Body>
       <Modal.Footer className="flex-wrap">
         <Button variant="secondary" onClick={onClose}>
           Cancel
@@ -484,14 +463,10 @@ export function ActionDialog({
   };
 
   return (
-    // The Cosmos panel never scrolls, and 96 tags or 96 rows would push Confirm off the screen: the
-    // panel keeps to the screen, less the overlay's 1 rem around it, and a ScrollRegion around its
-    // body scrolls between the title and the buttons.
     <Modal
       open
       onClose={onClose}
       size="lg"
-      className="flex max-h-[calc(100dvh-2rem)] flex-col"
       initialFocus={reasonField}
       returnFocus={returnFocus}
       // The form's impact describes the dialog, read on open after its title; the result keeps its

@@ -64,12 +64,6 @@ describe('ActionDialog', () => {
     const field = reason() as HTMLInputElement;
     expect(field).toHaveValue(PREFILL);
     expect(field).toHaveFocus();
-    // The body scrolls in a region named after the dialog, which the keyboard can reach.
-    expect(
-      within(screen.getByRole('region', { name: 'Drain 4 nodes' })).getByRole('textbox', {
-        name: /^Reason/,
-      })
-    ).toBe(field);
     expect(field.selectionStart).toBe(PREFILL.length);
     expect(field.selectionEnd).toBe(PREFILL.length);
     expect(field).toHaveAccessibleDescription('Slurm shows it as the drain reason: [jdoe] …');
@@ -361,7 +355,7 @@ describe('ActionDialog', () => {
     // Where the reason goes stays said while it is refused.
     const hint = 'Slurm shows it as the drain reason: [jdoe] …';
     expect(screen.getByText(hint)).toBeInTheDocument();
-    expect(reason()).toHaveAccessibleDescription(`A reason cannot start with "-". ${hint}`);
+    expect(reason()).toHaveAccessibleDescription(`${hint} A reason cannot start with "-".`);
   });
 
   it('Take out: the caller sends, with the drain limits and its own word', () => {
