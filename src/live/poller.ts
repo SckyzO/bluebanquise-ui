@@ -166,6 +166,7 @@ export function createPoller<T>({
   clock,
   now,
   confirmAbsent,
+  failingMs = Math.min(periodMs, RETRY_MS),
   changed,
 }: {
   read(signal: AbortSignal): Promise<T>;
@@ -176,6 +177,8 @@ export function createPoller<T>({
   now(): number;
   /** As for `createTally`. */
   confirmAbsent?: boolean;
+  /** How long after a failure that holds it is tried again: as after any other, unless given. */
+  failingMs?: number;
   /** Called after each answer and each failure. */
   changed(): void;
 }): Poller<T> {
@@ -213,7 +216,8 @@ export function createPoller<T>({
       }
       const leastMs = tally.failed(error, { leftAt, dueAt });
       if (leastMs !== null) hold = { since: clock.now(), ms: leastMs };
-      waitMs = leastMs ?? Math.min(periodMs, RETRY_MS);
+      const retryMs = holds(tally.part().failure) ? failingMs : Math.min(periodMs, RETRY_MS);
+      waitMs = leastMs ?? retryMs;
       dueAt = clock.now() + waitMs;
     }
     reading = null;

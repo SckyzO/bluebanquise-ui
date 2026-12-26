@@ -20,6 +20,8 @@ type Route = keyof HostAnswers;
 export const MAINTENANCE_MAX = 100;
 /** How long the answers of a host that nobody watches any more are kept: a reader comes back. */
 const KEPT_MS = 300_000;
+/** How long after a recovery of a server the next one brings no host in maintenance forward. */
+const RETRIED_MS = 300_000;
 
 /** How often each route is read. The configuration and the interfaces hardly change. */
 const PERIODS: Record<Depth, Partial<Record<Route, number>>> = {
@@ -155,13 +157,19 @@ export function createHosts({
   watch(names: readonly string[], depth: Depth): () => void;
   /** The same object until the next answer or failure of the host. */
   detail(host: string): OwnParts;
-  /** Runs, and reads everything at once. Already running, looks again at what there is to read. */
+  /**
+   * Runs, and reads at once the hosts of a page: those in maintenance keep their wait. Already
+   * running, looks again at what there is to read.
+   */
   start(): void;
   /** Stops the read in flight too, which is not a failure. */
   stop(): void;
-  /** Reads everything now rather than at the end of its period. */
+  /** Reads the hosts of a page now rather than at the end of the period. */
   refresh(): void;
-  /** Reads at once what this server was silent about: it answers again. */
+  /**
+   * Reads at once what this server was silent about: it answers again. The hosts in maintenance
+   * once in 5 minutes at most: a server that comes and goes is not asked for them each time.
+   */
   retry(server: PackServer): void;
   /** Drops what this server said of every host. */
   drop(server: PackServer): void;
@@ -189,6 +197,8 @@ export function createHosts({
    * (queries.ts).
    */
   let noConfig: { host: string; at: number; count: number } | null = null;
+  /** When the recovery of a server last brought hosts in maintenance forward. */
+  const retriedAt = new Map<PackServer, number>();
 
   const newOne = <T>(): One<T> => ({
     tally: createTally<T>({ clock, now, confirmAbsent: true }),
@@ -355,12 +365,26 @@ export function createHosts({
     reading = null;
   }
 
-  /** Everything is due, but what is being read. Until now, nobody asked. */
+  /** Makes a route due, unless it is being read: it would be asked twice. */
+  function bringForward(one: One) {
+    if (one !== reading?.one) one.soon = true;
+  }
+
+  /**
+   * The hosts of a page are due. Not those in maintenance: a hundred of them would be read at each
+   * return to the tab. Until now, nobody asked.
+   */
   function hurry() {
     busySince = null;
-    for (const { routes: own } of entries.values()) {
-      for (const one of Object.values(own)) if (one !== reading?.one) one.soon = true;
+    for (const [host, depth] of watched) {
+      if (depth === 'page') Object.values(entryOf(host).routes).forEach(bringForward);
     }
+  }
+
+  function wasRetried(server: PackServer): boolean {
+    const at = retriedAt.get(server);
+    // Either way: the browser's clock can be set back.
+    return at !== undefined && Math.abs(clock.now() - at) < RETRIED_MS;
   }
 
   function toWatch(): Map<string, Depth> {
@@ -433,11 +457,16 @@ export function createHosts({
       next();
     },
     retry(server) {
-      for (const { routes: own } of entries.values()) {
+      const tooSoon = wasRetried(server);
+      for (const [host, { routes: own }] of entries) {
+        const onPage = watched.get(host) === 'page';
+        if (tooSoon && !onPage) continue;
         for (const route of routesAt('page')) {
           const { failure } = own[route].tally.part();
           if (routes[route].server !== server || failure === null) continue;
-          if (isSilence(failure.kind)) own[route].soon = true;
+          if (!isSilence(failure.kind)) continue;
+          bringForward(own[route]);
+          if (!onPage) retriedAt.set(server, clock.now());
         }
       }
     },

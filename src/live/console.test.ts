@@ -5,6 +5,7 @@ import {
   absent,
   down,
   hang,
+  HOSTS,
   json,
   liveSite,
   opened,
@@ -113,7 +114,7 @@ describe('the console of a host', () => {
       { lines: [], asOf: null, failure: { kind: 'absent', message } },
     ]);
     site.answers[URL] = part({ offset: 4, reset: true, text: 'one\n' });
-    await pass(5 * SECOND);
+    await pass(30 * SECOND);
     expect(site.texts()).toEqual(['one']);
     expect(site.reads.at(-1)!.failure).toBeNull();
   });
@@ -127,10 +128,35 @@ describe('the console of a host', () => {
     expect(texts()).toEqual(['one']);
     expect(reads.at(-1)).toMatchObject({ asOf: START + SECOND, failure: { count: 2 } });
     answers[URL] = part({ offset: 8, text: 'two\n' });
-    await pass(5 * SECOND);
+    await pass(30 * SECOND);
     expect(texts()).toEqual(['one', 'two']);
     expect(new Set(questions().slice(1))).toEqual(new Set(['?offset=4&inode=16']));
   });
+
+  it.each<[string, Answer, number[]]>([
+    ['502', down, [0, 5, 35, 65]],
+    ['404', absent, [0, 30, 60]],
+  ])(
+    'that gives a %s again and again is asked every 30 s, then every 5 s',
+    async (_, answer, first) => {
+      const site = await followed(answer);
+      const from = START + SECOND;
+      const times = () =>
+        site.requests.filter(({ path }) => path === URL).map(({ at }) => (at - from) / SECOND);
+      await pass(10 * MINUTE);
+      expect(times().slice(0, first.length)).toEqual(first);
+      expect(times()).toHaveLength(21);
+      delete site.answers[URL];
+      await pass(30 * SECOND);
+      const back = times()[21]!;
+      await pass(10 * SECOND);
+      expect(
+        times()
+          .filter((time) => time >= back)
+          .slice(0, 3)
+      ).toEqual([back, back + 5, back + 10]);
+    }
+  );
 
   it('refuses an answer it could not go on from', async () => {
     const { reads } = await followed(() => json({ reset: true, text: 'one\n' }));
@@ -262,6 +288,39 @@ describe('the reader of a console', () => {
     await pass(MINUTE);
     expect(heard).not.toHaveBeenCalled();
     expect(asked).not.toContain(routesOf('zz9').console);
+  });
+
+  it('hears nothing of a host that the list, which comes later, does not have', async () => {
+    const site = liveSite();
+    site.become({ user: 'jdoe', role: 'operator' });
+    const page = opened({}, site);
+    const list = page.answers[HOSTS]!;
+    page.answers[HOSTS] = async (...question) => {
+      await new Promise((resolve) => setTimeout(resolve, 12 * SECOND));
+      return list(...question);
+    };
+    const [unknown, known] = [vi.fn(), vi.fn()];
+    page.source.tailConsole('zz9', unknown);
+    page.source.tailConsole('c017', known);
+    await pass(MINUTE);
+    expect(unknown).not.toHaveBeenCalled();
+    expect(page.asked).not.toContain(routesOf('zz9').console);
+    expect(known).toHaveBeenCalled();
+  });
+
+  it('hears nothing more of a host that leaves the list, until it is back', async () => {
+    const { answers, reads, asked, source } = await followed();
+    const list = answers[HOSTS]!;
+    answers[HOSTS] = () => json({ hosts: [{ host: 'c018', group: 'fn_compute' }] });
+    await pass(10 * MINUTE);
+    expect(source.hostDetail('c017')).toBeNull();
+    reads.length = asked.length = 0;
+    await pass(5 * MINUTE);
+    expect(reads).toEqual([]);
+    expect(asked).not.toContain(URL);
+    answers[HOSTS] = list;
+    await pass(5 * MINUTE + SECOND);
+    expect(reads.at(-1)!.lines.length).toBeGreaterThan(0);
   });
 
   it('asks nothing more once the login is refused', async () => {

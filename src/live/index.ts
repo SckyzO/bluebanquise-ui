@@ -268,7 +268,14 @@ export function createLiveSource({
       return JSON.stringify([state, listed.latched, listed.failed]);
     },
   });
-  const consoles = createConsoles({ route: reads.console, http: packs('operation'), clock, now });
+  const consoles = createConsoles({
+    route: reads.console,
+    http: packs('operation'),
+    // Not before the list has answered: the reader of an unknown host must hear nothing.
+    isKnown: (host) => knownHosts()?.has(host) ?? false,
+    clock,
+    now,
+  });
 
   /**
    * The summary of each pack, as the snapshot reads it. Once a 404 has said that a pack is not
@@ -282,8 +289,9 @@ export function createLiveSource({
    * packs that answered until then: their hosts are judged at that time, not at `now`, until the
    * summary answers or is silent. Else they would all be gray on return, for the second the packs
    * take, or until the network of a laptop is back. `question` is the last one asked before the
-   * last pause: its answer or its silence says nothing of the time since. `shownMs` is how long the tab has been shown since, in
-   * all: a look too short for an answer or a failure must not keep the states for ever.
+   * last pause: its answer or its silence says nothing of the time since. `shownMs` is how long the
+   * tab has been shown since, in all: a look too short for an answer or a failure must not keep the
+   * states for ever.
    */
   const keptStates = new Map<PackId, { at: number; question: number; shownMs: number }>();
 
@@ -439,8 +447,9 @@ export function createLiveSource({
       ...(listeners.size > 0 ? always : []),
       ...(listeners.size > 0 && shown ? [...whileShown, ...listsToRead()] : []),
       ...(rulesListeners.size > 0 && shown ? [alertRules] : []),
-      // They say whether the pack has routes to ask, though nobody listens to the snapshot.
-      ...(followers.size > 0 && shown ? [summaries.supervision, summaries.operation] : []),
+      // They say which hosts the site has, and whether the pack has routes to ask, though nobody
+      // listens to the snapshot.
+      ...(followers.size > 0 && shown ? [hosts, summaries.supervision, summaries.operation] : []),
     ];
   }
 
@@ -631,9 +640,7 @@ export function createLiveSource({
       return last.read;
     },
     watchHosts: (names, depth) => follow(hostReads.watch(names, depth)),
-    tailConsole(host, onChange) {
-      return hasHost(host) ? follow(consoles.tail(host, onChange)) : () => {};
-    },
+    tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
     queryLogs: notConnected,
     tailLogs: () => () => {},
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),

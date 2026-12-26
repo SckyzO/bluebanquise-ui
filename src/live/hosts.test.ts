@@ -332,6 +332,36 @@ describe('the hosts in maintenance', () => {
     expect(askedOfHosts(site)).toHaveLength(3 * 200);
   });
 
+  it('keep their period whenever the reader leaves the tab, but for one that changed', async () => {
+    const { names, states, answers } = inMaintenance(100, 0);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    for (let minute = 1; minute < 10; minute++) {
+      await pass(55 * SECOND);
+      site.hide(true);
+      if (minute === 2) states.n007 = 'error';
+      await pass(5 * SECOND);
+      site.hide(false);
+    }
+    await pass(30 * SECOND);
+    const { detail, events } = routesOf('n007');
+    const others = askedOfHosts(site).filter((path) => path !== detail && path !== events);
+    // At 0 and 300 s.
+    expect(others).toHaveLength(2 * 2 * 99);
+    expect(timesOf(site, detail).map(Math.round)).toEqual([0, 120, 420]);
+  });
+
+  it('are read on return when their period ended meanwhile', async () => {
+    const site = await settled();
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(5 * SECOND);
+    site.hide(true);
+    await pass(10 * MINUTE);
+    site.hide(false);
+    await pass(SECOND);
+    expect(timesOf(site, routesOf('c212').detail)).toEqual([1, 606]);
+  });
+
   it('are asked at once for what failed when the summary answers again', async () => {
     const site = openedBy('operator');
     const { detail, events } = routesOf('c212');
@@ -361,6 +391,62 @@ describe('the hosts in maintenance', () => {
     site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
     await pass(MINUTE);
     expect(timesOf(site, detail)).toEqual([10, 310, 340, 360]);
+  });
+
+  it('are brought forward once in 5 minutes by a summary that fails and answers in turn', async () => {
+    const { names, answers } = inMaintenance(100, 0);
+    const answer = answers[SUMMARIES.supervision]!;
+    let asked = 0;
+    answers[SUMMARIES.supervision] = (...question) =>
+      (asked++ % 2 === 0 ? answer : down)(...question);
+    for (const host of names) {
+      answers[routesOf(host).detail] = down;
+      answers[routesOf(host).events] = down;
+    }
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    await pass(10 * MINUTE - SECOND);
+    // The first silence is asked again at 30 s, and the summary is back every minute. At 360 s the
+    // period ends too.
+    expect(timesOf(site, routesOf('n001').detail)).toEqual([0, 30, 60, 360, 360]);
+    expect(askedOfHosts(site)).toHaveLength(5 * 200);
+  });
+
+  it('do not keep the host of a page from being asked at each recovery', async () => {
+    const [c017, c212] = [routesOf('c017').detail, routesOf('c212').detail];
+    let asked = 0;
+    const site = openedBy('operator', {
+      [SUMMARIES.supervision]: (...question) =>
+        asked++ % 2 === 0 ? json(summaryNow('supervision')) : down(...question),
+      [c017]: down,
+      [c212]: down,
+    });
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(70 * SECOND);
+    site.source.watchHosts(['c017'], 'page');
+    await pass(MINUTE);
+    // The summary is back at 60 s, then at 120 s.
+    expect(timesOf(site, c212)).toEqual([0, 30, 60]);
+    expect(timesOf(site, c017)).toEqual([70, 100, 120]);
+  });
+
+  it('are asked at once after an outage, though the summary alone had failed just before', async () => {
+    const site = openedBy('operator');
+    const { detail } = routesOf('c212');
+    const up = () => json(summaryNow('supervision'));
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(200 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    await pass(20 * SECOND);
+    site.answers[SUMMARIES.supervision] = up;
+    await pass(70 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    site.answers[detail] = down;
+    await pass(50 * SECOND);
+    delete site.answers[detail];
+    site.answers[SUMMARIES.supervision] = up;
+    await pass(MINUTE);
+    expect(timesOf(site, detail)).toEqual([0, 300, 330, 360]);
   });
 
   it('have a failure that counts, though a turn over them takes minutes', async () => {
@@ -406,6 +492,19 @@ describe('the watchers', () => {
     await pass(2 * SECOND);
     const { detail: first, events: second } = routesOf('n015');
     expect(askedOfHosts(site).slice(before, before + 2)).toEqual([first, second]);
+  });
+
+  it('put a page that is due again before the hosts never read', async () => {
+    const { names, answers } = inMaintenance(100, SECOND);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    site.source.watchHosts(['n050'], 'page');
+    await pass(MINUTE);
+    const [first, second] = timesOf(site, routesOf('n050').detail);
+    expect(first).toBe(0);
+    expect(second).toBeGreaterThanOrEqual(30);
+    expect(second).toBeLessThanOrEqual(33);
+    expect(site.asked).not.toContain(routesOf('n099').detail);
   });
 
   it.each<[string, Answer, number]>([
@@ -538,13 +637,13 @@ describe('the reads of a host stop', () => {
 
   it('while the tab is hidden, and run at once however short that was', async () => {
     const site = await settled();
-    site.source.watchHosts(['c212'], 'maintenance');
+    site.source.watchHosts(['c017'], 'page');
     await pass(5 * SECOND);
     site.hide(true);
     await pass(5 * SECOND);
     site.hide(false);
     await pass(0);
-    expect(timesOf(site, routesOf('c212').detail)).toEqual([1, 11]);
+    expect(timesOf(site, detail)).toEqual([1, 11]);
   });
 
   it('and give up the one on its way when the tab hides, which is asked once on return', async () => {
@@ -559,14 +658,16 @@ describe('the reads of a host stop', () => {
     expect(detailOf(site, 'c017').reads.supervision.failure).toBeNull();
   });
 
-  it('while the machine sleeps, and run at once when it wakes', async () => {
+  it('while the machine sleeps, and run at once when it wakes, but in maintenance', async () => {
     const site = await settled();
+    site.source.watchHosts(['c017'], 'page');
     site.source.watchHosts(['c212'], 'maintenance');
     await pass(5 * SECOND);
     site.asked.length = 0;
     vi.setSystemTime(Date.now() + 2 * MINUTE);
     await pass(2 * SECOND);
-    expect(askedOfHosts(site)).toHaveLength(2);
+    const { events, config, federator } = routesOf('c017');
+    expect(askedOfHosts(site).sort()).toEqual([detail, events, config, federator].sort());
   });
 
   it('for good when the login is refused', async () => {
@@ -602,15 +703,20 @@ describe('the reads of a host stop', () => {
   });
 
   it('when the operator becomes a viewer, whose page has nothing of them', async () => {
-    const site = await settled({ [routesOf('c017').events]: hang });
+    const site = await settled();
     site.source.watchHosts(['c017'], 'page');
     await pass(SECOND);
-    expect(detailOf(site, 'c017').supervision).not.toBeNull();
+    // One is on its way.
+    site.answers[routesOf('c017').events] = hang;
+    await pass(30 * SECOND);
+    const before = detailOf(site, 'c017');
+    expect(before.supervision).not.toBeNull();
+    expect(before.inventory).toMatchObject({ ip: '10.10.0.17', ibIp: '10.20.0.17' });
     site.become({ user: 'akim', role: 'viewer' });
     expect(detailOf(site, 'c017')).toMatchObject({
       supervision: null,
       events: [],
-      inventory: { ip: null },
+      inventory: { ip: null, ibIp: null },
       reads: { supervision: NO_ANSWER, events: NO_ANSWER, config: NO_ANSWER, inventory: NO_ANSWER },
     });
     site.asked.length = 0;
@@ -643,6 +749,17 @@ describe('a route of a host that fails', () => {
     delete site.answers[detail];
     await pass(30 * SECOND);
     expect(detailOf(site, 'c017').reads.supervision.failure).toBeNull();
+  });
+
+  it('and waits behind the summary that answers again is asked once', async () => {
+    const site = openedBy('operator', { [detail]: down });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(10 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    await pass(30 * SECOND);
+    site.answers[SUMMARIES.supervision] = late(200, () => json(summaryNow('supervision')));
+    await pass(30 * SECOND);
+    expect(timesOf(site, detail)).toEqual([0, 30, 60.2]);
   });
 
   it('and gives a lone 404 changes nothing until a second one', async () => {

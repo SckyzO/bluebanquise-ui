@@ -5,7 +5,7 @@ import { NO_PART } from '../data/normalize/parts';
 import type { OperationConsole } from '../data/wire';
 import type { Clock } from './clock';
 import type { Http } from './http';
-import { createPoller } from './poller';
+import { createPoller, RETRY_MS } from './poller';
 import type { Reads } from './reads';
 
 const PERIOD_MS = 5_000;
@@ -25,18 +25,21 @@ const sinceOf = ({ offset, inode }: OperationConsole) =>
 export function createConsoles({
   route: { name, url, check },
   http,
+  isKnown,
   clock,
   now,
 }: {
   route: Reads['console'];
   /** One for all the hosts: it remembers the hangs of the route (packs.ts). */
   http: Http;
+  /** Whether the site has this host. One that it does not have is not asked for. */
+  isKnown(host: string): boolean;
   clock: Clock;
   now(): number;
 }): {
   /** Follows a console from the next `start` on, until the returned function is called. */
   tail(host: string, onChange: (read: ConsoleRead) => void): () => void;
-  /** Reads at once those that do not run yet. */
+  /** Reads at once those that do not run yet, and stops those of a host the site has no more. */
   start(): void;
   /** Stops the reads, and keeps the lines. */
   stop(): void;
@@ -73,12 +76,14 @@ export function createConsoles({
           return text;
         },
         periodMs: PERIOD_MS,
+        // Every 5 s is for a log that moves, not for one that does not come.
+        failingMs: RETRY_MS,
         clock,
         now,
         changed: say,
       });
       const one: Tail = {
-        start: poller.start,
+        start: () => (isKnown(host) ? poller.start() : poller.stop()),
         stop: poller.stop,
         refresh: poller.refresh,
         drop() {
