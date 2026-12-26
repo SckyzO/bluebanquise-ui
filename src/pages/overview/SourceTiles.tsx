@@ -98,7 +98,7 @@ export function SourceTiles() {
   const tools: Partial<Record<SourceId, { label: string; url: string | null }>> = {
     alertmanager: { label: 'Alertmanager', url: alertmanagerUrl(links) },
     prometheus: { label: 'Prometheus', url: links.prometheus },
-    loki: canRead ? { label: 'Open in Explore', url: exploreUrl(links, toLogQL({})) } : undefined,
+    loki: canRead ? { label: 'Open in Loki', url: exploreUrl(links, toLogQL({})) } : undefined,
   };
   return (
     <ul

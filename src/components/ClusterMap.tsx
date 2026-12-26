@@ -37,7 +37,7 @@ const LABELS: Partial<NodeGridLabels> = {
 
 interface ClusterMapProps {
   layer: Layer;
-  /** Group ids to draw, in order. Default: every group of the cluster, the wide ones first. */
+  /** The ids of the only groups to draw. Default: every group of the cluster. */
   groups?: string[];
   /** Replaces the default click (host page for an operator, a toast for a viewer). */
   onHostClick?: (name: string) => void;
