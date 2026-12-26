@@ -8,13 +8,20 @@ export class ReadError extends Error {
   readonly waitMs: number | undefined;
   /** Whether it is a pack's 401 to a login that BBUI accepts. */
   readonly refusedLogin: boolean;
+  /** Whether nothing was sent, during the wait that another read of the pack began. */
+  readonly unasked: boolean;
   constructor(
     readonly kind: FailureKind,
     message: string,
-    { waitMs, refusedLogin = false }: { waitMs?: number; refusedLogin?: boolean } = {}
+    {
+      waitMs,
+      refusedLogin = false,
+      unasked = false,
+    }: { waitMs?: number; refusedLogin?: boolean; unasked?: boolean } = {}
   ) {
     super(message);
     this.waitMs = waitMs;
     this.refusedLogin = refusedLogin;
+    this.unasked = unasked;
   }
 }

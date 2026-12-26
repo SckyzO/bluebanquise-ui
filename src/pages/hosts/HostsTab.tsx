@@ -25,6 +25,7 @@ import {
   hasOperation,
   hasSlurm,
   hasSupervision,
+  leftOutText,
   SUMMARY_READS,
   type waitingForStates,
 } from '../../data/packs';
@@ -106,6 +107,7 @@ export function HostsTab({
   const supervision = useSnapshot(hasSupervision);
   const operation = useSnapshot(hasOperation);
   const slurm = useSnapshot(hasSlurm);
+  const leftOut = useSnapshot(leftOutText);
   const waitingHosts = waitingForHosts(reads);
   const slurmRead = reads.slurmSummary.asOf !== null;
   const noPack = waiting === 'noPack';
@@ -290,6 +292,10 @@ export function HostsTab({
         )}
       </div>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
+      {/* The banner says that its last data shows: true of its column, not of the state. */}
+      {leftOut !== null && waitingHosts === null && (
+        <p className="text-sm">{`State without ${leftOut}`}</p>
+      )}
       {/* What the list shows may be old. A silence is left to the banner. */}
       {LIST_READS.map(({ key, source }) => (
         <RefreshError key={key} error={readRefreshError(reads[key], source)} />

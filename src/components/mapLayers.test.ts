@@ -260,6 +260,27 @@ describe('hostRows', () => {
   });
 });
 
+describe('a pack that does not answer', () => {
+  it('has what it said last given as that in the tooltip', () => {
+    const failure = { kind: 'down', message: '', since: 0, count: 2, refusedLogin: false } as const;
+    const { slurmSummary, operationSummary } = snapshot.reads;
+    const reads = {
+      ...snapshot.reads,
+      slurmSummary: { ...slurmSummary, failure },
+      operationSummary: { ...operationSummary, failure },
+    };
+    const c001 = {
+      ...host('c001'),
+      power: 'on',
+      slurm: 'drain',
+      packs: { operation: 'ok', slurm: 'maintenance' },
+    } as const;
+    const rows = hostRows(c001, { ...snapshot, reads });
+    expect(rows).toContainEqual({ source: 'Operation', text: 'On, last known' });
+    expect(rows).toContainEqual({ source: 'Slurm', text: 'Drained, last known' });
+  });
+});
+
 describe('a site without every pack, before every answer', () => {
   const never = { asOf: null, failure: null };
   const absent = {

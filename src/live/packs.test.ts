@@ -3,7 +3,7 @@ import type { Role } from '../app/role';
 import { LIVE_DEFAULTS } from '../config';
 import type { PackId, Snapshot } from '../data/model';
 import { outagesOf } from '../data/outages';
-import { isInstalled } from '../data/packs';
+import { isInstalled, leftOutPacks } from '../data/packs';
 import { ReadError } from '../data/readError';
 import type { PackJob } from '../data/wire';
 import { browserClock } from './clock';
@@ -273,6 +273,63 @@ describe('a list that fails while the summary of its pack is good', () => {
       expect(hostOf(s, 'c018').packs.slurm).toBe('ok');
     }
     expect(site.snapshot().reads.slurmHosts.failure).toMatchObject({ kind: 'down' });
+  });
+
+  // Healthy for the others: only this pack says otherwise.
+  const PUT_ASIDE = {
+    slurm: { state: 'maintenance', text: 'drained: [jdoe] DIMM swap' },
+    operation: { state: 'error', text: 'BMC error: timeout' },
+  } as const;
+  const aside = (pack: 'slurm' | 'operation') => ({
+    [SUMMARIES[pack]]: () => json(summaryNow(pack, { c018: PUT_ASIDE[pack] })),
+  });
+
+  it.each([
+    ['hangs', SLURM_HOSTS, 'slurm', hang, ['maintenance', 'unknown']],
+    ['hangs', OPERATION_JOBS, 'operation', hang, ['error']],
+    ['refuses the login', SLURM_HOSTS, 'slurm', refuse, ['maintenance', 'unknown']],
+    ['is a 502', SLURM_HOSTS, 'slurm', down, ['maintenance']],
+  ] as const)(
+    'and %s, %s: the state of the hosts still counts the pack, whose summary answers',
+    async (_, url, pack, answer, states) => {
+      const site = openedBy('operator', { ...aside(pack), [url]: answer });
+      await pass(SECOND);
+      site.snapshots.length = 0;
+      await pass(CYCLES);
+      const seen = new Set(site.snapshots.map((s) => hostOf(s, 'c018').fed));
+      expect([...seen].sort()).toEqual(states);
+      for (const s of site.snapshots) expect(leftOutPacks(s)).toEqual([]);
+    }
+  );
+
+  it('and hangs with its whole pack: the state does without it once the summary hangs', async () => {
+    const site = openedBy('operator', aside('slurm'));
+    await pass(SECOND);
+    // The summary answers once more, and the list after it hangs first.
+    site.answers[SLURM_HOSTS] = hang;
+    await pass(31 * SECOND);
+    answerAll(site, OF_SLURM, hang);
+    await pass(READ_TIMEOUT_MS);
+    expect(leftOutPacks(site.snapshot())).toEqual([]);
+    await pass(HUNG_WAIT_MS + READ_TIMEOUT_MS);
+    site.snapshots.length = 0;
+    await pass(CYCLES);
+    for (const s of site.snapshots) {
+      expect(leftOutPacks(s)).toEqual(['Slurm']);
+      expect(hostOf(s, 'c018').fed).toBe('ok');
+    }
+  });
+
+  it('and hangs after its summary was a 502: the state goes on without the pack', async () => {
+    const site = openedBy('operator', aside('slurm'));
+    await pass(SECOND);
+    site.answers[SUMMARIES.slurm] = down;
+    await pass(61 * SECOND);
+    expect(leftOutPacks(site.snapshot())).toEqual(['Slurm']);
+    site.answers[SLURM_HOSTS] = hang;
+    site.snapshots.length = 0;
+    await pass(CYCLES);
+    for (const s of site.snapshots) expect(leftOutPacks(s)).toEqual(['Slurm']);
   });
 
   it('and is a slow 502 with the other list: the summary goes before the one that waits', async () => {

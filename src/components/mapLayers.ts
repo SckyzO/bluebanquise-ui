@@ -7,7 +7,7 @@
 // danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
-import { hasOperation, hasSlurm, hasSupervision } from '../data/packs';
+import { hasOperation, hasSlurm, hasSupervision, isLeftOut } from '../data/packs';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
 
@@ -260,6 +260,9 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
     reads.supervisionSummary.asOf === null
       ? 'No data yet'
       : PACK_LABEL[host.packs.supervision ?? 'unknown'];
+  // The host's state does without a pack that does not answer: its row must not contradict it.
+  const said = (pack: 'operation' | 'slurm', text: string) =>
+    isLeftOut(pack, reads[`${pack}Summary`]) ? `${text}, last known` : text;
   const firing = snapshot.alerts.filter((a) => a.state === 'firing' && a.host === host.name);
   const rows: { source: string; text: string }[] = [];
   if (hasSupervision(snapshot)) {
@@ -277,7 +280,7 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
           ? 'No data yet'
           : cellState(host, 'power', snapshot) === 'unknown'
             ? 'Unknown or old data'
-            : POWER_LABEL[host.power],
+            : said('operation', POWER_LABEL[host.power]),
     });
   }
   if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) {
@@ -288,7 +291,7 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
       text:
         cellState(host, 'slurm', snapshot) === 'unknown'
           ? 'Unknown or old data'
-          : SLURM_LABEL[host.slurm],
+          : said('slurm', SLURM_LABEL[host.slurm]),
     });
   }
   rows.push({

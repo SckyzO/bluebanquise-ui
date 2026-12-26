@@ -3,12 +3,11 @@ import { useId, useState } from 'react';
 import { ClusterMap } from '../../components/ClusterMap';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
 import type { Snapshot } from '../../data/model';
-import { hasOperation, hasSlurm, hasSupervision, leftOutPacks } from '../../data/packs';
-import { joinNames } from '../../data/production';
+import { hasOperation, hasSlurm, hasSupervision, leftOutText } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 
-// In the words of the federator's own map.
-const selectLeftOut = (s: Snapshot) => joinNames(leftOutPacks(s));
+// In the words of the federator's own map. Before the host list there is no map.
+const selectLeftOut = (s: Snapshot) => (s.reads.inventory.asOf === null ? null : leftOutText(s));
 
 const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
 
@@ -46,8 +45,8 @@ export function MapCard() {
                 Cluster map
               </h2>
               <p className="text-sm text-(--color-text-secondary)">{SUBTITLES[layer]}</p>
-              {layer === 'fed' && leftOut !== '' && (
-                <p className="text-sm">{`Not on the map: ${leftOut} (unavailable).`}</p>
+              {layer === 'fed' && leftOut !== null && (
+                <p className="text-sm">{`Not on the map: ${leftOut}`}</p>
               )}
             </div>
             {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}

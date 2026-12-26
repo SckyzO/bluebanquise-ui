@@ -183,6 +183,21 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(main()).not.toHaveTextContent('Could not refresh');
   });
 
+  it('says that the state does without a pack that does not answer', async () => {
+    const drained = { c018: { state: 'maintenance', text: 'drained: [jdoe] DIMM swap' } } as const;
+    const { answers } = await openLive(
+      '/hosts',
+      { [SUMMARIES.slurm]: () => json(summaryNow('slurm', drained)) },
+      role
+    );
+    expect(main()).toHaveTextContent('6 hosts, 4 need a look');
+    expect(main()).not.toHaveTextContent('State without');
+    answers[SUMMARIES.slurm] = down;
+    await pass(62 * SECOND);
+    expect(main()).toHaveTextContent('6 hosts, 3 need a look');
+    expect(screen.getByText('State without Slurm (unavailable).')).toBeVisible();
+  });
+
   it.each([
     ['Supervision', SUMMARIES.supervision, 'OK'],
     ['Power', SUMMARIES.operation, 'On'],

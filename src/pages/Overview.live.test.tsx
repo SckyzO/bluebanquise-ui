@@ -762,6 +762,12 @@ describe.each(BOTH)('the general state without a pack that does not answer, as %
     );
   });
 
+  it('names none before there is a map', async () => {
+    await openLive('/', { [HOSTS]: down, [SUMMARIES.slurm]: down }, role);
+    await pass(31 * SECOND);
+    expect(map()).not.toHaveTextContent('Not on the map');
+  });
+
   it('names none that is not installed', async () => {
     await openLive('/', SUPERVISION_ONLY, role);
     await pass(31 * SECOND);

@@ -103,7 +103,7 @@ export function createPoller<T>({
   function fail(error: unknown, leftAt: number): number {
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
-    const { kind, message, waitMs, refusedLogin } =
+    const { kind, message, waitMs, refusedLogin, unasked } =
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
@@ -138,7 +138,18 @@ export function createPoller<T>({
     // One that no second try will confirm soon counts for two: it shows at once (`holds`). So does
     // the 404 that confirms another.
     const tries = waitMs !== undefined || (kind === 'absent' && waited !== null) ? 2 : 1;
-    part = { ...part, failure: { kind, message, since, count: count + tries, refusedLogin } };
+    part = {
+      ...part,
+      failure: {
+        kind,
+        message,
+        since,
+        count: count + tries,
+        refusedLogin,
+        // A read that failed by itself, for good, stays so while another one's wait goes on.
+        ...(unasked && !(holds(row) && !row.unasked) && { unasked }),
+      },
+    };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
     hold = { since: clock.now(), ms: waitMs };
     return hold.ms;

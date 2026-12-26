@@ -48,8 +48,11 @@ export function createPacks({
     const turn = createGate(1, { together: false });
     let alone: { error: ReadError; since: number; ms: number } | null = null;
 
-    /** Throws the failure that has the server left alone, while its wait lasts. */
-    function checkWait(first: boolean) {
+    /**
+     * Throws the failure that has the server left alone, while its wait lasts. `unasked` for a read
+     * that is not the one that failed.
+     */
+    function checkWait(first: boolean, unasked: boolean) {
       if (alone === null) return;
       // A clock that went back must not stretch the wait by as much: it counts from here.
       alone.since = Math.min(alone.since, clock.now());
@@ -61,7 +64,7 @@ export function createPacks({
       }
       const { kind, message, refusedLogin } = alone.error;
       const waitMs = leftMs + (first ? 0 : LISTS_AFTER_MS);
-      throw new ReadError(kind, message, { waitMs, refusedLogin });
+      throw new ReadError(kind, message, { waitMs, refusedLogin, unasked });
     }
 
     return (first) => ({
@@ -69,13 +72,13 @@ export function createPacks({
         // Its server's place first: the read that waits for one of all holds it.
         const ask = async () => {
           // Here and not before its turn: the read before it may have begun a wait.
-          checkWait(first);
+          checkWait(first, true);
           try {
             return await places(signal, () => http.json(name, url, check, signal));
           } catch (error) {
             if (error instanceof ReadError && error.waitMs !== undefined) {
               alone = { error, since: clock.now(), ms: error.waitMs };
-              checkWait(first);
+              checkWait(first, false);
             }
             throw error;
           }

@@ -3,6 +3,7 @@ import { PACK_NAMES } from './actionNames';
 import type { PackId, ReadFailure, Snapshot, SourceTile } from './model';
 import { waitingForHosts, type Unanswered } from './noData';
 import { holds } from './normalize/parts';
+import { joinNames } from './production';
 
 /**
  * False for a pack whose summary is a 404. True while it has not answered: its tile then has no age
@@ -24,17 +25,24 @@ export const SUMMARY_READS = PACKS.map(
 
 /**
  * Whether the federated state does without a pack, as the federator's map does, for a summary that
- * has a failure that holds. Never Supervision: without it no host reads OK, so its hosts turn gray
- * with the age of its data.
+ * has a failure that holds. Not one that was not asked, while a list of the pack has it left alone:
+ * the pack may well answer it, and its data turns gray with its age. Never Supervision: without it no
+ * host reads OK, so its hosts turn gray in the same way.
  */
 export const isLeftOut = (pack: PackId, summary: { failure: ReadFailure | null }): boolean =>
-  pack !== 'supervision' && holds(summary.failure);
+  pack !== 'supervision' && holds(summary.failure) && !summary.failure.unasked;
 
 /** The packs of the site that the federated state does without, by name. */
 export const leftOutPacks = ({ sources, reads }: Snapshot): string[] =>
   PACKS.filter((p) => isInstalled(sources[p]) && isLeftOut(p, reads[`${p}Summary`])).map(
     (p) => PACK_NAMES[p]
   );
+
+/** The same, as a sentence ends with them; null for none. */
+export function leftOutText(s: Snapshot): string | null {
+  const names = leftOutPacks(s);
+  return names.length === 0 ? null : `${joinNames(names)} (unavailable).`;
+}
 
 /**
  * What a screen that gives the state of the hosts waits for: the host list, then the packs; null
