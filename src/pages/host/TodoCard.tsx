@@ -132,9 +132,14 @@ class FocusLoss {
 /** The color of the line under a failed step. */
 export const DANGER_LINE_TONE = 'text-red-700 dark:text-red-400';
 
-// A row of the card: a mark, the words and, for who can act, a column for the button.
+// A row of the card: a mark, the words and, for who can act, a column for the button. Each class
+// stands whole, between spaces or quotes: Tailwind reads them from this file.
 const rowGrid = (buttons: boolean) =>
-  `py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 @min-[40rem]/todo:items-center${buttons ? ' @min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto]' : ''}`;
+  [
+    'py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5',
+    '@min-[40rem]/todo:items-center',
+    buttons ? '@min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto]' : '',
+  ].join(' ');
 
 /**
  * One row of the card, a step left to do: its mark, its title and a line under it, and
