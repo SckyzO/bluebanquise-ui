@@ -62,18 +62,6 @@ const LEADS = DRAIN_LEADS_H.map((h) => ({
 }));
 
 /**
- * The room of a field's label, above a time field that has none, so it lines up with the date
- * beside it. The classes are those of a Cosmos field label.
- */
-function LabelSpace() {
-  return (
-    <span aria-hidden className="mb-1.5 block text-sm font-medium">
-      &nbsp;
-    </span>
-  );
-}
-
-/**
  * The dialog that plans a maintenance, opened at `at` (a slot of the calendar), or with nothing
  * (the header's button) tomorrow at 08:00. It closes once the store has the plan, the button
  * disabled until then; a plan the store refuses leaves it open. `returnFocus` is where the focus
@@ -253,43 +241,41 @@ export function PlanDialog({
                 fullWidth
                 value={when.startDay}
                 format={formatPickerDay}
+                weekStartsOn={1}
                 fromDate={today}
                 // A click on the day picked clears it: the day stays.
                 onChange={(d) => d && moveStart(pickedDay(d), when.startClock)}
               />
-              <div>
-                <LabelSpace />
-                <TimePicker
-                  aria-label="Start time"
-                  fullWidth
-                  hourCycle="h23"
-                  value={when.startClock}
-                  aria-invalid={timesError !== null || undefined}
-                  aria-describedby={timesDescribed}
-                  onChange={(clock) => moveStart(when.startDay, clock)}
-                />
-              </div>
+              <TimePicker
+                aria-label="Start time"
+                labelSpace
+                fullWidth
+                hourCycle="h23"
+                value={when.startClock}
+                aria-invalid={timesError !== null || undefined}
+                aria-describedby={timesDescribed}
+                onChange={(clock) => moveStart(when.startDay, clock)}
+              />
               <DatePicker
                 label="End"
                 fullWidth
                 value={when.endDay}
                 format={formatPickerDay}
+                weekStartsOn={1}
                 fromDate={today}
                 error={tooLong ? PLAN_TOO_LONG : undefined}
                 onChange={(d) => d && setWhen((w) => ({ ...w, endDay: pickedDay(d) }))}
               />
-              <div>
-                <LabelSpace />
-                <TimePicker
-                  aria-label="End time"
-                  fullWidth
-                  hourCycle="h23"
-                  value={when.endClock}
-                  aria-invalid={timesError !== null || undefined}
-                  aria-describedby={timesDescribed}
-                  onChange={(clock) => setWhen((w) => ({ ...w, endClock: clock }))}
-                />
-              </div>
+              <TimePicker
+                aria-label="End time"
+                labelSpace
+                fullWidth
+                hourCycle="h23"
+                value={when.endClock}
+                aria-invalid={timesError !== null || undefined}
+                aria-describedby={timesDescribed}
+                onChange={(clock) => setWhen((w) => ({ ...w, endClock: clock }))}
+              />
             </div>
             <p
               id={timesId}
