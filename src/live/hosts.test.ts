@@ -760,6 +760,28 @@ describe('the watchers', () => {
       expect(askedOfHosts(site).slice(before)).toEqual([own, ownEvents]);
     });
 
+    it('though its checks changed after its state, with its own reads failing', async () => {
+      const { site, states, goToNow } = await shown(down);
+      states.n001 = 'ok';
+      await pass(MINUTE);
+      states.n001 = 'maintenance';
+      await pass(MINUTE);
+      const list = () => {
+        const [listed] = supervisionList().hosts;
+        return json({
+          hosts: [
+            { ...listed!, host: 'n001', state: 'maintenance', latched: false, failed: ['ssh'] },
+          ],
+        });
+      };
+      site.answers[SUPERVISION_HOSTS] = list;
+      const before = timesOf(site, SUPERVISION_HOSTS).length;
+      await pass(2 * MINUTE);
+      expect(timesOf(site, SUPERVISION_HOSTS).length).toBeGreaterThan(before);
+      await goToNow();
+      expect(by(site)).toBeNull();
+    });
+
     it('though its read was on its way as the page left', async () => {
       const { site, states, goToNow } = await shown(hang);
       states.n001 = 'ok';
