@@ -446,6 +446,7 @@ export function SilenceDialog({
                       fullWidth
                       value={custom.day}
                       format={formatPickerDay}
+                      weekStartsOn={1}
                       fromDate={pickerDay(now, timeZone)}
                       toDate={pickerDay(now + CUSTOM_RANGE_MS[1], timeZone)}
                       // A click on the day picked clears it: the day stays.
