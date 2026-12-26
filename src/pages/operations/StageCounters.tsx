@@ -1,6 +1,6 @@
 import { Button, PipelineStages } from '@sckyzo/cosmos-react';
-import { noDataText } from '../../data/noData';
 import { NO_UPDATE_TONE } from './age';
+import { missingLine } from './missing';
 import { STAGE_ORDER } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { Stages } from './stages';
@@ -16,7 +16,7 @@ const countText = (count: number) => (Number.isNaN(count) ? '—' : String(count
 /**
  * The four counters above Now's table (spec §5), or those of `stages`. A pick filters the table on
  * its stage. Once a stage is picked `PipelineStages` keeps one picked, so "Show all stages" follows
- * the strip. A stage that counts none while a source is still to answer (`waiting`) says which.
+ * the strip. A stage that counts none while a source has no fresh data (`waiting`) says which.
  */
 export function StageCounters({
   counters,
@@ -34,7 +34,7 @@ export function StageCounters({
   const unanswered = (id: Stage) => (counters[id].count === 0 ? (waiting[id] ?? null) : null);
   const lineOf = (id: Stage) => {
     const wait = unanswered(id);
-    if (wait !== null) return noDataText(wait);
+    if (wait !== null) return missingLine(wait);
     const { line, overdue } = counters[id];
     // A line that warns takes the table's No update color.
     return overdue ? <span className={NO_UPDATE_TONE}>{line}</span> : line;

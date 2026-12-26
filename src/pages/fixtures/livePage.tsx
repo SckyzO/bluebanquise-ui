@@ -73,6 +73,14 @@ export const ALL_DOWN = {
   ...PROMETHEUS_DOWN,
 };
 
+/** What Supervision answers when its last pass was two hours ago: its worker is stuck. */
+export const oldPass: Answer = () => {
+  const summary = summaryNow('supervision');
+  const as_of = Date.now() / 1000 - 2 * 3600;
+  const hosts = Object.entries(summary.hosts).map(([name, host]) => [name, { ...host, as_of }]);
+  return json({ ...summary, as_of, hosts: Object.fromEntries(hosts) });
+};
+
 /** A site where these hosts, new ones or not, are in maintenance, each by whom it says. */
 export function maintenances(by: Record<string, string>): Record<string, Answer> {
   const names = Object.keys(by);

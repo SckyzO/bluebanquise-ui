@@ -502,7 +502,7 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 | An empty table | "Nothing to handle" only when the inventory, Alertmanager and Supervision (when installed) have answered; otherwise "No data yet from Alertmanager", or the source it waits for |
 | The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." Nothing about a pack that is not installed |
 | The issue panel | No jobs, and no "No running job", while `reads.jobs` has no answer |
-| The Overview | Two tiles side by side: "Issues", every open one, and "In maintenance". The hand-over line keeps its link to Operations only |
+| The Overview | Two tiles side by side, where the picture has them: "Issues", every open one, and "In maintenance", which counts nodes ("3 nodes") with "oldest since 06:29 (g013)" under them once each has its start. Each leads to Operations on what it counts, and no link stands above them |
 
 A tile that a component hides by returning null still takes a cell of `KpiGrid`: the condition goes in the parent, as in `src/pages/overview/Kpis.tsx`.
 

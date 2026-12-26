@@ -1,6 +1,6 @@
 // What the Now tab reads, once per snapshot: the items, the returns of its window, their stages,
-// and what the tab says around its table (the sources with no fresh data, what it still waits for,
-// the alerts about no host).
+// and what the tab says around its table (the sources with no fresh data, what a count of none waits
+// for, the alerts about no host).
 import { useEffect, useMemo } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
@@ -9,8 +9,8 @@ import { freshness } from '../../components/freshness';
 import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import { startOfDay } from '../../data/day';
-import type { Board, HostDetail, PackId, Snapshot } from '../../data/model';
-import { noDataText, waitingForHosts, type Unanswered } from '../../data/noData';
+import type { Board, HostDetail, PackId, ReadState, Snapshot } from '../../data/model';
+import { noDataText, waitingForHosts } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
 import { inMaintenance, MAINTENANCE_MAX } from '../../data/production';
@@ -19,6 +19,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
 import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
+import type { Missing } from './missing';
 import { stagesOf, type Stages, type StagesInput } from './stages';
 import type { Item, Stage } from './types';
 
@@ -71,6 +72,12 @@ export interface StalePack {
   why?: string;
 }
 
+/** The sources by name, as the notices and the empty counts say them. */
+export const SOURCE_NAMES: Record<StalePack['pack'], string> = {
+  ...PACK_NAMES,
+  alertmanager: ALERTMANAGER,
+};
+
 /** What Now reads of one snapshot: the page reads it once, for the tab, its badge and the band. */
 export interface NowData {
   items: Item[];
@@ -81,21 +88,22 @@ export interface NowData {
   /** The firing alerts about no host: in no item. 0 until the hosts are known. */
   hostless: number;
   stale: StalePack[];
-  /** By stage, what must still answer before a count of none can be said. */
+  /** By stage, what must give fresh data before a count of none can be said. */
   waiting: Waiting;
   /** How many hosts are in maintenance, when that is more than are read; null otherwise. */
   tooMany: number | null;
 }
 
-export type Waiting = Partial<Record<Stage, Unanswered | null>>;
+export type Waiting = Partial<Record<Stage, Missing | null>>;
 
 const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 
 /** What a source that has never given data answers, while it does answer. */
-function neverGave(pack: StalePack['pack'], { read, source }: Unanswered): StalePack {
+function neverGave(pack: StalePack['pack'], read: ReadState): StalePack {
   const { failure } = read;
   const answers = failure !== null && failure.kind !== 'down' && holds(failure);
-  return { pack, since: null, ...(answers && { why: noDataText({ read, source }) }) };
+  const why = answers && noDataText({ read, source: SOURCE_NAMES[pack] });
+  return { pack, since: null, ...(why && { why }) };
 }
 
 function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
@@ -105,7 +113,7 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
     const fresh = freshness(sources[pack], now);
     // A Slurm that names no node yet has an age, and has given nothing.
     if (fresh === 'none' || read.asOf === null) {
-      return [neverGave(pack, { read, source: PACK_NAMES[pack] })];
+      return [neverGave(pack, read)];
     }
     return fresh === 'ok' ? [] : [{ pack, since: sources[pack].asOf }];
   });
@@ -113,24 +121,31 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
   const { asOf } = reads.alerts;
   const { refresh } = sources.alertmanager;
   if (asOf === null) {
-    packs.push(neverGave('alertmanager', { read: reads.alerts, source: ALERTMANAGER }));
+    packs.push(neverGave('alertmanager', reads.alerts));
   } else if (refresh !== null && isStale(asOf, refresh, now)) {
     packs.push({ pack: 'alertmanager', since: asOf });
   }
   return packs;
 }
 
-function waitingOf({ sources, reads }: Snapshot): Waiting {
-  const hosts = waitingForHosts(reads);
-  const pack = (id: PackId): Unanswered | null => {
-    const read = reads[`${id}Summary`];
-    return isInstalled(sources[id]) && read.asOf === null ? { read, source: PACK_NAMES[id] } : null;
+/**
+ * What leaves a stage without what it counts. The notices' own list, so that no notice stands above
+ * a zero: Now drops what a source said once it is old, which is not that all is well.
+ */
+function waitingOf({ reads }: Snapshot, stale: readonly StalePack[]): Waiting {
+  const missing = (pack: StalePack['pack'], read: ReadState): Missing | null => {
+    const one = stale.find((s) => s.pack === pack);
+    return one === undefined ? null : { read, source: SOURCE_NAMES[pack], since: one.since };
   };
-  const alerts = reads.alerts.asOf === null ? { read: reads.alerts, source: ALERTMANAGER } : null;
-  return {
-    detected: hosts ?? alerts ?? pack('supervision') ?? pack('slurm'),
-    maintenance: hosts ?? pack('supervision'),
-  };
+  const list = waitingForHosts(reads);
+  const hosts = list && { ...list, since: null };
+  const supervision = missing('supervision', reads.supervisionSummary);
+  const issues =
+    hosts ??
+    missing('alertmanager', reads.alerts) ??
+    supervision ??
+    missing('slurm', reads.slurmSummary);
+  return { detected: issues, taken: issues, maintenance: hosts ?? supervision };
 }
 
 /** The hosts in maintenance, when there are more than a live site reads. */
@@ -176,14 +191,15 @@ export function useOperations(
       canRead,
       groupby,
     });
+    const stale = staleOf(snapshot);
     return {
       items,
       stages,
       board,
       details,
       hostless: snapshot.reads.inventory.asOf === null ? 0 : hostlessFiring(snapshot),
-      stale: staleOf(snapshot),
-      waiting: waitingOf(snapshot),
+      stale,
+      waiting: waitingOf(snapshot, stale),
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };

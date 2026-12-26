@@ -49,6 +49,7 @@ import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
 import { alertOf, itemOfHost } from './issues';
 import { ChipBadge, Nothing } from './ItemsTable';
+import { missingTitle } from './missing';
 import { nodeCount } from './planned';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
@@ -488,7 +489,7 @@ export function IssuePanel({
   // An item that ends under the panel takes its controls with it: the heading keeps the focus,
   // unless a dialog over the panel has it.
   const over = hosts === null;
-  // Before all that Now reads has answered, a node it does not list may still have an issue.
+  // Without fresh data of all that Now reads, a node it does not list may still have an issue.
   const waiting = ops.waiting.detected ?? null;
   useLayoutEffect(() => {
     if (!over) return;
@@ -599,10 +600,12 @@ export function IssuePanel({
             {hosts === null ? (
               <EmptyState
                 title={
-                  waiting === null ? 'This issue is over' : `No data yet from ${waiting.source}`
+                  waiting === null ? 'This issue is over' : missingTitle(waiting, now, timeZone)
                 }
                 description={
-                  waiting === null ? `No item on Now holds ${node} now.` : noDataText(waiting)
+                  waiting === null || waiting.since !== null
+                    ? `No item on Now holds ${node} now.`
+                    : noDataText(waiting)
                 }
               />
             ) : (

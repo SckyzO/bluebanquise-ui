@@ -78,7 +78,7 @@ const late =
 /** `count` hosts in maintenance: what the lists say of them, and routes that take `ms` each. */
 function inMaintenance(count: number, ms: number) {
   const names = Array.from({ length: count }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
-  const states: Record<string, 'maintenance' | 'error'> = {};
+  const states: Record<string, 'maintenance' | 'error' | 'ok'> = {};
   const stateOf = (host: string) => states[host] ?? 'maintenance';
   const [listed] = supervisionList().hosts;
   const summary = () => {
@@ -293,6 +293,51 @@ describe('the hosts in maintenance', () => {
     await pass(MINUTE);
     const { detail, events } = routesOf('n007');
     expect(askedOfHosts(site).slice(40)).toEqual([detail, events]);
+  });
+
+  it.each([
+    ['', {}],
+    [', though its list does not answer', { [SUPERVISION_HOSTS]: down }],
+  ])('say nothing of a maintenance that ended while nobody watched them%s', async (_, first) => {
+    const { states, answers } = inMaintenance(1, 0);
+    const { detail, events } = routesOf('n001');
+    const site = openedBy('operator', { ...answers, ...first });
+    const unwatch = site.source.watchHosts(['n001'], 'maintenance');
+    await pass(10 * SECOND);
+    expect(detailOf(site, 'n001').supervision?.maintenance?.by).toBe('jdoe');
+    states.n001 = 'ok';
+    await pass(30 * SECOND);
+    // As Now does: the host is no longer in maintenance.
+    unwatch();
+    await pass(MINUTE);
+    const before = askedOfHosts(site).length;
+    states.n001 = 'maintenance';
+    site.answers[detail] = late(SECOND, () => json(hostDetail('n001', 'alice')));
+    await pass(30 * SECOND);
+    expect(detailOf(site, 'n001').supervision).toBeNull();
+    expect(askedOfHosts(site)).toHaveLength(before);
+    site.source.watchHosts(['n001'], 'maintenance');
+    await pass(SECOND / 2);
+    expect(detailOf(site, 'n001').supervision).toBeNull();
+    await pass(SECOND);
+    expect(detailOf(site, 'n001').supervision?.maintenance?.by).toBe('alice');
+    expect(askedOfHosts(site).slice(before)).toEqual([detail, events]);
+  });
+
+  it('keep who and why while they are read again for a check that fails', async () => {
+    let failed: string[] = [];
+    const { detail } = routesOf('c212');
+    const site = openedBy('operator', {
+      [detail]: () => json(hostDetail('c212', 'jdoe')),
+      [SUPERVISION_HOSTS]: () => json(supervisionList({ c212: { failed } })),
+    });
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(10 * SECOND);
+    failed = ['ssh'];
+    site.answers[detail] = hang;
+    await pass(4 * MINUTE);
+    expect(timesOf(site, detail).length).toBeGreaterThan(1);
+    expect(detailOf(site, 'c212').supervision?.maintenance?.by).toBe('jdoe');
   });
 
   it('are not read again when a list first answers, nor for a new pass of the probes', async () => {

@@ -82,11 +82,14 @@ describe('StageCounters', () => {
     ]);
   });
 
-  it('gives no zero while a source is still to answer, and the count of what it knows', () => {
+  it.each([
+    ['is still to answer', null, 'No answer yet from Supervision.'],
+    ['has gone quiet', 1, 'Supervision data is stale'],
+  ])('gives no zero while a source %s, and the count of what it knows', (_, since, line) => {
     const read = { asOf: null, failure: null };
     const waiting = {
-      detected: { read, source: 'Alertmanager' },
-      maintenance: { read, source: 'Supervision' },
+      detected: { read, source: 'Alertmanager', since },
+      maintenance: { read, source: 'Supervision', since },
     };
     const none = { ...COUNTERS.maintenance, count: 0, line: '0 nodes' };
     render(
@@ -100,7 +103,7 @@ describe('StageCounters', () => {
     );
     expect(screen.getAllByRole('radio').map((s) => s.textContent)).toEqual([
       'Detected55 nodes, oldest 3 h (svc4)',
-      'In maintenance—No answer yet from Supervision.',
+      `In maintenance—${line}`,
     ]);
   });
 });

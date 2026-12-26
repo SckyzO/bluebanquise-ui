@@ -25,6 +25,8 @@ const RETRIED_MS = 300_000;
 /** How often each route is read. The configuration and the interfaces hardly change. */
 const PERIODS: Record<Depth, Partial<Record<Route, number>>> = {
   page: { supervision: 30_000, events: 30_000, config: 600_000, inventory: 600_000 },
+  // Sooner when the lists say something else of the host. A maintenance that ends and another that
+  // starts between two reads of the summary cannot be seen: who and why are then the old ones.
   maintenance: { supervision: 300_000, events: 300_000 },
 };
 const routesAt = (depth: Depth) => Object.keys(PERIODS[depth]) as Route[];
@@ -50,10 +52,13 @@ type One<T = unknown> = {
   good: boolean;
 };
 
+/** What the lists say of a host: its state in the summary, its checks in `api/hosts`. */
+type Said = { state?: string; checks?: string };
+
 type Entry = {
   routes: { [R in Route]: One<HostAnswers[R]> };
-  /** What the lists said of the host when it was last asked; empty until they have. */
-  signature: string;
+  /** What the lists said of the host last, each part empty until they have. */
+  said: Said;
   /** Since when nobody watches it, on the browser's clock. */
   leftAt: number | null;
   /** Since when it is watched. */
@@ -134,7 +139,7 @@ export function createHosts({
   now,
   changed,
   ready,
-  signature,
+  said,
 }: {
   routes: Reads['hostRoutes'];
   packs(server: PackServer): Http;
@@ -146,11 +151,8 @@ export function createHosts({
   changed(): void;
   /** Whether this server may be asked about this host. */
   ready(server: PackServer, host: string): boolean;
-  /**
-   * What `api/hosts` and the summary say of a host in maintenance: it is read again when that
-   * changes. Empty while they have not said it all.
-   */
-  signature(host: string): string;
+  /** A host in maintenance is read again when this changes. A part is left out until it is known. */
+  said(host: string): Said;
 }): {
   /** Reads these hosts from the next `start` on, until the returned function is called. */
   watch(names: readonly string[], depth: Depth): () => void;
@@ -220,7 +222,7 @@ export function createHosts({
           config: newOne(),
           inventory: newOne(),
         },
-        signature: '',
+        said: {},
         leftAt: null,
         watchedAt: clock.now(),
         parts: null,
@@ -265,24 +267,33 @@ export function createHosts({
     return known ? Math.max(ms, leftWithoutConfig()) : null;
   }
 
-  /** Reads a host in maintenance again when the lists say something else than when it was asked. */
+  /**
+   * Has a host read again, once it is watched in maintenance, when the lists say something else
+   * than before. In another state, what was read of it is dropped: it may be of the maintenance
+   * before.
+   */
   function compare(host: string, entry: Entry) {
-    const said = signature(host);
-    if (said === '' || said === entry.signature) return;
-    if (entry.signature !== '') {
-      for (const route of routesAt('maintenance')) entry.routes[route].soon = true;
-    }
-    entry.signature = said;
+    const before = entry.said;
+    entry.said = { ...before, ...said(host) };
+    const isNew = (part: keyof Said) =>
+      before[part] !== undefined && before[part] !== entry.said[part];
+    if (!isNew('state') && !isNew('checks')) return;
+    for (const route of routesAt('maintenance')) entry.routes[route].soon = true;
+    if (!isNew('state')) return;
+    entry.routes.supervision.tally.forget();
+    entry.parts = null;
   }
 
   function next() {
     cancelNext();
-    if (state !== 'running' || reading !== null) return;
+    if (state !== 'running') return;
+    // Those that nobody watches too: a maintenance can end, and another start, before one does.
+    for (const [host, entry] of entries) if (watched.get(host) !== 'page') compare(host, entry);
+    if (reading !== null) return;
     let soonestMs = Infinity;
     let first: Due | null = null;
     for (const [host, depth] of watched) {
       const entry = entryOf(host);
-      if (depth === 'maintenance') compare(host, entry);
       for (const route of routesAt(depth)) {
         const ms = dueIn(host, entry.routes, route, depth);
         if (ms === null) continue;
@@ -328,7 +339,7 @@ export function createHosts({
     reading = { host, one, server, request };
     one.soon = false;
     const entry = entryOf(host);
-    if (route === 'supervision') entry.signature = signature(host) || entry.signature;
+    if (route === 'supervision') entry.said = { ...entry.said, ...said(host) };
     const leftAt = clock.now();
     const dueAt = leftAt - idleMs(due, entry);
     let failed: { error: unknown } | null = null;

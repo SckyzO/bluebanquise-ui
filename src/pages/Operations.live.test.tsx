@@ -27,6 +27,7 @@ import {
   ALERTMANAGER_DOWN,
   forbidden,
   maintenances,
+  oldPass,
   openLive,
   PACKS_DOWN,
   pass,
@@ -116,6 +117,16 @@ const DRAINED: Record<string, Answer> = {
       ...list,
       hosts: list.hosts.map((h) => (h.host === 'c018' ? { ...h, ...drained } : h)),
     });
+  },
+};
+
+/** c018 drained, and nothing else on the site. */
+const ONE_DRAIN: Record<string, Answer> = {
+  ...QUIET,
+  ...DRAINED,
+  [SUMMARIES.slurm]: () => {
+    const drained = { state: 'maintenance', text: 'drained: [alice] IB link' } as const;
+    return json(summaryNow('slurm', { c017: idle, c212: idle, c018: drained }));
   },
 };
 
@@ -296,6 +307,33 @@ describe.each([
       expect(stage('In maintenance')).toHaveTextContent('1 node, 1 ready to finish');
     });
 
+    it('never has the who of the maintenance before', async () => {
+      const { answers, asked } = await open('/operations?stage=maintenance');
+      expect(rowOf('c212')!.Who).toMatch(/you$/);
+      const { detail } = routesOf('c212');
+      const inMaintenance = answers[SUMMARIES.supervision]!;
+      answers[SUMMARIES.supervision] = () => json(summaryNow('supervision', { c212: ok }));
+      await pass(MINUTE);
+      expect(main()).toHaveTextContent('Nothing for these filters');
+      const before = ofHosts(asked).length;
+      answers[SUMMARIES.supervision] = inMaintenance;
+      answers[detail] = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5 * SECOND));
+        return json(hostDetail('c212', 'alice'));
+      };
+      const said = new Set<string>();
+      for (let s = 0; s < 40; s++) {
+        await pass(SECOND);
+        const row = rowOf('c212');
+        if (row) said.add([row.Who, row.Age, row['Last update']].map((w) => w.slice(0, 6)).join());
+      }
+      expect([...said]).toEqual([
+        expect.stringMatching(/^—.*,unknow,—/),
+        expect.stringMatching(/^Aalice,since ,step 2$/),
+      ]);
+      expect(ofHosts(asked).slice(before)).toEqual([detail, routesOf('c212').events]);
+    });
+
     it('names an error under it by the check of its own events', async () => {
       // Latched, with no check failing now: only its events say which it was.
       await open('/operations', {
@@ -373,6 +411,33 @@ describe.each([
       expect(main()).toHaveTextContent('Nothing to handle');
       expect(notices()).toEqual([]);
     });
+
+    it.each([
+      ['Slurm', ONE_DRAIN, { [SUMMARIES.slurm]: down }, false],
+      ['Supervision', QUIET, { [SUMMARIES.supervision]: oldPass }, true],
+      ['Alertmanager', QUIET, ALERTMANAGER_DOWN, false],
+    ])(
+      'does not take a quiet %s for a site with nothing wrong',
+      async (source, first, then, both) => {
+        const { answers } = await open('/operations', first);
+        Object.assign(answers, then);
+        await pass(130 * SECOND);
+        expect(rows().map(({ Stage }) => Stage)).toEqual([
+          expect.stringMatching(
+            new RegExp(`^${source} has no fresh data since [^:]+:\\d\\d[^:]*$`)
+          ),
+        ]);
+        expect(main()).not.toHaveTextContent('Nothing to handle');
+        const none = `—${source} data is stale`;
+        expect(stage('Detected')).toHaveTextContent(`Detected${none}`);
+        expect(stage('In maintenance')).toHaveTextContent(
+          both ? `In maintenance${none}` : 'In maintenance00 nodes'
+        );
+        // Nor when a stage that does not need the source is picked.
+        fireEvent.click(stage('In maintenance'));
+        expect(main()).not.toHaveTextContent('Nothing to handle');
+      }
+    );
 
     it('says why the source gives nothing', async () => {
       await open('/operations', { ...QUIET, [ALERTS]: forbidden });
@@ -520,6 +585,21 @@ describe.each([
       await pass(60 * SECOND);
       expect(panel()).toHaveTextContent('This issue is over');
     });
+
+    it.each([
+      ['Slurm', ONE_DRAIN, { [SUMMARIES.slurm]: down }, 'c018'],
+      ['Supervision', {}, { [SUMMARIES.supervision]: oldPass }, 'c330'],
+      ['Alertmanager', QUIET, ALERTMANAGER_DOWN, 'c018'],
+    ])(
+      'does not say that an issue is over when %s goes quiet',
+      async (source, first, then, host) => {
+        const { answers } = await open(`/operations?issue=${host}`, first);
+        Object.assign(answers, then);
+        await pass(130 * SECOND);
+        expect(panel()).toHaveTextContent(`${source} has no fresh data since`);
+        expect(panel()).not.toHaveTextContent('This issue is over');
+      }
+    );
 
     it('opens from a click on its row', async () => {
       const { router } = await open();

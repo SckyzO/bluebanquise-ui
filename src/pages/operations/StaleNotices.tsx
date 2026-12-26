@@ -1,13 +1,10 @@
 import { StaleBadge } from '@sckyzo/cosmos-react';
-import { formatWhen, useTimeZone } from '../../app/time';
-import { ALERTMANAGER } from '../../components/actions/actionText';
+import { useTimeZone } from '../../app/time';
 import { STALE_LABELS } from '../../components/staleLabels';
-import { PACK_NAMES } from '../../data/actionNames';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import type { StalePack } from './useOperations';
-
-const NAMES: Record<StalePack['pack'], string> = { ...PACK_NAMES, alertmanager: ALERTMANAGER };
+import { noFreshData } from './missing';
+import { SOURCE_NAMES, type StalePack } from './useOperations';
 
 // What Now does without the source: its signals are left out, or its state unknown.
 const LEFT_OUT: Record<StalePack['pack'], string> = {
@@ -19,10 +16,10 @@ const LEFT_OUT: Record<StalePack['pack'], string> = {
 
 function noticeOf({ pack, since, why }: StalePack, now: number, timeZone: string | undefined) {
   if (since === null) {
-    const lead = why?.replace(/\.$/, '') ?? `${NAMES[pack]} has not answered yet`;
+    const lead = why?.replace(/\.$/, '') ?? `${SOURCE_NAMES[pack]} has not answered yet`;
     return `${lead}: ${LEFT_OUT[pack]}`;
   }
-  const lead = `${NAMES[pack]} has no fresh data since ${formatWhen(since, now, timeZone)}`;
+  const lead = noFreshData(SOURCE_NAMES[pack], since, now, timeZone);
   // Its last alerts stay, where the last state of a host does not.
   return pack === 'alertmanager' ? `${lead}.` : `${lead}: ${LEFT_OUT[pack]}`;
 }

@@ -38,6 +38,8 @@ export function Operations() {
   );
   // The issues, Detected and Taken: all of them, whatever window the counters count.
   const issues = ops.items.filter((item) => item.kind === 'issue').length;
+  // No zero while what counts them has no fresh data, as the counters.
+  const badge = issues === 0 && ops.waiting.detected ? undefined : issues;
   // The plans scheduled or running in the next 7 days, as the tab's list shows them.
   const planned = upcomingPlans(snapshot.board.plans, snapshot.now).length;
   // A tab change replaces the entry and keeps the other parameters, as the host page does.
@@ -106,7 +108,7 @@ export function Operations() {
           <HandoverBand handover={handover} canRead={canRead} />
           <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
             <Tabs.List>
-              <Tabs.Trigger value="now" badge={issues}>
+              <Tabs.Trigger value="now" badge={badge}>
                 Now
               </Tabs.Trigger>
               <Tabs.Trigger value="journal">Journal</Tabs.Trigger>

@@ -17,6 +17,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
+import { missingTitle } from './missing';
 import { nowGroups, nowParams, nowStages, type NowFilters } from './params';
 import { rowHolding } from './rowFocus';
 import { filterRows, whoCounts } from './rows';
@@ -117,12 +118,17 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   const lastVisit = board.me.lastVisit;
   const nothing = stages.rows.length === 0;
-  // An empty table says that there is nothing only once all it reads has answered: what an issue
+  // An empty table says that there is nothing only while all it reads has fresh data: what an issue
   // waits for is all that Now reads, a maintenance included.
-  const waiting = ops.waiting[filters.stage ?? 'detected'] ?? null;
+  const all = ops.waiting.detected ?? null;
+  const waiting =
+    (filters.stage === null ? all : ops.waiting[filters.stage]) ?? (nothing ? all : null);
   const [emptyTitle, emptyDescription] =
     waiting !== null
-      ? [`No data yet from ${waiting.source}`, noDataText(waiting)]
+      ? [
+          missingTitle(waiting, now, timeZone),
+          waiting.since === null ? noDataText(waiting) : undefined,
+        ]
       : nothing
         ? ['Nothing to handle', NOTHING]
         : ['Nothing for these filters', undefined];

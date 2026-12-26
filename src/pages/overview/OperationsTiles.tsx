@@ -1,14 +1,14 @@
 import { KpiCard, KpiGrid, Link } from '@sckyzo/cosmos-react';
-import { Bell, CirclePlay, Layers, Wrench } from 'lucide-react';
+import { Bell, CirclePlay, Layers, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useRole } from '../../app/role';
 import { formatWhen, formatWithinWeek, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
-import { noDataText } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { handoverOf, type HandoverCount } from '../operations/handover';
 import { HandoverLine } from '../operations/HandoverBand';
+import { missingLine, type Missing } from '../operations/missing';
 import { nodeCount, upcomingPlans } from '../operations/planned';
 import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import type { Stage } from '../operations/types';
@@ -43,40 +43,80 @@ function nextPlan(
 }
 
 /**
- * The maintenances: "3 nodes, oldest since 06:29 (g013)". The oldest is known once every node of
- * them has a start, and there is no zero before Supervision answers.
+ * A tile that counts rows of Now. While a source of the count has no fresh data, none is no zero,
+ * and any other number is without what the source would add: the line says so.
+ */
+function StageTile({
+  stage,
+  count,
+  missing = null,
+  value = count,
+  intent = 'neutral',
+  sub,
+  ...rest
+}: {
+  stage: Stage;
+  label: string;
+  icon: LucideIcon;
+  count: number;
+  missing: Missing | null | undefined;
+  value?: string | number;
+  intent?: 'neutral' | 'warning';
+  sub: string | undefined;
+}) {
+  const isNone = missing !== null && count === 0;
+  // Amber is for a source that answered and went quiet, as on the Power state tile.
+  const isOld = isNone && missing.since !== null;
+  return (
+    <KpiCard
+      {...rest}
+      href={stageHref(stage)}
+      value={isOld ? 'Stale' : isNone ? 'No data yet' : value}
+      intent={isOld ? 'warning' : isNone ? 'neutral' : intent}
+      sub={
+        missing === null ? (
+          sub
+        ) : (
+          <>
+            {!isNone && sub}
+            <span className="block">{missingLine(missing)}</span>
+          </>
+        )
+      }
+    />
+  );
+}
+
+/**
+ * The maintenances: "3 nodes, oldest since 06:29 (g013)" under how many they are. Without a store
+ * the nodes are the value: who started each maintenance is known only once Now has read its hosts,
+ * so their number would change with where the reader has been. The oldest is known once every node
+ * of them has a start.
  */
 function MaintenanceTile({ ops }: { ops: NowData }) {
+  const { can } = useSource();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const { counters, rows } = ops.stages;
-  const maintenance = rows.filter((r) => r.stage === 'maintenance');
+  const maintenance = ops.stages.rows.filter((r) => r.stage === 'maintenance');
   const timed = maintenance.every(({ item }) =>
     [...item!.signals.values()].every((signal) => !signal.atIsFallback)
   );
   const oldest = timed ? oldestOf(maintenance) : null;
   const since =
     oldest === null
-      ? ''
-      : `, oldest since ${formatWhen(oldest.at, now, timeZone)} (${fold(oldest.hosts)})`;
-  const { count } = counters.maintenance;
-  const waiting = count === 0 ? ops.waiting.maintenance : null;
+      ? undefined
+      : `oldest since ${formatWhen(oldest.at, now, timeZone)} (${fold(oldest.hosts)})`;
+  const nodes = nodesOf(maintenance);
   return (
-    <KpiCard
+    <StageTile
+      stage="maintenance"
       label="In maintenance"
       icon={Wrench}
-      href={stageHref('maintenance')}
-      value={waiting ? 'No data yet' : count}
-      sub={waiting ? noDataText(waiting) : nodesOf(maintenance) + since}
+      count={ops.stages.counters.maintenance.count}
+      missing={ops.waiting.maintenance}
+      value={can.store ? undefined : nodes}
+      sub={can.store ? [nodes, since].filter(Boolean).join(', ') : since}
     />
-  );
-}
-
-function OperationsLink() {
-  return (
-    <Link href="/operations">
-      Operations <span aria-hidden="true">→</span>
-    </Link>
   );
 }
 
@@ -84,24 +124,19 @@ function OperationsLink() {
 function OpenTiles() {
   const ops = useOperations('today', 'cause', { watch: false });
   const { count, line } = ops.stages.counters.detected;
-  const waiting = count === 0 ? ops.waiting.detected : null;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex justify-end text-sm">
-        <OperationsLink />
-      </div>
-      <KpiGrid>
-        <KpiCard
-          label="Issues"
-          icon={Bell}
-          href={stageHref('detected')}
-          value={waiting ? 'No data yet' : count}
-          intent={count > 0 ? 'warning' : 'neutral'}
-          sub={waiting ? noDataText(waiting) : count === 0 ? 'no issue' : line}
-        />
-        <MaintenanceTile ops={ops} />
-      </KpiGrid>
-    </div>
+    <KpiGrid>
+      <StageTile
+        stage="detected"
+        label="Issues"
+        icon={Bell}
+        count={count}
+        missing={ops.waiting.detected}
+        intent={count > 0 ? 'warning' : 'neutral'}
+        sub={count === 0 ? 'no issue' : line}
+      />
+      <MaintenanceTile ops={ops} />
+    </KpiGrid>
   );
 }
 
@@ -127,14 +162,17 @@ function TeamTiles() {
   return (
     <div className="flex flex-col gap-3">
       <HandoverLine handover={handover} canRead={canRead} only={LINE_COUNTS}>
-        <OperationsLink />
+        <Link href="/operations">
+          Operations <span aria-hidden="true">→</span>
+        </Link>
       </HandoverLine>
       <KpiGrid>
-        <KpiCard
+        <StageTile
+          stage="detected"
           label="Issues, nobody on it"
           icon={Bell}
-          href={stageHref('detected')}
-          value={counters.detected.count}
+          count={counters.detected.count}
+          missing={ops.waiting.detected}
           intent={counters.detected.count > 0 ? 'warning' : 'neutral'}
           sub={
             issues === 0
@@ -174,9 +212,8 @@ function TeamTiles() {
  * Operations on what it counts, two of them, or four under the band's news with a store. The values
  * are Now's stage counters in the default view (Back today from midnight in the Times zone), so a
  * click lands on as many rows as the tile says, and Planned counts the plans its tab's badge counts.
- * They read no host in maintenance: two counters are not worth two requests for each. The hosts
- * whose detail nothing else has read count as one maintenance, which Now may then split by who
- * started it.
+ * Without a store, In maintenance counts nodes. They read no host in maintenance: two counters are
+ * not worth two requests for each.
  */
 export function OperationsTiles() {
   const { can } = useSource();

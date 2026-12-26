@@ -4,13 +4,19 @@ import { AKIM, JDOE } from './helpers';
 // BBUI in live mode, in a browser, behind the lab's Apache. The address, http://apache, is not a
 // secure context: the pages must do without what a browser keeps for one.
 
+/**
+ * What BBUI gives up when its page is left: the curves of the Overview, and what Operations reads of
+ * each host in maintenance. Its own time limit ends a read the same way: on any other, it counts.
+ */
+const LEFT_WITH_PAGE = /\/(query_range|supervision\/api\/hosts\/[^/]+(\/events)?)$/;
+
 /** What the page asks and what goes wrong in it, from before its first request. */
 function follow(page: Page) {
   const seen = { requests: [] as string[], refused: [] as string[], errors: [] as string[] };
   page.on('request', (request) => seen.requests.push(request.url()));
   page.on('requestfailed', (request) => {
-    // A page gives up what it still reads when it is left: Operations, the hosts in maintenance.
-    if (request.failure()?.errorText === 'net::ERR_ABORTED') return;
+    const aborted = request.failure()?.errorText === 'net::ERR_ABORTED';
+    if (aborted && LEFT_WITH_PAGE.test(new URL(request.url()).pathname)) return;
     seen.refused.push(`failed ${request.url()}`);
   });
   page.on('response', (response) => {
@@ -57,7 +63,7 @@ test.describe('an operator', () => {
 
   test('reads the alert rules Prometheus runs, in the Rules tab', async ({ page }) => {
     const seen = follow(page);
-    // Not from the Overview: leaving it cancels the reads of its curves, which count as refused.
+    // Straight there: the rules need nothing that the Overview reads.
     await page.goto('alerts');
     await page.getByRole('tab', { name: /^Rules/ }).click();
     const rowOf = (name: string) =>

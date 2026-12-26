@@ -18,6 +18,7 @@ import {
   makeAlert,
   makeBoard,
   makeHost,
+  HOUR,
   makeSnapshot,
 } from './fixtures/ops';
 import { fakeSource, nowWrapper } from './fixtures/source';
@@ -457,6 +458,30 @@ describe('NowTab', () => {
     // c098 is in the list as drained: Slurm says nothing fresh about it.
     expect(shown()).not.toContain('c098');
     expect(shown()).toContain('c017');
+  });
+
+  it.each([
+    ['', 'Slurm has no fresh data since 08:00 UTC'],
+    ['?stage=taken', 'Slurm has no fresh data since 08:00 UTC'],
+    // Supervision has fresh data, and still not all that Now reads.
+    ['?stage=maintenance', 'Slurm has no fresh data since 08:00 UTC'],
+    ['?stage=back', 'Slurm has no fresh data since 08:00 UTC'],
+  ])('with an old Slurm and no row, "%s" does not say that there is nothing', (query, title) => {
+    const snapshot = makeSnapshot();
+    const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
+    const sources = { ...snapshot.sources, slurm };
+    renderNow(`/operations${query}`, { source: fakeSource({ ...snapshot, sources }).source });
+    expect(within(table()).getByText(title)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to handle')).toBeNull();
+    const counts = ['Detected', 'Taken', 'In maintenance', 'Back today'].map(
+      (name) => screen.getByRole('radio', { name: new RegExp(`^${name}`) }).textContent
+    );
+    expect(counts).toEqual([
+      'Detected—Slurm data is stale',
+      'Taken—Slurm data is stale',
+      'In maintenance00 nodes',
+      'Back today00 nodes',
+    ]);
   });
 
   describe('with hosts that have no rack', () => {

@@ -261,11 +261,13 @@ export function createLiveSource({
     now,
     changed: answered,
     ready: (server, host) => (server === 'cluster' || isThere(server)) && hasHost(host),
-    signature(host) {
+    said(host) {
       const state = given.supervision.data?.hosts[host]?.state;
       const listed = probed()?.get(host);
-      if (state === undefined || listed === undefined) return '';
-      return JSON.stringify([state, listed.latched, listed.failed]);
+      return {
+        ...(state && { state }),
+        ...(listed && { checks: JSON.stringify([listed.latched, listed.failed]) }),
+      };
     },
   });
   const consoles = createConsoles({
