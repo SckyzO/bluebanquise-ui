@@ -1,9 +1,12 @@
 // What a screen says of a source that has given it nothing.
-import type { ReadFailure, ReadState } from './model';
+import type { FailureKind, ReadState, Snapshot } from './model';
 import { holds } from './normalize/parts';
 
 /** What a source that refuses a read, or the question in it, says; null for any other failure. */
-export function refusalText(failure: ReadFailure | null, source: string): string | null {
+export function refusalText(
+  failure: { kind: FailureKind | null; message: string } | null,
+  source: string
+): string | null {
   if (failure?.kind === 'refused') return `Your account cannot read ${source}.`;
   if (failure?.kind === 'rejected') return failure.message;
   return null;
@@ -20,4 +23,20 @@ export function noDataText({ read: { failure }, source }: Unanswered): string {
   if (failure?.kind === 'down' && holds(failure)) return failure.message;
   if (failure?.kind === 'absent' || failure?.kind === 'unreadable') return failure.message;
   return refusalText(failure, source) ?? `No answer yet from ${source}.`;
+}
+
+/**
+ * Which read says why a list of a pack has not come: the list's own when it has a failure that
+ * counts. With none, the summary's while it has not answered, since the list is not asked before it.
+ */
+export function reasonOf(summary: ReadState, list: ReadState): ReadState {
+  return !holds(list.failure) && summary.asOf === null ? summary : list;
+}
+
+/** How a sentence names the host list, as what a read asks. */
+export const HOST_LIST = 'the host list';
+
+/** The host list, which every count of hosts needs, while it has not answered. */
+export function waitingForHosts(reads: Snapshot['reads']): Unanswered | null {
+  return reads.inventory.asOf === null ? { read: reads.inventory, source: HOST_LIST } : null;
 }

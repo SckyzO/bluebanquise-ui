@@ -1,21 +1,26 @@
-// The questions a page asks Prometheus: the charts of the cluster, of a host and of its GPUs, the
-// GPUs table, and which rules cover a host.
+// The questions a page asks. Of Prometheus: the charts of the cluster, of a host and of its GPUs,
+// the GPUs table, and which rules cover a host. Of Supervision: the groups of its configuration.
 import type { Config, KpiKey } from '../config';
 import { KPI_METRIC } from '../data/kpiMetric';
-import type { HostGpu } from '../data/model';
-import { fromGpuNow, fromGpuRange, fromPromRange } from '../data/normalize';
+import type { HostGpu, ProbeGroup } from '../data/model';
+import { fromGpuNow, fromGpuRange, fromPromRange, fromSupervisionGroups } from '../data/normalize';
 import { coverageQuery, gpuNowQuery, gpuQuery, hostQuery } from '../data/promql';
 import { isClusterMetric, type RangeQuery } from '../data/range';
+import { ReadError } from '../data/readError';
 import type { Abandonable, DataSource } from '../data/source';
 import {
   GPU_NOW_QUERIES,
   type GpuNowWire,
   type PromQueryRangeResponse,
   type PromQueryResponse,
+  type SupervisionGroups,
 } from '../data/wire';
 import { readable, resultOf } from './checks';
+import type { Clock } from './clock';
 import type { Gate } from './gate';
 import type { Http } from './http';
+import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
+import type { Read } from './reads';
 
 const isMatrix = readable(resultOf('matrix'), (r: PromQueryRangeResponse) => [
   fromPromRange(r),
@@ -151,5 +156,51 @@ export function createQueries({
       );
       return new Set(covered.flat());
     },
+  };
+}
+
+/**
+ * The groups of Supervision's configuration: one request for the visits that come together, and its
+ * answer for those of the next minutes. The route is one proposed to the pack: a site without it is
+ * not asked again soon, once a second 404 in a row has said so.
+ */
+export function createProbeGroups({
+  http,
+  clock,
+  read: { name, url, periodMs, check },
+}: {
+  http: Http;
+  clock: Clock;
+  read: Read<SupervisionGroups>;
+}): (signal: AbortSignal) => Promise<ProbeGroup[]> {
+  let kept: {
+    groups: Promise<ProbeGroup[]>;
+    signal: AbortSignal;
+    since: number;
+    ms: number;
+  } | null = null;
+  /** How many 404 in a row the last answers were. */
+  let absences = 0;
+
+  return (signal) => {
+    // Either way: the browser's clock can be set back. One given up may not have ended yet.
+    const fresh = kept !== null && Math.abs(clock.now() - kept.since) < kept.ms;
+    if (kept !== null && fresh && !kept.signal.aborted) return kept.groups;
+    const groups = http.json(name, url, check, signal).then(fromSupervisionGroups);
+    // For as long as it takes, until it ends.
+    const asked = { groups, signal, since: clock.now(), ms: Infinity };
+    kept = asked;
+    const keep = (ms: number) => Object.assign(asked, { since: clock.now(), ms });
+    groups.then(
+      () => {
+        absences = 0;
+        keep(periodMs);
+      },
+      (error: unknown) => {
+        absences = error instanceof ReadError && error.kind === 'absent' ? absences + 1 : 0;
+        keep(absences === 0 ? 0 : absences === 1 ? ABSENT_ONCE_MS : ABSENT_MS);
+      }
+    );
+    return groups;
   };
 }

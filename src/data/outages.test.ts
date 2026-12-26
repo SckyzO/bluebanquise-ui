@@ -13,6 +13,7 @@ const failure = (over: Partial<ReadFailure> = {}): ReadFailure => ({
   message: 'It does not answer.',
   since: NOW - 40 * SECOND,
   count: 2,
+  refusedLogin: false,
   ...over,
 });
 
@@ -55,6 +56,7 @@ describe('outagesOf', () => {
     expect(outagesOf(site({ prometheus: { failure: failure({ kind }) } }))).toEqual({
       names: ['Prometheus'],
       since: NOW - 40 * SECOND,
+      lastAnswer: NOW,
       allAnswered: true,
       unreadable,
       refusal: null,
@@ -87,11 +89,11 @@ describe('outagesOf', () => {
       {
         loki: down(NOW - 3),
         prometheus: down(NOW - 9),
-        slurm: down(NOW - 5),
-        operation: down(NOW - 6),
-        supervision: down(NOW - 7),
       },
       {
+        slurmSummary: { asOf: NOW, ...down(NOW - 5) },
+        operationSummary: { asOf: NOW, ...down(NOW - 6) },
+        supervisionSummary: { asOf: NOW, ...down(NOW - 7) },
         inventory: { asOf: NOW, ...down(NOW - 8) },
         alerts: { asOf: NOW, ...down(NOW - 4) },
       }
@@ -119,7 +121,8 @@ describe('outagesOf', () => {
       false
     );
     // One that works says nothing of the others.
-    expect(outagesOf(site({ slurm: { asOf: 0 }, loki: failed }))?.allAnswered).toBe(true);
+    const slurmSummary: ReadState = { asOf: null, failure: null };
+    expect(outagesOf(site({ loki: failed }, { slurmSummary }))?.allAnswered).toBe(true);
   });
 
   it.each(['alerts', 'silences'] as const)(
@@ -151,6 +154,7 @@ describe('outagesOf', () => {
       expect(outagesOf(both)).toEqual({
         names: ['Alertmanager'],
         since: NOW - 40 * SECOND,
+        lastAnswer: NOW,
         allAnswered: true,
         unreadable: false,
         refusal: null,
@@ -171,14 +175,105 @@ describe('outagesOf', () => {
   });
 
   it('gives the sentence of one that refuses a good login, when it is alone', () => {
-    const message = "The cluster's host list refused a login that BBUI accepts.";
-    const refusing = { inventory: { asOf: NOW, failure: failure({ message }) } };
-    expect(outagesOf(site({}, refusing))).toMatchObject({ refusal: message });
+    // By the field of the failure, whatever its sentence.
+    const message = 'Log in again.';
+    const refusing = {
+      inventory: { asOf: NOW - HOUR, failure: failure({ message, refusedLogin: true }) },
+    };
+    expect(outagesOf(site({}, refusing))).toMatchObject({
+      refusal: message,
+      lastAnswer: NOW - HOUR,
+    });
+    const likeOne = failure({ message: 'It refused a login that BBUI accepts.' });
+    expect(outagesOf(site({}, { inventory: { asOf: NOW, failure: likeOne } }))).toMatchObject({
+      refusal: null,
+      unreadable: false,
+    });
     // Beside a silent one, what is true of both.
     expect(outagesOf(site({ loki: { failure: failure() } }, refusing))).toMatchObject({
       names: ["The cluster's host list", 'Loki'],
       refusal: null,
       unreadable: true,
+    });
+  });
+
+  describe('of a pack', () => {
+    const NEVER: ReadState = { asOf: null, failure: null };
+
+    it.each([
+      ['Supervision', 'supervisionSummary'],
+      ['Supervision', 'supervisionHosts'],
+      ['Operation', 'operationSummary'],
+      ['Operation', 'operationJobs'],
+      ['Slurm', 'slurmSummary'],
+      ['Slurm', 'slurmHosts'],
+      ['Slurm', 'slurmJobs'],
+    ] as const)('names %s when its %s fails twice, and its other reads answer', (name, read) => {
+      const at = (count: number) =>
+        outagesOf(site({}, { [read]: { asOf: NOW - MINUTE, failure: failure({ count }) } }));
+      expect(at(1)).toBeNull();
+      expect(at(2)).toMatchObject({ names: [name], allAnswered: true });
+    });
+
+    it('is none for a viewer, whose lists were never asked', () => {
+      const lists = {
+        supervisionHosts: NEVER,
+        slurmHosts: NEVER,
+        operationJobs: NEVER,
+        slurmJobs: NEVER,
+      };
+      expect(outagesOf(site({}, lists))).toBeNull();
+      // They do not say that the pack never answered either.
+      const slurmSummary = { asOf: NOW, failure: failure() };
+      expect(outagesOf(site({}, { ...lists, slurmSummary }))).toMatchObject({
+        names: ['Slurm'],
+        allAnswered: true,
+      });
+    });
+
+    it('promises no last data when the list that fails never came', () => {
+      const failed = { asOf: null, failure: failure() };
+      expect(outagesOf(site({}, { slurmHosts: failed }))?.allAnswered).toBe(false);
+    });
+
+    it.each([
+      ['slurmHosts', 'slurmSummary'],
+      ['slurmSummary', 'slurmHosts'],
+      ['slurmHosts', 'slurmJobs'],
+    ] as const)(
+      'is not hidden by an older refusal of its %s when its %s is quiet',
+      (first, second) => {
+        // Its tile holds one failure, the oldest.
+        const older = failure({ kind: 'refused', since: NOW - HOUR });
+        const quiet = failure({ kind: 'unreadable' });
+        const both = site(
+          { slurm: { state: 'unknown', failure: older } },
+          { [first]: { asOf: NOW, failure: older }, [second]: { asOf: NOW, failure: quiet } }
+        );
+        expect(outagesOf(both)).toMatchObject({
+          names: ['Slurm'],
+          since: NOW - 40 * SECOND,
+          unreadable: true,
+        });
+      }
+    );
+
+    it('takes the time of its last answer, not the age of its data', () => {
+      const refusing = failure({ refusedLogin: true });
+      const reads = {
+        slurmSummary: { asOf: NOW - MINUTE, failure: refusing },
+        slurmHosts: NEVER,
+        slurmJobs: NEVER,
+      };
+      const old = site({ slurm: { asOf: NOW - HOUR, failure: refusing } }, reads);
+      expect(outagesOf(old)?.lastAnswer).toBe(NOW - MINUTE);
+    });
+
+    it('is none for one that is not installed', () => {
+      const absent = { state: 'unknown', asOf: 0, failure: failure({ kind: 'absent' }) } as const;
+      const slurmSummary = { asOf: null, failure: absent.failure };
+      const reads = { slurmSummary, slurmHosts: NEVER, slurmJobs: NEVER };
+      expect(outagesOf(site({ slurm: absent }, reads))).toBeNull();
     });
   });
 
@@ -196,7 +291,8 @@ describe('outagesOf', () => {
 
 describe('outageText', () => {
   const text = (names: string[], ms: number, allAnswered = true, unreadable = false) => {
-    const outage = { names, since: NOW - ms, allAnswered, unreadable, refusal: null };
+    const since = NOW - ms;
+    const outage = { names, since, lastAnswer: since, allAnswered, unreadable, refusal: null };
     const { what, detail } = outageText(outage, NOW);
     return `${what} ${detail}`;
   };
@@ -250,12 +346,19 @@ describe('outageText', () => {
 
   it('gives the refusal of a good login in its own words, then the age of the data', () => {
     const refusal = "The cluster's host list refused a login that BBUI accepts.";
-    const outage = { names: ["The cluster's host list"], since: NOW - MINUTE, unreadable: false };
-    expect(outageText({ ...outage, refusal, allAnswered: true }, NOW)).toEqual({
+    const outage = {
+      names: ["The cluster's host list"],
+      since: NOW - MINUTE,
+      unreadable: false,
+      refusal,
+    };
+    // It is read every ten minutes: its data is older than the question it refused.
+    const answered = { ...outage, lastAnswer: NOW - 11 * MINUTE, allAnswered: true };
+    expect(outageText(answered, NOW)).toEqual({
       what: refusal,
-      detail: 'No new data for 1 minute. Showing its last data.',
+      detail: 'No new data for 11 minutes. Showing its last data.',
     });
-    expect(outageText({ ...outage, refusal, allAnswered: false }, NOW)).toEqual({
+    expect(outageText({ ...outage, lastAnswer: null, allAnswered: false }, NOW)).toEqual({
       what: refusal,
       detail: 'No data for 1 minute.',
     });

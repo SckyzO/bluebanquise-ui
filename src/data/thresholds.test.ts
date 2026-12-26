@@ -541,7 +541,13 @@ describe('ruleAlertsKnown', () => {
   });
 
   it('is true after one failed read, whatever the tile says', () => {
-    const failure = { kind: 'down', message: '502', since: NOW - 10 * SECOND, count: 1 } as const;
+    const failure = {
+      kind: 'down',
+      message: '502',
+      since: NOW - 10 * SECOND,
+      count: 1,
+      refusedLogin: false,
+    } as const;
     expect(known({ asOf: NOW - 10 * SECOND, state: 'unknown', failure })).toBe(true);
   });
 

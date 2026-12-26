@@ -19,6 +19,7 @@ import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig } from '../../config';
 import { factText, knownFacts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Alert, Host, Snapshot } from '../../data/model';
+import { hasSlurm } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { alertTitle } from './alertTitle';
 import { alertsFilteredOn } from './filterParams';
@@ -143,6 +144,7 @@ export function AlertDetail({
   const unreached = useSnapshot(selectUnreached);
   const { links, hosts: rules } = useConfig();
   const { canRead, canSilence } = useRole();
+  const slurmInstalled = useSnapshot(hasSlurm);
   const actions = useAlertActions();
   const timeZone = useTimeZone();
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
@@ -168,7 +170,8 @@ export function AlertDetail({
 
   if (alert === undefined) {
     // An alert that was never shown may still come with the answers.
-    const waiting = seen === null ? unanswered({ state: 'all' }, reads, 0) : null;
+    const waiting =
+      seen === null ? unanswered({ state: 'all' }, reads, 0, canRead, slurmInstalled) : null;
     const lost = unreached.some((a) => a.name === seen?.name && a.host === seen.host);
     return (
       <Drawer open onClose={onClose} ariaLabel="Alert">

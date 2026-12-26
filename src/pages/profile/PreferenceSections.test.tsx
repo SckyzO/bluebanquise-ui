@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
+import { DataSourceProvider } from '../../data/source';
+import { createSimulatorSource } from '../../sim';
 import { KeyboardSection } from './KeyboardSection';
 import { NotificationsSection } from './NotificationsSection';
 
@@ -29,11 +31,13 @@ describe('the preference sections', () => {
 
   it('Keyboard has no Most used list', () => {
     render(
-      <RoleContext value={roleValue({ user: 'jdoe', role: 'admin' }, CAN_ALL, () => {})}>
-        <PreferencesProvider>
-          <KeyboardSection id="keyboard" title="Keyboard" />
-        </PreferencesProvider>
-      </RoleContext>
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'admin' }, CAN_ALL, () => {})}>
+          <PreferencesProvider>
+            <KeyboardSection id="keyboard" title="Keyboard" />
+          </PreferencesProvider>
+        </RoleContext>
+      </DataSourceProvider>
     );
     expect(screen.queryByRole('list', { name: 'Most used' })).toBeNull();
     expect(screen.queryByText('Most used')).toBeNull();

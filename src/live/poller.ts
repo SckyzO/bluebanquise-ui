@@ -1,8 +1,9 @@
 // One read of the live source, repeated: its last answer, the time of it, its failure.
 import { LoginRefused } from '../app/session';
+import type { FailureKind } from '../data/model';
 import { holds, isSilence, NO_PART, type Part } from '../data/normalize/parts';
+import { ReadError } from '../data/readError';
 import type { Clock } from './clock';
-import { ReadError } from './http';
 
 export type Poller<T> = {
   /** The same object until the next answer or failure. */
@@ -13,6 +14,8 @@ export type Poller<T> = {
   stop(): void;
   /** Reads now rather than at the end of the period. */
   refresh(): void;
+  /** Drops the part: what was read before says nothing any more. A wait goes on. */
+  forget(): void;
 };
 
 /** How long after a failure a read is tried again, when its period is longer. */
@@ -30,6 +33,13 @@ const NEXT_MS = RETRY_MS + 5_000;
 const GAP_MS = 180_000;
 
 /**
+ * The failures that make one row. A 404 is apart from the other refusals: two in a row say that a
+ * pack is not installed, where a 403 says that it is.
+ */
+const rowOf = (kind: FailureKind) =>
+  isSilence(kind) ? 'silence' : kind === 'absent' ? 'absent' : 'refusal';
+
+/**
  * Repeats `read`, one period after the end of the one before, so never two at once. It ends for
  * good when the login is refused: nothing reads again until the page loads anew.
  */
@@ -38,6 +48,7 @@ export function createPoller<T>({
   periodMs,
   clock,
   now,
+  confirmAbsent = false,
   changed,
 }: {
   read(signal: AbortSignal): Promise<T>;
@@ -46,6 +57,12 @@ export function createPoller<T>({
   clock: Clock;
   /** The site's time, which dates the answers and the failures. */
   now(): number;
+  /**
+   * For the reads of a pack: a 404 after an answer waits for a second one in a row, which says that
+   * the pack is not installed. Apache may give a lone one while it reloads, so that one leaves the
+   * part as it was, the failure it had included.
+   */
+  confirmAbsent?: boolean;
   /** Called after each answer and each failure. */
   changed(): void;
 }): Poller<T> {
@@ -60,6 +77,13 @@ export function createPoller<T>({
   const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
   /** When the read after the last failure was due, on the browser's clock. */
   let dueAt = 0;
+  /**
+   * How many of the failures since the last answer are this read's own, counted as in `count`: not
+   * one that was not sent, while another read of its pack has the pack left alone.
+   */
+  let own = 0;
+  /** Since when a 404 waits for a second one; null when none does. */
+  let absentSince: number | null = null;
 
   const readAfter = (ms: number) => {
     cancelNext = clock.after(ms, () => void run());
@@ -84,26 +108,49 @@ export function createPoller<T>({
   function fail(error: unknown, leftAt: number): number {
     // Not a failure of the source but a fault in the code that reads it: the console has it whole.
     if (!(error instanceof ReadError)) console.error(error);
-    const { kind, message, waitMs } =
+    const { kind, message, waitMs, refusedLogin, unasked } =
       error instanceof ReadError
         ? error
         : new ReadError('unreadable', 'BBUI failed to read the answer.');
+    const asked = clock.now() - dueAt <= GAP_MS;
+    const waited = asked ? absentSince : null;
+    absentSince = null;
+    if (
+      confirmAbsent &&
+      kind === 'absent' &&
+      waited === null &&
+      part.data !== null &&
+      part.failure?.kind !== 'absent'
+    ) {
+      absentSince = silentSince(leftAt);
+      // The row from before a time when nobody asked is dated here, since the next question comes
+      // on time.
+      if (!asked) {
+        const { failure } = part;
+        part = { ...part, failure: holds(failure) ? { ...failure, since: absentSince } : null };
+      }
+      return Math.min(periodMs, RETRY_MS);
+    }
     // A tool that refused for an hour and goes silent has been silent for one read.
     const row =
-      part.failure !== null && isSilence(part.failure.kind) === isSilence(kind)
-        ? part.failure
-        : null;
+      part.failure !== null && rowOf(part.failure.kind) === rowOf(kind) ? part.failure : null;
     // After a time when nobody asked, a row is dated anew. One that held still does: the banner of
     // an outage must not go away when the reader comes back to the tab.
     const { since, count } =
-      row !== null && clock.now() - dueAt <= GAP_MS
+      row !== null && asked
         ? row
-        : { since: silentSince(leftAt), count: holds(row) ? row.count : 0 };
-    // One that no second try will confirm soon counts for two: it shows at once (`holds`).
-    const tries = waitMs === undefined ? 1 : 2;
-    part = { ...part, failure: { kind, message, since, count: count + tries } };
+        : { since: waited ?? silentSince(leftAt), count: holds(row) ? row.count : 0 };
+    // One that no second try will confirm soon counts for two: it shows at once (`holds`). So does
+    // the 404 that confirms another.
+    const tries = waitMs !== undefined || (kind === 'absent' && waited !== null) ? 2 : 1;
+    if (!asked && own < 2) own = 0;
+    // Whatever came before: a refusal, then a silence, are two failures of this read.
+    if (!unasked) own += isSilence(kind) ? tries : 2;
+    const failure = { kind, message, since, count: count + tries, refusedLogin };
+    const unsent = holds(failure) && own < 2 && { unasked: true };
+    part = { ...part, failure: { ...failure, ...unsent } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
-    hold = { since: clock.now(), ms: Math.max(periodMs, waitMs) };
+    hold = { since: clock.now(), ms: waitMs };
     return hold.ms;
   }
 
@@ -117,6 +164,8 @@ export function createPoller<T>({
       const data = await read(mine.signal);
       if (mine.signal.aborted) return;
       part = { data, at: now(), failure: null };
+      own = 0;
+      absentSince = null;
     } catch (error) {
       if (mine.signal.aborted) return;
       if (error instanceof LoginRefused) {
@@ -154,6 +203,11 @@ export function createPoller<T>({
       if (state !== 'running' || reading !== null || heldMs() > 0) return;
       cancelNext();
       void run();
+    },
+    forget() {
+      part = NO_PART;
+      own = 0;
+      absentSince = null;
     },
   };
 }

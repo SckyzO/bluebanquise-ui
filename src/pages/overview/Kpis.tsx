@@ -1,18 +1,14 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
-import { Sparkline } from '@sckyzo/cosmos-charts';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { memo, useContext, type ElementType, type ReactNode } from 'react';
-import { Needs } from '../../app/notConnected';
-import { MissingContext } from '../../app/site';
-import type { KpiKey } from '../../config';
-import { noDataText } from '../../data/noData';
+import { noDataText, waitingForHosts } from '../../data/noData';
+import { hasNoPack, hasOperation, SUMMARY_READS, waitingForStates } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { ExpressionNote } from '../../components/ExpressionNote';
 import { RefreshError } from '../../components/RefreshError';
 import type { Snapshot } from '../../data/model';
 import { freshness } from '../../components/freshness';
-import { SparkAxis } from '../../components/SparkAxis';
+import { Failure, KpiVisual, MetricKpi, TileVisual } from './MetricKpi';
 import { useTile, type Tile } from './useTile';
 import { countAlerts, countStates, firingAlerts } from './stats';
 
@@ -20,17 +16,19 @@ const selectHosts = (s: Snapshot) => s.hosts;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectJobs = (s: Snapshot) => s.jobs;
 const selectReads = (s: Snapshot) => s.reads;
+const selectSources = (s: Snapshot) => s.sources;
 const selectOperation = (s: Snapshot) => s.sources.operation;
 const selectNow = (s: Snapshot) => s.now;
 
-// The visual of a KPI card sits at the top of a band of one height, so the cards line up. The
-// band is the 40 px sparkline and a 20 px line for its axis.
-function KpiVisual({ children }: { children: ReactNode }) {
-  return <div className="h-16">{children}</div>;
-}
-
 function HostsKpi() {
   const hosts = useSnapshot(selectHosts);
+  const reads = useSnapshot(selectReads);
+  const sources = useSnapshot(selectSources);
+  const waiting = waitingForStates({ sources, reads });
+  // `Kpis` leaves this tile out of a site with no pack.
+  if (waiting !== null && waiting !== 'noPack') {
+    return <KpiCard label="Hosts OK" icon={Server} value="No data yet" sub={noDataText(waiting)} />;
+  }
   const counts = countStates(hosts);
   const parts: ProgressBarSegment[] = [
     { label: 'OK', value: counts.ok, intent: 'success' },
@@ -45,7 +43,14 @@ function HostsKpi() {
       icon={Server}
       value={`${counts.ok} / ${hosts.length}`}
       intent={counts.error > 0 ? 'danger' : 'neutral'}
-      sub={`${hosts.length - counts.ok} need a look`}
+      sub={
+        <>
+          {`${hosts.length - counts.ok} need a look`}
+          {SUMMARY_READS.map(({ key, source }) => (
+            <RefreshError key={key} error={readRefreshError(reads[key], source)} />
+          ))}
+        </>
+      }
       chart={
         <KpiVisual>
           <ProgressBar
@@ -113,108 +118,6 @@ function AlertsKpi() {
   );
 }
 
-// The sparkline of a tile with its time axis. Nothing while the series has no point (loading, failed).
-// The CPU and Power tiles follow the jobs or the clock, so they are drawn at every tick; a sparkline
-// only with new points.
-const TileVisual = memo(function TileVisual({
-  data,
-  points,
-  pausedAt,
-  label,
-  unit,
-  ariaLabel,
-}: Pick<Tile, 'data' | 'points' | 'pausedAt'> & {
-  label: string;
-  unit: string;
-  ariaLabel: string;
-}) {
-  return (
-    <KpiVisual>
-      {data.length > 0 && (
-        <>
-          <Sparkline
-            data={data}
-            height={40}
-            label={label}
-            formatValue={(v) => `${v.toFixed(1)} ${unit}`}
-            ariaLabel={ariaLabel}
-          />
-          <SparkAxis points={points} pausedAt={pausedAt} />
-        </>
-      )}
-    </KpiVisual>
-  );
-});
-
-/** What a tile says of a first question that failed: that it did, and the sentence of the tool. */
-function Failure({ title, message }: { title: string; message: string }) {
-  return (
-    <>
-      {title}
-      <span className="line-clamp-4 text-xs wrap-anywhere" title={message}>
-        {message}
-      </span>
-    </>
-  );
-}
-
-// One metric of Prometheus: the newest value, and the sparkline of the range.
-function MetricKpi({
-  label,
-  icon,
-  kpi,
-  tile,
-  unit,
-  sub,
-}: {
-  label: string;
-  icon: ElementType;
-  kpi: KpiKey;
-  tile: Tile;
-  unit: string;
-  sub: string;
-}) {
-  return (
-    <KpiCard
-      label={label}
-      labelTrailing={<ExpressionNote kpi={kpi} start={tile.start} since={tile.since} />}
-      icon={icon}
-      loading={tile.pending}
-      value={
-        tile.failure !== null
-          ? 'No data'
-          : tile.last === undefined
-            ? '—'
-            : `${tile.last.toFixed(1)} ${unit}`
-      }
-      sub={
-        <>
-          {tile.failure !== null ? (
-            <Failure title="The query failed" message={tile.failure} />
-          ) : !tile.silent ? (
-            sub
-          ) : tile.pausedAt === null ? (
-            'No sample now'
-          ) : (
-            'No sample'
-          )}
-          <RefreshError error={tile.refreshError} />
-        </>
-      }
-      chart={
-        <TileVisual
-          data={tile.data}
-          points={tile.points}
-          pausedAt={tile.pausedAt}
-          label={label}
-          unit={unit}
-          ariaLabel={`${label}, ${tile.phrase}`}
-        />
-      }
-    />
-  );
-}
-
 function CpuKpi({ paused }: { paused: boolean }) {
   const jobs = useSnapshot(selectJobs);
   const noJobs = useSnapshot(selectReads).jobs.asOf === null;
@@ -242,7 +145,10 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
   // Old Operation data is not the power state of the cluster: the map greys it, so does the KPI.
   const fresh = freshness(operation, now);
   const stale = fresh === 'stale';
-  const none = fresh === 'none';
+  // With no host list there is no host to count, whatever Operation says.
+  const reads = useSnapshot(selectReads);
+  const waiting = waitingForHosts(reads);
+  const none = fresh === 'none' || waiting !== null;
   const bmc = hosts.filter((h) => h.power === 'bmc').length;
   const off = hosts.filter((h) => h.power === 'off').length;
   return (
@@ -258,8 +164,10 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
       intent={!none && (stale || bmc > 0) ? 'warning' : 'neutral'}
       sub={
         <>
-          {none ? (
-            'Operation has not answered'
+          {fresh === 'none' ? (
+            noDataText({ read: reads.operationSummary, source: 'Operation' })
+          ) : waiting !== null ? (
+            noDataText(waiting)
           ) : stale ? (
             'Operation data is stale'
           ) : tile.failure !== null ? (
@@ -267,6 +175,8 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
           ) : (
             `${off} off, ${bmc} BMC not answering`
           )}
+          {/* The counts are Operation's and the curve Prometheus': each says when it is old. */}
+          {!none && <RefreshError error={readRefreshError(reads.operationSummary, 'Operation')} />}
           <RefreshError error={tile.refreshError} />
         </>
       }
@@ -290,12 +200,13 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
   // does not shift on load, and a range change does not touch it.
   const gpu = useTile('gpuAllocated', paused, 100);
   // Without the Operation pack there is no state to count: the tile gives the power alone.
-  const noPowerState = useContext(MissingContext).includes('operation');
+  const powerState = useSnapshot(hasOperation);
+  // With no pack, nothing will ever say that a host is OK. Asked here: the grid keeps a cell for a
+  // child that draws nothing.
+  const noPack = useSnapshot(hasNoPack);
   return (
     <KpiGrid>
-      <Needs part="supervision" title="Hosts OK" fill>
-        <HostsKpi />
-      </Needs>
+      {!noPack && <HostsKpi />}
       <AlertsKpi />
       <CpuKpi paused={paused} />
       {!gpu.absent && (
@@ -308,7 +219,9 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
           sub="of the Slurm GPUs"
         />
       )}
-      {noPowerState ? (
+      {powerState ? (
+        <PowerStateKpi tile={power} />
+      ) : (
         <MetricKpi
           label="Cluster power"
           icon={Power}
@@ -317,8 +230,6 @@ export function Kpis({ paused, power }: { paused: boolean; power: Tile }) {
           unit="kW"
           sub="sum of the BMC readings"
         />
-      ) : (
-        <PowerStateKpi tile={power} />
       )}
     </KpiGrid>
   );

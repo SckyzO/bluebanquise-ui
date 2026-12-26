@@ -31,7 +31,7 @@ export const routes: RouteObject[] = [
       {
         path: 'operations',
         element: (
-          <Needs part="supervision" heading="Operations">
+          <Needs part="hostDetails" heading="Operations">
             <Operations />
           </Needs>
         ),
@@ -39,11 +39,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: 'hosts',
-        element: (
-          <Needs part="supervision" heading="Hosts">
-            <Hosts />
-          </Needs>
-        ),
+        element: <Hosts />,
         handle: titled('Hosts'),
       },
       {
@@ -54,11 +50,11 @@ export const routes: RouteObject[] = [
       {
         path: 'slurm',
         element: (
-          <RequireOperator what="Slurm pages">
-            <Needs part="slurm" heading="Slurm">
+          <OnSite to="/slurm">
+            <RequireOperator what="Slurm pages">
               <Slurm />
-            </Needs>
-          </RequireOperator>
+            </RequireOperator>
+          </OnSite>
         ),
         handle: titled('Slurm'),
       },

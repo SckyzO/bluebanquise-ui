@@ -1,11 +1,11 @@
-// The DataSource of a live site. It reads Alertmanager, Prometheus and the list of hosts; what the
-// other sources give is empty.
+// The DataSource of a live site. It reads the packs, Alertmanager, Prometheus and the list of
+// hosts; what the other sources give is empty.
 import type { Hidden } from '../app/hidden';
 import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type { Board, InventoryHost, Snapshot } from '../data/model';
+import type { Board, InventoryHost, PackId, Snapshot } from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -15,13 +15,23 @@ import {
   type Refresh,
 } from '../data/normalize';
 import { NO_PARTS, type Part } from '../data/normalize/parts';
+import { isAbsent } from '../data/normalize/summaries';
+import { ReadError } from '../data/readError';
 import type { Actions, DataSource, StoreActions } from '../data/source';
+import type { PackJob, SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
 import { createGate } from './gate';
 import type { Http } from './http';
+import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
-import { createQueries } from './queries';
-import { ALERTMANAGER_PERIOD_MS, PROMETHEUS_PERIOD_MS, readsOf, type Read } from './reads';
+import { createProbeGroups, createQueries } from './queries';
+import {
+  ALERTMANAGER_PERIOD_MS,
+  PROMETHEUS_PERIOD_MS,
+  readsOf,
+  type JobList,
+  type Read,
+} from './reads';
 import { share } from './share';
 import { createArrivals } from './arrivals';
 
@@ -59,6 +69,9 @@ const STORE: StoreActions = {
 
 const notConnected = () => Promise.reject(new Error('Not connected yet'));
 
+const notForViewers = () =>
+  new ReadError('refused', "Your account cannot read the groups' probes.");
+
 // In seconds. Nothing reads Loki yet, and its tile has no age.
 const REFRESH: Refresh = {
   alertmanager: ALERTMANAGER_PERIOD_MS / 1000,
@@ -91,11 +104,17 @@ const PUBLISH_MS = 5_000;
 /** Ticks further apart than this: the machine slept, or the browser held the page still. */
 const ASLEEP_MS = 30_000;
 /**
- * How many questions of the pages are out at once, the read of the alert rules being one of them.
- * Over HTTP/1.1 a browser keeps six connections to a site: while Prometheus hangs, the snapshot's
- * two reads of it can hold two more, and one is left for Alertmanager.
+ * How many requests to Prometheus are out at once: the questions of the pages and every read of it
+ * that is repeated. Over HTTP/1.1 a browser keeps six connections to a site. The packs and the
+ * federator have two (packs.ts), and one is left: the alerts and the silences of Alertmanager,
+ * which leave together, and BBUI's own `/me` take turns on it.
  */
 const AT_ONCE = 3;
+
+const PACKS = ['supervision', 'operation', 'slurm'] as const satisfies readonly PackId[];
+
+const jobsOf = (part: Part<JobList>): Part<PackJob[]> =>
+  part.data === null ? part : { ...part, data: part.data.jobs };
 
 /** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
 function tell(listeners: ReadonlySet<() => void>) {
@@ -105,7 +124,8 @@ function tell(listeners: ReadonlySet<() => void>) {
 /**
  * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
  * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
- * are read for them alone. A refused login ends everything, until the page loads anew.
+ * are read for them alone. The lists of a pack are read once its summary has answered, and only for
+ * a role that may read them. A refused login ends everything, until the page loads anew.
  */
 export function createLiveSource({
   basePath,
@@ -137,29 +157,65 @@ export function createLiveSource({
   const over = new AbortController();
   // An answer came, or a failure, since the last snapshot.
   let changed = false;
-  const poll = <T>({ name, url, periodMs, check }: Read<T>): Poller<T> =>
+  const poll = <T>(
+    { name, url, periodMs, check }: Read<T>,
+    from: Http,
+    { confirmAbsent = false, changed = answered } = {}
+  ): Poller<T> =>
     createPoller({
-      read: (signal) => http.json(name, url, check, signal),
+      read: (signal) => from.json(name, url, check, signal),
       periodMs,
       clock,
       now,
-      changed: answered,
+      confirmAbsent,
+      changed,
     });
   const reads = readsOf(basePath, rules);
-  const hosts = poll(reads.hosts);
-  const alerts = poll(reads.alerts);
-  const silences = poll(reads.silences);
-  const prometheusAlerts = poll(reads.prometheusAlerts);
-  const gpus = poll(reads.gpus);
+  const gate = createGate(AT_ONCE, { together: true });
+  // Before the charts that wait: a page of them would hold the alerts back.
+  const fromPrometheus: Http = {
+    json: (name, url, check, signal) =>
+      gate(signal, () => http.json(name, url, check, signal), { first: true }),
+  };
+  const packs = createPacks({ http, clock });
+  const hosts = poll(reads.hosts, packs('cluster', { first: true }));
+  const alerts = poll(reads.alerts, http);
+  const silences = poll(reads.silences, http);
+  const prometheusAlerts = poll(reads.prometheusAlerts, fromPrometheus);
+  const gpus = poll(reads.gpus, fromPrometheus);
+
+  const pollSummary = (pack: PackId) =>
+    poll(reads.summaries[pack], packs(pack, { first: true }), {
+      confirmAbsent: true,
+      changed: () => summaryRead(pack),
+    });
+  const pollList = <T>(pack: PackId, read: Read<T>) =>
+    poll(read, packs(pack), { confirmAbsent: true });
+  const summaries: Record<PackId, Poller<SummaryV1>> = {
+    supervision: pollSummary('supervision'),
+    operation: pollSummary('operation'),
+    slurm: pollSummary('slurm'),
+  };
+  const supervisionHosts = pollList('supervision', reads.supervisionHosts);
+  const operationJobs = pollList('operation', reads.operationJobs);
+  const slurmHosts = pollList('slurm', reads.slurmHosts);
+  const slurmJobs = pollList('slurm', reads.slurmJobs);
+  /** What each pack gives beside its summary, all of the operator level. */
+  const lists: Record<PackId, Poller<unknown>[]> = {
+    supervision: [supervisionHosts],
+    operation: [operationJobs],
+    slurm: [slurmHosts, slurmJobs],
+  };
+  const allLists = PACKS.flatMap((pack) => lists[pack]);
+
   const always = [alerts, silences];
-  const whileShown = [hosts, prometheusAlerts, gpus];
-  const gate = createGate(AT_ONCE);
+  const whileShown = [hosts, prometheusAlerts, gpus, ...PACKS.map((pack) => summaries[pack])];
   // Apart from the snapshot: the pages that do not show the rules do not pay for them.
   const rulesListeners = new Set<() => void>();
   const alertRules = createPoller({
     read: async (signal) => {
       const { name, url, check } = reads.alertRules;
-      const answer = await gate(signal, () => http.json(name, url, check, signal));
+      const answer = await fromPrometheus.json(name, url, check, signal);
       return fromRules(answer, rules.ignore);
     },
     periodMs: reads.alertRules.periodMs,
@@ -167,7 +223,45 @@ export function createLiveSource({
     now,
     changed: () => tell(rulesListeners),
   });
-  const pollers: Poller<unknown>[] = [...always, ...whileShown, alertRules];
+  const pollers: Poller<unknown>[] = [...always, ...whileShown, ...allLists, alertRules];
+
+  /**
+   * The summary of each pack, as the snapshot reads it. Once a 404 has said that a pack is not
+   * installed, it stays so while nothing answers in its place: a proxy that hiccups does not make a
+   * pack.
+   */
+  const given: Record<PackId, Part<SummaryV1>> = { ...NO_PARTS.summaries };
+
+  /** Stops these reads, and drops what they gave: it must not come back as fresh. */
+  function drop(gone: Poller<unknown>[]) {
+    for (const poller of gone) {
+      poller.stop();
+      poller.forget();
+    }
+  }
+
+  /** After each answer and each failure of a summary. */
+  function summaryRead(pack: PackId) {
+    const before = given[pack];
+    const part = summaries[pack].part();
+    const { data, failure } = part;
+    if (isAbsent(before) && failure?.kind === 'down' && !failure.refusedLogin) return;
+    given[pack] = part;
+    if (isAbsent(part)) {
+      drop(lists[pack]);
+      // It goes on: a pack installed later appears by itself.
+      summaries[pack].forget();
+    } else {
+      // The lists of a pack that has just answered. The others run.
+      for (const poller of wanted()) poller.start();
+      // Its list, read less often, would contradict it until then. It is not read here while it
+      // waits for its turn: the pack answers one read at a time, so it leaves after this one.
+      if (pack === 'supervision' && before.data && data && hostsChanged(before.data, data)) {
+        supervisionHosts.refresh();
+      }
+    }
+    answered();
+  }
 
   /** The hosts of the federator, with the GPUs Prometheus has for them once it has answered. */
   function inventoryPart(): Part<readonly InventoryHost[]> {
@@ -191,13 +285,21 @@ export function createLiveSource({
     const parts = {
       ...NO_PARTS,
       inventory,
+      summaries: given,
+      supervisionHosts: supervisionHosts.part(),
+      slurmHosts: slurmHosts.part(),
+      packJobs: {
+        ...NO_PARTS.packJobs,
+        operation: jobsOf(operationJobs.part()),
+        slurm: jobsOf(slurmJobs.part()),
+      },
       alerts: alerts.part(),
       silences: silences.part(),
       pending,
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
-    const read = fromWire(parts, at, REFRESH, rules);
+    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone);
     return feed.observe({ ...read, ruleAlerts, unreached, board: NO_BOARD });
   }
 
@@ -230,12 +332,19 @@ export function createLiveSource({
     for (const poller of pollers) poller.stop();
   }
 
-  /** The reads that someone waits for, as the tab is now. */
+  /** The lists of the packs that have answered, for a role that may read them. */
+  function listsToRead(): Poller<unknown>[] {
+    if (!operates) return [];
+    const there = PACKS.filter((pack) => given[pack].data !== null && !isAbsent(given[pack]));
+    return there.flatMap((pack) => lists[pack]);
+  }
+
+  /** The reads that someone waits for, as the tab and the role are now. */
   function wanted(): Poller<unknown>[] {
     const shown = !hidden.now();
     return [
       ...(listeners.size > 0 ? always : []),
-      ...(listeners.size > 0 && shown ? whileShown : []),
+      ...(listeners.size > 0 && shown ? [...whileShown, ...listsToRead()] : []),
       ...(rulesListeners.size > 0 && shown ? [alertRules] : []),
     ];
   }
@@ -291,13 +400,38 @@ export function createLiveSource({
     for (const poller of wanted()) poller.start();
   }
 
-  const refused = () => {
-    if (!session.refused() || over.signal.aborted) return;
-    over.abort(new LoginRefused(LOGIN_REFUSED.title));
-    stop();
-  };
-  session.subscribe(refused);
-  refused();
+  const mayOperate = () => session.get().role !== 'viewer';
+  let operates = mayOperate();
+  /** Aborted when the login is refused, or is a viewer's from now on. */
+  let operator = new AbortController();
+
+  function sessionChanged() {
+    if (over.signal.aborted) return;
+    if (session.refused()) {
+      over.abort(new LoginRefused(LOGIN_REFUSED.title));
+      operator.abort(over.signal.reason);
+      stop();
+      return;
+    }
+    if (mayOperate() === operates) return;
+    operates = !operates;
+    if (operates) {
+      operator = new AbortController();
+      for (const poller of wanted()) poller.start();
+    } else {
+      operator.abort(notForViewers());
+      drop(allLists);
+    }
+    answered();
+  }
+  session.subscribe(sessionChanged);
+  sessionChanged();
+
+  const askProbeGroups = createProbeGroups({
+    http: packs('supervision'),
+    clock,
+    read: reads.probeGroups,
+  });
 
   const hasHost = (name: string) => {
     const { data } = hosts.part();
@@ -327,7 +461,14 @@ export function createLiveSource({
     },
     queryJournal: notConnected,
     queryThread: notConnected,
-    queryProbeGroups: notConnected,
+    async queryProbeGroups() {
+      over.signal.throwIfAborted();
+      if (!operates) throw notForViewers();
+      const { failure } = given.supervision;
+      // The routes of a pack that is not installed are not asked.
+      if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
+      return askProbeGroups(operator.signal);
+    },
     setTimeZone: () => {},
     act: ACT,
     store: STORE,

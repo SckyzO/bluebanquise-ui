@@ -1,26 +1,24 @@
 // One request of the live source: the login, the time limit, the kinds of failure, the JSON.
 import { LoginRefused } from '../app/session';
 import type { FailureKind } from '../data/model';
+import { ReadError } from '../data/readError';
 import type { Clock } from './clock';
 
-/** A read that failed. The message is a whole sentence, for people. */
-export class ReadError extends Error {
-  override name = 'ReadError';
-  constructor(
-    readonly kind: FailureKind,
-    message: string,
-    /** The least time before the read may be tried again, when trying costs the reader something. */
-    readonly waitMs?: number
-  ) {
-    super(message);
-  }
-}
-
 /**
- * How long a pack that may have refused a good login is left alone: each try opens the browser's
- * login window.
+ * How long a pack that refuses a good login is left alone: each try opens the browser's login
+ * window.
  */
 export const REFUSED_WAIT_MS = 600_000;
+/**
+ * How long a pack or the federator that gives no headers in time is left alone. It may have opened
+ * that window too, but most often it only hangs, and its data is wanted back sooner.
+ */
+export const HUNG_WAIT_MS = 120_000;
+/**
+ * How long an answer of `/me` that accepts the login holds for the reads of the packs. They come by
+ * several at once, and each would ask it again.
+ */
+export const LOGIN_FRESH_MS = 5_000;
 /** How long one request may take, body included. The relay gives its own answer at 30 s. */
 export const READ_TIMEOUT_MS = 35_000;
 
@@ -47,6 +45,8 @@ const KINDS: Partial<Record<number, FailureKind>> = {
   403: 'refused',
   404: 'absent',
   422: 'rejected',
+  // Something answered. A proxy says 502, 503 and 504 of a tool that does not: those are `down`.
+  500: 'unreadable',
 };
 
 /** undefined for a text that is not JSON. */
@@ -76,15 +76,24 @@ export function createHttp({
   basePath: string;
   /** Takes the `Date` header of each answer of BBUI. */
   heard(date: string | null): void;
-  login: { refuse(): void; check(): Promise<LoginState> };
+  login: { refused(): boolean; refuse(): void; check(): Promise<LoginState> };
 }): Http {
   // Not the base path alone: served at the root, BBUI has the packs' /webui/ under its own.
   const own = [`${basePath}api/`, `${basePath}relay/`];
-  let refused = false;
-  const refusal = () => {
-    refused = true;
-    return new LoginRefused('BBUI refused the login');
-  };
+  const refusal = () => new LoginRefused('BBUI refused the login');
+  /** When `/me` last accepted the login; null when its last answer did not. */
+  let acceptedAt: number | null = null;
+
+  /** Asks `/me`, unless it has just accepted the login. */
+  async function loginState(): Promise<LoginState> {
+    // Either way: the browser's clock can be set back.
+    if (acceptedAt !== null && Math.abs(clock.now() - acceptedAt) <= LOGIN_FRESH_MS) {
+      return 'accepted';
+    }
+    const state = await login.check();
+    acceptedAt = state === 'accepted' ? clock.now() : null;
+    return state;
+  }
 
   /** One request, from its start to the end of its body. */
   async function ask(name: string, url: string, ofBbui: boolean, signal: AbortSignal) {
@@ -102,7 +111,9 @@ export function createHttp({
         signal.throwIfAborted();
         if (!late) throw new ReadError('down', `${name} does not answer.`);
         const seconds = READ_TIMEOUT_MS / 1000;
-        throw new ReadError('down', `${name} took more than ${seconds} seconds.`, lateWaitMs);
+        throw new ReadError('down', `${name} took more than ${seconds} seconds.`, {
+          waitMs: lateWaitMs,
+        });
       });
     try {
       // While the browser's login window is open for a pack's 401, the request stays pending, so a
@@ -110,7 +121,7 @@ export function createHttp({
       // the next try would open the window again. A 401 of BBUI says that the login is over.
       const response = await answered(
         fetch(url, { signal: request.signal }),
-        ofBbui ? undefined : REFUSED_WAIT_MS
+        ofBbui ? undefined : HUNG_WAIT_MS
       );
       if (ofBbui) heard(response.headers.get('date'));
       const { ok, status } = response;
@@ -128,12 +139,12 @@ export function createHttp({
     async json(name, url, check, signal) {
       signal.throwIfAborted();
       // Asked again, BBUI would answer 401 again, and the browser open its login window.
-      if (refused) throw refusal();
+      if (login.refused()) throw refusal();
       const ofBbui = own.some((path) => url.startsWith(path));
       if (!ofBbui) {
         // Before the request, not after its 401: a reader who closes the login window makes the
         // browser forget the login for BBUI too, and /me could no longer tell a good one.
-        const state = await login.check();
+        const state = await loginState();
         signal.throwIfAborted();
         if (state === 'refused') throw refusal();
         if (state === 'unknown') {
@@ -148,7 +159,7 @@ export function createHttp({
       if (status === 401) {
         if (!ofBbui) {
           const message = `${name} refused a login that BBUI accepts.`;
-          throw new ReadError('down', message, REFUSED_WAIT_MS);
+          throw new ReadError('down', message, { waitMs: REFUSED_WAIT_MS, refusedLogin: true });
         }
         login.refuse();
         throw refusal();

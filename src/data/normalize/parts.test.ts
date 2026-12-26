@@ -10,24 +10,23 @@ const wire = serialize(createWorld(NOW), NOW);
 
 describe('partsOf', () => {
   it('gives each answer as it is, read now and with no failure', () => {
-    const { summaries, metrics, inventory, ...lists } = partsOf(wire, INVENTORY, NOW + 500);
+    const { summaries, inventory, packJobs, ...lists } = partsOf(wire, INVENTORY, NOW + 500);
     const read = (data: unknown) => ({ data, at: NOW + 500, failure: null });
-    const { summaries: packs, metrics: series, ...rest } = wire;
+    const { summaries: packs, packJobs: jobs, ...rest } = wire;
     expect(lists).toEqual(
       Object.fromEntries(Object.entries(rest).map(([key, data]) => [key, read(data)]))
     );
     expect(inventory.data).toBe(INVENTORY);
     expect(inventory).toEqual(read(INVENTORY));
-    // The series are kept by answer: the answer itself, not a copy.
-    expect(metrics.cpuAllocRatio.data).toBe(series.cpuAllocRatio);
-    expect(metrics).toEqual({
-      cpuAllocRatio: read(series.cpuAllocRatio),
-      gpuAllocRatio: read(series.gpuAllocRatio),
-    });
     expect(summaries).toEqual({
       supervision: read(packs[0]),
       operation: read(packs[1]),
       slurm: read(packs[2]),
+    });
+    expect(packJobs).toEqual({
+      supervision: read(jobs.supervision),
+      operation: read(jobs.operation),
+      slurm: read(jobs.slurm),
     });
   });
 
@@ -45,6 +44,7 @@ describe('holds', () => {
     message: '',
     since: NOW,
     count,
+    refusedLogin: false,
   });
 
   it('counts a tool that is down, or that cannot be read, from the second failure in a row', () => {

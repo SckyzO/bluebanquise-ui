@@ -1517,7 +1517,13 @@ describe('the tabs', () => {
   it('ask for the rules again on Retry', () => {
     const base = createSimulatorSource();
     const refresh = vi.fn();
-    const failure = { kind: 'down', message: 'No.', since: 0, count: 1 } as const;
+    const failure = {
+      kind: 'down',
+      message: 'No.',
+      since: 0,
+      count: 1,
+      refusedLogin: false,
+    } as const;
     const part = { data: null, at: null, failure };
     renderAlerts(
       'operator',

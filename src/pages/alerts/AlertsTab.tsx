@@ -5,6 +5,7 @@ import { withParams } from '../../app/withParams';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import type { Snapshot } from '../../data/model';
+import { hasSlurm } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot, useSource } from '../../data/source';
 import { AlertDetail } from './AlertDetail';
@@ -14,7 +15,7 @@ import { ALERT_FILTER_KEYS, alertFilterFromParams, alertFilterToParams } from '.
 import { filterAlerts, groupAlerts, type AlertFilter } from './groups';
 import { Routing } from './Routing';
 import { Silences } from './Silences';
-import { unanswered } from './unanswered';
+import { unanswered, unknownLabel } from './unanswered';
 import { Unreached } from './Unreached';
 import { useAlertActions } from './useAlertActions';
 
@@ -37,7 +38,8 @@ export function AlertsTab() {
   const reads = useSnapshot(selectReads);
   const unreached = useSnapshot(selectUnreached);
   const { can } = useSource();
-  const { canSilence } = useRole();
+  const { canRead, canSilence } = useRole();
+  const slurmInstalled = useSnapshot(hasSlurm);
   const actions = useAlertActions();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -110,7 +112,7 @@ export function AlertsTab() {
   const byName = useMemo(() => new Map(hosts.map((h) => [h.name, h])), [hosts]);
   const shown = useMemo(() => filterAlerts(alerts, filter, byName), [alerts, filter, byName]);
   const groups = useMemo(() => groupAlerts(shown), [shown]);
-  const waiting = unanswered(filter, reads, shown.length);
+  const waiting = unanswered(filter, reads, shown.length, canRead, slurmInstalled);
   // Why the list is old, by the tool that gives it: Prometheus the pending ones, Alertmanager the
   // others.
   const pendingError =
@@ -134,6 +136,7 @@ export function AlertsTab() {
             pendingOnly={reads.alerts.asOf === null}
             pendingUnknown={filter.state === 'all' && reads.pending.asOf === null}
             refreshError={refreshError}
+            unknown={unknownLabel(filter, reads, alerts, byName)}
             onOpen={open}
             silence={canSilence ? { alert: actions.silence, host: actions.silenceHost } : null}
           />

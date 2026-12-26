@@ -17,23 +17,34 @@ import type {
   SupervisionSetting,
 } from '../wire';
 
+const KINDS = [
+  'Error',
+  'Action',
+  'Acknowledge',
+  'MaintenanceStart',
+  'MaintenanceEnd',
+  'Note',
+] as const satisfies readonly ClusterEvent['kind'][];
+
 export const byNewest = (a: { ts: number }, b: { ts: number }) => b.ts - a.ts;
 
 /**
  * The events of every host, newest first. The id is the host and the number of the event, unique
- * in Supervision. A user event has `by`; the probe daemon's Error and Action events have none.
+ * in Supervision. A user event has `by`; the probe daemon's Error and Action events have none. A
+ * kind that BBUI does not know becomes a note, whose text names it.
  */
 export function fromSupervisionEvents(byHost: Record<string, SupervisionEvents>): ClusterEvent[] {
   const list: ClusterEvent[] = [];
   for (const [host, { events }] of Object.entries(byHost)) {
     for (const e of events) {
+      const kind = KINDS.find((known) => known === e.kind);
       list.push({
         id: `supervision/${host}/${e.number}`,
         ts: Date.parse(e.time),
         host,
         src: 'supervision',
-        kind: e.kind,
-        text: e.message,
+        kind: kind ?? 'Note',
+        text: kind === undefined ? `${e.kind}: ${e.message}` : e.message,
         user: e.by ?? 'supervision',
       });
     }

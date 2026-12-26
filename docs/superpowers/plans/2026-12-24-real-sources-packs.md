@@ -36,7 +36,7 @@ I settled the first four on 2026-12-24, and approved the plan with them: one sub
 6. **A pack's reads stop together.** When one of them has to wait (a 401, a hang), the others of that pack fail with the same sentence and send nothing. Each would open a login window of its own.
 7. **`/me` is asked before a pack's read only if its last answer is more than 5 s old.** A hundred hosts in maintenance would otherwise mean two hundred `/me`.
 8. **A pack is "not installed" when its summary is a 404:** at once if it never answered, after two in a row if it did, since Apache may give one while it reloads. Its old data goes then. Its summary is still read every 30 s, its other routes are not. Apache answers that 404, so it costs no password check, and a pack installed later appears by itself. It stays "not installed" while nothing answers in its place: a hang or a 502 after the 404 changes nothing, or a site without Slurm would show its page, and one without Supervision only unknown hosts, at each hiccup of the proxy. Anything else proves that the pack is there, a 401, a 403 and a 500 included, and its failure then shows as any other.
-9. **Until an installed Supervision has answered, every host is unknown.** Today a host reads OK when the other packs say so, while Supervision is silent.
+9. **Until an installed Supervision has answered, no host is OK: it is unknown, unless another pack puts it in error or in maintenance.** The OK of the other packs says nothing of what Supervision checks.
 10. **A viewer's failed checks come from the summary's text** (`failed: ssh_check_gpu_nvidia`, `error not acknowledged`), which the pack writes for everyone. Otherwise a viewer's Now would show no Supervision error at all. For an operator too, the summary says what fails now, and the list adds what its text cannot say (decision 16).
 11. **A viewer never sees who started a maintenance, nor why:** those routes need the operator level. The hosts in maintenance make one row, "In maintenance", with "—" under Who.
 12. **A failed check has no age on Now until the store** (S4d), as the spec accepts. The hosts that fail the same check then make one row, whenever each began.
@@ -45,6 +45,7 @@ I settled the first four on 2026-12-24, and approved the plan with them: one sub
 15. **Settings on a live site is one page to read, not the demo's form with its fields locked.** The form edits a draft kept in the browser, which a live site has not. #135 will bring editing, and decide the form then.
 16. **Supervision's `api/hosts` is read every 2 minutes, its summary every 30 s.** Both read every host's events again, in one process. Base BBUI measured one such answer with 488 hosts and made-up data: 0.14 s with 4 events a host, 0.42 s with 40, 1.8 s with 200, and the pack never purges them. The summary gives the state and the failed checks of a host out of maintenance. The list adds whether an error is acknowledged when a check fails too, and what fails under a maintenance. **It is read again at once when a summary changes the state or the text of a host,** or it would contradict the summary for 2 minutes: a check that has just failed would read as acknowledged, and an error would be missing under a maintenance started right after it. That is once per summary at most, so every 30 s at worst, the period the spec had. What the summary's text does not tell may still be 2 minutes old: an acknowledge while the check goes on failing, and a check that changes under a maintenance.
 17. **The host page does not ask `api/jobs?host=`.** It would be two more requests every 30 s for jobs older than the cluster's last 50. #264 may want it, to follow an action.
+18. **A silent Operation or Slurm is left out of the general state** (2026-12-26, while 3a was in review). The spec turned its hosts gray. The federator's README keeps gray for old data and does not use a pack that does not answer: it names it above the map. BBUI now does the same, for a summary whose failure holds, refusals included, as the federator's page does. A summary that was not sent, because a list of its pack hangs or refuses the login, does not count as one (`unasked`): the pack stays in, and its data turns gray with its age. A silent Supervision still turns its hosts gray (decision 9). `isLeftOut` in `src/data/packs.ts` is the rule. `Host.packs` keeps what each pack said last, for its own layer and columns.
 
 ## Read in the packs
 
@@ -55,7 +56,7 @@ In the sources at `dfaa2f15`, not seen on a site. The rows on the console come f
 | Supervision's events have a sixth kind, `Note`, written by its own page. `Feed.tsx` finds no icon for it and throws | Task 1 |
 | Supervision's summary gives `failed: a, b`, `error not acknowledged`, `maintenance`, `never probed` or `ok` as text | Task 1 |
 | A route that does not exist is a 404 in HTML. A host the pack does not have is a 404 in JSON, on every route of that host, `/config` included | Tasks 2 and 8: the route is missing only when the same host's detail has just answered |
-| Until Slurm's worker has read Slurm once, `api/hosts` is a 200 with `hosts: []`, `cpus: {}`, `jobs: {}` and `as_of: null`. The summary has no host, and the current time as `as_of` | Task 1: `as_of: null` is no answer yet, or the page would say "Every node is in production" |
+| Until Slurm's worker has read Slurm once, `api/hosts` is a 200 with `hosts: []`, `cpus: {}`, `jobs: {}` and `as_of: null`. The summary has no host, and the current time as `as_of` | Task 1: `as_of: null` is no answer yet, or the page would say "Every node is in production". A summary that names no host is no answer either (`reads.slurmSummary.asOf` is null) |
 | When its worker cannot read Slurm, the summary is still a 200: `state: "error"`, text `Slurm not read: <why>`, and an `as_of` that ages | The tile shows the text. Hosts turn gray by the rule that exists |
 | The console's first answer holds the last 64 KiB, the next ones 256 KiB at most. A host with no log is a 404: `No console log for c001: /var/log/conman/c001.log does not exist (is the host in conman.conf, is conman running?)` | Tasks 8 and 9. The lab never gives that 404: a fixture does |
 | The console's `offset` counts the bytes of the file, not those of `text`, which has lost its carriage returns and its colors | Task 8 sends back the one it received, and never computes it |
@@ -66,7 +67,7 @@ In the sources at `dfaa2f15`, not seen on a site. The rows on the console come f
 ## Global Constraints
 
 - Everything under "Global Constraints" in plans 1 and 2 that is not about one pull request.
-- The demo does not change: `make test-screens` finds no difference, except the numbers of Slurm's "CPUs allocated" and "GPUs allocated" tiles in 3a, which come from another query. List those pictures in the pull request.
+- The demo does not change: `make test-screens` finds no difference. Slurm's "CPUs allocated" and "GPUs allocated" tiles come from another query in 3a, and the simulator gives the same last sample by both.
 - Read only: `can` stays all false. A control the source cannot serve is absent, not disabled.
 - A source that does not answer never reads as zero, as empty or as "all is well".
 - Works on today's packs: no `groups` field, 404 on `/config` and `api/groups`. Every page test runs both ways.
@@ -98,7 +99,7 @@ The test beside each file is part of its row.
 |---|---|---|---|
 | **#122 PR B** | `src/data/model.ts`, `src/live/index.ts`, `src/sim/index.ts`, `README.md` | `src/data/{model,source}.ts`, `src/live/index.ts`, `src/sim/index.ts`, `README.md` | `README.md` |
 | **#272 2a** | `src/sim/index.test.ts` | `src/data/normalize/console.ts` and its test, `src/sim/operation.ts`, `src/sim/index.test.ts` | None |
-| **#272 2b** | `README.md`, `CLAUDE.md` | `README.md`, `CLAUDE.md`, and the path of `lab/packs/recorded/real.json` | `README.md` |
+| **#272 2b** | `README.md`, `CLAUDE.md` | `README.md`, `CLAUDE.md`, and the path of `lab/packs/recorded/supervision.real.json` | `README.md` |
 | **S4c** (#133) | `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/fixtures/ops.ts`, `src/pages/Slurm.test.tsx`, `src/app/Palette.test.tsx` | `src/data/{source,runAction}.ts`, `src/sim/index.ts`, `src/live/index.ts`, `src/pages/operations/{NowTab,IssuePanel}.tsx`, `src/pages/operations/fixtures/`, `src/pages/host/HostActionDialogs.tsx`, `src/pages/Host.test.tsx` | None |
 | **S4d** (#133), after 3b | `src/live/{index,reads,http}.ts` | `src/live/index.ts`, `src/data/source.ts`, `src/sim/index.ts`, `src/pages/Operations.tsx`, `src/pages/operations/NowTab.tsx`, `src/pages/overview/OperationsTiles.tsx`, the host page | `README.md` |
 | **#263**, after 3b | Nearly all of `src/data` and `src/live`, `src/pages/{Overview,Slurm}.tsx`, `src/pages/slurm/{Kpis,Jobs}.tsx`, `src/app/{startLive,site,notConnected}*` | `src/data/hostJournal.ts`, `src/pages/host/{LatestLogs,JobsCard,JournalCard}.tsx`, `src/pages/host/SectionPage.tsx` | `src/app/{startLive,site,notConnected}*` |
@@ -106,7 +107,7 @@ The test beside each file is part of its row.
 
 - **The order:** #122 PR A (#287) is in. Then #272's 2a and #122 PR B side by side, S4c, 3a, 3b, S4d, #263. 3c can start at any time.
 - **Why it holds:** 3a and #122 PR B both change `src/live/index.ts`, and so does S4c. 3b needs 2a, which settles the console's text, and S4c, which rewrites the calls of the pages it changes.
-- **2b comes after 2a, when its files are free.** It renames `recorded/real.json` to `recorded/supervision.real.json`: of 2b and 3b, the second to merge corrects the path.
+- **2b comes after 2a, when its files are free.** It is in: the recorded run is `recorded/supervision.real.json`, the path that 3b reads.
 
 ---
 
@@ -205,8 +206,9 @@ export const LOGIN_FRESH_MS = 5_000;
 // packs.ts
 export type PackServer = PackId | 'cluster';
 /** One `Http` per pack: one request at a time to each, two in all, and one wait for all its reads. */
-export function createPacks(deps: { http: Http; clock: Clock }): (server: PackServer) => Http;
-export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 404 is left alone
+export function createPacks(deps: { http: Http; clock: Clock }): (server: PackServer, options?: { first?: boolean }) => Http;
+export const ABSENT_ONCE_MS = 60_000;   // how long a proposed route is left alone after a 404
+export const ABSENT_MS = 3_600_000;     // and after two in a row
 ```
 
 | Read | URL | Period | Level |
@@ -217,7 +219,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 | Operation's and Slurm's jobs | `/webui/<pack>/api/jobs` | 30 s | operator |
 | `queryProbeGroups` | `/webui/supervision/api/groups` | When asked, kept 10 min | operator |
 
-- **Two gates, one in the other:** each pack has its own, of 1, where the reads that wait fail with the one that found the pack down. The common one, of 2, only counts: Slurm's read that waits there while Operation hangs goes out when a place is free, and never fails with Operation's sentence.
+- **Two gates, one in the other:** each pack has its own, of 1, where the reads that wait fail with the one that has to wait (a 401, a hang). A failure with no wait, a 502, is of its own read, and the summary goes before the lists. The common one, of 2, only counts: Slurm's read that waits there while Operation hangs goes out when a place is free, and never fails with Operation's sentence.
 - **A summary is checked:** `contract` is 1, `pack` is the one asked, `hosts` is an object, then its normalizer. Another pack's summary is `unreadable`.
 - **A pack's other reads** start with the first answer of its summary, and stop while that is a 404.
 - **Supervision's list follows its summary** (decision 16): each answer of the summary is compared with the one before, by the `state` and the `text` of each host, a host that comes or goes included. `as_of` does not count: it moves at each pass. One difference or a hundred, the list is read again once, through the `refresh` of its poller. That does nothing while the list waits for its turn, and it need not: the pack answers one request at a time, so the list leaves after the summary. Nor does it while the pack is left alone, or for a viewer.
@@ -225,7 +227,7 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 - **By role:** `wanted()` of `src/live/index.ts` names the reads to run, so the role goes there. The operator's reads run while `session.get().role` is not `viewer`, and follow `session.subscribe`. For a viewer their parts are `NO_PART`, whatever was read before.
 - **Hidden tab:** the packs stop, as Prometheus does.
 - **Every poll of Prometheus** goes through the gate of the charts, with `first`: the alerts, the GPUs, and the alert rules, which already go through it since #287, without `first`. `queryCovered` stays as it is. The gate is made in `src/live/index.ts`, whose `AT_ONCE` and its comment then count every read of Prometheus.
-- **`queryProbeGroups`:** visits together share one request. A 404 rejects with the kind `absent`, and is remembered for an hour.
+- **`queryProbeGroups`:** visits together share one request. A 404 rejects with the kind `absent`. It is remembered for a minute, since Apache may give one while it reloads, and for an hour after a second one in a row.
 
 - [ ] **Step 1: Write the failing tests** on the fake clock and the fake `fetch`:
   - the URLs and periods of the table, for an operator and for a viewer, over 2 minutes;
@@ -250,17 +252,17 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 
 **Files:** `src/app/{startLive,site,pages,routes,hostRoute,notConnected,Palette,WatchList}*`, `src/pages/Overview.tsx`, `src/pages/overview/{Kpis,MapCard,RecentActions,SourceTiles}.tsx`, `src/components/{mapLayers.ts,ClusterMap.tsx,ActionsTable.tsx}`, `src/pages/host/ChartsOnly.tsx`, `src/pages/fixtures/livePage.tsx`, their tests and `src/pages/Overview.live.test.tsx`.
 
-- `SitePart` loses `supervision`, `operation` and `slurm`, and gains `hostDetails`, "the details of each host": Operations, the host page's card and the Overview's Operations tiles need it until 3b. `MISSING` and `NOT_READ` are now `hostDetails`, `loki`, `slurmrestd`, `settings`.
+- `SitePart` loses `supervision`, `operation` and `slurm`, and gains `hostDetails`, "the details of each host": Operations, the host page's card and the Overview's Operations tiles need it until 3b. `MISSING` and `NOT_READ` are now `hostDetails`, `loki`, `slurmrestd`.
 - **`usePageAccess`** says `absent` for `/slurm` when Slurm is not installed. The route goes through `OnSite`, the tile's button through `usePageAccess`.
 
 | Where | What it shows |
 |---|---|
 | A pack's tile | Not installed: "Not installed on this site", no badge, no age, no button. Refused: "Your account cannot read Supervision." |
-| Hosts OK | "No data yet" until the inventory and one installed pack have answered |
+| Hosts OK | "No data yet" until the inventory has answered, and while Supervision is installed and has never answered, whatever the other packs did. Without Supervision, one installed pack that answered is enough |
 | Power state | Absent when Operation is not installed: the tile gives the power alone |
 | The map | No layer for a pack that is not installed. The legend of Supervision's layer says "No data yet", not "Never probed", until the pack has answered. The alerts' layer says "No data yet", not "No alert", while Alertmanager never answered |
 | Recent actions | The jobs of the packs that answered. Empty: "No data yet from Operation", or the pack it waits for. Absent when neither Operation nor Slurm is installed. Its subtitle and its empty text name the installed packs, and Supervision only with `can.actions`: that pack keeps no list of its jobs, so only those BBUI starts can show |
-| The watch list, the palette | No state beside a host until a pack has answered |
+| The watch list, the palette | They wait as Hosts OK does: no state beside a host meanwhile. The watch list keeps the hosts that another pack puts in error or in maintenance |
 
 - [ ] **Step 1: Write the failing tests** with `openLive`, as operator and as viewer: each row above; a site with Supervision only; every pack down since the page opened, where no element reads "OK", "None", "Never probed", "0 need a look" or "No action yet"; the sidebar, the palette, `g s` and `/slurm` without Slurm.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/app src/pages/overview src/pages/Overview.live.test.tsx src/components`. Expected: FAIL.
@@ -287,14 +289,14 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 
 **Files:** `src/pages/Slurm.tsx`, `src/pages/slurm/{Kpis,Jobs,OutOfProduction,Partitions,SlurmActions}.tsx`, `src/data/{model,wire}.ts`, `src/data/normalize/{index,parts,metrics}.ts`, `src/sim/serialize/{index,metrics}.ts`, their tests and a new `src/pages/Slurm.live.test.tsx`.
 
-- "CPUs allocated" and "GPUs allocated" use `useTile` of the Overview: a failure says so, and the GPU tile is absent only when the series is (`absent`). `Snapshot.metrics`, `WireParts.metrics`, `ClusterMetricsWire`, `fromClusterMetrics` and `NO_SERIES` go, with what only they used in `src/sim/`: `clusterMetrics` goes, `clusterSeries` and its scales stay in `src/sim/metrics.ts`, since `queryRange` reads them.
+- "CPUs allocated" and "GPUs allocated" use `useTile` of the Overview: a failure says so, and the GPU tile is absent only when the series is (`absent`). These tiles draw no chart, so what they say of a failure or a wait is the headline's query alone; the range only says whether the series exists. `Snapshot.metrics`, `WireParts.metrics`, `ClusterMetricsWire`, `fromClusterMetrics` and `NO_SERIES` go, with what only they used in `src/sim/`: `clusterMetrics` goes, `clusterSeries` and its scales stay in `src/sim/metrics.ts`, since `queryRange` reads them.
 - The tiles and lists of the pack say "No data yet" until `reads.slurmHosts` has answered: no "0 / 0", "0 partitions", "Every node is in production". A stale summary gives no count.
 - "No partition in the Slurm data" names the Slurm pack, not slurmrestd. The header's period comes from the summary's `refresh`.
 - Jobs: the card is `Needs part="slurmrestd"`, and its tile is absent, until #263.
 - Slurm's actions: "No data yet" while `reads.slurmJobs` has no answer, whatever Operation does. "Drains and resumes show up here as soon as one is run" stays, since anyone can run one.
 - The page's readers of `slurmReasonAt` do not change: the zone is settled in the normalizer.
 
-- [ ] **Step 1: Write the failing tests:** each line above; a node drained at 12:00 in Paris, read in a browser in UTC with `slurm.timeZone` set, shows the right age; the pack's "Slurm not read: …" on its tile, and the nodes gray.
+- [ ] **Step 1: Write the failing tests:** each line above; a node drained at 12:00 in Paris, read in a browser in UTC with `slurm.timeZone` set, shows the right age; the pack's "Slurm not read: …" on its tile, and the nodes gray, since the pack answers.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/pages/slurm src/pages/Slurm.live.test.tsx src/pages/Slurm.test.tsx src/data/normalize src/sim/metrics.test.ts src/sim/serialize`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run it again,** then `make typecheck`. Expected: PASS.
@@ -314,6 +316,12 @@ export const ABSENT_MS = 3_600_000;     // how long a proposed route that is a 4
 ---
 
 ## PR 3b: a host, and Now (`feat/live-host`, worktree `../bluebanquise-ui-live-host`)
+
+**Settle first: the gray flash on return to a hidden tab** (my decision, 2026-12-26). The reads stop while the tab is hidden. After more than three refresh periods, 90 s for Slurm, the hosts of a pack are gray for about a second on return, until the packs answer. 3a leaves it so. 3b starts with it, before Task 7, with a test that fails first: a tab hidden for 5 minutes comes back, and no host turns gray before the first answer or the first failure. A pack that then stays silent follows decision 18.
+
+**Then the route that hangs** (Task 8). While a list of Slurm hangs, its summary is read about every 2 min 30, and its nodes are gray about half of the time.
+
+**To decide in Task 9:** `productionOf` says "State unknown" on the page of a host whose Slurm data is old, while the map, which does without a silent Slurm, may say OK.
 
 ### Task 7: A host in parts
 
@@ -371,7 +379,7 @@ export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail):
 - The simulator gives every part, `reads` at `w.now`, `events` as the snapshot has them, `watchHosts` does nothing, and `tailConsole` calls back at once and when the text changes.
 - The live source gives `loading`, then `supervision: null` and `store: null`, until Task 8.
 
-- [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/real.json`, or `supervision.real.json` once 2b is in (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change, and a dated line cut in the middle of its `[  OK  ]`; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
+- [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/supervision.real.json` (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change, and a dated line cut in the middle of its `[  OK  ]`; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/sim/index.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement,** then follow the compiler. Callers that need a detail test `detail?.status === 'ready'`.
 - [ ] **Step 4: Run** `make check` and `make test-screens`. Expected: PASS, no picture differs.
@@ -388,7 +396,7 @@ export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail):
 
 ```ts
 export function createHosts(deps: {
-  packs: (server: PackServer) => Http; clock: Clock; now(): number; changed(): void;
+  packs: (server: PackServer, options?: { first?: boolean }) => Http; clock: Clock; now(): number; changed(): void;
   /** What `api/hosts` and the summary say of a host in maintenance: read again when it changes. */
   signature(host: string): string;
 }): {
@@ -406,6 +414,10 @@ export const MAINTENANCE_MAX = 100;
 | Federator `hosts/<host>` | At once, then every 10 min | Never |
 | Operation `hosts/<host>/console` | Every 5 s, from the last `offset` and `inode`, while the Console section shows | Never |
 
+- **A route that hangs, settled first.** These routes and the console go through the same `createPacks` as the lists. One that hangs leaves its whole pack alone for 2 minutes, and starves the lists, Slurm's jobs and the probe groups each time it is asked again. The route that hung comes back after the others of its server. With its own test, before the rest of this task.
+- **`first`** is for the summaries and the host list only: no route of a host takes it.
+- **A wait** reaches the caller as `ReadError.waitMs`. The poller honours it, and so must a reader without one.
+- **By role:** `watchHosts` and `tailConsole` take the signal of the `operator` AbortController of `src/live/index.ts`. `sessionChanged` drops their data when the operator becomes a viewer, and `summaryRead` drops a pack's host details when the pack becomes absent.
 - **One request at a time.** The `page` hosts go before the `maintenance` ones, and the pollers of Task 2 between two of them.
 - **Two watchers of one host** make one read, at the deeper depth. A host nobody watches keeps its last answers for 5 minutes, then loses them.
 - **Past 100 hosts in maintenance,** the first 100 by name are read.
@@ -431,6 +443,8 @@ export const MAINTENANCE_MAX = 100;
 
 The verdict, the four system tiles, the attention rows and the steps all read a pack's silence in `production.ts`, so it is settled there:
 
+- **Whether a pack is there is `isInstalled`; whether it gave data is `reads`.** `reads.slurmSummary.asOf` is null too when the summary answered and names no host.
+- **After a tab hidden for more than 3 refresh periods,** every host is unknown until the packs answer, about a second. Decide what the verdict shows meanwhile before this page and Now show it.
 - **A pack that is not installed is never stale.** Today a pack with no answer is stale on every host, so a site without Slurm would have no host in production, and two unknown steps on each.
 - **`productionOf` without Supervision installed:** Slurm alone tells. A host that Slurm does not list either is "State unknown", with "No pack says whether it is in production". With Supervision installed, its silence still makes the state unknown, as today.
 - **`noFreshData` for Supervision** says "Never probed" only when the pack has answered for this host. Before, it says "No data yet from Supervision"; for a host the pack does not have, "Supervision does not watch this host".
@@ -489,6 +503,8 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 | The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." Nothing about a pack that is not installed |
 | The issue panel | No jobs, and no "No running job", while `reads.jobs` has no answer |
 | The Overview | Two tiles side by side: "Issues", every open one, and "In maintenance". The hand-over line keeps its link to Operations only |
+
+A tile that a component hides by returning null still takes a cell of `KpiGrid`: the condition goes in the parent, as in `src/pages/overview/Kpis.tsx`.
 
 **Two host-down alerts on one node** are one signal, whatever their names, when `alerts.hostDown` matches both: the second is not under "Also". Nodes down under two names make one row: `itemsOf` groups them by the flag `hostDown` alone, and the row's `cause` stays the alert of its first node. The demo has one name and does not change. Silencing such a row by one alert's name would miss the others: #265 settles it.
 

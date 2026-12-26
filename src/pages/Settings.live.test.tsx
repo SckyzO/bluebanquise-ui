@@ -27,7 +27,7 @@ const FILE = {
     { name: 'Wiki', url: 'https://wiki.example.org/cluster' },
     { name: 'Ticketing', url: 'https://tickets.example.org', operatorsOnly: true },
   ],
-  slurm: { partitionsLayout: 'table', partitionsCardsMax: '7' },
+  slurm: { partitionsLayout: 'table', partitionsCardsMax: '7', timeZone: 'Europe/Paris' },
   hosts: { verdictColor: 'worst', labels: ['nodename', 'host'], bmcName: 'bmc-{host}' },
   kpis: {
     cpuAllocated: 'sum(my_cpus_used) / sum(my_cpus)',
@@ -110,6 +110,7 @@ describe('the settings of a live site', () => {
     expect(rows('Pages')).toEqual([
       ['Partitions layout', 'Table'],
       ['Cards limit', '7, with Auto'],
+      ['Slurm time zone', 'Europe/Paris'],
       ['Verdict colour out of production', 'Worst system'],
     ]);
     expect(rows('Node map')).toEqual([
@@ -159,6 +160,7 @@ describe('the settings of a live site', () => {
     expect(rows('Pages')).toEqual([
       ['Partitions layout', 'Auto'],
       ['Cards limit', '4, with Auto'],
+      ['Slurm time zone', "Not set, the browser's own"],
       ['Verdict colour out of production', 'By risk'],
     ]);
     expect(rows('Node map')).toEqual([

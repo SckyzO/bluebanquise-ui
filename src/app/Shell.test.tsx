@@ -31,7 +31,7 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: SitePart[] = ['supervision', 'operation', 'slurm', 'loki', 'slurmrestd'];
+const PARTS: SitePart[] = ['hostDetails', 'loki', 'slurmrestd'];
 
 /**
  * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
@@ -94,11 +94,12 @@ function live(
 }
 
 const sidebar = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+// The brand and the watch list's "No host data yet" (nothing has answered here) are links too.
 const pages = () =>
   sidebar()
     .getAllByRole('link')
     .map((link) => link.textContent)
-    .filter((name) => !name.includes('BlueBanquise'));
+    .filter((name) => !name.includes('BlueBanquise') && name !== 'No host data yet');
 const main = () => screen.getByRole('main');
 const openMenu = (user: string) => {
   fireEvent.click(screen.getByRole('button', { name: new RegExp(user) }));
@@ -200,14 +201,14 @@ describe('the Shell of a live site', () => {
     expect(main()).toHaveTextContent('Slurm pages need the operator level');
     login({ user: 'akim', role: 'operator' });
     expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Slurm', 'Alerts', 'Logs']);
-    expect(main()).toHaveTextContent('This page needs the Slurm pack.');
+    expect(within(main()).getByRole('heading', { level: 1, name: 'Slurm' })).toBeVisible();
     expect(within(openMenu('akim')).getByText('operator')).toBeInTheDocument();
   });
 
   it('locks the page of an operator whom the site makes a viewer', () => {
     const { login } = live(JDOE, '/slurm');
     expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Slurm', 'Alerts', 'Logs']);
-    expect(main()).toHaveTextContent('This page needs the Slurm pack.');
+    expect(within(main()).getByRole('heading', { level: 1, name: 'Slurm' })).toBeVisible();
     login({ user: 'jdoe', role: 'viewer' });
     expect(pages()).toEqual(['Overview', 'Operations', 'Hosts', 'Alerts']);
     expect(main()).toHaveTextContent('Slurm pages need the operator level');
@@ -260,9 +261,7 @@ describe('the Shell of a live site', () => {
 
 describe('a page whose source is not connected yet', () => {
   it.each([
-    ['/operations', 'Operations', 'the Supervision pack'],
-    ['/hosts', 'Hosts', 'the Supervision pack'],
-    ['/slurm', 'Slurm', 'the Slurm pack'],
+    ['/operations', 'Operations', 'the details of each host'],
     ['/logs', 'Logs', 'Loki'],
   ])('%s says what it waits for, under its heading', (path, heading, source) => {
     live(JDOE, path);

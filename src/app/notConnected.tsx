@@ -5,9 +5,7 @@ import { Panel } from '../components/Panel';
 import { MissingContext, type SitePart } from './site';
 
 const NAMES: Record<SitePart, string> = {
-  supervision: 'the Supervision pack',
-  operation: 'the Operation pack',
-  slurm: 'the Slurm pack',
+  hostDetails: 'the details of each host',
   loki: 'Loki',
   slurmrestd: 'slurmrestd',
 };
@@ -15,22 +13,19 @@ const NAMES: Record<SitePart, string> = {
 /**
  * What needs a source, or "Not connected yet" while BBUI has no code to read it. A whole page gives
  * its `heading`, which the state does not draw: a page keeps an h1, for a screen reader and for the
- * focus after a page change. A card gives its `title`, and the state shows in a card of that title,
- * as tall as its cell with `fill`.
+ * focus after a page change. A card gives its `title`, and the state shows in a card of that title.
  * A page that can do better without the source gives what to show `instead`.
  */
 export function Needs({
   part,
   heading,
   title,
-  fill,
   instead,
   children,
 }: {
   part: SitePart;
   heading?: string;
   title?: string;
-  fill?: boolean;
   instead?: ReactNode;
   children?: ReactNode;
 }) {
@@ -46,11 +41,7 @@ export function Needs({
     />
   );
   if (title !== undefined) {
-    return (
-      <Panel title={title} fill={fill}>
-        {state}
-      </Panel>
-    );
+    return <Panel title={title}>{state}</Panel>;
   }
   return (
     <>

@@ -7,6 +7,7 @@
 // danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
+import { hasOperation, hasSlurm, hasSupervision, isLeftOut } from '../data/packs';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
 
@@ -128,6 +129,32 @@ export function slurmCellState(host: Host): SlurmState | 'unknown' | 'none' {
   return (host.packs.slurm ?? 'unknown') === 'unknown' ? 'unknown' : host.slurm;
 }
 
+/**
+ * The same, as a cell of the map or of a table says it: before Slurm's first answer no host has a
+ * state of Slurm, which says nothing of its nodes.
+ */
+export function shownSlurmState(host: Host, slurmRead: boolean) {
+  return slurmRead ? slurmCellState(host) : 'unknown';
+}
+
+/**
+ * No data from Operation (host absent from the pack, data gone stale, power not read yet) is
+ * unknown: not a power state to trust.
+ */
+export function powerCellState(host: Host): Host['power'] {
+  return (host.packs.operation ?? 'unknown') === 'unknown' ? 'unknown' : host.power;
+}
+
+/**
+ * The state a layer draws every host in while its source has never answered, when the legend's word
+ * for it would state something: "Never probed", "No alert". Null otherwise.
+ */
+export function unansweredState(layer: Layer, { reads }: Snapshot): StateKey | null {
+  if (layer === 'sup' && reads.supervisionSummary.asOf === null) return 'unknown';
+  if (layer === 'alerts' && reads.alerts.asOf === null) return 'none';
+  return null;
+}
+
 /** What a layer says about a host. */
 export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKey {
   switch (layer) {
@@ -135,15 +162,12 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
       return host.fed;
     case 'sup':
       return host.packs.supervision ?? 'unknown';
-    case 'power':
-      // No data from Operation (host absent from the pack, data gone stale, power not read yet):
-      // grey, not a power state to trust. The same as Supervision on its layer.
-      if ((host.packs.operation ?? 'unknown') === 'unknown' || host.power === 'unknown') {
-        return 'unknown';
-      }
-      return host.power === 'bmc' ? 'error' : host.power === 'off' ? 'off' : 'ok';
+    case 'power': {
+      const power = powerCellState(host);
+      return power === 'bmc' ? 'error' : power === 'on' ? 'ok' : power;
+    }
     case 'slurm':
-      return slurmCellState(host);
+      return shownSlurmState(host, snapshot.reads.slurmSummary.asOf !== null);
     case 'alerts':
       return alertState(host.name, snapshot.alerts);
   }
@@ -230,34 +254,54 @@ const SLURM_LABEL = {
 
 /** The tooltip of a host: what each source says about it. */
 export function hostRows(host: Host, snapshot: Snapshot): { source: string; text: string }[] {
-  const supervision = PACK_LABEL[host.packs.supervision ?? 'unknown'];
+  const { reads } = snapshot;
+  // Before a pack's first answer the tooltip says so: "Unknown", or no row, would state something.
+  const supervision =
+    reads.supervisionSummary.asOf === null
+      ? 'No data yet'
+      : PACK_LABEL[host.packs.supervision ?? 'unknown'];
+  // The host's state does without a pack that does not answer: its row must not contradict it.
+  const said = (pack: 'operation' | 'slurm', text: string) =>
+    isLeftOut(pack, reads[`${pack}Summary`]) ? `${text}, last known` : text;
   const firing = snapshot.alerts.filter((a) => a.state === 'firing' && a.host === host.name);
-  const rows = [
-    {
+  const rows: { source: string; text: string }[] = [];
+  if (hasSupervision(snapshot)) {
+    rows.push({
       source: 'Supervision',
       text: host.latched ? `${supervision}, error not acknowledged` : supervision,
-    },
-    {
+    });
+  }
+  if (hasOperation(snapshot)) {
+    rows.push({
       // The same verdict as the cell: no data is "Unknown or old data", not a power state.
       source: 'Operation',
       text:
-        cellState(host, 'power', snapshot) === 'unknown'
-          ? 'Unknown or old data'
-          : POWER_LABEL[host.power],
-    },
-  ];
-  if (host.slurm !== null) {
+        reads.operationSummary.asOf === null
+          ? 'No data yet'
+          : cellState(host, 'power', snapshot) === 'unknown'
+            ? 'Unknown or old data'
+            : said('operation', POWER_LABEL[host.power]),
+    });
+  }
+  if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) {
+    rows.push({ source: 'Slurm', text: 'No data yet' });
+  } else if (host.slurm !== null) {
     rows.push({
       source: 'Slurm',
       text:
         cellState(host, 'slurm', snapshot) === 'unknown'
           ? 'Unknown or old data'
-          : SLURM_LABEL[host.slurm],
+          : said('slurm', SLURM_LABEL[host.slurm]),
     });
   }
   rows.push({
     source: 'Alerts',
-    text: firing.length === 0 ? 'None' : firing.map((a) => a.name).join(', '),
+    text:
+      reads.alerts.asOf === null
+        ? 'No data yet'
+        : firing.length === 0
+          ? 'None'
+          : firing.map((a) => a.name).join(', '),
   });
   return rows;
 }

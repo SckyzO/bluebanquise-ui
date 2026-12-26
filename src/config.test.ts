@@ -72,7 +72,11 @@ describe('loadConfig', () => {
 
   describe('slurm', () => {
     it('defaults to auto with 4 cards when the key is absent, with no warning', async () => {
-      expect(DEFAULT_CONFIG.slurm).toEqual({ partitionsLayout: 'auto', partitionsCardsMax: 4 });
+      expect(DEFAULT_CONFIG.slurm).toEqual({
+        partitionsLayout: 'auto',
+        partitionsCardsMax: 4,
+        timeZone: null,
+      });
       respond(JSON.stringify({ clusterName: 'hpc' }));
       expect(await loadConfig()).toEqual({
         config: { ...DEFAULT_CONFIG, clusterName: 'hpc' },
@@ -85,17 +89,18 @@ describe('loadConfig', () => {
       expect((await loadConfig()).config.slurm).toEqual({
         partitionsLayout: 'table',
         partitionsCardsMax: 6,
+        timeZone: null,
       });
       respond(JSON.stringify({ slurm: { partitionsLayout: 'cards', partitionsCardsMax: 6 } }));
       const { config, warning } = await loadConfig();
-      expect(config.slurm).toEqual({ partitionsLayout: 'cards', partitionsCardsMax: 6 });
+      expect(config.slurm).toMatchObject({ partitionsLayout: 'cards', partitionsCardsMax: 6 });
       expect(warning).toBeNull();
     });
 
     it('an unknown layout gives the default layout and a warning naming the key', async () => {
       respond(JSON.stringify({ slurm: { partitionsLayout: 'grid', partitionsCardsMax: 6 } }));
       const { config, warning } = await loadConfig();
-      expect(config.slurm).toEqual({ partitionsLayout: 'auto', partitionsCardsMax: 6 });
+      expect(config.slurm).toMatchObject({ partitionsLayout: 'auto', partitionsCardsMax: 6 });
       expect(warning).toMatch(/slurm\.partitionsLayout/);
     });
 
@@ -104,10 +109,43 @@ describe('loadConfig', () => {
       async (bad) => {
         respond(JSON.stringify({ slurm: { partitionsLayout: 'table', partitionsCardsMax: bad } }));
         const { config, warning } = await loadConfig();
-        expect(config.slurm).toEqual({ partitionsLayout: 'table', partitionsCardsMax: 4 });
+        expect(config.slurm).toMatchObject({ partitionsLayout: 'table', partitionsCardsMax: 4 });
         expect(warning).toMatch(/slurm\.partitionsCardsMax/);
       }
     );
+
+    it.each([
+      ['a zone', 'Europe/Paris', 'Europe/Paris'],
+      ['null', null, null],
+      ['an empty string', '', null],
+    ])('takes %s as the time zone of Slurm', (_, timeZone, expected) => {
+      const { config, warning } = validateConfig({ slurm: { timeZone } });
+      expect(config.slurm.timeZone).toBe(expected);
+      expect(warning).toBeNull();
+    });
+
+    it.each(['Paris', 'Europe/Atlantis', 2, true])(
+      'refuses %j as a time zone, and keeps the deployed one',
+      (timeZone) => {
+        const base = {
+          ...DEFAULT_CONFIG,
+          slurm: { ...DEFAULT_CONFIG.slurm, timeZone: 'Asia/Tokyo' },
+        };
+        const { config, warning } = validateConfig({ slurm: { timeZone } }, base);
+        expect(config.slurm.timeZone).toBe('Asia/Tokyo');
+        expect(warning).toBe(
+          'config.json has invalid values (slurm.timeZone must be a time zone, such as Europe/Paris): the defaults are used for them.'
+        );
+      }
+    );
+
+    it('null over a zone takes it away', () => {
+      const base = {
+        ...DEFAULT_CONFIG,
+        slurm: { ...DEFAULT_CONFIG.slurm, timeZone: 'Asia/Tokyo' },
+      };
+      expect(validateConfig({ slurm: { timeZone: null } }, base).config.slurm.timeZone).toBeNull();
+    });
 
     it('a slurm value that is not an object gives the defaults and a warning', async () => {
       respond(JSON.stringify({ slurm: 'table' }));

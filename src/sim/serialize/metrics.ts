@@ -1,9 +1,8 @@
 // The time series of the world as Prometheus answers the range queries of the screens
 // (GET /api/v1/query_range, a step of 5 s).
-import type { ClusterMetricsWire, PromQueryRangeResponse } from '../../data/wire';
+import type { PromQueryRangeResponse } from '../../data/wire';
 import { HOST_SERIES } from '../../data/promql';
 import { isClusterMetric, type RangeQuery } from '../../data/range';
-import { clusterSeries, type MetricStore } from '../metrics';
 import { rangeSeries } from '../history';
 import type { World } from '../world';
 
@@ -21,27 +20,6 @@ function matrix(
   return {
     status: 'success',
     data: { resultType: 'matrix', result: [{ metric, values: points.map(sample) }] },
-  };
-}
-
-// The answers do not change between two samples: the last one is kept until the next sample.
-const answered = new WeakMap<MetricStore, { samples: number; wire: ClusterMetricsWire }>();
-
-// The two allocation ratios are the answers of an expression, which carries no name.
-export function clusterMetrics(w: World): ClusterMetricsWire {
-  const kept = answered.get(w.metrics);
-  if (kept?.samples === w.metrics.samples) return kept.wire;
-  const wire = clusterAnswers(w);
-  answered.set(w.metrics, { samples: w.metrics.samples, wire });
-  return wire;
-}
-
-function clusterAnswers(w: World): ClusterMetricsWire {
-  return {
-    // sum(slurm_cpus_alloc) / sum(slurm_cpus_total), from the Slurm exporter
-    cpuAllocRatio: matrix({}, clusterSeries(w, 'cpuAllocRatio')),
-    // sum(slurm_gpus_alloc) / sum(slurm_gpus_total), empty on a cluster with no GPU
-    gpuAllocRatio: matrix({}, clusterSeries(w, 'gpuAllocRatio')),
   };
 }
 

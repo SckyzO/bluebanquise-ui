@@ -18,6 +18,12 @@ export function readsAt(asOf: number | null): Snapshot['reads'] {
     silences: read,
     pending: read,
     jobs: read,
-    packJobs: read,
+    supervisionSummary: read,
+    operationSummary: read,
+    slurmSummary: read,
+    supervisionHosts: read,
+    slurmHosts: read,
+    operationJobs: read,
+    slurmJobs: read,
   };
 }

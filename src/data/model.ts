@@ -13,7 +13,7 @@ export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
 export type PackId = 'supervision' | 'operation' | 'slurm';
 
 export type FailureKind =
-  /** No connection, a 5xx, a timeout. */
+  /** No connection, a timeout, a proxy that says so (502, 503, 504). */
   | 'down'
   /** 400 or 422: the question is wrong, not the tool. */
   | 'rejected'
@@ -21,7 +21,7 @@ export type FailureKind =
   | 'refused'
   /** 404. */
   | 'absent'
-  /** Not JSON, or not the shape expected. */
+  /** Not JSON, not the shape expected, or a 500: something answered. */
   | 'unreadable';
 
 export type ReadFailure = {
@@ -30,18 +30,38 @@ export type ReadFailure = {
   /** Since when it gives no data, in ms: its last answer, or the first question that failed. */
   since: number;
   /**
-   * How many in a row, silences and refusals apart. One followed by a long wait counts for two
-   * (live/poller.ts).
+   * How many in a row, silences, 404s and the other refusals apart. One followed by a long wait
+   * counts for two (live/poller.ts).
    */
   count: number;
+  /** A pack's 401 to a login that BBUI accepts: `down`, as no answer is, but the pack is there. */
+  refusedLogin: boolean;
+  /**
+   * Whether it holds only since reads were not sent, while another one of the pack has the pack left
+   * alone: that says nothing of what this one would have answered.
+   */
+  unasked?: boolean;
 };
 
 /** The reads whose silence a screen or the feed has to tell from an empty answer. */
-export type ReadId = 'inventory' | 'alerts' | 'silences' | 'pending' | 'jobs' | 'packJobs';
+export type ReadId =
+  | 'inventory'
+  | 'alerts'
+  | 'silences'
+  | 'pending'
+  | 'jobs'
+  | 'supervisionSummary'
+  | 'operationSummary'
+  | 'slurmSummary'
+  | 'supervisionHosts'
+  | 'slurmHosts'
+  | 'operationJobs'
+  | 'slurmJobs';
 
 /**
  * `asOf` is the time of the last answer, null until the first. `failure` is there from the first
- * failure in a row: `holds` (normalize/parts.ts) says whether it counts yet.
+ * failure in a row: `holds` (normalize/parts.ts) says whether it counts yet. A pack's lone 404
+ * after an answer leaves both as they were (`confirmAbsent`, live/poller.ts).
  */
 export type ReadState = { asOf: number | null; failure: ReadFailure | null };
 
@@ -72,7 +92,7 @@ export interface Host {
   os: string | null;
   /** What each pack says, keyed by pack name; a pack with no opinion on the host has no key. */
   packs: Record<string, PackState>;
-  /** Federated state of `packs` (rules.fedState). */
+  /** Federated state of `packs` (rules.fedState), without those that do not answer (isLeftOut). */
   fed: PackState;
   /** An error under maintenance (rules.hasHiddenError). */
   hiddenError: boolean;
@@ -516,6 +536,7 @@ export interface ClusterEvent {
     | 'Acknowledge'
     | 'MaintenanceStart'
     | 'MaintenanceEnd'
+    | 'Note'
     | 'Firing'
     | 'Resolved'
     | 'AUDIT';
@@ -567,13 +588,6 @@ export interface Snapshot {
   actions: ActionJob[];
   /** Newest first, at most 40 (data/feed.ts). */
   notifications: Notification[];
-  /** The last 30 minutes of the cluster, every 5 s, as Prometheus answers them. */
-  metrics: {
-    /** CPUs allocated over CPUs of the Slurm nodes, 0 to 1. */
-    cpuAllocRatio: Series;
-    /** GPUs allocated over GPUs of the Slurm nodes, 0 to 1. Empty on a cluster with no GPU. */
-    gpuAllocRatio: Series;
-  };
   /** BBUI's own store, as its board gives it to the user: the same object until it changes. */
   board: Board;
 }

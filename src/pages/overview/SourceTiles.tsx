@@ -14,6 +14,7 @@ import { useContext } from 'react';
 import { useNavigate } from 'react-router';
 import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
+import { usePageAccess } from '../../app/pages';
 import { useRole } from '../../app/role';
 import { MissingContext } from '../../app/site';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
@@ -24,6 +25,7 @@ import { durationWords } from '../../data/age';
 import type { ReadFailure, ReadState, Snapshot, SourceId, SourceTile } from '../../data/model';
 import { refusalText } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
+import { isInstalled } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
 import { useConfig } from '../../config';
@@ -80,6 +82,7 @@ export function SourceTiles() {
   const timeZone = useTimeZone();
   const { links } = useConfig();
   const { canRead } = useRole();
+  const access = usePageAccess();
   const missing: readonly string[] = useContext(MissingContext);
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
@@ -88,7 +91,7 @@ export function SourceTiles() {
   const pages: Partial<Record<SourceId, { label: string; to: string }>> = {
     supervision: { label: 'Hosts', to: `/hosts?state=${statesParam(NEEDS_A_LOOK)}` },
     operation: { label: 'Hosts', to: '/hosts' },
-    slurm: canRead ? { label: 'Slurm', to: '/slurm' } : undefined,
+    slurm: access('/slurm') === 'open' ? { label: 'Slurm', to: '/slurm' } : undefined,
   };
   // The link to the tool, for the sources whose URL config.json holds (the packs have none yet).
   // None to the logs for a viewer: they are operator-level, as the Logs page is.
@@ -106,13 +109,19 @@ export function SourceTiles() {
         const { icon: Icon, pack } = LOOKS[id];
         const source = sources[id];
         const connected = !missing.includes(id);
+        // A pack that is not there has no state, no age and nothing to lead to.
+        const installed = !pack || isInstalled(source);
         const fresh = connected ? freshness(source, now) : 'none';
         // The text of Alertmanager counts its alerts, not its silences.
         const counted = id === 'alertmanager' ? alertsRead : source;
-        const failure = connected ? failureOf(source, counted) : null;
-        const text = connected ? textOf(source, counted, label, now) : '';
+        const failure = connected && installed ? failureOf(source, counted) : null;
+        const text = !installed
+          ? 'Not installed on this site'
+          : connected
+            ? textOf(source, counted, label, now)
+            : '';
         const tool = tools[id];
-        const page = pages[id];
+        const page = installed ? pages[id] : undefined;
         const note = pack ? refreshNote(source, label) : null;
         return (
           <li key={id}>
@@ -145,16 +154,18 @@ export function SourceTiles() {
                   </span>
                 )}
               </div>
-              <div className="mt-1">
-                <StaleBadge
-                  since={!connected || source.asOf === 0 ? null : source.asOf}
-                  staleAfter={3 * (source.refresh ?? 0) * 1000}
-                  now={now}
-                  timeZone={timeZone}
-                  tooltip
-                  labels={connected ? STALE_LABELS : NOT_CONNECTED}
-                />
-              </div>
+              {installed && (
+                <div className="mt-1">
+                  <StaleBadge
+                    since={!connected || source.asOf === 0 ? null : source.asOf}
+                    staleAfter={3 * (source.refresh ?? 0) * 1000}
+                    now={now}
+                    timeZone={timeZone}
+                    tooltip
+                    labels={connected ? STALE_LABELS : NOT_CONNECTED}
+                  />
+                </div>
+              )}
               <p className="mt-2 line-clamp-2 min-h-[2lh] text-sm" title={text}>
                 {text}
               </p>

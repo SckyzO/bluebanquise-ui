@@ -2,11 +2,14 @@ import { Card, SegmentedControl, Select } from '@sckyzo/cosmos-react';
 import { useId, useState } from 'react';
 import { ClusterMap } from '../../components/ClusterMap';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
+import type { Snapshot } from '../../data/model';
+import { hasOperation, hasSlurm, hasSupervision, leftOutText } from '../../data/packs';
+import { useSnapshot } from '../../data/source';
 
-const OPTIONS = (Object.keys(LAYER_LABELS) as Layer[]).map((value) => ({
-  value,
-  label: LAYER_LABELS[value],
-}));
+// In the words of the federator's own map. Before the host list there is no map.
+const selectLeftOut = (s: Snapshot) => (s.reads.inventory.asOf === null ? null : leftOutText(s));
+
+const LAYERS = Object.keys(LAYER_LABELS) as Layer[];
 
 const SUBTITLES: Record<Layer, string> = {
   fed: 'One mark per host, the most important state given by the packs',
@@ -17,8 +20,20 @@ const SUBTITLES: Record<Layer, string> = {
 };
 
 export function MapCard() {
-  const [layer, setLayer] = useState<Layer>('fed');
+  const [picked, setLayer] = useState<Layer>('fed');
   const id = useId();
+  // A layer made of a pack is there only where the pack is.
+  const installed: Partial<Record<Layer, boolean>> = {
+    sup: useSnapshot(hasSupervision),
+    power: useSnapshot(hasOperation),
+    slurm: useSnapshot(hasSlurm),
+  };
+  const options = LAYERS.filter((value) => installed[value] !== false).map((value) => ({
+    value,
+    label: LAYER_LABELS[value],
+  }));
+  const leftOut = useSnapshot(selectLeftOut);
+  const layer = installed[picked] === false ? 'fed' : picked;
   // A region named by its title, as a Panel is.
   return (
     <section aria-labelledby={id}>
@@ -30,12 +45,15 @@ export function MapCard() {
                 Cluster map
               </h2>
               <p className="text-sm text-(--color-text-secondary)">{SUBTITLES[layer]}</p>
+              {layer === 'fed' && leftOut !== null && (
+                <p className="text-sm">{`Not on the map: ${leftOut}`}</p>
+              )}
             </div>
             {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}
             <div className="w-full sm:hidden">
               <Select
                 aria-label="Map layer"
-                options={OPTIONS}
+                options={options}
                 value={layer}
                 onChange={(e) => setLayer(e.target.value as Layer)}
               />
@@ -44,7 +62,7 @@ export function MapCard() {
               <SegmentedControl
                 aria-label="Map layer"
                 size="sm"
-                options={OPTIONS}
+                options={options}
                 value={layer}
                 onChange={setLayer}
               />

@@ -65,6 +65,25 @@ describe('fromSupervisionEvents', () => {
     },
   };
 
+  it('keeps a note, and makes one of a kind it does not know, which its text names', () => {
+    const at = '2026-11-05T12:00:00+01:00';
+    const list = fromSupervisionEvents({
+      c001: {
+        events: [
+          { number: 3, kind: 'Reboot', time: at, by: 'jdoe', message: 'new kernel' },
+          { number: 4, kind: 'Note', time: at, by: 'jdoe', message: 'fan replaced' },
+          // A kind of BBUI's own, which Supervision does not write.
+          { number: 5, kind: 'Firing', time: at, message: 'x' },
+        ],
+      },
+    });
+    expect(list.map((e) => [e.kind, e.text])).toEqual([
+      ['Note', 'Reboot: new kernel'],
+      ['Note', 'fan replaced'],
+      ['Note', 'Firing: x'],
+    ]);
+  });
+
   it('gives the events of every host, newest first, times in ms', () => {
     const list = fromSupervisionEvents(events);
     expect(list.map((e) => `${e.host}#${e.kind}`)).toEqual([

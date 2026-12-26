@@ -32,10 +32,14 @@ const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
   results: { c001: { ok, detail: '' }, c002: { ok: true, detail: '' } },
 });
 
+type Silent = 'alerts' | 'operationJobs' | 'slurmJobs';
+/** Neither pack has given its jobs. */
+const NO_JOBS: Silent[] = ['operationJobs', 'slurmJobs'];
+
 const snap = (
   t: number,
   alerts: Alert[],
-  extra: { actions?: ActionJob[]; events?: ClusterEvent[]; silent?: ('alerts' | 'packJobs')[] } = {}
+  extra: { actions?: ActionJob[]; events?: ClusterEvent[]; silent?: Silent[] } = {}
 ) => {
   const now = T0 + t * 1000;
   const reads = readsAt(now);
@@ -217,7 +221,7 @@ describe('createFeed before the first answer', () => {
   it('announces no job of their first answer, and the next one, without waiting for the alerts', () => {
     const feed = createFeed(CAPS);
     const old = job('a1', 'failed', false);
-    feed.observe(snap(0, [], { silent: ['alerts', 'packJobs'] }));
+    feed.observe(snap(0, [], { silent: ['alerts', ...NO_JOBS] }));
     const first = feed.observe(snap(5, [], { actions: [old], silent: ['alerts'] }));
     expect(first.notifications).toEqual([]);
     const out = feed.observe(
@@ -228,13 +232,55 @@ describe('createFeed before the first answer', () => {
 
   it('announces no job that comes with an answer 30 s after the alerts', () => {
     const feed = createFeed(CAPS);
-    feed.observe(snap(0, [], { silent: ['packJobs'] }));
+    feed.observe(snap(0, [], { silent: NO_JOBS }));
     // The alerts do not wait for the jobs.
-    feed.observe(snap(1, downs(1), { silent: ['packJobs'] }));
-    const alone = feed.observe(snap(5, downs(1), { silent: ['packJobs'] }));
+    feed.observe(snap(1, downs(1), { silent: NO_JOBS }));
+    const alone = feed.observe(snap(5, downs(1), { silent: NO_JOBS }));
     expect(alone.notifications.map((n) => n.kind)).toEqual(['alert']);
     const out = feed.observe(snap(30, downs(1), { actions: [job('a1', 'failed', false)] }));
     expect(out.notifications).toEqual(alone.notifications);
+  });
+
+  describe('with the jobs of two packs', () => {
+    const slurm = (id: string, state: ActionJob['state']): ActionJob => ({
+      ...job(id, state),
+      pack: 'slurm',
+    });
+
+    it('announces no job of the first answer of each, whenever it comes', () => {
+      const feed = createFeed(CAPS);
+      const power = job('o1', 'success');
+      feed.observe(snap(0, [], { actions: [power], silent: ['slurmJobs'] }));
+      const old = [power, slurm('s1', 'success'), slurm('s2', 'failed')];
+      const out = feed.observe(snap(60, [], { actions: old }));
+      expect(out.notifications).toEqual([]);
+    });
+
+    it('announces the jobs of one while the other never answered', () => {
+      const feed = createFeed(CAPS);
+      feed.observe(snap(0, [], { silent: ['operationJobs'] }));
+      const actions = [slurm('s1', 'success')];
+      const out = feed.observe(snap(30, [], { actions, silent: ['operationJobs'] }));
+      expect(out.notifications.map((n) => n.job)).toEqual(['s1']);
+    });
+
+    it('announces a job once, when its pack goes and comes back', () => {
+      const feed = createFeed(CAPS);
+      const actions = [slurm('s1', 'success')];
+      feed.observe(snap(0, []));
+      feed.observe(snap(1, [], { actions }));
+      feed.observe(snap(2, [], { silent: ['slurmJobs'] }));
+      expect(feed.observe(snap(3, [], { actions })).notifications).toHaveLength(1);
+    });
+
+    it("takes Supervision's, which no real site lists, with the first snapshot", () => {
+      const feed = createFeed(CAPS);
+      const probe = (id: string): ActionJob => ({ ...job(id, 'success'), pack: 'supervision' });
+      feed.observe(snap(0, [], { actions: [probe('p1')], silent: NO_JOBS }));
+      const actions = [probe('p1'), probe('p2')];
+      const out = feed.observe(snap(1, [], { actions, silent: NO_JOBS }));
+      expect(out.notifications.map((n) => n.job)).toEqual(['p2']);
+    });
   });
 });
 

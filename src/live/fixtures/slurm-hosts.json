@@ -1,0 +1,83 @@
+{
+  "hosts": [
+    {
+      "host": "c017",
+      "group": "fn_compute",
+      "slurm_state": "drained",
+      "reason": "[supervision] ssh_check_dmesg_errors",
+      "reason_time": "2026-12-23T07:00:02",
+      "partitions": ["cpu", "interactive", "preempt"],
+      "state": "maintenance",
+      "text": "drained: [supervision] ssh_check_dmesg_errors",
+      "drained": true,
+      "as_of": 1798019991
+    },
+    {
+      "host": "c018",
+      "group": "fn_compute",
+      "slurm_state": "allocated",
+      "reason": "",
+      "reason_time": "",
+      "partitions": ["cpu", "interactive", "preempt"],
+      "state": "ok",
+      "text": "allocated",
+      "drained": false,
+      "as_of": 1798019991
+    },
+    {
+      "host": "c212",
+      "group": "fn_compute",
+      "slurm_state": "drained",
+      "reason": "[jdoe] DIMM B2 swap",
+      "reason_time": "2026-12-23T08:00:00",
+      "partitions": ["cpu", "preempt"],
+      "state": "maintenance",
+      "text": "drained: [jdoe] DIMM B2 swap",
+      "drained": true,
+      "as_of": 1798019991
+    },
+    {
+      "host": "c330",
+      "group": "fn_compute",
+      "slurm_state": "allocated",
+      "reason": "",
+      "reason_time": "",
+      "partitions": ["cpu", "preempt"],
+      "state": "ok",
+      "text": "allocated",
+      "drained": false,
+      "as_of": 1798019991
+    },
+    {
+      "host": "g042",
+      "group": "fn_gpu",
+      "slurm_state": "allocated",
+      "reason": "",
+      "reason_time": "",
+      "partitions": ["gpu", "preempt"],
+      "state": "ok",
+      "text": "allocated",
+      "drained": false,
+      "as_of": 1798019991
+    }
+  ],
+  "counts": {
+    "ok": 3,
+    "error": 0,
+    "maintenance": 2,
+    "unknown": 0
+  },
+  "cpus": {
+    "allocated": 352,
+    "idle": 256,
+    "other": 0,
+    "total": 608
+  },
+  "jobs": {
+    "running": 3,
+    "pending": 46
+  },
+  "as_of": 1798019991,
+  "error": null,
+  "refresh": 30
+}

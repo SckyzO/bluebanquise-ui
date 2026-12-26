@@ -1,0 +1,100 @@
+{
+  "groups": [
+    {
+      "name": "fn_compute",
+      "hosts": ["c017", "c018", "c212", "c330"],
+      "probes": {
+        "ssh_check_dmesg_errors": "crit",
+        "ssh_check_fs_usage": "/ 90",
+        "ssh_check_services": "sshd,slurmd",
+        "ssh_check_ib_errors": null,
+        "ssh_check_mce_errors": null,
+        "ssh_check_ram_ecc_errors": null
+      },
+      "drift_check": true,
+      "actions": {
+        "on_fail": "sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason=\"[supervision] $SUPERVISION_PROBES\""
+      },
+      "ssh_username": null
+    },
+    {
+      "name": "fn_gpu",
+      "hosts": ["g042"],
+      "probes": {
+        "ssh_check_dmesg_errors": "crit",
+        "ssh_check_fs_usage": "/ 90",
+        "ssh_check_services": "sshd,slurmd,nvidia-persistenced",
+        "ssh_check_gpu_nvidia": "85",
+        "ssh_check_ib_errors": null
+      },
+      "drift_check": true,
+      "actions": {
+        "on_fail": "sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason=\"[supervision] $SUPERVISION_PROBES\""
+      },
+      "ssh_username": null
+    },
+    {
+      "name": "fn_management",
+      "hosts": ["mg1"],
+      "probes": {
+        "ssh_check_dmesg_errors": "crit",
+        "ssh_check_fs_usage": "/ 90",
+        "ssh_check_services": "sshd,httpd,slurmctld"
+      },
+      "drift_check": null,
+      "actions": {},
+      "ssh_username": null
+    },
+    {
+      "name": "hw_supermicro_as2125",
+      "hosts": ["c017", "c018", "c212", "c330"],
+      "probes": {
+        "check_bmc": null,
+        "ssh_check_disk_smart": null
+      },
+      "drift_check": null,
+      "actions": {},
+      "ssh_username": null
+    },
+    {
+      "name": "hw_dell_xe8640",
+      "hosts": ["g042"],
+      "probes": {
+        "check_bmc": null,
+        "ssh_check_pcie_aer_errors": null,
+        "ssh_check_disk_smart": null
+      },
+      "drift_check": null,
+      "actions": {},
+      "ssh_username": null
+    },
+    {
+      "name": "hw_dell_r660",
+      "hosts": ["mg1"],
+      "probes": {
+        "check_bmc": null
+      },
+      "drift_check": null,
+      "actions": {},
+      "ssh_username": null
+    },
+    {
+      "name": "os_rocky9",
+      "hosts": ["c017", "c018", "c212", "c330", "g042", "mg1"],
+      "probes": {},
+      "drift_check": null,
+      "actions": {},
+      "ssh_username": "root"
+    },
+    {
+      "name": "rack_g03",
+      "hosts": ["g042"],
+      "probes": {
+        "ssh_check_fs_usage": "/ 95"
+      },
+      "drift_check": null,
+      "actions": {},
+      "ssh_username": null
+    }
+  ]
+}

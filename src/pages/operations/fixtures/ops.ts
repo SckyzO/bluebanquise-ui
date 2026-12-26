@@ -223,7 +223,6 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     events: [],
     actions: [],
     notifications: [],
-    metrics: { cpuAllocRatio: { name: '', points: [] }, gpuAllocRatio: { name: '', points: [] } },
     board: makeBoard(),
     ...over,
   };

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProbeGroup } from '../../data/model';
+import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { useProbeGroups } from './useProbeGroups';
 
@@ -69,7 +70,10 @@ describe('useProbeGroups', () => {
     const { asked, queryProbeGroups, wrapper } = heldSource();
     const { result } = renderHook(() => useProbeGroups(true), { wrapper });
     await act(async () => asked[0].refuse(new Error('operators only')));
-    expect(result.current).toMatchObject({ groups: null, error: 'operators only' });
+    expect(result.current).toMatchObject({
+      groups: null,
+      error: { message: 'operators only', kind: null },
+    });
     act(() => result.current.retry());
     expect(result.current).toMatchObject({ groups: null, error: null });
     expect(queryProbeGroups).toHaveBeenCalledTimes(2);
@@ -81,7 +85,14 @@ describe('useProbeGroups', () => {
     const { asked, wrapper } = heldSource();
     const { result } = renderHook(() => useProbeGroups(true), { wrapper });
     await act(async () => asked[0].refuse('boom'));
-    expect(result.current.error).toBe('The groups could not be read.');
+    expect(result.current.error).toEqual({ message: 'The groups could not be read.', kind: null });
+  });
+
+  it('gives the kind of a read that failed', async () => {
+    const { asked, wrapper } = heldSource();
+    const { result } = renderHook(() => useProbeGroups(true), { wrapper });
+    await act(async () => asked[0].refuse(new ReadError('absent', 'Not there.')));
+    expect(result.current.error).toEqual({ message: 'Not there.', kind: 'absent' });
   });
 
   it('drops the answer to the request a retry replaced', async () => {

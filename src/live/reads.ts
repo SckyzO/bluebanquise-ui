@@ -1,5 +1,6 @@
 // What the live source reads again and again: where, how often, and what an answer must hold.
 import type { AlertRules } from '../data/hostOf';
+import type { PackId } from '../data/model';
 import {
   fromAmAlerts,
   fromFederator,
@@ -9,17 +10,29 @@ import {
   fromRuleAlerts,
   fromRules,
   fromSilences,
+  fromSupervisionGroups,
 } from '../data/normalize';
+import { fromPackJobs } from '../data/normalize/jobs';
+import { NO_PARTS } from '../data/normalize/parts';
+import { fromSlurmHosts } from '../data/normalize/slurmNodes';
+import { failuresOf, fromSummaries, packTile, powerOf, slurmOf } from '../data/normalize/summaries';
 import { GPU_INVENTORY } from '../data/promql';
+import { SOURCE_NAMES } from '../data/sourceNames';
 import type {
   AmAlertV2,
   AmSilenceV2,
   FederatorHosts,
+  PackJob,
   PromAlertsResponse,
   PromQueryResponse,
   PromRulesResponse,
+  SlurmHosts,
+  SummaryV1,
+  SupervisionGroups,
+  SupervisionHosts,
 } from '../data/wire';
-import { listAt, readable, resultOf } from './checks';
+import { listAt, readable, resultOf, summaryOf } from './checks';
+import type { PackServer } from './packs';
 
 export type Read<T> = {
   /** As the sentence of a failure starts. */
@@ -35,9 +48,25 @@ export const PROMETHEUS_PERIOD_MS = 15_000;
 const INVENTORY_PERIOD_MS = 600_000;
 /** A rule changes when the site is configured. */
 const RULES_PERIOD_MS = 60_000;
+const PACK_PERIOD_MS = 30_000;
+/**
+ * Supervision reads the events of every host again for each answer. Its summary, which says what
+ * fails, has this list read at once when it changes.
+ */
+const SUPERVISION_HOSTS_PERIOD_MS = 120_000;
+
+/** `GET /webui/<pack>/api/jobs`, of Operation and of Slurm. */
+export type JobList = { jobs: PackJob[] };
 
 export type Reads = {
   hosts: Read<FederatorHosts>;
+  summaries: Record<PackId, Read<SummaryV1>>;
+  supervisionHosts: Read<SupervisionHosts>;
+  slurmHosts: Read<SlurmHosts>;
+  operationJobs: Read<JobList>;
+  slurmJobs: Read<JobList>;
+  /** Asked by a page: its period is how long an answer is kept. */
+  probeGroups: Read<SupervisionGroups>;
   alerts: Read<AmAlertV2[]>;
   silences: Read<AmSilenceV2[]>;
   prometheusAlerts: Read<PromAlertsResponse>;
@@ -45,16 +74,76 @@ export type Reads = {
   alertRules: Read<PromRulesResponse>;
 };
 
+const nameOf = (pack: PackId) => SOURCE_NAMES.find(({ id }) => id === pack)!.name;
+
+/** Where a server beside BBUI, not under it, has its routes. */
+const apiOf = (server: PackServer) => `/webui/${server}/api/`;
+
+/** All that `fromWire` reads in a summary. */
+function trySummary(pack: PackId, summary: SummaryV1) {
+  const part = { data: summary, at: 0, failure: null };
+  fromSummaries({ ...NO_PARTS.summaries, [pack]: part }, 0);
+  packTile(part, []);
+  for (const { text } of Object.values(summary.hosts)) {
+    powerOf(text);
+    slurmOf(text);
+    failuresOf(text);
+  }
+}
+
+const summaryRead = (pack: PackId): Read<SummaryV1> => ({
+  name: nameOf(pack),
+  url: `${apiOf(pack)}summary`,
+  periodMs: PACK_PERIOD_MS,
+  check: readable(summaryOf(pack), (s: SummaryV1) => trySummary(pack, s)),
+});
+
+const jobsRead = (pack: 'operation' | 'slurm'): Read<JobList> => ({
+  name: nameOf(pack),
+  url: `${apiOf(pack)}jobs`,
+  periodMs: PACK_PERIOD_MS,
+  check: readable(listAt('jobs'), ({ jobs }: JobList) =>
+    fromPackJobs({ supervision: [], operation: [], slurm: [], [pack]: jobs })
+  ),
+});
+
 export function readsOf(basePath: string, rules: AlertRules): Reads {
   const alertmanager = `${basePath}relay/alertmanager/api/v2/`;
   const prometheus = `${basePath}relay/prometheus/api/v1/`;
   return {
     hosts: {
       name: "The cluster's host list",
-      // The packs are beside BBUI, not under it.
-      url: '/webui/cluster/api/hosts',
+      url: `${apiOf('cluster')}hosts`,
       periodMs: INVENTORY_PERIOD_MS,
       check: readable(listAt('hosts'), fromFederator),
+    },
+    summaries: {
+      supervision: summaryRead('supervision'),
+      operation: summaryRead('operation'),
+      slurm: summaryRead('slurm'),
+    },
+    supervisionHosts: {
+      name: nameOf('supervision'),
+      url: `${apiOf('supervision')}hosts`,
+      periodMs: SUPERVISION_HOSTS_PERIOD_MS,
+      // It has no normalizer of its own: this is what `fromWire` reads of a host.
+      check: readable(listAt('hosts'), ({ hosts }: SupervisionHosts) =>
+        hosts.map(({ host, latched, failed }) => ({ host, latched, failed: [...failed] }))
+      ),
+    },
+    slurmHosts: {
+      name: nameOf('slurm'),
+      url: `${apiOf('slurm')}hosts`,
+      periodMs: PACK_PERIOD_MS,
+      check: readable(listAt('hosts'), (a: SlurmHosts) => fromSlurmHosts(a, null)),
+    },
+    operationJobs: jobsRead('operation'),
+    slurmJobs: jobsRead('slurm'),
+    probeGroups: {
+      name: nameOf('supervision'),
+      url: `${apiOf('supervision')}groups`,
+      periodMs: INVENTORY_PERIOD_MS,
+      check: readable(listAt('groups'), fromSupervisionGroups),
     },
     alerts: {
       name: 'Alertmanager',

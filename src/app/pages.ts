@@ -8,6 +8,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useContext } from 'react';
+import { hasSlurm } from '../data/packs';
+import { useSnapshot } from '../data/source';
 import type { OptionalTool } from './mode';
 import { useRole } from './role';
 import { ToolsContext } from './site';
@@ -41,10 +43,13 @@ export type PageAccess = 'open' | 'locked' | 'absent';
 export function usePageAccess(): (to: string) => PageAccess {
   const tools = useContext(ToolsContext);
   const { role, canRead } = useRole();
+  // A boolean, so that who asks is not drawn again at every snapshot.
+  const slurm = useSnapshot(hasSlurm);
   return (to) => {
     if (to === '/settings') return role === 'admin' ? 'open' : 'locked';
     const page = PAGES.find((p) => p.to === to);
     if (page?.tool !== undefined && !tools.has(page.tool)) return 'absent';
+    if (to === '/slurm' && !slurm) return 'absent';
     return page?.operatorOnly === true && !canRead ? 'locked' : 'open';
   };
 }

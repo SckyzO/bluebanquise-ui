@@ -259,3 +259,67 @@ describe('hostRows', () => {
     expect(hostRows(host('mg1'), snapshot).map((r) => r.source)).not.toContain('Slurm');
   });
 });
+
+describe('a pack that does not answer', () => {
+  it('has what it said last given as that in the tooltip', () => {
+    const failure = { kind: 'down', message: '', since: 0, count: 2, refusedLogin: false } as const;
+    const { slurmSummary, operationSummary } = snapshot.reads;
+    const reads = {
+      ...snapshot.reads,
+      slurmSummary: { ...slurmSummary, failure },
+      operationSummary: { ...operationSummary, failure },
+    };
+    const c001 = {
+      ...host('c001'),
+      power: 'on',
+      slurm: 'drain',
+      packs: { operation: 'ok', slurm: 'maintenance' },
+    } as const;
+    const rows = hostRows(c001, { ...snapshot, reads });
+    expect(rows).toContainEqual({ source: 'Operation', text: 'On, last known' });
+    expect(rows).toContainEqual({ source: 'Slurm', text: 'Drained, last known' });
+  });
+});
+
+describe('a site without every pack, before every answer', () => {
+  const never = { asOf: null, failure: null };
+  const absent = {
+    ...snapshot.sources.operation,
+    asOf: 0,
+    failure: { kind: 'absent', message: '', since: 0, count: 1, refusedLogin: false },
+  } as const;
+
+  it('leaves the pack that is not installed out of the tooltip', () => {
+    const without = { ...snapshot, sources: { ...snapshot.sources, operation: absent } };
+    expect(hostRows(host('c001'), without).map((r) => r.source)).toEqual([
+      'Supervision',
+      'Slurm',
+      'Alerts',
+    ]);
+  });
+
+  it.each(['Supervision', 'Operation', 'Slurm'])(
+    'says no data for %s while it has never answered',
+    (source) => {
+      const reads = {
+        ...snapshot.reads,
+        supervisionSummary: never,
+        operationSummary: never,
+        slurmSummary: never,
+      };
+      const c001 = { ...host('c001'), packs: { supervision: 'unknown' }, slurm: null } as const;
+      expect(hostRows(c001, { ...snapshot, reads })).toContainEqual({
+        source,
+        text: 'No data yet',
+      });
+    }
+  );
+
+  it('says no data for the alerts, not "None", while Alertmanager has never answered', () => {
+    const waiting = { ...snapshot, reads: { ...snapshot.reads, alerts: never }, alerts: [] };
+    expect(hostRows(host('c001'), waiting)).toContainEqual({
+      source: 'Alerts',
+      text: 'No data yet',
+    });
+  });
+});

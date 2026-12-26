@@ -1,11 +1,11 @@
 import { Badge, Sidebar, toast } from '@sckyzo/cosmos-react';
-import { CircleHelp, CircleX, List, Wrench, type LucideIcon } from 'lucide-react';
-import { useContext, useMemo } from 'react';
+import { CircleHelp, CircleX, Hourglass, List, Wrench, type LucideIcon } from 'lucide-react';
+import { useMemo } from 'react';
 import type { Snapshot } from '../data/model';
+import { hasNoPack, statesKnown } from '../data/packs';
 import { useSnapshot } from '../data/source';
 import type { PackState } from '../data/wire';
 import { useRole } from './role';
-import { MissingContext } from './site';
 import { NEEDS_A_LOOK, statesParam, watchList } from './watchList';
 
 // The icon and the word say the state, so the list never relies on color.
@@ -17,9 +17,14 @@ const LOOKS: Record<Exclude<PackState, 'ok'>, { icon: LucideIcon; label: string 
 
 const selectHosts = (s: Snapshot) => s.hosts;
 
+// What another pack says of a host while the packs are waited for: unknown is then no news.
+const SAID_MEANWHILE = new Set<PackState>(['error', 'maintenance']);
+
 /**
- * The sidebar section of the hosts that need a look. Nothing when every host is OK, nor while BBUI
- * does not read the packs: every host is unknown then, and no source said so.
+ * The sidebar section of the hosts that need a look. Nothing when every host is OK, nor on a site
+ * with no pack. While the host list or a pack is waited for (`waitingForStates`), it holds the hosts
+ * another pack puts in error or in maintenance, else "No host data yet": an empty list would read
+ * as all is well. The label names the hosts: the collapsed sidebar does not draw the title.
  *
  * `compact`: the sidebar is in its compact variant, which pins a badge on the corner of the icon,
  * room for a count and not for a word. The word then goes to screen readers only; on screen, the
@@ -28,10 +33,20 @@ const selectHosts = (s: Snapshot) => s.hosts;
 export function WatchList({ compact = false }: { compact?: boolean }) {
   const hosts = useSnapshot(selectHosts);
   const { canRead } = useRole();
-  const noState = useContext(MissingContext).includes('supervision');
-  const watched = useMemo(() => watchList(hosts), [hosts]);
-  const total = useMemo(() => hosts.filter((h) => NEEDS_A_LOOK.has(h.fed)).length, [hosts]);
-  if (noState || watched.length === 0) return null;
+  const known = useSnapshot(statesKnown);
+  const noPack = useSnapshot(hasNoPack);
+  const states = known ? NEEDS_A_LOOK : SAID_MEANWHILE;
+  const listed = useMemo(() => hosts.filter((h) => states.has(h.fed)), [hosts, states]);
+  const watched = useMemo(() => watchList(listed), [listed]);
+  const total = listed.length;
+  if (noPack || (known && total === 0)) return null;
+  if (total === 0) {
+    return (
+      <Sidebar.Section label="Watch list">
+        <Sidebar.Item icon={Hourglass} label="No host data yet" href="/hosts" />
+      </Sidebar.Section>
+    );
+  }
   return (
     // The count is every host that needs a look, the rows only the worst of them.
     <Sidebar.Section label="Watch list" badge={<Badge size="sm">{total}</Badge>}>
@@ -60,7 +75,7 @@ export function WatchList({ compact = false }: { compact?: boolean }) {
       <Sidebar.Item
         icon={List}
         label={`See all ${total}`}
-        href={`/hosts?state=${statesParam(NEEDS_A_LOOK)}`}
+        href={`/hosts?state=${statesParam(states)}`}
       />
     </Sidebar.Section>
   );

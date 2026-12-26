@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { FailureKind, ReadState } from './model';
-import { noDataText } from './noData';
+import { noDataText, reasonOf } from './noData';
 
 const read = (kind: FailureKind, count: number): ReadState => ({
   asOf: null,
-  failure: { kind, message: 'The list does not answer.', since: 0, count },
+  failure: { kind, message: 'The list does not answer.', since: 0, count, refusedLogin: false },
 });
 const text = (state: ReadState) => noDataText({ read: state, source: 'the list' });
 
@@ -23,5 +23,23 @@ describe('noDataText', () => {
       expect(text(read(kind, 1))).toBe('The list does not answer.');
     }
     expect(text(read('refused', 1))).toBe('Your account cannot read the list.');
+  });
+});
+
+describe('reasonOf', () => {
+  const silent = { asOf: null, failure: null };
+  const answered = { asOf: 1, failure: null };
+
+  it('gives the summary while the list has no failure that counts', () => {
+    const refused = read('refused', 1);
+    expect(reasonOf(refused, silent)).toBe(refused);
+    expect(reasonOf(refused, read('down', 1))).toBe(refused);
+  });
+
+  it('gives the list once its failure counts, or once the summary has answered', () => {
+    const [down, first] = [read('down', 2), read('down', 1)];
+    expect(reasonOf(read('refused', 1), down)).toBe(down);
+    expect(reasonOf(answered, first)).toBe(first);
+    expect(reasonOf(answered, silent)).toBe(silent);
   });
 });

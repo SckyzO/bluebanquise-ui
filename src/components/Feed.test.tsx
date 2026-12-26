@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ClusterEvent } from '../data/model';
+import { fromSupervisionEvents } from '../data/normalize/supervision';
 import { Feed } from './Feed';
 
 const event = (id: number, host: string): ClusterEvent => ({
@@ -20,6 +21,22 @@ describe('Feed', () => {
     expect(
       screen.getByText('The packs and the audit trail write their events here.')
     ).toBeInTheDocument();
+  });
+
+  it("draws Supervision's notes, and an event of a kind it does not know", () => {
+    const time = new Date(90_000).toISOString();
+    const events = fromSupervisionEvents({
+      c001: {
+        events: [
+          { number: 1, kind: 'Note', time, by: 'jdoe', message: 'fan replaced' },
+          { number: 2, kind: 'Reboot', time, by: 'jdoe', message: 'new kernel' },
+        ],
+      },
+    });
+    render(<Feed events={events} now={100_000} />);
+    expect(screen.getAllByText('Note')).toHaveLength(2);
+    expect(screen.getByText('fan replaced')).toBeInTheDocument();
+    expect(screen.getByText('Reboot: new kernel')).toBeInTheDocument();
   });
 
   it('counts the hosts of a grouped row in its badge and names them in the text', () => {

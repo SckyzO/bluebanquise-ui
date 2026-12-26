@@ -106,7 +106,8 @@ const ROW = '[data-alert-fp]';
  * the host list, links to its page. `pendingOnly` while
  * Alertmanager has not answered: the alerts are the pending ones of Prometheus, and nobody has said
  * how many fire. `pendingUnknown` while Prometheus has not, and the pending ones belong in the list.
- * `refreshError` is why the alerts of Alertmanager are old, null when they are not.
+ * `refreshError` is why the alerts of Alertmanager are old, null when they are not. `unknown` is why
+ * a filter can match nothing on this site.
  */
 export function AlertGroups({
   groups,
@@ -116,6 +117,7 @@ export function AlertGroups({
   pendingOnly,
   pendingUnknown,
   refreshError,
+  unknown,
   silence,
   onOpen,
 }: {
@@ -126,6 +128,7 @@ export function AlertGroups({
   pendingOnly: boolean;
   pendingUnknown: boolean;
   refreshError: string | null;
+  unknown: string | null;
   silence: SilenceHandlers | null;
   onOpen: (fp: string) => void;
 }) {
@@ -247,7 +250,7 @@ export function AlertGroups({
             compact
             icon={BellOff}
             title="No alert matches"
-            description="Change the filters above."
+            description={unknown ?? 'Change the filters above.'}
           />
         ) : (
           <div

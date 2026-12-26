@@ -19,17 +19,12 @@ import {
   QUERY,
   RANGE,
   SILENCES,
+  SUMMARIES,
   type Answer,
 } from '../../live/fixtures/site';
 
 /** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = [
-  'supervision',
-  'operation',
-  'slurm',
-  'loki',
-  'slurmrestd',
-];
+export const NOT_READ: readonly SitePart[] = ['hostDetails', 'loki', 'slurmrestd'];
 
 export const SECOND = 1000;
 export const pass = (ms: number) =>
@@ -63,7 +58,16 @@ export const webPage: Answer = () => new Response('<!doctype html><title>Sign in
 
 export const ALERTMANAGER_DOWN = { [ALERTS]: down, [SILENCES]: down };
 export const PROMETHEUS_DOWN = { [PENDING]: down, [QUERY]: down, [RANGE]: down };
-export const ALL_DOWN = { [HOSTS]: down, ...ALERTMANAGER_DOWN, ...PROMETHEUS_DOWN };
+export const PACKS_DOWN = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, down]));
+export const ALL_DOWN = {
+  [HOSTS]: down,
+  ...PACKS_DOWN,
+  ...ALERTMANAGER_DOWN,
+  ...PROMETHEUS_DOWN,
+};
+
+/** The cells of the first row of tiles: Cosmos gives one to a child that draws nothing too. */
+export const tileCells = () => [...document.querySelector('[style*="--kpi-grid-cols-"]')!.children];
 
 /** The page at `path`, one second after it opened, with `first` among its first answers. */
 export async function openLive(
@@ -74,16 +78,12 @@ export async function openLive(
 ) {
   const site = liveSite(config);
   Object.assign(site.answers, { [RANGE]: figures }, first);
-  const me = { user: 'jdoe', role };
+  site.become({ user: 'jdoe', role });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <DataSourceProvider source={site.source}>
       <MissingContext value={NOT_READ}>
-        <App
-          router={router}
-          loaded={{ config, warning: null }}
-          session={{ ...site.session, get: () => me }}
-        />
+        <App router={router} loaded={{ config, warning: null }} session={site.session} />
       </MissingContext>
     </DataSourceProvider>
   );

@@ -1,15 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
+import { DataSourceProvider } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { DirectorProvider } from './directorContext';
 import { RoleContext, roleValue } from './role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { ShortcutsHelp } from './ShortcutsHelp';
 
+// The help lists the pages that open, which the source says.
+const show = (page: ReactNode) =>
+  render(<DataSourceProvider source={createSimulatorSource()}>{page}</DataSourceProvider>);
+
 describe('ShortcutsHelp', () => {
   it('the help draws s, ⇧ S and PgDn', () => {
-    render(
+    show(
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         <DirectorProvider director={createSimulatorSource().director}>
           <ShortcutsHelp open onOpenChange={() => {}} />
@@ -27,7 +32,7 @@ describe('ShortcutsHelp', () => {
     ['on a source that cannot silence, leaves out the silence keys alone', CAN_NOTHING, 0],
     ['on a source that can only silence, lists them', { ...CAN_NOTHING, silences: true }, 1],
   ])('%s', (_, can, count) => {
-    render(
+    show(
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
         <ShortcutsHelp open onOpenChange={() => {}} />
       </RoleContext>
@@ -53,7 +58,7 @@ describe('ShortcutsHelp', () => {
         </RoleContext>
       );
     }
-    render(<Page />);
+    show(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'Close keyboard shortcuts' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Alerts' })).toHaveFocus();

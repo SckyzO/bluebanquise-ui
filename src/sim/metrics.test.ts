@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { readWire } from '../data/fixtures/snapshot';
 import type { HostMetric } from '../data/range';
 import { rangeSeries } from './history';
 import { clusterSeries, gpuSeries, hostSeries } from './metrics';
@@ -16,7 +15,6 @@ const LONG_RUN_TIMEOUT = 20_000;
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
 };
-const snapshotOf = (w: World) => readWire(serialize(w, w.now), w.now).metrics;
 // The ring of each series of a host as a chart reads it: a sample with no value is no point.
 const detailOf = (w: World, name: string) => {
   const of = (metric: HostMetric) => ({
@@ -31,8 +29,8 @@ const detailOf = (w: World, name: string) => {
     powerW: of('powerW'),
   };
 };
-// The power ring the range queries read, as plain points: the snapshot does not hold it.
-const ringOf = (w: World, metric: 'clusterPowerW') =>
+// A cluster ring the range queries read, as plain points.
+const ringOf = (w: World, metric: Parameters<typeof clusterSeries>[1]) =>
   clusterSeries(w, metric).map(([t, v]) => ({ t, v }));
 const last = <T>(items: T[]): T => items[items.length - 1];
 
@@ -48,7 +46,7 @@ describe('cluster power', () => {
 describe('allocation history', () => {
   it('is not constant over the 30 minutes: at least 1.5 points apart, inside 0.75 to 0.85  , with no jump at the present', () => {
     const w = createWorld(NOW);
-    const ratio = snapshotOf(w).cpuAllocRatio.points.map((p) => p.v);
+    const ratio = ringOf(w, 'cpuAllocRatio').map((p) => p.v);
     expect(Math.max(...ratio) - Math.min(...ratio)).toBeGreaterThan(0.015);
     expect(Math.min(...ratio)).toBeGreaterThan(0.75);
     expect(Math.max(...ratio)).toBeLessThan(0.85);
@@ -79,8 +77,7 @@ describe('cluster series', () => {
     () => {
       const w = createWorld(NOW);
       run(w, 3000);
-      const { cpuAllocRatio } = snapshotOf(w);
-      const series = [ringOf(w, 'clusterPowerW'), cpuAllocRatio.points];
+      const series = [ringOf(w, 'clusterPowerW'), ringOf(w, 'cpuAllocRatio')];
       for (const points of series) {
         expect(points).toHaveLength(360);
         const gaps = points.slice(1).map((p, i) => p.t - points[i].t);
@@ -109,9 +106,9 @@ describe('cluster series', () => {
     const alloc = nodes.reduce((n, s) => n + s.alloc, 0);
     const total = nodes.reduce((n, s) => n + s.cpus, 0);
     expect(alloc).toBeGreaterThan(0);
-    const { cpuAllocRatio } = snapshotOf(w);
-    expect(last(cpuAllocRatio.points).t).toBe(w.now);
-    expect(last(cpuAllocRatio.points).v).toBeCloseTo(alloc / total, 3);
+    const ratio = last(ringOf(w, 'cpuAllocRatio'));
+    expect(ratio.t).toBe(w.now);
+    expect(ratio.v).toBeCloseTo(alloc / total, 3);
   });
 });
 
@@ -123,7 +120,8 @@ describe('host series', () => {
     for (let i = 0; i < 120; i++) {
       tick(b, b.now + 1000, STEPS);
       detailOf(b, 'c001');
-      snapshotOf(b);
+      serialize(b, b.now);
+      ringOf(b, 'cpuAllocRatio');
     }
     expect(b.rand()).toBe(a.rand());
     expect(detailOf(b, 'c001')).toEqual(detailOf(a, 'c001'));
@@ -267,23 +265,9 @@ describe('host series', () => {
     const hour = 3_600_000;
     tick(w, w.now + hour, STEPS);
     expect(detailOf(w, 'c001').cpu.points).toHaveLength(1);
-    expect(snapshotOf(w).cpuAllocRatio.points).toHaveLength(1);
+    expect(ringOf(w, 'cpuAllocRatio')).toHaveLength(1);
     run(w, 10);
     expect(detailOf(w, 'c001').cpu.points).toHaveLength(3);
-  });
-});
-
-describe('snapshot metrics', () => {
-  it('are the same object until a sample is taken', () => {
-    const w = createWorld(NOW);
-    run(w, 5);
-    const first = snapshotOf(w);
-    run(w, 4);
-    expect(snapshotOf(w)).toBe(first);
-    run(w, 1);
-    const next = snapshotOf(w);
-    expect(next).not.toBe(first);
-    expect(next.cpuAllocRatio.points).toHaveLength(360);
   });
 });
 
@@ -321,7 +305,6 @@ describe('GPU allocation ratio', () => {
     expect(total).toBe(256);
     const ratio = last(clusterSeries(w, 'gpuAllocRatio'))[1];
     expect(ratio).toBeCloseTo(alloc / total, 12);
-    expect(last(snapshotOf(w).gpuAllocRatio.points).v).toBeCloseTo(alloc / total, 3);
     for (const [, v] of clusterSeries(w, 'gpuAllocRatio')) {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);

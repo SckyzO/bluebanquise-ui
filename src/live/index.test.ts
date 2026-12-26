@@ -24,6 +24,7 @@ import {
   HOSTS,
   json,
   liveSite,
+  opened,
   PENDING,
   pending,
   QUERY,
@@ -31,10 +32,11 @@ import {
   refuse,
   RULES,
   SILENCES,
+  SUMMARIES,
   together,
   type Answer,
 } from './fixtures/site';
-import { READ_TIMEOUT_MS } from './http';
+import { HUNG_WAIT_MS, LOGIN_FRESH_MS, READ_TIMEOUT_MS } from './http';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
 const SECOND = 1_000;
@@ -51,13 +53,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A site someone looks at, with `first` among its first answers. `snapshots` is each new one. */
-function opened(first: Record<string, Answer> = {}, site = liveSite()) {
-  Object.assign(site.answers, first);
-  const snapshots: Snapshot[] = [];
-  const leave = site.source.subscribe(() => snapshots.push(site.source.getSnapshot()));
-  return { ...site, snapshots, leave, snapshot: site.source.getSnapshot };
-}
 const times = (asked: string[], url: string) => asked.filter((one) => one === url).length;
 const counts = (asked: string[]) => READS.map((url) => times(asked, url));
 /** `ms` later without a timer that ran: what a laptop that slept finds. */
@@ -74,7 +69,7 @@ describe('createLiveSource', () => {
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
     const reads = Object.values(snapshot.reads);
-    expect(reads).toHaveLength(6);
+    expect(reads).toHaveLength(12);
     for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
     await pass(HOUR);
     expect(asked).toEqual([]);
@@ -92,6 +87,7 @@ describe('createLiveSource', () => {
         SILENCES,
         PENDING,
         `${QUERY}?${new URLSearchParams({ query: GPU_INVENTORY })}`,
+        ...Object.values(SUMMARIES),
       ].sort()
     );
   });
@@ -99,9 +95,14 @@ describe('createLiveSource', () => {
   it('gives what they answer, in the model of the pages', async () => {
     const { snapshot } = opened();
     await pass(SECOND);
-    const { hosts, inventory, alerts, silences, sources, reads, metrics } = snapshot();
+    const { hosts, inventory, alerts, silences, sources, reads } = snapshot();
     expect(hosts.map((h) => h.name)).toEqual(['c017', 'c018', 'c212', 'c330', 'g042', 'mg1']);
-    expect(hosts[0]).toMatchObject({ group: 'fn_compute', rack: 'r01', packs: {}, fed: 'unknown' });
+    expect(hosts[0]).toMatchObject({
+      group: 'fn_compute',
+      rack: 'r01',
+      packs: { supervision: 'error', operation: 'ok', slurm: 'maintenance' },
+      fed: 'maintenance',
+    });
     expect(alerts.map((a) => [a.name, a.host, a.state])).toEqual([
       ['DemoHostDown', 'c212', 'firing'],
       ['PrometheusAlertmanagerE2eDeadManSwitch', null, 'firing'],
@@ -113,10 +114,10 @@ describe('createLiveSource', () => {
     expect(silences).toHaveLength(1);
     expect(sources.alertmanager).toMatchObject({ state: 'ok', text: '3 firing', refresh: 10 });
     expect(sources.prometheus).toMatchObject({ state: 'ok', text: '2 pending', refresh: 15 });
-    expect(sources.supervision.state).toBe('unknown');
+    expect(sources.supervision.state).toBe('error');
+    expect(sources.loki.state).toBe('unknown');
     expect(reads.inventory.asOf).toBe(START);
     expect(reads.jobs.asOf).toBeNull();
-    expect(metrics.cpuAllocRatio.points).toEqual([]);
     expect(inventory.find((h) => h.name === 'g042')?.gpus).toEqual(
       Array(4).fill('NVIDIA H100 80GB HBM3')
     );
@@ -188,6 +189,7 @@ describe('the snapshots', () => {
       [SILENCES]: hang,
       [PENDING]: held(promAlerts),
       [QUERY]: hang,
+      ...Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, hang])),
     });
     await pass(1_200);
     expect(snapshots).toHaveLength(0);
@@ -238,14 +240,7 @@ describe('the snapshots', () => {
     const [first] = snapshots;
     const last = snapshots.at(-1)!;
     expect(last).not.toBe(first);
-    for (const key of [
-      'hosts',
-      'inventory',
-      'silences',
-      'board',
-      'metrics',
-      'unreached',
-    ] as const) {
+    for (const key of ['hosts', 'inventory', 'silences', 'board', 'unreached'] as const) {
       expect(last[key], key).toBe(first![key]);
     }
     expect(last.alerts).not.toBe(first!.alerts);
@@ -529,12 +524,16 @@ describe('a source that fails', () => {
   });
 
   it('says at once that the host list takes too long, which it is not asked again soon', async () => {
-    const { snapshot } = opened({ [HOSTS]: hang });
+    const { snapshot, asked } = opened({ [HOSTS]: hang });
     await pass(READ_TIMEOUT_MS + SECOND);
     expect(outagesOf(snapshot())?.names).toEqual(["The cluster's host list"]);
     expect(noDataText({ read: snapshot().reads.inventory, source: 'the host list' })).toBe(
       "The cluster's host list took more than 35 seconds."
     );
+    await pass(HUNG_WAIT_MS - 2 * SECOND);
+    expect(times(asked, HOSTS)).toBe(1);
+    await pass(SECOND);
+    expect(times(asked, HOSTS)).toBe(2);
   });
 
   // Either the top level is wrong, which the shape finds, or what is under it, which the trial of
@@ -1321,6 +1320,8 @@ describe('a login that is refused', () => {
             return 'refused';
           })
         );
+        // The last answer of /me is too old to be taken for this one.
+        sleep(LOGIN_FRESH_MS + SECOND);
         hide(true);
         hide(false);
       },
@@ -1389,7 +1390,6 @@ describe('what the source cannot do yet', () => {
     ['queryLogs', (s) => s.queryLogs({} as never)],
     ['queryJournal', (s) => s.queryJournal({} as never)],
     ['queryThread', (s) => s.queryThread(NODES, 0)],
-    ['queryProbeGroups', (s) => s.queryProbeGroups()],
   ])('rejects %s', async (_, query) => {
     await expect(query(liveSite().source)).rejects.toThrow('Not connected yet');
   });

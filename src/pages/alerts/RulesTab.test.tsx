@@ -55,6 +55,7 @@ const failure = (over: Partial<ReadFailure> = {}): ReadFailure => ({
   message: 'Prometheus does not answer.',
   since: NOW - 60_000,
   count: 2,
+  refusedLogin: false,
   ...over,
 });
 
