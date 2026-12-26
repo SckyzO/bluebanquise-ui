@@ -37,7 +37,7 @@ type Wait = { error: ReadError; since: number; ms: number };
  *
  * A route that hangs may be behind that window, so the first time its server is left alone. When it
  * hangs again though the server has answered another route since, the server accepts the login and
- * works: that route alone is left alone, for as long as it hangs.
+ * works: that route alone is left alone, for as long as it hangs. A family waits as one.
  *
  * `first` is for the read that matters most, the summary of a pack: it goes before the others that
  * are due, and comes back from a wait before them.
@@ -72,8 +72,13 @@ export function createPacks({
     return (first) => {
       /** The wait of this route alone. */
       let own: Wait | null = null;
-      /** How many answers the server had given at the last hang; null once this route answers. */
-      let hungAt: number | null = null;
+      /**
+       * The URLs that hung and have not answered since: another of the family that answers, the
+       * details of one host for instance, says nothing of them.
+       */
+      const hung = new Set<string>();
+      /** How many answers the server had given at the last hang. */
+      let hungAt = 0;
 
       /** Throws the failure of a wait that lasts. `unasked` when another read began it. */
       function checkWait(wait: Wait | null, afterMs: number, unasked: boolean) {
@@ -84,20 +89,21 @@ export function createPacks({
         throw new ReadError(kind, message, { waitMs: leftMs + afterMs, refusedLogin, unasked });
       }
       function checkServer(unasked: boolean) {
-        const place = first ? 0 : hungAt === null ? 1 : 2;
+        const place = first ? 0 : hung.size === 0 ? 1 : 2;
         checkWait(alone, place * LISTS_AFTER_MS, unasked);
       }
 
-      function answered() {
+      function answered(url: string) {
         answers += 1;
-        hungAt = null;
+        hung.delete(url);
       }
       /** Begins the wait that a failure asks for, and throws that of the server. */
-      function leaveAlone(error: ReadError, ms: number) {
+      function leaveAlone(url: string, error: ReadError, ms: number) {
         const wait = { error, since: clock.now(), ms };
         // A 401 is of the login, whatever the route.
         if (!error.refusedLogin) {
-          const works = hungAt !== null && answers > hungAt;
+          const works = hung.size > 0 && answers > hungAt;
+          hung.add(url);
           hungAt = answers;
           if (works) {
             own = wait;
@@ -114,15 +120,16 @@ export function createPacks({
           const ask = async () => {
             // Here and not before its turn: the read before it may have begun a wait.
             checkServer(true);
-            checkWait(own, 0, false);
+            checkWait(own, 0, !hung.has(url));
             try {
               const answer = await places(signal, () => http.json(name, url, check, signal));
-              answered();
+              answered(url);
               return answer;
             } catch (error) {
-              if (error instanceof ReadError) {
-                if (error.kind !== 'down') answered();
-                else if (error.waitMs !== undefined) leaveAlone(error, error.waitMs);
+              // The caller gave it up, for a reason of its own: the server said nothing.
+              if (error instanceof ReadError && !signal.aborted) {
+                if (error.kind !== 'down') answered(url);
+                else if (error.waitMs !== undefined) leaveAlone(url, error, error.waitMs);
               }
               throw error;
             }

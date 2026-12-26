@@ -270,6 +270,22 @@ describe('a list that fails while the summary of its pack is good', () => {
     }
   );
 
+  it('and hangs, with a summary 20 s behind each time: no host turns gray after the first wait', async () => {
+    const behind = () => {
+      const summary = summaryNow('slurm');
+      const as_of = Date.now() / 1000 - 20;
+      const read = Object.entries(summary.hosts).map(([name, h]) => [name, { ...h, as_of }]);
+      return json({ ...summary, as_of, hosts: Object.fromEntries(read) });
+    };
+    const site = openedBy('operator', { [SLURM_HOSTS]: hang, [SUMMARIES.slurm]: behind });
+    await pass(READ_TIMEOUT_MS + HUNG_WAIT_MS + 2 * SECOND);
+    site.snapshots.length = 0;
+    await pass(CYCLES);
+    for (const s of site.snapshots) {
+      for (const host of s.hosts) expect(host.packs.slurm).not.toBe('unknown');
+    }
+  });
+
   it('and hangs with everything else: the pack is left alone each time, as at first', async () => {
     const site = openedBy('operator');
     await pass(SECOND);
@@ -870,8 +886,8 @@ describe('createPacks', () => {
 
   describe('with a route that hangs', () => {
     const HUNG = 'Slurm took more than 35 seconds.';
-    type Outcome = 'answers' | FailureKind | 'hangs' | '401';
-    const failures: Record<Exclude<Outcome, 'answers'>, () => ReadError> = {
+    type Outcome = 'answers' | 'given up' | FailureKind | 'hangs' | '401';
+    const failures: Record<Exclude<Outcome, 'answers' | 'given up'>, () => ReadError> = {
       hangs: () => new ReadError('down', HUNG, { waitMs: HUNG_WAIT_MS }),
       '401': () => new ReadError('down', REFUSED, { waitMs: REFUSED_WAIT_MS, refusedLogin: true }),
       down: () => new ReadError('down', 'no'),
@@ -885,22 +901,38 @@ describe('createPacks', () => {
     function slurm() {
       const sent: string[] = [];
       let outcome: Outcome = 'answers';
-      const json = (_name: string, url: string) => {
+      const json = (_name: string, url: string, _check: unknown, signal: AbortSignal) => {
         sent.push(url);
+        if (outcome === 'given up') {
+          return new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason as Error));
+          });
+        }
         return outcome === 'answers' ? Promise.resolve(url) : Promise.reject(failures[outcome]());
       };
       const packs = createPacks({ http: { json } as unknown as Http, clock: browserClock });
-      const route = (url: string, first = false) => {
+      /** The routes of one `Http`. */
+      const family = (urls: string[], first = false) => {
         const http = packs('slurm', { first });
-        return (next: Outcome) => {
+        return urls.map((url) => (next: Outcome) => {
           outcome = next;
-          return http.json('Slurm', url, check, new AbortController().signal).then(
+          const caller = new AbortController();
+          const failure = http.json('Slurm', url, check, caller.signal).then(
             () => null,
             (error: unknown) => error as ReadError
           );
-        };
+          // As the source does when an operator becomes a viewer.
+          if (next === 'given up') {
+            void pass(0).then(() => caller.abort(new ReadError('refused', 'Not for viewers.')));
+          }
+          return failure;
+        });
       };
-      return { sent, summary: route('summary', true), hosts: route('hosts'), jobs: route('jobs') };
+      const [summary] = family(['summary'], true);
+      const [hosts] = family(['hosts']);
+      const [jobs] = family(['jobs']);
+      const [c017, c018] = family(['hosts/c017', 'hosts/c018']);
+      return { sent, summary: summary!, hosts: hosts!, jobs: jobs!, c017: c017!, c018: c018! };
     }
 
     /** The hosts hang, the wait ends, the summary ends as told, and the hosts hang again. */
@@ -977,6 +1009,46 @@ describe('createPacks', () => {
         expect(await jobs('answers')).toMatchObject({ message: HUNG, unasked: true });
       }
     );
+
+    it('does not forget it for a read that its caller gave up', async () => {
+      const { hosts, jobs } = await hungTwice();
+      await pass(HUNG_WAIT_MS);
+      expect(await hosts('given up')).toMatchObject({ kind: 'refused' });
+      await jobs('answers');
+      await hosts('hangs');
+      expect(await jobs('answers')).toBeNull();
+    });
+
+    it('does not take a read that its caller gave up for an answer of the server', async () => {
+      const { hosts, jobs } = await hungTwice();
+      await pass(HUNG_WAIT_MS);
+      await jobs('given up');
+      await hosts('hangs');
+      expect(await jobs('answers')).toMatchObject({ message: HUNG, unasked: true });
+    });
+
+    it('does not forget the hang of one host when another of the same `Http` answers', async () => {
+      const { c017, c018, jobs, sent } = slurm();
+      await c017('hangs');
+      await pass(HUNG_WAIT_MS);
+      expect(await c018('answers')).toBeNull();
+      expect(await c017('hangs')).toMatchObject({ waitMs: HUNG_WAIT_MS, unasked: false });
+      // The family waits, and the server goes on.
+      expect(await c018('answers')).toMatchObject({ message: HUNG, unasked: true });
+      expect(await jobs('answers')).toBeNull();
+      expect(sent).toEqual(['hosts/c017', 'hosts/c018', 'hosts/c017', 'jobs']);
+      await pass(HUNG_WAIT_MS);
+      // Another host hangs too: the answer of one does not clear the other.
+      await c018('hangs');
+      await pass(HUNG_WAIT_MS);
+      await c018('answers');
+      await c017('hangs');
+      expect(await jobs('answers')).toBeNull();
+      await pass(HUNG_WAIT_MS);
+      await c017('answers');
+      await c017('hangs');
+      expect(await jobs('answers')).toMatchObject({ message: HUNG, unasked: true });
+    });
 
     it('leaves the server alone for ten minutes when that route refuses the login', async () => {
       const { summary, hosts, jobs, sent } = await hungTwice();
