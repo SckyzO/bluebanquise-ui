@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { hostFixture } from '../../data/fixtures/hosts';
 import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { Drift } from './Drift';
 
@@ -21,10 +22,11 @@ const supervision = (drift?: Partial<ProbeResult>): NonNullable<HostDetail['supe
 });
 
 const READ: ReadState = { asOf: 1, failure: null };
+const HOST = hostFixture('c017').detail.host;
 
 describe('Drift', () => {
   it('says the check passed, without inventing values', () => {
-    render(<Drift read={READ} supervision={supervision({ ok: true })} />);
+    render(<Drift host={HOST} read={READ} supervision={supervision({ ok: true })} />);
     expect(
       screen.getByText(/Drift check passed: the host matches the inventory/)
     ).toBeInTheDocument();
@@ -34,6 +36,7 @@ describe('Drift', () => {
   it('lists the findings of a failed check, one per line, as differences', () => {
     render(
       <Drift
+        host={HOST}
         read={READ}
         supervision={supervision({ ok: false, output: 'kernel differs\nGPU 3 missing\n' })}
       />
@@ -44,24 +47,28 @@ describe('Drift', () => {
   });
 
   it('does not draw a blank row for a failed check with no output', () => {
-    render(<Drift read={READ} supervision={supervision({ ok: false, output: '' })} />);
+    render(<Drift host={HOST} read={READ} supervision={supervision({ ok: false, output: '' })} />);
     expect(screen.getByText('The drift check failed and printed nothing.')).toBeInTheDocument();
     expect(screen.getAllByText('Differs')).toHaveLength(1);
   });
 
   it('does not say that the check is off when nothing gives the checks of a host never probed', () => {
     const { unmount } = render(
-      <Drift read={READ} supervision={{ ...supervision(), config: null, lastProbe: null }} />
+      <Drift
+        host={HOST}
+        read={READ}
+        supervision={{ ...supervision(), config: null, lastProbe: null }}
+      />
     );
     expect(screen.getByText('No drift result yet')).toBeInTheDocument();
     unmount();
     // A pass that ran none says so.
-    render(<Drift read={READ} supervision={{ ...supervision(), config: null }} />);
+    render(<Drift host={HOST} read={READ} supervision={{ ...supervision(), config: null }} />);
     expect(screen.getByText('Drift check is not enabled')).toBeInTheDocument();
   });
 
   it('says why Supervision gives nothing of the host, and not that it has no check', () => {
-    render(<Drift read={{ asOf: null, failure: null }} supervision={null} />);
+    render(<Drift host={HOST} read={{ asOf: null, failure: null }} supervision={null} />);
     expect(screen.getByRole('region', { name: 'Drift' })).toHaveTextContent(
       'No data yet from Supervision'
     );
@@ -69,20 +76,26 @@ describe('Drift', () => {
 
   it('does not call never probed a host whose last pass ran no drift check', () => {
     const { unmount } = render(
-      <Drift read={READ} supervision={{ ...supervision({ ok: null }), lastProbe: null }} />
+      <Drift
+        host={HOST}
+        read={READ}
+        supervision={{ ...supervision({ ok: null }), lastProbe: null }}
+      />
     );
     expect(screen.getByText('The host was never probed.')).toBeInTheDocument();
     unmount();
-    render(<Drift read={READ} supervision={supervision({ ok: null })} />);
+    render(<Drift host={HOST} read={READ} supervision={supervision({ ok: null })} />);
     expect(screen.getByText('No drift result yet')).toBeInTheDocument();
     expect(screen.queryByText('The host was never probed.')).toBeNull();
   });
 
   it('says so when the host was never probed or its group has no drift check', () => {
-    const { unmount } = render(<Drift read={READ} supervision={supervision({ ok: null })} />);
+    const { unmount } = render(
+      <Drift host={HOST} read={READ} supervision={supervision({ ok: null })} />
+    );
     expect(screen.getByText('No drift result yet')).toBeInTheDocument();
     unmount();
-    render(<Drift read={READ} supervision={supervision()} />);
+    render(<Drift host={HOST} read={READ} supervision={supervision()} />);
     expect(screen.getByText('Drift check is not enabled')).toBeInTheDocument();
   });
 });

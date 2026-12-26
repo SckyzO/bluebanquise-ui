@@ -153,11 +153,12 @@ describe('productionOf', () => {
 });
 
 describe('dataAt', () => {
-  const asks = (failure: ReadFailure | null) => {
+  const asks = (failure: ReadFailure | null, listed = false) => {
     const input = hostFixture('c001');
     const reads = { ...input.detail.reads, supervision: { asOf: null, failure } };
+    const host = listed ? input.detail.host : { ...input.detail.host, packs: {} };
     return dataAt(
-      { ...input, detail: { ...input.detail, supervision: null, reads } },
+      { ...input, detail: { ...input.detail, host, supervision: null, reads } },
       'supervision'
     );
   };
@@ -172,11 +173,13 @@ describe('dataAt', () => {
     expect(asks(null)).toBeNull();
     expect(asks({ ...ABSENT, kind: 'down' })).toBeNull();
     expect(asks(ABSENT)).toBe('notWatched');
+    expect(asks(ABSENT, true)).toBeNull();
   });
 });
 
 describe('noHostDataText', () => {
-  const says = (failure: ReadFailure | null) => noHostDataText({ asOf: null, failure });
+  const says = (failure: ReadFailure | null, packs: Host['packs'] = {}) =>
+    noHostDataText({ packs }, { asOf: null, failure });
 
   it('says that nothing came, then why once the failure counts', () => {
     const down: ReadFailure = { ...ABSENT, kind: 'down', message: 'Supervision does not answer.' };
@@ -188,6 +191,10 @@ describe('noHostDataText', () => {
 
   it('says that the pack does not have the host', () => {
     expect(says(ABSENT)).toBe('Supervision does not watch this host');
+  });
+
+  it('takes the word of a summary that lists the host over a 404', () => {
+    expect(says(ABSENT, { supervision: 'ok' })).toBe('No data yet from Supervision');
   });
 });
 

@@ -2,7 +2,7 @@ import { DescriptionList, SectionCard } from '@sckyzo/cosmos-react';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFacts';
-import type { HostDetail, InventoryHost, ReadState } from '../../data/model';
+import type { Host, HostDetail, InventoryHost, ReadState } from '../../data/model';
 import { noHostDataText } from '../../data/production';
 import { driftOf, findingsOf } from './findings';
 import { SectionLink } from './SectionLink';
@@ -31,12 +31,14 @@ function Drift({
 
 /** What the inventory says of the host, and whether the last drift check agrees. Folded to start with. */
 export function IdentityCard({
+  host,
   inventory,
   known,
   supervision,
   read,
   partitions,
 }: {
+  host: Host;
   inventory: InventoryHost;
   /** The facts some host has: this one's are "Unknown" where it lacks them. */
   known: ReadonlySet<InventoryFact>;
@@ -97,7 +99,11 @@ export function IdentityCard({
         )}
         {read !== null && (
           <DescriptionList.Item label="Drift">
-            {supervision === null ? noHostDataText(read) : <Drift supervision={supervision} />}
+            {supervision === null ? (
+              noHostDataText(host, read)
+            ) : (
+              <Drift supervision={supervision} />
+            )}
           </DescriptionList.Item>
         )}
       </DescriptionList>

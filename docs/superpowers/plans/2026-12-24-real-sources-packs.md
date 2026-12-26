@@ -321,7 +321,7 @@ export const ABSENT_MS = 3_600_000;     // and after two in a row
 
 **Then the route that hangs** (Task 8). In 3a, while a list of Slurm hangs, its summary is read about every 2 min 30, and its nodes are gray about half of the time. Built, before Task 7: decision 6 as refined. After the first hang and its wait, the summary is read every 30 to 65 s, the other list too. The data can already be up to one refresh period old when it is read, so the nodes may still turn gray for a few seconds.
 
-**To decide in Task 9:** `productionOf` says "State unknown" on the page of a host whose Slurm data is old, while the map, which does without a silent Slurm, may say OK.
+**Decided in Task 9:** a node whose Slurm data is old keeps "State unknown" on its page, even where the node map says OK. Production asks whether Slurm takes jobs there, which Slurm alone knows, while the map shows the general state. A host outside Slurm is not touched.
 
 ### Task 7: A host in parts
 

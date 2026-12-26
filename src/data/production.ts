@@ -147,7 +147,11 @@ export function leftProductionAt(input: HostInput): number | null {
   return marks.length === 0 ? null : Math.min(...marks);
 }
 
-const notWatched = ({ failure }: ReadState) => failure?.kind === 'absent';
+type Listed = Pick<Host, 'packs'>;
+
+/** A 404 of one route of a host that the summary lists says nothing of that: the summary wins. */
+const notWatched = ({ packs }: Listed, { failure }: ReadState) =>
+  failure?.kind === 'absent' && packs.supervision === undefined;
 
 /**
  * The time of what a pack says of the host, fresh or not: Supervision's last pass on it, as
@@ -156,7 +160,7 @@ const notWatched = ({ failure }: ReadState) => failure?.kind === 'absent';
 export function dataAt({ detail, sources, reads }: HostDetailInput, pack: PackId): LastData {
   if (pack === 'supervision') {
     if (detail.supervision !== null) return detail.supervision.lastProbe ?? 'neverProbed';
-    return notWatched(detail.reads.supervision) ? 'notWatched' : null;
+    return notWatched(detail.host, detail.reads.supervision) ? 'notWatched' : null;
   }
   if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return null;
   return sources[pack].asOf || null;
@@ -169,10 +173,10 @@ const noDataFrom = (name: string) => `No data yet from ${name}`;
  * Why there is nothing of what Supervision says of the host, in the place of it: `read` is the read
  * of it that gave nothing.
  */
-export function noHostDataText(read: ReadState): string {
-  if (notWatched(read)) return NOT_WATCHED;
+export function noHostDataText(host: Listed, read: ReadState): string {
+  if (notWatched(host, read)) return NOT_WATCHED;
   const { failure } = read;
-  if (!holds(failure)) return noDataFrom(PACK_NAMES.supervision);
+  if (!holds(failure) || failure.kind === 'absent') return noDataFrom(PACK_NAMES.supervision);
   return refusalText(failure, PACK_NAMES.supervision) ?? failure.message;
 }
 

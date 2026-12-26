@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { NoDataYet } from '../../components/NoDataYet';
 import { ShortJobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
+import { RefreshError } from '../../components/RefreshError';
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import { noDataText, type Unanswered } from '../../data/noData';
@@ -15,14 +16,20 @@ const SHOWN = 6;
 export function HostJobs({
   jobs,
   waiting,
+  old = null,
   listed,
+  only = null,
   now,
 }: {
   jobs: ActionJob[];
   /** A pack whose list has not come, null when they all have: only then is this all of them. */
   waiting: Unanswered | null;
+  /** Why a list that came is old, null when none is. */
+  old?: string | null;
   /** BBUI starts no job: it knows those of the packs' lists alone, which stop at 50. */
   listed: boolean;
+  /** The one pack of the site that lists its jobs, null when two do. */
+  only?: string | null;
   now: number;
 }) {
   const rows = useMemo(
@@ -51,10 +58,15 @@ export function HostJobs({
   if (rows.length === 0) {
     return (
       <Panel title="Actions" sub="Jobs of the packs on this host" fill>
+        <RefreshError error={old} className="mb-2" />
         {waiting !== null ? (
           <NoDataYet waiting={waiting} />
         ) : listed ? (
-          <EmptyState compact icon={Zap} title="None among the last 50 jobs of each pack" />
+          <EmptyState
+            compact
+            icon={Zap}
+            title={`None among the last 50 jobs of ${only === null ? 'each pack' : `${only}.`}`}
+          />
         ) : (
           <EmptyState
             compact
@@ -68,6 +80,7 @@ export function HostJobs({
   }
   return (
     <Panel title="Actions" sub="Jobs of the packs on this host" flush fill>
+      <RefreshError error={old} className="px-4 pt-3" />
       {waiting !== null && (
         <p className="px-4 pt-3 text-xs text-(--color-text-secondary)">{noDataText(waiting)}</p>
       )}

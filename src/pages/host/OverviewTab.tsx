@@ -73,7 +73,7 @@ export function OverviewTab({
   const { supervision } = detail;
   const read = detail.reads.supervision;
   const probes = !absent.has('probes') && (
-    <ProbesSummary supervision={supervision} read={read} now={now} />
+    <ProbesSummary host={detail.host} supervision={supervision} read={read} now={now} />
   );
   const metrics = <MetricTiles host={name} paused={paused} />;
   const gpusCard = gpus !== null && (
@@ -128,6 +128,7 @@ export function OverviewTab({
         <div className="flex min-w-0 flex-col gap-4">
           <JournalCard input={input} onLogbook={onLogbook} />
           <IdentityCard
+            host={detail.host}
             inventory={detail.inventory}
             known={known}
             supervision={supervision}

@@ -68,6 +68,7 @@ const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, outpu
 
 /** A read that answered. */
 const READ: ReadState = { asOf: 1, failure: null };
+const HOST = hostFixture('c017').detail.host;
 
 const PARTITIONS = ['gpu', 'debug'];
 const ALL_FACTS: ReadonlySet<InventoryFact> = new Set(['rack', 'hw', 'os']);
@@ -78,6 +79,7 @@ const identity = (
   known: ReadonlySet<InventoryFact> = ALL_FACTS
 ) => (
   <IdentityCard
+    host={HOST}
     inventory={inventory}
     known={known}
     supervision={supervision}
@@ -184,6 +186,7 @@ describe('IdentityCard', () => {
     const { inventory } = detailOf('c017');
     const card = (read: ReadState | null) => (
       <IdentityCard
+        host={HOST}
         inventory={inventory}
         known={ALL_FACTS}
         supervision={null}
@@ -373,6 +376,7 @@ describe('the right column', () => {
     render(
       <InUtc now={Date.now()}>
         <IdentityCard
+          host={HOST}
           inventory={detail.inventory}
           known={ALL_FACTS}
           supervision={detail.supervision}

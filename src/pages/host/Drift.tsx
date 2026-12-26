@@ -1,6 +1,6 @@
 import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
-import type { HostDetail, ReadState } from '../../data/model';
+import type { Host, HostDetail, ReadState } from '../../data/model';
 import { Panel } from '../../components/Panel';
 import { driftOf, findingsOf } from './findings';
 import { NoHostData } from './NoHostData';
@@ -24,9 +24,11 @@ const COLUMNS: ColumnDef<string>[] = [
 
 /** The drift check of the host, as the last probe pass left it. */
 export function Drift({
+  host,
   supervision,
   read,
 }: {
+  host: Host;
   supervision: HostDetail['supervision'];
   /** The read that gives `supervision`. */
   read: ReadState;
@@ -34,7 +36,7 @@ export function Drift({
   if (supervision === null) {
     return (
       <Panel title="Drift" sub="Host against inventory" fill>
-        <NoHostData read={read} />
+        <NoHostData host={host} read={read} />
       </Panel>
     );
   }

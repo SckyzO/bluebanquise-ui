@@ -210,6 +210,24 @@ describe.each([
       expect(main()).not.toHaveTextContent(NEVER);
     });
 
+    it.each([
+      ['details', 'detail', 'Probes'],
+      ['events', 'events', 'Events'],
+    ] as const)(
+      'are of a host it watches when the summary lists it and its %s are a 404',
+      async (_, route, name) => {
+        const { router } = await open('c018', { [routesOf('c018')[route]]: absent });
+        await pass(5 * MINUTE);
+        expect(card(name)).toHaveTextContent('No data yet from Supervision');
+        expect(tile('Supervision')).toHaveTextContent('OK');
+        for (const section of ['', '/probes', '/journal', '/inventory']) {
+          await act(() => router.navigate(`/hosts/c018${section}`));
+          expect(main(), section).not.toHaveTextContent('does not watch');
+          expect(main(), section).not.toHaveTextContent(/Nothing happened|has no event/);
+        }
+      }
+    );
+
     it('are "Never probed" when Supervision says so', async () => {
       const detail = hostDetail('c018');
       const never = {
@@ -388,6 +406,16 @@ describe.each([
       expect(card('Actions')).toBeVisible();
     });
 
+    it('say that Loki is not configured on a site with neither it nor Supervision', async () => {
+      const { router } = await open('c018/journal', without('supervision'), LIVE_DEFAULTS, []);
+      const SAID = 'Not configuredThis card needs Loki, which is not configured on this site.';
+      expect(card('Events')).toHaveTextContent(SAID);
+      expect(main()).not.toHaveTextContent(/No event|no event/);
+      await act(() => router.navigate('/hosts/c018'));
+      expect(card('Events')).toHaveTextContent(SAID);
+      expect(main()).not.toHaveTextContent(/Nothing happened|no event/);
+    });
+
     it('stay when a later read fails, and say so', async () => {
       const { answers } = await open('c017/journal');
       answers[routesOf('c017').events] = down;
@@ -399,6 +427,49 @@ describe.each([
     it('go with the jobs of the packs, as far as their lists go', async () => {
       await open('g042/journal', { [OPERATION_JOBS]: () => json({ jobs: [] }) });
       expect(card('Actions')).toHaveTextContent('None among the last 50 jobs of each pack');
+    });
+
+    it.each([
+      ['operation', 'Operation'],
+      ['slurm', 'Slurm'],
+    ] as const)('name %s alone on a site whose other pack lists no job', async (pack, name) => {
+      const other = pack === 'operation' ? 'slurm' : 'operation';
+      await open('g042/journal', {
+        ...without(other),
+        [OPERATION_JOBS]: () => json({ jobs: [] }),
+        [SLURM_JOBS]: () => json({ jobs: [] }),
+      });
+      expect(card('Actions')).toHaveTextContent(`None among the last 50 jobs of ${name}.`);
+      expect(card('Actions')).not.toHaveTextContent('each pack');
+    });
+
+    it.each([
+      ['without a row', 'g042', 'None among the last 50 jobs of each pack'],
+      ['above its rows', 'c212', 'Operation: '],
+    ])('say that a refused list of jobs is old, %s', async (_, host, kept) => {
+      const { answers } = await open(`${host}/journal`);
+      expect(card('Actions')).not.toHaveTextContent('Could not refresh');
+      answers[OPERATION_JOBS] = forbidden;
+      await pass(5 * MINUTE);
+      expect(card('Actions')).toHaveTextContent(
+        'Could not refresh: Your account cannot read Operation.'
+      );
+      expect(card('Actions')).toHaveTextContent(kept);
+    });
+
+    it('say that a list of jobs that the pack no longer has is old', async () => {
+      const { answers } = await open('g042/journal');
+      answers[SLURM_JOBS] = absent;
+      await pass(5 * MINUTE);
+      expect(card('Actions')).toHaveTextContent('Could not refresh: ');
+    });
+
+    it('leave a silent list of jobs to the banner', async () => {
+      const { answers } = await open('g042/journal');
+      answers[OPERATION_JOBS] = down;
+      await pass(5 * MINUTE);
+      expect(card('Actions')).not.toHaveTextContent('Could not refresh');
+      expect(screen.getByRole('alert')).toHaveTextContent('Operation has not answered');
     });
 
     it('do not say that no job ran while a list has not come', async () => {
@@ -415,6 +486,16 @@ describe.each([
     it('shows the log', async () => {
       await open('c017/console');
       expect(screen.getByRole('log', { name: 'Console of c017' })).toHaveTextContent('c017 login:');
+    });
+
+    it('says that it waits while its first answer is slow', async () => {
+      await open('c017/console', { [routesOf('c017').console]: hang });
+      expect(main()).toHaveTextContent('No data yetNo answer yet from Operation.');
+    });
+
+    it('waits for nothing on a site without Operation', async () => {
+      await open('c017/console', without('operation'));
+      expect(main()).not.toHaveTextContent('No answer yet from Operation');
     });
 
     it("gives the pack's own sentence for a host with no log", async () => {
@@ -516,6 +597,20 @@ describe.each([
     expect(router.state.location.pathname).toBe('/hosts/c018');
   });
 
+  it('shows the GPUs of a host once Prometheus answers, and keeps them when it stops', async () => {
+    const { answers, router } = await open('g042/gpus', { [QUERY]: down });
+    await pass(20 * SECOND);
+    expect(card('GPUs')).toHaveTextContent('Could not read the GPUsThe tool does not answer');
+    answers[QUERY] = gpusOf;
+    await pass(MINUTE);
+    expect(router.state.location.pathname).toBe('/hosts/g042/gpus');
+    expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
+    answers[QUERY] = down;
+    await pass(MINUTE);
+    expect(router.state.location.pathname).toBe('/hosts/g042/gpus');
+    expect(within(card('GPUs')!).getByRole('table')).toBeVisible();
+  });
+
   it('says why the addresses are not there', async () => {
     await open('c017/inventory', { [routesOf('c017').federator]: forbidden });
     expect(card('Inventory')).toHaveTextContent('AddressesYour account cannot read the host list.');
@@ -541,6 +636,15 @@ describe('the page of a host before the host list answers', () => {
     expect(charts.getAllByRole('heading', { level: 3 })).toHaveLength(4);
     expect(charts.getAllByText('now')).toHaveLength(4);
     expect(screen.queryByText(/No host named/)).toBeNull();
+  });
+
+  it('does not carry the pause of one host to the next', async () => {
+    const { router } = await openLive('/hosts/c017', { [HOSTS]: down });
+    fireEvent.click(screen.getByRole('button', { name: /Pause/ }));
+    expect(screen.getByRole('button', { name: /Resume/ })).toBeVisible();
+    await act(() => router.navigate('/hosts/c018'));
+    expect(screen.queryByRole('button', { name: /Resume/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Pause/ })).toBeVisible();
   });
 
   it('says that there is no such host only once the list has come', async () => {
@@ -650,4 +754,9 @@ it('sends no request of the operator level for a viewer', async () => {
   const routes = Object.values(routesOf('c017'));
   expect(asked.filter((path) => routes.includes(path))).toEqual([]);
   expect(main()).toHaveTextContent('Host pages need the operator level');
+});
+
+it('has no console for a viewer to wait for', async () => {
+  await openLive('/hosts/c017/console', {}, 'viewer');
+  expect(main()).not.toHaveTextContent('No answer yet from Operation');
 });

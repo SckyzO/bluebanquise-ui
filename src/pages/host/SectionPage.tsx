@@ -56,12 +56,9 @@ function ConsoleSection({ host }: { host: string }) {
   const read = useConsole(host);
   const summary = useSnapshot(selectOperation);
   const source = PACK_NAMES.operation;
-  if (read === null) {
-    // Asked for once Operation answers: until then the reason is its own. With its answer, the first
-    // of the log is a moment away.
-    const answers = summary.asOf !== null && summary.failure === null;
-    return answers ? null : <NoDataYet waiting={{ read: summary, source }} />;
-  }
+  // Asked for once Operation answers: until then the reason is its own. The first of the log may
+  // then take as long as the pack does.
+  if (read === null) return <NoDataYet waiting={{ read: summary, source }} />;
   // An empty console would say that the log is empty: nothing says so before an answer.
   if (read.asOf === null) return <NoDataYet waiting={{ read, source }} />;
   return (
@@ -111,7 +108,7 @@ export function SectionPage() {
     case 'probes':
       return detail.supervision === null ? (
         <Panel title="Probes">
-          <NoHostData read={detail.reads.supervision} />
+          <NoHostData host={detail.host} read={detail.reads.supervision} />
         </Panel>
       ) : (
         <Probes

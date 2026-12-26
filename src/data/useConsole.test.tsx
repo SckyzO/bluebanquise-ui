@@ -1,5 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, render, renderHook } from '@testing-library/react';
+import { useEffect, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConsoleRead } from './model';
 import { DataSourceProvider, type DataSource } from './source';
@@ -51,6 +51,32 @@ describe('useConsole', () => {
     expect([...tails.keys()]).toEqual(['c002']);
     say('c002', 'c002 login: ');
     expect(result.current).toEqual(read('c002 login: '));
+  });
+
+  it('asks before anything paints, so that a source that answers at once shows no wait', () => {
+    const steps: string[] = [];
+    const source = {
+      tailConsole: () => {
+        steps.push('asked');
+        return () => {};
+      },
+    } as unknown as DataSource;
+    // A passive effect runs once the browser may have painted, the first sibling's first.
+    function Painted() {
+      useEffect(() => void steps.push('painted'), []);
+      return null;
+    }
+    function Follower() {
+      useConsole('c017');
+      return null;
+    }
+    render(
+      <DataSourceProvider source={source}>
+        <Painted />
+        <Follower />
+      </DataSourceProvider>
+    );
+    expect(steps).toEqual(['asked', 'painted']);
   });
 
   it('stops when the component goes', () => {

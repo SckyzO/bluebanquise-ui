@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { ConsoleRead } from './model';
 import { useSource } from './source';
 
@@ -10,6 +10,10 @@ export function useConsole(host: string): ConsoleRead | null {
   const source = useSource();
   // With its host: the lines of the previous one never show under the name of the next.
   const [last, setLast] = useState<{ host: string; read: ConsoleRead } | null>(null);
-  useEffect(() => source.tailConsole(host, (read) => setLast({ host, read })), [source, host]);
+  // Before the paint: a source that answers at once never shows the wait of one that does not.
+  useLayoutEffect(
+    () => source.tailConsole(host, (read) => setLast({ host, read })),
+    [source, host]
+  );
   return last?.host === host ? last.read : null;
 }

@@ -98,7 +98,9 @@ export function eventsSilence({
 }: Pick<HostInput, 'detail' | 'sources'>): string | null {
   const { events: read } = detail.reads;
   if (!isInstalled(sources.supervision)) return null;
-  return read.asOf === null || read.failure?.kind === 'absent' ? noHostDataText(read) : null;
+  return read.asOf === null || read.failure?.kind === 'absent'
+    ? noHostDataText(detail.host, read)
+    : null;
 }
 
 /**

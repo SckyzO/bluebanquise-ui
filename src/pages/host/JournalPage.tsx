@@ -17,7 +17,7 @@ import type { ActionJob, Snapshot } from '../../data/model';
 import { reasonOf } from '../../data/noData';
 import { isInstalled } from '../../data/packs';
 import type { HostInput } from '../../data/production';
-import { heldError } from '../../data/refreshError';
+import { heldError, readRefreshError } from '../../data/refreshError';
 import { useSnapshot, useSource } from '../../data/source';
 import type { OpenLogbook } from './HostActionDialogs';
 import { HostJobs } from './HostJobs';
@@ -58,7 +58,20 @@ function Actions({ input, actions }: { input: HostInput; actions: ActionJob[] })
           read: reasonOf(reads[`${waited}Summary`], reads[`${waited}Jobs`]),
           source: PACK_NAMES[waited],
         };
-  return <HostJobs jobs={actions} waiting={waiting} listed={!can.actions} now={input.now} />;
+  // A list that came and can no longer be read is old: a silent one is the banner's to say.
+  const old = lists
+    .map((pack) => readRefreshError(reads[`${pack}Jobs`], PACK_NAMES[pack]))
+    .find((error) => error !== null);
+  return (
+    <HostJobs
+      jobs={actions}
+      waiting={waiting}
+      old={old ?? null}
+      listed={!can.actions}
+      only={lists.length === 1 ? PACK_NAMES[lists[0]!] : null}
+      now={input.now}
+    />
+  );
 }
 
 /**

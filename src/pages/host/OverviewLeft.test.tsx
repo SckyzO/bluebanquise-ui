@@ -39,12 +39,13 @@ const render = (ui: ReactElement, can = CAN_ALL) =>
 
 /** A read that answered. */
 const READ: ReadState = { asOf: 1, failure: null };
+const HOST = hostFixture('c017').detail.host;
 
 describe('ProbesSummary', () => {
   const show = (name: Parameters<typeof hostFixture>[0]) => {
     const { detail } = hostFixture(name);
     const now = (detail.supervision.lastProbe ?? NOW) + 120_000;
-    render(<ProbesSummary read={READ} supervision={detail.supervision} now={now} />);
+    render(<ProbesSummary host={HOST} read={READ} supervision={detail.supervision} now={now} />);
     return { supervision: detail.supervision };
   };
 
@@ -81,7 +82,14 @@ describe('ProbesSummary', () => {
     const probes = base.probes.map((p) =>
       p.ok === true && p !== keep ? { ...p, ok: false, output: 'bad' } : p
     );
-    render(<ProbesSummary read={READ} supervision={{ ...base, probes }} now={base.lastProbe!} />);
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe!}
+      />
+    );
     expect(screen.getByText(`1 other passes: ${keep.label}`)).toBeInTheDocument();
   });
 
@@ -92,7 +100,14 @@ describe('ProbesSummary', () => {
       { ...base.probes[0]!, ok: null, output: '', id: 'zzz', label: 'Never run' },
       ...base.probes.slice(1),
     ];
-    render(<ProbesSummary read={READ} supervision={{ ...base, probes }} now={base.lastProbe!} />);
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe!}
+      />
+    );
     const items = screen.getAllByRole('listitem');
     const text = items.map((i) => i.textContent ?? '');
     const unknown = text.findIndex((t) => t.includes('Never run'));
@@ -116,7 +131,7 @@ describe('ProbesSummary', () => {
       lastProbe: NOW,
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
-    render(<ProbesSummary read={READ} supervision={supervision} now={NOW} />);
+    render(<ProbesSummary host={HOST} read={READ} supervision={supervision} now={NOW} />);
     expect(screen.getByText('10 of 10 passed')).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Checks' });
     expect(
@@ -139,7 +154,10 @@ describe('ProbesSummary', () => {
 
   it('names no Probe now where BBUI cannot start one', () => {
     const { supervision } = hostFixture('never-probed').detail;
-    render(<ProbesSummary read={READ} supervision={supervision} now={NOW} />, CAN_NOTHING);
+    render(
+      <ProbesSummary host={HOST} read={READ} supervision={supervision} now={NOW} />,
+      CAN_NOTHING
+    );
     expect(screen.getByText('The loop has not reached this host yet.')).toBeInTheDocument();
     expect(screen.queryByText(/Probe now/)).toBeNull();
   });
@@ -153,20 +171,36 @@ describe('ProbesSummary', () => {
       count: 2,
       refusedLogin: false,
     } as const;
-    render(<ProbesSummary read={{ asOf: 1, failure }} supervision={supervision} now={NOW} />);
+    render(
+      <ProbesSummary host={HOST} read={{ asOf: 1, failure }} supervision={supervision} now={NOW} />
+    );
     expect(screen.getByText('Never probed')).toBeInTheDocument();
     expect(screen.getByText('Could not refresh: Supervision does not answer.')).toBeVisible();
   });
 
   it('gives no success to a pass that ran no check', () => {
     const { supervision } = hostFixture('c001').detail;
-    render(<ProbesSummary read={READ} supervision={{ ...supervision, probes: [] }} now={NOW} />);
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...supervision, probes: [] }}
+        now={NOW}
+      />
+    );
     const badge = screen.getByText('0 of 0 passed').parentElement!;
     expect(badge.outerHTML).not.toMatch(/green|success/);
   });
 
   it('says why Supervision gives nothing of the host, and counts nothing', () => {
-    render(<ProbesSummary read={{ asOf: null, failure: null }} supervision={null} now={NOW} />);
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={{ asOf: null, failure: null }}
+        supervision={null}
+        now={NOW}
+      />
+    );
     expect(screen.getByText('No data yet from Supervision')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All' })).toHaveAttribute('href', '/hosts/c017/probes');
     expect(screen.queryByText('Never probed')).toBeNull();
