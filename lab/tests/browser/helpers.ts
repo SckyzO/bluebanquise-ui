@@ -36,8 +36,8 @@ export async function read<T>(path: string): Promise<T> {
 }
 
 /** A write of jdoe to a pack. */
-export async function send(path: string, json: unknown, method = 'POST'): Promise<void> {
-  const res = await call(`${HTTP}/webui/${path}`, { ...jdoe, method, json });
+export async function send(path: string, json: unknown): Promise<void> {
+  const res = await call(`${HTTP}/webui/${path}`, { ...jdoe, method: 'POST', json });
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 }
 

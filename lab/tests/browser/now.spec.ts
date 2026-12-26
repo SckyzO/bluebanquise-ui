@@ -38,7 +38,8 @@ test.describe('an operator', () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    const reason = 'memory swap of the lab test';
+    // Its own each time: the events of the runs before it stay.
+    const reason = `memory swap of the lab test ${Date.now()}`;
     const requests: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
     await page.goto(`operations?q=${HOST}`);

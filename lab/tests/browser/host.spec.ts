@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { SlurmHosts, SupervisionHostDetail } from '../../../src/data/wire';
+import type { PackJob, SlurmHosts, SupervisionHostDetail } from '../../../src/data/wire';
 import { control } from '../lab';
 import { JDOE, propose, read, send } from './helpers';
 
@@ -58,21 +58,28 @@ test('shows the charts of a host, and the GPUs of one that has some', async ({ p
 
 test.describe('a node that is reset', () => {
   let reset: string | null = null;
-  /** Booted: it answers again, and Slurm has it idle or at work. */
+  /**
+   * The pack applies a reset a moment after it takes it, and the node answers until then: first no
+   * job of it runs, then it has booted.
+   */
   async function up(node: string) {
+    await expect
+      .poll(async () => {
+        const path = `operation/api/jobs?host=${node}`;
+        const { jobs } = await read<{ jobs: PackJob[] }>(path);
+        return jobs.filter(({ state }) => state === 'running');
+      })
+      .toEqual([]);
     await expect
       .poll(
         async () => {
           const res = await control('expected');
           const { not_answering } = (await res.json()) as { not_answering: string[] };
-          const { hosts } = await read<SlurmHosts>('slurm/api/hosts');
-          return (
-            !not_answering.includes(node) && hosts.find(({ host }) => host === node)!.state === 'ok'
-          );
+          return not_answering.includes(node);
         },
         { timeout: 45_000 }
       )
-      .toBe(true);
+      .toBe(false);
   }
 
   // The tests share one site: none leaves a node that boots.
@@ -95,7 +102,8 @@ test.describe('a node that is reset', () => {
     });
     await page.goto(`hosts/${node}/console`);
     const log = page.getByRole('log', { name: `Console of ${node}` });
-    await expect(log).toContainText('<ConMan>');
+    // The view draws the end of the log: a line with its date, wherever the log has got to.
+    await expect(log).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /);
     const before = await consoleLines(log);
     expect(before).not.toContain(null);
 
