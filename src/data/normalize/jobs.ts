@@ -5,13 +5,16 @@ import type { PackJobs } from '../wire';
 
 type Results = ActionJob['results'];
 
-// The Slurm worker starts a detail with the host's name, which the screens already show beside it.
-// Other packs' details are kept whole: a Supervision refusal is a sentence about the host.
+// The Slurm worker starts the detail of a success with the host's name, which the screens already
+// show beside it. A failure is kept whole, as are the other packs' details: those can be sentences
+// about the host ("c001 is not a Slurm node").
 const withoutHostName = (results: Results): Results =>
   Object.fromEntries(
     Object.entries(results).map(([host, r]) => [
       host,
-      r.detail.startsWith(`${host} `) ? { ...r, detail: r.detail.slice(host.length + 1) } : r,
+      r.ok && r.detail.startsWith(`${host} `)
+        ? { ...r, detail: r.detail.slice(host.length + 1) }
+        : r,
     ])
   );
 

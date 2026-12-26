@@ -173,7 +173,9 @@ function doneJob(
   started: number,
   reason = ''
 ): ActionJob {
-  const results = Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: action }]));
+  // The Slurm pack starts a detail with the host's name.
+  const detail = (h: string) => (pack === 'slurm' ? `${h} drained` : action);
+  const results = Object.fromEntries(hosts.map((h) => [h, { ok: true, detail: detail(h) }]));
   return {
     id: uuidFromSix(w.rand),
     pack,

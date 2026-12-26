@@ -197,6 +197,18 @@ describe('drain', () => {
   });
 });
 
+describe('the drain seeded on c[211-212]', () => {
+  it('has the results the pack writes', () => {
+    const w = createWorld(NOW);
+    const [job] = serialize(w, w.now).packJobs.slurm;
+    expect(job).toMatchObject({ action: 'drain', hosts: 'c[211-212]' });
+    expect(job.results).toEqual({
+      c211: { ok: true, detail: 'c211 drained' },
+      c212: { ok: true, detail: 'c212 drained' },
+    });
+  });
+});
+
 describe('resume', () => {
   it('clears drain and down', () => {
     const w = createWorld(NOW);
@@ -250,8 +262,10 @@ describe('resume', () => {
     advance(w, NOW + 320);
     const names = ['c098', 'c145'];
     const before = names.map((name) => structuredClone(host(w, name).slurm));
+    expect(slurmText(w, 'c145')).toBe('idle* (not responding)');
     const again = resume(w, names, 'jdoe');
     advance(w, NOW + 640);
+    expect(slurmText(w, 'c145')).toBe('idle* (not responding)');
     expect(again.results).toEqual({
       c098: { ok: false, detail: notDown('c098') },
       c145: { ok: false, detail: notDown('c145') },

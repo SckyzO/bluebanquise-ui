@@ -94,7 +94,7 @@ describe('fromPackJobs', () => {
     expect(fromPackJobs(packJobs)[3].reason).toBe('DIMM swap');
   });
 
-  const slurmJob = (pack: 'slurm' | 'supervision', detail: string) =>
+  const packJob = (pack: 'slurm' | 'supervision', detail: string, ok = true) =>
     fromPackJobs({
       supervision: [],
       operation: [],
@@ -110,28 +110,33 @@ describe('fromPackJobs', () => {
           started: 1_794_746_000,
           ended: 1_794_746_001,
           reason: null,
-          results: { c1: { ok: true, detail } },
+          results: { c1: { ok, detail } },
         },
       ],
     })[0];
 
   it('drops the name of the host from the start of a Slurm detail', () => {
-    expect(slurmJob('slurm', 'c1 drained').results.c1).toEqual({ ok: true, detail: 'drained' });
+    expect(packJob('slurm', 'c1 drained').results.c1).toEqual({ ok: true, detail: 'drained' });
   });
 
   it('keeps a Slurm detail that does not start with the host and a space', () => {
     const refusal = 'scontrol update NodeName=c1 State=RESUME failed';
     for (const detail of ['c10 drained', refusal]) {
-      expect(slurmJob('slurm', detail).results.c1.detail).toBe(detail);
+      expect(packJob('slurm', detail).results.c1.detail).toBe(detail);
     }
+  });
+
+  it('keeps the name in the sentence of a Slurm failure', () => {
+    const detail = 'c1 is not a Slurm node';
+    expect(packJob('slurm', detail, false).results.c1.detail).toBe(detail);
   });
 
   it('keeps the name in a Supervision detail', () => {
     const detail = 'c1 is not in maintenance';
-    expect(slurmJob('supervision', detail).results.c1.detail).toBe(detail);
+    expect(packJob('supervision', detail).results.c1.detail).toBe(detail);
   });
 
   it('reads a null reason as none', () => {
-    expect(slurmJob('slurm', 'c1 resumed').reason).toBe('');
+    expect(packJob('slurm', 'c1 resumed').reason).toBe('');
   });
 });
