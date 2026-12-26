@@ -127,7 +127,7 @@ export function OutOfProduction() {
           <NoDataYet waiting={waiting} />
         ) : (
           <DataTable
-            aria-label="Out of production"
+            aria-label="Out of production in Slurm"
             rows={rows}
             columns={columns}
             rowKey={(h) => h.name}

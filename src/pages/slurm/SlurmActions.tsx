@@ -34,7 +34,7 @@ export function SlurmActions() {
         <ActionsTable
           rows={rows}
           now={now}
-          label="Last Slurm actions"
+          label="Slurm drains and resumes"
           emptyDescription="Drains and resumes show up here as soon as one is run."
         />
       )}
