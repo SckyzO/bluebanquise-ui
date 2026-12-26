@@ -7,3 +7,4 @@
     - bluebanquise.infrastructure.bluebanquise_power
     - bluebanquise.management.bluebanquise_supervision
     - bluebanquise.management.bluebanquise_operation
+    - bluebanquise.management.bluebanquise_slurm

@@ -45,7 +45,9 @@ describe.each(PACKS)('$pack', (pack) => {
 
 it('lets no other event pass for the Action event of the lab', () => {
   const { ok, text } = reportOf(packOf('supervision'), (_real, lab) => {
-    const events = lab.seen.find((seen) => seen.case === 'klog/events')!.body as { kind: string }[];
+    const events = lab.seen.find((seen) => seen.case === 'gpu-hot/events')!.body as {
+      kind: string;
+    }[];
     events[1].kind = 'Error';
   });
   expect(ok).toBe(false);
@@ -80,4 +82,14 @@ it('fails when the worker had read the power states before the first situation',
   });
   expect(ok).toBe(false);
   expect(text).toContain('an exception matches nothing any more, remove it: never/summary');
+});
+
+it('fails when the Slurm worker had read the nodes before the first situation', () => {
+  const { ok, text } = reportOf(packOf('slurm'), (real) => {
+    const answerOf = (name: string) => real.seen.find((seen) => seen.case === name)!;
+    // Both ask about c001.
+    answerOf('never/hosts').body = answerOf('healthy/hosts').body;
+  });
+  expect(ok).toBe(false);
+  expect(text).toContain('an exception matches nothing any more, remove it: never/hosts');
 });
