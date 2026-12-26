@@ -14,22 +14,22 @@
 
 | PR | Title | Waits on | Tasks |
 |---|---|---|---|
-| 3a | `fix(sim): answer as the real Slurm pack` | Never beside #262's 3a, which edits `src/data/{wire,normalize/jobs}.ts` too | 1 |
+| 3a | `fix(sim): answer as the real Slurm pack` | #262's 3a (#308), which edits `src/data/{wire,normalize/jobs}.ts` too | 1 |
 | 3b | `feat(lab): compare the lab with the real Slurm pack` | 3a | 2 to 4 |
 
 3a edits none of S4c's files (#133). 3b edits `README.md` and `CLAUDE.md`: check them against the other work of that day, #302 included.
 
 ## Decisions
 
-Decisions 2 to 5 change what the demo shows, or leave a known gap in it. I confirm them before this plan merges.
+Decisions 2 to 5 change what the demo shows, or leave a known gap in it. I confirmed them on 2026-12-26.
 
 1. **Stand-in commands, no real `slurmctld`.** The trial below says they are enough. Their rules come from Slurm's source, versions 24.11 and 26.05: they were never compared with a Slurm that runs.
 2. **The results say what the pack says.** `drained` and `resumed`, in place of `drained (idle)` and `drained, 2 jobs still running`. The pack writes `c001 drained`; BBUI drops the name, which its row already shows. The count of jobs goes, since no site gives it there. The Operations spec (`2026-12-15-operations-page-design.md`) has that count in an example: a gap from an approved design.
 3. **A running job shows no result before it ends,** as decided for Operation. The real worker writes them all at the end. A drain of 33 nodes reads "0/33", then "Success".
 4. **A resume of a node already in production fails.** Slurm refuses it, so the job ends `failed` with Slurm's words, and the other nodes of the job are resumed all the same. BBUI can send one: the form of the Slurm page takes any node, two people can resume the same one, and the menus still offer Resume on a node that is `idle*` after a first resume, since BBUI reads it as Down. In the demo that is c145, for the 5 minutes before Slurm sets it down again.
-5. **Two gaps stay, each to be an issue of its own:**
-   - **The demo's `on_fail` requeues the jobs of the node.** A real drain lets them end. The GPU scenario is built on that requeue: its load falls, and its job waits. Changing it is a change of the scenario.
-   - **A node just resumed is "not responding"** until its `slurmd` has registered again. The pack says `error`, `idle* (not responding): [jdoe] why`. BBUI reads that as Down, with the reason of the old drain, until its next read. The lab puts the node back at once.
+5. **Two gaps stay, each an issue of its own:**
+   - **The demo's `on_fail` requeues the jobs of the node (#310).** A real drain lets them end. The GPU scenario is built on that requeue: its load falls, and its job waits. Changing it is a change of the scenario.
+   - **A node just resumed is "not responding" (#311)** until its `slurmd` has registered again. The pack says `error`, `idle* (not responding): [jdoe] why`. BBUI reads that as Down, with the reason of the old drain, until its next read. The lab puts the node back at once.
 6. **Slurm runs last,** after Supervision and Operation. The run goes from about 2 to about 4 minutes.
 
 ## What the trial settled
