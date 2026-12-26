@@ -578,6 +578,21 @@ describe('the states of the hosts, when the packs could not be asked', () => {
     expect(isGray(site.snapshot(), 'slurm')).toBe(true);
   });
 
+  it('turn gray when the summary is given up in its turn, after a list known to hang', async () => {
+    const site = await read({ [SLURM_HOSTS]: hang });
+    // The list has hung once, the summary has answered since, and the list is out again.
+    await pass(97 * SECOND);
+    expect(times(site.asked, SLURM_HOSTS)).toBe(2);
+    site.answers[SUMMARIES.slurm] = hang;
+    site.snapshots.length = 0;
+    sleep(2 * HOUR);
+    // What is left of the time of the list, then the time of the summary.
+    await pass(2 * READ_TIMEOUT_MS - 3 * SECOND);
+    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+    await pass(3 * SECOND);
+    expect(isGray(site.snapshot(), 'slurm')).toBe(true);
+  });
+
   it('are gray at once on return for a pack that was silent before', async () => {
     const site = await read();
     answerAll(site, down);

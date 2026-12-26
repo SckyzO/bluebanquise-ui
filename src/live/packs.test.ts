@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../app/role';
 import { LIVE_DEFAULTS } from '../config';
-import type { PackId, Snapshot } from '../data/model';
+import type { FailureKind, PackId, Snapshot } from '../data/model';
 import { outagesOf } from '../data/outages';
 import { isInstalled, leftOutPacks } from '../data/packs';
 import { ReadError } from '../data/readError';
@@ -235,21 +235,50 @@ describe('a list that fails while the summary of its pack is good', () => {
     [SLURM_JOBS, 'slurm'],
     [OPERATION_JOBS, 'operation'],
     [SUPERVISION_HOSTS, 'supervision'],
-  ])('and hangs, %s: the summary goes first after each wait, and answers', async (url, pack) => {
-    const site = openedBy('operator', { [url]: hang });
-    await pass(CYCLES);
-    // A cycle is the wait, a second for the lists, and the time limit; nothing goes in the wait.
-    const summaries = timesOf(site, SUMMARIES[pack]);
-    const cycle = (HUNG_WAIT_MS + READ_TIMEOUT_MS + SECOND) / SECOND;
-    expect(Math.max(...gaps(summaries))).toBeLessThanOrEqual(cycle);
-    expect(summaries.length).toBeGreaterThanOrEqual(11);
-    const all = site.requests.filter(({ path }) => path.startsWith(`/webui/${pack}/`));
-    for (const { at } of all.filter(({ path }) => path === url)) {
-      const next = all.find((one) => one.at > at);
-      if (next) expect(next.at - at).toBe(READ_TIMEOUT_MS + HUNG_WAIT_MS);
+  ])(
+    'and hangs, %s: the first wait is of the pack, the next ones of the list',
+    async (url, pack) => {
+      const site = openedBy('operator', { [url]: hang });
+      // The summary comes back first, then the other list, then the one that hung.
+      const back = (READ_TIMEOUT_MS + HUNG_WAIT_MS) / SECOND;
+      await pass(back * SECOND - SECOND);
+      const all = [SUMMARIES[pack], ...LISTS.filter((one) => one.startsWith(`/webui/${pack}/`))];
+      const others = all.filter((one) => one !== url);
+      const before = timesOf(site, ...all).length;
+      await pass(3 * SECOND);
+      const asked = site.requests.filter(({ path }) => all.includes(path)).slice(before);
+      expect(asked.map(({ path }) => path)).toEqual([...others, url]);
+      expect(timesOf(site, url)).toEqual([0, back + 2]);
+
+      site.snapshots.length = 0;
+      await pass(CYCLES);
+      for (const one of others) {
+        const times = timesOf(site, one).filter((time) => time >= back);
+        expect(Math.max(...gaps(times)), one).toBeLessThanOrEqual(65);
+        expect(times.at(-1), one).toBeGreaterThan(back + CYCLES / SECOND - 65);
+      }
+      // It alone is left alone, for as long as it hangs.
+      const again = timesOf(site, url).slice(1);
+      expect(again.length).toBeGreaterThanOrEqual(11);
+      expect(new Set(gaps(again))).toEqual(new Set([back]));
+      const read = { [SLURM_HOSTS]: 'slurmJobs', [SLURM_JOBS]: 'slurmHosts' } as const;
+      for (const s of site.snapshots) {
+        expect(s.reads[`${pack}Summary`].failure).toBeNull();
+        if (url in read) expect(s.reads[read[url as keyof typeof read]].failure).toBeNull();
+        for (const host of s.hosts) expect(host.packs[pack]).not.toBe('unknown');
+      }
     }
-    const { asOf } = site.snapshot().reads[`${pack}Summary`];
-    expect(Date.now() - asOf!).toBeLessThanOrEqual(cycle * SECOND);
+  );
+
+  it('and hangs with everything else: the pack is left alone each time, as at first', async () => {
+    const site = openedBy('operator');
+    await pass(SECOND);
+    answerAll(site, OF_SLURM, hang);
+    await pass(CYCLES);
+    // The summary alone goes, once per wait.
+    expect(timesOf(site, SLURM_HOSTS, SLURM_JOBS)).toEqual([0, 0]);
+    const cycle = (READ_TIMEOUT_MS + HUNG_WAIT_MS) / SECOND;
+    expect(timesOf(site, SUMMARIES.slurm)).toEqual([0, ...every(cycle, 1770).map((s) => 30 + s)]);
   });
 
   it('and refuses the login: the summary is asked again after each wait', async () => {
@@ -837,5 +866,140 @@ describe('createPacks', () => {
     await pass(REFUSED_WAIT_MS);
     await read('c');
     expect(json).toHaveBeenCalledTimes(2);
+  });
+
+  describe('with a route that hangs', () => {
+    const HUNG = 'Slurm took more than 35 seconds.';
+    type Outcome = 'answers' | FailureKind | 'hangs' | '401';
+    const failures: Record<Exclude<Outcome, 'answers'>, () => ReadError> = {
+      hangs: () => new ReadError('down', HUNG, { waitMs: HUNG_WAIT_MS }),
+      '401': () => new ReadError('down', REFUSED, { waitMs: REFUSED_WAIT_MS, refusedLogin: true }),
+      down: () => new ReadError('down', 'no'),
+      unreadable: () => new ReadError('unreadable', 'no'),
+      absent: () => new ReadError('absent', 'no'),
+      refused: () => new ReadError('refused', 'no'),
+      rejected: () => new ReadError('rejected', 'no'),
+    };
+
+    /** Three routes of Slurm: each call says how it ends, if it is sent, and gives its failure. */
+    function slurm() {
+      const sent: string[] = [];
+      let outcome: Outcome = 'answers';
+      const json = (_name: string, url: string) => {
+        sent.push(url);
+        return outcome === 'answers' ? Promise.resolve(url) : Promise.reject(failures[outcome]());
+      };
+      const packs = createPacks({ http: { json } as unknown as Http, clock: browserClock });
+      const route = (url: string, first = false) => {
+        const http = packs('slurm', { first });
+        return (next: Outcome) => {
+          outcome = next;
+          return http.json('Slurm', url, check, new AbortController().signal).then(
+            () => null,
+            (error: unknown) => error as ReadError
+          );
+        };
+      };
+      return { sent, summary: route('summary', true), hosts: route('hosts'), jobs: route('jobs') };
+    }
+
+    /** The hosts hang, the wait ends, the summary ends as told, and the hosts hang again. */
+    async function hungTwice(between: Outcome = 'answers') {
+      const site = slurm();
+      await site.hosts('hangs');
+      await pass(HUNG_WAIT_MS);
+      await site.summary(between);
+      const failure = await site.hosts('hangs');
+      site.sent.length = 0;
+      return { ...site, failure };
+    }
+
+    it('leaves the server alone the first time, and brings that route back last', async () => {
+      const { sent, summary, hosts, jobs } = slurm();
+      const all = { kind: 'down', message: HUNG };
+      const last = HUNG_WAIT_MS + 2 * LISTS_AFTER_MS;
+      expect(await hosts('hangs')).toMatchObject({ ...all, waitMs: last, unasked: false });
+      expect(await summary('answers')).toMatchObject({
+        ...all,
+        waitMs: HUNG_WAIT_MS,
+        unasked: true,
+      });
+      expect(await jobs('answers')).toMatchObject({
+        ...all,
+        waitMs: HUNG_WAIT_MS + LISTS_AFTER_MS,
+        unasked: true,
+      });
+      expect(sent).toEqual(['hosts']);
+    });
+
+    it('leaves that route alone, for its two minutes, once the server answered another', async () => {
+      const { sent, summary, hosts, jobs, failure } = await hungTwice();
+      const alone = { kind: 'down', message: HUNG, unasked: false };
+      expect(failure).toMatchObject({ ...alone, waitMs: HUNG_WAIT_MS });
+      expect(await summary('answers')).toBeNull();
+      expect(await jobs('answers')).toBeNull();
+      await pass(HUNG_WAIT_MS - SECOND);
+      expect(await hosts('answers')).toMatchObject({ ...alone, waitMs: SECOND });
+      expect(sent).toEqual(['summary', 'jobs']);
+      await pass(SECOND);
+      // Asked again, and alone again for as long as it hangs.
+      expect(await hosts('hangs')).toMatchObject({ ...alone, waitMs: HUNG_WAIT_MS });
+      expect(await jobs('answers')).toBeNull();
+      expect(sent).toEqual(['summary', 'jobs', 'hosts', 'jobs']);
+    });
+
+    it.each<[Outcome, boolean]>([
+      ['refused', true],
+      ['absent', true],
+      ['unreadable', true],
+      ['down', false],
+    ])('takes a summary that is %s for an answer of the server: %s', async (between, answer) => {
+      const { jobs } = await hungTwice(between);
+      expect((await jobs('answers')) === null).toBe(answer);
+    });
+
+    it('leaves the server alone again when nothing has answered since the last hang', async () => {
+      const { hosts, jobs, sent } = await hungTwice();
+      await pass(HUNG_WAIT_MS);
+      await hosts('hangs');
+      expect(await jobs('answers')).toMatchObject({ message: HUNG, unasked: true });
+      expect(sent).toEqual(['hosts']);
+    });
+
+    it.each<Outcome>(['answers', 'refused', 'absent', 'unreadable'])(
+      'forgets it once the route ends with "%s": its next hang is a first one',
+      async (end) => {
+        const { summary, hosts, jobs } = await hungTwice();
+        await pass(HUNG_WAIT_MS);
+        await hosts(end);
+        await summary('answers');
+        await hosts('hangs');
+        expect(await jobs('answers')).toMatchObject({ message: HUNG, unasked: true });
+      }
+    );
+
+    it('leaves the server alone for ten minutes when that route refuses the login', async () => {
+      const { summary, hosts, jobs, sent } = await hungTwice();
+      await summary('answers');
+      await pass(HUNG_WAIT_MS);
+      await hosts('401');
+      await pass(REFUSED_WAIT_MS - SECOND);
+      for (const read of [summary, jobs]) {
+        expect(await read('answers')).toMatchObject({ message: REFUSED, refusedLogin: true });
+      }
+      expect(sent).toEqual(['summary', 'hosts']);
+    });
+
+    it('leaves the route alone no longer for a clock that goes back an hour', async () => {
+      const { hosts, sent } = await hungTwice();
+      vi.setSystemTime(Date.now() - 60 * MINUTE);
+      expect(await hosts('answers')).toMatchObject({ waitMs: HUNG_WAIT_MS });
+      await pass(HUNG_WAIT_MS);
+      expect(await hosts('answers')).toBeNull();
+      // Nor again, for one that goes back once the wait is over.
+      vi.setSystemTime(Date.now() - 60 * MINUTE);
+      expect(await hosts('answers')).toBeNull();
+      expect(sent).toEqual(['hosts', 'hosts']);
+    });
   });
 });

@@ -20,16 +20,24 @@ export const ABSENT_MS = 3_600_000;
 const AT_ONCE = 2;
 
 /**
- * How long after its summary the lists of a pack come back from a wait. A list that hangs would
- * else hold the pack at the end of each one, and the summary would never answer again.
+ * How long after its summary the other reads of a pack come back from a wait, and the one that hung
+ * after them. It would else hold the pack at the end of each wait, and the summary would never
+ * answer again.
  */
 export const LISTS_AFTER_MS = 1_000;
 
+/** A failure after which nothing is asked for `ms`. */
+type Wait = { error: ReadError; since: number; ms: number };
+
 /**
- * One `Http` per server. Each API is one process, so it is asked one thing at a time. When a read
- * has to leave its server alone, those that wait for it fail with the same sentence, and so do the
- * next ones until the wait is over, with nothing sent: each could open the browser's login window.
- * Any other failure is of its own route: the next read goes out.
+ * One `Http` per route, or family of routes, of a server. Each API is one process, so it is asked
+ * one thing at a time. When a read has to leave its server alone, those that wait for it fail with
+ * the same sentence, and so do the next ones until the wait is over, with nothing sent: each could
+ * open the browser's login window. Any other failure is of its own route: the next read goes out.
+ *
+ * A route that hangs may be behind that window, so the first time its server is left alone. When it
+ * hangs again though the server has answered another route since, the server accepts the login and
+ * works: that route alone is left alone, for as long as it hangs.
  *
  * `first` is for the read that matters most, the summary of a pack: it goes before the others that
  * are due, and comes back from a wait before them.
@@ -44,48 +52,85 @@ export function createPacks({
   // They only count: a server that hangs says nothing of the others, and has a wait for its own.
   const places = createGate(AT_ONCE, { together: false });
 
+  /** What is left of a wait, in ms. */
+  function leftOf(wait: Wait): number {
+    // A clock that went back must not stretch the wait by as much: it counts from here.
+    wait.since = Math.min(wait.since, clock.now());
+    const leftMs = wait.since + wait.ms - clock.now();
+    if (leftMs > 0) return leftMs;
+    // Over for good: a clock set back later would bring it again.
+    wait.ms = 0;
+    return 0;
+  }
+
   function createServer(): (first: boolean) => Http {
     const turn = createGate(1, { together: false });
-    let alone: { error: ReadError; since: number; ms: number } | null = null;
+    let alone: Wait | null = null;
+    /** How many answers it has given, a refusal being one too. */
+    let answers = 0;
 
-    /**
-     * Throws the failure that has the server left alone, while its wait lasts. `unasked` for a read
-     * that is not the one that failed.
-     */
-    function checkWait(first: boolean, unasked: boolean) {
-      if (alone === null) return;
-      // A clock that went back must not stretch the wait by as much: it counts from here.
-      alone.since = Math.min(alone.since, clock.now());
-      const leftMs = alone.since + alone.ms - clock.now();
-      if (leftMs <= 0) {
-        // Forgotten: a clock set back later would bring it again.
-        alone = null;
-        return;
+    return (first) => {
+      /** The wait of this route alone. */
+      let own: Wait | null = null;
+      /** How many answers the server had given at the last hang; null once this route answers. */
+      let hungAt: number | null = null;
+
+      /** Throws the failure of a wait that lasts. `unasked` when another read began it. */
+      function checkWait(wait: Wait | null, afterMs: number, unasked: boolean) {
+        if (wait === null) return;
+        const leftMs = leftOf(wait);
+        if (leftMs === 0) return;
+        const { kind, message, refusedLogin } = wait.error;
+        throw new ReadError(kind, message, { waitMs: leftMs + afterMs, refusedLogin, unasked });
       }
-      const { kind, message, refusedLogin } = alone.error;
-      const waitMs = leftMs + (first ? 0 : LISTS_AFTER_MS);
-      throw new ReadError(kind, message, { waitMs, refusedLogin, unasked });
-    }
+      function checkServer(unasked: boolean) {
+        const place = first ? 0 : hungAt === null ? 1 : 2;
+        checkWait(alone, place * LISTS_AFTER_MS, unasked);
+      }
 
-    return (first) => ({
-      json(name, url, check, signal) {
-        // Its server's place first: the read that waits for one of all holds it.
-        const ask = async () => {
-          // Here and not before its turn: the read before it may have begun a wait.
-          checkWait(first, true);
-          try {
-            return await places(signal, () => http.json(name, url, check, signal));
-          } catch (error) {
-            if (error instanceof ReadError && error.waitMs !== undefined) {
-              alone = { error, since: clock.now(), ms: error.waitMs };
-              checkWait(first, false);
-            }
-            throw error;
+      function answered() {
+        answers += 1;
+        hungAt = null;
+      }
+      /** Begins the wait that a failure asks for, and throws that of the server. */
+      function leaveAlone(error: ReadError, ms: number) {
+        const wait = { error, since: clock.now(), ms };
+        // A 401 is of the login, whatever the route.
+        if (!error.refusedLogin) {
+          const works = hungAt !== null && answers > hungAt;
+          hungAt = answers;
+          if (works) {
+            own = wait;
+            return;
           }
-        };
-        return turn(signal, ask, { first });
-      },
-    });
+        }
+        alone = wait;
+        checkServer(false);
+      }
+
+      return {
+        json(name, url, check, signal) {
+          // Its server's place first: the read that waits for one of all holds it.
+          const ask = async () => {
+            // Here and not before its turn: the read before it may have begun a wait.
+            checkServer(true);
+            checkWait(own, 0, false);
+            try {
+              const answer = await places(signal, () => http.json(name, url, check, signal));
+              answered();
+              return answer;
+            } catch (error) {
+              if (error instanceof ReadError) {
+                if (error.kind !== 'down') answered();
+                else if (error.waitMs !== undefined) leaveAlone(error, error.waitMs);
+              }
+              throw error;
+            }
+          };
+          return turn(signal, ask, { first });
+        },
+      };
+    };
   }
 
   const servers: Record<PackServer, (first: boolean) => Http> = {
