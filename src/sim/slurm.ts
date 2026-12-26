@@ -163,25 +163,6 @@ export function endJob(w: World, job: SimJob): void {
   w.running.delete(job.id);
 }
 
-/** Takes a running job off its nodes and puts it at the head of the queue, reason `Requeued`. */
-function requeue(w: World, job: SimJob): void {
-  const cpus = host(w, job.nodes[0]).slurm!.cpus;
-  endJob(w, job);
-  w.pending.unshift({
-    id: job.id,
-    name: job.name,
-    user: job.user,
-    account: job.account,
-    partition: job.partition,
-    nodeCount: job.nodes.length,
-    perNode: job.per,
-    shared: job.per < cpus,
-    submit: job.submit,
-    reason: 'Requeued',
-    pinned: job.pinned,
-  });
-}
-
 // The partition of a job, drawn: 70% of the jobs are for the CPU nodes.
 const kind = (w: World) => (w.rand() < 0.7 ? 'cpu' : 'gpu');
 
@@ -327,16 +308,4 @@ export function restoreNode(w: World, h: SimHost): void {
   const node = h.slurm!;
   if (node.down && node.reason === 'Not responding' && slurmdAnswers(w, h))
     Object.assign(node, { down: false, reason: '', reasonAt: null });
-}
-
-/**
- * Drains a node for the Supervision on_fail command: the node goes out of production with
- * `reason` as it is, and the jobs it runs are requeued.
- */
-export function drainAndRequeue(w: World, h: SimHost, reason: string): void {
-  const node = h.slurm!;
-  node.drain = true;
-  node.reason = reason;
-  node.reasonAt = w.now;
-  for (const id of [...node.jobs]) requeue(w, w.running.get(id)!);
 }

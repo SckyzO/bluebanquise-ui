@@ -200,7 +200,7 @@ const gpu: Scenario = {
       label: 'Supervision probe fails, on_fail drains g042',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `${GPU_HOST} in error in Supervision and drained in Slurm, GPU 2 still at 92 °C: BlueBanquiseHostError on ${GPU_HOST}, critical, 1 min after the error.`,
+        text: `${GPU_HOST} in error in Supervision and draining in Slurm while its job goes on, GPU 2 still at 92 °C: BlueBanquiseHostError on ${GPU_HOST}, critical, 1 min after the error.`,
         alert: { name: 'BlueBanquiseHostError', hosts: GPU_HOST },
       },
       run: ({ w, later }) => {
@@ -244,7 +244,7 @@ const gpu: Scenario = {
       label: 'GPU swapped, power reset through the BMC',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `${GPU_HOST} reboots: DemoGPUThermalThrottling and DemoGPUXidError resolve, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
+        text: `${GPU_HOST} reboots, which ends its job: DemoGPUThermalThrottling and DemoGPUXidError resolve, then HostSystemReboot on ${GPU_HOST}, warning, after 1 min.`,
         alert: { name: 'HostSystemReboot', hosts: GPU_HOST },
       },
       run: ({ w, run, store }) => {

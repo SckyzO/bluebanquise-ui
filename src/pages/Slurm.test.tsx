@@ -643,6 +643,12 @@ describe('the KPI row', () => {
     ),
   ];
 
+  it('counts the running and the pending jobs, and no requeue: Slurm gives no such reason', () => {
+    renderSlurm();
+    expect(screen.getByText(/^\d+ running$/)).toBeInTheDocument();
+    expect(screen.getByText(/^\d+ pending$/)).toBeInTheDocument();
+  });
+
   it('puts GPUs allocated after CPUs allocated', async () => {
     await renderKpis();
     expect(labels()).toEqual([

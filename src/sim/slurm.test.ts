@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { serialize } from './serialize';
 import { slurmSummary } from './serialize/slurm';
-import { drainAndRequeue, endJob, spawnJob, slurmState } from './slurm';
+import { endJob, spawnJob, slurmState } from './slurm';
 import { power } from './operation';
 import { drain, notDown, resume } from './slurm-actions';
 import { STEPS } from './steps';
@@ -610,15 +610,15 @@ describe('the scheduler', () => {
 });
 
 describe('an on_fail drain', () => {
-  it('requeues the node\'s running jobs at the head of the queue, reason "Requeued"', () => {
+  it('lets the jobs of the node end and gives it no new one, as a drain does', () => {
     const w = createWorld(NOW);
-    const name = slurmNodes(w).find(
-      (h) => h.slurm!.jobs.length >= 2 && h.sup.maintenance === null && !h.slurm!.drain
-    )!.inv.name;
-    const h = host(w, name);
+    const h = slurmNodes(w).find(
+      (n) => n.slurm!.jobs.length >= 2 && n.sup.maintenance === null && !n.slurm!.drain
+    )!;
+    const { name } = h.inv;
+    const { alloc, gpuAlloc } = h.slurm!;
     const ids = [...h.slurm!.jobs];
-    const others = w.pending.map((p) => p.id);
-    const running = w.running.size;
+    const queue = w.pending.map((p) => p.id);
     h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
     probePass(w, h, NOW);
     advance(w, NOW + 1600);
@@ -626,40 +626,18 @@ describe('an on_fail drain', () => {
     expect(h.slurm).toMatchObject({
       drain: true,
       reason: '[supervision] ssh_check_services',
-      alloc: 0,
-      jobs: [],
+      jobs: ids,
+      alloc,
+      gpuAlloc,
     });
-    expect(
-      w.pending
-        .slice(0, ids.length)
-        .map((p) => p.id)
-        .sort()
-    ).toEqual([...ids].sort());
-    expect(w.pending.slice(ids.length).map((p) => p.id)).toEqual(others);
-    expect(w.pending.slice(0, ids.length).every((p) => p.reason === 'Requeued')).toBe(true);
-    expect(w.running.size).toBe(running - ids.length);
-    expect(slurmText(w, name)).toBe('drained: [supervision] ssh_check_services');
-    // Every node of a requeued job is free again: the allocation still matches the running jobs.
-    expect([...w.running.values()].reduce((a, j) => a + j.cpus, 0)).toBe(
-      slurmNodes(w).reduce((a, n) => a + n.slurm!.alloc, 0)
-    );
-    const seen = snapshot(w);
-    expect(seen.jobs.pending.slice(0, ids.length).map((j) => j.reason)).toEqual(
-      ids.map(() => 'Requeued')
-    );
-    expect(seen.jobs.running.some((j) => ids.includes(j.id))).toBe(false);
-  });
+    expect(w.pending.map((p) => p.id)).toEqual(queue);
+    expect(slurmText(w, name)).toBe('draining: [supervision] ssh_check_services');
 
-  it('keeps the pinned job pinned when it is requeued, and starts it again elsewhere', () => {
-    const w = createWorld(NOW);
-    const h = host(w, 'g042');
-    h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
-    probePass(w, h, NOW);
-    advance(w, NOW + 1600);
-    expect(w.pending[0]).toMatchObject({ id: 48107, reason: 'Requeued', pinned: true });
-    for (let i = 1; i <= 600; i++) tick(w, NOW + i * 1000, STEPS);
-    expect(w.running.get(48107)).toMatchObject({ pinned: true });
-    expect(w.running.get(48107)!.nodes).not.toContain('g042');
+    endJob(w, w.running.get(ids[0])!);
+    for (let i = 1; i <= 120; i++) tick(w, NOW + i * 1000, STEPS);
+    expect(ids).toEqual(expect.arrayContaining(h.slurm!.jobs));
+    for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
+    expect(slurmText(w, name)).toBe('drained: [supervision] ssh_check_services');
   });
 });
 
@@ -765,7 +743,7 @@ describe('GPU allocation', () => {
     expect(node.gpuAlloc).toBe(gpus);
   });
 
-  it('gives the GPUs back when the job ends, and when it is requeued', () => {
+  it('gives the GPUs back when the job ends', () => {
     const w = createWorld(NOW);
     emptyAll(w);
     const a = spawnJob(w, request('gpu', 24, true), NOW)!;
@@ -775,7 +753,7 @@ describe('GPU allocation', () => {
     expect(node.gpuAlloc).toBe(3);
     endJob(w, a);
     expect(node.gpuAlloc).toBe(2);
-    drainAndRequeue(w, host(w, b.nodes[0]), 'test');
+    endJob(w, b);
     expect(node.gpuAlloc).toBe(0);
     expect(node.alloc).toBe(0);
   });
