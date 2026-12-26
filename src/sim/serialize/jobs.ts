@@ -56,11 +56,12 @@ export function packJobs(w: World): PackJobs {
       message: jobMessage(j),
       started: seconds(j.started),
       ended: j.ended === null ? null : seconds(j.ended),
-      ...(j.reason !== '' && { reason: j.reason }),
+      // The Slurm pack writes a null reason where there is none, the others no field.
+      ...(j.reason !== '' ? { reason: j.reason } : j.pack === 'slurm' && { reason: null }),
       ...(!isProbeJob(j) && {
-        // The Operation worker writes the results once the tool has done every host.
+        // The Operation and Slurm workers write the results once every host is done.
         results:
-          j.pack === 'operation' && j.state === 'running'
+          j.pack !== 'supervision' && j.state === 'running'
             ? {}
             : Object.fromEntries(Object.entries(j.results).map(([h, r]) => [h, { ...r }])),
       }),

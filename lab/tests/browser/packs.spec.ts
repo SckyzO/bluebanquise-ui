@@ -133,8 +133,8 @@ test.describe('an operator', () => {
       await expect(row).toHaveCount(0);
 
       const reason = 'read by the lab test';
-      // Before it is sent: a lost answer must not leave the node drained. The pack takes the resume
-      // of a node that is not.
+      // Before it is sent: a lost answer must not leave the node drained. The pack accepts the
+      // resume of a node that is not, and its job fails.
       drained = node;
       await send('slurm/api/drain', { hosts: node, reason });
       // The pack's jobs are read every 30 s.

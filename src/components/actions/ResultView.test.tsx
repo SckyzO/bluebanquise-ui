@@ -21,7 +21,7 @@ afterEach(() => {
 
 const FOUR = ['c301', 'c302', 'c303', 'c304'];
 const REASON = 'HostHighTemperature in rack r10, checking the cooling';
-const DRAINED = { ok: true, detail: 'drained, 2 jobs still running' };
+const DRAINED = { ok: true, detail: 'drained' };
 const REFUSED = { ok: false, detail: 'Slurm refused: the node is in reservation maint_r04' };
 
 const sentDrain = (hosts = FOUR): DialogSent => ({
@@ -88,7 +88,7 @@ describe('ResultView', () => {
     expect(screen.getByText('Sent at 11:21 UTC by jdoe')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
 
-    expect(row('c301')).toHaveTextContent('c301Done: drained, 2 jobs still running');
+    expect(row('c301')).toHaveTextContent('c301Done: drained');
     expect(row('c302')).toHaveTextContent(`c302Failed: ${REFUSED.detail}`);
     // A retry is a new result: while c303 and c304 run, it would hide the one being watched.
     expect(within(row('c302')).queryByRole('button')).not.toBeInTheDocument();
