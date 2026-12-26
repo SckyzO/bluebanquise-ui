@@ -114,11 +114,8 @@ export function Palette({
   });
 
   // Cosmos gives the focus back to what had it when the palette opened, and so does a dialog that
-  // an item opens. Two cases are left to the palette.
-  // A dialog that opens in the update that closes the palette loses the focus (Cosmos 0.13): the
-  // palette's trap pulls it back, then the palette hands it to its opener, behind the dialog. What
-  // an item opens waits until the palette has closed, and so does a jump: the leave guard of
-  // Settings may stop it with a dialog.
+  // an item opens. A jump is left to the palette: it waits until the palette has closed, so that
+  // the page it opens takes the focus last.
   const afterClose = useRef<(() => void) | null>(null);
   const jumpTo = useRef<string | null>(null);
   useEffect(() => {
@@ -158,19 +155,13 @@ export function Palette({
     close();
   };
   const choose = (item: MenuItem) => {
-    afterClose.current = () => setRequest({ item });
+    setRequest({ item });
     close();
   };
 
   // The value is what cmdk filters on: the typed set stays in it, so the actions never vanish.
   const valueOf = (what: string) => `${query} ${what}`;
 
-  // cmdk moves the enabled items of a group to its end as it sorts what is typed, and leaves the
-  // disabled ones where they were, so in one group a disabled action would rise above the others.
-  // The disabled ones go in a group of their own, after the enabled ones (docs/cosmos-ports.md).
-  const usable = offered.filter(({ item }) => item.disabled === null);
-  const unusable = offered.filter(({ item }) => item.disabled !== null);
-  const nodesText = set === null ? '' : `${set.length} node${set.length > 1 ? 's' : ''}: `;
   const setItem = ({ item, icon, words }: (typeof offered)[number]) => (
     <CommandPalette.Item
       key={item.key}
@@ -228,7 +219,7 @@ export function Palette({
               // The caption is drawn in capitals: the set keeps its own case.
               heading={
                 <>
-                  {nodesText}
+                  {`${set.length} node${set.length > 1 ? 's' : ''}: `}
                   <span className="font-mono normal-case">{fold(set)}</span>
                 </>
               }
@@ -253,20 +244,7 @@ export function Palette({
                   {menuLabel('probe')}
                 </CommandPalette.Item>
               )}
-              {usable.map(setItem)}
-            </CommandPalette.Group>
-          )}
-          {unusable.length > 0 && set !== null && (
-            <CommandPalette.Group
-              value="node set, disabled"
-              // The eye reads the disabled actions as the set's, its caption right above them. A
-              // screen reader browsing the list hears this group's own name, said in its own case.
-              className="[&_[cmdk-group-heading]]:sr-only"
-              heading={
-                <span className="normal-case">{`${nodesText}${fold(set)}, not available`}</span>
-              }
-            >
-              {unusable.map(setItem)}
+              {offered.map(setItem)}
             </CommandPalette.Group>
           )}
           {(pages.length > 0 || showSettings || showProfile) && (
@@ -325,7 +303,7 @@ export function Palette({
                 icon={Keyboard}
                 value="help Keyboard shortcuts keys ?"
                 onSelect={() => {
-                  afterClose.current = onShowShortcuts;
+                  onShowShortcuts();
                   close();
                 }}
               >
