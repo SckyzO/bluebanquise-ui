@@ -519,6 +519,16 @@ describe('a console read on from the last answer', () => {
     expect(consoleWire(h, { ...whole, inode: whole.inode + 1 })).toEqual(whole);
     expect(consoleWire(h, { ...whole, offset: whole.offset + 1 })).toEqual(whole);
   });
+
+  it('starts again in a world made later, whose log is another one', () => {
+    const { h: old } = setup();
+    const w = createWorld(NOW + 60_000);
+    const h = host(w, 'c001');
+    // Longer than the old log: the offset alone would read on.
+    consolePush(w, h, 'root');
+    expect(consoleWire(h, consoleWire(old))).toEqual(consoleWire(h));
+    expect(consoleWire(h).reset).toBe(true);
+  });
 });
 
 describe('upAt', () => {
