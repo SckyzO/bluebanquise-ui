@@ -17,7 +17,7 @@ Screens, as the demo has them:
   - Each source tile says, on a line under its title, whether its data still comes in: "Updated 12 seconds ago" while it is fresh, "Stale" with the age once it is older than three refresh intervals, "No data yet" when the source never answered. Hover or focus the time for the full time of the data. A pack's tile has an info mark after its title with its refresh period and version. A stale or silent source shows no state badge. None of it says anything about the state of the hosts.
 - **Hosts**: every host, by state, group, rack and pack. For an operator, the page has two tabs.
   - **Hosts** lists the hosts. Chips pick the states, a search and the column filters narrow the list, and `?group=` keeps the hosts of one inventory group, with a tag that removes it.
-  - **Groups** lists the inventory groups that have a block in `bluebanquise_supervision_checks`, in merge order. Each row shows what the group sets by itself, before any merge: its probes with their arguments, the drift check, the on-fail action and the SSH user. Chips pick a kind (function, hardware, OS or custom), and a search covers the names of the groups and of the probes. A click on a group lists its hosts. It is read only.
+  - **Groups** lists the inventory groups that have a block in `bluebanquise_supervision_checks`, in merge order. Each row shows what the group sets by itself, before any merge: its probes with their arguments, the drift check, the on-fail action and the SSH user. Chips pick a kind (function, hardware, OS or custom), and a search covers the names of the groups and of the probes. A click on a group lists its hosts. On a phone each group is a card. It is read only.
 - **Host page**: one host. The header is the one every page has, the same on every section: the host's name, its groups, OS, rack and address, then the verdict as a badge (In production, Out of production: N to fix, or State unknown), in a colour that follows risk by default (`BBUI_HOST_VERDICT_COLOR`, also in Settings › Pages), a line that says why, who is on it, and Open in: icon buttons for Grafana, Loki, Prometheus and Alertmanager. It holds Probe now, Power and Actions (Supervision, Slurm and, for an admin, inventory) on its first line; the verdict, the why line, who is on it and Open in take a line of their own under them, Open in at its end. The four system tiles and a row of links to eight sections, nine on a host with GPUs, follow on every section, so the top stays in place from one section to another, each at its own URL (`/hosts/c017`, then `/hosts/c017/probes` and so on): Overview (the to-do card out of production, then the cards: three columns from 1880 px of content (probes and jobs; metrics, the GPUs card on a host with GPUs, and logs; the Journal and identity), two below, one on a phone), Probes, Metrics (with [the thresholds of the alert rules](#the-thresholds-of-a-hosts-charts) on memory and temperature), GPUs (a host with GPUs only: a table of each GPU now with its totals, then a chart per metric, one line per GPU, with the `ssh_check_gpu_nvidia` probe's threshold on the temperature; its link counts the GPUs in trouble), Jobs, Journal, Logs, Console and Inventory. Out of production, the next step and how far the way back has gone open every section but the Overview, which has the to-do card instead. The Journal merges the host's notes, its logbook and its events, newest first; the Overview card shows the last 24 h, and the Journal shows everything, with a filter. An old `?tab=` link still lands on its section. Notes, claims and the logbook are kept in the simulated BBUI store.
   - **Probes**: every check of the last pass, failed first, with its arguments and the output of a failed one. Beside the list, or under it on a narrow page, **Where the probes come from** shows the host's inventory groups in merge order: the probes, drift check, on-fail command and SSH user each one sets, the values that lost and the group that wins, then the result. Pointing at a group, or focusing its host count, lights its checks in the list; the count links to the hosts of the group. It is read only.
   - **I'm on it**: while the host has something to handle, or someone is on it, a line under the header says who. "I'm on it" claims the host, "I'm done" lets it go, and "Take over" takes someone else's claim after asking first. A claim ends on its own once the host is back in production with no alert firing.
@@ -652,7 +652,7 @@ The Director also opens at load with `http://localhost:8080/?director=1`. The sh
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it. The sort, the page and the column filters of the hosts table, and the kind, the search and the sort of the Groups tab, are not in the URL: they last while the Hosts page is open, from one tab to the other.
 
 Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. On Alerts, a filter saved on the Rules tab opens that tab. The saved filters are also in the command palette (Ctrl + K) and in Profile, Saved filters, with Open, Rename and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Profile still lists it, so it can be deleted.
 
@@ -844,11 +844,11 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision and Operation packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. Slurm and the federator are not compared yet.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source: they play 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
 
 ```bash
 make build-image  # once: the comparison runs in the dev image
-make lab-packs    # the comparison: about two minutes once the images are built
+make lab-packs    # the comparison: about four minutes once the images are built
 ```
 
 It publishes nothing and removes its containers when it ends. Run it when `lab/site/` or `src/sim/` changes what a pack answers, and when the pinned commit moves. What each side answered stays in `dist-lab/packs/`.
@@ -864,18 +864,18 @@ gpu-xid/host, gpu-lost/host
     lab:  1
 ```
 
-The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts` and `operation.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
+The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts`, `operation.ts` and `slurm.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
 The text of a console is not compared. No `conmand` runs, so the text of the real side is one that `lab/packs/` writes itself. In its place, each side says where the text starts: `from the start`, `what is new`, or empty when there is none. It is replaced before the files are written, so `dist-lab/packs/` does not hold the text either.
 
-The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, when an exception matches nothing, and when the container of the packs or of the BMCs has stopped, even after the last answer. The calls that the BMCs refused are shown after the report and do not fail the run: a new version of the packs may ask for something that `lab/packs/node/bmc.py` does not play.
+The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, when an exception matches nothing, and when the container of the packs or of the BMCs has stopped, even after the last answer. The calls that the BMCs refused and the command lines that Slurm's stand-ins refused are shown after the report and do not fail the run: a new version of the packs may ask for something that `lab/packs/node/bmc.py` or `lab/packs/image/slurm/lab-slurm` does not play.
 
 ### Settling a difference
 
 - **BBUI reads the field, or will:** fix the lab, with a unit test.
 - **BBUI does not, or the lab is ahead on purpose:** add an exception to the pack's list in `lab/packs/exceptions.ts`, with its reason. It holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
 
-An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `supervision.real.json`, `supervision.lab.json`, `operation.real.json` and `operation.lab.json` from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
+An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `<pack>.real.json` and `<pack>.lab.json`, for `supervision`, `operation` and `slurm`, from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
 
 ### Moving the pinned commit
 
@@ -890,7 +890,7 @@ make lab-packs-up PACKS_DIR=../bluebanquise
 make lab-packs PACKS_DIR=../bluebanquise
 ```
 
-`make lab-packs-up` prints the address of each pack, and the commands that set a fault or write to a console by hand. The accounts are those of [the lab](#accounts). What a node, its BMC and its console do is set by files in `/faults/`:
+`make lab-packs-up` prints the address of each pack, and the commands that set a fault or write to a console by hand. The accounts are those of [the lab](#accounts). What a node, its BMC, its console and Slurm do is set by files in `/faults/`:
 
 | File                 | Content                                                | Effect                                                                   |
 | -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -899,13 +899,15 @@ make lab-packs PACKS_DIR=../bluebanquise
 | `<host>/stopped`     | One service per line                                   | `systemctl` says these services are inactive                             |
 | `<host>/no-ssh`      | Empty                                                  | The node refuses SSH                                                     |
 | `<host>/bmc`         | `dead` or `slow`                                       | The BMC closes the connection, or holds each request until the file goes |
+| `<host>/slurm`       | `job` or `down`, one per line                          | `job`: a job runs on the node. `down`: Slurm loses it, drained or not    |
+| `slurm-ctld`         | `slow` or `dead`                                       | Slurm's commands wait until the file goes, or fail                       |
 | `console/<host>.log` | The lines of the console                               | Operation serves them; without the file, the host has no console log     |
 
-The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file.
+The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file. Slurm's three commands are one file, `lab/packs/image/slurm/lab-slurm`, which keeps the state of the nodes: one that went down stays down once its file goes, until a resume. A probe that finds a new error drains its node there: Supervision's `on_fail` calls `scontrol`.
 
 ### Memory
 
-The limits of the comparison's containers add up to 1.7 GiB. The packs' container peaked at 184 MiB during a run, and at 267 MiB under bursts of logins.
+The limits of the comparison's containers add up to 1.75 GiB. The packs' container peaked at 211 MiB during a run, at 307 MiB under a burst of logins to one pack, and at 527 MiB under bursts to the three at once.
 
 ## CI and release
 

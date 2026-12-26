@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState, type ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { filterInput } from '../../app/shortcuts';
 import type { ProbeGroup } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
-import { GroupsTab } from './GroupsTab';
+import { GroupsTab, type GroupsView } from './GroupsTab';
 
 let simulated: ProbeGroup[];
 beforeAll(async () => {
@@ -37,12 +38,24 @@ const custom = (over: Partial<ProbeGroup>): ProbeGroup => ({
   ...over,
 });
 
+/** The tab with its view kept, as the page does. */
+function Kept(props: Omit<ComponentProps<typeof GroupsTab>, 'view' | 'onViewChange'>) {
+  const [view, setView] = useState<GroupsView>({ kind: null, search: '', sort: null });
+  return (
+    <GroupsTab
+      {...props}
+      view={view}
+      onViewChange={(change) => setView((current) => ({ ...current, ...change }))}
+    />
+  );
+}
+
 function renderTab(groups: ProbeGroup[] | null = simulated, error: string | null = null) {
   const onRetry = vi.fn();
   // Opened with parameters, which the links must not keep.
   render(
     <MemoryRouter initialEntries={['/hosts?tab=groups&state=error&q=c0']}>
-      <GroupsTab groups={groups} error={error} onRetry={onRetry} />
+      <Kept groups={groups} error={error} onRetry={onRetry} />
     </MemoryRouter>
   );
   return { onRetry };
@@ -58,6 +71,8 @@ const cell = (group: string, column: string) => {
   const at = screen.getAllByRole('columnheader').findIndex((h) => h.textContent === column);
   return cells(rowOf(group))[at]!;
 };
+/** The table, without the cards of a phone: jsdom draws both. */
+const table = () => within(screen.getByRole('table'));
 const chip = (name: string) => screen.getByRole('button', { name });
 const search = (value: string) =>
   fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
@@ -131,6 +146,29 @@ describe('the rows', () => {
   });
 });
 
+describe('the cards of a phone', () => {
+  it('are the groups in the same order, named by a link, with what each sets', () => {
+    renderTab();
+    const cards = within(screen.getByRole('list', { name: 'Groups' }))
+      .getAllByRole('listitem')
+      .filter((li) => li.dataset.rowKey !== undefined);
+    expect(cards.map((c) => c.dataset.rowKey)).toEqual(IN_MERGE_ORDER);
+    const gpu = within(cards[1]!);
+    expect(gpu.getByRole('link', { name: 'fn_gpu' })).toHaveAttribute(
+      'href',
+      '/hosts?group=fn_gpu'
+    );
+    expect(gpu.getAllByRole('term').map((t) => t.textContent)).toEqual([
+      'Kind',
+      'Hosts',
+      'Probes',
+      'Drift check',
+      'On fail',
+      'SSH user',
+    ]);
+  });
+});
+
 describe('the on-fail command', () => {
   it('shows in full on keyboard focus', () => {
     renderTab();
@@ -149,7 +187,7 @@ describe('the on-fail command', () => {
   it('is only Yes when it does not drain a Slurm node', () => {
     renderTab([custom({ onFail: '/usr/local/bin/page-someone' })]);
     expect(cell('site_custom', 'On fail')).toHaveTextContent(/^Yes$/);
-    expect(tooltipOf(screen.getByText('Yes'))).toHaveTextContent(
+    expect(tooltipOf(table().getByText('Yes'))).toHaveTextContent(
       /^\/usr\/local\/bin\/page-someone$/
     );
   });
@@ -167,7 +205,7 @@ describe('the links to the hosts of a group', () => {
 
   it('count one host as one, and keep the name whole in the URL', () => {
     renderTab([custom({ name: 'a&b', hosts: ['c001'] })]);
-    expect(screen.getByRole('link', { name: '1 host' })).toHaveAttribute(
+    expect(table().getByRole('link', { name: '1 host' })).toHaveAttribute(
       'href',
       '/hosts?group=a%26b'
     );
@@ -234,8 +272,8 @@ describe('the search', () => {
         .map((r) => r.textContent)
         .join()
     ).not.toContain('hw_dell_xe8640');
-    expect(screen.getByText('No group matches these filters')).toBeInTheDocument();
-    expect(screen.getByText('Clear the search or the kind chip to see more.')).toBeInTheDocument();
+    expect(table().getByText('No group matches these filters')).toBeInTheDocument();
+    expect(table().getByText('Clear the search or the kind chip to see more.')).toBeInTheDocument();
   });
 });
 
@@ -244,7 +282,7 @@ describe('Clear filters', () => {
     renderTab();
     fireEvent.click(chip('OS (1)'));
     search('pcie');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(table().getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(chip('All (12)')).toHaveAttribute('aria-pressed', 'true');
     expect(names()).toEqual(IN_MERGE_ORDER);
@@ -305,10 +343,12 @@ describe('without the groups', () => {
     expect(screen.queryByRole('table')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+    // The button goes with the error: the list, which stays, has the focus.
+    expect(screen.getByRole('group', { name: 'Group list' })).toHaveFocus();
   });
 
   it('says so when no group sets anything', () => {
     renderTab([]);
-    expect(screen.getByText('No group sets a probe')).toBeInTheDocument();
+    expect(table().getByText('No group sets a probe')).toBeInTheDocument();
   });
 });

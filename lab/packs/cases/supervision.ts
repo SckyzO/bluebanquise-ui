@@ -8,7 +8,7 @@ import { gpuAbove, nextStep, power, reset, select } from '../world.ts';
 import { expectedCases, type Situation } from './situation.ts';
 
 const NODES = ['c001', 'c002', 'g001'];
-const EXT4 = 'crit|EXT4-fs error (device nvme0n1p3)';
+export const EXT4 = 'crit|EXT4-fs error (device nvme0n1p3)';
 const XID = 'err|NVRM: Xid (PCI:0000:c1:00): 79, pid=0, name=, GPU has fallen off the bus.';
 
 const on = (method: string, action: string, status: number, more: Partial<Step> = {}): Step => ({
@@ -31,7 +31,7 @@ const stopMaintenance = (status: number) =>
 const probe = on('POST', 'probe', 202, { json: {}, follow: true });
 
 /** The real nodes healthy again: no fault, no maintenance, no error left to acknowledge. */
-async function cleanNodes(c: SupervisionClient): Promise<void> {
+export async function cleanNodes(c: SupervisionClient): Promise<void> {
   NODES.forEach((host) => clearFaults(host));
   for (const { host, state, latched, maintenance } of await c.hosts()) {
     if (maintenance) await c.write(host, stopMaintenance(200));
@@ -185,7 +185,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
       },
     },
     names: { ssh_check_dmesg_errors: /EXT4-fs error/ },
-    events: ['Error'],
+    events: ['Error', 'Action'],
     cases: [{ name: 'probe', step: probe }],
   },
   {
@@ -210,7 +210,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
       },
     },
     names: { ssh_check_services: /SSH connection to the host failed/ },
-    events: ['Error'],
+    events: ['Error', 'Action'],
     cases: [{ name: 'probe', step: probe }],
   },
   {
@@ -230,7 +230,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
         await c.probe('c002');
       },
     },
-    events: ['Error'],
+    events: ['Error', 'Action'],
     cases: [{ name: 'acknowledge', step: acknowledge }],
   },
   {
@@ -256,7 +256,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
       },
     },
     names: { check_bmc: /Could not read Systems|no answer from/ },
-    events: ['Error'],
+    events: ['Error', 'Action'],
   },
   {
     name: 'gpu-hot',
@@ -305,7 +305,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
       },
     },
     names: { ssh_check_gpu_nvidia: /Xid/ },
-    events: ['Error'],
+    events: ['Error', 'Action'],
   },
   {
     name: 'gpu-lost',
@@ -330,7 +330,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
       },
     },
     names: { ssh_check_gpu_nvidia: /Xid/ },
-    events: ['Error'],
+    events: ['Error', 'Action'],
   },
   {
     // The events the lab's world starts with, against those of the same error.
@@ -346,7 +346,7 @@ export const SITUATIONS: Situation<SupervisionClient>[] = [
     },
     lab: { host: 'c017', prepare: newWorld },
     reads: 'events',
-    events: ['Error'],
+    events: ['Error', 'Action'],
   },
 ];
 

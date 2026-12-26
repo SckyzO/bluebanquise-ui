@@ -4,10 +4,14 @@ import { axeViolations } from './axe';
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
 
+const onPhone = (page: Page) => page.viewportSize()!.width === 390;
+
 const PAGES = [
   {
     url: '/hosts?tab=groups',
-    ready: (page: Page) => page.getByRole('table', { name: 'Groups' }).getByText('rack_g03'),
+    // The table, and on a phone the cards in its place.
+    ready: (page: Page) =>
+      page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Groups' }).getByText('rack_g03'),
   },
   { url: '/hosts?group=rack_g03', ready: (page: Page) => page.getByText('16 of 488 hosts') },
   {

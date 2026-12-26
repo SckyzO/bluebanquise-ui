@@ -8,8 +8,8 @@
 #         side gave stays in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
 #         It also fails when the packs or the BMCs have stopped, even with every answer in.
 #   up    The real packs, their three nodes and the BMCs, without the lab's side (make lab-packs-up),
-#         on 127.0.0.1:18180, one per machine. The probe daemon and Operation's worker start once the
-#         nodes answer.
+#         on 127.0.0.1:18180, one per machine. The probe daemon and the workers of Operation and of
+#         Slurm start once the nodes answer.
 #   down  The packs of up stopped, and their volume dropped (make lab-packs-down).
 #   clean-image The packs' and the nodes' images removed (make clean-lab-packs). The site's is
 #         lab-image's.
@@ -116,6 +116,12 @@ packs_test() {
     echo "lab-packs: the log of the BMCs is not empty. They write the calls that they refuse (upstream may ask for something new) and their own errors:" >&2
     cat "$LAB_PACKS_RESULTS/bmc.log" >&2
   fi
+  local refused
+  refused=$(grep -F 'lab-slurm: refused' "$LAB_PACKS_RESULTS/packs.log" || true)
+  if [ -n "$refused" ]; then
+    echo "lab-packs: Slurm's stand-in commands have refused command lines (upstream may ask for something new):" >&2
+    echo "$refused" >&2
+  fi
   # Every answer may be in: a daemon can crash after the last request.
   [ "$status" -ne 0 ] || status=$stopped
   exit "$status"
@@ -171,9 +177,10 @@ packs_up() {
   "${up[@]}" up -d --wait --wait-timeout 60 packs c001 c002 g001 bmc
   # The probe daemon latches an error on a node that does not answer SSH yet. The BMCs answer: up waited.
   # shellcheck disable=SC2016 # The variables are the container's.
-  "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes /faults/start-worker'
+  "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes /faults/start-worker /faults/start-slurm'
   echo "Supervision: http://127.0.0.1:18180/webui/supervision/"
   echo "Operation: http://127.0.0.1:18180/webui/operation/"
+  echo "Slurm: http://127.0.0.1:18180/webui/slurm/"
   echo "Logins: lab/users/users.yml"
   echo "A fault on c001, which its next probe finds:"
   echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'"
@@ -181,6 +188,8 @@ packs_up() {
   echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo dead > /faults/c001/bmc'"
   echo "A line in the console of c001:"
   echo "  docker compose -p $up_project exec packs sh -c 'echo \"c001 login:\" >> /faults/console/c001.log'"
+  echo "A job on c001, until that file goes:"
+  echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo job > /faults/c001/slurm'"
 }
 
 case "${1:-}" in

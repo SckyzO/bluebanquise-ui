@@ -1,10 +1,11 @@
 // Operation: the same situations on the real pack and on the lab, and the requests sent in each.
 // The two sides hold different hosts. Situations run in this order, on each side.
-import { until, type Client, type Job, type Step } from '../client.ts';
+import { until, type Client, type Step } from '../client.ts';
 import { addToConsole, clearFaults, openConsole, setFault, startWorker } from '../nodes.ts';
 import type { Run, Seen } from '../seen.ts';
 import { power as switchPower, reset } from '../world.ts';
 import type { Case, Situation } from './situation.ts';
+import { freed, get, given, JOBS, occupy, ofHost, SUMMARY, to, type Hosts } from './steps.ts';
 
 const NODES = ['c001', 'c002', 'g001'];
 /**
@@ -12,29 +13,6 @@ const NODES = ['c001', 'c002', 'g001'];
  * systems, then up to 10 s more for the root, which the report on the failure asks for (debug_bmc).
  */
 const STATE_MS = 40_000;
-const JOB_MS = 30_000;
-
-type Path = Step['path'];
-type Hosts = (host: string) => string;
-
-const to = (
-  method: string,
-  path: string | Path,
-  status: number,
-  more: Partial<Step> = {}
-): Step => ({
-  method,
-  path: typeof path === 'string' ? () => path : path,
-  status,
-  ...more,
-});
-const get = (path: string | Path, status: number, more: Partial<Step> = {}): Step =>
-  to('GET', path, status, more);
-/** A path under the case's host. */
-const ofHost =
-  (rest = ''): Path =>
-  (host) =>
-    `/api/hosts/${host}${rest}`;
 
 /** Of the case's host unless `hosts` says otherwise. An accepted one is followed to its end. */
 const action =
@@ -47,25 +25,8 @@ const action =
 const power = action('power', 'action');
 const boot = action('boot', 'device');
 
-/** The body of an answer that this side has given. */
-const given = (seen: readonly Seen[], name: string): unknown =>
-  seen.find((one) => one.case === name && one.part === 'answer')!.body;
-
 const resetJob = (seen: readonly Seen[]): string =>
   (given(seen, 'power/reset') as { job: string }).job;
-
-/** Leaves out the other hosts of a summary: the lab has 488. */
-const onlyOwn = (body: unknown, host: string): unknown => {
-  const { hosts, ...rest } = body as { hosts: Record<string, unknown> };
-  return { ...rest, hosts: Object.hasOwn(hosts, host) ? { [host]: hosts[host] } : {} };
-};
-
-// What a viewer reads.
-const SUMMARY = get('/api/summary', 200, { user: 'akim', keep: onlyOwn });
-/** The jobs of the host, the newest first. */
-const JOBS = get((host) => `/api/jobs?host=${host}`, 200, {
-  keep: (body) => ({ jobs: (body as { jobs: Job[] }).jobs.slice(0, 1) }),
-});
 
 /** The four answers about the host. `before` runs before the first one. */
 const reads = (consoleStatus = 200, before?: Case<Client>['before']): Case<Client>[] => [
@@ -87,9 +48,6 @@ const says = (c: Client, host: string, text: string): Promise<void> =>
     STATE_MS
   );
 
-const newestJob = async (c: Client, host: string): Promise<Job | undefined> =>
-  ((await c.get(host, JOBS)) as { jobs: Job[] }).jobs[0];
-
 const clearNodes = (): void => NODES.forEach((host) => clearFaults(host));
 
 /**
@@ -101,22 +59,13 @@ async function cleanNodes(c: Client): Promise<void> {
   for (const host of NODES) await says(c, host, 'on');
 }
 
-/** Starts a job that holds c001 for longer than the requests of `busy`, and waits until it runs. */
-async function occupy(c: Client, hosts: string): Promise<void> {
-  await c.write(
-    'c001',
-    power('on', () => hosts)
+/** Holds c001 with a job on `hosts`. */
+const hold = (c: Client, hosts: string): Promise<void> =>
+  occupy(
+    c,
+    power('on', () => hosts),
+    'Running bluebanquise-power'
   );
-  await until(
-    'the job that holds c001 to run',
-    // It waits for the worker first, for a second at most.
-    async () => (await newestJob(c, 'c001'))?.message === 'Running bluebanquise-power',
-    JOB_MS
-  );
-}
-
-const freed = (c: Client): Promise<void> =>
-  until('c001 to be free', async () => (await newestJob(c, 'c001'))?.state !== 'running', JOB_MS);
 
 /** The console of the host, asked with what an earlier answer gave, the first one by default. */
 const consoleSince = (
@@ -268,7 +217,7 @@ export const SITUATIONS: Situation<Client>[] = [
         await cleanNodes(c);
         // No power state is read either while it is slow: nothing here may wait for the summary.
         setFault('g001', 'bmc', 'slow');
-        await occupy(c, 'c001,g001');
+        await hold(c, 'c001,g001');
       },
     },
     lab: {
@@ -276,7 +225,7 @@ export const SITUATIONS: Situation<Client>[] = [
       prepare: async (c) => {
         await reset();
         // 9 batches of 16 hosts, 1.3 s each.
-        await occupy(c, 'c[001,033-160]');
+        await hold(c, 'c[001,033-160]');
       },
     },
     cases: [

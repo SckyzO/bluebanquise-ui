@@ -1,4 +1,4 @@
-import { Card, SegmentedControl, Select } from '@sckyzo/cosmos-react';
+import { Card, SegmentedControl } from '@sckyzo/cosmos-react';
 import { useId, useState } from 'react';
 import { ClusterMap } from '../../components/ClusterMap';
 import { LAYER_LABELS, type Layer } from '../../components/mapLayers';
@@ -49,19 +49,13 @@ export function MapCard() {
                 <p className="text-sm">{`Not on the map: ${leftOut}`}</p>
               )}
             </div>
-            {/* Five layers do not fit a phone's width as a segmented control: a menu there. */}
-            <div className="w-full sm:hidden">
-              <Select
-                aria-label="Map layer"
-                options={options}
-                value={layer}
-                onChange={(e) => setLayer(e.target.value as Layer)}
-              />
-            </div>
-            <div className="hidden sm:block">
+            {/* Five layers do not fit a phone's width as a row: a menu there, as wide as the card. */}
+            <div className="w-full sm:w-auto">
               <SegmentedControl
                 aria-label="Map layer"
                 size="sm"
+                narrow="select"
+                fullWidth
                 options={options}
                 value={layer}
                 onChange={setLayer}

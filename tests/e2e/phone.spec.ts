@@ -101,7 +101,8 @@ const visits: Visit[] = [
     name: 'hosts-groups',
     url: '/hosts?tab=groups',
     ready: async (page) => {
-      await expect(page.getByRole('table', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
+      // The cards, which take the place of the table.
+      await expect(page.getByRole('list', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
     },
   },
   {

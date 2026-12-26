@@ -1,6 +1,6 @@
 // What the runner saw, as ask.ts writes it and report.ts reads it.
 
-export type Pack = 'supervision' | 'operation';
+export type Pack = 'supervision' | 'operation' | 'slurm';
 
 /** The real packs, or the lab's imitation. */
 export type Side = 'real' | 'lab';

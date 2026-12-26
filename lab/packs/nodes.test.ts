@@ -7,9 +7,11 @@ import {
   addToConsole,
   clearFaults,
   openConsole,
+  setController,
   setFault,
   sshAnswers,
   startProbes,
+  startSlurm,
   startWorker,
 } from './nodes.ts';
 
@@ -59,9 +61,23 @@ it('writes the console of a host as conmand does, and adds to it', () => {
   expect(log()).not.toBe('');
 });
 
-it("lets Operation's worker start", () => {
+it("lets Operation's worker start, and Slurm's", () => {
   startWorker(folder);
   expect(existsSync(join(folder, 'start-worker'))).toBe(true);
+  expect(existsSync(join(folder, 'start-slurm'))).toBe(false);
+  startSlurm(folder);
+  expect(existsSync(join(folder, 'start-slurm'))).toBe(true);
+});
+
+it('slows or stops the Slurm controller, and puts it back', () => {
+  const file = join(folder, 'slurm-ctld');
+  setController('slow', folder);
+  expect(readFileSync(file, 'utf8')).toBe('slow\n');
+  setController('dead', folder);
+  expect(readFileSync(file, 'utf8')).toBe('dead\n');
+  setController(null, folder);
+  expect(existsSync(file)).toBe(false);
+  setController(null, folder);
 });
 
 it('takes a node for up only once it speaks SSH', async () => {

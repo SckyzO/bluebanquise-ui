@@ -61,7 +61,10 @@ const visits: Visit[] = [
     name: 'hosts-groups',
     url: '/hosts?tab=groups',
     ready: async (page) => {
-      await expect(page.getByRole('table', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
+      // The table, or the cards of a phone.
+      await expect(
+        page.locator('[aria-label="Groups"]:visible').getByText('rack_g03')
+      ).toBeVisible();
     },
   },
   { name: 'host', url: `/hosts/${HOST}`, ready: hostTiles },

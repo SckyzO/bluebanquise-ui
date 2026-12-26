@@ -27,6 +27,12 @@ COPY --from=collections management /src/management
 RUN /opt/ansible/bin/ansible-galaxy collection install ansible.posix:==2.2.2 community.general:==14.1.0 \
  && /opt/ansible/bin/ansible-galaxy collection install --no-deps /src/infrastructure /src/management
 
+# The user that Slurm's role asks for, and stand-ins for the three commands its pack runs.
+RUN useradd --system --shell /sbin/nologin slurm
+COPY --chmod=755 slurm/lab-slurm /usr/libexec/lab-slurm
+RUN for tool in sinfo squeue scontrol; do ln -s /usr/libexec/lab-slurm /usr/bin/$tool; done \
+ && install -d -o slurm -g slurm /var/lib/lab-slurm
+
 COPY inventory.yml playbook.yml /src/
 RUN cd /src && /opt/ansible/bin/ansible-playbook -i inventory.yml playbook.yml --skip-tags service
 

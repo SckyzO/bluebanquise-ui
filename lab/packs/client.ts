@@ -39,6 +39,16 @@ interface Answer {
   body: unknown;
 }
 
+// Never mg1, which is the packs on one network and the site on the other.
+export const WEBUI: Record<Side, string> = {
+  real: 'http://packs/webui',
+  lab: 'http://apache/webui',
+};
+export const EXPORTER: Record<Side, string> = {
+  real: 'http://packs:9810/metrics',
+  lab: 'http://site:9810/metrics',
+};
+
 /** The headers that are compared. The others say when and by what the answer was made. */
 const HEADERS = ['content-type', 'www-authenticate', 'allow', 'location', 'cache-control'];
 const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE'];

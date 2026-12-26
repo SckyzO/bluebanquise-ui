@@ -23,13 +23,13 @@
 
 Decisions 2 to 5 change what the demo shows, or leave a known gap in it. I confirmed them on 2026-12-26.
 
-1. **Stand-in commands, no real `slurmctld`.** The trial below says they are enough. Their rules come from Slurm's source, versions 24.11 and 26.05: they were never compared with a Slurm that runs.
+1. **Stand-in commands, no real `slurmctld`.** The trial below says they are enough. Their rules come from Slurm's source, 22.05 to 26.05. They play 25.11 without accounting, as BlueBanquise's Slurm role sets it up by default, and were never compared with a Slurm that runs.
 2. **The results say what the pack says.** `drained` and `resumed`, in place of `drained (idle)` and `drained, 2 jobs still running`. The pack writes `c001 drained`; BBUI drops the name, which its row already shows. The count of jobs goes, since no site gives it there. The Operations spec (`2026-12-15-operations-page-design.md`) has that count in an example: a gap from an approved design.
 3. **A running job shows no result before it ends,** as decided for Operation. The real worker writes them all at the end. A drain of 33 nodes reads "0/33", then "Success".
 4. **A resume of a node already in production fails.** Slurm refuses it, so the job ends `failed` with Slurm's words, and the other nodes of the job are resumed all the same. BBUI can send one: the form of the Slurm page takes any node, two people can resume the same one, and the menus still offer Resume on a node that is `idle*` after a first resume, since BBUI reads it as Down. In the demo that is c145, for the 5 minutes before Slurm sets it down again.
 5. **Two gaps stay, each an issue of its own:**
    - **The demo's `on_fail` requeues the jobs of the node (#310).** A real drain lets them end. The GPU scenario is built on that requeue: its load falls, and its job waits. Changing it is a change of the scenario.
-   - **A node just resumed is "not responding" (#311)** until its `slurmd` has registered again. The pack says `error`, `idle* (not responding): [jdoe] why`. BBUI reads that as Down, with the reason of the old drain, until its next read. The lab puts the node back at once.
+   - **A node just resumed is "not responding" (#311)** until its `slurmd` has registered again. The pack says `error`, `idle* (not responding): [jdoe] why`. BBUI reads that as Down, with the reason of the old drain where Slurm keeps it, until its next read. The lab puts the node back at once.
 6. **Slurm runs last,** after Supervision and Operation. The run goes from about 2 to about 4 minutes.
 
 ## What the trial settled
@@ -59,7 +59,8 @@ Run on 2026-12-24 with the real pack at the pinned commit, thrown away since. It
 | Resume of a node in production | `failed`, with `scontrol`'s refusal | `success` | 3a, decision 4 |
 | `reason` of a resume | `null` | Absent | 3a |
 | A node just resumed | `idle*`, `error` | `idle`, `ok` | Exception, decision 5 |
-| Reason and its time, after a resume | Kept, until a job starts on the node | Cleared | Exception: BBUI shows them on a node that is out, and in the journal line of an `on_fail` drain. A site keeps the reason in that line after the resume, the demo loses it |
+| Reason and its time, after a resume | Kept until a job starts on the node, by Slurm 23.11 to 25.11 without accounting. The other versions, and accounting, clear them | Cleared | Exception: where Slurm keeps the reason, BBUI still shows it in the journal line of an `on_fail` drain, and on a node just resumed (#311) |
+| A drained node that stops answering | `drained*`, `error`, ` : Not responding` after the reason, a new time | `drained`, `maintenance`, the reason and time of the drain | Exception, #315. Found in review, not in the trial |
 | Before the worker's first read | No node, `as_of: null`, `cpus` and `jobs` empty | Always read | Exception |
 | `slurmctld` does not answer | `error` set, the old states kept, a drain `failed` | Never happens | Exception |
 | `hosts` of the job that keeps c001 busy | 2 nodes | 99 nodes | Exception: the lab's job must outlast the requests |
@@ -144,7 +145,7 @@ reason?: string | null;
 
 | File | Effect |
 |---|---|
-| `/faults/<host>/slurm` | A word per line. `job`: a job runs on the node. `down`: the node is down and not responding |
+| `/faults/<host>/slurm` | A word per line. `job`: a job runs on the node. `down`: the node is down and not responding, drained or not |
 | `/faults/slurm-ctld` | `slow`: each command waits until the file goes. `dead`: each command fails, as when `slurmctld` does not answer |
 | `/faults/start-slurm` | Lets Slurm's worker start |
 
@@ -153,7 +154,9 @@ reason?: string | null;
   | Asked | Answer |
   |---|---|
   | A drain | `drained`, or `draining` with a job. The reason loses one pair of quotes around it. No reason: refused |
-  | A resume of a drained or down node | `idle*` for 2 s, then `idle`, or `mixed` with a job. The reason and its time stay |
+  | A resume of a drained or down node | `idle*` for 4 s, then `idle`, or `mixed` with a job. The reason and its time stay |
+  | A job that starts on a node in production | The reason and its time go |
+  | A node that goes down | `down*`, or `drained*` when it was drained. Its reason is `Not responding`, or the one it had with ` : Not responding` after it, once. The time is new |
   | A resume of another | Exit 1, `slurm_update error: Invalid node state transition` |
   | An unknown node | Exit 1, `slurm_update error: Invalid node name specified` |
   | `dead` | Exit 1, `Unable to contact slurm controller (connect failure)` after `slurm_load_partitions: `, `slurm_load_jobs error: ` or `slurm_update error: ` |
@@ -203,7 +206,8 @@ export const SLURM: Exception[];
 | `drain` | c002 | c002 | Drain with the reason `  disk "swap" é — 50 % \| done"  `; the reads, once the summary says so; `jobs`; that job as `akim` (403); a drain again, with a reason of 193 characters; resume |
 | `resumed` | c002, drained then resumed | c002, the same | The reads; `settled`: `hosts` once the summary says `idle`; resume again; resume of `c[001-002]`; `jobs` |
 | `draining` | g001, with a job | g042 | Drain; the reads; resume |
-| `down` | c002, `down` | c145 | The reads |
+| `down` | c002, `down`, after a job that cleared its reason | c145 | The reads |
+| `lost` | c002, drained, then `down` | c002, drained, then powered off | The reads. After: the node back in production |
 | `busy` | c001, in a drain of `c001,g001` that a `slow` controller holds | c001, in a drain of `c[001,003-100]` | `jobs`; that job; a drain of c001 and a resume of `c[001-002]` (409). After: `slow` removed, the job ended |
 | `ctld` | c002, controller `dead`, once the summary says `Slurm not read` | c002 | The reads; drain; `jobs`. After: the controller back |
 
@@ -230,8 +234,8 @@ export const SLURM: Exception[];
 
   The comment "No on_fail yet" goes.
 - **Supervision's cases.** Each `events: ['Error']` becomes `['Error', 'Action']`, but for `gpu-hot`.
-- **Exceptions.** "The real nodes have no on_fail" goes. `gpu-hot/events` keeps its Action event, missing on the real side, under the reason of proposal 5: that probe does not fail there. The exception for the time of an event covers `body.1.time` as well. Supervision's cases now drain c001, and Slurm keeps the reason after the resume: the exceptions of the kept reason cover `healthy` too, whose `reason` is `[supervision] ssh_check_dmesg_errors` on the real side.
-- **A Slurm situation, `on-fail`,** after `down`: the real c001, probed and acknowledged, then given `crit|EXT4-fs error (device nvme0n1p3)` in its kernel log and probed again; the lab's c017, which starts drained by the same probe. Cases: the reads. The reason is `[supervision] ssh_check_dmesg_errors` on both sides. After: the fault removed, c001 probed and acknowledged.
+- **Exceptions.** "The real nodes have no on_fail" goes. `gpu-hot/events` keeps its Action event, missing on the real side, under the reason of proposal 5: that probe does not fail there. The exception for the time of an event covers `body.1.time` as well. Supervision's cases now drain c001, and the stand-in keeps the reason after the resume: the exceptions of the kept reason cover `healthy` too, whose `reason` is `[supervision] ssh_check_dmesg_errors` on the real side.
+- **A Slurm situation, `on-fail`,** after `lost`: the real c001, probed and acknowledged, then given `crit|EXT4-fs error (device nvme0n1p3)` in its kernel log and probed again; the lab's c017, which starts drained by the same probe. Cases: the reads. The reason is `[supervision] ssh_check_dmesg_errors` on both sides. After: the fault removed, c001 probed and acknowledged.
 
 - [ ] **Step 1: Change the inventory alone,** and run `make lab-packs`. Expected: FAIL. "The real nodes have no on_fail" matches nothing, but for `gpu-hot/events`. New differences: the time of the Action events, and the reason of Slurm's `healthy` cases.
 - [ ] **Step 2: Implement the rest.** Run it again. Expected: PASS.
@@ -243,7 +247,8 @@ export const SLURM: Exception[];
 
 ## Not compared, or not known
 
-- **A Slurm that runs.** The refusals, `idle*` and the kept reason come from reading `slurmctld/node_mgr.c`. Slurm 24.11 says `Invalid node state specified` where 26.05 says `transition`. How long a real node stays `idle*` depends on its `slurmd`.
-- **The CPUs of a node that is out.** `sinfo` counts them in `other`, the simulator in `idle`. The comparison only looks at their type, and BBUI does not read them.
+- **A Slurm that runs.** The refusals, `idle*` and what becomes of a reason come from reading `slurmctld/node_mgr.c`. The stand-in plays 25.11 without accounting. 23.11 to 25.05 differ by one text: they refuse a resume with `Invalid node state specified`, where 25.11 and later say `transition`. A resume that clears the reason, as the other versions and accounting do, is not compared. How long a real node stays `idle*` depends on its `slurmd`.
+- **The CPUs of a node that is out.** `sinfo` counts them in `other`, the simulator in `idle`: its `other` is always 0. The comparison only looks at their type, and BBUI does not read them.
 - **Host names the lab does not have.** With two numbers or a suffix, `r1c10n1,r1c2n1` or `c10-ib,c2-ib`, ClusterShell sorts by number and the lab by text. With mixed widths, `c[9-11]` folds to `c9,c[10-11]` in the lab: the same hosts, written otherwise.
+- **The pack's job page.** No case asks for it, as for Operation: BBUI reads the API.
 - **`Waiting for the worker`,** the message of a job for its first second at most: the lab never gives it.

@@ -47,7 +47,10 @@ it('expects every case, with its status and the cause its probes must name', () 
     parts: ['answer'],
     names: { check_bmc: /Could not read Systems|no answer from/ },
   });
-  expect(expected.get('starting-events/events')).toEqual({ parts: ['events'], events: ['Error'] });
+  expect(expected.get('starting-events/events')).toEqual({
+    parts: ['events'],
+    events: ['Error', 'Action'],
+  });
   expect(expected.get('healthy/events')).toEqual({ parts: ['events'], events: [] });
   expect(expected.get('healthy/hosts')).toEqual({ status: 200, parts: ['answer'], listed: true });
   expect(expected.get('healthy/summary')).toEqual({ status: 200, parts: ['answer'], listed: true });
