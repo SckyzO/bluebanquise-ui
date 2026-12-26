@@ -534,10 +534,14 @@ describe('the table across the tabs, the filters and an error', () => {
   });
 
   it.each([
-    ['the group already picked', () => screen.getAllByRole('link', { name: 'fn_compute' })[0]!],
-    ['another search', () => screen.getByRole('button', { name: 'Set the search' })],
-  ])('opens on its first page from the Groups tab, on a link to %s', async (_, link) => {
-    await open('/hosts?group=fn_compute');
+    [
+      'the group already picked',
+      '/hosts?group=fn_compute',
+      () => screen.getAllByRole('link', { name: 'fn_compute' })[0]!,
+    ],
+    ['a search', '/hosts', () => screen.getByRole('button', { name: 'Set the search' })],
+  ])('opens on its first page from the Groups tab, on a link to %s', async (_, path, link) => {
+    await open(path);
     fireEvent.click(page(2));
     fireEvent.click(tab(/^Groups/));
     fireEvent.click(link());
