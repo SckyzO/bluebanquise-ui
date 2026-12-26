@@ -1,7 +1,7 @@
 import { Badge, RelativeTime } from '@sckyzo/cosmos-react';
 import { Check, CircleCheck } from 'lucide-react';
 import { RefreshError } from '../../components/RefreshError';
-import { checkShort } from '../../data/checks';
+import { allPassed, checkShort } from '../../data/checks';
 import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { heldError } from '../../data/refreshError';
 import { NeverProbed, NoHostData } from './NoHostData';
@@ -76,11 +76,12 @@ export function ProbesSummary({
   if (lastProbe === null) {
     return (
       <OverviewCard title="Probes" icon={SECTION_ICONS.probes} action={action} fill>
+        <RefreshError error={heldError(read, 'Supervision')} className="mb-1" />
         <NeverProbed />
       </OverviewCard>
     );
   }
-  const allPassed = failed.length + unknown.length === 0;
+  const noFault = allPassed(probes);
   return (
     <OverviewCard
       title="Probes"
@@ -93,12 +94,12 @@ export function ProbesSummary({
               {failed.length} of {probes.length} failed
             </Badge>
           ) : (
-            <Badge intent={allPassed ? 'success' : 'neutral'}>
+            <Badge intent={noFault ? 'success' : 'neutral'}>
               {passed.length} of {probes.length} passed
             </Badge>
           )}
           {/* Each failed row says its last run; with none, the header says the time of the pass. */}
-          {allPassed && (
+          {noFault && (
             <CardMeta>
               Last pass <RelativeTime value={lastProbe} now={now} />
             </CardMeta>
@@ -108,7 +109,7 @@ export function ProbesSummary({
       action={action}
     >
       <RefreshError error={heldError(read, 'Supervision')} className="mb-1" />
-      {allPassed ? (
+      {noFault ? (
         <div className="@container">
           <ul
             aria-label="Checks"

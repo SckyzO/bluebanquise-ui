@@ -348,15 +348,6 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 }
 
 /**
- * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre".
- */
-export function joinNames(names: string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
-/**
  * An alert that holds a claim, as the store's worker keeps it: one that fires, silenced, inhibited
  * or neither. A silence or an inhibition mutes the alert, not the problem. Only a pending alert
  * does not hold one (a resolved one is gone from the list). Narrow on purpose: the simulated

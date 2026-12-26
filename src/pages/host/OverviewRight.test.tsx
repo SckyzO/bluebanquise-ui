@@ -355,7 +355,7 @@ describe('JournalCard', () => {
         'No data yet from Supervision'
       );
       cleanup();
-      expect(events(READ, [])).toHaveTextContent('Nothing happened in 24 h');
+      expect(events(READ, [])).toHaveTextContent('Supervision has no event of it in 24 h');
     });
   });
 

@@ -3,7 +3,7 @@ import { PACK_NAMES } from './actionNames';
 import type { PackId, ReadFailure, Snapshot, SourceTile } from './model';
 import { waitingForHosts, type Unanswered } from './noData';
 import { holds } from './normalize/parts';
-import { joinNames } from './production';
+import { joinNames } from './joinNames';
 
 /**
  * False for a pack whose summary is a 404. True while it has not answered: its tile then has no age

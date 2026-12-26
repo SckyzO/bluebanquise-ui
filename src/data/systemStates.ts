@@ -1,7 +1,7 @@
 // The four tiles of the host page: what each system says of the host, as one intent, one word, one
 // sentence of reason. Pure rules over what the page already holds; the tiles only draw them.
 import { durationText } from './age';
-import { checkLabel, checkShort } from './checks';
+import { allPassed, checkLabel, checkShort } from './checks';
 import type { Alert } from './model';
 import { isInstalled } from './packs';
 import { POWER_LOOKS } from './powerLooks';
@@ -16,6 +16,7 @@ import {
   type HostInput,
   type LastData,
 } from './production';
+import { isStale as isOld } from './rules';
 import { SLURM_LOOKS } from './slurmLooks';
 
 export type SystemId = 'supervision' | 'slurm' | 'power' | 'alerts';
@@ -133,7 +134,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     'OK',
     lastProbe === null
       ? 'Never probed'
-      : passed === total
+      : allPassed(probes)
         ? `Every probe passed (${passed} of ${total})`
         : `${passed} of ${total} passed`
   );
@@ -185,17 +186,24 @@ const POWER_INTENTS = {
 function powerState(input: HostInput, when: (t: number) => string): SystemState {
   const said = dataAt(input, 'operation');
   const at = timeOf(said);
-  if (isStale(input, 'operation')) {
-    return {
-      intent: 'neutral',
-      value: 'Unknown',
-      reason: noFreshData('operation', said, when),
-      detail: null,
-      at,
-      mark: 'unknown',
-    };
+  const { power, packs } = input.detail.host;
+  const unknown = (reason: string): SystemState => ({
+    intent: 'neutral',
+    value: 'Unknown',
+    reason,
+    detail: null,
+    at,
+    mark: 'unknown',
+  });
+  const { refresh } = input.sources.operation;
+  // The pack has answered, and it is the answer that has no power.
+  if (power === 'unknown' && at !== null) {
+    if (packs.operation === undefined) return unknown('Operation does not have this host');
+    if (refresh !== null && !isOld(at, refresh, input.now)) {
+      return unknown('Operation has not read its power state yet');
+    }
   }
-  const power = input.detail.host.power;
+  if (isStale(input, 'operation')) return unknown(noFreshData('operation', said, when));
   return {
     intent: POWER_INTENTS[power],
     value: POWER_WORDS[power],

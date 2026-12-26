@@ -2,7 +2,7 @@
 import { durationWords } from './age';
 import type { ReadFailure, ReadId, ReadState, Snapshot, SourceId } from './model';
 import { holds, isSilence } from './normalize/parts';
-import { joinNames } from './production';
+import { joinNames } from './joinNames';
 import { SOURCE_NAMES } from './sourceNames';
 
 export type Outage = {

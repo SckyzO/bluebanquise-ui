@@ -16,7 +16,7 @@ export function InventoryTab({
 }) {
   return (
     <div className={`grid grid-cols-1 gap-4 ${watched ? 'xl:grid-cols-2' : ''}`}>
-      <Inventory inventory={detail.inventory} known={known} />
+      <Inventory inventory={detail.inventory} read={detail.reads.inventory} known={known} />
       {watched && <Drift supervision={detail.supervision} read={detail.reads.supervision} />}
     </div>
   );

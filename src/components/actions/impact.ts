@@ -6,7 +6,7 @@ import { jobsOnHosts } from '../../data/jobsOnHosts';
 import { alertNameOf, matches, type AlertMatcher } from '../../data/matchers';
 import type { Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { joinNames } from '../../data/production';
+import { joinNames } from '../../data/joinNames';
 import { hostsOf, silencesOn } from '../../data/silences';
 import type { NodeActionKey } from '../actionAsks';
 import { shortId } from './actionText';

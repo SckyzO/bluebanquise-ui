@@ -3,14 +3,14 @@
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import { checkShort } from '../../data/checks';
 import type { ActionJob } from '../../data/model';
-import { joinNames, noFreshData, type ProductionStep, type StepId } from '../../data/production';
+import { joinNames } from '../../data/joinNames';
+import { noFreshData, type ProductionStep, type StepId } from '../../data/production';
 
 // The rules live in `src/data/production.ts`; the host page's importers keep reading them here.
 export {
   dataAt,
   inMaintenance,
   isStale,
-  joinNames,
   latchedAt,
   leftProductionAt,
   noFreshData,

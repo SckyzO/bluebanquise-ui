@@ -144,6 +144,27 @@ describe('ProbesSummary', () => {
     expect(screen.queryByText(/Probe now/)).toBeNull();
   });
 
+  it('says that a host "Never probed" could not be read again', () => {
+    const { supervision } = hostFixture('never-probed').detail;
+    const failure = {
+      kind: 'down',
+      message: 'Supervision does not answer.',
+      since: 2,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    render(<ProbesSummary read={{ asOf: 1, failure }} supervision={supervision} now={NOW} />);
+    expect(screen.getByText('Never probed')).toBeInTheDocument();
+    expect(screen.getByText('Could not refresh: Supervision does not answer.')).toBeVisible();
+  });
+
+  it('gives no success to a pass that ran no check', () => {
+    const { supervision } = hostFixture('c001').detail;
+    render(<ProbesSummary read={READ} supervision={{ ...supervision, probes: [] }} now={NOW} />);
+    const badge = screen.getByText('0 of 0 passed').parentElement!;
+    expect(badge.outerHTML).not.toMatch(/green|success/);
+  });
+
   it('says why Supervision gives nothing of the host, and counts nothing', () => {
     render(<ProbesSummary read={{ asOf: null, failure: null }} supervision={null} now={NOW} />);
     expect(screen.getByText('No data yet from Supervision')).toBeInTheDocument();

@@ -454,7 +454,7 @@ describe('systemStates', () => {
       expect(run(withHost(input, { power: 'unknown' })).power).toMatchObject({
         value: 'Unknown',
         intent: 'neutral',
-        reason: 'No answer of the Operation pack',
+        reason: 'Operation has not read its power state yet',
       });
       const stale = states('never-operation');
       expect(stale.s.power).toMatchObject({
@@ -463,6 +463,39 @@ describe('systemStates', () => {
         reason: noFreshData('operation', dataAt(stale.input, 'operation'), stale.when),
         at: dataAt(stale.input, 'operation'),
       });
+    });
+
+    it('power: a pack that answered without it says so, and not that its data is old', () => {
+      const input = base();
+      const unread = (packs: Host['packs']) => withHost(input, { power: 'unknown', packs });
+      // After a restart the pack gives the host as unknown, in an answer of now.
+      const notYet = unread({ ...input.detail.host.packs, operation: 'unknown' });
+      const asOf = input.sources.operation.asOf;
+      expect(run(notYet).power).toEqual({
+        intent: 'neutral',
+        value: 'Unknown',
+        reason: 'Operation has not read its power state yet',
+        detail: null,
+        at: asOf,
+        mark: 'unknown',
+      });
+      const others = { ...input.detail.host.packs };
+      delete others.operation;
+      expect(run(unread(others)).power).toMatchObject({
+        value: 'Unknown',
+        reason: 'Operation does not have this host',
+        mark: 'unknown',
+      });
+      // The same answer once it is old.
+      const later = { ...notYet, now: asOf + 24 * 3600_000 };
+      expect(run(later).power.reason).toMatch(/^No fresh data from Operation since /);
+    });
+
+    it('no probe in the last pass: not "every probe passed"', () => {
+      const input = base();
+      const supervision = { ...input.detail.supervision, probes: [] };
+      const out = run({ ...input, detail: { ...input.detail, supervision } });
+      expect(out.supervision.reason).toBe('0 of 0 passed');
     });
 
     it('alerts: only info alerts firing is neutral; at is the Alertmanager time', () => {

@@ -6,7 +6,7 @@ import { ShortJobId } from '../../components/JobId';
 import { JobResult } from '../../components/JobResult';
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
-import type { Unanswered } from '../../data/noData';
+import { noDataText, type Unanswered } from '../../data/noData';
 import { Panel } from '../../components/Panel';
 
 const SHOWN = 6;
@@ -19,7 +19,7 @@ export function HostJobs({
   now,
 }: {
   jobs: ActionJob[];
-  /** A pack whose list has not come, null when they all have: only then does none mean none. */
+  /** A pack whose list has not come, null when they all have: only then is this all of them. */
   waiting: Unanswered | null;
   /** BBUI starts no job: it knows those of the packs' lists alone, which stop at 50. */
   listed: boolean;
@@ -68,6 +68,9 @@ export function HostJobs({
   }
   return (
     <Panel title="Actions" sub="Jobs of the packs on this host" flush fill>
+      {waiting !== null && (
+        <p className="px-4 pt-3 text-xs text-(--color-text-secondary)">{noDataText(waiting)}</p>
+      )}
       <DataTable
         aria-label="Actions on this host"
         rows={rows}

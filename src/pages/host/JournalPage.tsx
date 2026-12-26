@@ -1,11 +1,18 @@
 import { EmptyState, SegmentedControl } from '@sckyzo/cosmos-react';
 import { History } from 'lucide-react';
 import { useState } from 'react';
+import { Needs } from '../../app/notConnected';
 import { DemoBadge } from '../../components/DemoBadge';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { PACK_NAMES } from '../../data/actionNames';
-import { eventsSilence, filterLines, journalOf, type JournalFilter } from '../../data/hostJournal';
+import {
+  eventsSilence,
+  filterLines,
+  journalOf,
+  needsAudit,
+  type JournalFilter,
+} from '../../data/hostJournal';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { reasonOf } from '../../data/noData';
 import { isInstalled } from '../../data/packs';
@@ -75,36 +82,49 @@ export function JournalPage({
   const lines = filterLines(journalOf(input), shown);
   // The notes and the logbook wait for no pack.
   const silence = shown === 'all' || shown === 'events' ? eventsSilence(input) : null;
+  const events = (
+    <Panel
+      title={title}
+      sub={
+        store === null
+          ? 'Events of this host, from the packs'
+          : 'Notes, logbook and events of this host'
+      }
+      help={store === null ? undefined : <DemoBadge what="notes and logbook entries" />}
+    >
+      <div className="space-y-3">
+        <JournalAdd host={host} onLogbook={onLogbook} />
+        {store !== null && (
+          <SegmentedControl
+            aria-label="Show"
+            size="sm"
+            options={FILTERS}
+            value={filter}
+            onChange={setFilter}
+          />
+        )}
+        {silence === null && <RefreshError error={heldError(reads.events, 'Supervision')} />}
+        {lines.length === 0 ? (
+          <EmptyState
+            compact
+            icon={History}
+            title={silence ?? (store === null ? 'Supervision has no event of it.' : EMPTY[shown])}
+          />
+        ) : (
+          <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
+        )}
+      </div>
+    </Panel>
+  );
   return (
     <div className="space-y-4">
-      <Panel
-        title={title}
-        sub={
-          store === null
-            ? 'Events of this host, from the packs'
-            : 'Notes, logbook and events of this host'
-        }
-        help={store === null ? undefined : <DemoBadge what="notes and logbook entries" />}
-      >
-        <div className="space-y-3">
-          <JournalAdd host={host} onLogbook={onLogbook} />
-          {store !== null && (
-            <SegmentedControl
-              aria-label="Show"
-              size="sm"
-              options={FILTERS}
-              value={filter}
-              onChange={setFilter}
-            />
-          )}
-          {silence === null && <RefreshError error={heldError(reads.events, 'Supervision')} />}
-          {lines.length === 0 ? (
-            <EmptyState compact icon={History} title={silence ?? EMPTY[shown]} />
-          ) : (
-            <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
-          )}
-        </div>
-      </Panel>
+      {needsAudit(input) ? (
+        <Needs part="loki" title={title}>
+          {events}
+        </Needs>
+      ) : (
+        events
+      )}
       <Actions input={input} actions={actions} />
     </div>
   );

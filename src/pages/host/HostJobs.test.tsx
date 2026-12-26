@@ -56,5 +56,9 @@ describe('HostJobs', () => {
     expect(screen.queryByText(/None among/)).toBeNull();
     rerender(<HostJobs jobs={[job]} waiting={waiting} listed now={5000} />);
     expect(screen.getByRole('table', { name: 'Actions on this host' })).toBeInTheDocument();
+    // And that they are not all.
+    expect(screen.getByText('No answer yet from Slurm.')).toBeInTheDocument();
+    rerender(<HostJobs jobs={[job]} waiting={null} listed now={5000} />);
+    expect(screen.queryByText(/No answer yet/)).toBeNull();
   });
 });

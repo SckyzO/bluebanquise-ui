@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import { ErrorState } from '@sckyzo/cosmos-react';
 import { useOutletContext } from 'react-router';
 import { Needs } from '../../app/notConnected';
 import { Console } from '../../components/Console';
@@ -40,6 +41,8 @@ export type HostOutlet = {
   paused: boolean;
   /** The host's GPUs, null for a host with none. */
   gpus: GpuPresence | null;
+  /** Why Prometheus could not say what GPUs the host has, null when it could. */
+  gpusError: string | null;
   /** The sections that this site or this host does not have. */
   absent: ReadonlySet<HostSection>;
   onLogbook: OpenLogbook;
@@ -47,10 +50,18 @@ export type HostOutlet = {
   todo: ReactNode | undefined;
 };
 
+const selectOperation = (s: Snapshot) => s.reads.operationSummary;
+
 function ConsoleSection({ host }: { host: string }) {
   const read = useConsole(host);
-  if (read === null) return null;
+  const summary = useSnapshot(selectOperation);
   const source = PACK_NAMES.operation;
+  if (read === null) {
+    // Asked for once Operation answers: until then the reason is its own. With its answer, the first
+    // of the log is a moment away.
+    const answers = summary.asOf !== null && summary.failure === null;
+    return answers ? null : <NoDataYet waiting={{ read: summary, source }} />;
+  }
   // An empty console would say that the log is empty: nothing says so before an answer.
   if (read.asOf === null) return <NoDataYet waiting={{ read, source }} />;
   return (
@@ -66,12 +77,20 @@ function ConsoleSection({ host }: { host: string }) {
  * runs twice.
  */
 export function SectionPage() {
-  const { section, input, logs, jobs, actions, paused, gpus, absent, onLogbook, todo } =
+  const { section, input, logs, jobs, actions, paused, gpus, gpusError, absent, onLogbook, todo } =
     useOutletContext<HostOutlet>();
   const hosts = useSnapshot(selectHosts);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   const { detail, now } = input;
   const { name } = detail.host;
+  // Nothing says yet that the host has GPUs, nor that it has none.
+  if (section === 'gpus' && gpus === null && gpusError !== null) {
+    return (
+      <Panel title="GPUs">
+        <ErrorState compact title="Could not read the GPUs" description={gpusError} />
+      </Panel>
+    );
+  }
   // The page is on its way to the Overview.
   if (absent.has(section)) return null;
   switch (section) {

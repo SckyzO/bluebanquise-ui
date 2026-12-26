@@ -90,7 +90,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
 
 /**
  * Why a host shows no event, while Supervision has given none of it; null when no event means that
- * nothing happened. A site without Supervision waits for nothing.
+ * it has none. A site without Supervision waits for nothing.
  */
 export function eventsSilence({
   detail,
@@ -100,6 +100,13 @@ export function eventsSilence({
   if (!isInstalled(sources.supervision)) return null;
   return read.asOf === null || read.failure?.kind === 'absent' ? noHostDataText(read) : null;
 }
+
+/**
+ * Whether the events wait for Loki, which has the audit of the packs: without Supervision, whose
+ * events come host by host, nothing else gives one.
+ */
+export const needsAudit = ({ detail, sources }: Pick<HostInput, 'detail' | 'sources'>): boolean =>
+  detail.store === null && !isInstalled(sources.supervision);
 
 /** The lines of the last 24 h, all of them: the count of the links row. */
 export function lastDay(lines: JournalLine[], now: number): JournalLine[] {

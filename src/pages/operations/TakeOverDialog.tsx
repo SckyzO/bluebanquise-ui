@@ -4,7 +4,7 @@ import { focusIfLost } from '../../app/focus';
 import { formatWhen, useTimeZone } from '../../app/time';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { joinNames } from '../../data/production';
+import { joinNames } from '../../data/joinNames';
 import { useSnapshot } from '../../data/source';
 import type { OtherHolder } from './claim';
 

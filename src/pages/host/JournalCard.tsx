@@ -1,6 +1,7 @@
+import { Needs } from '../../app/notConnected';
 import { DemoBadge } from '../../components/DemoBadge';
 import { RefreshError } from '../../components/RefreshError';
-import { cardLines, eventsSilence, journalOf } from '../../data/hostJournal';
+import { cardLines, eventsSilence, journalOf, needsAudit } from '../../data/hostJournal';
 import type { HostInput } from '../../data/production';
 import { heldError } from '../../data/refreshError';
 import type { OpenLogbook } from './HostActionDialogs';
@@ -21,7 +22,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
   const title = sectionLabel('journal', store !== null);
   const lines = cardLines(journalOf(input), input.now);
   const silence = eventsSilence(input);
-  return (
+  const card = (
     <OverviewCard
       title={title}
       icon={SECTION_ICONS.journal}
@@ -47,12 +48,21 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
         {silence === null && <RefreshError error={heldError(reads.events, 'Supervision')} />}
         {lines.length === 0 ? (
           <p className="text-sm text-(--color-text-secondary)">
-            {silence ?? 'Nothing happened in 24 h'}
+            {silence ??
+              (store === null
+                ? 'Supervision has no event of it in 24 h'
+                : 'Nothing happened in 24 h')}
           </p>
         ) : (
           <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
         )}
       </div>
     </OverviewCard>
+  );
+  if (!needsAudit(input)) return card;
+  return (
+    <Needs part="loki" title={title}>
+      {card}
+    </Needs>
   );
 }

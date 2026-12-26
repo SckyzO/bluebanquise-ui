@@ -234,10 +234,11 @@ describe.each([
       for (const name of ['Supervision', 'Slurm', 'Power']) {
         expect(tile(name)).toHaveTextContent(/Unknown.*No data yet from/);
       }
-      for (const section of ['', '/probes', '/journal', '/inventory', '/metrics']) {
+      for (const section of ['', '/probes', '/journal', '/inventory', '/console', '/metrics']) {
         await act(() => router.navigate(`/hosts/c017${section}`));
         expect(main(), section).not.toHaveTextContent(NEVER);
         expect(main(), section).not.toHaveTextContent(/Nothing happened|No event yet|not enabled/);
+        expect(main(), section).not.toHaveTextContent(/has no event/);
       }
       expect(within(card('Metrics')!).getAllByRole('heading', { level: 3 })).toHaveLength(4);
     });
@@ -300,8 +301,8 @@ describe.each([
       expect(tile('Supervision')).toHaveTextContent(NOT_INSTALLED);
       expect(card('Probes')).toBeNull();
       expect(linkNames()[1]).toBe('Metrics');
-      // The events of the other packs would show there: nothing is waited for.
-      expect(card('Events')).toHaveTextContent('Nothing happened in 24 h');
+      // Its events are the only ones BBUI reads: the audit of the packs is in Loki.
+      expect(card('Events')).toHaveTextContent('Not connected yetThis card needs Loki.');
       fireEvent.click(within(card('Identity')!).getByRole('button', { name: /Toggle/ }));
       expect(card('Identity')).not.toHaveTextContent(/drift/i);
       await act(() => router.navigate('/hosts/c018/inventory'));
@@ -348,12 +349,25 @@ describe.each([
     });
 
     it('are not "none" before Supervision answers', async () => {
-      const { answers } = await open('c018/journal', { [routesOf('c018').events]: hang });
+      const { answers, router } = await open('c018/journal', {
+        [routesOf('c018').events]: hang,
+      });
       expect(card('Events')).toHaveTextContent('No data yet from Supervision');
       expect(main()).not.toHaveTextContent('No event yet.');
       answers[routesOf('c018').events] = () => json({ events: [] });
       await pass(5 * MINUTE);
-      expect(card('Events')).toHaveTextContent('No event yet.');
+      expect(card('Events')).toHaveTextContent('Supervision has no event of it.');
+      await act(() => router.navigate('/hosts/c018'));
+      expect(card('Events')).toHaveTextContent('Supervision has no event of it in 24 h');
+      expect(main()).not.toHaveTextContent('Nothing happened');
+    });
+
+    it('need Loki on a site without Supervision', async () => {
+      await open('c018/journal', without('supervision'));
+      expect(card('Events')).toHaveTextContent('Not connected yetThis card needs Loki.');
+      expect(main()).not.toHaveTextContent('No event yet.');
+      // The jobs of the packs are read.
+      expect(card('Actions')).toBeVisible();
     });
 
     it('stay when a later read fails, and say so', async () => {
@@ -392,6 +406,17 @@ describe.each([
       expect(screen.queryByRole('log')).toBeNull();
     });
 
+    it.each([
+      ['answers a 502', down, 'The tool does not answer'],
+      ['hangs', hang, 'Operation took more than 35 seconds.'],
+      ['refuses the account', forbidden, 'Your account cannot read Operation.'],
+    ])('says why it is not there when Operation %s', async (_, answer, why) => {
+      await open('c017/console', { [SUMMARIES.operation]: answer });
+      expect(main()).toHaveTextContent('No data yet');
+      await pass(100 * SECOND);
+      expect(main()).toHaveTextContent(`No data yet${why}`);
+    });
+
     it('keeps the lines when a later read fails, and says so', async () => {
       const { answers } = await open('c017/console');
       answers[routesOf('c017').console] = down;
@@ -419,10 +444,16 @@ describe.each([
     });
   });
 
-  it('promises no jobs and no logs on a site without slurmrestd and Loki', async () => {
+  it('has no logs without Loki, and says that slurmrestd is not configured', async () => {
     const { router } = await open('c018', {}, LIVE_DEFAULTS, []);
-    expect(linkNames()).toEqual(expect.not.arrayContaining(['Jobs', 'Logs']));
-    expect(main()).not.toHaveTextContent('Not connected yet');
+    const SAID = 'Not configuredThis card needs slurmrestd, which is not configured on this site.';
+    expect(linkNames()).not.toContain('Logs');
+    expect(card('Logs')).toBeNull();
+    expect(linkNames()).toContain('Jobs');
+    expect(card('Jobs')).toHaveTextContent(SAID);
+    expect(main()).not.toHaveTextContent('next version');
+    await act(() => router.navigate('/hosts/c018/jobs'));
+    expect(card('Jobs')).toHaveTextContent(SAID);
     await act(() => router.navigate('/hosts/c018/logs'));
     expect(router.state.location.pathname).toBe('/hosts/c018');
   });
@@ -455,6 +486,21 @@ describe.each([
     expect(gpus.getByText(/^4 × NVIDIA H100 80GB HBM3 · /)).toBeVisible();
     for (const i of [0, 1, 2, 3]) expect(gpus.getAllByText(`GPU ${i}`)[0]).toBeVisible();
     expect(gpus.queryByText('warn above 80 °C') !== null).toBe(proposed);
+  });
+
+  it('waits for the GPUs that Prometheus could not give, and leaves once it says there are none', async () => {
+    const { answers, router } = await open('c018/gpus', { [QUERY]: down });
+    await pass(20 * SECOND);
+    expect(router.state.location.pathname).toBe('/hosts/c018/gpus');
+    expect(card('GPUs')).toHaveTextContent('Could not read the GPUsThe tool does not answer');
+    answers[QUERY] = gpusOf;
+    await pass(MINUTE);
+    expect(router.state.location.pathname).toBe('/hosts/c018');
+  });
+
+  it('says why the addresses are not there', async () => {
+    await open('c017/inventory', { [routesOf('c017').federator]: forbidden });
+    expect(card('Inventory')).toHaveTextContent('AddressesYour account cannot read the host list.');
   });
 
   it('watches the host for as long as its page is open', async () => {

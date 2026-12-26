@@ -4,6 +4,7 @@ import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import type { HostDetail, ReadState } from '../../data/model';
 import { causeOf } from '../../data/probeOutput';
+import { allPassed } from '../../data/checks';
 import { heldError } from '../../data/refreshError';
 import { NeverProbed } from './NoHostData';
 import { ProbeSources } from './ProbeSources';
@@ -52,7 +53,6 @@ export function Probes({
     checks.forEach(({ id }, i) => rows[i]?.toggleAttribute('data-lit', lit.includes(id)));
   }, [checks, config, litGroup]);
   const failed = probes.filter((p) => p.ok === false).length;
-  const allPassed = probes.length > 0 && probes.every((p) => p.ok === true);
   const groups = config?.groups.length ?? null;
   return (
     <div className="@container/probes">
@@ -81,7 +81,7 @@ export function Probes({
           action={
             failed > 0 ? (
               <Badge intent="danger">{failed} failed</Badge>
-            ) : lastProbe !== null && allPassed ? (
+            ) : lastProbe !== null && allPassed(probes) ? (
               <Badge intent="success">All passed</Badge>
             ) : undefined
           }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLabel, checkShort } from './checks';
+import { allPassed, checkLabel, checkShort } from './checks';
 
 const PAIRS: [id: string, short: string, label: string][] = [
   ['ssh', 'ssh', 'SSH reachable'],
@@ -39,5 +39,15 @@ describe('checkLabel', () => {
     expect(checkLabel('ssh_check_site_quota')).toBe('ssh_check_site_quota');
     expect(checkShort('ssh_check_site_quota')).toBe('ssh_check_site_quota');
     expect(checkShort('constructor')).toBe('constructor');
+  });
+});
+
+describe('allPassed', () => {
+  it('takes one check at least, and a result of each', () => {
+    const pass = (...oks: (boolean | null)[]) => allPassed(oks.map((ok) => ({ ok })));
+    expect(pass(true, true)).toBe(true);
+    expect(pass(true, false)).toBe(false);
+    expect(pass(true, null)).toBe(false);
+    expect(pass()).toBe(false);
   });
 });

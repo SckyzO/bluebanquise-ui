@@ -94,9 +94,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // What this site or this host does not have: no link, no card, no section.
   const noProbes = !isInstalled(sources.supervision);
   const noGpus = gpus === null;
-  const tools = useContext(ToolsContext);
-  const noJobs = !isInstalled(sources.slurm) || !tools.has('slurmrestd');
-  const noLogs = !tools.has('loki');
+  const noJobs = !isInstalled(sources.slurm);
+  const noLogs = !useContext(ToolsContext).has('loki');
   const noConsole = !isInstalled(sources.operation);
   const absent = useMemo<ReadonlySet<HostSection>>(() => {
     const lacks: Partial<Record<HostSection, boolean>> = {
@@ -229,10 +228,9 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
       <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
     ) : null;
 
-  // A section the host does not have, for its GPUs once the answer says so: its Overview, as for a
+  // A section the host does not have, for its GPUs once Prometheus says so: its Overview, as for a
   // section the page does not know, with the range and the hash.
-  const gpusAnswered = gpuNow.value !== null || gpuNow.error !== null;
-  if (absent.has(section) && (section !== 'gpus' || gpusAnswered)) {
+  if (absent.has(section) && (section !== 'gpus' || gpuNow.value !== null)) {
     return <Navigate replace to={{ pathname: sectionPath(name, 'overview'), search, hash }} />;
   }
 
@@ -279,6 +277,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               actions,
               paused,
               gpus,
+              gpusError: gpuNow.error,
               absent,
               onLogbook: openLogbook,
               todo: out ? (

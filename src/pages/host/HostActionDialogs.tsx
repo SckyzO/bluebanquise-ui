@@ -12,10 +12,10 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot, useSource, type Need } from '../../data/source';
+import { joinNames } from '../../data/joinNames';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
-  joinNames,
   stepName,
   type Production,
   type ProductionRecord,

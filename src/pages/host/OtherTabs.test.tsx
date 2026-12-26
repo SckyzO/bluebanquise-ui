@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import type { ActionJob, LogLine, SlurmJob } from '../../data/model';
+import type { ActionJob, LogLine, ReadState, SlurmJob } from '../../data/model';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider } from '../../data/source';
@@ -303,6 +303,32 @@ describe('InventoryTab', () => {
       ['eno1', '10.10.2.11'],
       ['eno2', '—'],
     ]);
+  });
+
+  it('says why the addresses are missing, and why they are old', () => {
+    const { detail } = hostFixture('c211');
+    const failure = {
+      kind: 'refused',
+      message: "The cluster's host list answered HTTP 403.",
+      since: 1,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const card = (read: ReadState, interfaces?: { name: string; ip: string }[]) => {
+      const inventory = { ...detail.inventory, ip: null, ibIp: null, interfaces };
+      const reads = { ...detail.reads, inventory: read };
+      return <InventoryTab detail={{ ...detail, inventory, reads }} known={new Set()} watched />;
+    };
+    const panel = () => screen.getByRole('region', { name: 'Inventory' });
+    const { rerender } = render(card({ asOf: null, failure: null }));
+    expect(panel()).toHaveTextContent('AddressesNo answer yet from the host list.');
+    rerender(card({ asOf: null, failure }));
+    expect(panel()).toHaveTextContent('AddressesYour account cannot read the host list.');
+    rerender(card({ asOf: 1, failure: null }, [{ name: 'eno1', ip: '10.10.2.11' }]));
+    expect(panel()).not.toHaveTextContent(/Addresses|Could not refresh/);
+    rerender(card({ asOf: 1, failure }, [{ name: 'eno1', ip: '10.10.2.11' }]));
+    expect(panel()).toHaveTextContent('Could not refresh: Your account cannot read the host list.');
+    expect(panel()).toHaveTextContent('eno110.10.2.11');
   });
 
   it('takes the whole width on a site with no Supervision, without the drift', () => {
