@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import type { HostDetail, ReadState } from '../../data/model';
+import { causeOf } from '../../data/probeOutput';
 import { heldError } from '../../data/refreshError';
 import { NeverProbed } from './NoHostData';
 import { ProbeSources } from './ProbeSources';
@@ -34,7 +35,7 @@ export function Probes({
           name: label,
           status: ok === null ? 'UNKNOWN' : ok ? 'OK' : 'CRIT',
           target: args === '' ? id : `${id} ${args}`,
-          message: ok === null ? 'not run yet' : ok ? 'passed' : output.split('\n')[0],
+          message: ok === null ? 'not run yet' : ok ? 'passed' : causeOf(output),
           checkedAt: lastProbe ?? undefined,
           output: ok === false && output !== '' ? output : undefined,
         })),

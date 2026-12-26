@@ -53,9 +53,9 @@ const somethingToHandle = (input: HostInput) =>
  * The header of the host page: Cosmos's `PageHeader`, as every other page has it, and the same on
  * every section. The title is the host's name, the description its inventory line, and the meta
  * says the verdict as a badge, why, who is on it, and Open in at the end of its row, on a site that
- * has set one of its links. The actions
- * are the time range and the node menus on the host (Probe now, Power and Actions). A menu item
- * goes to `onAction`, Take over to `onOpen`: the dialogs are the page's (`HostActionDialogs`).
+ * has set one of its links. The actions are the time range and the node menus on the host (Probe
+ * now, Power and Actions). A menu item goes to `onAction`, Take over to `onOpen`: the dialogs are
+ * the page's (`HostActionDialogs`).
  * `running`, the kind of the page's run while one goes, disables Take out of production.
  * `verdict` is what the page worked out of the host (`verdictOf`). `input.alerts` are the host's
  * own, whatever their state.

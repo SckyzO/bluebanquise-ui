@@ -6,6 +6,7 @@ import type { PackId } from '../data/model';
 import error422 from '../live/fixtures/error-422.json';
 import gpuInventory from '../live/fixtures/gpu-inventory.json';
 import gpuNow from '../live/fixtures/gpu-now.json';
+import hostConfig from '../live/fixtures/host-config.json';
 import hosts from '../live/fixtures/hosts.json';
 import {
   absent,
@@ -143,6 +144,15 @@ describe.each([
       expect(card('Probes')).toHaveTextContent(/Last pass .*, \d+ checks/);
       expect(card('Where the probes come from') !== null).toBe(proposed);
       expect(card('Probes')!.parentElement!.className.includes('34rem')).toBe(proposed);
+    });
+
+    it('say why one failed on its own line, and not what it checks', async () => {
+      await open('c017/probes');
+      const failed = within(card('Probes')!)
+        .getAllByRole('listitem')
+        .find((row) => row.textContent.includes('Kernel errors'))!;
+      const line = within(failed).getAllByText(/dmesg contains entries at level 'crit'/)[0];
+      expect(line).toHaveTextContent(/^CRITICAL: dmesg contains entries at level 'crit'$/);
     });
 
     it('wait for Supervision, whose summary says what fails', async () => {
@@ -433,15 +443,18 @@ describe.each([
     for (const row of ['eth0', 'BMC']) expect(rows('Inventory')).not.toHaveProperty(row);
   });
 
-  it('shows the four GPUs of a host that has them, with no threshold it was not given', async () => {
-    const { router } = await open('g042');
+  it('shows the four GPUs of a host that has them, with the threshold only if it is given', async () => {
+    const probe = { value: '80', group: 'fn_gpu', overrides: [] };
+    const config = { ...hostConfig, host: 'g042', probes: { ssh_check_gpu_nvidia: probe } };
+    const given = proposed ? { [routesOf('g042').config]: () => json(config) } : {};
+    const { router } = await open('g042', given);
     expect(card('GPUs')).toBeVisible();
     await act(() => router.navigate('/hosts/g042/gpus'));
     await pass(SECOND);
     const gpus = within(card('GPUs')!);
     expect(gpus.getByText(/^4 × NVIDIA H100 80GB HBM3 · /)).toBeVisible();
     for (const i of [0, 1, 2, 3]) expect(gpus.getAllByText(`GPU ${i}`)[0]).toBeVisible();
-    expect(gpus.queryByText(/warn above/)).toBeNull();
+    expect(gpus.queryByText('warn above 80 °C') !== null).toBe(proposed);
   });
 
   it('watches the host for as long as its page is open', async () => {
