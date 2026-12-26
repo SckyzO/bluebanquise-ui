@@ -363,20 +363,21 @@ tailConsole(host: string, onChange: (read: ConsoleRead) => void): () => void;
 
 // normalize
 fromSupervisionHost(detail: SupervisionHostDetail, config: ProbeConfig | null): NonNullable<HostDetail['supervision']>;
-/** `open`: the last line has no line feed yet, and what comes next goes on with it. */
-export type ConsoleText = { lines: ConsoleLine[]; open: boolean };
+/** `open`: the last line has no line feed yet. `nextId`: an id is never used twice, after a `reset` too. */
+export type ConsoleText = { lines: ConsoleLine[]; open: boolean; nextId: number };
+export const NO_CONSOLE: ConsoleText;
 /** The text after `next`, from the start on `reset`. */
 export function appendConsole(before: ConsoleText, next: OperationConsole): ConsoleText;
 export const CONSOLE_LINES_MAX = 5_000;
 
-// hostEvents.ts: the host's events in the snapshot and in its detail, each once, by id
+// hostEvents.ts: the host's events in the snapshot and in its detail, each once over the two, by id
 export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail): ClusterEvent[];
 ```
 
 - `HostDetail.console` goes: the Console section uses `useConsole(host)`, over `tailConsole`.
-- **`appendConsole` replaces `fromConsole`,** in the simulator's `consoleOf` too, and keeps `toneOf` as 2a leaves it, with the tests of both. A line that goes on takes its tone from its whole text: `[  O` then `K  ] Started` is `ok`.
+- **`appendConsole` replaces `fromConsole`,** and `consoleOf` leaves the simulator, whose `tailConsole` reads `consoleWire`. It keeps `toneOf` as 2a leaves it, with the tests of both. A line that goes on takes its tone from its whole text: `[  O` then `K  ] Started` is `ok`.
 - **With no `config`,** the checks are those of the last pass: `ssh` first when `probes.ssh` is not null, the probes in the pack's order with the arguments the pass gives, `drift` last when it is there.
-- The simulator gives every part, `reads` at `w.now`, `events` as the snapshot has them, `watchHosts` does nothing, and `tailConsole` calls back at once and when the text changes.
+- The simulator gives every part, `reads` at `w.now`, `events` as the snapshot has them, `watchHosts` does nothing, and `tailConsole` calls back at once, then each second, with the same `lines` when no text came.
 - The live source gives `loading`, then `supervision: null` and `store: null`, until Task 8.
 
 - [ ] **Step 1: Write the failing tests:** the checks of a pass without `config`, from `lab/packs/recorded/supervision.real.json` (cases `no-ssh/host`, `gpu-xid/host`): SSH failed, then the skipped probes; `appendConsole` with `abc` then `def` (one line), `abc\n` then `def` (two), a `reset`, and 5,200 lines, where the ids of the lines that stay do not change, and a dated line cut in the middle of its `[  OK  ]`; `hostEvents` gives an event found on both sides once; the simulator's `hostDetail` for a known and an unknown host.
@@ -396,20 +397,24 @@ export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail):
 
 ```ts
 export function createHosts(deps: {
-  packs: (server: PackServer, options?: { first?: boolean }) => Http; clock: Clock; now(): number; changed(): void;
-  /** What `api/hosts` and the summary say of a host in maintenance: read again when it changes. */
-  signature(host: string): string;
+  routes: Reads['hostRoutes']; packs(server: PackServer): Http; clock: Clock; now(): number; changed(): void;
+  /** Whether this server may be asked about this host. */
+  ready(server: PackServer, host: string): boolean;
+  /** What the summary and `api/hosts` say of a host in maintenance: read again when it changes. */
+  said(host: string): { state?: string; checks?: string };
 }): {
   watch(names: readonly string[], depth: 'page' | 'maintenance'): () => void;
   detail(host: string): Pick<HostDetail, 'supervision' | 'events' | 'reads'> & { interfaces: FederatorInterface[] | null };
-  start(): void; stop(): void;
+  start(): void; stop(): void; refresh(): void;
+  retry(server: PackServer): void; drop(server: PackServer): void;
 };
+// data/production.ts, which the page reads too
 export const MAINTENANCE_MAX = 100;
 ```
 
 | Route | `page` | `maintenance` |
 |---|---|---|
-| Supervision `hosts/<host>`, `hosts/<host>/events` | At once, then every 30 s | At once, when `signature` changes, and after 5 min |
+| Supervision `hosts/<host>`, `hosts/<host>/events` | At once, then every 30 s | At once, when `said` changes, and after 5 min |
 | Supervision `hosts/<host>/config` | At once, then every 10 min | Never |
 | Federator `hosts/<host>` | At once, then every 10 min | Never |
 | Operation `hosts/<host>/console` | Every 5 s, and every 30 s once its failure holds, from the last `offset` and `inode`, while the Console section shows | Never |
@@ -417,12 +422,13 @@ export const MAINTENANCE_MAX = 100;
 - **A route that hangs, settled first.** These routes and the console go through the same `createPacks` as the lists. Built before Task 7: the first hang of a route leaves its whole pack alone for 2 minutes, and that route comes back after the others of its server. While it goes on hanging and the pack answers another route, it alone is left alone. `createPacks` keeps this memory in the `Http` it returns, so each route, or family of routes, takes one and keeps it: one for the details of all hosts, not one per host. A family waits as one, and the hang of a URL is forgotten when that URL answers, not another of its family.
 - **`first`** is for the summaries and the host list only: no route of a host takes it.
 - **A wait** reaches the caller as `ReadError.waitMs`. The poller honours it, and so must a reader without one.
-- **By role:** `watchHosts` and `tailConsole` take the signal of the `operator` AbortController of `src/live/index.ts`. `sessionChanged` drops their data when the operator becomes a viewer, and `summaryRead` drops a pack's host details when the pack becomes absent.
+- **By role:** the reads of `watchHosts` and `tailConsole` stop for a viewer, through `stop()`. `sessionChanged` drops their data when the operator becomes a viewer, and `summaryRead` drops a pack's host details when the pack becomes absent.
 - **One request at a time.** The `page` hosts go before the `maintenance` ones, and the pollers of Task 2 between two of them.
 - **Two watchers of one host** make one read, at the deeper depth. A host nobody watches keeps its last answers for 5 minutes, then loses them.
 - **Past 100 hosts in maintenance,** the first 100 by name are read.
-- `signature` is the state, `latched` and `failed`, without `last_probe`, which changes at each pass.
-- **`/config` is a 404 while the detail has answered:** the site has no such route. No host asks it for an hour. The detail is a 404 too: the pack does not watch this host, `reads.supervision.failure.kind` is `absent`, and nothing is concluded about the route.
+- `said` is the state of the summary, and `latched` and `failed` of `api/hosts`, without `last_probe`, which changes at each pass. When the state changes, what was read of the host is dropped, so it reads as unread; when only its checks change, who and why stay while it is read again. A maintenance that ends and another that starts between two reads of the summary cannot be seen.
+- **A failure.** A page asks again after 30 s at most. A host in maintenance does so until the failure holds, then every 5 min. A summary that answers again brings the silent routes forward, the hosts in maintenance once in 5 minutes at most. A return to the tab, or from sleep, reads the hosts of a page at once: those in maintenance keep their wait.
+- **`/config` is a 404 while the detail has answered:** the site has no such route. No host asks it for a minute after one such 404, for an hour after two in a row. The detail is a 404 too: the pack does not watch this host, `reads.supervision.failure.kind` is `absent`, and nothing is concluded about the route.
 - `ip4` may be an empty string. The first interface that has an address gives `ip`, the first of those whose name starts with `ib` gives `ibIp`. `bmcIp` stays null.
 - An answer for a host that is no longer watched changes nothing on screen.
 - A host name goes into the URL through `encodeURIComponent`.
@@ -439,7 +445,7 @@ export const MAINTENANCE_MAX = 100;
 
 **Files:** those of 3b's row under `src/pages/Host.tsx` and `src/pages/host/`, but `TodoCard`, `NextLine` and `production.ts`; `src/data/{probeOutput,hostJournal,verdict,systemStates}.ts`, and `isStale`, `productionOf`, `dataAt` and `noFreshData` of `src/data/production.ts`; `src/app/{hostRoute,routes,Shell}.tsx`. Delete `ChartsOnly.tsx` and its test. New: `src/pages/Host.live.test.tsx`.
 
-- `Host` calls `watchHosts([name], 'page')`. It draws the header, the charts and the sections at once. "No host named X" comes only once the inventory has answered.
+- `Host` calls `watchHosts([name], 'page')`. Until the host list answers it shows the name, the range and the charts (`HostCharts.tsx`), then the whole page. "No host named X" comes only once the inventory has answered.
 
 The verdict, the four system tiles, the attention rows and the steps all read a pack's silence in `production.ts`, so it is settled there:
 
@@ -447,18 +453,18 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 - **After a tab hidden for more than 3 refresh periods,** every host is unknown until the packs answer, about a second. Decide what the verdict shows meanwhile before this page and Now show it.
 - **A pack that is not installed is never stale.** Today a pack with no answer is stale on every host, so a site without Slurm would have no host in production, and two unknown steps on each.
 - **`productionOf` without Supervision installed:** Slurm alone tells. A host that Slurm does not list either is "State unknown", with "No pack says whether it is in production". With Supervision installed, its silence still makes the state unknown, as today.
-- **`noFreshData` for Supervision** says "Never probed" only when the pack has answered for this host. Before, it says "No data yet from Supervision"; for a host the pack does not have, "Supervision does not watch this host".
+- **`noFreshData` for Supervision** says "Never probed" only when the pack has answered for this host. Before, it says "No data yet from Supervision"; for a host the pack does not have, which is a 404 for a host that the summary does not list, "Supervision does not watch this host".
 
 | Part | On a live site |
 |---|---|
 | The four system tiles | A pack that is not installed: "None", "Not installed on this site", as Slurm says "None", "Not a Slurm node" |
-| Probes, its summary, Drift | "No data yet from Supervision" until it has answered; "Supervision does not watch this host" for its 404; the tab is absent when Supervision is not installed. "Never probed" only when the pack says so, and "Probe now runs its checks" only with `canAct` |
+| Probes, its summary, Drift | "No data yet from Supervision" until it has answered, and for the 404 of a host that the summary lists; "Supervision does not watch this host" for the 404 of one it does not list; the tab is absent when Supervision is not installed. "Never probed" only when the pack says so, and "Probe now runs its checks" only with `canAct` |
 | Where the probes come from | Absent when `config` is null, and the checks take the whole width |
 | The collapsed line of a failed probe | `causeOf(output)`: the first line that starts with `CRITICAL`, `ERROR`, `FAIL` or `WARNING`, in any case; else the first that starts with neither `Checking` nor `OK`; else the first |
 | Journal | Named "Events" in the tab, the title and the card when `store` is null: the packs' events only, no filter, no "Demo" badge, "from the packs · 24 h". The address stays `/journal`. `RouteHandle.title` takes `can` as its second argument |
-| Console | Absent when Operation is not installed. The pack's own sentence when it has no log |
-| Jobs of Slurm, "N running", "No job running" | `Needs part="slurmrestd"` for the card and the tab; the counts and the sentence are absent while `reads.jobs` has no answer |
-| The packs' jobs | From the cluster's lists (decision 17): "None among the last 50 jobs of each pack" |
+| Console | Absent when Operation is not installed. Why it waits until the first answer. The pack's own sentence when it has no log |
+| Jobs of Slurm, "N running", "No job running" | Absent without the Slurm pack. `Needs part="slurmrestd"` for the card and the tab, which says "Not configured" on a site without it; the counts and the sentence are absent while `reads.jobs` has no answer |
+| The packs' jobs | From the cluster's lists (decision 17): "None among the last 50 jobs of each pack", of Operation or of Slurm alone where one is installed. A list that came and cannot be read again says "Could not refresh" |
 | Logs, their card | `Needs part="loki"` |
 | Addresses | Identity: "Address" and "InfiniBand", as today. Inventory: one row per interface the federator gives, under its own name, where the demo keeps `eth0` and `ib0` (`InventoryHost` gains `interfaces?: { name: string; ip: string }[]`). The BMC's row is absent |
 | "Open in" | Absent when none of the four links is set |
@@ -476,7 +482,9 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 
 - `productionSteps` has no `record` step when `detail.store` is null, so the steps read 1 to 5 on a Slurm node and 1 to 3 elsewhere. `productionRecord` is null then, and the probes' step does not wait for it.
 - `runBlockedReason` says nothing of a step that is not there. Today it would say "step 0".
-- With `supervision` null, Supervision's three steps are `unknown`; they are absent for a host that the pack does not watch (no `packs.supervision`). Slurm's two are absent when Slurm is not installed, which follows from Task 9's `isStale`.
+- With `supervision` null, Supervision's three steps are `unknown`; they are absent for a host that the pack does not watch (no `packs.supervision`). Supervision's are absent too where it is not installed. Slurm's two are absent when Slurm is not installed (`isInstalled`: `isStale` is false for such a pack) or the host is not a node.
+- The `ack` step is done only when neither `host.latched` nor `supervision.latched`, from the host's own answer, says otherwise.
+- Without a store, a probe pass of a host in maintenance counts only when it is later than the start of the maintenance. The step is `unknown` without that start.
 - **A step that is not there blocks nothing.** `doneBefore` is false today for a step it does not find: without Supervision, Resume would stay "Once Supervision is clear." for ever.
 - `TodoCard` draws a button only with `canAct`: the steps' own, "Run the remaining steps" and "Start maintenance…". The states, the blocked reasons and the links stay.
 - On Now, "Ready to finish" no longer needs a record when there is no store.
@@ -499,9 +507,10 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 |---|---|
 | Who | Who started the maintenance; "—" when it is not known, as for a viewer |
 | Hosts in maintenance, past the 100 | "The first 100 of N hosts in maintenance show who and why" |
-| An empty table | "Nothing to handle" only when the inventory, Alertmanager and Supervision (when installed) have answered; otherwise "No data yet from Alertmanager", or the source it waits for |
-| The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." Nothing about a pack that is not installed |
-| The issue panel | No jobs, and no "No running job", while `reads.jobs` has no answer |
+| An empty table | "Nothing to handle" only when the inventory has answered and Alertmanager, Supervision and Slurm, where installed, have fresh data; otherwise "No data yet from Alertmanager", or "Slurm has no fresh data since 10:02", for the source it waits for |
+| A counter and a tile that would read 0 | The same rule: "—" or "No data yet" before an answer, "Stale" after it, with the source under it. A number above 0 stays, with that line |
+| The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." A silent one that had answered keeps its alerts, so it says "Alertmanager has no fresh data since X." alone. Nothing about a pack that is not installed |
+| The issue panel | No jobs, and no "No running job", while `reads.jobs` has no answer. "No data yet from X" rather than "This issue is over" while a source has not answered |
 | The Overview | Two tiles side by side, where the picture has them: "Issues", every open one, and "In maintenance", which counts nodes ("3 nodes") with "oldest since 06:29 (g013)" under them once each has its start. Each leads to Operations on what it counts, and no link stands above them |
 
 A tile that a component hides by returning null still takes a cell of `KpiGrid`: the condition goes in the parent, as in `src/pages/overview/Kpis.tsx`.

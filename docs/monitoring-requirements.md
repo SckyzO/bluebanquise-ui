@@ -1,6 +1,6 @@
 # Monitoring requirements
 
-This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager, Prometheus, the federator and the packs' cluster-wide lists today, and the rest once real sources replace the simulator everywhere (phase 2, see the README). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
+This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager, Prometheus, the federator and the packs today, and Loki and slurmrestd once real sources replace the simulator everywhere (phase 2, see the README). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
 
 "To confirm" marks something the repository does not settle, or that I could not check against the exporter's documentation.
 
@@ -8,16 +8,20 @@ The Slurm page, the Operation power state, the host console and the pack events 
 
 ## The packs and the federator
 
-A live site asks them from the browser, on the address BBUI is served from, so Apache must serve both there (README, "Live mode"). The packs of today answer all of them but `api/groups`, which BBUI proposes and does without.
+A live site asks them from the browser, on the address BBUI is served from, so Apache must serve both there (README, "Live mode"). The packs of today answer all of them but `api/groups` and `api/hosts/<host>/config`, which BBUI proposes and does without.
 
-| Route                                      | Level    | Read                                                | What it feeds                                        |
-| ------------------------------------------ | -------- | --------------------------------------------------- | ---------------------------------------------------- |
-| `/webui/cluster/api/hosts`                 | viewer   | Every 10 minutes                                    | The hosts of the cluster                             |
-| `/webui/<pack>/api/summary`                | viewer   | Every 30 s                                          | The state of each host, the pack's tile              |
-| `/webui/supervision/api/hosts`             | operator | Every 2 minutes, and when the summary changes a host | Failed checks, errors to acknowledge                 |
-| `/webui/slurm/api/hosts`                   | operator | Every 30 s                                          | Partitions, drain reasons and their time             |
-| `/webui/operation/api/jobs`, `/webui/slurm/api/jobs` | operator | Every 30 s                                | Recent actions                                       |
-| `/webui/supervision/api/groups`            | operator | When the Hosts page asks, kept 10 minutes           | The Groups tab (proposed, `lab/reference/README.md`) |
+| Route                                                    | Level    | Read                                                                                                                                                                 | What it feeds                                                        |
+| -------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `/webui/cluster/api/hosts`                               | viewer   | Every 10 minutes                                                                                                                                                     | The hosts of the cluster                                             |
+| `/webui/<pack>/api/summary`                              | viewer   | Every 30 s                                                                                                                                                           | The state of each host, the pack's tile                              |
+| `/webui/supervision/api/hosts`                           | operator | Every 2 minutes, and when the summary changes a host                                                                                                                 | Failed checks, errors to acknowledge                                 |
+| `/webui/slurm/api/hosts`                                 | operator | Every 30 s                                                                                                                                                           | Partitions, drain reasons and their time                             |
+| `/webui/operation/api/jobs`, `/webui/slurm/api/jobs`     | operator | Every 30 s                                                                                                                                                           | Recent actions                                                       |
+| `/webui/supervision/api/groups`                          | operator | When the Hosts page asks, kept 10 minutes                                                                                                                            | The Groups tab (proposed, `lab/reference/README.md`)                 |
+| `/webui/supervision/api/hosts/<host>`, `…/<host>/events` | operator | Every 30 s while the host's page is open. While Operations is open, for a host in maintenance: at once, when the summary or the list changes it, and every 5 minutes | The probes, the maintenance and the events of one host               |
+| `/webui/supervision/api/hosts/<host>/config`             | operator | Every 10 minutes while the host's page is open                                                                                                                       | Where the probes come from, and the GPU probe's threshold (proposed) |
+| `/webui/cluster/api/hosts/<host>`                        | operator | Every 10 minutes while the host's page is open                                                                                                                       | The host's addresses                                                 |
+| `/webui/operation/api/hosts/<host>/console`              | operator | Every 5 s while the Console section shows, every 30 s while it fails                                                                                                 | The console of the host                                              |
 
 - The summaries follow the packs' contract 1 (`SummaryV1` in `src/data/wire.ts`). A pack whose summary is a 404 counts as not installed.
 - The federator's `groups` of each host give its rack, hardware and OS. They are a proposal too: without them, those are not known.
