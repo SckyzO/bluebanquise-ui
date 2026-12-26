@@ -14,7 +14,7 @@ import {
   fromWire,
   type Refresh,
 } from '../data/normalize';
-import { NO_PARTS, type Part } from '../data/normalize/parts';
+import { holds, NO_PARTS, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
 import { ReadError } from '../data/readError';
 import type { Actions, DataSource, StoreActions } from '../data/source';
@@ -101,7 +101,7 @@ const FEED_CAPS = { events: 400, notifications: 40 };
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
-/** Ticks further apart than this: the machine slept, or the browser held the page still. */
+/** A page that ran nothing for longer: the machine slept, or the browser held the page still. */
 const ASLEEP_MS = 30_000;
 /**
  * How many requests to Prometheus are out at once: the questions of the pages and every read of it
@@ -232,6 +232,13 @@ export function createLiveSource({
    */
   const given: Record<PackId, Part<SummaryV1>> = { ...NO_PARTS.summaries };
 
+  /**
+   * The site's time when a hidden tab or a machine that slept stopped the reads, for the packs that
+   * answered until then: their hosts are judged at that time, not at `now`, until the summary next
+   * answers or fails. Else they would all be gray on return, for the second the packs take.
+   */
+  const judgedAt = new Map<PackId, number>();
+
   /** Stops these reads, and drops what they gave: it must not come back as fresh. */
   function drop(gone: Poller<unknown>[]) {
     for (const poller of gone) {
@@ -242,6 +249,8 @@ export function createLiveSource({
 
   /** After each answer and each failure of a summary. */
   function summaryRead(pack: PackId) {
+    awake();
+    judgedAt.delete(pack);
     const before = given[pack];
     const part = summaries[pack].part();
     const { data, failure } = part;
@@ -299,7 +308,7 @@ export function createLiveSource({
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
-    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone);
+    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
     return feed.observe({ ...read, ruleAlerts, unreached, board: NO_BOARD });
   }
 
@@ -317,12 +326,15 @@ export function createLiveSource({
   const sincePublished = () => Math.abs(clock.now() - published);
 
   function answered() {
+    // The first answer after a sleep can come before the tick.
+    awake();
     changed = true;
     // Too soon after the last one, it is left to the tick.
     if (listeners.size > 0 && sincePublished() >= TICK_MS) publish();
   }
 
-  let lastTick = 0;
+  /** When the page last ran, on the browser's clock and in the site's time. */
+  let lastRun = { at: 0, siteAt: 0 };
   /** Stops the ticks and the watch of the tab; null while nothing runs. */
   let halt: (() => void) | null = null;
 
@@ -354,6 +366,29 @@ export function createLiveSource({
     for (const poller of pollers) if (!kept.includes(poller)) poller.stop();
   }
 
+  /** For the packs whose summary was being asked when the page last ran. */
+  function keepStates() {
+    if (listeners.size === 0) return;
+    for (const pack of PACKS) {
+      // One known to be silent turns gray with its age, and one kept already keeps its first time.
+      if (holds(given[pack].failure) || judgedAt.has(pack)) continue;
+      judgedAt.set(pack, lastRun.siteAt);
+    }
+  }
+
+  function runsNow() {
+    lastRun = { at: clock.now(), siteAt: now() };
+  }
+
+  /** Notes that the page runs, and reads everything after a sleep. */
+  function awake() {
+    const slept = Math.abs(clock.now() - lastRun.at) > ASLEEP_MS;
+    // Before the time moves on.
+    if (slept) keepStates();
+    runsNow();
+    if (slept) for (const poller of pollers) poller.refresh();
+  }
+
   function tick() {
     // Here and not when the last listener leaves: React lets go of a source and takes it again at
     // once, and the reads would start twice.
@@ -362,10 +397,7 @@ export function createLiveSource({
       return;
     }
     stopUnwanted();
-    const at = clock.now();
-    const slept = Math.abs(at - lastTick) > ASLEEP_MS;
-    lastTick = at;
-    if (slept) for (const poller of pollers) poller.refresh();
+    awake();
     if (listeners.size === 0) return;
     const since = sincePublished();
     // The next tick would be too late.
@@ -375,9 +407,12 @@ export function createLiveSource({
 
   function tabChanged() {
     stopUnwanted();
-    if (hidden.now()) return;
+    if (hidden.now()) {
+      keepStates();
+      return;
+    }
     // Everything is read now: the next tick has no sleep to make up for.
-    lastTick = clock.now();
+    runsNow();
     for (const poller of wanted()) poller.start();
     for (const poller of always) poller.refresh();
     // The charts are asked now too, up to the time of the snapshot, which can be of a minute ago,
@@ -389,7 +424,7 @@ export function createLiveSource({
   function start() {
     if (over.signal.aborted) return;
     if (halt === null) {
-      lastTick = clock.now();
+      runsNow();
       const stopTicks = clock.every(TICK_MS, tick);
       const unwatch = hidden.subscribe(tabChanged);
       halt = () => {

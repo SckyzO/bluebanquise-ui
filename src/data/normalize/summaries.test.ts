@@ -41,6 +41,14 @@ describe('fromSummaries', () => {
     expect(states.get('c001')?.supervision).toBe('ok');
   });
 
+  it('judges the data of a pack at the time given for it, and the others at now', () => {
+    const states = fromSummaries(PARTS, NOW + 1000, new Map([['slurm', NOW]]));
+    expect(states.get('c001')).toEqual({ supervision: 'ok', slurm: 'ok' });
+    // Supervision refreshes every 1800 s.
+    const later = fromSummaries(PARTS, NOW + 5_400_000, new Map([['slurm', NOW]]));
+    expect(later.get('c001')).toEqual({ supervision: 'unknown', slurm: 'ok' });
+  });
+
   it('files a summary under the pack it was asked from, whatever pack it names', () => {
     const operation = part({
       ...slurm,

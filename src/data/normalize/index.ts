@@ -151,7 +151,8 @@ function errorsOf(
  * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
  * it. Nothing here does so for Supervision's events and the audit. `rules` are the
  * site's: which host an alert is about, and which alerts it leaves out. `slurmTimeZone` is the zone
- * of the Slurm server, null for the browser's own.
+ * of the Slurm server, null for the browser's own. `judgedAt` is for the states of the hosts alone:
+ * the time a pack's data is judged at, when it is not `now` (live/index.ts).
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
  * own (live/index.ts).
  */
@@ -160,12 +161,13 @@ export function fromWire(
   now: number,
   refresh: Refresh,
   rules: AlertRules = DEFAULT_ALERT_RULES,
-  slurmTimeZone: string | null = null
+  slurmTimeZone: string | null = null,
+  judgedAt?: ReadonlyMap<PackId, number>
 ): Omit<Snapshot, 'board'> {
   const parts = installedOnly(given);
   const { packJobs } = parts;
   const { supervision, operation, slurm } = parts.summaries;
-  const states = fromSummaries(parts.summaries, now);
+  const states = fromSummaries(parts.summaries, now, judgedAt);
   const slurmNodes = read(parts.slurmHosts, (a) => fromSlurmHosts(a, slurmTimeZone), new Map());
   const probed = new Map(parts.supervisionHosts.data?.hosts.map((h) => [h.host, h]));
   // Until it answers, nothing says that a host is OK. The other packs do not have every host.

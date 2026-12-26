@@ -5,7 +5,7 @@ import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { noDataText } from '../data/noData';
 import { outagesOf } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
-import type { Snapshot } from '../data/model';
+import type { PackId, Snapshot } from '../data/model';
 import type { DataSource } from '../data/source';
 import type { AmAlertV2 } from '../data/wire';
 import { createArrivals } from './arrivals';
@@ -32,7 +32,9 @@ import {
   refuse,
   RULES,
   SILENCES,
+  SLURM_HOSTS,
   SUMMARIES,
+  summaryNow,
   together,
   type Answer,
 } from './fixtures/site';
@@ -474,6 +476,189 @@ describe('a laptop that slept for two hours', () => {
     expect(snapshot().notifications.map((n) => n.title)).toEqual([
       'NodeDown: 5 alerts, one notification',
     ]);
+  });
+});
+
+describe('the states of the hosts, when the packs could not be asked', () => {
+  const PACKS = ['supervision', 'operation', 'slurm'] as const;
+  type Site = ReturnType<typeof opened>;
+  /** The summary of a pack that refreshes every 30 s and has just read all its hosts. */
+  const fresh =
+    (pack: PackId): Answer =>
+    () => {
+      const summary = summaryNow(pack);
+      const now = Date.now() / 1000;
+      const read = Object.entries(summary.hosts).map(([name, h]) => [name, { ...h, as_of: now }]);
+      return json({ ...summary, as_of: now, refresh: 30, hosts: Object.fromEntries(read) });
+    };
+  const FRESH = Object.fromEntries(PACKS.map((pack) => [SUMMARIES[pack], fresh(pack)]));
+  const answerAll = ({ answers }: Site, answer: Answer) => {
+    for (const pack of PACKS) answers[SUMMARIES[pack]] = answer;
+  };
+  const statesOf = (s: Snapshot) => s.hosts.map(({ name, packs, fed }) => ({ name, packs, fed }));
+  /** How many hosts a pack has gray. */
+  const gray = (s: Snapshot, pack: PackId) =>
+    s.hosts.filter((h) => h.packs[pack] === 'unknown').length;
+  const isGray = (s: Snapshot, pack: PackId) =>
+    s.hosts.every((h) => (h.packs[pack] ?? 'unknown') === 'unknown');
+  const after =
+    (ms: number, answer: Answer): Answer =>
+    async (query, signal) => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      return answer(query, signal);
+    };
+
+  /** An operator's page, read for a minute. */
+  async function read(first: Record<string, Answer> = {}) {
+    const site = liveSite();
+    site.become({ user: 'jdoe', role: 'operator' });
+    const page = opened({ ...FRESH, ...first }, site);
+    await pass(MINUTE + SECOND);
+    page.snapshots.length = 0;
+    return page;
+  }
+
+  it('stay until the packs answer, in a tab hidden for five minutes', async () => {
+    const site = await read();
+    const before = site.snapshot();
+    for (const pack of PACKS) expect(gray(before, pack), pack).toBe(0);
+    for (const pack of PACKS) site.answers[SUMMARIES[pack]] = after(3 * SECOND, fresh(pack));
+    site.hide(true);
+    await pass(5 * MINUTE);
+    site.hide(false);
+    await pass(2 * SECOND);
+    // The tile still tells how old the data is.
+    expect(site.snapshot().sources.slurm.asOf).toBe(before.sources.slurm.asOf);
+    expect(site.snapshot().now - before.sources.slurm.asOf).toBeGreaterThan(5 * MINUTE);
+    await pass(10 * SECOND);
+    expect(site.snapshot().sources.slurm.asOf).toBeGreaterThan(START + 6 * MINUTE);
+    expect(site.snapshots.length).toBeGreaterThan(60);
+    for (const s of site.snapshots) expect(statesOf(s)).toEqual(statesOf(before));
+  });
+
+  it.each(PACKS)(
+    'turn gray at the first failure after the return, not before: %s',
+    async (pack) => {
+      const site = await read();
+      site.hide(true);
+      await pass(5 * MINUTE);
+      site.answers[SUMMARIES[pack]] = after(3 * SECOND, down);
+      site.hide(false);
+      await pass(2 * SECOND);
+      for (const s of site.snapshots) expect(gray(s, pack)).toBe(0);
+      await pass(2 * SECOND);
+      expect(isGray(site.snapshot(), pack)).toBe(true);
+      for (const other of PACKS) if (other !== pack) expect(gray(site.snapshot(), other)).toBe(0);
+    }
+  );
+
+  it.each(PACKS)('turn gray when the first read is given up, not later: %s', async (pack) => {
+    const site = await read();
+    site.answers[SUMMARIES[pack]] = hang;
+    site.hide(true);
+    await pass(5 * MINUTE);
+    site.hide(false);
+    await pass(READ_TIMEOUT_MS - SECOND);
+    for (const s of site.snapshots) expect(gray(s, pack)).toBe(0);
+    await pass(2 * SECOND);
+    expect(isGray(site.snapshot(), pack)).toBe(true);
+  });
+
+  it('turn gray with the list that hangs, when the summary waits behind it', async () => {
+    const site = await read();
+    // The list is out when the machine falls asleep, and the summary cannot go before it.
+    site.answers[SLURM_HOSTS] = hang;
+    await pass(30 * SECOND);
+    sleep(2 * HOUR);
+    const asked = times(site.asked, SUMMARIES.slurm);
+    await pass(READ_TIMEOUT_MS - 2 * SECOND);
+    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+    await pass(2 * SECOND);
+    expect(times(site.asked, SUMMARIES.slurm)).toBe(asked);
+    expect(isGray(site.snapshot(), 'slurm')).toBe(true);
+  });
+
+  it('are gray at once on return for a pack that was silent before', async () => {
+    const site = await read();
+    answerAll(site, down);
+    await pass(MINUTE);
+    for (const pack of PACKS) expect(gray(site.snapshot(), pack), pack).toBe(0);
+    answerAll(site, hang);
+    site.hide(true);
+    await pass(5 * MINUTE);
+    site.hide(false);
+    for (const pack of PACKS) expect(isGray(site.snapshot(), pack), pack).toBe(true);
+  });
+
+  it('stay through a tab hidden again before the first answer', async () => {
+    const site = await read();
+    const before = statesOf(site.snapshot());
+    answerAll(site, hang);
+    for (let i = 0; i < 2; i++) {
+      site.hide(true);
+      await pass(5 * MINUTE);
+      site.hide(false);
+      await pass(10 * SECOND);
+    }
+    for (const s of site.snapshots) expect(statesOf(s)).toEqual(before);
+    // Two of the three are asked at once: the third is given up after them.
+    await pass(2 * READ_TIMEOUT_MS);
+    for (const pack of PACKS) expect(isGray(site.snapshot(), pack), pack).toBe(true);
+  });
+
+  it('stay after a machine slept two hours, until the packs answer', async () => {
+    const site = await read();
+    const before = statesOf(site.snapshot());
+    for (const pack of PACKS) site.answers[SUMMARIES[pack]] = after(3 * SECOND, fresh(pack));
+    sleep(2 * HOUR);
+    await pass(10 * SECOND);
+    expect(site.snapshot().sources.slurm.asOf).toBeGreaterThan(START + 2 * HOUR);
+    for (const s of site.snapshots) expect(statesOf(s)).toEqual(before);
+  });
+
+  it('stay when another source answers first after the sleep, before any tick', async () => {
+    const site = await read();
+    const before = statesOf(site.snapshot());
+    let release = () => {};
+    site.answers[ALERTS] = () => new Promise((resolve) => (release = () => resolve(json(alerts))));
+    await pass(10 * SECOND);
+    site.snapshots.length = 0;
+    sleep(2 * HOUR);
+    release();
+    await pass(0);
+    expect(site.snapshots).toHaveLength(1);
+    expect(site.snapshot().now).toBeGreaterThan(START + 2 * HOUR);
+    expect(statesOf(site.snapshot())).toEqual(before);
+  });
+
+  it('turn gray for the pack whose read fails first after the sleep, and stay for the others', async () => {
+    const site = await read();
+    let release = () => {};
+    site.answers[SUMMARIES.slurm] = (query, signal) =>
+      new Promise((resolve) => (release = () => resolve(down(query, signal))));
+    await pass(30 * SECOND);
+    answerAll(site, hang);
+    sleep(2 * HOUR);
+    release();
+    await pass(5 * SECOND);
+    expect(isGray(site.snapshot(), 'slurm')).toBe(true);
+    expect(gray(site.snapshot(), 'supervision')).toBe(0);
+    expect(gray(site.snapshot(), 'operation')).toBe(0);
+  });
+
+  it('do not come back for a pack whose data was gray already', async () => {
+    // Slurm answers, but its worker has not read the nodes for long.
+    const old = summaryNow('slurm');
+    const site = await read({ [SUMMARIES.slurm]: () => json(old) });
+    await pass(2 * MINUTE);
+    expect(isGray(site.snapshot(), 'slurm')).toBe(true);
+    site.snapshots.length = 0;
+    site.answers[SUMMARIES.slurm] = hang;
+    site.hide(true);
+    await pass(5 * MINUTE);
+    site.hide(false);
+    await pass(5 * SECOND);
+    for (const s of site.snapshots) expect(isGray(s, 'slurm')).toBe(true);
   });
 });
 

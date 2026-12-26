@@ -14,22 +14,25 @@ export const isAbsent = (summary: Part<SummaryV1>): boolean => summary.failure?.
 /**
  * The state of every host in every pack, keyed by host then by pack: the one that was asked,
  * whatever name its summary gives. Data older than 3 × the refresh period of its pack is unknown;
- * a host a pack does not list has no key for it.
+ * a host a pack does not list has no key for it. `judgedAt` has the packs whose data is judged at
+ * another time than `now`.
  */
 export function fromSummaries(
   parts: Record<PackId, Part<SummaryV1>>,
-  now: number
+  now: number,
+  judgedAt: ReadonlyMap<string, number> = new Map()
 ): Map<string, Record<string, PackState>> {
   const states = new Map<string, Record<string, PackState>>();
   for (const [pack, { data }] of Object.entries(parts)) {
     if (data === null) continue;
+    const at = judgedAt.get(pack) ?? now;
     for (const [name, host] of Object.entries(data.hosts)) {
       let packs = states.get(name);
       if (packs === undefined) {
         packs = {};
         states.set(name, packs);
       }
-      packs[pack] = isStale(host.as_of * 1000, data.refresh, now) ? 'unknown' : host.state;
+      packs[pack] = isStale(host.as_of * 1000, data.refresh, at) ? 'unknown' : host.state;
     }
   }
   return states;
