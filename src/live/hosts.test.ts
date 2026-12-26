@@ -311,6 +311,8 @@ describe('the hosts in maintenance', () => {
     unwatch();
     await pass(MINUTE);
     const before = askedOfHosts(site).length;
+    // Read once in between: what was made of the answers must go with them.
+    detailOf(site, 'n001');
     states.n001 = 'maintenance';
     site.answers[detail] = late(SECOND, () => json(hostDetail('n001', 'alice')));
     await pass(30 * SECOND);
@@ -714,6 +716,98 @@ describe('the watchers', () => {
     site.source.watchHosts(['c017'], 'maintenance');
     await pass(5 * MINUTE);
     expect(timesOf(site, detail)).toEqual([20, 35, 335]);
+  });
+
+  describe('leave the maintenance of before on the page of the host', () => {
+    const { detail: own, events: ownEvents } = routesOf('n001');
+    const by = (site: Site) => detailOf(site, 'n001').supervision?.maintenance?.by ?? null;
+    /** A page shows n001, in maintenance by jdoe, whose own routes then answer `then`. */
+    async function shown(then: Answer) {
+      const { states, answers } = inMaintenance(1, 0);
+      const site = openedBy('operator', answers);
+      await pass(SECOND);
+      const leave = site.source.watchHosts(['n001'], 'page');
+      await pass(10 * SECOND);
+      expect(by(site)).toBe('jdoe');
+      site.answers[own] = then;
+      site.answers[ownEvents] = then;
+      /** The reader goes to Now. */
+      const goToNow = async () => {
+        site.source.watchHosts(['n001'], 'maintenance');
+        leave();
+        await pass(0);
+      };
+      return { site, states, goToNow };
+    }
+    const byAlice = () => json(hostDetail('n001', 'alice'));
+
+    it('though its own reads failed all along', async () => {
+      const { site, states, goToNow } = await shown(down);
+      states.n001 = 'ok';
+      await pass(MINUTE);
+      states.n001 = 'maintenance';
+      await pass(MINUTE);
+      // The page says that what it shows is old.
+      expect(by(site)).toBe('jdoe');
+      const before = askedOfHosts(site).length;
+      site.answers[own] = late(SECOND, byAlice);
+      site.answers[ownEvents] = () => json({ events: [] });
+      await goToNow();
+      expect(by(site)).toBeNull();
+      await pass(2 * SECOND);
+      expect(by(site)).toBe('alice');
+      await pass(4 * MINUTE);
+      expect(askedOfHosts(site).slice(before)).toEqual([own, ownEvents]);
+    });
+
+    it('though its read was on its way as the page left', async () => {
+      const { site, states, goToNow } = await shown(hang);
+      states.n001 = 'ok';
+      await pass(28 * SECOND);
+      expect(site.requests.at(-1)!.out).toContain(own);
+      await goToNow();
+      expect(by(site)).toBeNull();
+    });
+
+    it('though its read, asked before the change, answered after it', async () => {
+      const { site, states, goToNow } = await shown(() => json(hostDetail('n001', 'jdoe')));
+      const summary = site.answers[SUMMARIES.supervision]!;
+      site.answers[SUMMARIES.supervision] = late(10 * SECOND, summary);
+      const asked = () => timesOf(site, own).length;
+      expect(asked()).toBe(1);
+      // At 31 s the host is due, and waits behind the summary, which says the change.
+      await pass(20_500);
+      expect(asked()).toBe(1);
+      expect(site.requests.at(-1)!.out).toContain(SUMMARIES.supervision);
+      states.n001 = 'ok';
+      while (asked() === 1) await pass(100);
+      expect(by(site)).toBe('jdoe');
+      site.answers[own] = hang;
+      await goToNow();
+      expect(by(site)).toBeNull();
+    });
+
+    it('nor wait for the next snapshot to say so', async () => {
+      const { site, states, goToNow } = await shown(down);
+      states.n001 = 'ok';
+      await pass(MINUTE);
+      site.answers[own] = hang;
+      while (site.snapshots.at(-1)!.now > Date.now() - 2 * SECOND) await pass(SECOND / 2);
+      const last = site.snapshot();
+      await goToNow();
+      expect(site.snapshot()).not.toBe(last);
+    });
+
+    it('and ask no more when the page has read the host since the change', async () => {
+      const { site, states, goToNow } = await shown(byAlice);
+      states.n001 = 'error';
+      await pass(MINUTE);
+      const before = askedOfHosts(site).length;
+      await goToNow();
+      await pass(4 * MINUTE);
+      expect(by(site)).toBe('alice');
+      expect(askedOfHosts(site)).toHaveLength(before);
+    });
   });
 
   it('leave no timer behind, and ask nothing more', async () => {

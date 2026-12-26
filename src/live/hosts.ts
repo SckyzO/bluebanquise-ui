@@ -59,6 +59,11 @@ type Entry = {
   routes: { [R in Route]: One<HostAnswers[R]> };
   /** What the lists said of the host last, each part empty until they have. */
   said: Said;
+  /**
+   * What they said anew that no answer of the host has followed yet, null for nothing: whether it
+   * was its state. Another object at each change.
+   */
+  news: { state: boolean } | null;
   /** Since when nobody watches it, on the browser's clock. */
   leftAt: number | null;
   /** Since when it is watched. */
@@ -223,6 +228,7 @@ export function createHosts({
           inventory: newOne(),
         },
         said: {},
+        news: null,
         leftAt: null,
         watchedAt: clock.now(),
         parts: null,
@@ -270,25 +276,35 @@ export function createHosts({
   /**
    * Has a host read again, once it is watched in maintenance, when the lists say something else
    * than before. In another state, what was read of it is dropped: it may be of the maintenance
-   * before.
+   * before. Whether something was. Not while a page shows the host, which reads it often enough.
    */
+  function heed(host: string, entry: Entry): boolean {
+    const { news } = entry;
+    if (news === null || watched.get(host) === 'page') return false;
+    entry.news = null;
+    for (const route of routesAt('maintenance')) entry.routes[route].soon = true;
+    if (!news.state) return false;
+    entry.routes.supervision.tally.forget();
+    entry.parts = null;
+    return true;
+  }
+
+  /** Notes what the lists say anew of a host. */
   function compare(host: string, entry: Entry) {
     const before = entry.said;
     entry.said = { ...before, ...said(host) };
     const isNew = (part: keyof Said) =>
       before[part] !== undefined && before[part] !== entry.said[part];
-    if (!isNew('state') && !isNew('checks')) return;
-    for (const route of routesAt('maintenance')) entry.routes[route].soon = true;
-    if (!isNew('state')) return;
-    entry.routes.supervision.tally.forget();
-    entry.parts = null;
+    if (isNew('state')) entry.news = { state: true };
+    else if (isNew('checks')) entry.news = { state: entry.news?.state ?? false };
+    heed(host, entry);
   }
 
   function next() {
     cancelNext();
     if (state !== 'running') return;
     // Those that nobody watches too: a maintenance can end, and another start, before one does.
-    for (const [host, entry] of entries) if (watched.get(host) !== 'page') compare(host, entry);
+    for (const [host, entry] of entries) compare(host, entry);
     if (reading !== null) return;
     let soonestMs = Infinity;
     let first: Due | null = null;
@@ -339,7 +355,7 @@ export function createHosts({
     reading = { host, one, server, request };
     one.soon = false;
     const entry = entryOf(host);
-    if (route === 'supervision') entry.said = { ...entry.said, ...said(host) };
+    const { news } = entry;
     const leftAt = clock.now();
     const dueAt = leftAt - idleMs(due, entry);
     let failed: { error: unknown } | null = null;
@@ -362,6 +378,8 @@ export function createHosts({
     if (failed === null) {
       one.tally.answered(data);
       one.heldMs = null;
+      // Not what was said since the question: the answer may be of before.
+      if (route === 'supervision' && entry.news === news) entry.news = null;
     } else {
       one.heldMs = one.tally.failed(failed.error, { leftAt, dueAt });
     }
@@ -435,7 +453,10 @@ export function createHosts({
       }
       // The next host does not wait behind one that nobody looks at.
       if (reading !== null && !watched.has(reading.host)) giveUp();
+      const dropped = [...entries].filter(([host, entry]) => heed(host, entry)).length > 0;
       next();
+      // The page that comes next was drawn before this, and would keep it until the next answer.
+      if (dropped) changed();
     });
   }
 

@@ -334,6 +334,30 @@ describe.each([
       expect(ofHosts(asked).slice(before)).toEqual([detail, routesOf('c212').events]);
     });
 
+    it('is never by who started the one before, for a reader who comes from its page', async () => {
+      const { detail, events } = routesOf('c212');
+      const { answers, router } = await open('/hosts/c212');
+      const inMaintenance = answers[SUMMARIES.supervision]!;
+      Object.assign(answers, { [detail]: down, [events]: down });
+      answers[SUMMARIES.supervision] = () => json(summaryNow('supervision', { c212: ok }));
+      // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+      for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+      answers[SUMMARIES.supervision] = inMaintenance;
+      for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+      expect(main()).toHaveTextContent('Could not refresh');
+      answers[detail] = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5 * SECOND));
+        return json(hostDetail('c212', 'alice'));
+      };
+      await act(() => router.navigate('/operations'));
+      const said = new Set<string>();
+      for (let i = 0; i < 100; i++) {
+        said.add(rowOf('c212')!.Who.slice(0, 6));
+        await pass(100);
+      }
+      expect([...said]).toEqual([expect.stringMatching(/^—/), 'Aalice']);
+    });
+
     it('names an error under it by the check of its own events', async () => {
       // Latched, with no check failing now: only its events say which it was.
       await open('/operations', {
