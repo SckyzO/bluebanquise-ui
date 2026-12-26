@@ -119,8 +119,10 @@ const visits: Visit[] = [
 ];
 
 // The app scrolls inside its shell, not the document: the viewport grows by what the shell's
-// boxes hold below their fold, so that the picture shows the whole page.
+// boxes hold below their fold, so that the picture shows the whole page. The web fonts come first:
+// the lines of the fallback font have another height.
 async function growToContent(page: Page) {
+  await page.evaluate(async () => void (await document.fonts.ready));
   const extra = await page.evaluate(() => {
     let most = 0;
     for (let el = document.querySelector('main'); el; el = el.parentElement) {
@@ -132,20 +134,10 @@ async function growToContent(page: Page) {
   if (extra > 0) await page.setViewportSize({ width: size.width, height: size.height + extra });
 }
 
-// The charts leave out the time labels that would overlap, by widths recharts measures once and keeps:
-// measured before the web fonts are there, in the fallback font, they pick other labels, for as long
-// as the page is open. The app's entry script therefore waits for every font of the stylesheet.
-async function startAppWithFonts(page: Page) {
-  await page.route('**/assets/index-*.js', async (route) => {
-    // Its own timeout: a stylesheet without fonts fails here, not as a page that never loads.
-    await page.waitForFunction(() => document.fonts.size > 0, undefined, { timeout: 15_000 });
-    await page.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())));
-    await route.continue();
-  });
-}
-
 // The pages whose charts label a time axis: the working tree pictures them once more with web fonts
-// that take a second to come, and that picture must match the base's too.
+// that come a second late, after the charts are drawn, and that picture must match the base's too.
+// The charts leave out the labels that would overlap, by their width in the font of the page: a chart
+// that kept the widths of the fallback font would pick other labels.
 const TIME_AXES = ['overview', 'host-metrics'];
 const FONT_DELAY_MS = 1000;
 
@@ -158,7 +150,6 @@ const runs = visits.flatMap((visit) => [
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(FROZEN);
-  await startAppWithFonts(page);
 });
 
 for (const { visit, title, lateFonts } of runs) {
