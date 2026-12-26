@@ -2,7 +2,7 @@ import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-rea
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
 import type { HostDetail } from '../../data/model';
 import { Panel } from '../../components/Panel';
-import { findingsOf } from './findings';
+import { driftOf, findingsOf } from './findings';
 
 const COLUMNS: ColumnDef<string>[] = [
   {
@@ -22,8 +22,8 @@ const COLUMNS: ColumnDef<string>[] = [
 ];
 
 /** The drift check of the host, as the last probe pass left it. */
-export function Drift({ supervision }: { supervision: HostDetail['supervision'] }) {
-  const drift = supervision.probes.find((p) => p.id === 'drift');
+export function Drift({ supervision }: { supervision: NonNullable<HostDetail['supervision']> }) {
+  const drift = driftOf(supervision);
   return (
     <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false} fill>
       {drift === undefined ? (

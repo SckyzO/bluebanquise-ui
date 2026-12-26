@@ -1,5 +1,6 @@
 // The Director's Previous step: the world rebuilt, and the scenario replayed up to the step before.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../data/fixtures/hosts';
 import type { Snapshot } from '../data/model';
 import { AUTOPLAY_MS, createDirector, MAX_WAIT_MS, type DirectorEnv } from './director';
 import { createSimulatorSource } from './index';
@@ -172,7 +173,7 @@ describe("the Director's previous step", () => {
       vi.advanceTimersByTime(5000);
       director.next();
       director.previous();
-      expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+      expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([]);
       expect(source.getSnapshot().actions.some((a) => a.hosts.includes('c017'))).toBe(false);
       unsubscribe();
     },

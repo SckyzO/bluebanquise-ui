@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import real from '../../../lab/packs/recorded/supervision.real.json';
 import type {
   SupervisionEvents,
   SupervisionHostConfig,
@@ -338,6 +339,68 @@ describe('fromSupervisionHost', () => {
       since: Date.UTC(2026, 10, 5, 10, 0, 0),
       by: 'jdoe',
       reason: 'disk swap',
+    });
+  });
+});
+
+/** The answer of the real pack on a host, from a recorded run. */
+const recorded = (id: string) =>
+  real.seen.find((s) => s.case === id)!.body as unknown as SupervisionHostDetail;
+
+describe('fromSupervisionHost, on a site that does not give the configuration', () => {
+  const SKIPPED = 'Skipped: SSH connection to the host failed';
+
+  it('gives the checks of the last pass, SSH first, with the arguments of the pass', () => {
+    const { config, probes, lastProbe, maintenance } = fromSupervisionHost(
+      recorded('no-ssh/host'),
+      null
+    );
+    expect(config).toBeNull();
+    expect(lastProbe).toBe(Date.UTC(2026, 11, 24, 17, 35, 26));
+    expect(maintenance).toBeNull();
+    expect(probes.map(({ id, args, ok, output }) => [id, args, ok, output])).toEqual([
+      ['ssh', '', false, 'SSH connection to the host failed'],
+      ['check_bmc', '', true, ''],
+      ['ssh_check_disk_smart', '', false, SKIPPED],
+      ['ssh_check_dmesg_errors', 'crit', false, SKIPPED],
+      ['ssh_check_fs_usage', '/ 90', false, SKIPPED],
+      ['ssh_check_ib_errors', '', false, SKIPPED],
+      ['ssh_check_mce_errors', '', false, SKIPPED],
+      ['ssh_check_ram_ecc_errors', '', false, SKIPPED],
+      ['ssh_check_services', 'sshd,slurmd', false, SKIPPED],
+      ['drift', '', false, SKIPPED],
+    ]);
+  });
+
+  it('gives a number as text, and what the failed probe printed', () => {
+    const { probes } = fromSupervisionHost(recorded('gpu-xid/host'), null);
+    expect(probes.filter((p) => p.ok === false)).toEqual([
+      {
+        id: 'ssh_check_gpu_nvidia',
+        label: 'NVIDIA GPUs',
+        args: '85',
+        ok: false,
+        output: expect.stringContaining('CRITICAL: Xid GPU errors detected in dmesg') as string,
+      },
+    ]);
+    expect(probes.at(0)).toMatchObject({ id: 'ssh', ok: true });
+    expect(probes.at(-1)).toMatchObject({ id: 'drift', ok: true });
+  });
+
+  it('lists neither the gate nor the drift check of a pass that ran none', () => {
+    const answer = structuredClone(recorded('gpu-xid/host'));
+    answer.probes!.ssh = null;
+    delete answer.probes!.drift;
+    const ids = fromSupervisionHost(answer, null).probes.map((p) => p.id);
+    expect(ids).toEqual(Object.keys(answer.probes!.probes));
+  });
+
+  it('has no check for a host that was never probed', () => {
+    expect(fromSupervisionHost(recorded('never/host'), null)).toEqual({
+      config: null,
+      lastProbe: null,
+      probes: [],
+      maintenance: null,
     });
   });
 });

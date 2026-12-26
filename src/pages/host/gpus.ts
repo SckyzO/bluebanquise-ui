@@ -95,11 +95,11 @@ export const GPU_CHARTS: readonly GpuChart[] = [
 export const DEFAULT_GPU_MAX_TEMP = 85;
 
 /**
- * The threshold the host's `ssh_check_gpu_nvidia` probe is run with: `null` when it has none or it
- * is not a number.
+ * The threshold the host's `ssh_check_gpu_nvidia` probe is run with: `null` when it has none, when
+ * it is not a number, or without the host's configuration.
  */
-export function gpuTempThreshold(config: ProbeConfig): number | null {
-  const probe = config.probes.find((p) => p.id === 'ssh_check_gpu_nvidia');
+export function gpuTempThreshold(config: ProbeConfig | null): number | null {
+  const probe = config?.probes.find((p) => p.id === 'ssh_check_gpu_nvidia');
   if (probe === undefined) return null;
   const token = probe.args.value.trim().split(/\s+/)[0];
   if (token === '') return DEFAULT_GPU_MAX_TEMP;

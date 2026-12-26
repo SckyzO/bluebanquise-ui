@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HostDetail, ProbeResult } from '../../data/model';
 import { Drift } from './Drift';
 
-const supervision = (drift?: Partial<ProbeResult>): HostDetail['supervision'] => ({
+const supervision = (drift?: Partial<ProbeResult>): NonNullable<HostDetail['supervision']> => ({
   lastProbe: 1,
   maintenance: null,
   config: {
@@ -42,6 +42,17 @@ describe('Drift', () => {
     render(<Drift supervision={supervision({ ok: false, output: '' })} />);
     expect(screen.getByText('The drift check failed and printed nothing.')).toBeInTheDocument();
     expect(screen.getAllByText('Differs')).toHaveLength(1);
+  });
+
+  it('does not say that the check is off when nothing gives the checks of a host never probed', () => {
+    const { unmount } = render(
+      <Drift supervision={{ ...supervision(), config: null, lastProbe: null }} />
+    );
+    expect(screen.getByText('No drift result yet')).toBeInTheDocument();
+    unmount();
+    // A pass that ran none says so.
+    render(<Drift supervision={{ ...supervision(), config: null }} />);
+    expect(screen.getByText('Drift check is not enabled')).toBeInTheDocument();
   });
 
   it('says so when the host was never probed or its group has no drift check', () => {

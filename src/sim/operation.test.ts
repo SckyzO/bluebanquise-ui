@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { expand } from '../data/nodeset';
+import { appendConsole, NO_CONSOLE } from '../data/normalize/console';
 import type { PowerAction } from '../data/model';
 import { powerPackState } from '../data/rules';
-import { bootSequence, consoleOf, consolePush, initialConsole, NO_BMC, power } from './operation';
+import { bootSequence, consolePush, initialConsole, NO_BMC, power } from './operation';
 import { serialize } from './serialize';
 import { consoleWire } from './serialize/console';
 import { operationSummary } from './serialize/operation';
@@ -14,6 +15,9 @@ import { advance, createWorld, freezeOperation, host, type World } from './world
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const snapshot = (w: World) => readWire(serialize(w, w.now), w.now);
 const hostOf = (w: World, name: string) => snapshot(w).hosts.find((h) => h.name === name)!;
+// The console of a host, read whole through the console JSON of the pack.
+const consoleOf = (w: World, name: string) =>
+  appendConsole(NO_CONSOLE, consoleWire(host(w, name))).lines;
 // The lines of a console, without the date conman puts in front of them.
 const written = (w: World, name: string) =>
   consoleOf(w, name).map((l) => l.text.replace(/^[\d-]{10} [\d:]{8} /, ''));

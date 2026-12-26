@@ -53,7 +53,7 @@ export function Gpus({
   };
   const now = useGpuNow(host, rangeMs, paused, temperature.end);
   const bmc = useRangeQuery('powerW', host, CURRENT_RANGE_MS, paused, temperature.end);
-  const threshold = config === null ? null : gpuTempThreshold(config);
+  const threshold = gpuTempThreshold(config);
   const phrase = rangePhrase(range);
 
   const gpus = now.value ?? [];

@@ -3,12 +3,16 @@ import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFacts';
 import type { HostDetail, InventoryHost } from '../../data/model';
-import { findingsOf } from './findings';
+import { driftOf, findingsOf } from './findings';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 
-function Drift({ supervision }: { supervision: HostDetail['supervision'] }): ReactNode {
-  const drift = supervision.probes.find((p) => p.id === 'drift');
+function Drift({
+  supervision,
+}: {
+  supervision: NonNullable<HostDetail['supervision']>;
+}): ReactNode {
+  const drift = driftOf(supervision);
   if (drift === undefined) return 'No drift check';
   if (drift.ok === null) return 'Not run yet';
   if (drift.ok)
@@ -46,7 +50,7 @@ export function IdentityCard({
     (ip !== null || ibIp !== null) && 'addresses',
     bmcIp !== null && 'BMC',
     rack !== null && 'rack',
-    'drift',
+    supervision !== null && 'drift',
   ]
     .filter((part) => part !== false)
     .join(', ');
@@ -87,9 +91,11 @@ export function IdentityCard({
         {partitions.length > 0 && (
           <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
         )}
-        <DescriptionList.Item label="Drift">
-          <Drift supervision={supervision} />
-        </DescriptionList.Item>
+        {supervision !== null && (
+          <DescriptionList.Item label="Drift">
+            <Drift supervision={supervision} />
+          </DescriptionList.Item>
+        )}
       </DescriptionList>
     </SectionCard>
   );

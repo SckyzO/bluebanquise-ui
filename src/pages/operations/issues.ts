@@ -214,7 +214,7 @@ function maintenanceSignal(
   // Supervision's summary says maintenance, its detail says who, why and since when. Until the
   // detail is read, the node is still in maintenance, not in some issue of its other signals, with
   // no time of its own.
-  const read = detail?.supervision.maintenance ?? null;
+  const read = detail?.supervision?.maintenance ?? null;
   const maintenance = read ?? { by: '', reason: '', since: now };
   const { by, reason } = maintenance;
   return {

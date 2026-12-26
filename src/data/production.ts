@@ -101,9 +101,8 @@ export function leftProductionAt(input: HostInput): number | null {
   const { host, supervision } = input.detail;
   const marks: number[] = [];
   if (!isStale(input, 'supervision')) {
-    if (inMaintenance(host) && supervision.maintenance !== null) {
-      marks.push(supervision.maintenance.since);
-    }
+    const maintenance = supervision?.maintenance ?? null;
+    if (inMaintenance(host) && maintenance !== null) marks.push(maintenance.since);
     const errorAt = productionOf(input).state === 'out' ? latchedAt(input.events) : null;
     if (errorAt !== null) marks.push(errorAt);
   }
@@ -120,7 +119,8 @@ export function leftProductionAt(input: HostInput): number | null {
  * answered.
  */
 export function dataAt({ detail, sources }: HostDetailInput, pack: PackId): number | null {
-  return pack === 'supervision' ? detail.supervision.lastProbe : sources[pack].asOf || null;
+  if (pack === 'supervision') return detail.supervision?.lastProbe ?? null;
+  return sources[pack].asOf || null;
 }
 
 /**
@@ -184,7 +184,7 @@ export const SLURM_UP = ['idle', 'mix', 'alloc'];
  */
 export function productionRecord(input: HostInput): ProductionRecord | null {
   const left = leftProductionAt(input) ?? input.now - RECORD_WINDOW_MS;
-  const { notes, logbook } = input.detail.store;
+  const { notes, logbook } = input.detail.store ?? { notes: [], logbook: [] };
   const records: ProductionRecord[] = [
     ...notes.map(({ text, by, at }) => ({ kind: 'note' as const, text, by, at })),
     ...logbook.map(({ text, by, at }) => ({ kind: 'logbook' as const, text, by, at })),
@@ -239,11 +239,12 @@ export function productionSteps(input: HostInput): ProductionStep[] {
   const doneBefore = (...ids: StepId[]) =>
     ids.every((id) => steps.find((s) => s.id === id)?.state === 'done');
 
-  const passing = supervision.probes.length > 0 && supervision.probes.every((p) => p.ok === true);
+  // Nothing read passes nothing.
+  const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
+  const passing = probes.length > 0 && probes.every((p) => p.ok === true);
   // A pass from before the record proves nothing.
-  const afterRecord =
-    supervision.lastProbe !== null && (record === null || supervision.lastProbe > record.at);
-  const failing = supervision.probes.filter((p) => p.ok === false);
+  const afterRecord = lastProbe !== null && (record === null || lastProbe > record.at);
+  const failing = probes.filter((p) => p.ok === false);
   steps.push(
     unknown('probe', 'supervision') ??
       (passing && afterRecord

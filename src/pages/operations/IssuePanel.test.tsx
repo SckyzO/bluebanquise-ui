@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
@@ -318,7 +319,7 @@ describe('IssuePanel', () => {
     });
     const snapshot = source.getSnapshot();
     const details = new Map(
-      ['c211', 'c212'].map((name) => [name, inner.hostDetail(name)!] as const)
+      ['c211', 'c212'].map((name) => [name, wholeDetail(inner.hostDetail(name))] as const)
     );
     const steps = stepsOfHosts(['c211', 'c212'], snapshot, details);
     const table = nodesTable(screen.getByRole('dialog'));

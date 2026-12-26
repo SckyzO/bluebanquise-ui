@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatWhen } from '../app/time';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture, type WholeInput } from './fixtures/hosts';
 import { readsAt } from './fixtures/snapshot';
 import { durationText } from './age';
 import type { Alert, Host } from './model';
@@ -12,7 +12,7 @@ const states = (name: Parameters<typeof hostFixture>[0]) => {
   const input = hostFixture(name);
   return { input, when: whenOf(input), s: systemStates(input, whenOf(input)) };
 };
-const withHost = (input: HostInput, host: Partial<Host>): HostInput => ({
+const withHost = (input: WholeInput, host: Partial<Host>): WholeInput => ({
   ...input,
   detail: { ...input.detail, host: { ...input.detail.host, ...host } },
 });
@@ -203,13 +203,20 @@ describe('systemStates', () => {
   describe('hand-built inputs', () => {
     const base = () => hostFixture('c001');
     const withSup = (
-      input: HostInput,
-      sup: Partial<HostInput['detail']['supervision']>
+      input: WholeInput,
+      sup: Partial<WholeInput['detail']['supervision']>
     ): HostInput => ({
       ...input,
       detail: { ...input.detail, supervision: { ...input.detail.supervision, ...sup } },
     });
     const run = (input: HostInput) => systemStates(input, whenOf(input));
+
+    it('says no probe passed while the pass of the host is not read', () => {
+      const input = base();
+      const out = run({ ...input, detail: { ...input.detail, supervision: null } });
+      expect(out.supervision.reason).not.toMatch(/passed/);
+      expect(out.supervision.at).toBeNull();
+    });
 
     it('a host Supervision does not list is Unknown, not OK', () => {
       const input = base();

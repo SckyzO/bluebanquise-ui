@@ -53,7 +53,7 @@ export const runEnvOf = (source: DataSource): RunActionEnv => ({
     for (const name of hosts) {
       const host = snap.hosts.find((h) => h.name === name);
       const detail = source.hostDetail(name);
-      if (host === undefined || detail === null) continue;
+      if (host === undefined || detail?.status !== 'ready') continue;
       const at = leftProductionAt({
         detail: { ...detail, host },
         alerts: snap.alerts.filter((a) => a.host === name),

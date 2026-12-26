@@ -4,6 +4,7 @@ import { Console } from '../../components/Console';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { ActionJob, LogLine, SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
+import { useConsole } from '../../data/useConsole';
 import { Gpus } from './Gpus';
 import type { GpuPresence } from './gpus';
 import type { OpenLogbook } from './HostActionDialogs';
@@ -37,6 +38,13 @@ export type HostOutlet = {
   todo: ReactNode | undefined;
 };
 
+function ConsoleSection({ host }: { host: string }) {
+  const read = useConsole(host);
+  // An empty console would say that the log is empty: nothing says so before an answer.
+  if (read === null || read.asOf === null) return null;
+  return <Console host={host} lines={read.lines} />;
+}
+
 /**
  * The panel of the section the URL names. A panel renders only on its own route, so no query
  * runs twice.
@@ -63,7 +71,9 @@ export function SectionPage() {
         />
       );
     case 'probes':
-      return <Probes host={name} supervision={detail.supervision} now={now} />;
+      return detail.supervision === null ? null : (
+        <Probes host={name} supervision={detail.supervision} now={now} />
+      );
     case 'metrics':
       return <Metrics host={name} paused={paused} />;
     case 'gpus':
@@ -72,7 +82,7 @@ export function SectionPage() {
         <Gpus
           host={name}
           inventory={detail.inventory}
-          config={detail.supervision.config}
+          config={detail.supervision?.config ?? null}
           paused={paused}
         />
       );
@@ -83,7 +93,7 @@ export function SectionPage() {
     case 'logs':
       return <HostLogs host={name} logs={logs} />;
     case 'console':
-      return <Console host={name} lines={detail.console} />;
+      return <ConsoleSection host={name} />;
     case 'inventory':
       return <InventoryTab detail={detail} known={known} />;
   }

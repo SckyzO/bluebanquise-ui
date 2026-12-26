@@ -137,7 +137,7 @@ export function HostActionDialogs({
   const timeZone = useTimeZone();
   const name = detail.host.name;
   const left = stepsLeft(steps);
-  const { claim } = detail.store;
+  const claim = detail.store?.claim ?? null;
   // Take over asks about one holder, the one on the host when the dialog opened: kept with the
   // request it came with, and taken again for a new one.
   const [asked, setAsked] = useState<{ request: DialogRequest | null; holder: string | null }>({

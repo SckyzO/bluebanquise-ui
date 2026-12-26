@@ -76,7 +76,8 @@ export function HostPageHeader({
   onAction: (item: MenuItem, returnFocus: RefObject<HTMLElement | null>) => void;
   running?: 'back' | 'takeOut' | null;
 }) {
-  const { host, inventory: h } = input.detail;
+  const { host, inventory: h, store } = input.detail;
+  const claim = store?.claim ?? null;
   const { links, hosts: rules } = useConfig();
   return (
     <PageHeader
@@ -94,10 +95,10 @@ export function HostPageHeader({
           <span>{verdict.why}</span>
           <ClaimLine
             host={host.name}
-            claim={input.detail.store.claim}
+            claim={claim}
             // A claim the store holds shows whatever the packs say: stale data makes the state
             // unknown, it does not say that nobody is on it. The store ends a claim on its own.
-            active={input.detail.store.claim !== null || somethingToHandle(input)}
+            active={claim !== null || somethingToHandle(input)}
             onTakeOver={() => onOpen('takeOver')}
           />
           <div className="ms-auto flex items-center gap-2">

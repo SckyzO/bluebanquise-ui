@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Host, LogbookEntry } from './model';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture, type FixtureName, type WholeInput } from './fixtures/hosts';
 import {
+  dataAt,
   holdsClaim,
   latchedAt,
   leftProductionAt,
@@ -119,7 +120,7 @@ type BentEntry = Omit<LogbookEntry, 'id'>;
 
 /** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
-  input: HostInput,
+  input: WholeInput,
   change: {
     notes?: { text: string; by: string; at: number }[];
     logbook?: BentEntry[];
@@ -128,7 +129,7 @@ const bend = (
     host?: Partial<Host>;
     events?: HostInput['events'];
   }
-): HostInput => {
+): WholeInput => {
   const { detail } = input;
   const supervision = { ...detail.supervision };
   if (change.lastProbe !== undefined) supervision.lastProbe = change.lastProbe;
@@ -511,6 +512,34 @@ describe('productionSteps', () => {
       { id: 'drain', state: 'unknown', stale: { pack: 'slurm', since: null } },
       { id: 'resume', state: 'unknown', stale: { pack: 'slurm', since: null } },
     ]);
+  });
+});
+
+describe('a host whose parts are missing', () => {
+  /** What the lists say of the host, with nothing of its own. */
+  const bare = (name: FixtureName): HostInput => {
+    const input = hostFixture(name);
+    return { ...input, events: [], detail: { ...input.detail, supervision: null, store: null } };
+  };
+
+  it('has no step done for want of an answer', () => {
+    const steps = Object.fromEntries(
+      productionSteps(bare('c017-mockup')).map((s) => [s.id, s.state])
+    );
+    expect(steps).toMatchObject({
+      record: 'todo',
+      probe: 'todo',
+      ack: 'blocked',
+      endMaint: 'blocked',
+      resume: 'blocked',
+    });
+  });
+
+  it('has no record, no time of a pass, and leaves production when Slurm says so', () => {
+    const input = bare('c211');
+    expect(productionRecord(input)).toBeNull();
+    expect(dataAt(input, 'supervision')).toBeNull();
+    expect(leftProductionAt(input)).toBe(input.detail.host.slurmReasonAt);
   });
 });
 

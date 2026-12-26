@@ -9,7 +9,7 @@ import type { LogLine } from '../../data/model';
 import type { HostInput } from '../../data/production';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
-import { hostFixture } from '../../data/fixtures/hosts';
+import { hostFixture, wholeDetail } from '../../data/fixtures/hosts';
 import type { GpuPresence } from './gpus';
 import { JobsCard } from './JobsCard';
 import { LatestLogs } from './LatestLogs';
@@ -193,7 +193,7 @@ describe('JobsCard', () => {
   const snap = source.getSnapshot();
   const jobsOn = createJobsOn();
   const now = snap.now;
-  const g042 = { detail: source.hostDetail('g042')!, sources: snap.sources };
+  const g042 = { detail: wholeDetail(source.hostDetail('g042')), sources: snap.sources };
 
   it("draws g042's jobs in a table: Job, Name, User, Partition, Cores and Runtime, at most three rows", () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
@@ -353,7 +353,7 @@ describe('the 2 x 2 block of the Overview', () => {
   const source = { ...simulator, queryGpus } as DataSource;
   const snap = simulator.getSnapshot();
   const inputOf = (name: string): HostInput => ({
-    detail: simulator.hostDetail(name)!,
+    detail: wholeDetail(simulator.hostDetail(name)),
     alerts: snap.alerts.filter((a) => a.host === name),
     events: snap.events.filter((e) => e.host === name),
     sources: snap.sources,

@@ -6,6 +6,7 @@ import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { formatWhen } from '../../app/time';
 import type { Snapshot } from '../../data/model';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { productionSteps, runStepsOf, type HostInput } from './production';
@@ -52,7 +53,7 @@ function spied() {
 
 /** The hook as the page holds it: the page's input, and steps 2 to 5 from it. */
 function useRunOn(name: string) {
-  const detail = useHostDetail(name)!;
+  const detail = wholeDetail(useHostDetail(name));
   const now = useSnapshot(selectNow);
   const sources = useSnapshot(selectSources);
   const reads = useSnapshot(selectReads);

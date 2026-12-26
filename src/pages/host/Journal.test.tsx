@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { JournalLine } from '../../data/hostJournal';
@@ -48,7 +49,9 @@ describe('JournalAdd', () => {
     fireEvent.change(noteField(), { target: { value: 'swapped the fan' } });
     act(() => addButton().focus());
     await act(async () => void fireEvent.click(addButton()));
-    expect(source.hostDetail('c017')!.store.notes[0]).toMatchObject({ text: 'swapped the fan' });
+    expect(wholeDetail(source.hostDetail('c017')).store.notes[0]).toMatchObject({
+      text: 'swapped the fan',
+    });
     expect(noteField()).toHaveValue('');
     expect(noteField()).toHaveFocus();
   });

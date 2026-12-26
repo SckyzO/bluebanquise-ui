@@ -28,6 +28,7 @@ export type AttentionRow =
 export function attentionRows(input: HostInput): AttentionRow[] {
   const { detail, alerts, events } = input;
   const { host, supervision } = detail;
+  const maintenance = supervision?.maintenance ?? null;
   const rows: AttentionRow[] = [];
   const stale = (pack: PackId) => isStale(input, pack);
 
@@ -37,11 +38,11 @@ export function attentionRows(input: HostInput): AttentionRow[] {
   }
 
   if (!stale('supervision')) {
-    const checks = supervision.probes.filter((p) => p.ok === false);
+    const checks = (supervision?.probes ?? []).filter((p) => p.ok === false);
     const output = checks[0]?.output ?? null;
     if (host.latched) {
       rows.push({ kind: 'latched', checks, at: latchedAt(events), output });
-    } else if (inMaintenance(host) && supervision.maintenance !== null && output !== null) {
+    } else if (inMaintenance(host) && maintenance !== null && output !== null) {
       rows.push({ kind: 'failing', checks, output });
     }
   }
@@ -59,8 +60,8 @@ export function attentionRows(input: HostInput): AttentionRow[] {
     }
   }
 
-  if (!stale('supervision') && inMaintenance(host) && supervision.maintenance !== null) {
-    rows.push({ kind: 'maintenance', ...supervision.maintenance });
+  if (!stale('supervision') && inMaintenance(host) && maintenance !== null) {
+    rows.push({ kind: 'maintenance', ...maintenance });
   }
 
   if (!stale('operation') && host.power === 'bmc') rows.push({ kind: 'bmc' });

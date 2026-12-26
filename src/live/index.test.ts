@@ -1634,10 +1634,43 @@ describe('what the source cannot do yet', () => {
     await expect(query(liveSite().source)).rejects.toThrow('Not connected yet');
   });
 
-  it('has no detail of a host, and no line to follow', () => {
+  it('gives what the lists say of a host once they answer, and null for one they do not have', async () => {
+    const { source, leave } = opened();
+    expect(source.hostDetail('c017')).toEqual({ status: 'loading' });
+    expect(source.hostDetail('zz9')).toEqual({ status: 'loading' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const unread = { asOf: null, failure: null };
+    expect(source.hostDetail('c017')).toEqual({
+      status: 'ready',
+      host: source.getSnapshot().hosts.find((h) => h.name === 'c017'),
+      inventory: source.getSnapshot().inventory.find((h) => h.name === 'c017'),
+      supervision: null,
+      events: [],
+      store: null,
+      reads: { supervision: unread, events: unread, config: unread, inventory: unread },
+    });
+    expect(source.hostDetail('zz9')).toBeNull();
+    leave();
+  });
+
+  it('gives the same detail of a host until the next snapshot', async () => {
+    const { source, leave } = opened();
+    expect(source.hostDetail('c017')).toBe(source.hostDetail('c017'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    const first = source.hostDetail('c017');
+    expect(source.hostDetail('c017')).toBe(first);
+    const snapshot = source.getSnapshot();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(source.getSnapshot()).not.toBe(snapshot);
+    expect(source.hostDetail('c017')).not.toBe(first);
+    leave();
+  });
+
+  it('has no line to follow, of the logs nor of a console', () => {
     const { source } = liveSite();
     const heard = vi.fn();
-    expect(source.hostDetail('c017')).toBeNull();
+    source.watchHosts(['c017'], 'page')();
+    source.tailConsole('c017', heard)();
     source.tailLogs({} as never, heard)();
     source.setTimeZone('UTC');
     expect(heard).not.toHaveBeenCalled();

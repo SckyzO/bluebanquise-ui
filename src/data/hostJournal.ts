@@ -57,7 +57,7 @@ function eventText(
 /** A host's notes, logbook entries and events as one list, newest first. */
 export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events'>): JournalLine[] {
   const lines: JournalLine[] = [
-    ...detail.store.notes.map((n): JournalLine => ({
+    ...(detail.store?.notes ?? []).map((n): JournalLine => ({
       id: `note:${n.id}`,
       source: 'note',
       text: n.text,
@@ -65,7 +65,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
       at: n.at,
       set: n.hosts.length > 1 ? fold(n.hosts) : null,
     })),
-    ...detail.store.logbook.map((l): JournalLine => ({
+    ...(detail.store?.logbook ?? []).map((l): JournalLine => ({
       id: `logbook:${l.id}`,
       source: 'logbook',
       text: l.text,

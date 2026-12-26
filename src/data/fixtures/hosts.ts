@@ -1,6 +1,6 @@
 // Test helper: the hosts the data and host page tests read, taken from the seeded simulator and
 // bent where a case needs it: through the world and the wire formats, never by patching the model.
-import type { Snapshot } from '../model';
+import type { HostDetail, HostRead, HostStore, ProbeConfig, Snapshot } from '../model';
 import { createSimulatorSource } from '../../sim';
 import { serialize } from '../../sim/serialize';
 import { createWorld } from '../../sim/world';
@@ -46,8 +46,20 @@ const HOST_OF: Record<FixtureName, string> = {
   'never-supervision': 'c001',
 };
 
+/** A host with every part of it, as the simulator gives it. */
+export type WholeDetail = HostDetail & { supervision: { config: ProbeConfig }; store: HostStore };
+export type WholeInput = HostInput & { detail: WholeDetail };
+
+/** What the simulator says of a host, none of its parts missing. */
+export function wholeDetail(read: HostRead): WholeDetail {
+  if (read?.status !== 'ready' || !read.supervision?.config || !read.store) {
+    throw new Error('A part of this host is missing');
+  }
+  return read as WholeDetail;
+}
+
 /** `host` reads another host of the same world, such as c017 under a Supervision that never answered. */
-export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): HostInput {
+export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): WholeInput {
   const world = createWorld(Date.now());
   const node = world.byName.get(host)!;
   if (name === 'c017-mockup') {
@@ -75,7 +87,7 @@ export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): Ho
     wire.summaries = wire.summaries.filter((s) => s.pack !== silent);
     snap = readWire(wire, world.now);
   }
-  const detail = source.hostDetail(host)!;
+  const detail = wholeDetail(source.hostDetail(host));
   return {
     detail: { ...detail, host: snap.hosts.find((h) => h.name === host)! },
     alerts: snap.alerts.filter((a) => a.host === host),

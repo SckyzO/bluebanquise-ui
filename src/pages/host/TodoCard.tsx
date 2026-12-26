@@ -217,6 +217,7 @@ export function TodoCard({
   const when = (t: number) => formatWhen(t, now, timeZone);
   const ago = (t: number) => <RelativeTime value={t} now={now} />;
   const { host, supervision } = input.detail;
+  const lastProbe = supervision?.lastProbe ?? null;
   const done = stepsDone(steps);
   const going = view?.going === true && view.kind === 'back';
   const blocked = runBlockedReason(steps, view?.going === true && view.kind === 'takeOut');
@@ -327,10 +328,10 @@ export function TodoCard({
           </>
         );
       case 'probe':
-        return supervision.lastProbe === null ? (
+        return lastProbe === null ? (
           'Every check passed'
         ) : (
-          <>Last pass {ago(supervision.lastProbe)}: every check passed</>
+          <>Last pass {ago(lastProbe)}: every check passed</>
         );
       case 'ack':
         return 'No latched error';
@@ -370,13 +371,13 @@ export function TodoCard({
         return (
           <>
             {checks} still {failing.length === 1 ? 'fails' : 'fail'}
-            {supervision.lastProbe !== null && <>, {ago(supervision.lastProbe)}</>}
+            {lastProbe !== null && <>, {ago(lastProbe)}</>}
           </>
         );
       }
       case 'todo':
         if (step.id === 'drain') {
-          return supervision.probes.some((p) => p.ok === false && p.id === 'check_bmc')
+          return supervision?.probes.some((p) => p.ok === false && p.id === 'check_bmc')
             ? 'Still takes jobs: drain it before you touch the BMC'
             : 'Still takes jobs: drain it before the repair';
         }

@@ -4,7 +4,7 @@ import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { compileLogQuery } from '../data/logQuery';
-import type { Board, LogLine, ProbeConfig, ReadState, Snapshot } from '../data/model';
+import type { Board, ConsoleRead, LogLine, ProbeConfig, ReadState, Snapshot } from '../data/model';
 import {
   fromBbuiBoard,
   fromBbuiHost,
@@ -21,19 +21,22 @@ import {
   type Refresh,
 } from '../data/normalize';
 import { fromAmAlerts, fromPromAlerts } from '../data/normalize/alerts';
+import { appendConsole, NO_CONSOLE, type ConsoleText } from '../data/normalize/console';
 import { fromPackJobs } from '../data/normalize/jobs';
 import { partsOf } from '../data/normalize/parts';
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
+import type { OperationConsole } from '../data/wire';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
 import { amAlerts, promAlerts } from './serialize/alerts';
+import { consoleWire } from './serialize/console';
 import { gpuNow, gpuRangeMatrix } from './serialize/gpus';
 import { packJobs } from './serialize/jobs';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
-import { consoleOf, power } from './operation';
+import { power } from './operation';
 import { queryLines, tailLines } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
@@ -131,6 +134,23 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     world.logs.slice(world.logs.lastIndexOf(last as SimLog) + 1);
   const groupOf = () => new Map(snapshot.hosts.map((h) => [h.name, h.group]));
 
+  // The consoles followed, each read on from its last answer, as a client of the pack does. A new
+  // world has another log: the answer then starts it again.
+  type ConsoleTail = {
+    host: string;
+    onChange: (read: ConsoleRead) => void;
+    last: OperationConsole | undefined;
+    text: ConsoleText;
+  };
+  const consoles = new Set<ConsoleTail>();
+  function readOn(tail: ConsoleTail) {
+    const answer = consoleWire(world.byName.get(tail.host)!, tail.last);
+    tail.last = answer;
+    if (!answer.reset && answer.text === '') return;
+    tail.text = appendConsole(tail.text, answer);
+    tail.onChange({ lines: tail.text.lines, asOf: world.now, failure: null });
+  }
+
   function publish() {
     snapshot = snapshotOf(world);
     if (replaying) return;
@@ -142,6 +162,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       const lines = tailLines(fresh, tail.matches);
       if (lines.length > 0) tail.onLines(lines);
     }
+    for (const tail of consoles) readOn(tail);
     arm();
   }
 
@@ -225,6 +246,10 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     clearTimeout(pump);
     interval = undefined;
     pump = undefined;
+  }
+
+  function stopIfIdle() {
+    if (listeners.size + tails.size + consoles.size === 0) stop();
   }
 
   const act: DataSource['act'] = {
@@ -332,7 +357,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     if (interval === undefined) start();
     return () => {
       listeners.delete(listener);
-      if (listeners.size + tails.size === 0) stop();
+      stopIfIdle();
     };
   }
 
@@ -344,16 +369,20 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     hostDetail(name) {
       const inventory = BY_NAME.get(name);
       const host = snapshot.hosts.find((h) => h.name === name);
-      return inventory === undefined || host === undefined
-        ? null
-        : {
-            host,
-            inventory,
-            supervision: fromSupervisionHost(supervisionHost(world, name), configOf(name)),
-            console: consoleOf(world, name),
-            store: fromBbuiHost(simStore(world, identity).host(name)),
-          };
+      if (inventory === undefined || host === undefined) return null;
+      const read: ReadState = { asOf: world.now, failure: null };
+      return {
+        status: 'ready',
+        host,
+        inventory,
+        supervision: fromSupervisionHost(supervisionHost(world, name), configOf(name)),
+        events: snapshot.events.filter((e) => e.host === name),
+        store: fromBbuiHost(simStore(world, identity).host(name)),
+        reads: { supervision: read, events: read, config: read, inventory: read },
+      };
     },
+    // Every host is read at every tick.
+    watchHosts: () => () => {},
     queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
     tailLogs(q, onLines) {
       const tail = {
@@ -365,7 +394,18 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       if (interval === undefined) start();
       return () => {
         tails.delete(tail);
-        if (listeners.size + tails.size === 0) stop();
+        stopIfIdle();
+      };
+    },
+    tailConsole(host, onChange) {
+      if (!BY_NAME.has(host)) return () => {};
+      const tail: ConsoleTail = { host, onChange, last: undefined, text: NO_CONSOLE };
+      consoles.add(tail);
+      if (interval === undefined) start();
+      readOn(tail);
+      return () => {
+        consoles.delete(tail);
+        stopIfIdle();
       };
     },
     // Both reject for an unknown host, as queryRange does.

@@ -25,7 +25,7 @@ import type { Director } from '../../sim/director';
 import { createWorld, type World } from '../../sim/world';
 import { createJobsOn } from './jobsOn';
 import { HostActionDialogs, type DialogRequest } from './HostActionDialogs';
-import { hostFixture } from '../../data/fixtures/hosts';
+import { hostFixture, wholeDetail } from '../../data/fixtures/hosts';
 import { HostPageHeader } from './HostPageHeader';
 import { productionOf, type HostInput } from './production';
 
@@ -50,7 +50,7 @@ const stale = (world: World, pack: 'slurm' | 'operation') => {
 
 /** The header and the page's one dialog, as the page wires them, with no reason prefilled. */
 function Page({ name }: { name: string }) {
-  const detail = useHostDetail(name)!;
+  const detail = wholeDetail(useHostDetail(name));
   const sources = useSnapshot(selectSources);
   const reads = useSnapshot(selectReads);
   const all = useSnapshot(selectAlerts);
@@ -506,7 +506,7 @@ describe('HostPageHeader', () => {
     const source = createSimulatorSource();
     const snap = source.getSnapshot();
     const input = {
-      detail: source.hostDetail('c001')!,
+      detail: wholeDetail(source.hostDetail('c001')),
       sources: snap.sources,
       reads: snap.reads,
       alerts: [],

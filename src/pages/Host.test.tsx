@@ -17,6 +17,7 @@ import {
 import { Fragment, useState, type ReactNode } from 'react';
 import { MemoryRouter, useLocation, useNavigate, useNavigationType, useRoutes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../data/fixtures/hosts';
 import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
@@ -35,6 +36,7 @@ import { addNote } from '../sim/bbui';
 import { probePass } from '../sim/supervision';
 import { createWorld } from '../sim/world';
 import { createJobsOn } from './host/jobsOn';
+import { HOST_SECTIONS } from './host/sections';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -319,6 +321,37 @@ describe('the host page', () => {
     mount('/hosts/c017');
     expect(selected()).toHaveAccessibleName('Overview');
     expect(screen.getByRole('region', { name: 'Systems' })).toBeInTheDocument();
+  });
+
+  it('draws nothing until the source knows whether it has the host', () => {
+    const source: DataSource = {
+      ...createSimulatorSource(),
+      hostDetail: () => ({ status: 'loading' }),
+    };
+    mount('/hosts/c017', { source });
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/No host named/)).toBeNull();
+  });
+
+  it('draws each section of a host whose parts are missing, and says of none that it is well', () => {
+    const real = createSimulatorSource();
+    const source: DataSource = {
+      ...real,
+      hostDetail: (name) => ({
+        ...wholeDetail(real.hostDetail(name)),
+        supervision: null,
+        events: [],
+        store: null,
+      }),
+      tailConsole: () => () => {},
+    };
+    for (const section of ['', ...HOST_SECTIONS.filter((s) => s !== 'overview' && s !== 'gpus')]) {
+      mount(`/hosts/c017/${section}`, { source });
+      expect(selected(), section).toBeInTheDocument();
+      expect(screen.queryByText(/passed|not enabled|no drift check/i), section).toBeNull();
+      expect(screen.queryByLabelText('Console of c017'), section).toBeNull();
+      cleanup();
+    }
   });
 
   it('an old ?tab= link replaces its entry with the section, keeping the range', () => {
@@ -1324,7 +1357,7 @@ describe('the host page', () => {
   it('Take over asks first, then claims as jdoe', async () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
-    const { since } = source.hostDetail('c017')!.store.claim!;
+    const { since } = wholeDetail(source.hostDetail('c017')).store.claim!;
     const at = formatWhen(since, source.getSnapshot().now, undefined);
     const takeOver = screen.getByRole('button', { name: 'Take over' });
 
@@ -1378,7 +1411,7 @@ describe('the host page', () => {
     reactAct(() => void real.store.claim(['c017'], 'akim', true));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
-    expect(source.hostDetail('c017')!.store.claim?.by).toBe('akim');
+    expect(wholeDetail(source.hostDetail('c017')).store.claim?.by).toBe('akim');
     expect(screen.getByText(/^akim is on it since /)).toBeInTheDocument();
     expect(takeOver).toHaveFocus();
   });
@@ -1396,7 +1429,7 @@ describe('the host page', () => {
       fireEvent.click(takeOver);
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
       play(2_000);
-      expect(source.hostDetail('c001')!.store.claim).toBeNull();
+      expect(wholeDetail(source.hostDetail('c001')).store.claim).toBeNull();
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(store.claim).not.toHaveBeenCalled();
       // The line went with its button: the page's heading takes the focus, not <body>.
@@ -1417,7 +1450,7 @@ describe('the host page', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
     expect(store.claim).not.toHaveBeenCalled();
-    expect(source.hostDetail('c017')!.store.claim?.by).toBe('mlefevre');
+    expect(wholeDetail(source.hostDetail('c017')).store.claim?.by).toBe('mlefevre');
   });
 
   it('the Overview has no Notes and no Timeline card, and Inventory no logbook', () => {
@@ -1501,7 +1534,7 @@ describe('the host page', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText('Host pages need the operator level')).toBeInTheDocument();
     expect(store.addLogbookEntry).not.toHaveBeenCalled();
-    expect(source.hostDetail('c017')!.store.logbook).toEqual([]);
+    expect(wholeDetail(source.hostDetail('c017')).store.logbook).toEqual([]);
   });
 
   it('locks the page at once on a downgrade, closing the open dialog and sending nothing', () => {

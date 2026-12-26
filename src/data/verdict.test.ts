@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture, type WholeInput } from './fixtures/hosts';
 import { durationText } from './age';
 import type { Alert, Host, SlurmJob } from './model';
 import { latchedAt, toHandle, type HostInput } from './production';
@@ -20,17 +20,17 @@ const job = (id: number, name: string, user: string): SlurmJob => ({
   submit: id,
   reason: '',
 });
-const withHost = (input: HostInput, host: Partial<Host>): HostInput =>
+const withHost = (input: WholeInput, host: Partial<Host>): WholeInput =>
   withDetail(input, { host: { ...input.detail.host, ...host } });
-const withDetail = (input: HostInput, detail: Partial<HostInput['detail']>): HostInput => ({
+const withDetail = (input: WholeInput, detail: Partial<WholeInput['detail']>): WholeInput => ({
   ...input,
   detail: { ...input.detail, ...detail },
 });
-const unclaimed = (input: HostInput): HostInput => ({
+const unclaimed = (input: WholeInput): WholeInput => ({
   ...input,
   detail: { ...input.detail, store: { ...input.detail.store, claim: null } },
 });
-const withAlerts = (input: HostInput, state: Alert['state']): HostInput => ({
+const withAlerts = (input: WholeInput, state: Alert['state']): WholeInput => ({
   ...input,
   alerts: input.alerts.map((a) => ({ ...a, state })),
 });
@@ -54,6 +54,26 @@ describe('verdictOf', () => {
       intent: 'neutral',
       why: `No fresh data from Supervision, last pass at T${lastPass}`,
     });
+  });
+
+  it('keeps what the lists say of a host whose own answers are missing', () => {
+    const input = hostFixture('c017-mockup');
+    const bare = (of: HostInput): HostInput => ({
+      ...of,
+      detail: { ...of.detail, supervision: null, store: null },
+    });
+    expect(verdictOf(bare(input), [], 'risk', when)).toMatchObject({
+      state: 'out',
+      text: 'Out of production: 3 to fix',
+      why: 'in maintenance; drained by mlefevre',
+    });
+    // Nothing says that someone is on it: a critical alert is then a risk.
+    const alerts = input.alerts.map(
+      (a) => ({ ...a, severity: 'critical', state: 'firing' }) as const
+    );
+    const drained = bare(withHost({ ...input, alerts }, { slurm: 'drain' }));
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(verdictOf(drained, [], 'risk', when).intent).toBe('danger');
   });
 
   it('N is toHandle, and the text drops it at 0', () => {

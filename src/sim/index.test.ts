@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isOwnActionName } from '../data/actionNames';
 import type { LogQuery } from '../data/logQuery';
-import type { JournalQuery, LogLine } from '../data/model';
+import { wholeDetail } from '../data/fixtures/hosts';
+import type { ConsoleRead, JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import { recordAction } from './bbui';
@@ -115,13 +116,25 @@ describe('createSimulatorSource', () => {
     expect(source.getSnapshot()).toBe(before);
   });
 
-  it('gives the detail of a host, or null for a host it does not know', () => {
+  it('gives every part of a host, or null for a host it does not know', () => {
     const source = createSimulatorSource();
+    const read = { asOf: NOW, failure: null };
     expect(source.hostDetail('c330')).toMatchObject({
+      status: 'ready',
       host: { name: 'c330', power: 'bmc' },
       inventory: { group: 'fn_compute', rack: 'r11', bmcIp: '10.30.5.80' },
+      supervision: { probes: expect.any(Array), config: expect.any(Object) },
+      store: { claim: null },
+      reads: { supervision: read, events: read, config: read, inventory: read },
     });
     expect(source.hostDetail('zz9')).toBeNull();
+  });
+
+  it('gives the events of a host as the snapshot has them', () => {
+    const source = createSimulatorSource();
+    const { events } = wholeDetail(source.hostDetail('c017'));
+    expect(events.length).toBeGreaterThan(0);
+    expect(events).toEqual(source.getSnapshot().events.filter((e) => e.host === 'c017'));
   });
 
   it('answers a range query for a host series and for a cluster series', async () => {
@@ -146,7 +159,7 @@ describe('createSimulatorSource', () => {
 
   it('gives the last probe pass of a host with its detail, and its maintenance', () => {
     const source = createSimulatorSource();
-    const { supervision } = source.hostDetail('c017')!;
+    const { supervision } = wholeDetail(source.hostDetail('c017'));
     expect(supervision.lastProbe).not.toBeNull();
     expect(supervision.maintenance).toBeNull();
     expect(supervision.probes[0]).toMatchObject({ id: 'ssh', ok: true });
@@ -154,7 +167,7 @@ describe('createSimulatorSource', () => {
     expect(failed.map((p) => p.id)).toEqual(['ssh_check_dmesg_errors']);
     expect(failed[0]?.output).not.toBe('');
     source.act.maintStart(['c017'], 'disk swap', 'jdoe');
-    expect(source.hostDetail('c017')!.supervision.maintenance).toMatchObject({
+    expect(wholeDetail(source.hostDetail('c017')).supervision.maintenance).toMatchObject({
       by: 'jdoe',
       reason: 'disk swap',
     });
@@ -162,7 +175,7 @@ describe('createSimulatorSource', () => {
 
   it('gives the probe configuration of a host, read once for each world', () => {
     const source = createSimulatorSource();
-    const config = () => source.hostDetail('g042')!.supervision.config;
+    const config = () => wholeDetail(source.hostDetail('g042')).supervision.config;
     const first = config();
     expect(first.groups.map((g) => g.name)).toEqual([
       'fn_gpu',
@@ -172,11 +185,9 @@ describe('createSimulatorSource', () => {
     ]);
     expect(config()).toBe(first);
     // Each host has its own.
-    expect(source.hostDetail('c001')!.supervision.config.groups.map((g) => g.name)).toEqual([
-      'fn_compute',
-      'hw_supermicro_as2125',
-      'os_rocky9',
-    ]);
+    expect(
+      wholeDetail(source.hostDetail('c001')).supervision.config.groups.map((g) => g.name)
+    ).toEqual(['fn_compute', 'hw_supermicro_as2125', 'os_rocky9']);
     source.director.reset();
     expect(config()).not.toBe(first);
     expect(config()).toEqual(first);
@@ -193,17 +204,80 @@ describe('createSimulatorSource', () => {
       checks.map(({ id, args }) => ({ id, args }));
     for (const h of hosts) {
       const name = h.inv.name;
-      expect(list(source.hostDetail(name)!.supervision.probes), name).toEqual(
+      expect(list(wholeDetail(source.hostDetail(name)).supervision.probes), name).toEqual(
         list(h.checks.probes)
       );
     }
   });
 
-  it('gives the console of a host with its detail', () => {
-    const source = createSimulatorSource();
-    expect(source.hostDetail('c001')?.console.at(-1)?.text).toMatch(
-      /^[\d-]{10} [\d:]{8} c001 login: $/
-    );
+  describe('the console', () => {
+    /** Follows c001 and keeps what it was told. */
+    function follow() {
+      const source = createSimulatorSource();
+      const reads: ConsoleRead[] = [];
+      const stop = source.tailConsole('c001', (read) => reads.push(read));
+      return { source, reads, stop };
+    }
+
+    it('gives the log in the call, then nothing while nothing is written', () => {
+      const { reads, stop } = follow();
+      expect(reads).toHaveLength(1);
+      expect(reads[0]).toMatchObject({ asOf: NOW, failure: null });
+      expect(reads[0].lines.at(-1)!.text).toMatch(/^[\d-]{10} [\d:]{8} c001 login: $/);
+      vi.advanceTimersByTime(10_000);
+      expect(reads).toHaveLength(1);
+      stop();
+    });
+
+    it('goes on as lines are written, each under its id, with nobody else listening', () => {
+      const { source, reads, stop } = follow();
+      source.act.power(['c001'], 'reset', 'jdoe');
+      vi.advanceTimersByTime(10_000);
+      expect(reads.length).toBeGreaterThan(2);
+      const last = reads.at(-1)!;
+      expect(last.lines.length).toBeGreaterThan(reads[0].lines.length);
+      expect(last.lines.slice(0, reads[0].lines.length)).toEqual(reads[0].lines);
+      expect(new Set(last.lines.map((l) => l.id)).size).toBe(last.lines.length);
+      expect(last.asOf).toBeGreaterThan(NOW);
+      stop();
+    });
+
+    it('says nothing once stopped, and leaves no timer behind', () => {
+      const { source, reads, stop } = follow();
+      stop();
+      expect(vi.getTimerCount()).toBe(0);
+      const unsubscribe = source.subscribe(() => {});
+      source.act.power(['c001'], 'reset', 'jdoe');
+      vi.advanceTimersByTime(10_000);
+      expect(reads).toHaveLength(1);
+      unsubscribe();
+    });
+
+    it('starts the log again on a Reset cluster, and goes on from there', () => {
+      const { source, reads, stop } = follow();
+      vi.advanceTimersByTime(5_000);
+      source.act.power(['c001'], 'reset', 'jdoe');
+      vi.advanceTimersByTime(10_000);
+      const before = reads.at(-1)!.lines;
+      source.director.reset();
+      const again = reads.at(-1)!.lines;
+      expect(again.map((l) => l.text)).toEqual(reads[0].lines.map((l) => l.text));
+      const used = new Set(before.map((l) => l.id));
+      expect(again.filter((l) => used.has(l.id))).toEqual([]);
+      source.act.power(['c001'], 'reset', 'jdoe');
+      vi.advanceTimersByTime(10_000);
+      expect(reads.at(-1)!.lines.length).toBeGreaterThan(again.length);
+      stop();
+    });
+
+    it('has none for a host it does not know', () => {
+      const source = createSimulatorSource();
+      const heard = vi.fn();
+      const stop = source.tailConsole('zz9', heard);
+      stop();
+      expect(heard).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('powers hosts through act.power, and publishes at once', () => {
@@ -307,10 +381,10 @@ describe('createSimulatorSource actions', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     const id = await added;
     expect(id).toBe(`n-${FIRST}`); // after the seeds' ids
-    expect(source.hostDetail('c017')?.store.notes).toEqual([
+    expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([
       { id, hosts: ['c017'], text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
     ]);
-    expect(source.hostDetail('c018')?.store.notes).toEqual([]);
+    expect(wholeDetail(source.hostDetail('c018')).store.notes).toEqual([]);
     unsubscribe();
   });
 
@@ -320,7 +394,7 @@ describe('createSimulatorSource actions', () => {
     await expect(source.store.addNote(['c017'], 'two\nlines', 'jdoe')).rejects.toThrow(/one line/i);
     await expect(source.store.addNote(['nope'], 'text', 'jdoe')).rejects.toThrow('nope');
     expect(source.getSnapshot()).toBe(before);
-    expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+    expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([]);
   });
 
   it('refuses a note on no node, and publishes nothing', async () => {
@@ -334,10 +408,10 @@ describe('createSimulatorSource actions', () => {
     const source = createSimulatorSource();
     const id = await source.store.addNote(expand('c[001-004]'), 'Rack 1 PDU checked', 'jdoe');
     for (const name of expand('c[001-004]')) {
-      expect(source.hostDetail(name)?.store.notes.map((n) => n.id)).toEqual([id]);
+      expect(wholeDetail(source.hostDetail(name)).store.notes.map((n) => n.id)).toEqual([id]);
     }
-    expect(source.hostDetail('c005')?.store.notes).toEqual([]);
-    const notes = source.hostDetail('c001')!.store.notes;
+    expect(wholeDetail(source.hostDetail('c005')).store.notes).toEqual([]);
+    const notes = wholeDetail(source.hostDetail('c001')).store.notes;
     expect(notes[0].hosts).toEqual(['c001', 'c002', 'c003', 'c004']);
   });
 
@@ -459,11 +533,11 @@ describe('createSimulatorSource actions', () => {
     let before = source.getSnapshot();
     expect(await source.store.claim(['c017'], 'jdoe', true)).toEqual(['c017']);
     expect(source.getSnapshot()).not.toBe(before);
-    expect(source.hostDetail('c017')?.store.claim).toEqual({ by: 'jdoe', since: NOW });
+    expect(wholeDetail(source.hostDetail('c017')).store.claim).toEqual({ by: 'jdoe', since: NOW });
     before = source.getSnapshot();
     const id = await source.store.addLogbookEntry('c017', post, 'jdoe');
     expect(source.getSnapshot()).not.toBe(before);
-    expect(source.hostDetail('c017')?.store.logbook).toEqual([
+    expect(wholeDetail(source.hostDetail('c017')).store.logbook).toEqual([
       {
         id,
         text: 'Swapped the DIMM',
@@ -477,7 +551,7 @@ describe('createSimulatorSource actions', () => {
     before = source.getSnapshot();
     void source.store.release(['c017'], 'jdoe');
     expect(source.getSnapshot()).not.toBe(before);
-    expect(source.hostDetail('c017')?.store.claim).toBeNull();
+    expect(wholeDetail(source.hostDetail('c017')).store.claim).toBeNull();
     expect(listener).toHaveBeenCalledTimes(3);
     unsubscribe();
   });
@@ -504,17 +578,17 @@ describe('createSimulatorSource actions', () => {
       director.next();
       expect(director.getState()).toMatchObject({ step: i, error: null });
       // The store ends the claim on a tick, once g042 is back: none runs here.
-      const claim = source.hostDetail('g042')!.store.claim;
+      const claim = wholeDetail(source.hostDetail('g042')).store.claim;
       expect(claim?.by, steps[i].label).toBe(i < 4 ? undefined : 'jdoe');
     });
     expect(steps).toHaveLength(8);
     // The page as a viewer has it: who and when, and no text.
     const swapped = { by: 'jdoe', at: NOW };
-    expect(source.hostDetail('g042')!.store.logbook).toMatchObject([
+    expect(wholeDetail(source.hostDetail('g042')).store.logbook).toMatchObject([
       { ...swapped, text: '', part: null, serial: null, ticket: null },
     ]);
     director.setIdentity({ user: 'jdoe', role: 'operator' });
-    expect(source.hostDetail('g042')!.store.logbook).toMatchObject([
+    expect(wholeDetail(source.hostDetail('g042')).store.logbook).toMatchObject([
       { ...swapped, text: 'GPU 2 swapped', ticket: 'RMA #4471' },
     ]);
   });
@@ -581,15 +655,15 @@ describe('createSimulatorSource actions', () => {
       )
     ).rejects.toThrow();
     expect(source.getSnapshot()).toBe(before);
-    expect(source.hostDetail('c017')?.store.claim).toMatchObject({ by: 'mlefevre' });
+    expect(wholeDetail(source.hostDetail('c017')).store.claim).toMatchObject({ by: 'mlefevre' });
   });
 
   it("empties the notes on the Director's Reset cluster", () => {
     const source = createSimulatorSource();
     void source.store.addNote(['c017'], 'Swapped the DIMM', 'jdoe');
-    expect(source.hostDetail('c017')?.store.notes).toHaveLength(1);
+    expect(wholeDetail(source.hostDetail('c017')).store.notes).toHaveLength(1);
     source.director.reset();
-    expect(source.hostDetail('c017')?.store.notes).toEqual([]);
+    expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([]);
   });
 
   it('Reset cluster leaves no claim of the old world on the board, the host, the journal or the thread', async () => {
@@ -620,13 +694,16 @@ describe('createSimulatorSource actions', () => {
     expect(await thread()).toEqual(['jdoe']);
     source.director.reset();
     expect(source.getSnapshot().board.claimByHost.has('c001')).toBe(false);
-    expect(source.hostDetail('c001')!.store.claim).toBeNull();
+    expect(wholeDetail(source.hostDetail('c001')).store.claim).toBeNull();
     expect(await journal()).toEqual([]);
     expect(await thread()).toEqual([]);
     // The write after the reset goes to the new world, where c001 is free.
     expect(await source.store.claim(['c001'], 'mlefevre', false)).toEqual(['c001']);
     expect(source.getSnapshot().board.claimByHost.get('c001')?.by).toBe('mlefevre');
-    expect(source.hostDetail('c001')!.store.claim).toEqual({ by: 'mlefevre', since: NOW });
+    expect(wholeDetail(source.hostDetail('c001')).store.claim).toEqual({
+      by: 'mlefevre',
+      since: NOW,
+    });
     expect(await journal()).toEqual(['mlefevre']);
     expect(await thread()).toEqual(['mlefevre']);
   });
@@ -1306,8 +1383,8 @@ describe('the GPU answers of the source', () => {
 
   it('lists the inventory GPUs of g042 and none for c017', () => {
     const source = createSimulatorSource();
-    expect(source.hostDetail('g042')!.inventory.gpus).toHaveLength(4);
-    expect(source.hostDetail('c017')!.inventory.gpus).toEqual([]);
+    expect(wholeDetail(source.hostDetail('g042')).inventory.gpus).toHaveLength(4);
+    expect(wholeDetail(source.hostDetail('c017')).inventory.gpus).toEqual([]);
   });
 });
 

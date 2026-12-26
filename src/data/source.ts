@@ -11,9 +11,10 @@ import {
 import type { LogQuery } from './logQuery';
 import type {
   AlertRule,
+  ConsoleRead,
   GpuSeries,
-  HostDetail,
   HostGpu,
+  HostRead,
   JournalPage,
   JournalQuery,
   JournalThread,
@@ -175,8 +176,17 @@ export interface DataSource {
   subscribe(listener: () => void): () => void;
   /** The current snapshot: the same object until the next change, a new one after it. */
   getSnapshot(): Snapshot;
-  /** null for a host the inventory does not have. */
-  hostDetail(name: string): HostDetail | null;
+  /** `loading` until the host list has answered, then null for a host it does not have. */
+  hostDetail(name: string): HostRead;
+  /** Reads these hosts until the returned function is called. A viewer's call reads nothing. */
+  watchHosts(names: readonly string[], depth: 'page' | 'maintenance'): () => void;
+  /**
+   * Follows a host's console until the returned function is called: `onChange` gets what there is
+   * of the log so far, each time it changes, within this call too when the source has it. Keeps the
+   * source running until stopped. A host the source does not know has no log: `onChange` is never
+   * called.
+   */
+  tailConsole(host: string, onChange: (read: ConsoleRead) => void): () => void;
   /**
    * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, oldest
    * first. A source that keeps less than the window gives what it has.
@@ -302,10 +312,9 @@ export const selectSnapshot = (s: Snapshot) => s;
 
 /**
  * The detail of a host, read again after each change of the snapshot: the source builds the series
- * on each call, so the page asks once per snapshot, not once per render. null for a host the
- * inventory does not have.
+ * on each call, so the page asks once per snapshot, not once per render.
  */
-export function useHostDetail(name: string): HostDetail | null {
+export function useHostDetail(name: string): HostRead {
   const source = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   // `snapshot` is not read: it says the detail may have changed.

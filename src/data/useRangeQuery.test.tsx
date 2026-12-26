@@ -24,6 +24,8 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>) {
     subscribe: () => () => {},
     getSnapshot: () => ({ now }) as unknown as Snapshot,
     hostDetail: () => null,
+    watchHosts: () => () => {},
+    tailConsole: () => () => {},
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
     queryRange,

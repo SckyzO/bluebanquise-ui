@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import { DirectorProvider } from '../../app/directorContext';
 import type { GpuSeries, HostGpu, InventoryHost, Series, Snapshot } from '../../data/model';
 import type { GpuRangeQuery, RangeQuery } from '../../data/range';
@@ -72,10 +73,10 @@ function mount(
   source: DataSource,
   over: Partial<InventoryHost> = {},
   url = '/?range=30m',
-  config = source.hostDetail('g042')!.supervision.config,
+  config = wholeDetail(source.hostDetail('g042')).supervision.config,
   director?: Director
 ) {
-  const inventory = { ...source.hostDetail('g042')!.inventory, ...over };
+  const inventory = { ...wholeDetail(source.hostDetail('g042')).inventory, ...over };
   const section = (paused: boolean) => {
     const page = (
       <DataSourceProvider source={source}>
@@ -408,7 +409,7 @@ describe('the GPUs section', () => {
     const base = bent(NO_LINES);
     const queryGpus = vi.fn(base.queryGpus);
     const source = { ...base, queryGpus };
-    const { inventory, supervision } = source.hostDetail('g042')!;
+    const { inventory, supervision } = wholeDetail(source.hostDetail('g042'));
     const page = (paused: boolean) => (
       <DataSourceProvider source={source}>
         <MemoryRouter initialEntries={['/?range=7d']}>
@@ -544,7 +545,7 @@ describe('the GPUs section', () => {
 
   it('draws no threshold without a gpu_nvidia probe', async () => {
     const source = bent();
-    const config = source.hostDetail('g042')!.supervision.config;
+    const config = wholeDetail(source.hostDetail('g042')).supervision.config;
     const probes = config.probes.filter((p) => p.id !== 'ssh_check_gpu_nvidia');
     mount(source, {}, undefined, { ...config, probes });
     await drawn();

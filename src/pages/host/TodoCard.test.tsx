@@ -8,7 +8,7 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { checkShort } from '../../data/checks';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
+import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
 import { DANGER_LINE_TONE, TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
@@ -449,7 +449,7 @@ describe('TodoCard', () => {
 
   it('Drain: its words while to do and while it runs, its fact once done', () => {
     const taking = hostFixture('c017');
-    const input: HostInput = {
+    const input: WholeInput = {
       ...taking,
       detail: {
         ...taking.detail,

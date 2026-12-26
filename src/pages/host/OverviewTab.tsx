@@ -64,7 +64,9 @@ export function OverviewTab({
   const { detail } = input;
   const { name } = detail.host;
   const now = useSnapshot(selectNow);
-  const probes = <ProbesSummary supervision={detail.supervision} now={now} />;
+  const probes = detail.supervision !== null && (
+    <ProbesSummary supervision={detail.supervision} now={now} />
+  );
   const metrics = <MetricTiles host={name} paused={paused} />;
   const jobsCard = <JobsCard input={input} jobs={jobs} now={now} />;
   const latest = <LatestLogs host={name} logs={logs} now={now} />;
@@ -89,7 +91,7 @@ export function OverviewTab({
                 <GpusCard
                   host={name}
                   inventory={detail.inventory}
-                  config={detail.supervision.config}
+                  config={detail.supervision?.config ?? null}
                   paused={paused}
                 />
               </div>

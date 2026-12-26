@@ -14,7 +14,7 @@ export function InventoryTab({
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <Inventory inventory={detail.inventory} known={known} />
-      <Drift supervision={detail.supervision} />
+      {detail.supervision !== null && <Drift supervision={detail.supervision} />}
     </div>
   );
 }

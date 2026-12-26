@@ -2,6 +2,7 @@
 // through the source, as the screens get it; `playScenario` plays a Director scenario on it; the
 // builders make a snapshot, a board or an item by hand, for the cases the seeds do not hold.
 import { vi } from 'vitest';
+import { wholeDetail, type WholeDetail } from '../../../data/fixtures/hosts';
 import { readsAt } from '../../../data/fixtures/snapshot';
 import { expand } from '../../../data/nodeset';
 import type {
@@ -40,7 +41,7 @@ export function opsOf(source: Pick<DataSource, 'getSnapshot' | 'hostDetail'>): O
   const snapshot = source.getSnapshot();
   const details = new Map<string, HostDetail>();
   for (const h of snapshot.hosts) {
-    if (inMaintenance(h)) details.set(h.name, source.hostDetail(h.name)!);
+    if (inMaintenance(h)) details.set(h.name, wholeDetail(source.hostDetail(h.name)));
   }
   return { snapshot, board: snapshot.board, details };
 }
@@ -152,8 +153,10 @@ export function errorEvent(host: string, ts: number, checks: string[]): ClusterE
 export function maintenanceDetail(
   host: Host,
   maintenance: { since: number; by: string; reason: string }
-): HostDetail {
+): WholeDetail {
+  const read = { asOf: NOW, failure: null };
   return {
+    status: 'ready',
     host,
     inventory: {
       name: host.name,
@@ -178,8 +181,9 @@ export function maintenanceDetail(
       },
       maintenance,
     },
-    console: [],
+    events: [],
     store: { notes: [], claim: null, logbook: [] },
+    reads: { supervision: read, events: read, config: read, inventory: read },
   };
 }
 

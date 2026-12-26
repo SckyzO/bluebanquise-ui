@@ -53,6 +53,7 @@ export function systemStates(
 function supervisionState(input: HostInput, when: (t: number) => string): SystemState {
   const { detail, events, now } = input;
   const { host, supervision } = detail;
+  const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
   const at = dataAt(input, 'supervision');
   const ago = (t: number) => `${durationText(t, now)} ago`;
   const listed = isStale(input, 'supervision') ? 'unknown' : (host.packs.supervision ?? 'unknown');
@@ -73,7 +74,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     return say('neutral', 'Unknown', noFreshData('supervision', at, when));
   }
   if (listed === 'maintenance') {
-    const record = supervision.maintenance;
+    const record = supervision?.maintenance ?? null;
     return say(
       'warning',
       'Maintenance',
@@ -84,11 +85,11 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     );
   }
   if (listed === 'error' || host.latched) {
-    const failed = supervision.probes.filter((p) => p.ok === false);
+    const failed = probes.filter((p) => p.ok === false);
     const latched = latchedAt(events);
     if (failed.length > 0) {
       const first = failed[0]!;
-      const since = latched ?? supervision.lastProbe;
+      const since = latched ?? lastProbe;
       const others = failed.length - 1;
       return say(
         'danger',
@@ -103,12 +104,12 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
       latched === null ? 'Error latched' : `Error latched ${ago(latched)}`
     );
   }
-  const total = supervision.probes.length;
-  const passed = supervision.probes.filter((p) => p.ok === true).length;
+  const total = probes.length;
+  const passed = probes.filter((p) => p.ok === true).length;
   return say(
     'success',
     'OK',
-    supervision.lastProbe === null
+    lastProbe === null
       ? 'Never probed'
       : passed === total
         ? `Every probe passed (${passed} of ${total})`

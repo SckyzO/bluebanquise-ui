@@ -45,7 +45,7 @@ export function ProbesSummary({
   supervision,
   now,
 }: {
-  supervision: HostDetail['supervision'];
+  supervision: NonNullable<HostDetail['supervision']>;
   now: number;
 }) {
   const { lastProbe, probes } = supervision;

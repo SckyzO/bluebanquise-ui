@@ -29,7 +29,7 @@ export function useMaintenanceDetails(): ReadonlyMap<string, HostDetail> {
     for (const host of snapshot.hosts) {
       if (!inMaintenance(host)) continue;
       const detail = source.hostDetail(host.name);
-      if (detail !== null) details.set(host.name, detail);
+      if (detail?.status === 'ready') details.set(host.name, detail);
     }
     return details;
   }, [source, snapshot]);

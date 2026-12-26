@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture, type WholeInput } from './fixtures/hosts';
 import type { ClusterEvent, HostNote, LogbookEntry } from './model';
-import type { HostInput } from './production';
 import {
   JOURNAL_CARD_MAX,
   JOURNAL_DAY_MS,
@@ -52,7 +51,7 @@ function event(
 /** A host's input with literal notes, logbook entries and events. */
 function inputWith(
   parts: { notes?: HostNote[]; logbook?: LogbookEntry[]; events?: ClusterEvent[] },
-  base: HostInput = hostFixture('c017')
+  base: WholeInput = hostFixture('c017')
 ) {
   return {
     detail: {
@@ -169,6 +168,14 @@ describe('journalOf', () => {
 function line(at: number, over: Partial<JournalLine> = {}): JournalLine {
   return { id: `note:${at}`, source: 'note', text: 't', by: 'jdoe', at, set: null, ...over };
 }
+
+describe('journalOf, without a store', () => {
+  it('has the events alone', () => {
+    const { detail } = hostFixture('c017');
+    const lines = journalOf({ detail: { ...detail, store: null }, events: [event('e', T)] });
+    expect(lines.map((l) => l.id)).toEqual(['event:e']);
+  });
+});
 
 describe('cardLines', () => {
   it('keeps 24 h and at most 8', () => {

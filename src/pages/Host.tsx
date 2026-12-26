@@ -7,6 +7,7 @@ import { formatWhen, useTimeZone } from '../app/time';
 import { useConfig } from '../config';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { useNodeAction } from '../components/actions/useNodeAction';
+import { hostEvents } from '../data/hostEvents';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
 import { useHostDetail, useSnapshot, useSource } from '../data/source';
@@ -37,6 +38,7 @@ const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
 const selectReads = (s: Snapshot) => s.reads;
 const selectSilences = (s: Snapshot) => s.silences;
+const selectEvents = (s: Snapshot) => s.events;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
@@ -47,9 +49,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
   );
-  const events = useSnapshot(
-    useCallback((s: Snapshot) => s.events.filter((e) => e.host === name), [name])
-  );
+  const allEvents = useSnapshot(selectEvents);
+  const events = useMemo(() => hostEvents(allEvents, detail), [allEvents, detail]);
   const logs = useSnapshot(
     useCallback((s: Snapshot) => s.logs.filter((l) => l.host === name), [name])
   );
@@ -66,8 +67,10 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // section. Before the first answer the inventory gives the count.
   const gpus: GpuPresence | null = hostHasGpus(detail.inventory.gpus, gpuNow.value)
     ? {
-        inTrouble: gpusInTrouble(gpuNow.value ?? [], gpuTempThreshold(detail.supervision.config))
-          .length,
+        inTrouble: gpusInTrouble(
+          gpuNow.value ?? [],
+          gpuTempThreshold(detail.supervision?.config ?? null)
+        ).length,
         total: gpuNow.value?.length ?? detail.inventory.gpus?.length ?? 0,
       }
     : null;
@@ -174,7 +177,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     }
   }, [section, hash, out, noGpus]);
 
-  const { probes } = detail.supervision;
+  const probes = detail.supervision?.probes ?? [];
   const failed = probes.filter((p) => p.ok === false).length;
   const journal = lastDay(journalOf(input), now).length;
 
@@ -285,6 +288,7 @@ export function Host() {
   const target = redirectOf(name, rest, params);
   if (target !== null) return <Navigate replace to={{ ...target, hash }} />;
   if (detail === null) return <UnknownHost name={name} />;
+  if (detail.status === 'loading') return null;
   // A key per host: the pause, the open dialog, the focus request and the run of one host do not
   // carry to the next. Its run ends with its page, after the step in flight.
   return <HostPage key={name} detail={detail} section={sectionOf(rest) ?? 'overview'} />;

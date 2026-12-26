@@ -109,7 +109,7 @@ export function GpusCard({
 }: {
   host: string;
   inventory: InventoryHost;
-  config: ProbeConfig;
+  config: ProbeConfig | null;
   paused: boolean;
 }) {
   const now = useGpuNow(host, CURRENT_RANGE_MS, paused);

@@ -15,7 +15,7 @@ export function Probes({
   now,
 }: {
   host: string;
-  supervision: HostDetail['supervision'];
+  supervision: NonNullable<HostDetail['supervision']>;
   now: number;
 }) {
   const { config, lastProbe, probes, maintenance } = supervision;
@@ -39,12 +39,13 @@ export function Probes({
   // `HealthCheckList` has no way to mark a row: its rows are marked from here, by position, which
   // holds because the list keeps the order it is given.
   useLayoutEffect(() => {
-    const lit = groupBlocks(config).find(({ name }) => name === litGroup)?.checks ?? [];
+    const blocks = config === null ? [] : groupBlocks(config);
+    const lit = blocks.find(({ name }) => name === litGroup)?.checks ?? [];
     const rows = list.current?.querySelector('ul')?.children ?? [];
     checks.forEach(({ id }, i) => rows[i]?.toggleAttribute('data-lit', lit.includes(id)));
   }, [checks, config, litGroup]);
   const failed = probes.filter((p) => p.ok === false).length;
-  const groups = config.groups.length;
+  const groups = config?.groups.length ?? null;
   return (
     <div className="@container/probes">
       {/* The card goes beside the list from 80 rem of the section's width (1 280 px), under it below. */}
@@ -57,8 +58,8 @@ export function Probes({
             ) : (
               <>
                 Last pass <RelativeTime value={lastProbe} now={now} />, {probes.length}{' '}
-                {probes.length === 1 ? 'check' : 'checks'} from {groups}{' '}
-                {groups === 1 ? 'group' : 'groups'}
+                {probes.length === 1 ? 'check' : 'checks'}
+                {groups !== null && ` from ${groups} ${groups === 1 ? 'group' : 'groups'}`}
                 {maintenance !== null && '. Not probed by the loop during maintenance.'}
               </>
             )
@@ -91,13 +92,15 @@ export function Probes({
             />
           </div>
         </Panel>
-        <ProbeSources
-          host={host}
-          config={config}
-          checks={probes.length}
-          lit={litGroup}
-          onLight={setLitGroup}
-        />
+        {config !== null && (
+          <ProbeSources
+            host={host}
+            config={config}
+            checks={probes.length}
+            lit={litGroup}
+            onLight={setLitGroup}
+          />
+        )}
       </div>
     </div>
   );

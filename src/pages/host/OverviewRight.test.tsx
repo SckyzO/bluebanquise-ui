@@ -5,14 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import type { ClusterEvent, HostDetail, InventoryHost } from '../../data/model';
+import type { ClusterEvent, HostDetail, InventoryHost, ProbeResult } from '../../data/model';
 import type { InventoryFact } from '../../data/inventoryFacts';
-import type { HostInput } from '../../data/production';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
+import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { JournalCard } from './JournalCard';
 
@@ -53,9 +52,9 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
   );
 }
 
-const detailOf = (name: FixtureName): HostDetail => hostFixture(name).detail;
+const detailOf = (name: FixtureName) => hostFixture(name).detail;
 
-function supervisionWith(probes: HostDetail['supervision']['probes']): HostDetail['supervision'] {
+function supervisionWith(probes: ProbeResult[]): HostDetail['supervision'] {
   return { ...detailOf('c098').supervision, probes };
 }
 
@@ -190,8 +189,7 @@ describe('IdentityCard', () => {
 
   it('says the drift in its four ways, and "Differs: 2 findings" links to the Inventory section', () => {
     const { inventory } = detailOf('c017');
-    const show = (probes: HostDetail['supervision']['probes']) =>
-      identity(inventory, supervisionWith(probes));
+    const show = (probes: ProbeResult[]) => identity(inventory, supervisionWith(probes));
     const { rerender } = render(show([DRIFT]));
     open();
     expect(screen.getByText('Matches the inventory').closest('span')!.className).toMatch(/green/);
@@ -219,7 +217,7 @@ describe('JournalCard', () => {
       user: 'supervision',
       text: `event number ${i + 1}`,
     }));
-  const card = (events: ClusterEvent[], over: (i: HostInput) => HostInput = (i) => i) => {
+  const card = (events: ClusterEvent[], over: (i: WholeInput) => WholeInput = (i) => i) => {
     const input = over({ ...hostFixture('c017'), events, now: NOW });
     render(
       <InUtc now={NOW}>
@@ -228,7 +226,7 @@ describe('JournalCard', () => {
     );
     return { region: within(screen.getByRole('region', { name: 'Journal' })) };
   };
-  const noStore = (i: HostInput): HostInput => ({
+  const noStore = (i: WholeInput): WholeInput => ({
     ...i,
     detail: { ...i.detail, store: { ...i.detail.store, notes: [], logbook: [] } },
   });

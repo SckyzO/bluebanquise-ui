@@ -16,8 +16,8 @@ const LEVEL: Record<NonNullable<ConsoleLine['tone']>, string> = {
 export function Console({ lines, host }: { lines: ConsoleLine[]; host: string }) {
   const rows = useMemo<LogViewerProps['lines']>(
     () =>
-      lines.map((line, i) => ({
-        id: i,
+      lines.map((line) => ({
+        id: line.id,
         time: 0,
         level: line.tone === null ? undefined : LEVEL[line.tone],
         message: line.text,

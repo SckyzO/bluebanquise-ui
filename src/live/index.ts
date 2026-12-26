@@ -5,7 +5,15 @@ import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type { Board, InventoryHost, PackId, Snapshot } from '../data/model';
+import type {
+  Board,
+  HostDetail,
+  HostRead,
+  InventoryHost,
+  PackId,
+  ReadState,
+  Snapshot,
+} from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -89,6 +97,15 @@ const NO_BOARD: Board = {
   back: [],
   sinceLastVisit: { notes: 0, maintenances: 0 },
   firstSeen: new Map(),
+};
+
+// Nothing reads the routes of a host yet.
+const NO_ANSWER: ReadState = { asOf: null, failure: null };
+const NO_HOST_READS: HostDetail['reads'] = {
+  supervision: NO_ANSWER,
+  events: NO_ANSWER,
+  config: NO_ANSWER,
+  inventory: NO_ANSWER,
 };
 
 // As many as the demo keeps.
@@ -492,6 +509,24 @@ export function createLiveSource({
     return data === null || data.hosts.some(({ host }) => host === name);
   };
 
+  function readHost(name: string): HostRead {
+    if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
+    const host = snapshot.hosts.find((h) => h.name === name);
+    const inventory = snapshot.inventory.find((h) => h.name === name);
+    if (host === undefined || inventory === undefined) return null;
+    return {
+      status: 'ready',
+      host,
+      inventory,
+      supervision: null,
+      events: [],
+      store: null,
+      reads: NO_HOST_READS,
+    };
+  }
+  /** What was read of each host asked for in `of`: the same object until the next snapshot. */
+  let details = { of: snapshot, byName: new Map<string, HostRead>() };
+
   return {
     can: { actions: false, silences: false, store: false, routing: false },
     subscribe(listener) {
@@ -500,7 +535,17 @@ export function createLiveSource({
       return () => listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
-    hostDetail: () => null,
+    hostDetail(name) {
+      if (details.of !== snapshot) details = { of: snapshot, byName: new Map() };
+      let read = details.byName.get(name);
+      if (read === undefined) {
+        read = readHost(name);
+        details.byName.set(name, read);
+      }
+      return read;
+    },
+    watchHosts: () => () => {},
+    tailConsole: () => () => {},
     queryLogs: notConnected,
     tailLogs: () => () => {},
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),
