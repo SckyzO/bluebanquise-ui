@@ -130,6 +130,12 @@ function ofAnswer<T, R>(poller: Poller<T>, compute: (data: T) => R): () => R | n
   };
 }
 
+/**
+ * Whether a summary is known to fail. Not one that was not asked, while a list of its pack has it
+ * left alone.
+ */
+const isSilent = ({ failure }: Part<SummaryV1>) => holds(failure) && !failure.unasked;
+
 /** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
 function tell(listeners: ReadonlySet<() => void>) {
   for (const listener of [...listeners]) if (listeners.has(listener)) listener();
@@ -199,11 +205,19 @@ export function createLiveSource({
   const prometheusAlerts = poll(reads.prometheusAlerts, fromPrometheus);
   const gpus = poll(reads.gpus, fromPrometheus);
 
-  const pollSummary = (pack: PackId) =>
-    poll(reads.summaries[pack], packs(pack, { first: true }), {
-      confirmAbsent: true,
-      changed: () => summaryRead(pack),
-    });
+  /** How many times the summary of each pack was asked: which question an answer is to. */
+  const questions: Record<PackId, number> = { supervision: 0, operation: 0, slurm: 0 };
+  function pollSummary(pack: PackId) {
+    const from = packs(pack, { first: true });
+    const counted: Http = {
+      json(name, url, check, signal) {
+        questions[pack] += 1;
+        return from.json(name, url, check, signal);
+      },
+    };
+    const changed = () => summaryRead(pack);
+    return poll(reads.summaries[pack], counted, { confirmAbsent: true, changed });
+  }
   const pollList = <T>(pack: PackId, read: Read<T>) =>
     poll(read, packs(pack), { confirmAbsent: true });
   const summaries: Record<PackId, Poller<SummaryV1>> = {
@@ -271,11 +285,12 @@ export function createLiveSource({
   /**
    * `at` is the site's time when a hidden tab or a machine that slept stopped the reads, for the
    * packs that answered until then: their hosts are judged at that time, not at `now`, until the
-   * summary next answers or fails. Else they would all be gray on return, for the second the packs
-   * take. `shownMs` is how long the tab has been shown since, in all: a look too short for an
-   * answer or a failure must not keep the states for ever.
+   * summary answers or is silent. Else they would all be gray on return, for the second the packs
+   * take, or until the network of a laptop is back. `question` is the last one asked by then, whose
+   * answer says nothing of the time since. `shownMs` is how long the tab has been shown since, in
+   * all: a look too short for an answer or a failure must not keep the states for ever.
    */
-  const keptStates = new Map<PackId, { at: number; shownMs: number }>();
+  const keptStates = new Map<PackId, { at: number; question: number; shownMs: number }>();
 
   /** Stops these reads, and drops what they gave: it must not come back as fresh. */
   function drop(gone: Poller<unknown>[]) {
@@ -287,11 +302,15 @@ export function createLiveSource({
 
   /** After each answer and each failure of a summary. */
   function summaryRead(pack: PackId) {
-    awake();
-    keptStates.delete(pack);
     const before = given[pack];
     const part = summaries[pack].part();
     const { data, failure } = part;
+    const kept = keptStates.get(pack);
+    // A failure keeps the data it had, and so does a lone 404: other data is an answer.
+    const isAnswer = data !== before.data;
+    if (kept && (isSilent(part) || (isAnswer && questions[pack] > kept.question))) {
+      keptStates.delete(pack);
+    } else if (kept && isAnswer) summaries[pack].refresh();
     if (isAbsent(before) && failure?.kind === 'down' && !failure.refusedLogin) return;
     given[pack] = part;
     if (isAbsent(part)) {
@@ -431,8 +450,8 @@ export function createLiveSource({
     if (listeners.size === 0) return;
     for (const pack of PACKS) {
       // One known to be silent turns gray with its age, and one kept already keeps its first time.
-      if (holds(given[pack].failure) || keptStates.has(pack)) continue;
-      keptStates.set(pack, { at: lastRun.siteAt, shownMs: 0 });
+      if (isSilent(given[pack]) || keptStates.has(pack)) continue;
+      keptStates.set(pack, { at: lastRun.siteAt, question: questions[pack], shownMs: 0 });
     }
   }
 
