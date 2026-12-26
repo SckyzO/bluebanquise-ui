@@ -4,7 +4,7 @@ import { serialize } from './serialize';
 import { slurmSummary } from './serialize/slurm';
 import { drainAndRequeue, endJob, spawnJob, slurmState } from './slurm';
 import { power } from './operation';
-import { drain, resume } from './slurm-actions';
+import { drain, notDown, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { probePass } from './supervision';
 import { advance, createWorld, host, tick, type World } from './world';
@@ -59,7 +59,7 @@ describe('drain', () => {
       by: 'jdoe',
       reason: 'disk swap',
       state: 'success',
-      results: { c001: { ok: true, detail: 'drained (idle)' } },
+      results: { c001: { ok: true, detail: 'drained' } },
     });
   });
 
@@ -150,26 +150,35 @@ describe('drain', () => {
     const message = (id: string) => serialize(w, w.now).packJobs.slurm.find((j) => j.job === id)!;
     expect(message(two.id)).toMatchObject({ message: 'Running', hosts: 'c[002-003]' });
     advance(w, NOW + 320);
-    expect(message(one.id)).toMatchObject({ message: 'c001: drained (idle)', state: 'success' });
+    expect(message(one.id)).toMatchObject({ message: 'c001: c001 drained', state: 'success' });
     expect(message(two.id).message).toBe('2 hosts: all done');
   });
 
-  it("reports what is left on each node, never the node's name again", () => {
+  it('gives each node its name and "drained", with jobs on it or without', () => {
     const w = createWorld(NOW);
     const nodes = slurmNodes(w).filter((h) => !h.slurm!.drain && !h.slurm!.down);
-    const busy = nodes.find((h) => h.slurm!.jobs.length >= 2)!;
-    const idle = nodes.find((h) => h.slurm!.jobs.length === 0)!;
-    // A node with one job left: end the others.
-    const one = nodes.find((h) => h !== busy && h.slurm!.jobs.length >= 1)!;
-    for (const id of one.slurm!.jobs.slice(1)) endJob(w, w.running.get(id)!);
-    const n = busy.slurm!.jobs.length;
-    const names = [busy, idle, one].map((h) => h.inv.name);
-    const job = drain(w, names, 'disk swap', 'jdoe');
-    advance(w, NOW + 480);
+    const busy = nodes.find((h) => h.slurm!.jobs.length > 0)!.inv.name;
+    const idle = nodes.find((h) => h.slurm!.jobs.length === 0)!.inv.name;
+    const job = drain(w, [busy, idle], 'disk swap', 'jdoe');
+    advance(w, NOW + 320);
     expect(job.results).toEqual({
-      [busy.inv.name]: { ok: true, detail: `drained, ${n} jobs still running` },
-      [idle.inv.name]: { ok: true, detail: 'drained (idle)' },
-      [one.inv.name]: { ok: true, detail: 'drained, 1 job still running' },
+      [busy]: { ok: true, detail: `${busy} drained` },
+      [idle]: { ok: true, detail: `${idle} drained` },
+    });
+  });
+
+  it('gives no result of a Slurm job until it has ended', () => {
+    const w = createWorld(NOW);
+    const job = drain(w, ['c001', 'c002', 'c003'], 'disk swap', 'jdoe');
+    const wire = () => serialize(w, w.now).packJobs.slurm.find((j) => j.job === job.id)!;
+    advance(w, NOW + 160);
+    expect(wire().state).toBe('running');
+    expect(wire().results).toEqual({});
+    advance(w, NOW + 480);
+    expect(wire().results).toEqual({
+      c001: { ok: true, detail: 'c001 drained' },
+      c002: { ok: true, detail: 'c002 drained' },
+      c003: { ok: true, detail: 'c003 drained' },
     });
   });
 
@@ -189,6 +198,18 @@ describe('drain', () => {
   });
 });
 
+describe('the drain seeded on c[211-212]', () => {
+  it('has the results the pack writes', () => {
+    const w = createWorld(NOW);
+    const [job] = serialize(w, w.now).packJobs.slurm;
+    expect(job).toMatchObject({ action: 'drain', hosts: 'c[211-212]' });
+    expect(job.results).toEqual({
+      c211: { ok: true, detail: 'c211 drained' },
+      c212: { ok: true, detail: 'c212 drained' },
+    });
+  });
+});
+
 describe('resume', () => {
   it('clears drain and down', () => {
     const w = createWorld(NOW);
@@ -198,8 +219,8 @@ describe('resume', () => {
     advance(w, NOW + 320);
     expect(job).toMatchObject({ action: 'resume', state: 'success', reason: '' });
     expect(job.results).toEqual({
-      c145: { ok: true, detail: 'resumed' },
-      c098: { ok: true, detail: 'resumed' },
+      c145: { ok: true, detail: 'c145 resumed' },
+      c098: { ok: true, detail: 'c098 resumed' },
     });
     for (const name of ['c145', 'c098']) {
       expect(host(w, name).slurm).toMatchObject({ drain: false, down: false, reason: '' });
@@ -211,6 +232,52 @@ describe('resume', () => {
     expect(w.journal[0].line).toContain(
       `action="resume" hosts="c[098,145]" result="ok" job="" message="Job ${job.id}"`
     );
+  });
+
+  it('refuses a node in production as Slurm does, and resumes the others of the job', () => {
+    const w = createWorld(NOW);
+    const before = structuredClone(host(w, 'c001').slurm);
+    const job = resume(w, ['c145', 'c098', 'c001'], 'jdoe');
+    advance(w, NOW + 480);
+    expect(job.state).toBe('failed');
+    expect(job.results).toEqual({
+      c145: { ok: true, detail: 'c145 resumed' },
+      c098: { ok: true, detail: 'c098 resumed' },
+      c001: { ok: false, detail: notDown('c001') },
+    });
+    expect(notDown('c001')).toBe(
+      'scontrol update NodeName=c001 State=RESUME failed: slurm_update error: Invalid node state transition'
+    );
+    expect(serialize(w, w.now).packJobs.slurm.find((j) => j.job === job.id)!.message).toBe(
+      '3 hosts: 2 done, 1 failed (c001)'
+    );
+    expect(host(w, 'c001').slurm).toEqual(before);
+    for (const name of ['c145', 'c098']) {
+      expect(host(w, name).slurm).toMatchObject({ drain: false, down: false });
+    }
+  });
+
+  it('refuses a second resume of a node, idle or idle*, and leaves it as it is', () => {
+    const w = createWorld(NOW);
+    resume(w, ['c098', 'c145'], 'jdoe');
+    advance(w, NOW + 320);
+    const names = ['c098', 'c145'];
+    const before = names.map((name) => structuredClone(host(w, name).slurm));
+    expect(slurmText(w, 'c145')).toBe('idle* (not responding)');
+    const again = resume(w, names, 'jdoe');
+    advance(w, NOW + 640);
+    expect(slurmText(w, 'c145')).toBe('idle* (not responding)');
+    expect(again.results).toEqual({
+      c098: { ok: false, detail: notDown('c098') },
+      c145: { ok: false, detail: notDown('c145') },
+    });
+    expect(names.map((name) => host(w, name).slurm)).toEqual(before);
+  });
+
+  it('writes a null reason for a resume, as the pack does', () => {
+    const w = createWorld(NOW);
+    const job = resume(w, ['c098'], 'jdoe');
+    expect(serialize(w, w.now).packJobs.slurm.find((j) => j.job === job.id)!.reason).toBeNull();
   });
 
   // c145's slurmd failed in the baseline. scontrol: RESUME gives IDLE and NoResp until slurmd

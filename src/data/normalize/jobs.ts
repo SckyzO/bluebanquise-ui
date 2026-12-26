@@ -3,6 +3,21 @@ import type { ActionJob } from '../model';
 import { expand } from '../nodeset';
 import type { PackJobs } from '../wire';
 
+type Results = ActionJob['results'];
+
+// The Slurm worker starts the detail of a success with the host's name, which the screens already
+// show beside it. A failure is kept whole, as are the other packs' details: those can be sentences
+// about the host ("c001 is not a Slurm node").
+const withoutHostName = (results: Results): Results =>
+  Object.fromEntries(
+    Object.entries(results).map(([host, r]) => [
+      host,
+      r.ok && r.detail.startsWith(`${host} `)
+        ? { ...r, detail: r.detail.slice(host.length + 1) }
+        : r,
+    ])
+  );
+
 /** The jobs of every pack, newest first. */
 export function fromPackJobs(jobs: PackJobs): ActionJob[] {
   const list: ActionJob[] = [];
@@ -14,7 +29,9 @@ export function fromPackJobs(jobs: PackJobs): ActionJob[] {
       // and message are the result.
       const results =
         j.results !== undefined
-          ? { ...j.results }
+          ? pack === 'slurm'
+            ? withoutHostName(j.results)
+            : { ...j.results }
           : ended
             ? Object.fromEntries(
                 hosts.map((h) => [h, { ok: j.state === 'success', detail: j.message }])

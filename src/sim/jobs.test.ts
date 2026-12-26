@@ -13,7 +13,7 @@ const slow = (w: World, name: string, ms: number) =>
     by: 'jdoe',
     stepMs: ms,
     parallel: 1,
-    perHost: () => ({ ok: true, detail: 'drained (idle)' }),
+    perHost: (h) => ({ ok: true, detail: `${h.inv.name} drained` }),
   });
 
 // A Supervision write, done at the call.

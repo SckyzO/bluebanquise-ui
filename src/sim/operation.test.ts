@@ -317,6 +317,14 @@ describe('the job', () => {
     expect(Object.keys(wire().results!)).toHaveLength(33);
   });
 
+  it('writes no reason field where there is none, and nor does Supervision', () => {
+    const w = createWorld(NOW);
+    power(w, ['c001'], 'off', 'jdoe');
+    const { operation, supervision } = serialize(w, w.now).packJobs;
+    for (const job of [...operation, ...supervision]) expect(job).not.toHaveProperty('reason');
+    expect(supervision).not.toEqual([]);
+  });
+
   it('says how many hosts failed, as the worker does', () => {
     const w = createWorld(NOW);
     power(w, ['c001', 'c002', 'c330'], 'on', 'jdoe');

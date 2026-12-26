@@ -12,6 +12,7 @@ import { bootSequence, consolePush, NO_BMC } from './operation';
 import { endPlanNow, startPlanNow } from './planner';
 import { forMs } from './rules';
 import { loseNode, restoreNode } from './slurm';
+import { resumable } from './slurm-actions';
 import { probePass } from './supervision';
 import { advance, after, host, type SimAlert, type World } from './world';
 
@@ -38,6 +39,13 @@ const resumeRequest = (hosts: string[], reason: string): ActionRequest => ({
   reason,
   send: (a) => a.resume(hosts, PRESENTER),
 });
+
+// Slurm refuses to resume a node in production, and the presenter may have resumed some by hand:
+// only the others are sent, and nothing when there are none.
+function resumeOut(w: World, run: ScenarioContext['run'], hosts: string[], reason: string): void {
+  const out = hosts.filter((name) => resumable(host(w, name)));
+  if (out.length > 0) run(resumeRequest(out, reason), PRESENTER);
+}
 
 /**
  * The store writes the scenarios make. They answer at once, unlike those of `StoreActions`: the
@@ -291,7 +299,7 @@ const gpu: Scenario = {
             PRESENTER
           );
         }
-        run(resumeRequest([GPU_HOST], reason), PRESENTER);
+        resumeOut(w, run, [GPU_HOST], reason);
         // The rule no longer matches once the GPU is back: Prometheus drops the alerts.
         const gone = new Set(gpuAlerts(w));
         w.alerts = w.alerts.filter((a) => !gone.has(a));
@@ -379,7 +387,7 @@ const rack: Scenario = {
             PRESENTER
           );
         }
-        run(resumeRequest(hosts, reason), PRESENTER);
+        resumeOut(w, run, hosts, reason);
       },
     },
   ],
