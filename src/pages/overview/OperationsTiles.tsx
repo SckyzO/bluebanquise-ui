@@ -43,8 +43,8 @@ function nextPlan(
 }
 
 /**
- * The maintenances, by how many Now has rows for: "3 nodes, oldest since 06:29 (g013)". The oldest
- * is known once every node of them has a start, and there is no zero before Supervision answers.
+ * The maintenances: "3 nodes, oldest since 06:29 (g013)". The oldest is known once every node of
+ * them has a start, and there is no zero before Supervision answers.
  */
 function MaintenanceTile({ ops }: { ops: NowData }) {
   const now = useSnapshot(selectNow);
@@ -174,7 +174,9 @@ function TeamTiles() {
  * Operations on what it counts, two of them, or four under the band's news with a store. The values
  * are Now's stage counters in the default view (Back today from midnight in the Times zone), so a
  * click lands on as many rows as the tile says, and Planned counts the plans its tab's badge counts.
- * They read no host in maintenance: two counters are not worth two requests for each.
+ * They read no host in maintenance: two counters are not worth two requests for each. The hosts
+ * whose detail nothing else has read count as one maintenance, which Now may then split by who
+ * started it.
  */
 export function OperationsTiles() {
   const { can } = useSource();
