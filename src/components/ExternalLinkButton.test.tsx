@@ -70,7 +70,9 @@ describe('ExternalLinkButton', () => {
     expect(button.querySelector('svg')).not.toBeNull();
     expect(button).not.toHaveTextContent('Prometheus');
     await act(async () => button.focus());
-    expect(button).toHaveAccessibleDescription('Prometheus');
+    expect(screen.getByRole('tooltip', { name: 'Prometheus' })).toHaveClass('opacity-100');
+    // The tooltip says the name: a screen reader does not hear it twice.
+    expect(button).not.toHaveAccessibleDescription();
     fireEvent.click(button);
     expect(toast).toHaveBeenCalledWith('Prometheus', { description: 'Would open https://prom' });
   });

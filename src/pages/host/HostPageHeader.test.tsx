@@ -339,7 +339,7 @@ describe('HostPageHeader', () => {
     for (const [tool, text] of Object.entries(said)) {
       const button = screen.getByRole('button', { name: `Open in ${tool}` });
       await reactAct(async () => button.focus());
-      expect(button).toHaveAccessibleDescription(text);
+      expect(screen.getByRole('tooltip', { name: text })).toHaveClass('opacity-100');
     }
   });
 
