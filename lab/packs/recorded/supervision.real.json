@@ -44,7 +44,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133706,
+        "as_of": 1798288806,
         "cluster": {
           "state": "unknown",
           "text": "3 unknown"
@@ -52,7 +52,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798133706,
+            "as_of": 1798288806,
             "state": "unknown",
             "text": "never probed",
             "url": "hosts/c001"
@@ -127,7 +127,7 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-24T17:35:10+00:00",
+          "finished": "2026-12-26T12:40:09+00:00",
           "host": "c001",
           "probes": {
             "check_bmc": {
@@ -195,15 +195,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "64e26c5a-8a5e-44ba-9acb-2996dc0052c6",
+          "request_id": "75319b4d-532b-4723-900a-f129fe991561",
           "ssh": true,
-          "started": "2026-12-24T17:35:08+00:00"
+          "started": "2026-12-26T12:40:08+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_compute",
           "host": "c001",
-          "last_probe": "2026-12-24T17:35:10+00:00",
+          "last_probe": "2026-12-26T12:40:09+00:00",
           "latched": false,
           "maintenance": false,
           "state": "ok"
@@ -225,7 +225,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133708,
+        "as_of": 1798288807,
         "cluster": {
           "state": "ok",
           "text": "3 ok"
@@ -233,7 +233,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798133710,
+            "as_of": 1798288809,
             "state": "ok",
             "text": "ok",
             "url": "hosts/c001"
@@ -264,7 +264,7 @@
             "failed": [],
             "group": "fn_compute",
             "host": "c001",
-            "last_probe": "2026-12-24T17:35:10+00:00",
+            "last_probe": "2026-12-26T12:40:09+00:00",
             "latched": false,
             "maintenance": false,
             "state": "ok"
@@ -319,7 +319,7 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-24T17:35:12+00:00",
+          "finished": "2026-12-26T12:40:11+00:00",
           "host": "g001",
           "probes": {
             "check_bmc": {
@@ -387,15 +387,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "c215bf4e-2901-46a8-9814-46fb1a6cebf0",
+          "request_id": "a526a23c-e2c7-4a8a-aaf3-fd0784e7cf8f",
           "ssh": true,
-          "started": "2026-12-24T17:35:10+00:00"
+          "started": "2026-12-26T12:40:10+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-24T17:35:12+00:00",
+          "last_probe": "2026-12-26T12:40:11+00:00",
           "latched": false,
           "maintenance": false,
           "state": "ok"
@@ -417,7 +417,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133708,
+        "as_of": 1798288807,
         "cluster": {
           "state": "ok",
           "text": "3 ok"
@@ -425,7 +425,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798133712,
+            "as_of": 1798288811,
             "state": "ok",
             "text": "ok",
             "url": "hosts/g001"
@@ -456,7 +456,7 @@
             "failed": [],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-24T17:35:12+00:00",
+            "last_probe": "2026-12-26T12:40:11+00:00",
             "latched": false,
             "maintenance": false,
             "state": "ok"
@@ -651,7 +651,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "POST, DELETE, OPTIONS"
+        "allow": "OPTIONS, DELETE, POST"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -662,7 +662,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "POST, DELETE, OPTIONS"
+        "allow": "OPTIONS, DELETE, POST"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -816,9 +816,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "3b26770a-0a72-439e-957e-d62df330deaf",
+        "job": "d414b450-da79-49da-b4df-10c8827a3dbd",
         "message": "Probe of c001 requested",
-        "url": "api/jobs/3b26770a-0a72-439e-957e-d62df330deaf"
+        "url": "api/jobs/d414b450-da79-49da-b4df-10c8827a3dbd"
       }
     },
     {
@@ -828,11 +828,11 @@
       "body": {
         "action": "probe",
         "by": "jdoe",
-        "ended": 1798133718,
+        "ended": 1798288817,
         "host": "c001",
-        "job": "3b26770a-0a72-439e-957e-d62df330deaf",
+        "job": "d414b450-da79-49da-b4df-10c8827a3dbd",
         "message": "c001: every probe passed",
-        "started": 1798133715,
+        "started": 1798288815,
         "state": "success"
       }
     },
@@ -865,10 +865,10 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133718,
+        "as_of": 1798288817,
         "contract": 1,
         "failed": [],
-        "last_probe": "2026-12-24T17:35:18+00:00",
+        "last_probe": "2026-12-26T12:40:17+00:00",
         "latched": false,
         "refresh": 86400,
         "state": "ok",
@@ -955,7 +955,7 @@
           "active": true,
           "by": "jdoe",
           "reason": "why",
-          "since": "2026-12-24T17:35:18+00:00"
+          "since": "2026-12-26T12:40:18+00:00"
         },
         "probes": {
           "drift": {
@@ -965,7 +965,7 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-24T17:35:18+00:00",
+          "finished": "2026-12-26T12:40:17+00:00",
           "host": "c001",
           "probes": {
             "check_bmc": {
@@ -1033,15 +1033,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "3b26770a-0a72-439e-957e-d62df330deaf",
+          "request_id": "d414b450-da79-49da-b4df-10c8827a3dbd",
           "ssh": true,
-          "started": "2026-12-24T17:35:16+00:00"
+          "started": "2026-12-26T12:40:16+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_compute",
           "host": "c001",
-          "last_probe": "2026-12-24T17:35:18+00:00",
+          "last_probe": "2026-12-26T12:40:17+00:00",
           "latched": false,
           "maintenance": true,
           "state": "maintenance"
@@ -1058,7 +1058,7 @@
           "kind": "MaintenanceStart",
           "message": "why",
           "number": 2,
-          "time": "2026-12-24T17:35:18+00:00"
+          "time": "2026-12-26T12:40:18+00:00"
         }
       ]
     },
@@ -1071,7 +1071,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133708,
+        "as_of": 1798288807,
         "cluster": {
           "state": "ok",
           "text": "2 ok, 1 maintenance"
@@ -1079,7 +1079,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798133719,
+            "as_of": 1798288818,
             "state": "maintenance",
             "text": "maintenance",
             "url": "hosts/c001"
@@ -1110,7 +1110,7 @@
             "failed": [],
             "group": "fn_compute",
             "host": "c001",
-            "last_probe": "2026-12-24T17:35:18+00:00",
+            "last_probe": "2026-12-26T12:40:17+00:00",
             "latched": false,
             "maintenance": true,
             "state": "maintenance"
@@ -1151,7 +1151,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "error": "c001 is already in maintenance (since 2026-12-24T17:35:18+00:00, by jdoe)"
+        "error": "c001 is already in maintenance (since 2026-12-26T12:40:18+00:00, by jdoe)"
       }
     },
     {
@@ -1189,7 +1189,7 @@
             "stderr": ""
           },
           "failed": ["ssh_check_dmesg_errors"],
-          "finished": "2026-12-24T17:35:22+00:00",
+          "finished": "2026-12-26T12:40:21+00:00",
           "host": "c001",
           "probes": {
             "check_bmc": {
@@ -1257,15 +1257,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "006f8627-f152-4d39-9b4f-f8ce41563a0a",
+          "request_id": "dcbd1133-0830-4341-9c62-9cf51c111c88",
           "ssh": true,
-          "started": "2026-12-24T17:35:20+00:00"
+          "started": "2026-12-26T12:40:20+00:00"
         },
         "summary": {
           "failed": ["ssh_check_dmesg_errors"],
           "group": "fn_compute",
           "host": "c001",
-          "last_probe": "2026-12-24T17:35:22+00:00",
+          "last_probe": "2026-12-26T12:40:21+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1281,7 +1281,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_dmesg_errors",
           "number": 4,
-          "time": "2026-12-24T17:35:22+00:00"
+          "time": "2026-12-26T12:40:21+00:00"
         }
       ]
     },
@@ -1294,7 +1294,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133708,
+        "as_of": 1798288807,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1302,7 +1302,7 @@
         "contract": 1,
         "hosts": {
           "c001": {
-            "as_of": 1798133722,
+            "as_of": 1798288821,
             "state": "error",
             "text": "failed: ssh_check_dmesg_errors",
             "url": "hosts/c001"
@@ -1333,7 +1333,7 @@
             "failed": ["ssh_check_dmesg_errors"],
             "group": "fn_compute",
             "host": "c001",
-            "last_probe": "2026-12-24T17:35:22+00:00",
+            "last_probe": "2026-12-26T12:40:21+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -1374,9 +1374,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "26c28a7f-912d-4710-9100-9aa033fde052",
+        "job": "4dee5889-bf30-4c1d-83f7-5f736b1d238f",
         "message": "Probe of c001 requested",
-        "url": "api/jobs/26c28a7f-912d-4710-9100-9aa033fde052"
+        "url": "api/jobs/4dee5889-bf30-4c1d-83f7-5f736b1d238f"
       }
     },
     {
@@ -1386,11 +1386,11 @@
       "body": {
         "action": "probe",
         "by": "jdoe",
-        "ended": 1798133724,
+        "ended": 1798288823,
         "host": "c001",
-        "job": "26c28a7f-912d-4710-9100-9aa033fde052",
+        "job": "4dee5889-bf30-4c1d-83f7-5f736b1d238f",
         "message": "c001: failed: ssh_check_dmesg_errors",
-        "started": 1798133722,
+        "started": 1798288822,
         "state": "failed"
       }
     },
@@ -1427,7 +1427,7 @@
             "ssh_check_services",
             "drift"
           ],
-          "finished": "2026-12-24T17:35:26+00:00",
+          "finished": "2026-12-26T12:40:26+00:00",
           "host": "c002",
           "probes": {
             "check_bmc": {
@@ -1495,9 +1495,9 @@
               "stdout": ""
             }
           },
-          "request_id": "f026e195-220b-4687-ad9e-7c70a65547a8",
+          "request_id": "05594b1d-2f11-4953-8044-1f80588e6ce5",
           "ssh": false,
-          "started": "2026-12-24T17:35:26+00:00"
+          "started": "2026-12-26T12:40:26+00:00"
         },
         "summary": {
           "failed": [
@@ -1513,7 +1513,7 @@
           ],
           "group": "fn_compute",
           "host": "c002",
-          "last_probe": "2026-12-24T17:35:26+00:00",
+          "last_probe": "2026-12-26T12:40:26+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1529,7 +1529,7 @@
           "kind": "Error",
           "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
           "number": 1,
-          "time": "2026-12-24T17:35:26+00:00"
+          "time": "2026-12-26T12:40:26+00:00"
         }
       ]
     },
@@ -1542,7 +1542,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133712,
+        "as_of": 1798288811,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1550,7 +1550,7 @@
         "contract": 1,
         "hosts": {
           "c002": {
-            "as_of": 1798133726,
+            "as_of": 1798288826,
             "state": "error",
             "text": "failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
             "url": "hosts/c002"
@@ -1591,7 +1591,7 @@
             ],
             "group": "fn_compute",
             "host": "c002",
-            "last_probe": "2026-12-24T17:35:26+00:00",
+            "last_probe": "2026-12-26T12:40:26+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -1632,9 +1632,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "a68d1738-3acb-4059-abfa-3214b4aa599c",
+        "job": "5489af73-75e2-44a0-8075-6c58be83b1bb",
         "message": "Probe of c002 requested",
-        "url": "api/jobs/a68d1738-3acb-4059-abfa-3214b4aa599c"
+        "url": "api/jobs/5489af73-75e2-44a0-8075-6c58be83b1bb"
       }
     },
     {
@@ -1644,11 +1644,11 @@
       "body": {
         "action": "probe",
         "by": "jdoe",
-        "ended": 1798133727,
+        "ended": 1798288827,
         "host": "c002",
-        "job": "a68d1738-3acb-4059-abfa-3214b4aa599c",
+        "job": "5489af73-75e2-44a0-8075-6c58be83b1bb",
         "message": "c002: failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
-        "started": 1798133727,
+        "started": 1798288827,
         "state": "failed"
       }
     },
@@ -1675,7 +1675,7 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-24T17:35:30+00:00",
+          "finished": "2026-12-26T12:40:29+00:00",
           "host": "c002",
           "probes": {
             "check_bmc": {
@@ -1743,15 +1743,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "e7dd532c-026c-4791-a502-5de7e4a16a75",
+          "request_id": "a3f70a75-2113-4190-9c0a-8e59a8a3667f",
           "ssh": true,
-          "started": "2026-12-24T17:35:28+00:00"
+          "started": "2026-12-26T12:40:28+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_compute",
           "host": "c002",
-          "last_probe": "2026-12-24T17:35:30+00:00",
+          "last_probe": "2026-12-26T12:40:29+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1767,7 +1767,7 @@
           "kind": "Error",
           "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
           "number": 1,
-          "time": "2026-12-24T17:35:26+00:00"
+          "time": "2026-12-26T12:40:26+00:00"
         }
       ]
     },
@@ -1780,7 +1780,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133712,
+        "as_of": 1798288811,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1788,7 +1788,7 @@
         "contract": 1,
         "hosts": {
           "c002": {
-            "as_of": 1798133730,
+            "as_of": 1798288829,
             "state": "error",
             "text": "error not acknowledged",
             "url": "hosts/c002"
@@ -1819,7 +1819,7 @@
             "failed": [],
             "group": "fn_compute",
             "host": "c002",
-            "last_probe": "2026-12-24T17:35:30+00:00",
+            "last_probe": "2026-12-26T12:40:29+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -1886,7 +1886,7 @@
             "stderr": ""
           },
           "failed": ["check_bmc"],
-          "finished": "2026-12-24T17:35:32+00:00",
+          "finished": "2026-12-26T12:40:32+00:00",
           "host": "c002",
           "probes": {
             "check_bmc": {
@@ -1954,15 +1954,15 @@
               "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "65f797d2-6701-4488-a1f1-86c6ff7619a3",
+          "request_id": "2f972f08-85d1-4db4-be4d-3d236a20d199",
           "ssh": true,
-          "started": "2026-12-24T17:35:31+00:00"
+          "started": "2026-12-26T12:40:31+00:00"
         },
         "summary": {
           "failed": ["check_bmc"],
           "group": "fn_compute",
           "host": "c002",
-          "last_probe": "2026-12-24T17:35:32+00:00",
+          "last_probe": "2026-12-26T12:40:32+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -1978,7 +1978,7 @@
           "kind": "Error",
           "message": "Failed: check_bmc",
           "number": 3,
-          "time": "2026-12-24T17:35:32+00:00"
+          "time": "2026-12-26T12:40:32+00:00"
         }
       ]
     },
@@ -1991,7 +1991,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133712,
+        "as_of": 1798288811,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -1999,7 +1999,7 @@
         "contract": 1,
         "hosts": {
           "c002": {
-            "as_of": 1798133732,
+            "as_of": 1798288832,
             "state": "error",
             "text": "failed: check_bmc",
             "url": "hosts/c002"
@@ -2030,7 +2030,7 @@
             "failed": ["check_bmc"],
             "group": "fn_compute",
             "host": "c002",
-            "last_probe": "2026-12-24T17:35:32+00:00",
+            "last_probe": "2026-12-26T12:40:32+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -2085,7 +2085,7 @@
             "stderr": ""
           },
           "failed": [],
-          "finished": "2026-12-24T17:35:37+00:00",
+          "finished": "2026-12-26T12:40:36+00:00",
           "host": "g001",
           "probes": {
             "check_bmc": {
@@ -2153,15 +2153,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "cd46b003-153c-41fb-8bcf-220f73f14061",
+          "request_id": "678ec479-f0ec-40cd-9923-f7891ba7191c",
           "ssh": true,
-          "started": "2026-12-24T17:35:35+00:00"
+          "started": "2026-12-26T12:40:35+00:00"
         },
         "summary": {
           "failed": [],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-24T17:35:37+00:00",
+          "last_probe": "2026-12-26T12:40:36+00:00",
           "latched": false,
           "maintenance": false,
           "state": "ok"
@@ -2183,7 +2183,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133726,
+        "as_of": 1798288825,
         "cluster": {
           "state": "ok",
           "text": "3 ok"
@@ -2191,7 +2191,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798133737,
+            "as_of": 1798288836,
             "state": "ok",
             "text": "ok",
             "url": "hosts/g001"
@@ -2222,7 +2222,7 @@
             "failed": [],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-24T17:35:37+00:00",
+            "last_probe": "2026-12-26T12:40:36+00:00",
             "latched": false,
             "maintenance": false,
             "state": "ok"
@@ -2277,7 +2277,7 @@
             "stderr": ""
           },
           "failed": ["ssh_check_gpu_nvidia"],
-          "finished": "2026-12-24T17:35:39+00:00",
+          "finished": "2026-12-26T12:40:38+00:00",
           "host": "g001",
           "probes": {
             "check_bmc": {
@@ -2345,15 +2345,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "45aa0fc0-7380-40ce-bbfb-f79c5c6fe279",
+          "request_id": "f38e5089-91a2-4723-8670-85b95f37fe8b",
           "ssh": true,
-          "started": "2026-12-24T17:35:37+00:00"
+          "started": "2026-12-26T12:40:37+00:00"
         },
         "summary": {
           "failed": ["ssh_check_gpu_nvidia"],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-24T17:35:39+00:00",
+          "last_probe": "2026-12-26T12:40:38+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -2369,7 +2369,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_gpu_nvidia",
           "number": 1,
-          "time": "2026-12-24T17:35:39+00:00"
+          "time": "2026-12-26T12:40:38+00:00"
         }
       ]
     },
@@ -2382,7 +2382,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133726,
+        "as_of": 1798288825,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -2390,7 +2390,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798133739,
+            "as_of": 1798288838,
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia",
             "url": "hosts/g001"
@@ -2421,7 +2421,7 @@
             "failed": ["ssh_check_gpu_nvidia"],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-24T17:35:39+00:00",
+            "last_probe": "2026-12-26T12:40:38+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -2478,7 +2478,7 @@
             "stderr": ""
           },
           "failed": ["ssh_check_gpu_nvidia", "drift"],
-          "finished": "2026-12-24T17:35:41+00:00",
+          "finished": "2026-12-26T12:40:40+00:00",
           "host": "g001",
           "probes": {
             "check_bmc": {
@@ -2546,15 +2546,15 @@
               "stdout": "Checking services: sshd,slurmd,nvidia-persistenced\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nChecking service: nvidia-persistenced\nOK: Service 'nvidia-persistenced' is running\nOK: All services are running\n"
             }
           },
-          "request_id": "4c19ec50-9863-47b8-83aa-b424aea18a5e",
+          "request_id": "aa9a01be-cb0f-470c-bc6e-662c4c1ac3eb",
           "ssh": true,
-          "started": "2026-12-24T17:35:39+00:00"
+          "started": "2026-12-26T12:40:39+00:00"
         },
         "summary": {
           "failed": ["ssh_check_gpu_nvidia", "drift"],
           "group": "fn_gpu",
           "host": "g001",
-          "last_probe": "2026-12-24T17:35:41+00:00",
+          "last_probe": "2026-12-26T12:40:40+00:00",
           "latched": true,
           "maintenance": false,
           "state": "error"
@@ -2570,7 +2570,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_gpu_nvidia, drift",
           "number": 3,
-          "time": "2026-12-24T17:35:41+00:00"
+          "time": "2026-12-26T12:40:40+00:00"
         }
       ]
     },
@@ -2583,7 +2583,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798133726,
+        "as_of": 1798288825,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 error"
@@ -2591,7 +2591,7 @@
         "contract": 1,
         "hosts": {
           "g001": {
-            "as_of": 1798133741,
+            "as_of": 1798288840,
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia, drift",
             "url": "hosts/g001"
@@ -2622,7 +2622,7 @@
             "failed": ["ssh_check_gpu_nvidia", "drift"],
             "group": "fn_gpu",
             "host": "g001",
-            "last_probe": "2026-12-24T17:35:41+00:00",
+            "last_probe": "2026-12-26T12:40:40+00:00",
             "latched": true,
             "maintenance": false,
             "state": "error"
@@ -2663,7 +2663,7 @@
           "kind": "Error",
           "message": "Failed: ssh_check_dmesg_errors",
           "number": 6,
-          "time": "2026-12-24T17:35:45+00:00"
+          "time": "2026-12-26T12:40:44+00:00"
         }
       ]
     }

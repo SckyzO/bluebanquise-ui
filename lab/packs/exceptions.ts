@@ -54,6 +54,10 @@ const gpuSeries = (name: string, label = '') =>
 const NOT_SERVED = 'The lab serves what BBUI reads: neither this route nor the page';
 const FLASK_PAGE = 'A 404 or a 405 of Flask is a page: to have in mind in #262';
 const FLASK_METHODS = 'BBUI sends neither HEAD nor OPTIONS, which Flask adds to every route';
+const OWN_SIZE = 'Each side counts its own hosts';
+const LONG_JOB = "The job that keeps the lab's host busy must outlast the requests";
+const NODESET_WORDS =
+  'BBUI builds the nodeset itself: what follows the refusal is the words of its reader';
 /** Of the cases `protocol/page` and `protocol/css`, but for their status and the lab's error. */
 const PAGES: Covered[] = [
   on('answer', ['protocol/page'], 'headers.content-type', HTML_TYPE, JSON_TYPE),
@@ -61,6 +65,28 @@ const PAGES: Covered[] = [
   on('answer', ['protocol/css'], 'headers.content-type', '"text/css; charset=utf-8"', JSON_TYPE),
   on('answer', ['protocol/css'], 'headers.cache-control', '"no-cache"', 'missing'),
   on('answer', ['protocol/css'], 'body', 'string', 'object'),
+];
+const badNodeset = (name: string, real: string, lab: string): Covered =>
+  on(
+    'answer',
+    [`protocol/hosts-${name}`],
+    'body.error',
+    JSON.stringify(`hosts is not a valid nodeset: ${real}`),
+    JSON.stringify(`hosts is not a valid nodeset: ${lab}`)
+  );
+/** Refused by Operation and by Slurm. */
+const BAD_NODESETS: Covered[] = [
+  badNodeset(
+    'backwards',
+    'bad range: "invalid values in range : "005-002""',
+    'The range 005-002 goes backwards in "c[005-002]"'
+  ),
+  badNodeset('open-bracket', 'missing bracket: "c[001"', 'c[001'),
+  badNodeset(
+    'empty-element',
+    'missing nodeset operand with \',\' operator: "<host>"',
+    'Empty element in "<host>,"'
+  ),
 ];
 const LAB_ROOT = because("The root is a page of the lab's own", [
   on('answer', ['protocol/root'], 'headers.cache-control', 'missing', '"no-cache"'),
@@ -278,14 +304,6 @@ const POWER_STATES = [
   ['off', '"ok"', '"off"', '"off"'],
   ['bmc', '"error"', '"BMC error: could not discover Redfish system"', 'null'],
 ];
-const badNodeset = (name: string, real: string, lab: string): Covered =>
-  on(
-    'answer',
-    [`protocol/hosts-${name}`],
-    'body.error',
-    JSON.stringify(`hosts is not a valid nodeset: ${real}`),
-    JSON.stringify(`hosts is not a valid nodeset: ${lab}`)
-  );
 
 export const OPERATION: Exception[] = [
   // On purpose.
@@ -351,7 +369,7 @@ export const OPERATION: Exception[] = [
     on('answer', ['never/console'], 'body.reset', 'missing', 'true'),
     on('answer', ['never/console'], 'body.text', 'missing', '"from the start"'),
   ]),
-  ...because('Each side counts its own hosts', [
+  ...because(OWN_SIZE, [
     on(
       'answer',
       ['protocol/hosts-too-many'],
@@ -360,7 +378,7 @@ export const OPERATION: Exception[] = [
       '"hosts gives 99999999 hosts, this pack knows 488"'
     ),
   ]),
-  ...because("The job that keeps the lab's host busy must outlast the requests", [
+  ...because(LONG_JOB, [
     on('answer', ['busy/jobs'], 'body.jobs.0.hosts', '"<host>,g001"', '"c[001,033-160]"'),
   ]),
 
@@ -373,22 +391,7 @@ export const OPERATION: Exception[] = [
       on('answer', ['console/negative'], 'body', 'HTML', 'object'),
     ]
   ),
-  ...because(
-    'BBUI builds the nodeset itself: what follows the refusal is the words of its reader',
-    [
-      badNodeset(
-        'backwards',
-        'bad range: "invalid values in range : "005-002""',
-        'The range 005-002 goes backwards in "c[005-002]"'
-      ),
-      badNodeset('open-bracket', 'missing bracket: "c[001"', 'c[001'),
-      badNodeset(
-        'empty-element',
-        'missing nodeset operand with \',\' operator: "<host>"',
-        'Empty element in "<host>,"'
-      ),
-    ]
-  ),
+  ...because(NODESET_WORDS, BAD_NODESETS),
   ...because(FLASK_METHODS, [
     on('answer', ['protocol/summary-head', 'protocol/summary-options'], 'status', '200', '405'),
     on('answer', ['protocol/summary-head'], 'headers.allow', 'missing', '"GET"'),
@@ -422,6 +425,222 @@ export const OPERATION: Exception[] = [
   ...because(FLASK_PAGE, [
     on('answer', NO_OPERATION_ROUTE, 'headers.content-type', HTML_TYPE, JSON_TYPE),
     on('answer', NO_OPERATION_ROUTE, 'body', 'HTML', 'object'),
+  ]),
+];
+
+/** Of Slurm: the two routes about a host, which the lab does not have. */
+const HOST_VIEWER = ['protocol/host-viewer', 'protocol/host-summary-viewer'];
+const HOST_POST = ['protocol/host-post', 'protocol/host-summary-post'];
+/** Of Slurm: paths outside the routes, and routes asked with a method they do not have. */
+const NO_SLURM_ROUTE = [
+  ...HOST_POST,
+  'protocol/path-unknown',
+  'protocol/path-unknown-write',
+  'protocol/summary-post',
+  'protocol/hosts-post',
+  'protocol/jobs-post',
+  'protocol/job-delete',
+  'protocol/drain-get',
+  'protocol/resume-put',
+  'protocol/summary-options',
+];
+const WHY = '[jdoe] why';
+const SWAP = '[jdoe] disk "swap" é — 50 % | done"';
+/** What the real pack says of the host in each situation that reads it: its state, the text and the reason. */
+const NODE_STATES = [
+  ['healthy', 'ok', 'idle', ''],
+  ['drain', 'maintenance', `drained: ${SWAP}`, SWAP],
+  ['resumed', 'error', `idle* (not responding): ${WHY}`, WHY],
+  ['draining', 'maintenance', `draining: ${WHY}`, WHY],
+  ['down', 'error', `down* (not responding): ${WHY}`, WHY],
+  ['ctld', 'ok', 'idle', WHY],
+];
+/** What a command of Slurm says when the controller does not answer. */
+const noController = (format: string) =>
+  `sinfo --noheader --Node --format=${format} failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)`;
+const STATES_NOT_READ = JSON.stringify(noController('%N|%T|%C|%H|%P|%E'));
+const NODES_NOT_READ = noController('%N');
+
+export const SLURM: Exception[] = [
+  // On purpose.
+  ...because(NOT_SERVED, [
+    on(
+      'answer',
+      ['*/host', '*/host-summary', 'protocol/page', 'protocol/css'],
+      'status',
+      '200',
+      '404'
+    ),
+    on('answer', ['*/host'], 'body.error', 'null', NOT_FOUND),
+    on('answer', ['ctld/host'], 'body.error', STATES_NOT_READ, NOT_FOUND),
+    on('answer', ['*/host-summary'], 'body.error', 'missing', NOT_FOUND),
+    on(
+      'answer',
+      ['never/host', 'never/host-summary'],
+      'body.error',
+      '"<host> is not a Slurm node"',
+      NOT_FOUND
+    ),
+    on('answer', ['protocol/host-unknown'], 'body.error', '"nope is not a Slurm node"', NOT_FOUND),
+    ...['group', 'host'].map((field) =>
+      on('answer', ['*/host'], `body.${field}`, 'string', 'missing')
+    ),
+    on('answer', ['*/host'], 'body.partitions', 'list', 'missing'),
+    on('answer', ['healthy/host'], 'body.reason_time', 'empty string', 'missing'),
+    on('answer', ['*/host'], 'body.reason_time', 'string', 'missing'),
+    ...['as_of', 'refresh'].map((field) =>
+      on('answer', ['*/host', '*/host-summary'], `body.${field}`, 'number', 'missing')
+    ),
+    on('answer', ['*/host', '*/host-summary'], 'body.drained', 'boolean', 'missing'),
+    on('answer', ['*/host', '*/host-summary'], 'body.slurm_state', 'string', 'missing'),
+    ...NODE_STATES.flatMap(([situation, state, text, reason]) => {
+      const cases = [`${situation}/host`, `${situation}/host-summary`];
+      return [
+        on('answer', cases, 'body.state', JSON.stringify(state), 'missing'),
+        on('answer', cases, 'body.text', JSON.stringify(text), 'missing'),
+        on('answer', cases, 'body.reason', JSON.stringify(reason), 'missing'),
+      ];
+    }),
+    on('answer', ['*/host-summary'], 'body.contract', 'number', 'missing'),
+    on('answer', ['*/host-summary'], 'body.url', '"hosts/<host>"', 'missing'),
+    on('answer', HOST_VIEWER, 'status', '403', '404'),
+    on('answer', HOST_VIEWER, 'body.error', '"operator level needed, akim is viewer"', NOT_FOUND),
+    on('answer', HOST_POST, 'status', '405', '404'),
+    on('answer', HOST_POST, 'headers.allow', '"GET, HEAD, OPTIONS"', 'missing'),
+    ...PAGES,
+  ]),
+  ...LAB_ROOT,
+  ...because('The simulated site has read every node when it starts', [
+    on('answer', ['never/summary', 'never/hosts'], HOST_ENTRY, 'missing', 'object'),
+    on('answer', ['never/hosts'], 'body.as_of', 'null', 'number'),
+    ...[
+      'cpus.allocated',
+      'cpus.idle',
+      'cpus.other',
+      'cpus.total',
+      'jobs.pending',
+      'jobs.running',
+    ].map((field) => on('answer', ['never/hosts'], `body.${field}`, 'missing', 'number')),
+  ]),
+  ...because('The controller of the simulated site always answers', [
+    on('answer', ['ctld/hosts'], 'body.error', STATES_NOT_READ, 'null'),
+    ...(
+      [
+        ['job', 'ctld/drain', 'body'],
+        ['answer', 'ctld/jobs', 'body.jobs.0'],
+      ] as const
+    ).flatMap(([part, name, path]) => [
+      on(part, [name], `${path}.state`, '"failed"', '"success"'),
+      on(
+        part,
+        [name],
+        `${path}.message`,
+        JSON.stringify(`<host>: ${NODES_NOT_READ}`),
+        '"<host>: <host> drained"'
+      ),
+      on(part, [name], `${path}.results.<host>.ok`, 'false', 'true'),
+      on(
+        part,
+        [name],
+        `${path}.results.<host>.detail`,
+        JSON.stringify(NODES_NOT_READ),
+        '"<host> drained"'
+      ),
+    ]),
+  ]),
+  ...because('The two nodes that are down are not in the same partitions', [
+    on('answer', ['down/hosts'], `${HOST_ENTRY}.partitions.2`, 'string', 'missing'),
+  ]),
+  ...because(OWN_SIZE, [
+    on(
+      'answer',
+      ['protocol/hosts-too-many'],
+      'body.error',
+      '"hosts gives 99999999 nodes, Slurm has 3"',
+      '"hosts gives 99999999 nodes, Slurm has 448"'
+    ),
+  ]),
+  ...because(LONG_JOB, [
+    on('answer', ['busy/jobs'], 'body.jobs.0.hosts', '"<host>,g001"', '"c[001,003-100]"'),
+    on('answer', ['busy/job'], 'body.hosts', '"<host>,g001"', '"c[001,003-100]"'),
+  ]),
+
+  // Known gaps of the simulator.
+  ...because(
+    'A real node does not respond after a resume, until its slurmd registers. The lab puts it back at once: #311',
+    [
+      on('answer', ['resumed/summary', 'resumed/hosts'], `${HOST_ENTRY}.state`, '"error"', '"ok"'),
+      on(
+        'answer',
+        ['resumed/summary', 'resumed/hosts'],
+        `${HOST_ENTRY}.text`,
+        `"idle* (not responding): ${WHY}"`,
+        '"idle"'
+      ),
+    ]
+  ),
+  ...because(
+    'Slurm keeps the reason of a drain and its time after the resume, even if the node goes down later. The lab clears them. BBUI shows them on a node that is out, and in the journal line of an on_fail drain',
+    [
+      on(
+        'answer',
+        ['resumed/hosts', 'resumed/settled', 'ctld/hosts'],
+        `${HOST_ENTRY}.reason`,
+        `"${WHY}"`,
+        '""'
+      ),
+      on(
+        'answer',
+        ['resumed/hosts', 'resumed/settled', 'ctld/hosts'],
+        `${HOST_ENTRY}.reason_time`,
+        'string',
+        'empty string'
+      ),
+      on('answer', ['down/hosts'], `${HOST_ENTRY}.reason`, `"${WHY}"`, '"Not responding"'),
+      on(
+        'answer',
+        ['down/summary', 'down/hosts'],
+        `${HOST_ENTRY}.text`,
+        `"down* (not responding): ${WHY}"`,
+        '"down* (not responding): Not responding"'
+      ),
+    ]
+  ),
+
+  // BBUI never sends it.
+  ...because(NODESET_WORDS, [
+    ...BAD_NODESETS,
+    badNodeset('close-bracket', 'illegal closing bracket: "<host>]"', '<host>]'),
+  ]),
+  ...because(FLASK_METHODS, [
+    on('answer', ['protocol/summary-head', 'protocol/summary-options'], 'status', '200', '405'),
+    on('answer', ['protocol/summary-head'], 'headers.allow', 'missing', '"GET"'),
+    on(
+      'answer',
+      [
+        'protocol/summary-post',
+        'protocol/hosts-post',
+        'protocol/jobs-post',
+        'protocol/job-delete',
+        'protocol/summary-options',
+      ],
+      'headers.allow',
+      '"GET, HEAD, OPTIONS"',
+      '"GET"'
+    ),
+    on(
+      'answer',
+      ['protocol/drain-get', 'protocol/resume-put'],
+      'headers.allow',
+      '"OPTIONS, POST"',
+      '"POST"'
+    ),
+  ]),
+
+  // Not read.
+  ...because(FLASK_PAGE, [
+    on('answer', NO_SLURM_ROUTE, 'headers.content-type', HTML_TYPE, JSON_TYPE),
+    on('answer', NO_SLURM_ROUTE, 'body', 'HTML', 'object'),
   ]),
 ];
 

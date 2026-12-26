@@ -1,0 +1,2038 @@
+{
+  "pack": "slurm",
+  "side": "real",
+  "seen": [
+    {
+      "case": "never/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288889,
+        "cluster": {
+          "state": "unknown",
+          "text": "no node"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {}
+      }
+    },
+    {
+      "case": "never/hosts",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": null,
+        "counts": {
+          "error": 0,
+          "maintenance": 0,
+          "ok": 0,
+          "unknown": 0
+        },
+        "cpus": {},
+        "error": null,
+        "jobs": {},
+        "refresh": 3,
+        "hosts": []
+      }
+    },
+    {
+      "case": "never/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "c001 is not a Slurm node"
+      }
+    },
+    {
+      "case": "never/host-summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "c001 is not a Slurm node"
+      }
+    },
+    {
+      "case": "healthy/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288890,
+        "cluster": {
+          "state": "ok",
+          "text": "3 ok, 0/352 CPUs allocated, 0 running, 0 pending jobs"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c001": {
+            "as_of": 1798288890,
+            "state": "ok",
+            "text": "idle",
+            "url": "hosts/c001"
+          }
+        }
+      }
+    },
+    {
+      "case": "healthy/hosts",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288890,
+        "counts": {
+          "error": 0,
+          "maintenance": 0,
+          "ok": 3,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 352,
+          "other": 0,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288890,
+            "drained": false,
+            "group": "fn_compute",
+            "host": "c001",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "",
+            "reason_time": "",
+            "slurm_state": "idle",
+            "state": "ok",
+            "text": "idle"
+          }
+        ]
+      }
+    },
+    {
+      "case": "healthy/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288890,
+        "drained": false,
+        "error": null,
+        "group": "fn_compute",
+        "host": "c001",
+        "partitions": ["cpu", "debug", "preempt"],
+        "reason": "",
+        "reason_time": "",
+        "refresh": 3,
+        "slurm_state": "idle",
+        "state": "ok",
+        "text": "idle"
+      }
+    },
+    {
+      "case": "healthy/host-summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288890,
+        "contract": 1,
+        "drained": false,
+        "reason": "",
+        "refresh": 3,
+        "slurm_state": "idle",
+        "state": "ok",
+        "text": "idle",
+        "url": "hosts/c001"
+      }
+    },
+    {
+      "case": "protocol/summary-no-login",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/summary-wrong-password",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/hosts-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/host-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/host-summary-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/jobs-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/job-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/drain-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/resume-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/drain-form",
+      "part": "answer",
+      "host": "c001",
+      "status": 415,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
+      }
+    },
+    {
+      "case": "protocol/path-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try agai"
+    },
+    {
+      "case": "protocol/path-unknown-write",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try agai"
+    },
+    {
+      "case": "protocol/host-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "nope is not a Slurm node"
+      }
+    },
+    {
+      "case": "protocol/jobs-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": []
+      }
+    },
+    {
+      "case": "protocol/job-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No job nope"
+      }
+    },
+    {
+      "case": "protocol/job-unknown-uuid",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "No job 00000000-0000-4000-8000-000000000000"
+      }
+    },
+    {
+      "case": "protocol/summary-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/hosts-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/host-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/host-summary-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/jobs-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/job-delete",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/drain-get",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "POST, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/resume-put",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "POST, OPTIONS"
+      },
+      "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
+    },
+    {
+      "case": "protocol/summary-head",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": ""
+    },
+    {
+      "case": "protocol/summary-options",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "allow": "OPTIONS, HEAD, GET"
+      },
+      "body": ""
+    },
+    {
+      "case": "protocol/root",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <base href=\"/webui/slurm/\">\n  <title>Slurm - BlueBanquise</ti"
+    },
+    {
+      "case": "protocol/page",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <base href=\"/webui/slurm/\">\n  <title>c001 - BlueBanquise</tit"
+    },
+    {
+      "case": "protocol/css",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/css; charset=utf-8",
+        "cache-control": "no-cache"
+      },
+      "body": "/* DUPLICATED FILE: any change made to this file must be made identically in every copy below.\n * Copies:\n *   collections/management/roles/bluebanquise_federator/files/webui/static/bluebanquise-webui"
+    },
+    {
+      "case": "protocol/no-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 302,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1",
+        "location": "http://packs/webui/slurm/"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://packs/webui/slurm/\">here</a>.</p>\n</body"
+    },
+    {
+      "case": "protocol/body-list",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "The body must be a JSON object"
+      }
+    },
+    {
+      "case": "protocol/body-broken",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "The body must be a JSON object"
+      }
+    },
+    {
+      "case": "protocol/hosts-missing",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is needed: a node or a nodeset, for example c[001-004]"
+      }
+    },
+    {
+      "case": "protocol/hosts-blank",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is needed: a node or a nodeset, for example c[001-004]"
+      }
+    },
+    {
+      "case": "protocol/hosts-number",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is needed: a node or a nodeset, for example c[001-004]"
+      }
+    },
+    {
+      "case": "protocol/hosts-long",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts must be node names, ranges and lists, for example c[001-004],login1"
+      }
+    },
+    {
+      "case": "protocol/hosts-character",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts must be node names, ranges and lists, for example c[001-004],login1"
+      }
+    },
+    {
+      "case": "protocol/hosts-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "not Slurm nodes: nope"
+      }
+    },
+    {
+      "case": "protocol/hosts-backwards",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: bad range: \"invalid values in range : \"005-002\"\""
+      }
+    },
+    {
+      "case": "protocol/hosts-too-many",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts gives 99999999 nodes, Slurm has 3"
+      }
+    },
+    {
+      "case": "protocol/hosts-nested",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: c[[001]]"
+      }
+    },
+    {
+      "case": "protocol/hosts-open-bracket",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: missing bracket: \"c[001\""
+      }
+    },
+    {
+      "case": "protocol/hosts-close-bracket",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: illegal closing bracket: \"c001]\""
+      }
+    },
+    {
+      "case": "protocol/hosts-empty-element",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "hosts is not a valid nodeset: missing nodeset operand with ',' operator: \"c001\""
+      }
+    },
+    {
+      "case": "protocol/reason-missing",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-blank",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-number",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-dash",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-two-lines",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-tab",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-separator",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "protocol/reason-long",
+      "part": "answer",
+      "host": "c001",
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "A reason is needed: one line of text, at most 193 characters, not starting with \"-\""
+      }
+    },
+    {
+      "case": "order/two-prefixes",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "3c4aa007-1538-432d-aacc-72e0d6c489ca",
+        "message": "drain requested on c001,g001",
+        "url": "api/jobs/3c4aa007-1538-432d-aacc-72e0d6c489ca"
+      }
+    },
+    {
+      "case": "order/two-prefixes",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288898,
+        "hosts": "c001,g001",
+        "job": "3c4aa007-1538-432d-aacc-72e0d6c489ca",
+        "message": "2 hosts: all done",
+        "reason": "why",
+        "results": {
+          "c001": {
+            "detail": "c001 drained",
+            "ok": true
+          },
+          "g001": {
+            "detail": "g001 drained",
+            "ok": true
+          }
+        },
+        "started": 1798288898,
+        "state": "success"
+      }
+    },
+    {
+      "case": "order/one-prefix",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "53dbca30-0750-49e0-ab87-184a72054756",
+        "message": "drain requested on c[001-002]",
+        "url": "api/jobs/53dbca30-0750-49e0-ab87-184a72054756"
+      }
+    },
+    {
+      "case": "order/one-prefix",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288899,
+        "hosts": "c[001-002]",
+        "job": "53dbca30-0750-49e0-ab87-184a72054756",
+        "message": "2 hosts: all done",
+        "reason": "why",
+        "results": {
+          "c001": {
+            "detail": "c001 drained",
+            "ok": true
+          },
+          "c002": {
+            "detail": "c002 drained",
+            "ok": true
+          }
+        },
+        "started": 1798288898,
+        "state": "success"
+      }
+    },
+    {
+      "case": "order/twice",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "59ccabb5-d53d-45c4-913d-a563e71789c7",
+        "message": "drain requested on c001",
+        "url": "api/jobs/59ccabb5-d53d-45c4-913d-a563e71789c7"
+      }
+    },
+    {
+      "case": "order/twice",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288900,
+        "hosts": "c001",
+        "job": "59ccabb5-d53d-45c4-913d-a563e71789c7",
+        "message": "c001: c001 drained",
+        "reason": "why",
+        "results": {
+          "c001": {
+            "detail": "c001 drained",
+            "ok": true
+          }
+        },
+        "started": 1798288899,
+        "state": "success"
+      }
+    },
+    {
+      "case": "order/resume",
+      "part": "answer",
+      "host": "c001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "3eea9bfb-4fa9-4ebb-82a2-a045e435a04e",
+        "message": "resume requested on c[001-002],g001",
+        "url": "api/jobs/3eea9bfb-4fa9-4ebb-82a2-a045e435a04e"
+      }
+    },
+    {
+      "case": "order/resume",
+      "part": "job",
+      "host": "c001",
+      "body": {
+        "action": "resume",
+        "by": "jdoe",
+        "ended": 1798288901,
+        "hosts": "c[001-002],g001",
+        "job": "3eea9bfb-4fa9-4ebb-82a2-a045e435a04e",
+        "message": "3 hosts: all done",
+        "reason": null,
+        "results": {
+          "c001": {
+            "detail": "c001 resumed",
+            "ok": true
+          },
+          "c002": {
+            "detail": "c002 resumed",
+            "ok": true
+          },
+          "g001": {
+            "detail": "g001 resumed",
+            "ok": true
+          }
+        },
+        "started": 1798288900,
+        "state": "success"
+      }
+    },
+    {
+      "case": "drain/drain",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "150c6209-75e7-4db3-b540-0ddcbfbc8beb",
+        "message": "drain requested on c002",
+        "url": "api/jobs/150c6209-75e7-4db3-b540-0ddcbfbc8beb"
+      }
+    },
+    {
+      "case": "drain/drain",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288907,
+        "hosts": "c002",
+        "job": "150c6209-75e7-4db3-b540-0ddcbfbc8beb",
+        "message": "c002: c002 drained",
+        "reason": "disk \"swap\" é — 50 % | done\"",
+        "results": {
+          "c002": {
+            "detail": "c002 drained",
+            "ok": true
+          }
+        },
+        "started": 1798288907,
+        "state": "success"
+      }
+    },
+    {
+      "case": "drain/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288907,
+        "cluster": {
+          "state": "ok",
+          "text": "2 ok, 1 drained, 0/352 CPUs allocated, 0 running, 0 pending jobs"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798288907,
+            "state": "maintenance",
+            "text": "drained: [jdoe] disk \"swap\" é — 50 % | done\"",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "drain/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288907,
+        "counts": {
+          "error": 0,
+          "maintenance": 1,
+          "ok": 2,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 224,
+          "other": 128,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288907,
+            "drained": true,
+            "group": "fn_compute",
+            "host": "c002",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "[jdoe] disk \"swap\" é — 50 % | done\"",
+            "reason_time": "2026-12-26T12:41:47",
+            "slurm_state": "drained",
+            "state": "maintenance",
+            "text": "drained: [jdoe] disk \"swap\" é — 50 % | done\""
+          }
+        ]
+      }
+    },
+    {
+      "case": "drain/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288907,
+        "drained": true,
+        "error": null,
+        "group": "fn_compute",
+        "host": "c002",
+        "partitions": ["cpu", "debug", "preempt"],
+        "reason": "[jdoe] disk \"swap\" é — 50 % | done\"",
+        "reason_time": "2026-12-26T12:41:47",
+        "refresh": 3,
+        "slurm_state": "drained",
+        "state": "maintenance",
+        "text": "drained: [jdoe] disk \"swap\" é — 50 % | done\""
+      }
+    },
+    {
+      "case": "drain/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288907,
+        "contract": 1,
+        "drained": true,
+        "reason": "[jdoe] disk \"swap\" é — 50 % | done\"",
+        "refresh": 3,
+        "slurm_state": "drained",
+        "state": "maintenance",
+        "text": "drained: [jdoe] disk \"swap\" é — 50 % | done\"",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "drain/jobs",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "drain",
+            "by": "jdoe",
+            "ended": 1798288907,
+            "hosts": "c002",
+            "job": "150c6209-75e7-4db3-b540-0ddcbfbc8beb",
+            "message": "c002: c002 drained",
+            "reason": "disk \"swap\" é — 50 % | done\"",
+            "results": {
+              "c002": {
+                "detail": "c002 drained",
+                "ok": true
+              }
+            },
+            "started": 1798288907,
+            "state": "success"
+          }
+        ]
+      }
+    },
+    {
+      "case": "drain/job-viewer",
+      "part": "answer",
+      "host": "c002",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "drain/again",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "57800240-88e2-4019-8492-95cadc6fd8bb",
+        "message": "drain requested on c002",
+        "url": "api/jobs/57800240-88e2-4019-8492-95cadc6fd8bb"
+      }
+    },
+    {
+      "case": "drain/again",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288908,
+        "hosts": "c002",
+        "job": "57800240-88e2-4019-8492-95cadc6fd8bb",
+        "message": "c002: c002 drained",
+        "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "results": {
+          "c002": {
+            "detail": "c002 drained",
+            "ok": true
+          }
+        },
+        "started": 1798288908,
+        "state": "success"
+      }
+    },
+    {
+      "case": "drain/resume",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "e9f17287-229a-4adb-860c-5ee77fbcb6db",
+        "message": "resume requested on c002",
+        "url": "api/jobs/e9f17287-229a-4adb-860c-5ee77fbcb6db"
+      }
+    },
+    {
+      "case": "drain/resume",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "resume",
+        "by": "jdoe",
+        "ended": 1798288909,
+        "hosts": "c002",
+        "job": "e9f17287-229a-4adb-860c-5ee77fbcb6db",
+        "message": "c002: c002 resumed",
+        "reason": null,
+        "results": {
+          "c002": {
+            "detail": "c002 resumed",
+            "ok": true
+          }
+        },
+        "started": 1798288909,
+        "state": "success"
+      }
+    },
+    {
+      "case": "resumed/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288917,
+        "cluster": {
+          "state": "error",
+          "text": "2 ok, 1 down, 0/352 CPUs allocated, 0 running, 0 pending jobs"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798288917,
+            "state": "error",
+            "text": "idle* (not responding): [jdoe] why",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "resumed/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288917,
+        "counts": {
+          "error": 1,
+          "maintenance": 0,
+          "ok": 2,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 352,
+          "other": 0,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288917,
+            "drained": false,
+            "group": "fn_compute",
+            "host": "c002",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "[jdoe] why",
+            "reason_time": "2026-12-26T12:41:56",
+            "slurm_state": "idle*",
+            "state": "error",
+            "text": "idle* (not responding): [jdoe] why"
+          }
+        ]
+      }
+    },
+    {
+      "case": "resumed/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288917,
+        "drained": false,
+        "error": null,
+        "group": "fn_compute",
+        "host": "c002",
+        "partitions": ["cpu", "debug", "preempt"],
+        "reason": "[jdoe] why",
+        "reason_time": "2026-12-26T12:41:56",
+        "refresh": 3,
+        "slurm_state": "idle*",
+        "state": "error",
+        "text": "idle* (not responding): [jdoe] why"
+      }
+    },
+    {
+      "case": "resumed/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288917,
+        "contract": 1,
+        "drained": false,
+        "reason": "[jdoe] why",
+        "refresh": 3,
+        "slurm_state": "idle*",
+        "state": "error",
+        "text": "idle* (not responding): [jdoe] why",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "resumed/settled",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288922,
+        "counts": {
+          "error": 0,
+          "maintenance": 0,
+          "ok": 3,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 352,
+          "other": 0,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288922,
+            "drained": false,
+            "group": "fn_compute",
+            "host": "c002",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "[jdoe] why",
+            "reason_time": "2026-12-26T12:41:56",
+            "slurm_state": "idle",
+            "state": "ok",
+            "text": "idle"
+          }
+        ]
+      }
+    },
+    {
+      "case": "resumed/resume-again",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "a6d49bca-3230-40dd-aa63-cbe99bdb359d",
+        "message": "resume requested on c002",
+        "url": "api/jobs/a6d49bca-3230-40dd-aa63-cbe99bdb359d"
+      }
+    },
+    {
+      "case": "resumed/resume-again",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "resume",
+        "by": "jdoe",
+        "ended": 1798288923,
+        "hosts": "c002",
+        "job": "a6d49bca-3230-40dd-aa63-cbe99bdb359d",
+        "message": "c002: scontrol update NodeName=c002 State=RESUME failed: slurm_update error: Invalid node state transition",
+        "reason": null,
+        "results": {
+          "c002": {
+            "detail": "scontrol update NodeName=c002 State=RESUME failed: slurm_update error: Invalid node state transition",
+            "ok": false
+          }
+        },
+        "started": 1798288922,
+        "state": "failed"
+      }
+    },
+    {
+      "case": "resumed/resume-two",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "0eee0bd8-9859-44bc-a0e1-9ccbf2c4d695",
+        "message": "resume requested on c[001-002]",
+        "url": "api/jobs/0eee0bd8-9859-44bc-a0e1-9ccbf2c4d695"
+      }
+    },
+    {
+      "case": "resumed/resume-two",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "resume",
+        "by": "jdoe",
+        "ended": 1798288924,
+        "hosts": "c[001-002]",
+        "job": "0eee0bd8-9859-44bc-a0e1-9ccbf2c4d695",
+        "message": "2 hosts: 0 done, 2 failed (c[001-002])",
+        "reason": null,
+        "results": {
+          "c001": {
+            "detail": "scontrol update NodeName=c001 State=RESUME failed: slurm_update error: Invalid node state transition",
+            "ok": false
+          },
+          "c002": {
+            "detail": "scontrol update NodeName=c002 State=RESUME failed: slurm_update error: Invalid node state transition",
+            "ok": false
+          }
+        },
+        "started": 1798288923,
+        "state": "failed"
+      }
+    },
+    {
+      "case": "resumed/jobs",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "resume",
+            "by": "jdoe",
+            "ended": 1798288924,
+            "hosts": "c[001-002]",
+            "job": "0eee0bd8-9859-44bc-a0e1-9ccbf2c4d695",
+            "message": "2 hosts: 0 done, 2 failed (c[001-002])",
+            "reason": null,
+            "results": {
+              "c001": {
+                "detail": "scontrol update NodeName=c001 State=RESUME failed: slurm_update error: Invalid node state transition",
+                "ok": false
+              },
+              "c002": {
+                "detail": "scontrol update NodeName=c002 State=RESUME failed: slurm_update error: Invalid node state transition",
+                "ok": false
+              }
+            },
+            "started": 1798288923,
+            "state": "failed"
+          }
+        ]
+      }
+    },
+    {
+      "case": "draining/drain",
+      "part": "answer",
+      "host": "g001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "4539e16c-71fd-4c99-a7d2-d2df14baac24",
+        "message": "drain requested on g001",
+        "url": "api/jobs/4539e16c-71fd-4c99-a7d2-d2df14baac24"
+      }
+    },
+    {
+      "case": "draining/drain",
+      "part": "job",
+      "host": "g001",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288930,
+        "hosts": "g001",
+        "job": "4539e16c-71fd-4c99-a7d2-d2df14baac24",
+        "message": "g001: g001 drained",
+        "reason": "why",
+        "results": {
+          "g001": {
+            "detail": "g001 drained",
+            "ok": true
+          }
+        },
+        "started": 1798288929,
+        "state": "success"
+      }
+    },
+    {
+      "case": "draining/summary",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288930,
+        "cluster": {
+          "state": "ok",
+          "text": "2 ok, 1 drained, 24/352 CPUs allocated, 1 running, 0 pending jobs"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "g001": {
+            "as_of": 1798288930,
+            "state": "maintenance",
+            "text": "draining: [jdoe] why",
+            "url": "hosts/g001"
+          }
+        }
+      }
+    },
+    {
+      "case": "draining/hosts",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288930,
+        "counts": {
+          "error": 0,
+          "maintenance": 1,
+          "ok": 2,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 24,
+          "idle": 256,
+          "other": 72,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 1
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288930,
+            "drained": false,
+            "group": "fn_gpu",
+            "host": "g001",
+            "partitions": ["gpu", "preempt"],
+            "reason": "[jdoe] why",
+            "reason_time": "2026-12-26T12:42:10",
+            "slurm_state": "draining",
+            "state": "maintenance",
+            "text": "draining: [jdoe] why"
+          }
+        ]
+      }
+    },
+    {
+      "case": "draining/host",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288930,
+        "drained": false,
+        "error": null,
+        "group": "fn_gpu",
+        "host": "g001",
+        "partitions": ["gpu", "preempt"],
+        "reason": "[jdoe] why",
+        "reason_time": "2026-12-26T12:42:10",
+        "refresh": 3,
+        "slurm_state": "draining",
+        "state": "maintenance",
+        "text": "draining: [jdoe] why"
+      }
+    },
+    {
+      "case": "draining/host-summary",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288930,
+        "contract": 1,
+        "drained": false,
+        "reason": "[jdoe] why",
+        "refresh": 3,
+        "slurm_state": "draining",
+        "state": "maintenance",
+        "text": "draining: [jdoe] why",
+        "url": "hosts/g001"
+      }
+    },
+    {
+      "case": "draining/resume",
+      "part": "answer",
+      "host": "g001",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "25547c05-56e1-457f-b348-f8da84cea18a",
+        "message": "resume requested on g001",
+        "url": "api/jobs/25547c05-56e1-457f-b348-f8da84cea18a"
+      }
+    },
+    {
+      "case": "draining/resume",
+      "part": "job",
+      "host": "g001",
+      "body": {
+        "action": "resume",
+        "by": "jdoe",
+        "ended": 1798288931,
+        "hosts": "g001",
+        "job": "25547c05-56e1-457f-b348-f8da84cea18a",
+        "message": "g001: g001 resumed",
+        "reason": null,
+        "results": {
+          "g001": {
+            "detail": "g001 resumed",
+            "ok": true
+          }
+        },
+        "started": 1798288931,
+        "state": "success"
+      }
+    },
+    {
+      "case": "down/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288939,
+        "cluster": {
+          "state": "error",
+          "text": "2 ok, 1 down, 0/352 CPUs allocated, 0 running, 0 pending jobs"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798288939,
+            "state": "error",
+            "text": "down* (not responding): [jdoe] why",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "down/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288939,
+        "counts": {
+          "error": 1,
+          "maintenance": 0,
+          "ok": 2,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 224,
+          "other": 128,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288939,
+            "drained": false,
+            "group": "fn_compute",
+            "host": "c002",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "[jdoe] why",
+            "reason_time": "2026-12-26T12:41:56",
+            "slurm_state": "down*",
+            "state": "error",
+            "text": "down* (not responding): [jdoe] why"
+          }
+        ]
+      }
+    },
+    {
+      "case": "down/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288939,
+        "drained": false,
+        "error": null,
+        "group": "fn_compute",
+        "host": "c002",
+        "partitions": ["cpu", "debug", "preempt"],
+        "reason": "[jdoe] why",
+        "reason_time": "2026-12-26T12:41:56",
+        "refresh": 3,
+        "slurm_state": "down*",
+        "state": "error",
+        "text": "down* (not responding): [jdoe] why"
+      }
+    },
+    {
+      "case": "down/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288939,
+        "contract": 1,
+        "drained": false,
+        "reason": "[jdoe] why",
+        "refresh": 3,
+        "slurm_state": "down*",
+        "state": "error",
+        "text": "down* (not responding): [jdoe] why",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "busy/jobs",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "drain",
+            "by": "jdoe",
+            "ended": null,
+            "hosts": "c001,g001",
+            "job": "8d733368-6402-47c8-8297-0efd7d29850c",
+            "message": "Running",
+            "reason": "held",
+            "results": {},
+            "started": 1798288948,
+            "state": "running"
+          }
+        ]
+      }
+    },
+    {
+      "case": "busy/job",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": null,
+        "hosts": "c001,g001",
+        "job": "8d733368-6402-47c8-8297-0efd7d29850c",
+        "message": "Running",
+        "reason": "held",
+        "results": {},
+        "started": 1798288948,
+        "state": "running"
+      }
+    },
+    {
+      "case": "busy/drain",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Already in a running job, wait for its end: c001"
+      }
+    },
+    {
+      "case": "busy/resume-two",
+      "part": "answer",
+      "host": "c001",
+      "status": 409,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Already in a running job, wait for its end: c001"
+      }
+    },
+    {
+      "case": "ctld/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288962,
+        "cluster": {
+          "state": "error",
+          "text": "Slurm not read: sinfo --noheader --Node --format=%N|%T|%C|%H|%P|%E failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798288962,
+            "state": "ok",
+            "text": "idle",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "ctld/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288962,
+        "counts": {
+          "error": 0,
+          "maintenance": 0,
+          "ok": 3,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 352,
+          "other": 0,
+          "total": 352
+        },
+        "error": "sinfo --noheader --Node --format=%N|%T|%C|%H|%P|%E failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798288962,
+            "drained": false,
+            "group": "fn_compute",
+            "host": "c002",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "[jdoe] why",
+            "reason_time": "2026-12-26T12:41:56",
+            "slurm_state": "idle",
+            "state": "ok",
+            "text": "idle"
+          }
+        ]
+      }
+    },
+    {
+      "case": "ctld/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288962,
+        "drained": false,
+        "error": "sinfo --noheader --Node --format=%N|%T|%C|%H|%P|%E failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
+        "group": "fn_compute",
+        "host": "c002",
+        "partitions": ["cpu", "debug", "preempt"],
+        "reason": "[jdoe] why",
+        "reason_time": "2026-12-26T12:41:56",
+        "refresh": 3,
+        "slurm_state": "idle",
+        "state": "ok",
+        "text": "idle"
+      }
+    },
+    {
+      "case": "ctld/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798288962,
+        "contract": 1,
+        "drained": false,
+        "reason": "[jdoe] why",
+        "refresh": 3,
+        "slurm_state": "idle",
+        "state": "ok",
+        "text": "idle",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "ctld/drain",
+      "part": "answer",
+      "host": "c002",
+      "status": 202,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "job": "b8b162fb-a3a2-459c-9881-77f473413e05",
+        "message": "drain requested on c002",
+        "url": "api/jobs/b8b162fb-a3a2-459c-9881-77f473413e05"
+      }
+    },
+    {
+      "case": "ctld/drain",
+      "part": "job",
+      "host": "c002",
+      "body": {
+        "action": "drain",
+        "by": "jdoe",
+        "ended": 1798288966,
+        "hosts": "c002",
+        "job": "b8b162fb-a3a2-459c-9881-77f473413e05",
+        "message": "c002: sinfo --noheader --Node --format=%N failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
+        "reason": "why",
+        "results": {
+          "c002": {
+            "detail": "sinfo --noheader --Node --format=%N failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
+            "ok": false
+          }
+        },
+        "started": 1798288966,
+        "state": "failed"
+      }
+    },
+    {
+      "case": "ctld/jobs",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "jobs": [
+          {
+            "action": "drain",
+            "by": "jdoe",
+            "ended": 1798288966,
+            "hosts": "c002",
+            "job": "b8b162fb-a3a2-459c-9881-77f473413e05",
+            "message": "c002: sinfo --noheader --Node --format=%N failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
+            "reason": "why",
+            "results": {
+              "c002": {
+                "detail": "sinfo --noheader --Node --format=%N failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
+                "ok": false
+              }
+            },
+            "started": 1798288966,
+            "state": "failed"
+          }
+        ]
+      }
+    }
+  ],
+  "failure": null
+}

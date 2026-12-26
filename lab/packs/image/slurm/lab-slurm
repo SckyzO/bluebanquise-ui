@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 # sinfo, squeue and scontrol for the Slurm pack, linked under those names: no Slurm runs. It plays the
 # pack's command lines and on_fail's on the nodes that start.sh writes, and refuses any other. The
-# files under /faults add jobs, take a node down, and slow or stop the controller.
+# files under /faults add jobs, take a node down, and slow or stop the controller. A node stays down
+# after its fault goes, until a resume.
 import fcntl
 import json
 import os

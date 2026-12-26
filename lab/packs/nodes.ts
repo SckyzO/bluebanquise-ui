@@ -1,12 +1,13 @@
-// The faults of the real nodes and of their BMCs, their console logs, and the start of the two daemons
-// that wait for the runner. Each node reads its folder of a shared volume: the stand-ins of node/bin/
-// and the BMC (node/bmc.py) answer as healthy ones when there is nothing in it.
+// The faults of the real nodes, of their BMCs and of Slurm, their console logs, and the start of the
+// three daemons that wait for the runner. Each node reads its folder of a shared volume: the stand-ins
+// of node/bin/, the BMC (node/bmc.py) and Slurm's (image/slurm/lab-slurm) answer as healthy ones when
+// there is nothing in it.
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { until } from './client.ts';
 
-export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh' | 'bmc';
+export type Fault = 'dmesg' | 'gpus' | 'stopped' | 'no-ssh' | 'bmc' | 'slurm';
 
 const FOLDER = '/faults';
 const START_MS = 60_000;
@@ -85,4 +86,16 @@ export async function startProbes({
 /** Lets Operation's worker start. It then reads every power state, and does the jobs asked for. */
 export function startWorker(folder = FOLDER): void {
   writeFileSync(join(folder, 'start-worker'), '');
+}
+
+/** Lets Slurm's worker start. It then reads every node, and does the jobs asked for. */
+export function startSlurm(folder = FOLDER): void {
+  writeFileSync(join(folder, 'start-slurm'), '');
+}
+
+/** The Slurm controller holds each command, or does not answer. null puts it back. */
+export function setController(state: 'slow' | 'dead' | null, folder = FOLDER): void {
+  const file = join(folder, 'slurm-ctld');
+  if (state === null) rmSync(file, { force: true });
+  else writeFileSync(file, `${state}\n`);
 }
