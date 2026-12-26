@@ -479,7 +479,9 @@ export function createLiveSource({
   const sinceRun = () => Math.abs(clock.now() - lastRun.at);
   const hasSlept = () => sinceRun() > ASLEEP_MS;
 
-  /** In a tab shown since the page last ran: the states are kept for the time of one read, no more. */
+  /**
+   * In a tab shown since the page last ran: the states are kept for the time of one read, no more.
+   */
   function countShown() {
     if (hasSlept()) return;
     for (const [pack, one] of keptStates) {

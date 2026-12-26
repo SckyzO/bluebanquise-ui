@@ -449,6 +449,87 @@ describe('the hosts in maintenance', () => {
     expect(timesOf(site, detail)).toEqual([0, 300, 330, 360]);
   });
 
+  it('are asked at once after an outage, though a host whose page was left had failed', async () => {
+    const site = openedBy('operator', { [routesOf('c017').detail]: down });
+    const { detail } = routesOf('c212');
+    const up = () => json(summaryNow('supervision'));
+    site.source.watchHosts(['c212'], 'maintenance');
+    const leave = site.source.watchHosts(['c017'], 'page');
+    await pass(100 * SECOND);
+    leave();
+    await pass(100 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    await pass(20 * SECOND);
+    site.answers[SUMMARIES.supervision] = up;
+    await pass(70 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    site.answers[detail] = down;
+    await pass(50 * SECOND);
+    delete site.answers[detail];
+    site.answers[SUMMARIES.supervision] = up;
+    await pass(5 * MINUTE);
+    expect(timesOf(site, detail)).toEqual([0, 300, 330, 360]);
+  });
+
+  it('are asked at once after an outage, though /config had failed on the page of one', async () => {
+    const { detail, config } = routesOf('c212');
+    const site = openedBy('operator', { [config]: down });
+    const up = () => json(summaryNow('supervision'));
+    site.source.watchHosts(['c212'], 'maintenance');
+    const leave = site.source.watchHosts(['c212'], 'page');
+    await pass(100 * SECOND);
+    leave();
+    await pass(200 * SECOND - 1);
+    site.answers[SUMMARIES.supervision] = down;
+    await pass(40 * SECOND);
+    site.answers[SUMMARIES.supervision] = up;
+    await pass(40 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    site.answers[detail] = down;
+    await pass(MINUTE);
+    delete site.answers[detail];
+    site.answers[SUMMARIES.supervision] = up;
+    await pass(5 * MINUTE);
+    expect(timesOf(site, detail)).toEqual([0, 30, 60, 90, 390, 420, 450]);
+  });
+
+  it('keep their period after a refusal, though the summary answers again', async () => {
+    const { detail } = routesOf('c212');
+    const site = openedBy('operator', { [detail]: error(403, 'Forbidden') });
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(10 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    await pass(40 * SECOND);
+    site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    await pass(5 * MINUTE);
+    expect(timesOf(site, detail)).toEqual([0, 300]);
+  });
+
+  it('are asked at once after an outage, though the clock was set back since the last', async () => {
+    const { detail } = routesOf('c212');
+    const site = openedBy('operator');
+    /** The summary and the host fail for 50 s: when the host is asked, from here on. */
+    const outage = async () => {
+      const from = Date.now();
+      // Those from before the clock was set back would look later.
+      site.requests.length = 0;
+      site.answers[SUMMARIES.supervision] = down;
+      site.answers[detail] = down;
+      await pass(50 * SECOND);
+      delete site.answers[detail];
+      site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+      await pass(MINUTE);
+      return timesOf(site, detail, from);
+    };
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(290 * SECOND);
+    expect(await outage()).toEqual([10, 40, 70]);
+    vi.setSystemTime(Date.now() - 60 * MINUTE);
+    // The next tick, a second later, finds the new time, and the 5 minutes count from there.
+    await pass(291 * SECOND);
+    expect(await outage()).toEqual([10, 40, 70]);
+  });
+
   it('have a failure that counts, though a turn over them takes minutes', async () => {
     const { names, answers } = inMaintenance(100, 0);
     for (const host of names) {

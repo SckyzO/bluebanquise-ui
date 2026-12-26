@@ -412,7 +412,7 @@ export const MAINTENANCE_MAX = 100;
 | Supervision `hosts/<host>`, `hosts/<host>/events` | At once, then every 30 s | At once, when `signature` changes, and after 5 min |
 | Supervision `hosts/<host>/config` | At once, then every 10 min | Never |
 | Federator `hosts/<host>` | At once, then every 10 min | Never |
-| Operation `hosts/<host>/console` | Every 5 s, from the last `offset` and `inode`, while the Console section shows | Never |
+| Operation `hosts/<host>/console` | Every 5 s, and every 30 s once its failure holds, from the last `offset` and `inode`, while the Console section shows | Never |
 
 - **A route that hangs, settled first.** These routes and the console go through the same `createPacks` as the lists. Built before Task 7: the first hang of a route leaves its whole pack alone for 2 minutes, and that route comes back after the others of its server. While it goes on hanging and the pack answers another route, it alone is left alone. `createPacks` keeps this memory in the `Http` it returns, so each route, or family of routes, takes one and keeps it: one for the details of all hosts, not one per host. A family waits as one, and the hang of a URL is forgotten when that URL answers, not another of its family.
 - **`first`** is for the summaries and the host list only: no route of a host takes it.

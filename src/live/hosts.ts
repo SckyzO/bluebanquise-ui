@@ -189,7 +189,9 @@ export function createHosts({
   let reading: { host: string; one: One; server: PackServer; request: AbortController } | null =
     null;
   let cancelNext = () => {};
-  /** Since when the loop asks without a pause, on the browser's clock; null while nothing is due. */
+  /**
+   * Since when the loop asks without a pause, on the browser's clock; null while nothing is due.
+   */
   let busySince: number | null = null;
   /**
    * The last 404 of `/config`: the host it was for, and how many in a row, whatever the hosts. One
@@ -250,7 +252,9 @@ export function createHosts({
     return Math.max(0, noConfig.at + ms - clock.now());
   }
 
-  /** What is left before this route of this host may be asked, null when something else comes first. */
+  /**
+   * What is left before this route of this host may be asked, null when something else comes first.
+   */
   function dueIn(host: string, own: Entry['routes'], route: Route, depth: Depth) {
     if (!ready(routes[route].server, host)) return null;
     const ms = leftMs(own[route], route, depth);
@@ -466,7 +470,8 @@ export function createHosts({
           if (routes[route].server !== server || failure === null) continue;
           if (!isSilence(failure.kind)) continue;
           bringForward(own[route]);
-          if (!onPage) retriedAt.set(server, clock.now());
+          if (watched.get(host) === 'maintenance' && route in PERIODS.maintenance)
+            retriedAt.set(server, clock.now());
         }
       }
     },
