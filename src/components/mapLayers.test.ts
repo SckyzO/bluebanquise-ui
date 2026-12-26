@@ -209,14 +209,27 @@ describe('legend', () => {
 });
 
 describe('mapGroups', () => {
-  it('puts the groups of more than 32 hosts first, across the whole width', () => {
+  it('puts the groups of more than 32 hosts first, across the whole width, then sorts by name', () => {
     expect(mapGroups(snapshot).map((g) => [g.id, g.hosts.length, g.wide])).toEqual([
       ['fn_compute', 384, true],
       ['fn_gpu', 64, true],
-      ['fn_management', 2, false],
       ['fn_login', 4, false],
-      ['fn_storage', 26, false],
+      ['fn_management', 2, false],
       ['fn_service', 8, false],
+      ['fn_storage', 26, false],
+    ]);
+  });
+
+  it('sorts them whatever the order of the hosts, a number in a name as a number', () => {
+    const names = ['row10', 'row2', 'big_b', 'big_a'];
+    const hosts = names.flatMap((group) =>
+      snapshot.hosts.slice(0, group.startsWith('big') ? 33 : 1).map((h) => ({ ...h, group }))
+    );
+    expect(mapGroups({ ...snapshot, hosts }).map((g) => g.id)).toEqual([
+      'big_a',
+      'big_b',
+      'row2',
+      'row10',
     ]);
   });
 
@@ -228,11 +241,11 @@ describe('mapGroups', () => {
     ]);
   });
 
-  it('draws the groups it is given, in their order, and skips one the cluster lacks', () => {
+  it('draws only the groups it is given, in the same order, and skips one the cluster lacks', () => {
     const groups = mapGroups(snapshot, ['fn_login', 'fn_nope', 'fn_gpu']);
     expect(groups.map((g) => [g.id, g.wide])).toEqual([
-      ['fn_login', false],
       ['fn_gpu', true],
+      ['fn_login', false],
     ]);
   });
 });
