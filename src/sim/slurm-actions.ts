@@ -12,6 +12,9 @@ const STEP_MS = 160;
 export const notDown = (name: string) =>
   `scontrol update NodeName=${name} State=RESUME failed: slurm_update error: Invalid node state transition`;
 
+/** Whether Slurm takes a resume of the node: it is drained or down. */
+export const resumable = (h: SimHost) => h.slurm!.drain || h.slurm!.down;
+
 // What the pack API checks before it starts a job: a user, known Slurm nodes, and no running job
 // on one of them. Nothing changes when it throws, except the AUDIT line of a busy node, which
 // the pack writes.
@@ -81,7 +84,7 @@ export function resume(w: World, hosts: string[], user: string) {
   const list = checked(w, hosts, user);
   return launch(w, 'resume', list, user, undefined, (h) => {
     const { name } = h.inv;
-    if (!h.slurm!.drain && !h.slurm!.down) return { ok: false, detail: notDown(name) };
+    if (!resumable(h)) return { ok: false, detail: notDown(name) };
     Object.assign(h.slurm!, { drain: false, down: false, reason: '', reasonAt: null });
     waitForSlurmd(w, h);
     return { ok: true, detail: `${name} resumed` };
