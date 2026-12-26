@@ -23,7 +23,7 @@
 
 Decisions 2 to 5 change what the demo shows, or leave a known gap in it. I confirmed them on 2026-12-26.
 
-1. **Stand-in commands, no real `slurmctld`.** The trial below says they are enough. Their rules come from Slurm's source, 22.05 to 26.05. They play 23.11 to 25.11 without accounting, as BlueBanquise's Slurm role sets it up by default, and were never compared with a Slurm that runs.
+1. **Stand-in commands, no real `slurmctld`.** The trial below says they are enough. Their rules come from Slurm's source, 22.05 to 26.05. They play 25.11 without accounting, as BlueBanquise's Slurm role sets it up by default, and were never compared with a Slurm that runs.
 2. **The results say what the pack says.** `drained` and `resumed`, in place of `drained (idle)` and `drained, 2 jobs still running`. The pack writes `c001 drained`; BBUI drops the name, which its row already shows. The count of jobs goes, since no site gives it there. The Operations spec (`2026-12-15-operations-page-design.md`) has that count in an example: a gap from an approved design.
 3. **A running job shows no result before it ends,** as decided for Operation. The real worker writes them all at the end. A drain of 33 nodes reads "0/33", then "Success".
 4. **A resume of a node already in production fails.** Slurm refuses it, so the job ends `failed` with Slurm's words, and the other nodes of the job are resumed all the same. BBUI can send one: the form of the Slurm page takes any node, two people can resume the same one, and the menus still offer Resume on a node that is `idle*` after a first resume, since BBUI reads it as Down. In the demo that is c145, for the 5 minutes before Slurm sets it down again.
@@ -247,7 +247,7 @@ export const SLURM: Exception[];
 
 ## Not compared, or not known
 
-- **A Slurm that runs.** The refusals, `idle*` and what becomes of a reason come from reading `slurmctld/node_mgr.c`. The stand-in plays 23.11 to 25.11 without accounting, but for one text: it refuses a resume with 26.05's `Invalid node state transition`, where 24.11 says `specified`. A resume that clears the reason, as the other versions and accounting do, is not compared. How long a real node stays `idle*` depends on its `slurmd`.
+- **A Slurm that runs.** The refusals, `idle*` and what becomes of a reason come from reading `slurmctld/node_mgr.c`. The stand-in plays 25.11 without accounting. 23.11 to 25.05 differ by one text: they refuse a resume with `Invalid node state specified`, where 25.11 and later say `transition`. A resume that clears the reason, as the other versions and accounting do, is not compared. How long a real node stays `idle*` depends on its `slurmd`.
 - **The CPUs of a node that is out.** `sinfo` counts them in `other`, the simulator in `idle`: its `other` is always 0. The comparison only looks at their type, and BBUI does not read them.
 - **Host names the lab does not have.** With two numbers or a suffix, `r1c10n1,r1c2n1` or `c10-ib,c2-ib`, ClusterShell sorts by number and the lab by text. With mixed widths, `c[9-11]` folds to `c9,c[10-11]` in the lab: the same hosts, written otherwise.
 - **The pack's job page.** No case asks for it, as for Operation: BBUI reads the API.

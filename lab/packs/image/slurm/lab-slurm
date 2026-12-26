@@ -3,9 +3,9 @@
 # pack's command lines and on_fail's on the nodes that start.sh writes, and refuses any other. The
 # files under /faults add jobs, take a node down, and slow or stop the controller. A node stays down
 # after its fault goes, until a resume.
-# It plays Slurm 23.11 to 25.11 without accounting, the default of BlueBanquise's Slurm role: a resume
-# keeps the reason of a drain and its time. Other versions, or accounting, clear them. The words of a
-# refused resume are those of 26.05.
+# It plays Slurm 25.11 without accounting, the default of BlueBanquise's Slurm role: a resume keeps the
+# reason of a drain and its time. 23.11 to 25.05 do the same, but refuse a resume in other words. Other
+# versions, or accounting, clear the reason.
 import fcntl
 import json
 import os
@@ -82,7 +82,7 @@ def set_reason(node, reason):
 
 # What happened to a node since the last command, and whether anything did. A job that starts clears the
 # reason, and none starts on a node that is out. A node that is lost, drained or not, gets a new time,
-# and NO_ANSWER after the reason it had.
+# and NO_ANSWER after the reason it had, unless it is already after one.
 def follow(name, node):
     before = dict(node)
     jobs = jobs_of(name)
@@ -91,9 +91,11 @@ def follow(name, node):
     node['jobs'] = jobs
     if 'down' in fault(name + '/slurm') and not node['down']:
         node['down'] = True
-        reason = node['reason']
-        if NO_ANSWER not in reason:
-            reason = reason + ' : ' + NO_ANSWER if reason else NO_ANSWER
+        reason, added = node['reason'], ' : ' + NO_ANSWER
+        if not reason:
+            reason = NO_ANSWER
+        elif added not in reason:
+            reason += added
         set_reason(node, reason)
     return node != before
 
