@@ -309,7 +309,9 @@ function ActionForm({
         description={<DialogContext systems={systemsOf(key)} context={context} />}
         onClose={onClose}
       />
-      <Modal.Body className="space-y-4">
+      {/* `relative`: the texts for screen readers alone are placed against the body, which clips them,
+          and not against the panel, which would scroll too (docs/cosmos-ports.md). */}
+      <Modal.Body className="relative space-y-4">
         <NodeTags
           hosts={hosts}
           leftOut={leftOutText(start.leftOut)}

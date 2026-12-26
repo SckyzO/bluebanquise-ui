@@ -249,16 +249,16 @@ describe('ResultView', () => {
   it('96 done rows scroll in the dialog, whose body is a tab stop while it scrolls', () => {
     // jsdom lays nothing out: what holds the rows gets its height, and they overflow it.
     const holdsRows = (el: Element) => el.querySelector(':scope > ul[aria-label="Nodes"]') !== null;
-    const content = vi
-      .spyOn(Element.prototype, 'scrollHeight', 'get')
-      .mockImplementation(function (this: Element) {
-        return holdsRows(this) ? 3000 : 0;
-      });
-    const client = vi
-      .spyOn(Element.prototype, 'clientHeight', 'get')
-      .mockImplementation(function (this: Element) {
-        return holdsRows(this) ? 600 : 0;
-      });
+    const content = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: Element
+    ) {
+      return holdsRows(this) ? 3000 : 0;
+    });
+    const client = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: Element
+    ) {
+      return holdsRows(this) ? 600 : 0;
+    });
     onTestFinished(() => {
       content.mockRestore();
       client.mockRestore();

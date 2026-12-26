@@ -151,7 +151,7 @@ export function ResultView({
         description={`Sent at ${formatWhen(sent.sentAt, now, timeZone)} by ${sent.by}`}
         onClose={onClose}
       />
-      <Modal.Body className="space-y-3">
+      <Modal.Body className="relative space-y-3">
         <ProgressBar
           value={done}
           max={rows.length}

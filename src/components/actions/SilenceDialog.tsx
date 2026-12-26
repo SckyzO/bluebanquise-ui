@@ -156,7 +156,7 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
         description={`Sent at ${formatWhen(made.sentAt, now, timeZone)} by ${made.by}`}
         onClose={onClose}
       />
-      <Modal.Body className="space-y-3">
+      <Modal.Body className="relative space-y-3">
         <p role="status" className="text-sm font-medium">
           {made.until && made.linked
             ? `${created}. It ends with the maintenance of ${fold(made.hosts)}, on ${ends} at the latest.`
@@ -400,7 +400,7 @@ export function SilenceDialog({
             description={<DialogContext systems={[ALERTMANAGER]} context={context} />}
             onClose={onClose}
           />
-          <Modal.Body className="space-y-4">
+          <Modal.Body className="relative space-y-4">
             <NodeTags hosts={hosts} leftOut={null} onRemove={remove} fallback={commentField} />
             <RadioGroup
               legend="Scope"
