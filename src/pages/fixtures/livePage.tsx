@@ -35,8 +35,8 @@ export const NOT_READ: readonly SitePart[] = ['loki', 'slurmrestd'];
 
 /**
  * The signal of the test that opened the page, which Vitest aborts when the test passes its limit.
- * Vitest does not stop its body: left alone, it goes on beside the next test, and React draws
- * nothing more in the file once two tests have an act() open at once.
+ * Vitest does not stop its body: left alone, it goes on beside the next tests, and React draws
+ * nothing for them while its act() is open, nor always after.
  */
 let limit: AbortSignal | undefined;
 
