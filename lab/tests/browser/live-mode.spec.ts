@@ -8,7 +8,11 @@ import { AKIM, JDOE } from './helpers';
 function follow(page: Page) {
   const seen = { requests: [] as string[], refused: [] as string[], errors: [] as string[] };
   page.on('request', (request) => seen.requests.push(request.url()));
-  page.on('requestfailed', (request) => seen.refused.push(`failed ${request.url()}`));
+  page.on('requestfailed', (request) => {
+    // A page gives up what it still reads when it is left: Operations, the hosts in maintenance.
+    if (request.failure()?.errorText === 'net::ERR_ABORTED') return;
+    seen.refused.push(`failed ${request.url()}`);
+  });
   page.on('response', (response) => {
     if (response.status() >= 400) seen.refused.push(`${response.status()} ${response.url()}`);
   });
@@ -31,12 +35,12 @@ test.describe('an operator', () => {
     // Every page of the sidebar: a page may load a module of its own.
     const sidebar = page.locator('aside');
     for (const { name, shows } of [
-      { name: 'Operations', shows: 'Not connected yet' },
+      { name: 'Operations', shows: /^.+, 488 hosts\. You are jdoe \(operator\)\.$/ },
       { name: 'Hosts', shows: /^488 hosts, \d+ need a look$/ },
       { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
       { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
       { name: 'Logs', shows: 'Not connected yet' },
-      { name: 'Overview', shows: 'This card needs the details of each host.' },
+      { name: 'Overview', shows: /^\d+ nodes?, oldest .+ \(.+\)$/ },
     ]) {
       await sidebar.getByRole('link', { name, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();

@@ -62,14 +62,17 @@ test.describe('an operator', () => {
     // On a lab that has just started: two scrapes 15 s apart, then two points 5 s apart.
     const DRAWN = { timeout: 60_000 };
     test.setTimeout(120_000);
-    await page.goto('hosts/c017');
+    await page.goto('hosts/c017/metrics');
     for (const key of ['cpu', 'memory', 'temperature', 'powerW']) {
       const curve = page.locator(`[data-metric="${key}"] .recharts-area-curve`);
       await expect(curve, key).toHaveAttribute('d', CURVE, DRAWN);
     }
-    await expect(page.getByRole('region', { name: 'GPUs', exact: true })).toHaveCount(0);
+    // Prometheus has answered, and has no GPU of it: the host has no such page.
+    const sections = page.getByRole('navigation', { name: 'Host sections' });
+    await expect(sections.getByRole('link', { name: 'Metrics', exact: true })).toBeVisible();
+    await expect(sections.getByRole('link', { name: /^GPUs/ })).toHaveCount(0);
 
-    await page.goto('hosts/g042');
+    await page.goto('hosts/g042/gpus');
     const gpus = page.getByRole('region', { name: 'GPUs', exact: true });
     const rows = gpus.getByRole('row').filter({ hasText: /^GPU \d/ });
     await expect(rows).toHaveCount(4);
