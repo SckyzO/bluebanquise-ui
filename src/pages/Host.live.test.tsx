@@ -316,7 +316,7 @@ describe.each([
         const { answers, router } = await open('c018');
         expect(said()).toBe('In production');
         answers[SUMMARIES.slurm] = down;
-        // Two failures, then three refresh periods of the pack: its data is old.
+        // Over three refresh periods of the pack: its data is old.
         await pass(130 * SECOND);
         expect(said()).toBe('State unknown');
         expect(verdict()[1]).toMatch(/No fresh data from Slurm since/);

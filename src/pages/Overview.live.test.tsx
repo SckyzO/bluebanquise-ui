@@ -997,13 +997,17 @@ describe('the two tiles of Operations', () => {
     expect(card('Issues')).toHaveTextContent(/^Issues0no issue$/);
   });
 
-  it('ask for no host, whatever is in maintenance', async () => {
-    const names = Array.from({ length: 100 }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
-    const crowd = maintenances(Object.fromEntries(names.map((n) => [n, 'alice'])));
-    const { asked } = await openLive('/', crowd);
-    expect(card('In maintenance')).toHaveTextContent(/^In maintenance101 nodes$/);
-    await pass(3 * 60 * SECOND);
-    expect(asked.filter((path) => path === SUMMARIES.supervision).length).toBeGreaterThan(5);
-    expect(ofHosts(asked)).toEqual([]);
-  }, 60_000);
+  it(
+    'ask for no host, whatever is in maintenance',
+    async () => {
+      const names = Array.from({ length: 100 }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
+      const crowd = maintenances(Object.fromEntries(names.map((n) => [n, 'alice'])));
+      const { asked } = await openLive('/', crowd);
+      expect(card('In maintenance')).toHaveTextContent(/^In maintenance101 nodes$/);
+      await pass(3 * 60 * SECOND);
+      expect(asked.filter((path) => path === SUMMARIES.supervision).length).toBeGreaterThan(5);
+      expect(ofHosts(asked)).toEqual([]);
+    },
+    OUTAGE_TIMEOUT
+  );
 });
