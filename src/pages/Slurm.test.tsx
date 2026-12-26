@@ -235,14 +235,14 @@ describe('the tables', () => {
         h.name === 'c211' ? { ...h, packs: { ...h.packs, slurm: 'unknown' } } : h
       ),
     }));
-    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
     const row = table.getByRole('row', { name: /c211/ });
     expect(within(row).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
   });
 
   it('gives the date of every node out of production, from the reason time', () => {
     renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
     for (const name of ['c145', 'c017', 'c098', 'g013']) {
       const row = table.getByRole('row', { name: new RegExp(name) });
       expect(within(row).queryByText('—'), name).not.toBeInTheDocument();
@@ -251,7 +251,7 @@ describe('the tables', () => {
 
   it('lists the drained nodes with their reason, and a Resume for each', () => {
     const { resume } = renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
     const row = table.getByRole('row', { name: /c211/ });
     expect(within(row).getByText('[jdoe] DIMM B2 swap')).toBeInTheDocument();
     expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe('the tables', () => {
     expect(screen.queryByLabelText('Nodes')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();
     expect(screen.queryByText(/add it to the form/)).toBeNull();
-    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
     expect(table.getAllByText('[jdoe] DIMM B2 swap')).not.toHaveLength(0);
     expect(table.queryByRole('columnheader', { name: 'Resume' })).toBeNull();
     fireEvent.click(mapCell('c001'));
@@ -273,7 +273,7 @@ describe('the tables', () => {
 
   it('Resume from Out of production writes "Resume" in the journal', () => {
     const { recordAction } = renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Out of production' }));
+    const table = within(screen.getByRole('table', { name: 'Nodes out of production' }));
     fireEvent.click(table.getByRole('button', { name: 'Resume c211' }));
     expect(recordAction).toHaveBeenCalledExactlyOnceWith(
       { hosts: ['c211'], action: 'Resume', text: '', outSince: expect.any(Number) },
@@ -291,7 +291,7 @@ describe('the tables', () => {
     vi.useFakeTimers();
     try {
       renderSlurm({}, undefined, answering);
-      const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
+      const table = () => within(screen.getByRole('table', { name: 'Nodes out of production' }));
       const buttons = table().getAllByRole('button', { name: /^Resume / });
       act(() => buttons.at(-1)!.focus());
       for (const button of buttons) fireEvent.click(button);
@@ -307,7 +307,7 @@ describe('the tables', () => {
     vi.useFakeTimers();
     try {
       renderSlurm({}, undefined, answering);
-      const table = () => within(screen.getByRole('table', { name: 'Out of production' }));
+      const table = () => within(screen.getByRole('table', { name: 'Nodes out of production' }));
       const resumes = () => table().getAllByRole('button', { name: /^Resume / });
       const [first, second] = resumes();
       const gone = first.getAttribute('aria-label')!;
@@ -341,7 +341,7 @@ describe('the partitions panel', () => {
 
   it('is a table by default, with zero shown as a dash', () => {
     renderSlurm();
-    const table = within(screen.getByRole('table', { name: 'Partitions' }));
+    const table = within(screen.getByRole('table', { name: 'Partitions by node state' }));
     expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Partition',
       'Nodes',
@@ -361,7 +361,7 @@ describe('the partitions panel', () => {
   it('draws every partition with no pager under the table', () => {
     renderSlurm();
     expect(
-      within(screen.getByRole('table', { name: 'Partitions' })).getAllByRole('row')
+      within(screen.getByRole('table', { name: 'Partitions by node state' })).getAllByRole('row')
     ).toHaveLength(7);
     expect(
       screen.queryByRole('navigation', { name: 'Partitions pagination' })
@@ -369,15 +369,14 @@ describe('the partitions panel', () => {
   });
 
   const firstColumn = () =>
-    within(screen.getByRole('table', { name: 'Partitions' }))
+    within(screen.getByRole('table', { name: 'Partitions by node state' }))
       .getAllByRole('row')
       .slice(1)
       .map((r) => within(r).getAllByRole('cell')[0].textContent);
   const sortBy = (name: string) => {
-    const header = within(screen.getByRole('table', { name: 'Partitions' })).getByRole(
-      'columnheader',
-      { name: new RegExp(`^${name}`) }
-    );
+    const header = within(
+      screen.getByRole('table', { name: 'Partitions by node state' })
+    ).getByRole('columnheader', { name: new RegExp(`^${name}`) });
     fireEvent.click(within(header).getByRole('button'));
   };
 
@@ -390,7 +389,7 @@ describe('the partitions panel', () => {
     expect(firstColumn()[0]).toBe('preempt');
     // Idle: ascending, then descending; a dash sorts as zero.
     const idle = () =>
-      within(screen.getByRole('table', { name: 'Partitions' }))
+      within(screen.getByRole('table', { name: 'Partitions by node state' }))
         .getAllByRole('row')
         .slice(1)
         .map((r) => within(r).getAllByRole('cell')[3].textContent)
@@ -437,7 +436,9 @@ describe('the partitions panel', () => {
     renderSlurm({}, () => []);
     expect(screen.getByText('0 partitions, read every 30 s by the Slurm pack')).toBeInTheDocument();
     expect(screen.getByText('No partition in the Slurm data')).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('table', { name: 'Partitions by node state' })
+    ).not.toBeInTheDocument();
   });
 
   it('draws each state as the node map draws it, in the bar and in the legend', () => {
@@ -580,19 +581,23 @@ describe('the partitions panel', () => {
   it('shows cards from the switch and keeps the choice for a new render', () => {
     const { unmount, ui } = renderSlurm();
     fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Cards' }));
-    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('table', { name: 'Partitions by node state' })
+    ).not.toBeInTheDocument();
     expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
     unmount();
     render(ui);
     expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
-    expect(screen.queryByRole('table', { name: 'Partitions' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('table', { name: 'Partitions by node state' })
+    ).not.toBeInTheDocument();
   });
 
   it('starts as cards when the site says so, and the switch goes back to the table', () => {
     renderSlurm({ partitionsLayout: 'cards' });
     expect(screen.getAllByRole('region', { name: /^Partition / })).toHaveLength(6);
     fireEvent.click(within(layoutSwitch()).getByRole('radio', { name: 'Table' }));
-    expect(screen.getByRole('table', { name: 'Partitions' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Partitions by node state' })).toBeInTheDocument();
   });
 });
 

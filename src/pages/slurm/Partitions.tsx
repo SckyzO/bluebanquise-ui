@@ -181,7 +181,7 @@ export function Partitions({
         </div>
       ) : (
         <DataTable
-          aria-label="Partitions"
+          aria-label="Partitions by node state"
           rows={rows}
           columns={columns}
           rowKey={(r) => r.name}

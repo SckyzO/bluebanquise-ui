@@ -127,7 +127,7 @@ export function OutOfProduction() {
           <NoDataYet waiting={waiting} />
         ) : (
           <DataTable
-            aria-label="Out of production"
+            aria-label="Nodes out of production"
             rows={rows}
             columns={columns}
             rowKey={(h) => h.name}
