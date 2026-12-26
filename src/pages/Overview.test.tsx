@@ -406,7 +406,7 @@ describe('Overview', () => {
     expect(toast).toHaveBeenLastCalledWith('Prometheus', {
       description: 'Would open http://mg1:9090',
     });
-    fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Explore' }));
+    fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Loki' }));
     expect(vi.mocked(toast).mock.lastCall?.[1]?.description).toContain('http://mg1:3000/explore?');
   });
 
@@ -416,13 +416,13 @@ describe('Overview', () => {
     expect(tiles.getAllByRole('listitem')).toHaveLength(6);
     expect(tiles.getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
     expect(tiles.queryByRole('button', { name: 'Alertmanager' })).toBeNull();
-    expect(tiles.queryByRole('button', { name: 'Open in Explore' })).toBeNull();
+    expect(tiles.queryByRole('button', { name: 'Open in Loki' })).toBeNull();
   });
 
-  it('gives a viewer no Explore link: the logs are operator-level, the other tools stay', () => {
+  it('gives a viewer no link to Loki: the logs are operator-level, the other tools stay', () => {
     renderOverview('viewer');
     const tiles = screen.getByRole('list', { name: 'Data sources' });
-    expect(within(tiles).queryByRole('button', { name: 'Open in Explore' })).toBeNull();
+    expect(within(tiles).queryByRole('button', { name: 'Open in Loki' })).toBeNull();
     expect(within(tiles).getByRole('button', { name: 'Alertmanager' })).toBeInTheDocument();
     expect(within(tiles).getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
   });
