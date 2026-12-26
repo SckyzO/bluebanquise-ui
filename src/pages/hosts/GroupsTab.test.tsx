@@ -161,7 +161,7 @@ describe('the cards of a phone', () => {
     expect(gpu.getAllByRole('term').map((t) => t.textContent)).toEqual([
       'Kind',
       'Hosts',
-      'Probes and arguments',
+      'Probes',
       'Drift check',
       'On fail',
       'SSH user',

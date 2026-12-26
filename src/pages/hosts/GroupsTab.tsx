@@ -45,7 +45,7 @@ function Muted({ children }: { children: string }) {
 const ABOVE_ROW_LINK = 'focus-visible:focus-indicator relative z-1 cursor-help';
 
 const PROBE_CHIP =
-  'inline-block max-w-full rounded-md border bg-gray-50 px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
+  'inline-block max-w-full rounded-md border bg-gray-50 text-start px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
 
 /** A probe and its arguments; a dashed one runs on the management host. */
 function Probe({ id, args }: ProbeGroup['probes'][number]) {
@@ -141,6 +141,8 @@ const COLUMNS: ColumnDef<ProbeGroup>[] = [
   {
     key: 'probes',
     label: 'Probes and arguments',
+    // On a card the label sits beside the chips, which need the width.
+    mobileLabel: 'Probes',
     minWidth: '20rem',
     render: (g) =>
       g.probes.length === 0 ? (
