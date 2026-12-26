@@ -185,6 +185,26 @@ describe('NodeMapStyleEditor', () => {
     expect(screen.getByRole('radio', { name: /^Slurm/ })).toHaveFocus();
   });
 
+  it('holds the count of edits and Reset all in the card of the preset, outside its radio', () => {
+    renderEditor(EDITED_MIX);
+    const radio = screen.getByRole('radio', { name: 'BlueBanquise' });
+    const card = within(radio.parentElement!);
+    expect(card.getAllByRole('radio')).toEqual([radio]);
+    expect(card.getByText('Edited: 1 state')).toBeInTheDocument();
+    expect(radio).not.toContainElement(card.getByRole('button', { name: 'Reset all' }));
+  });
+
+  it('puts the sign of a warning beside the name of its state', () => {
+    renderEditor(mixAs('violet'));
+    slurm();
+    const sign = (state: string) =>
+      screen.getByText(state, { selector: 'label, label *, span' }).querySelector('svg');
+    expect(sign('Mixed')).not.toBeNull();
+    expect(sign('Idle')).toBeNull();
+    // The sign is drawn only: the name of the row stays its state's.
+    expect(trigger('Mixed')).toHaveAccessibleName(/^Mixed (?!Warning)/);
+  });
+
   it('puts the focus on the preset picker after Reset all', () => {
     renderEditor(EDITED_MIX);
     fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));

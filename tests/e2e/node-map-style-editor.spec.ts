@@ -49,3 +49,38 @@ test('in a 768 px column at 1440 px, the preview sits under the state list', asy
   // 0.5 px of tolerance for sub-pixel layout rounding.
   expect(below.y).toBeGreaterThanOrEqual(list.y + list.height - 0.5);
 });
+
+for (const width of [390, 1440]) {
+  test(`from the keyboard at ${width} px, Reset all drops the edits and keeps the preset`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const presets = await openOwnStyleEditor(page);
+    await presets.getByRole('radio', { name: 'Shapes only' }).click();
+    const checked = presets.getByRole('radio', { name: 'Shapes only' });
+    await expect(checked).toBeChecked();
+    // One edit, then up to its Reset all, the tab stop after the checked preset.
+    await page.getByRole('button', { name: /^Down\b/ }).click();
+    await page
+      .getByRole('radiogroup', { name: 'Shape' })
+      .getByRole('radio', { name: 'Circle' })
+      .click();
+    await page.keyboard.press('Escape');
+    const reset = presets.getByRole('button', { name: 'Reset all' });
+    await expect(presets.getByText('Edited: 1 state')).toBeVisible();
+    await checked.focus();
+    await page.keyboard.press('Tab');
+    await expect(reset).toBeFocused();
+
+    // An arrow moves the choice from a radio only.
+    await page.keyboard.press('ArrowDown');
+    await expect(checked).toBeChecked();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await reset.focus();
+    await page.keyboard.press('Enter');
+    await expect(reset).toHaveCount(0);
+    await expect(checked).toBeChecked();
+    await expect(checked).toBeFocused();
+  });
+}

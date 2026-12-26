@@ -146,29 +146,28 @@ export function NodeMapStyleEditor({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <OptionPicker
-          id={`${idPrefix}-preset`}
-          aria-label="Preset"
-          cols={2}
-          value={value.preset}
-          onChange={choose}
-          options={PRESET_IDS.map((id) => ({
-            id,
-            label: PRESETS[id].label,
-            desc: PRESETS[id].description,
-            preview: <PresetPreview preset={id} />,
-          }))}
-        />
-        {edited > 0 && (
-          <div className="flex items-center gap-2 text-sm text-(--color-text-muted)">
-            <span>{`Edited: ${plural(edited)}`}</span>
-            <Button variant="ghost" size="sm" onClick={resetAll}>
-              Reset all
-            </Button>
-          </div>
-        )}
-      </div>
+      <OptionPicker
+        id={`${idPrefix}-preset`}
+        aria-label="Preset"
+        cols={2}
+        value={value.preset}
+        onChange={choose}
+        options={PRESET_IDS.map((id) => ({
+          id,
+          label: PRESETS[id].label,
+          desc: PRESETS[id].description,
+          preview: <PresetPreview preset={id} />,
+          action:
+            id === value.preset && edited > 0 ? (
+              <div className="flex items-center gap-2 text-sm text-(--color-text-muted)">
+                <span>{`Edited: ${plural(edited)}`}</span>
+                <Button variant="ghost" size="sm" onClick={resetAll}>
+                  Reset all
+                </Button>
+              </div>
+            ) : undefined,
+        }))}
+      />
 
       <ConfirmationModal
         open={pending !== null}
@@ -241,20 +240,26 @@ export function NodeMapStyleEditor({
                 const warning = rowWarning(layer, s.id, list);
                 const warnId = `${idPrefix}-warn-${layer}-${s.id}`;
                 return (
-                  <div key={s.id} className="flex items-start gap-2">
-                    <span className="mt-0.5 w-4 shrink-0 text-amber-700 dark:text-amber-400">
-                      {warning && (
-                        <>
-                          <TriangleAlert aria-hidden="true" className="size-4" />
-                          <span id={warnId} className="sr-only">
-                            {warning}
-                          </span>
-                        </>
-                      )}
-                    </span>
+                  <div key={s.id}>
+                    {warning && (
+                      <span id={warnId} className="sr-only">
+                        {warning}
+                      </span>
+                    )}
                     <FormRow
-                      className="min-w-0 flex-1"
-                      label={s.label}
+                      label={
+                        warning ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            {s.label}
+                            <TriangleAlert
+                              aria-hidden="true"
+                              className="size-4 shrink-0 text-amber-700 dark:text-amber-400"
+                            />
+                          </span>
+                        ) : (
+                          s.label
+                        )
+                      }
                       description={
                         isEdited
                           ? `Edited · preset: ${lookWords(preset)}`
