@@ -180,8 +180,8 @@ export function PlanDialog({
     });
   };
 
-  // Enter in a time field settles what was typed (Cosmos), and what is no time goes back to the time
-  // before: the form must not send the plan on that same key, with a time nobody has seen.
+  // Enter in a time field settles what was typed (Cosmos), and a new start moves the end with it: the
+  // form must not send the plan on that same key, with an end nobody has seen.
   const keepEnter = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
   };
