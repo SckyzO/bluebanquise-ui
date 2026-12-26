@@ -149,8 +149,9 @@ function errorsOf(
  * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
  * it. Nothing here does so for Supervision's events and the audit. `rules` are the
  * site's: which host an alert is about, and which alerts it leaves out. `slurmTimeZone` is the zone
- * of the Slurm server, null for the browser's own. `judgedAt` is for the states of the hosts alone:
- * the time a pack's data is judged at, when it is not `now` (live/index.ts).
+ * of the Slurm server, null for the browser's own. `judgedAt` is for the states of the hosts, and for
+ * what says that they are old: the time a pack's data is judged at, when it is not `now`
+ * (live/index.ts).
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
  * own (live/index.ts).
  */
@@ -215,9 +216,9 @@ export function fromWire(
     hosts,
     inventory: inventory ?? NO_HOSTS,
     sources: {
-      supervision: packTile(supervision, [parts.supervisionHosts]),
-      operation: packTile(operation, [packJobs.operation]),
-      slurm: packTile(slurm, [parts.slurmHosts, packJobs.slurm]),
+      supervision: packTile(supervision, [parts.supervisionHosts], judgedAt?.get('supervision')),
+      operation: packTile(operation, [packJobs.operation], judgedAt?.get('operation')),
+      slurm: packTile(slurm, [parts.slurmHosts, packJobs.slurm], judgedAt?.get('slurm')),
       alertmanager: toolTile(
         [parts.alerts, parts.silences],
         count(parts.alerts, `${firing} firing`),

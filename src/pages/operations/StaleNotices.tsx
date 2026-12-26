@@ -3,8 +3,8 @@ import { useTimeZone } from '../../app/time';
 import { STALE_LABELS } from '../../components/staleLabels';
 import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
-import { noFreshData } from './missing';
-import { SOURCE_NAMES, type StalePack } from './useOperations';
+import { noFreshDataSince } from './missing';
+import { NOW_SOURCE_NAMES, type StalePack } from './useOperations';
 
 // What Now does without the source: its signals are left out, or its state unknown.
 const LEFT_OUT: Record<StalePack['pack'], string> = {
@@ -14,14 +14,23 @@ const LEFT_OUT: Record<StalePack['pack'], string> = {
   alertmanager: 'alerts are left out until it answers.',
 };
 
+/**
+ * For a source that had answered. Each host of Supervision has its own time: a pack whose worker is
+ * stuck still reads those in maintenance when it is asked, and Now lists them.
+ */
+const LEFT_OUT_SINCE = {
+  ...LEFT_OUT,
+  supervision: 'checks and maintenances not read since are left out.',
+};
+
 function noticeOf({ pack, since, why }: StalePack, now: number, timeZone: string | undefined) {
   if (since === null) {
-    const lead = why?.replace(/\.$/, '') ?? `${SOURCE_NAMES[pack]} has not answered yet`;
+    const lead = why?.replace(/\.$/, '') ?? `${NOW_SOURCE_NAMES[pack]} has not answered yet`;
     return `${lead}: ${LEFT_OUT[pack]}`;
   }
-  const lead = noFreshData(SOURCE_NAMES[pack], since, now, timeZone);
+  const lead = noFreshDataSince(NOW_SOURCE_NAMES[pack], since, now, timeZone);
   // Its last alerts stay, where the last state of a host does not.
-  return pack === 'alertmanager' ? `${lead}.` : `${lead}: ${LEFT_OUT[pack]}`;
+  return pack === 'alertmanager' ? `${lead}.` : `${lead}: ${LEFT_OUT_SINCE[pack]}`;
 }
 
 const selectNow = (s: Snapshot) => s.now;

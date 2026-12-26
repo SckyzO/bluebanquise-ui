@@ -863,6 +863,15 @@ describe('the two tiles of Operations', () => {
     );
   });
 
+  it('count them while the worker of Supervision is stuck, and say that its data is old', async () => {
+    const site = maintenances({ c212: 'jdoe', c401: 'jdoe', c402: 'alice' });
+    const stuck = oldPass(site[SUMMARIES.supervision]);
+    await openLive('/', { ...site, [SUMMARIES.supervision]: stuck });
+    expect(card('In maintenance')).toHaveTextContent(
+      /^In maintenance3 nodesSupervision data is stale$/
+    );
+  });
+
   it('give the oldest maintenance once Now has read them all', async () => {
     const detail = { [routesOf('c212').detail]: () => json(hostDetail('c212', 'jdoe')) };
     const { router } = await openLive('/operations', detail);
@@ -910,7 +919,12 @@ describe('the two tiles of Operations', () => {
 
     it.each([
       ['Slurm', {}, { [SUMMARIES.slurm]: down }, false],
-      ['Supervision', noDrain, { [SUMMARIES.supervision]: oldPass }, true],
+      [
+        'Supervision',
+        noDrain,
+        { [SUMMARIES.supervision]: oldPass(quiet[SUMMARIES.supervision]) },
+        true,
+      ],
       ['Alertmanager', noDrain, ALERTMANAGER_DOWN, false],
     ])('give no zero for %s', async (source, first, then, both) => {
       const { answers } = await openLive('/', { ...quiet, ...first });
@@ -921,6 +935,25 @@ describe('the two tiles of Operations', () => {
       expect(card('In maintenance')).toHaveTextContent(
         both ? `In maintenance${stale}` : 'In maintenance0 nodes'
       );
+    });
+
+    it('keep their zero on the return to a hidden tab, until it has been silent twice', async () => {
+      const { answers, hide } = await openLive('/', { ...quiet, ...noDrain });
+      act(() => hide(true));
+      // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+      for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+      Object.assign(answers, PACKS_DOWN);
+      act(() => hide(false));
+      const said = [];
+      for (let s = 0; s <= 45; s++) {
+        said.push(card('Issues').textContent);
+        await pass(SECOND);
+      }
+      const last = said.lastIndexOf('Issues0no issue');
+      expect(said.slice(0, last + 1).every((text) => text === 'Issues0no issue')).toBe(true);
+      expect(last).toBeGreaterThan(25);
+      expect(last).toBeLessThanOrEqual(35);
+      expect(said.at(-1)).toBe('IssuesStaleSlurm data is stale');
     });
 
     it('say that the count is without it', async () => {

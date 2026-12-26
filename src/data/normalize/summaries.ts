@@ -79,9 +79,14 @@ export function slurmOf(text: string): SlurmState {
 /**
  * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that
  * holds. A list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's
- * data, never the time of the read, which is later and would make old data look fresh.
+ * data, never the time of the read, which is later and would make old data look fresh. `judgedAt` is
+ * the one of `fromSummaries` for this pack.
  */
-export function packTile(summary: Part<SummaryV1>, lists: Part<unknown>[]): SourceTile {
+export function packTile(
+  summary: Part<SummaryV1>,
+  lists: Part<unknown>[],
+  judgedAt?: number
+): SourceTile {
   const { data } = summary;
   // Before the first summary, the 404 of a list would read as a pack that is not installed.
   const counted = lists.filter((l) => data !== null || l.failure?.kind !== 'absent');
@@ -96,5 +101,6 @@ export function packTile(summary: Part<SummaryV1>, lists: Part<unknown>[]): Sour
     asOf: data.as_of * 1000,
     refresh: data.refresh,
     failure,
+    ...(judgedAt !== undefined && { judgedAt }),
   };
 }

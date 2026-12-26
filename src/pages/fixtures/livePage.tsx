@@ -9,7 +9,7 @@ import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
 import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
 import { LIVE_DEFAULTS } from '../../config';
 import { DataSourceProvider } from '../../data/source';
-import type { PromQueryRangeResponse } from '../../data/wire';
+import type { PromQueryRangeResponse, SummaryV1 } from '../../data/wire';
 import hosts from '../../live/fixtures/hosts.json';
 import {
   ALERTS,
@@ -73,13 +73,21 @@ export const ALL_DOWN = {
   ...PROMETHEUS_DOWN,
 };
 
-/** What Supervision answers when its last pass was two hours ago: its worker is stuck. */
-export const oldPass: Answer = () => {
-  const summary = summaryNow('supervision');
-  const as_of = Date.now() / 1000 - 2 * 3600;
-  const hosts = Object.entries(summary.hosts).map(([name, host]) => [name, { ...host, as_of }]);
-  return json({ ...summary, as_of, hosts: Object.fromEntries(hosts) });
-};
+/**
+ * What Supervision answers, in the place of `answer`, when its last pass was two hours ago: its
+ * worker is stuck. A host in maintenance keeps its date: the pack reads it when it is asked.
+ */
+export const oldPass =
+  (answer: Answer = () => json(summaryNow('supervision'))): Answer =>
+  async (query, signal) => {
+    const summary = (await (await answer(query, signal)).json()) as SummaryV1;
+    const as_of = Date.now() / 1000 - 2 * 3600;
+    const hosts = Object.entries(summary.hosts).map(([name, host]) => [
+      name,
+      host.state === 'maintenance' ? host : { ...host, as_of },
+    ]);
+    return json({ ...summary, as_of, hosts: Object.fromEntries(hosts) });
+  };
 
 /** A site where these hosts, new ones or not, are in maintenance, each by whom it says. */
 export function maintenances(by: Record<string, string>): Record<string, Answer> {

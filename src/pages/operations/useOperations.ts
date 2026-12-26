@@ -73,7 +73,7 @@ export interface StalePack {
 }
 
 /** The sources by name, as the notices and the empty counts say them. */
-export const SOURCE_NAMES: Record<StalePack['pack'], string> = {
+export const NOW_SOURCE_NAMES: Record<StalePack['pack'], string> = {
   ...PACK_NAMES,
   alertmanager: ALERTMANAGER,
 };
@@ -102,7 +102,7 @@ const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 function neverGave(pack: StalePack['pack'], read: ReadState): StalePack {
   const { failure } = read;
   const answers = failure !== null && failure.kind !== 'down' && holds(failure);
-  const why = answers && noDataText({ read, source: SOURCE_NAMES[pack] });
+  const why = answers && noDataText({ read, source: NOW_SOURCE_NAMES[pack] });
   return { pack, since: null, ...(why && { why }) };
 }
 
@@ -110,7 +110,9 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
   const packs = PACKS.flatMap((pack): StalePack[] => {
     if (!isInstalled(sources[pack])) return [];
     const read = reads[`${pack}Summary`];
-    const fresh = freshness(sources[pack], now);
+    // At the time its states are judged at: else its notice would stand above what it says is left
+    // out.
+    const fresh = freshness(sources[pack], sources[pack].judgedAt ?? now);
     // A Slurm that names no node yet has an age, and has given nothing.
     if (fresh === 'none' || read.asOf === null) {
       return [neverGave(pack, read)];
@@ -135,7 +137,7 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
 function waitingOf({ reads }: Snapshot, stale: readonly StalePack[]): Waiting {
   const missing = (pack: StalePack['pack'], read: ReadState): Missing | null => {
     const one = stale.find((s) => s.pack === pack);
-    return one === undefined ? null : { read, source: SOURCE_NAMES[pack], since: one.since };
+    return one === undefined ? null : { read, source: NOW_SOURCE_NAMES[pack], since: one.since };
   };
   const list = waitingForHosts(reads);
   const hosts = list && { ...list, since: null };

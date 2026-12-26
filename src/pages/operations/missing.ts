@@ -8,7 +8,7 @@ export interface Missing extends Unanswered {
 }
 
 /** "Slurm has no fresh data since 08:50 UTC", as its notice, the empty table and the panel say. */
-export function noFreshData(
+export function noFreshDataSince(
   source: string,
   since: number,
   now: number,
@@ -23,7 +23,9 @@ export function missingTitle(
   now: number,
   timeZone: string | undefined
 ): string {
-  return since === null ? `No data yet from ${source}` : noFreshData(source, since, now, timeZone);
+  return since === null
+    ? `No data yet from ${source}`
+    : noFreshDataSince(source, since, now, timeZone);
 }
 
 /** The line under a count: "Slurm data is stale", or why the source has given nothing yet. */

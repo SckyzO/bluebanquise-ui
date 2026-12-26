@@ -75,6 +75,11 @@ export type SourceTile = {
   refresh: number | null;
   /** The failure that makes the tile unknown, null when there is none. */
   failure: ReadFailure | null;
+  /**
+   * The time that the states of a pack's hosts are judged at, when it is not the snapshot's: what
+   * leaves them out, or says that they are old, goes by it. Not the age that a screen shows.
+   */
+  judgedAt?: number;
 };
 
 export type SourceId =

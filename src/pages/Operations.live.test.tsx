@@ -79,7 +79,7 @@ const stages = () =>
 const stage = (name: string) => stages().find((s) => s.textContent.startsWith(name))!;
 const notices = () =>
   within(main())
-    .queryAllByText(/left out until it answers|shown as unknown|has no fresh data/)
+    .queryAllByText(/are left out|shown as unknown|has no fresh data/)
     .map((el) => el.textContent);
 /** The requests to the routes of one host of Supervision. */
 const ofHosts = (asked: string[]) => asked.filter((p) => p.startsWith(`${SUPERVISION_HOSTS}/`));
@@ -358,6 +358,23 @@ describe.each([
       expect([...said]).toEqual([expect.stringMatching(/^—/), 'Aalice']);
     });
 
+    it('stays while the worker of Supervision is stuck, and its notice says no other', async () => {
+      const by = { c212: 'jdoe', c401: 'jdoe', c402: 'alice' };
+      const site = maintenances(by);
+      await open('/operations', {
+        ...site,
+        [SUMMARIES.supervision]: oldPass(site[SUMMARIES.supervision]),
+      });
+      expect(rows().map(({ Nodes }) => Nodes)).toContain('c[212,401] (2)');
+      expect(stage('In maintenance')).toHaveTextContent('In maintenance23 nodes');
+      expect(rowOf('c330')).toBeUndefined();
+      expect(notices()).toEqual([
+        expect.stringMatching(
+          /^Supervision has no fresh data since .*: checks and maintenances not read since are left out\.$/
+        ),
+      ]);
+    });
+
     it('names an error under it by the check of its own events', async () => {
       // Latched, with no check failing now: only its events say which it was.
       await open('/operations', {
@@ -438,7 +455,12 @@ describe.each([
 
     it.each([
       ['Slurm', ONE_DRAIN, { [SUMMARIES.slurm]: down }, false],
-      ['Supervision', QUIET, { [SUMMARIES.supervision]: oldPass }, true],
+      [
+        'Supervision',
+        QUIET,
+        { [SUMMARIES.supervision]: oldPass(QUIET[SUMMARIES.supervision]) },
+        true,
+      ],
       ['Alertmanager', QUIET, ALERTMANAGER_DOWN, false],
     ])(
       'does not take a quiet %s for a site with nothing wrong',
@@ -534,6 +556,61 @@ describe.each([
     });
   });
 
+  describe('on the return to a tab hidden for long', () => {
+    const REFUSED = Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, forbidden]));
+    const listed = () => rowOf('c018') !== undefined;
+    /** The site, whose tab has just shown again, and which now gives these answers. */
+    async function comeBack(answers: Record<string, Answer>, first = ONE_DRAIN) {
+      const site = await open('/operations', first);
+      act(() => site.hide(true));
+      await pass(5 * MINUTE);
+      Object.assign(site.answers, answers);
+      act(() => site.hide(false));
+      return site;
+    }
+
+    it.each([
+      ['the packs answer', ONE_DRAIN, null],
+      ['they have been silent twice', PACKS_DOWN, 35],
+      ['they refuse the account', REFUSED, 1],
+    ])('lists what it listed, with no notice, until %s', async (_, answers, end) => {
+      await comeBack(answers);
+      const quiet = /Slurm has no fresh data/;
+      let left: number | null = null;
+      for (let s = 0; s <= 45; s++) {
+        // The two never contradict each other.
+        expect(
+          notices().some((n) => quiet.test(n)),
+          `at ${s} s`
+        ).toBe(!listed());
+        if (left === null && !listed()) left = s;
+        if (listed()) expect(notices()).toEqual([]);
+        await pass(SECOND);
+      }
+      if (end === null) return expect(left).toBeNull();
+      expect(left).toBeGreaterThan(0);
+      expect(left).toBeLessThanOrEqual(end);
+    });
+
+    it('leaves out the maintenances of a Supervision that is silent, as its notice says', async () => {
+      const { answers, hide } = await open();
+      act(() => hide(true));
+      // Three of its passes, which are every half hour, while the machine sleeps.
+      vi.setSystemTime(Date.now() + 95 * MINUTE);
+      answers[SUMMARIES.supervision] = down;
+      act(() => hide(false));
+      // Alertmanager answers.
+      await pass(SECOND);
+      expect(rowOf('c212')).toBeDefined();
+      expect(notices()).toEqual([]);
+      await pass(40 * SECOND);
+      expect(rowOf('c212')!.Stage).toBe('Detected');
+      expect(notices()).toEqual([
+        expect.stringMatching(/^Supervision has .*: checks and maintenances not read since are/),
+      ]);
+    });
+  });
+
   it('lists the alerts and the Slurm nodes of a site without Supervision, with no notice', async () => {
     const { asked } = await open('/operations', { [SUMMARIES.supervision]: absent });
     expect(nodes()).toEqual(['c018', 'c212', 'c017']);
@@ -612,7 +689,7 @@ describe.each([
 
     it.each([
       ['Slurm', ONE_DRAIN, { [SUMMARIES.slurm]: down }, 'c018'],
-      ['Supervision', {}, { [SUMMARIES.supervision]: oldPass }, 'c330'],
+      ['Supervision', {}, { [SUMMARIES.supervision]: oldPass() }, 'c330'],
       ['Alertmanager', QUIET, ALERTMANAGER_DOWN, 'c018'],
     ])(
       'does not say that an issue is over when %s goes quiet',
