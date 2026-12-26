@@ -8,6 +8,13 @@ test.use({
   contextOptions: { reducedMotion: 'reduce' },
 });
 
+/** The body of a dialog alone scrolls: with more to show, the panel would take the title and the buttons away. */
+async function expectStill(title: Locator) {
+  const panel = title.locator('xpath=ancestor::*[contains(@class, "overflow-y-auto")][1]');
+  await expect(panel).toHaveCount(1);
+  expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+}
+
 /**
  * The title, and the button that ends the dialog, are on the screen while the body scrolls, and axe
  * finds nothing wrong in it.
@@ -15,11 +22,7 @@ test.use({
 async function expectFramed(page: Page, title: Locator, button: Locator) {
   await expect(title).toBeInViewport({ ratio: 1 });
   await expect(button).toBeInViewport({ ratio: 1 });
-  // The body alone scrolls: the panel around it must have nothing more to show, or it would scroll
-  // too, and take the title and the button away.
-  const panel = title.locator('xpath=ancestor::*[contains(@class, "overflow-y-auto")][1]');
-  await expect(panel).toHaveCount(1);
-  expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+  await expectStill(title);
   // What holds the list is the tab stop that scrolls, whatever it holds.
   const scrolls = page
     .getByRole('dialog')
@@ -54,4 +57,26 @@ test('an action on many nodes keeps its title and its buttons on a short screen,
   await confirm.click();
   await expect(title).toHaveText(/: \d+ of \d+ done$/);
   await expectFramed(page, title, dialog.getByRole('button', { name: 'Close', exact: true }));
+});
+
+test('a plan longer than a week keeps its title and its buttons on a phone held sideways', async ({
+  page,
+}) => {
+  await page.goto('/operations?tab=planned');
+  await page.getByRole('button', { name: 'Plan a maintenance' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+  await dialog.getByRole('button', { name: /^End/ }).click();
+  await page.getByRole('button', { name: /next month/i }).click();
+  await page.getByRole('button', { name: / 20th, / }).click();
+  // Under the End date, and for screen readers alone under the times.
+  await expect(dialog.getByText('A plan lasts 7 days at most.')).toHaveCount(2);
+  // Turned once the date is picked: the calendar itself does not fit this height.
+  await page.setViewportSize({ width: 844, height: 390 });
+
+  const title = dialog.getByRole('heading', { level: 2 });
+  await expectStill(title);
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Plan maintenance' })).toBeInViewport({
+    ratio: 1,
+  });
 });
