@@ -8,6 +8,10 @@ import { host, type SimHost, type World } from './world';
 // The pack worker runs its wrapper node by node: the time one node takes.
 const STEP_MS = 160;
 
+/** What Slurm says of a resume it refuses (_valid_node_state_change, slurmctld/node_mgr.c). */
+export const notDown = (name: string) =>
+  `scontrol update NodeName=${name} State=RESUME failed: slurm_update error: Invalid node state transition`;
+
 // What the pack API checks before it starts a job: a user, known Slurm nodes, and no running job
 // on one of them. Nothing changes when it throws, except the AUDIT line of a busy node, which
 // the pack writes.
@@ -27,7 +31,7 @@ function launch(
   list: string[],
   user: string,
   reason: string | undefined,
-  perHost: (h: SimHost) => string
+  perHost: (h: SimHost) => { ok: boolean; detail: string }
 ) {
   refuseIfBusy(w, 'slurm', action, list, user);
   const job = startJob(w, {
@@ -38,7 +42,7 @@ function launch(
     reason,
     stepMs: STEP_MS,
     parallel: 1,
-    perHost: (h) => ({ ok: true, detail: perHost(h) }),
+    perHost,
   });
   audit(w, {
     user,
@@ -62,24 +66,24 @@ export function drain(w: World, hosts: string[], reason: string, user: string) {
   const text = reason.trim();
   return launch(w, 'drain', list, user, text, (h) => {
     Object.assign(h.slurm!, { drain: true, reason: `[${user}] ${text}`, reasonAt: w.now });
-    // The detail follows the node in the result: what is left on it, never its name again.
-    const jobs = h.slurm!.jobs.length;
-    return jobs === 0
-      ? 'drained (idle)'
-      : `drained, ${jobs} ${jobs === 1 ? 'job' : 'jobs'} still running`;
+    // As the worker writes it: the host's name is in the detail too.
+    return { ok: true, detail: `${h.inv.name} drained` };
   });
 }
 
 /**
- * Puts the nodes back in production, one every 160 ms: scontrol State=RESUME ends drain and down.
+ * Puts the nodes back in production, one every 160 ms: scontrol State=RESUME ends drain and down,
+ * and Slurm refuses it for a node that is neither.
  * A node whose slurmd does not answer (it fails, or its host is off, without power or booting) is
  * not responding, and goes down again once SlurmdTimeout has passed, unless it answers by then.
  */
 export function resume(w: World, hosts: string[], user: string) {
   const list = checked(w, hosts, user);
   return launch(w, 'resume', list, user, undefined, (h) => {
+    const { name } = h.inv;
+    if (!h.slurm!.drain && !h.slurm!.down) return { ok: false, detail: notDown(name) };
     Object.assign(h.slurm!, { drain: false, down: false, reason: '', reasonAt: null });
     waitForSlurmd(w, h);
-    return 'resumed';
+    return { ok: true, detail: `${name} resumed` };
   });
 }

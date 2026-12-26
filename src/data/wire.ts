@@ -162,9 +162,8 @@ export interface SupervisionEvents {
  * (an action on a node set, `hosts`, with a result per host, `results` being `{}` until the job
  * ends; bluebanquise_operation/files/lib/common.py request_job). Times are seconds since 1970,
  * `ended` is null while the job runs.
- * `reason` is not in the packs' jobs: the simulator gives the reason of an action here, where
- * Automation would hold it; the Slurm pack answers its actions at once, the simulator gives them
- * the same job shape.
+ * The Slurm pack writes the reason of a drain in `reason`. The other packs' jobs have none: the
+ * simulator gives the reason of their actions there, where Automation would hold it.
  */
 export interface PackJob {
   job: string;
@@ -179,7 +178,8 @@ export interface PackJob {
   message: string;
   started: number;
   ended: number | null;
-  reason?: string;
+  /** `null` for a resume of the Slurm pack. */
+  reason?: string | null;
   results?: Record<string, { ok: boolean; detail: string }>;
 }
 
