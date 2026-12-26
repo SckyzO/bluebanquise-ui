@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../app/role';
 import type { HostDetail } from '../data/model';
 import { holds } from '../data/normalize/parts';
+import hostConfig from './fixtures/host-config.json';
 import {
   absent,
   down,
@@ -20,7 +21,7 @@ import {
   type Answer,
 } from './fixtures/site';
 import { HUNG_WAIT_MS, READ_TIMEOUT_MS } from './http';
-import { ABSENT_MS } from './packs';
+import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
 const SECOND = 1_000;
@@ -306,16 +307,76 @@ describe('the hosts in maintenance', () => {
     expect(askedOfHosts(site)).toHaveLength(2);
   });
 
-  it('are asked again soon after a silence, and after the period when the pack refuses', async () => {
+  it('are asked again soon after a first silence, and after the period from then on', async () => {
     const [c018, c212] = [routesOf('c018').detail, routesOf('c212').detail];
     const site = openedBy('operator', {
       [c018]: error(404, 'c018 is not a supervised host'),
       [c212]: down,
     });
     site.source.watchHosts(['c018', 'c212'], 'maintenance');
-    await pass(100 * SECOND);
-    expect(timesOf(site, c018)).toEqual([0]);
-    expect(timesOf(site, c212)).toEqual([0, 30, 60, 90]);
+    await pass(400 * SECOND);
+    expect(timesOf(site, c018)).toEqual([0, 300]);
+    expect(timesOf(site, c212)).toEqual([0, 30, 330]);
+  });
+
+  it('do not press a pack that answers none of them', async () => {
+    const { names, answers } = inMaintenance(100, 0);
+    for (const host of names) {
+      answers[routesOf(host).detail] = down;
+      answers[routesOf(host).events] = down;
+    }
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    await pass(10 * MINUTE);
+    // At 0, 30 and 330 s.
+    expect(askedOfHosts(site)).toHaveLength(3 * 200);
+  });
+
+  it('are asked at once for what failed when the summary answers again', async () => {
+    const site = openedBy('operator');
+    const { detail, events } = routesOf('c212');
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(290 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    site.answers[detail] = down;
+    await pass(50 * SECOND);
+    delete site.answers[detail];
+    site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    await pass(3 * MINUTE);
+    expect(timesOf(site, detail)).toEqual([0, 300, 330, 360]);
+    expect(timesOf(site, events)).toEqual([0, 300]);
+    expect(detailOf(site, 'c212').reads.supervision.failure).toBeNull();
+  });
+
+  it('are asked at once too after an outage that the summary met once', async () => {
+    const { detail } = routesOf('c212');
+    const site = openedBy('operator');
+    await pass(10 * SECOND);
+    site.source.watchHosts(['c212'], 'maintenance');
+    await pass(295 * SECOND);
+    site.answers[SUMMARIES.supervision] = down;
+    site.answers[detail] = down;
+    await pass(40 * SECOND);
+    delete site.answers[detail];
+    site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    await pass(MINUTE);
+    expect(timesOf(site, detail)).toEqual([10, 310, 340, 360]);
+  });
+
+  it('have a failure that counts, though a turn over them takes minutes', async () => {
+    const { names, answers } = inMaintenance(100, 0);
+    for (const host of names) {
+      answers[routesOf(host).detail] = late(2 * SECOND, down);
+      answers[routesOf(host).events] = late(2 * SECOND, down);
+    }
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names, 'maintenance');
+    await pass(14 * MINUTE);
+    for (const host of names) {
+      const { reads } = detailOf(site, host);
+      expect(holds(reads.supervision.failure), host).toBe(true);
+      expect(reads.supervision.failure!.since, host).toBeLessThan(START + 7 * MINUTE);
+    }
   });
 });
 
@@ -651,8 +712,9 @@ describe('a route of a host that fails', () => {
     expect(logged).toHaveBeenCalledTimes(1);
   });
 
-  it('of a site with no /config: no host asks it for an hour', async () => {
-    const site = await settled({ [config]: absent });
+  it('of a site with no /config: no host asks it for a minute, then for an hour', async () => {
+    const other = routesOf('c018').config;
+    const site = await settled({ [config]: absent, [other]: absent });
     const leave = site.source.watchHosts(['c017'], 'page');
     await pass(5 * SECOND);
     expect(detailOf(site, 'c017')).toMatchObject({
@@ -662,14 +724,72 @@ describe('a route of a host that fails', () => {
     expect(detailOf(site, 'c017').supervision!.probes.length).toBeGreaterThan(5);
     leave();
     site.source.watchHosts(['c018'], 'page');
-    await pass(ABSENT_MS - 10 * SECOND);
-    const isConfig = (path: string) => path.endsWith('/config');
-    expect(site.asked.filter(isConfig)).toEqual([config]);
-    expect(detailOf(site, 'c018').reads.config).toEqual(NO_ANSWER);
-    await pass(40 * SECOND);
-    expect(site.asked.filter(isConfig)).toEqual([config, routesOf('c018').config]);
+    const first = 1 + ABSENT_ONCE_MS / SECOND;
+    await pass(ABSENT_MS);
+    expect(timesOf(site, config)).toEqual([1]);
+    expect(timesOf(site, other)).toEqual([first]);
+    site.answers[other] = () => json(hostConfig);
+    await pass(2 * MINUTE);
+    expect(timesOf(site, other)).toEqual([first, first + ABSENT_MS / SECOND]);
     expect(detailOf(site, 'c018').supervision?.config).not.toBeNull();
   });
+
+  it('of a site whose /config is a lone 404 gives it a minute later', async () => {
+    const site = await settled({ [config]: absent });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    delete site.answers[config];
+    await pass(ABSENT_ONCE_MS);
+    expect(timesOf(site, config)).toEqual([1, 61]);
+    expect(detailOf(site, 'c017').supervision?.config).not.toBeNull();
+  });
+
+  it('says nothing more of /config once the pack no longer watches the host', async () => {
+    const unknown = error(404, 'c017 is not a supervised host');
+    const other = routesOf('c018').config;
+    // Taken out of the pack between its detail and its configuration.
+    const site = await settled({ [config]: unknown });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(5 * SECOND);
+    site.answers[detail] = unknown;
+    site.source.watchHosts(['c018'], 'page');
+    await pass(20 * SECOND);
+    expect(site.asked).not.toContain(other);
+    await pass(10 * SECOND);
+    expect(timesOf(site, detail)).toEqual([1, 31]);
+    expect(timesOf(site, other)).toEqual([31]);
+  });
+
+  it('forgets that a site had no /config when the pack comes back', async () => {
+    const site = await settled({ [config]: absent });
+    site.source.watchHosts(['c017'], 'page');
+    // Twice: for an hour.
+    await pass(70 * SECOND);
+    expect(timesOf(site, config)).toEqual([1, 61]);
+    site.answers[SUMMARIES.supervision] = absent;
+    await pass(70 * SECOND);
+    delete site.answers[config];
+    site.answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    await pass(MINUTE);
+    expect(detailOf(site, 'c017').supervision?.config).not.toBeNull();
+  });
+
+  it.each([
+    ['404', absent],
+    ['403', error(403, 'Forbidden')],
+  ])(
+    'and gives a first %s to a page is asked again soon, whatever its period',
+    async (_, answer) => {
+      const { federator } = routesOf('c017');
+      const site = await settled({ [federator]: answer });
+      site.source.watchHosts(['c017'], 'page');
+      await pass(5 * SECOND);
+      delete site.answers[federator];
+      await pass(30 * SECOND);
+      expect(timesOf(site, federator)).toEqual([1, 31]);
+      expect(detailOf(site, 'c017').inventory.ip).toBe('10.10.0.17');
+    }
+  );
 
   it('for a host the pack does not watch says nothing of /config', async () => {
     const unknown = error(404, 'c017 is not a supervised host');

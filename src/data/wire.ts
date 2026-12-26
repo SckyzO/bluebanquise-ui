@@ -205,10 +205,10 @@ export interface FederatorHosts {
   hosts: { host: string; group: string; groups?: string[] }[];
 }
 
-/** `ip4` is empty for an interface with no address. */
+/** `ip4` is empty, null or missing for an interface with no address. */
 export interface FederatorInterface {
   interface: string;
-  ip4: string;
+  ip4?: string | null;
   network: string;
 }
 

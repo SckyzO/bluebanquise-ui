@@ -40,7 +40,7 @@ describe('fromFederator', () => {
 });
 
 describe('addressesOf', () => {
-  const at = (name: string, ip4: string) => ({ interface: name, ip4, network: 'net' });
+  const at = (name: string, ip4?: string | null) => ({ interface: name, ip4, network: 'net' });
 
   it('takes the first interface with an address, and the first of InfiniBand with one', () => {
     const [eno1, eno2] = [at('eno1', ''), at('eno2', '10.10.0.17')];
@@ -50,7 +50,11 @@ describe('addressesOf', () => {
 
   it('gives none that the host does not have', () => {
     expect(addressesOf([at('eno1', '10.10.0.17')])).toEqual({ ip: '10.10.0.17', ibIp: null });
-    expect(addressesOf([at('eno1', '')])).toEqual({ ip: null, ibIp: null });
+    for (const none of ['', null, undefined]) {
+      expect(addressesOf([at('eno1', none)])).toEqual({ ip: null, ibIp: null });
+      const second = [at('eno1', none), at('eno2', '10.10.0.17')];
+      expect(addressesOf(second).ip).toBe('10.10.0.17');
+    }
     expect(addressesOf([])).toEqual({ ip: null, ibIp: null });
   });
 });

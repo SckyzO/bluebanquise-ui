@@ -3,13 +3,13 @@
 import { LoginRefused } from '../app/session';
 import type { HostDetail } from '../data/model';
 import { fromSupervisionConfig, fromSupervisionHost } from '../data/normalize';
-import { isSilence, stateOf, type Part } from '../data/normalize/parts';
+import { holds, isSilence, stateOf, type Part } from '../data/normalize/parts';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
 import { ReadError } from '../data/readError';
 import type { FederatorInterface } from '../data/wire';
 import type { Clock } from './clock';
 import type { Http } from './http';
-import { ABSENT_MS, type PackServer } from './packs';
+import { ABSENT_MS, ABSENT_ONCE_MS, type PackServer } from './packs';
 import { createTally, RETRY_MS, type Tally } from './poller';
 import type { HostAnswers, HostRoute, Reads } from './reads';
 
@@ -26,8 +26,7 @@ const PERIODS: Record<Depth, Partial<Record<Route, number>>> = {
   page: { supervision: 30_000, events: 30_000, config: 600_000, inventory: 600_000 },
   maintenance: { supervision: 300_000, events: 300_000 },
 };
-const ROUTES = Object.keys(PERIODS.page) as Route[];
-const periodsOf = (depth: Depth) => Object.entries(PERIODS[depth]) as [Route, number][];
+const routesAt = (depth: Depth) => Object.keys(PERIODS[depth]) as Route[];
 
 /** What the routes of a host give of its detail. */
 export type OwnParts = Pick<HostDetail, 'supervision' | 'events' | 'reads'> & {
@@ -40,10 +39,8 @@ type One<T = unknown> = {
   tally: Tally<T>;
   /** When its last question ended, on the browser's clock; null before the first. */
   endedAt: number | null;
-  /** How long to wait since then, null for the period of its depth. */
-  waitMs: number | null;
-  /** Whether the wait costs the reader something: nothing brings the read forward. */
-  held: boolean;
+  /** How long since then it must be left alone, whatever happens; null when it need not be. */
+  heldMs: number | null;
   /** Whether the wait is its own: its last question to leave hung, or had its login refused. */
   hung: boolean;
   /** Whether to read at once, whatever is left of the wait. */
@@ -58,20 +55,26 @@ type Entry = {
   signature: string;
   /** Since when nobody watches it, on the browser's clock. */
   leftAt: number | null;
+  /** Since when it is watched. */
+  watchedAt: number;
   /** What `detail` gives, null when it has to be made again. */
   parts: OwnParts | null;
 };
 
 /**
- * How long after a failure a route is asked again, null for its period. A silence soon, and a 404
- * that a second one has to confirm, which leaves the part as it was. A refusal is an answer: a
- * hundred hosts that the pack does not have would else be asked twice a minute.
+ * How long a route waits after its last question. A page asks again soon after any failure. A host
+ * in maintenance does until the failure counts: a hundred of them would else press a pack that is
+ * in trouble, or that does not have them.
  */
-const retryMs = ({ failure }: Part<unknown>): number | null =>
-  failure === null || isSilence(failure.kind) ? RETRY_MS : null;
+function waitMs({ good, heldMs, tally }: One, route: Route, depth: Depth): number {
+  if (heldMs !== null) return heldMs;
+  const periodMs = PERIODS[depth][route]!;
+  const soon = !good && (depth === 'page' || !holds(tally.part().failure));
+  return soon ? Math.min(periodMs, RETRY_MS) : periodMs;
+}
 
 /** A route that is due. */
-type Due = { host: string; route: Route; depth: Depth; periodMs: number; one: One };
+type Due = { host: string; route: Route; depth: Depth; one: One };
 
 /**
  * The one to ask first. One that hung goes last, whoever watches it: the hosts of its route wait
@@ -158,6 +161,8 @@ export function createHosts({
   stop(): void;
   /** Reads everything now rather than at the end of its period. */
   refresh(): void;
+  /** Reads at once what this server was silent about: it answers again. */
+  retry(server: PackServer): void;
   /** Drops what this server said of every host. */
   drop(server: PackServer): void;
 } {
@@ -176,14 +181,19 @@ export function createHosts({
   let reading: { host: string; one: One; server: PackServer; request: AbortController } | null =
     null;
   let cancelNext = () => {};
-  /** When a site was last found to have no `/config`, on the browser's clock. */
-  let noConfigAt: number | null = null;
+  /** Since when the loop asks without a pause, on the browser's clock; null while nothing is due. */
+  let busySince: number | null = null;
+  /**
+   * The last 404 of `/config`: the host it was for, and how many in a row, whatever the hosts. One
+   * may come from Apache while it reloads, so the hour begins at the second, as for the groups
+   * (queries.ts).
+   */
+  let noConfig: { host: string; at: number; count: number } | null = null;
 
   const newOne = <T>(): One<T> => ({
     tally: createTally<T>({ clock, now, confirmAbsent: true }),
     endedAt: null,
-    waitMs: null,
-    held: false,
+    heldMs: null,
     hung: false,
     soon: false,
     good: false,
@@ -201,6 +211,7 @@ export function createHosts({
         },
         signature: '',
         leftAt: null,
+        watchedAt: clock.now(),
         parts: null,
       };
       entries.set(host, entry);
@@ -216,30 +227,28 @@ export function createHosts({
   const begun = (at: number) => Math.min(at, clock.now());
 
   /** What is left of its wait, in ms. */
-  function leftMs(one: One, periodMs: number): number {
-    if (one.endedAt === null || (one.soon && !one.held)) return 0;
+  function leftMs(one: One, route: Route, depth: Depth): number {
+    if (one.endedAt === null || (one.soon && one.heldMs === null)) return 0;
     one.endedAt = begun(one.endedAt);
-    return Math.max(0, one.endedAt + (one.waitMs ?? periodMs) - clock.now());
+    return Math.max(0, one.endedAt + waitMs(one, route, depth) - clock.now());
   }
 
   function leftWithoutConfig(): number {
-    if (noConfigAt === null) return 0;
-    noConfigAt = begun(noConfigAt);
-    const ms = noConfigAt + ABSENT_MS - clock.now();
-    if (ms > 0) return ms;
-    noConfigAt = null;
-    return 0;
+    if (noConfig === null) return 0;
+    noConfig.at = begun(noConfig.at);
+    const ms = noConfig.count === 1 ? ABSENT_ONCE_MS : ABSENT_MS;
+    return Math.max(0, noConfig.at + ms - clock.now());
   }
 
   /** What is left before this route of this host may be asked, null when something else comes first. */
-  function dueIn(host: string, own: Entry['routes'], route: Route, periodMs: number) {
+  function dueIn(host: string, own: Entry['routes'], route: Route, depth: Depth) {
     if (!ready(routes[route].server, host)) return null;
-    const ms = leftMs(own[route], periodMs);
+    const ms = leftMs(own[route], route, depth);
     if (route !== 'config') return ms;
     // Its 404 says that the site has no such route only when the pack has just answered for this
     // host.
     const { supervision } = own;
-    const known = supervision.good && leftMs(supervision, PERIODS.page.supervision!) > 0;
+    const known = supervision.good && leftMs(supervision, 'supervision', depth) > 0;
     return known ? Math.max(ms, leftWithoutConfig()) : null;
   }
 
@@ -248,7 +257,7 @@ export function createHosts({
     const said = signature(host);
     if (said === '' || said === entry.signature) return;
     if (entry.signature !== '') {
-      for (const [route] of periodsOf('maintenance')) entry.routes[route].soon = true;
+      for (const route of routesAt('maintenance')) entry.routes[route].soon = true;
     }
     entry.signature = said;
   }
@@ -261,20 +270,46 @@ export function createHosts({
     for (const [host, depth] of watched) {
       const entry = entryOf(host);
       if (depth === 'maintenance') compare(host, entry);
-      for (const [route, periodMs] of periodsOf(depth)) {
-        const ms = dueIn(host, entry.routes, route, periodMs);
+      for (const route of routesAt(depth)) {
+        const ms = dueIn(host, entry.routes, route, depth);
         if (ms === null) continue;
         soonestMs = Math.min(soonestMs, ms);
         if (ms > 0) continue;
-        const due = { host, route, depth, periodMs, one: entry.routes[route] as One };
+        const due = { host, route, depth, one: entry.routes[route] as One };
         if (first === null || isBefore(due, first)) first = due;
       }
     }
-    if (first !== null) void ask(first);
-    else if (soonestMs < Infinity) cancelNext = clock.after(soonestMs, next);
+    if (first !== null) {
+      busySince ??= clock.now();
+      void ask(first);
+      return;
+    }
+    busySince = null;
+    if (soonestMs < Infinity) cancelNext = clock.after(soonestMs, next);
   }
 
-  async function ask({ host, route, periodMs, one }: Due): Promise<void> {
+  /**
+   * How long a route was due with nobody asking: the tab was hidden, the machine slept, or no page
+   * watched the host. Its turn behind the others does not count.
+   */
+  function idleMs({ route, depth, one }: Due, { watchedAt }: Entry): number {
+    if (one.endedAt === null) return 0;
+    const askedFrom = Math.max(begun(busySince ?? clock.now()), begun(watchedAt));
+    return Math.max(0, askedFrom - one.endedAt - waitMs(one, route, depth));
+  }
+
+  /** What an answer, or a failure, says of the site's `/config`. */
+  function noteConfig(host: string, route: Route, absent: boolean) {
+    if (route === 'config') {
+      noConfig = absent ? { host, at: clock.now(), count: (noConfig?.count ?? 0) + 1 } : null;
+    } else if (route === 'supervision' && absent && noConfig?.host === host) {
+      // The 404 was of the host.
+      noConfig = null;
+    }
+  }
+
+  async function ask(due: Due): Promise<void> {
+    const { host, route, one } = due;
     const { name, server, url, check }: HostRoute<unknown> = routes[route];
     const request = new AbortController();
     reading = { host, one, server, request };
@@ -282,7 +317,7 @@ export function createHosts({
     const entry = entryOf(host);
     if (route === 'supervision') entry.signature = signature(host) || entry.signature;
     const leftAt = clock.now();
-    const dueAt = one.endedAt === null ? leftAt : one.endedAt + (one.waitMs ?? periodMs);
+    const dueAt = leftAt - idleMs(due, entry);
     let failed: { error: unknown } | null = null;
     let data: unknown;
     try {
@@ -298,21 +333,15 @@ export function createHosts({
     }
     one.endedAt = clock.now();
     one.good = failed === null;
+    const error = failed?.error instanceof ReadError ? failed.error : null;
+    noteConfig(host, route, error?.kind === 'absent');
     if (failed === null) {
       one.tally.answered(data);
-      one.held = false;
-      one.hung = false;
-      one.waitMs = null;
+      one.heldMs = null;
     } else {
-      const { error } = failed;
-      const leastMs = one.tally.failed(error, { leftAt, dueAt });
-      one.held = leastMs !== null;
-      if (!(error instanceof ReadError && error.unasked)) one.hung = one.held;
-      one.waitMs = leastMs ?? retryMs(one.tally.part());
+      one.heldMs = one.tally.failed(failed.error, { leftAt, dueAt });
     }
-    if (route === 'config' && one.tally.part().failure?.kind === 'absent') {
-      noConfigAt = clock.now();
-    }
+    if (!error?.unasked) one.hung = one.heldMs !== null;
     entry.parts = null;
     changed();
     next();
@@ -326,10 +355,11 @@ export function createHosts({
     reading = null;
   }
 
-  /** Everything is due, but what is being read. */
+  /** Everything is due, but what is being read. Until now, nobody asked. */
   function hurry() {
+    busySince = null;
     for (const { routes: own } of entries.values()) {
-      for (const route of ROUTES) if (own[route] !== reading?.one) own[route].soon = true;
+      for (const one of Object.values(own)) if (one !== reading?.one) one.soon = true;
     }
   }
 
@@ -356,7 +386,12 @@ export function createHosts({
       for (const [host, entry] of entries) if (isLost(entry)) entries.delete(host);
       const before = watched;
       watched = toWatch();
-      for (const host of watched.keys()) entryOf(host).leftAt = null;
+      for (const host of watched.keys()) {
+        const entry = entryOf(host);
+        if (entry.leftAt === null) continue;
+        entry.leftAt = null;
+        entry.watchedAt = clock.now();
+      }
       for (const host of before.keys()) {
         if (!watched.has(host)) entryOf(host).leftAt = clock.now();
       }
@@ -397,10 +432,20 @@ export function createHosts({
       hurry();
       next();
     },
+    retry(server) {
+      for (const { routes: own } of entries.values()) {
+        for (const route of routesAt('page')) {
+          const { failure } = own[route].tally.part();
+          if (routes[route].server !== server || failure === null) continue;
+          if (isSilence(failure.kind)) own[route].soon = true;
+        }
+      }
+    },
     drop(server) {
       if (reading?.server === server) giveUp();
+      if (server === routes.config.server) noConfig = null;
       for (const entry of entries.values()) {
-        for (const route of ROUTES) {
+        for (const route of routesAt('page')) {
           if (routes[route].server !== server) continue;
           entry.routes[route].tally.forget();
           entry.routes[route].soon = true;

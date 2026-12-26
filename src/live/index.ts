@@ -322,6 +322,8 @@ export function createLiveSource({
     } else {
       // The lists of a pack that has just answered. The others run.
       for (const poller of wanted()) poller.start();
+      // One failure of the summary is enough: a host may have met two in the same outage.
+      if (failure === null && before.failure !== null) hostReads.retry(pack);
       // Its list, read less often, would contradict it until then. It is not read here while it
       // waits for its turn: the pack answers one read at a time, so it leaves after this one.
       if (pack === 'supervision' && before.data && data && hostsChanged(before.data, data)) {

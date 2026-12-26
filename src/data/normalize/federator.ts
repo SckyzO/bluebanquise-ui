@@ -32,7 +32,7 @@ export function fromFederator(answer: FederatorHosts): InventoryHost[] {
 export function addressesOf(
   interfaces: readonly FederatorInterface[]
 ): Pick<InventoryHost, 'ip' | 'ibIp'> {
-  const used = interfaces.filter(({ ip4 }) => ip4 !== '');
+  const used = interfaces.filter(({ ip4 }) => Boolean(ip4));
   const infiniband = used.find(({ interface: name }) => name.startsWith('ib'));
   return { ip: used[0]?.ip4 ?? null, ibIp: infiniband?.ip4 ?? null };
 }
