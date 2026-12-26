@@ -515,6 +515,99 @@ describe('the GPU scenario', () => {
   );
 });
 
+// A presenter who acts by hand leaves nodes that are in production when the last step comes: Slurm
+// would refuse to resume them, and the demo would end on a failed job.
+describe('the last step after a resume by hand', () => {
+  type Demo = ReturnType<typeof demo>;
+
+  // The resumes asked, oldest first.
+  const resumes = ({ source }: Demo) =>
+    source
+      .getSnapshot()
+      .actions.filter((a) => a.action === 'resume')
+      .map((a) => [fold(a.hosts), a.state])
+      .reverse();
+
+  function resumeByHand(played: Demo, names: string[]) {
+    played.source.act.resume(names, 'jdoe');
+    vi.advanceTimersByTime(10_000);
+  }
+
+  function expectEnded({ source }: Demo, steps: number) {
+    expect(source.director.getState()).toMatchObject({ step: steps - 1, error: null });
+  }
+
+  it(
+    'resumes the rest of the rack, without the node already back',
+    () => {
+      const played = demo('rack');
+      played.step(4);
+      resumeByHand(played, ['c130']);
+      played.step();
+      expectEnded(played, 5);
+      expect(resumes(played)).toEqual([
+        ['c130', 'success'],
+        ['c[129,131-160]', 'success'],
+      ]);
+      played.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'sends no resume when the whole rack is already back',
+    () => {
+      const played = demo('rack');
+      played.step(4);
+      resumeByHand(played, expand('c[129-160]'));
+      played.step();
+      expectEnded(played, 5);
+      expect(resumes(played)).toEqual([['c[129-160]', 'success']]);
+      expect(played.host('c129').slurmReason).toBe('');
+      played.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  // The end of the GPU scenario: g042 out of maintenance, its alerts gone.
+  function expectBack(played: Demo) {
+    expectEnded(played, 8);
+    expect(played.host('g042').packs.supervision).not.toBe('maintenance');
+    const gpu = played.source
+      .getSnapshot()
+      .alerts.filter((a) => a.host === 'g042' && a.name.startsWith('GPU'));
+    expect(gpu).toEqual([]);
+  }
+
+  it(
+    'sends no resume when g042 is already back',
+    () => {
+      const played = demo('gpu');
+      played.step(7);
+      resumeByHand(played, ['g042']);
+      played.step();
+      expectBack(played);
+      expect(resumes(played)).toEqual([['g042', 'success']]);
+      played.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'sends no resume for g042 when a maintenance by hand kept it from being drained',
+    () => {
+      const played = demo('gpu');
+      played.step();
+      played.source.act.maintStart(['g042'], 'mine', 'jdoe');
+      played.step(7);
+      expectBack(played);
+      expect(resumes(played)).toEqual([]);
+      played.unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+});
+
 describe('the rack scenario', () => {
   it(
     'records its acknowledge and resume in the journal, by jdoe',

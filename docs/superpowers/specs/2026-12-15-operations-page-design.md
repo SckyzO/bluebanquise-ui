@@ -435,7 +435,7 @@ The names, descriptions and limits stay in the host spec's `actionAsks.ts` (host
 **The result** (maintainer). After Confirm, the dialog turns into the result.
 
 - Title "Drain 4 nodes · 3 of 4 done" and "Sent at 11:21 by jdoe".
-- One row per node from the pack's job results (`ActionJob.results`). Done: a check mark and the pack's detail ("drained, 2 jobs still running"). Failed: a cross, the detail ("Slurm refused: …") and "Retry". Not done yet: a spinner. Power: "Batch 3 of 12, at 11:21:40".
+- One row per node from the pack's job results (`ActionJob.results`). Done: a check mark and the pack's detail ("drained"; the pack gives no count of jobs left). Failed: a cross, the detail ("Slurm refused: …") and "Retry". Not done yet: a spinner. Power: "Batch 3 of 12, at 11:21:40".
 - "Retry the 2 failed" when more than one failed.
 - The journal line: "Journal: jdoe drained c[301-304], "HostHighTemperature in rack r10, checking the cooling"".
 - On Operations, when the action claimed nodes: "c[301-304] are now yours."
