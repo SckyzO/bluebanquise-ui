@@ -77,6 +77,11 @@ export function createPoller<T>({
   const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
   /** When the read after the last failure was due, on the browser's clock. */
   let dueAt = 0;
+  /**
+   * How many of the failures since the last answer are this read's own, counted as in `count`: not
+   * one that was not sent, while another read of its pack has the pack left alone.
+   */
+  let own = 0;
   /** Since when a 404 waits for a second one; null when none does. */
   let absentSince: number | null = null;
 
@@ -138,18 +143,12 @@ export function createPoller<T>({
     // One that no second try will confirm soon counts for two: it shows at once (`holds`). So does
     // the 404 that confirms another.
     const tries = waitMs !== undefined || (kind === 'absent' && waited !== null) ? 2 : 1;
-    part = {
-      ...part,
-      failure: {
-        kind,
-        message,
-        since,
-        count: count + tries,
-        refusedLogin,
-        // A read that failed by itself, for good, stays so while another one's wait goes on.
-        ...(unasked && !(holds(row) && !row.unasked) && { unasked }),
-      },
-    };
+    if (!asked && own < 2) own = 0;
+    // Whatever came before: a refusal, then a silence, are two failures of this read.
+    if (!unasked) own += isSilence(kind) ? tries : 2;
+    const failure = { kind, message, since, count: count + tries, refusedLogin };
+    const unsent = holds(failure) && own < 2 && { unasked: true };
+    part = { ...part, failure: { ...failure, ...unsent } };
     if (waitMs === undefined) return Math.min(periodMs, RETRY_MS);
     hold = { since: clock.now(), ms: waitMs };
     return hold.ms;
@@ -165,6 +164,7 @@ export function createPoller<T>({
       const data = await read(mine.signal);
       if (mine.signal.aborted) return;
       part = { data, at: now(), failure: null };
+      own = 0;
       absentSince = null;
     } catch (error) {
       if (mine.signal.aborted) return;
@@ -206,6 +206,7 @@ export function createPoller<T>({
     },
     forget() {
       part = NO_PART;
+      own = 0;
       absentSince = null;
     },
   };

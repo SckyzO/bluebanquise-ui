@@ -37,8 +37,8 @@ export type ReadFailure = {
   /** A pack's 401 to a login that BBUI accepts: `down`, as no answer is, but the pack is there. */
   refusedLogin: boolean;
   /**
-   * Set on a read that was not sent, since another one of its pack has the pack left alone: it says
-   * nothing of what this one would have answered.
+   * Whether it holds only since reads were not sent, while another one of the pack has the pack left
+   * alone: that says nothing of what this one would have answered.
    */
   unasked?: boolean;
 };

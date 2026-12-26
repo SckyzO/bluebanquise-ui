@@ -183,6 +183,12 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(main()).not.toHaveTextContent('Could not refresh');
   });
 
+  it('names no pack left out before there is a host', async () => {
+    await openLive('/hosts', { [HOSTS]: down, [SUMMARIES.slurm]: down }, role);
+    await pass(31 * SECOND);
+    expect(main()).not.toHaveTextContent('State without');
+  });
+
   it('says that the state does without a pack that does not answer', async () => {
     const drained = { c018: { state: 'maintenance', text: 'drained: [jdoe] DIMM swap' } } as const;
     const { answers } = await openLive(

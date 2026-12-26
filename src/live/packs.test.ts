@@ -332,6 +332,42 @@ describe('a list that fails while the summary of its pack is good', () => {
     for (const s of site.snapshots) expect(leftOutPacks(s)).toEqual(['Slurm']);
   });
 
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])('and hangs, with one lone 502 of the summary %s: the pack stays in', async (_, before) => {
+    const good = aside('slurm')[SUMMARIES.slurm]!;
+    const site = openedBy('operator', {
+      ...aside('slurm'),
+      ...(!before && { [SLURM_HOSTS]: hang }),
+    });
+    await pass(SECOND);
+    let left = 1;
+    site.answers[SUMMARIES.slurm] = (query, signal) => (left-- > 0 ? down : good)(query, signal);
+    if (before) {
+      // The list, asked beside the summary's 502, hangs before the next summary goes.
+      site.answers[SLURM_HOSTS] = hang;
+    }
+    site.snapshots.length = 0;
+    await pass(CYCLES);
+    expect(left).toBeLessThan(0);
+    for (const s of site.snapshots) {
+      expect(leftOutPacks(s)).toEqual([]);
+      expect(hostOf(s, 'c018').fed).not.toBe('ok');
+    }
+  });
+
+  it('and hangs while the summary is refused: the state goes on without the pack', async () => {
+    const site = openedBy('operator', aside('slurm'));
+    await pass(SECOND);
+    site.answers[SUMMARIES.slurm] = () => json({ error: 'Forbidden' }, 403);
+    site.answers[SLURM_HOSTS] = hang;
+    await pass(31 * SECOND);
+    site.snapshots.length = 0;
+    await pass(CYCLES);
+    for (const s of site.snapshots) expect(leftOutPacks(s)).toEqual(['Slurm']);
+  });
+
   it('and is a slow 502 with the other list: the summary goes before the one that waits', async () => {
     const site = openedBy('operator', {
       [SLURM_HOSTS]: slow502(30 * SECOND),

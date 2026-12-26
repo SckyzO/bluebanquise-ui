@@ -373,6 +373,55 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
+  it('tells a failure that holds by itself from one of reads that were not sent', async () => {
+    const wait = () =>
+      Promise.reject(new ReadError('down', 'left alone', { waitMs: PERIOD, unasked: true }));
+    const { read, poller } = setup(wait);
+    const unasked = () => {
+      const { failure } = poller.part();
+      expect(holds(failure)).toBe(true);
+      return failure?.unasked === true;
+    };
+    poller.start();
+    await pass(0);
+    expect(unasked()).toBe(true);
+    // One silence of its own is not enough, before a time when nobody asked or after it.
+    read.mockImplementationOnce(() => down());
+    await pass(PERIOD);
+    expect(unasked()).toBe(true);
+    poller.stop();
+    await pass(HOUR);
+    read.mockImplementationOnce(() => down());
+    poller.start();
+    await pass(0);
+    expect(unasked()).toBe(true);
+    // The second in a row is, and stays so while the others are not sent, and after such a time.
+    read.mockImplementationOnce(() => down());
+    await pass(PERIOD);
+    expect(unasked()).toBe(false);
+    await pass(PERIOD);
+    expect(unasked()).toBe(false);
+    poller.stop();
+    await pass(HOUR);
+    poller.start();
+    await pass(0);
+    expect(unasked()).toBe(false);
+    // An answer ends it, and so does the pack that is dropped.
+    read.mockImplementationOnce(() => Promise.resolve('a'));
+    await pass(PERIOD);
+    expect(poller.part().failure).toBeNull();
+    await pass(PERIOD);
+    expect(unasked()).toBe(true);
+    read.mockImplementationOnce(() => Promise.reject(new ReadError('refused', 'no')));
+    await pass(PERIOD);
+    expect(unasked()).toBe(false);
+    await pass(PERIOD);
+    expect(unasked()).toBe(false);
+    poller.forget();
+    await pass(PERIOD);
+    expect(unasked()).toBe(true);
+  });
+
   it('reads at once on refresh, and counts the period again from there', async () => {
     const { poller, read } = setup(() => Promise.resolve('a'));
     poller.start();
