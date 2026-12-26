@@ -1,6 +1,6 @@
 # The real packs beside the lab, PR 4: the federator
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `make lab-packs` also compares the real federator with the lab, and checks the rule that colors a host, which BBUI copies from the federator's page.
 
@@ -16,11 +16,11 @@
 
 ## Decisions
 
-The first three are for the maintainer to confirm.
+The first three, and the way to build, were confirmed on 2026-12-26: one session does the four tasks, with superpowers:executing-plans, and one review covers the branch at the end.
 
-1. **`make lab-packs` checks the rule of the general state.** `fedState` and `isStale` (`src/data/rules.ts`) copy two functions of the federator's page. Today the copy is exact. Nothing would say so if upstream changed it, and every host of the map takes its color from there. The other way is a line in the README: read the page again when the pinned commit moves.
-2. **A host that no pack knows gets an issue of its own.** The list holds the whole inventory, and BlueBanquise's data model puts switches in it, in groups such as `fn_eth_switch`. No pack says anything of them. The federator's map draws them gray, and so does BBUI, which also counts them under Unknown: on such a site that count never comes back to zero. The issue asks for a count apart. Nothing changes here.
-3. **This pull request closes #272.** What is left has a place of its own: see "What is left after this".
+1. **`make lab-packs` checks the rule of the general state.** `fedState` and `isStale` (`src/data/rules.ts`) copy two functions of the federator's page. Today the copy is exact. Nothing would say so if upstream changed it, and every host of the map takes its color from there. The run fails when the rule changes.
+2. **A host that no pack knows gets an issue of its own.** The list holds the whole inventory, and BlueBanquise's data model puts switches in it, in groups such as `fn_eth_switch`. No pack says anything of them. The federator's map draws them gray, and so does BBUI, which also counts them under Unknown: on such a site that count never comes back to zero. #321 asks for a count apart. Nothing changes here.
+3. **This pull request closes #272,** with `Closes #272` in its text. No larger lab on the real packs is planned for now. What is left has a place of its own: see "What is left after this".
 4. **The order of the groups stays BBUI's.** The federator sorts the names character by character. BBUI puts the groups of more than 32 hosts first, and reads a number in a name as a number (#312). For the groups of the lab, the names come in the same order within each size. No check: the gap is on purpose.
 5. **The lab gains the two things it lacks,** both small: the `AUDIT` line of a write that the federator refuses, which the comparison needs to mark its cases, and the redirect from `/webui/` to `/webui/cluster/`.
 
@@ -193,7 +193,7 @@ export const BBUI_ANSWERS: readonly string[];
 **Files:** `lab/packs/compose.yml`, `README.md`, `CLAUDE.md`, the spec
 
 - [ ] **Step 1: Measure** the memory over two runs, then under bursts of logins, as `compose.yml` tells, the four packs at once included. Set the packs' limit to 768m: the password checks of four packs hold 512 MiB at most, and the daemons use about 160 MiB at rest. The limits then add up to 1.88 GiB.
-- [ ] **Step 2: Docs.** README, "The real packs": the federator is compared, so "The federator is not compared yet" goes; the case file; `cluster` among the recorded files; the rule check, and what to do when it fails (`src/data/rules.ts`, then `BBUI_ANSWERS`); the memory. "The packs' addresses are APIs" gains the redirect of `/webui/`. CLAUDE.md: `lab/packs/` compares the four packs, and nothing is left. The spec, "What is unknown": the federator's host list depends on our inventory only.
+- [ ] **Step 2: Docs.** README, "The real packs": the federator is compared, so "The federator is not compared yet" goes; the case file; `cluster` among the recorded files; the rule check, and what to do when it fails (`src/data/rules.ts`, then `BBUI_ANSWERS`); the memory. "The packs' addresses are APIs" gains the redirect of `/webui/`. CLAUDE.md: `lab/packs/` compares the four packs, and nothing is left. The spec, "What is unknown": the federator's host list depends on our inventory only. Where it leaves the larger lab to a decision, it says decision 3.
 - [ ] **Step 3: Run** `make check`, `make test-e2e`, `make test-e2e-image`, `make lab-test` and `make lab-packs`. Expected: PASS.
 - [ ] **Step 4: Commit** `docs(lab): say that the federator is compared`.
 
@@ -204,8 +204,8 @@ export const BBUI_ANSWERS: readonly string[];
 | The texts of the jobs the demo starts with (`src/sim/baseline.ts`), the difference that no request of the comparison meets | A small pull request of its own, with #310 |
 | `on_fail` requeues the jobs in the demo | #310 |
 | A node just resumed, and a drained node that stops answering | #311, #315 |
-| Hosts that no pack knows, such as switches | An issue to open, decision 2 |
-| A larger lab on the real packs, BBUI on top | The maintainer's decision, which the spec puts after this pull request. My advice: not now. Four packs have been compared, and what they showed is fixed or written down. An issue of its own if a real site shows more |
+| Hosts that no pack knows, such as switches | #321 |
+| A larger lab on the real packs, BBUI on top | Not planned for now, decision 3. Four packs have been compared, and what they showed is fixed or written down. An issue of its own if a real site shows more |
 
 None of them is needed to check the imitation, which is what #272 asks for.
 
