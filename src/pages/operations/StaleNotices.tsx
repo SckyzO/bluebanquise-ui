@@ -20,7 +20,7 @@ const LEFT_OUT: Record<StalePack['pack'], string> = {
  */
 const LEFT_OUT_SINCE = {
   ...LEFT_OUT,
-  supervision: 'checks and maintenances not read since are left out.',
+  supervision: 'its old checks and maintenances are left out.',
 };
 
 function noticeOf({ pack, since, why }: StalePack, now: number, timeZone: string | undefined) {

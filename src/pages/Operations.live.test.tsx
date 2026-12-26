@@ -370,7 +370,7 @@ describe.each([
       expect(rowOf('c330')).toBeUndefined();
       expect(notices()).toEqual([
         expect.stringMatching(
-          /^Supervision has no fresh data since .*: checks and maintenances not read since are left out\.$/
+          /^Supervision has no fresh data since .*: its old checks and maintenances are left out\.$/
         ),
       ]);
     });
@@ -606,7 +606,7 @@ describe.each([
       await pass(40 * SECOND);
       expect(rowOf('c212')!.Stage).toBe('Detected');
       expect(notices()).toEqual([
-        expect.stringMatching(/^Supervision has .*: checks and maintenances not read since are/),
+        expect.stringMatching(/^Supervision has .*: its old checks and maintenances are/),
       ]);
     });
   });

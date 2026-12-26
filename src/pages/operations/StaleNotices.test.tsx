@@ -18,7 +18,7 @@ describe('StaleNotices', () => {
     ]);
     const notices = screen.getAllByRole('listitem');
     expect(notices.map((n) => n.firstElementChild?.textContent)).toEqual([
-      'Supervision has no fresh data since 08:02 UTC: checks and maintenances not read since are left out.',
+      'Supervision has no fresh data since 08:02 UTC: its old checks and maintenances are left out.',
       'Operation has no fresh data since 08:02 UTC: power is shown as unknown.',
       'Slurm has no fresh data since 08:02 UTC: drains and downs are left out until it answers.',
     ]);
