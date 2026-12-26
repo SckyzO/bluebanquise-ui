@@ -533,15 +533,26 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(names()).toHaveLength(16);
   });
 
-  it('keeps its sort and its page through an error of the groups', async () => {
-    await open('/hosts', 1);
-    sortOn('Host');
-    sortOn('Host');
-    const sorted = names();
+  it.each([
+    ['the group already picked', () => screen.getAllByRole('link', { name: 'fn_compute' })[0]!],
+    ['another search', () => screen.getByRole('button', { name: 'Set the search' })],
+  ])('opens on its first page from the Groups tab, on a link to %s', async (_, link) => {
+    await open('/hosts?group=fn_compute');
+    fireEvent.click(page(2));
     fireEvent.click(tab(/^Groups/));
+    fireEvent.click(link());
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('keeps its sort through an error of the groups in its place', async () => {
+    await open('/hosts?group=rack_g03', 1);
+    fireEvent.click(screen.getByRole('button', { name: /^Remove Group/ }));
+    sortOn('Host');
+    sortOn('Host');
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(screen.queryByRole('table')).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
-    fireEvent.click(tab(/^Hosts/));
-    expect(names()).toEqual(sorted);
+    expect(names()).toEqual(Array.from({ length: 16 }, (_, i) => `g0${String(48 - i)}`));
   });
 });
 

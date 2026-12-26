@@ -87,11 +87,12 @@ export function Hosts() {
   const [seen, setSeen] = useState({ narrowing, tab });
   if (seen.narrowing !== narrowing || seen.tab !== tab) {
     setSeen({ narrowing, tab });
-    // The table does so itself for its search, its sort and its column filters.
-    if (seen.narrowing !== narrowing) setPage(1);
-    // A link opens the hosts it counts, with no filter left from before. A click on the tab, which
-    // replaces the entry, and the back button give the table back as it was.
-    if (seen.tab === 'groups' && navigation === 'PUSH') setColumnFilters({});
+    // A link opens the hosts it counts from the first, with no filter left from before. A click on
+    // the tab, which replaces the entry, and the back button give the table back as it was.
+    const followed = seen.tab === 'groups' && navigation === 'PUSH';
+    // The table, while it shows, does so itself for its search, its sort and its column filters.
+    if (seen.narrowing !== narrowing || followed) setPage(1);
+    if (followed) setColumnFilters({});
   }
 
   // Hosts, the first tab, has no parameter. A tab change replaces the entry, as on Operations.
