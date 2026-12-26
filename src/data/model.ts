@@ -216,7 +216,7 @@ export interface ConsoleLine {
 /** What a reader has of a console log, the oldest line first. */
 export type ConsoleRead = {
   lines: ConsoleLine[];
-  /** The time of the last answer, null until the first. */
+  /** The time of the last answer, one that brought no text included. null until the first. */
   asOf: number | null;
   failure: ReadFailure | null;
 };

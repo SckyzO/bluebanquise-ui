@@ -219,13 +219,14 @@ describe('createSimulatorSource', () => {
       return { source, reads, stop };
     }
 
-    it('gives the log in the call, then nothing while nothing is written', () => {
+    it('gives the log in the call, then the time of each answer while nothing is written', () => {
       const { reads, stop } = follow();
       expect(reads).toHaveLength(1);
       expect(reads[0]).toMatchObject({ asOf: NOW, failure: null });
       expect(reads[0].lines.at(-1)!.text).toMatch(/^[\d-]{10} [\d:]{8} c001 login: $/);
       vi.advanceTimersByTime(10_000);
-      expect(reads).toHaveLength(1);
+      expect(reads.at(-1)!.asOf).toBe(NOW + 10_000);
+      for (const { lines } of reads) expect(lines).toBe(reads[0].lines);
       stop();
     });
 
@@ -251,6 +252,21 @@ describe('createSimulatorSource', () => {
       vi.advanceTimersByTime(10_000);
       expect(reads).toHaveLength(1);
       unsubscribe();
+    });
+
+    it('leaves no timer behind a listener that stops inside its own call', () => {
+      const source = createSimulatorSource();
+      let calls = 0;
+      const stop = source.tailConsole('c001', () => {
+        calls += 1;
+        // The first call comes before there is a way to stop.
+        if (calls === 2) stop();
+      });
+      vi.advanceTimersByTime(1_000);
+      expect(calls).toBe(2);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(10_000);
+      expect(calls).toBe(2);
     });
 
     it('starts the log again on a Reset cluster, and goes on from there', () => {

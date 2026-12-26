@@ -146,7 +146,6 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   function readOn(tail: ConsoleTail) {
     const answer = consoleWire(world.byName.get(tail.host)!, tail.last);
     tail.last = answer;
-    if (!answer.reset && answer.text === '') return;
     tail.text = appendConsole(tail.text, answer);
     tail.onChange({ lines: tail.text.lines, asOf: world.now, failure: null });
   }

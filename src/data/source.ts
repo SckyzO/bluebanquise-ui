@@ -182,9 +182,9 @@ export interface DataSource {
   watchHosts(names: readonly string[], depth: 'page' | 'maintenance'): () => void;
   /**
    * Follows a host's console until the returned function is called: `onChange` gets what there is
-   * of the log so far, each time it changes, within this call too when the source has it. Keeps the
-   * source running until stopped. A host the source does not know has no log: `onChange` is never
-   * called.
+   * of the log so far after each answer, with the same `lines` when it brought no text, and after
+   * each failure. Within this call too when the source has it. Keeps the source running until
+   * stopped. A host the source does not know has no log: `onChange` is never called.
    */
   tailConsole(host: string, onChange: (read: ConsoleRead) => void): () => void;
   /**

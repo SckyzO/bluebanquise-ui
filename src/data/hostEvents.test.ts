@@ -30,6 +30,11 @@ describe('hostEvents', () => {
     expect(merged([event('b', 2), event('a', 1)], [event('b', 2)])).toEqual(['b', 'a']);
   });
 
+  it('gives an event found twice on one side once', () => {
+    const twice = [event('b', 2), event('b', 2)];
+    expect(merged(twice, [event('a', 1), event('a', 1)])).toEqual(['b', 'a']);
+  });
+
   it("leaves out another host's events, and those about no host", () => {
     expect(merged([event('b', 2, 'c002'), event('a', 1, null)], [event('c', 3)])).toEqual(['c']);
   });
