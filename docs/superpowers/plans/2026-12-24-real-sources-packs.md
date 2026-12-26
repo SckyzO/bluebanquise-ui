@@ -340,8 +340,9 @@ export interface HostDetail {
   inventory: InventoryHost;
   /** null until the pack has answered, and for a host it does not watch. */
   supervision: {
-    lastProbe: number | null; probes: ProbeResult[]; config: ProbeConfig | null;
-    maintenance: { since: number; by: string; reason: string } | null;
+    lastProbe: number | null; probes: ProbeResult[]; config: ProbeConfig | null; latched: boolean;
+    /** `since` is null when the pack gives no start. */
+    maintenance: { since: number | null; by: string; reason: string } | null;
   } | null;
   /** What the packs' own routes say of this host, newest first. */
   events: ClusterEvent[];
@@ -400,7 +401,7 @@ export function createHosts(deps: {
   routes: Reads['hostRoutes']; packs(server: PackServer): Http; clock: Clock; now(): number; changed(): void;
   /** Whether this server may be asked about this host. */
   ready(server: PackServer, host: string): boolean;
-  /** What the summary and `api/hosts` say of a host in maintenance: read again when it changes. */
+  /** What the summary and `api/hosts` say of a host: in maintenance, it is read again when it changes. */
   said(host: string): { state?: string; checks?: string };
 }): {
   watch(names: readonly string[], depth: 'page' | 'maintenance'): () => void;
@@ -426,7 +427,7 @@ export const MAINTENANCE_MAX = 100;
 - **One request at a time.** The `page` hosts go before the `maintenance` ones, and the pollers of Task 2 between two of them.
 - **Two watchers of one host** make one read, at the deeper depth. A host nobody watches keeps its last answers for 5 minutes, then loses them.
 - **Past 100 hosts in maintenance,** the first 100 by name are read.
-- `said` is the state of the summary, and `latched` and `failed` of `api/hosts`, without `last_probe`, which changes at each pass. When the state changes, what was read of the host is dropped, so it reads as unread; when only its checks change, who and why stay while it is read again. A page that shows the host keeps what it has, and reads it every 30 s: a change that no answer has followed counts when the page leaves. A maintenance that ends and another that starts between two reads of the summary cannot be seen.
+- `said` is the state of the summary, and `latched` and `failed` of `api/hosts`, without `last_probe`, which changes at each pass. Every host that is kept is compared. When the state changes, what was read of the host is dropped, so it reads as unread; when only its checks change, who and why stay while it is read again. A page that shows the host keeps what it has, and reads it every 30 s: a change that no answer has followed counts when the page leaves. A maintenance that ends and another that starts between two reads of the summary cannot be seen.
 - **A failure.** A page asks again after 30 s at most. A host in maintenance does so until the failure holds, then every 5 min. A summary that answers again brings the silent routes forward, the hosts in maintenance once in 5 minutes at most. A return to the tab, or from sleep, reads the hosts of a page at once: those in maintenance keep their wait.
 - **`/config` is a 404 while the detail has answered:** the site has no such route. No host asks it for a minute after one such 404, for an hour after two in a row. The detail is a 404 too: the pack does not watch this host, `reads.supervision.failure.kind` is `absent`, and nothing is concluded about the route.
 - `ip4` may be an empty string. The first interface that has an address gives `ip`, the first of those whose name starts with `ib` gives `ibIp`. `bmcIp` stays null.
@@ -450,7 +451,7 @@ export const MAINTENANCE_MAX = 100;
 The verdict, the four system tiles, the attention rows and the steps all read a pack's silence in `production.ts`, so it is settled there:
 
 - **Whether a pack is there is `isInstalled`; whether it gave data is `reads`.** `reads.slurmSummary.asOf` is null too when the summary answered and names no host.
-- **After a tab hidden for more than 3 refresh periods,** every host is unknown until the packs answer, about a second. Decide what the verdict shows meanwhile before this page and Now show it.
+- **After a tab hidden for more than 3 refresh periods,** the verdict keeps the states the hosts had until the packs answer ("Settle first", above).
 - **A pack that is not installed is never stale.** Today a pack with no answer is stale on every host, so a site without Slurm would have no host in production, and two unknown steps on each.
 - **`productionOf` without Supervision installed:** Slurm alone tells. A host that Slurm does not list either is "State unknown", with "No pack says whether it is in production". With Supervision installed, its silence still makes the state unknown, as today.
 - **`noFreshData` for Supervision** says "Never probed" only when the pack has answered for this host. Before, it says "No data yet from Supervision"; for a host the pack does not have, which is a 404 for a host that the summary does not list, "Supervision does not watch this host".
@@ -508,8 +509,8 @@ The verdict, the four system tiles, the attention rows and the steps all read a 
 | Who | Who started the maintenance; "—" when it is not known, as for a viewer |
 | Hosts in maintenance, past the 100 | "The first 100 of N hosts in maintenance show who and why" |
 | An empty table | "Nothing to handle" only when the inventory has answered and Alertmanager, Supervision and Slurm, where installed, have fresh data; otherwise "No data yet from Alertmanager", or "Slurm has no fresh data since 10:02", for the source it waits for |
-| A counter and a tile that would read 0 | The same rule: "—" or "No data yet" before an answer, "Stale" after it, with the source under it. A number above 0 stays, with that line |
-| The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." A silent one that had answered keeps its alerts, so it says "Alertmanager has no fresh data since X." alone. Supervision that had answered: "checks and maintenances not read since are left out.", since a pack whose worker is stuck still reads the hosts in maintenance. Nothing about a pack that is not installed |
+| A counter and a tile that would read 0 | The same rule: "—" or "No data yet" before an answer, "Stale" after it, with the source under it. A number above 0 stays, with that line. On the return to a tab, "old" is judged as the states are |
+| The notices | Alertmanager like the packs: "Alertmanager has not answered yet: alerts are left out until it answers." A silent one that had answered keeps its alerts, so it says "Alertmanager has no fresh data since X." alone. Supervision that had answered: "its old checks and maintenances are left out.", since a pack whose worker is stuck still reads the hosts in maintenance. Nothing about a pack that is not installed |
 | The issue panel | No jobs, and no "No running job", while `reads.jobs` has no answer. "No data yet from X" rather than "This issue is over" while a source has not answered |
 | The Overview | Two tiles side by side, where the picture has them: "Issues", every open one, and "In maintenance", which counts nodes ("3 nodes") with "oldest since 06:29 (g013)" under them once each has its start. Each leads to Operations on what it counts, and no link stands above them |
 
@@ -586,4 +587,5 @@ The mockup has no Settings screen. The pull request shows pictures of the page a
 - No route of Slurm or the federator has been asked for real: I read their sources. Operation's were, in #272's trial, on 3 nodes with simulated BMCs.
 - Whether a browser gives a second login window when a request that waits behind the first is given up after 35 s. The 2 minutes of decision 3 rest on it.
 - A console log that rotates, one longer than 64 KiB, and an answer of 256 KiB: the lab keeps 400 lines and never rotates, so only fixtures test them.
+- The 404 of a host with no console log, and "Operation has not read its power state yet": in the lab all 488 hosts have console lines and a power state, so only fixtures test them.
 - The time to read 100 hosts in maintenance one at a time. At 53 ms a password check (measured by Base BBUI), 200 requests take 11 s at least.
