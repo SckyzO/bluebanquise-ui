@@ -114,6 +114,13 @@ describe('runBlockedReason', () => {
       'Slurm has no fresh data: the steps cannot be checked.'
     );
   });
+
+  it('says nothing of a record step that is not there', () => {
+    const input = hostFixture('c017-mockup');
+    const steps = productionSteps({ ...input, detail: { ...input.detail, store: null } });
+    expect(runBlockedReason(steps, false)).toBeNull();
+    expect(runBlockedReason(steps, true)).toBe('Taking out of production is still running.');
+  });
 });
 
 describe('the run reducer', () => {

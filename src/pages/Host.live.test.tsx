@@ -121,6 +121,24 @@ describe.each([
     }
   });
 
+  it('lists the way back, five steps with no button', async () => {
+    const { router } = await open('c017');
+    const back = card('Back to production')!;
+    expect(back).toHaveTextContent('2 of 5 done');
+    expect(back).toHaveTextContent('Not in maintenance');
+    expect(
+      within(within(back).getByRole('list', { name: 'Steps' }))
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('.sr-only')!.textContent)
+    ).toEqual(['Step 2, failed: ', 'Step 3, blocked: ', 'Step 5, blocked: ']);
+    expect(within(back).queryAllByRole('button')).toEqual([]);
+    await act(() => router.navigate('/hosts/c017/logs'));
+    const next = document.querySelector<HTMLElement>('[data-next-line]')!;
+    expect(next).toHaveTextContent('Step 2: ');
+    expect(next).toHaveTextContent('2 of 5 done');
+    expect(within(next).queryAllByRole('button')).toEqual([]);
+  });
+
   it('has no control, no store, and nothing of the demo', async () => {
     await open('c018');
     for (const name of [/Probe now/, /^Power$/, /^Actions/, /I'm on it/, 'Add']) {
@@ -537,6 +555,45 @@ describe('the page of a host before the host list answers', () => {
     expect(screen.getByText('No host named zz9')).toBeVisible();
     expect(heading()).toHaveTextContent('zz9');
     expect(card('Metrics')).toBeNull();
+  });
+});
+
+describe('a link to the way back, when the host list answers before the packs', () => {
+  /** The page with every summary held back, and how to give them. */
+  const openBefore = async () => {
+    const held: (() => void)[] = [];
+    const late = Object.fromEntries(
+      Object.entries(SUMMARIES).map(([pack, url]) => [
+        url,
+        () =>
+          new Promise<Response>((resolve) => {
+            held.push(() => resolve(json(summaryNow(pack as PackId))));
+          }),
+      ])
+    );
+    const page = await openLive('/hosts/c017#back-to-production', late);
+    expect(said()).toBe('State unknown');
+    const give = async () => {
+      act(() => held.forEach((release) => release()));
+      await pass(2 * SECOND);
+      expect(said()).toMatch(/^Out of production/);
+    };
+    return { ...page, give };
+  };
+  const wayBack = () => screen.getByRole('heading', { name: 'Back to production' });
+
+  it("ends on the card's heading", async () => {
+    const { give } = await openBefore();
+    await give();
+    expect(wayBack()).toHaveFocus();
+  });
+
+  it('is dropped by a reader who went to another section meanwhile', async () => {
+    const { give, router } = await openBefore();
+    await act(() => router.navigate('/hosts/c017/logs'));
+    await act(() => router.navigate('/hosts/c017'));
+    await give();
+    expect(wayBack()).not.toHaveFocus();
   });
 });
 

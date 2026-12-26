@@ -17,6 +17,7 @@ import type {
 import { fold } from '../../data/nodeset';
 import {
   isStale,
+  noneLeft,
   productionSteps,
   slurmReasonParts,
   type ProductionStep,
@@ -228,10 +229,9 @@ export function nextStep(steps: readonly ProductionStep[]): { index: number; nam
   return index < 0 ? null : { index, name: STEP_NAMES[steps[index].id] };
 }
 
-/** The record written, then every probe passing, so only actions are left. */
+/** The record written, where there is a store, then every probe passing: only actions are left. */
 const isReady = (steps: ProductionStep[] | null) =>
-  steps !== null &&
-  ['record', 'probe'].every((id) => steps.find((s) => s.id === id)?.state === 'done');
+  steps !== null && noneLeft(steps, 'record', 'probe');
 
 /** Who is on the row's nodes: the item's, or a part of them. The panel's facts read it too. */
 export function whoOf(item: Item, hosts: readonly string[], board: Board): Who {

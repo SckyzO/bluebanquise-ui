@@ -51,8 +51,8 @@ export function stillRunning(kind: 'back' | 'takeOut'): string {
 /** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
 export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
   const record = steps.find((s) => s.id === 'record');
-  if (record?.state !== 'done') {
-    return `Write down what was done first (step ${steps.indexOf(record!) + 1}).`;
+  if (record !== undefined && record.state !== 'done') {
+    return `Write down what was done first (step ${steps.indexOf(record) + 1}).`;
   }
   const stale = steps.find((s) => s.state === 'unknown')?.stale;
   if (stale !== undefined) {

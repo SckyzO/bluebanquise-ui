@@ -277,6 +277,28 @@ describe('the counters', () => {
 });
 
 describe('ready to finish', () => {
+  it('needs no record on a source without a store', () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+    const probed = maintenanceNode('c220', maintenance, { probed: since + HOUR });
+    const waiting = maintenanceNode('c221', maintenance);
+    const rowsOf = ({ host, detail }: typeof probed) => {
+      const item = makeItem({ hosts: [host.name], kind: 'maintenance', maintenance });
+      const input = stagesInput({
+        items: [item],
+        board: makeBoard({}),
+        snapshot: makeSnapshot({ hosts: [host] }),
+        details: new Map<string, HostDetail>([[host.name, { ...detail, store: null }]]),
+      });
+      return stagesOf(input).rows[0]!;
+    };
+    expect(rowsOf(probed)).toMatchObject({
+      ready: 1,
+      lastUpdate: { kind: 'step', step: 4, total: 5, text: 'End maintenance' },
+    });
+    expect(rowsOf(waiting).ready).toBe(0);
+  });
+
   const since = NOW - 2 * HOUR;
   const maintenance = { since, by: 'jdoe', reason: 'DIMM B2 swap' };
   const nodes = [

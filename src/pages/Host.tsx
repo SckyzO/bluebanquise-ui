@@ -164,19 +164,17 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const { hash, search } = useLocation();
 
   // A link to #back-to-production, to a host out of production: once the card has rendered on the
-  // Overview, its heading takes the focus, which brings it into view. The hash is settled at the
-  // first render: a host not out, or a page loaded on another section, then ignores it for good, so
-  // that it does not take the focus later, when the node goes out. Once only: the card going and
-  // coming back does not call the focus again.
-  const [hashAtLoad] = useState(
-    () => hash === '#back-to-production' && out && section === 'overview'
-  );
-  const hashFocused = useRef(false);
+  // Overview, its heading takes the focus, which brings it into view. The hash counts only on a
+  // page loaded on the Overview, and until the host's state is known, which on a live site may come
+  // after the host: a host not out then, or a reader gone to another section meanwhile, drops it for
+  // good, so that it does not take the focus later, when the node goes out. Once only: the card
+  // going and coming back does not call the focus again.
+  const hashAsked = useRef(hash === '#back-to-production' && section === 'overview');
   useEffect(() => {
-    if (!hashAtLoad || hashFocused.current || section !== 'overview' || !out) return;
-    hashFocused.current = true;
-    focusHeading(cardHeading.current);
-  }, [hashAtLoad, section, out]);
+    if (!hashAsked.current || (section === 'overview' && production === 'unknown')) return;
+    hashAsked.current = false;
+    if (section === 'overview' && out) focusHeading(cardHeading.current);
+  }, [section, production, out]);
 
   // A change of section within the host: the way back to production goes to the card's heading,
   // any other link to its own link in the row. Not on mount: the page's first render is a load.

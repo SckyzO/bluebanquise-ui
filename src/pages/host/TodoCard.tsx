@@ -1,5 +1,6 @@
 // The to-do card on the Overview (spec section 4): the steps done folded in one line, then the
-// steps left, each with its number, its reason and its button, and the run of the steps left.
+// steps left, each with its number, its reason and its button, and the run of the steps left. The
+// buttons are for who can act: the rest reads the same list without them.
 import {
   Badge,
   Button,
@@ -31,6 +32,7 @@ import {
   type RefObject,
 } from 'react';
 import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { StepMark, type StepMarkTone } from '../../components/StepMark';
@@ -40,8 +42,6 @@ import type { Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
 import {
-  inMaintenance,
-  isStale,
   nextStep,
   noFreshData,
   runBlockedReason,
@@ -132,6 +132,10 @@ class FocusLoss {
 /** The color of the line under a failed step. */
 export const DANGER_LINE_TONE = 'text-red-700 dark:text-red-400';
 
+// A row of the card: a mark, the words and, for who can act, a column for the button.
+const rowGrid = (buttons: boolean) =>
+  `py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 @min-[40rem]/todo:items-center${buttons ? ' @min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto]' : ''}`;
+
 /**
  * One row of the card, a step left to do: its mark, its title and a line under it, and
  * its button. The mockup's checklist row, denser than a `StackedList` item (docs/cosmos-ports.md).
@@ -154,7 +158,7 @@ function Row({
   action?: ReactNode;
 }) {
   return (
-    <li className="py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 @min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto] @min-[40rem]/todo:items-center">
+    <li className={rowGrid(action !== undefined)}>
       {mark}
       <div className="min-w-0 @min-[64rem]/todo:flex @min-[64rem]/todo:flex-wrap @min-[64rem]/todo:items-baseline @min-[64rem]/todo:gap-x-2">
         <span className="block text-sm">{title}</span>
@@ -213,6 +217,7 @@ export function TodoCard({
   const reasonId = useId();
   const reasonBase = useId();
   const now = useSnapshot(selectNow);
+  const { canAct } = useRole();
   const timeZone = useTimeZone();
   const when = (t: number) => formatWhen(t, now, timeZone);
   const ago = (t: number) => <RelativeTime value={t} now={now} />;
@@ -402,8 +407,9 @@ export function TodoCard({
   };
 
   const doneSteps = steps.filter((s) => s.state === 'done');
-  // The maintenance is optional while the host is not in it, and Supervision is there to start it.
-  const maintOptional = !isStale(input, 'supervision') && !inMaintenance(host);
+  // The maintenance is optional while the host is not in it: End maintenance reads done, which also
+  // takes a Supervision that is there to start one.
+  const maintOptional = canAct && steps.some((s) => s.id === 'endMaint' && s.state === 'done');
 
   return (
     <div ref={sectionRef} className="@container/todo h-full">
@@ -422,31 +428,33 @@ export function TodoCard({
           </span>
         }
         action={
-          <div className="flex flex-wrap-reverse items-center justify-end gap-x-3 gap-y-1">
-            {blocked !== null && view?.going !== true && (
-              <p id={reasonId} className="text-xs text-(--color-text-secondary)">
-                {blocked}
-              </p>
-            )}
-            {!going && (
-              <Button
-                variant="soft"
-                size="sm"
-                data-run
-                disabled={blocked !== null}
-                aria-describedby={blocked === null || view?.going === true ? undefined : reasonId}
-                onClick={onRun}
-              >
-                Run the remaining steps
-              </Button>
-            )}
-            <RunLine view={view} onStop={onStop} afterStop={afterStop} />
-          </div>
+          canAct ? (
+            <div className="flex flex-wrap-reverse items-center justify-end gap-x-3 gap-y-1">
+              {blocked !== null && view?.going !== true && (
+                <p id={reasonId} className="text-xs text-(--color-text-secondary)">
+                  {blocked}
+                </p>
+              )}
+              {!going && (
+                <Button
+                  variant="soft"
+                  size="sm"
+                  data-run
+                  disabled={blocked !== null}
+                  aria-describedby={blocked === null || view?.going === true ? undefined : reasonId}
+                  onClick={onRun}
+                >
+                  Run the remaining steps
+                </Button>
+              )}
+              <RunLine view={view} onStop={onStop} afterStop={afterStop} />
+            </div>
+          ) : undefined
         }
       >
         {doneSteps.length > 0 && (
           <div
-            className={`py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5 @min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto] @min-[40rem]/todo:items-center ${doneSteps.length < steps.length ? 'border-b border-gray-100 dark:border-white/5' : ''}`}
+            className={`${rowGrid(canAct)} ${doneSteps.length < steps.length ? 'border-b border-gray-100 dark:border-white/5' : ''}`}
           >
             <StepMark tone="done">
               <Check className="size-3.5" strokeWidth={2.5} />
@@ -508,33 +516,35 @@ export function TodoCard({
                   danger={step.state === 'failed' && !inFlight}
                   action={
                     // Step 1's two buttons sit side by side and wrap.
-                    <div className="flex flex-wrap gap-2">
-                      {BUTTONS[step.id].map((button) => (
-                        <Button
-                          key={actionOf(button)}
-                          variant={isNext ? 'primary' : 'secondary'}
-                          intent={
-                            step.id === 'drain' && step.state === 'todo' ? 'danger' : undefined
-                          }
-                          size="sm"
-                          icon={button.icon}
-                          data-step-button={step.id}
-                          data-step-action={actionOf(button)}
-                          ref={loss.ref(step.id)}
-                          disabled={disabled}
-                          aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
-                          onClick={() => {
-                            if ('dialog' in button) {
-                              onOpen(button.dialog, returnFocusFor(step.id, button.dialog));
-                            } else {
-                              onProbe();
+                    canAct ? (
+                      <div className="flex flex-wrap gap-2">
+                        {BUTTONS[step.id].map((button) => (
+                          <Button
+                            key={actionOf(button)}
+                            variant={isNext ? 'primary' : 'secondary'}
+                            intent={
+                              step.id === 'drain' && step.state === 'todo' ? 'danger' : undefined
                             }
-                          }}
-                        >
-                          {button.label}
-                        </Button>
-                      ))}
-                    </div>
+                            size="sm"
+                            icon={button.icon}
+                            data-step-button={step.id}
+                            data-step-action={actionOf(button)}
+                            ref={loss.ref(step.id)}
+                            disabled={disabled}
+                            aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
+                            onClick={() => {
+                              if ('dialog' in button) {
+                                onOpen(button.dialog, returnFocusFor(step.id, button.dialog));
+                              } else {
+                                onProbe();
+                              }
+                            }}
+                          >
+                            {button.label}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : undefined
                   }
                 />
               );

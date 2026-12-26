@@ -212,7 +212,7 @@ export interface ProductionStep {
   state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
   /** Why a blocked step cannot be done yet. */
   blockedBy?: string;
-  /** The pack that has no fresh data for an unknown step, and the time of its last data. */
+  /** The pack that says nothing of the host for an unknown step, and the time of its last data. */
   stale?: { pack: 'supervision' | 'slurm'; since: LastData };
   /** The record step once done: the record that did it. */
   record?: ProductionRecord;
@@ -249,24 +249,41 @@ export function productionRecord(input: HostInput): ProductionRecord | null {
   return newest;
 }
 
+/** A host Supervision watches, or one it has said nothing fresh of: then it may well watch it. */
+function hasSupervisionStep(input: HostInput): boolean {
+  if (!isInstalled(input.sources.supervision)) return false;
+  return input.detail.host.packs.supervision !== undefined || isStale(input, 'supervision');
+}
+
+/**
+ * Every one of `ids` that the list has is done: what a step waits for. A step that is not there
+ * blocks nothing.
+ */
+export function noneLeft(steps: readonly ProductionStep[], ...ids: StepId[]): boolean {
+  return steps.every((s) => !ids.includes(s.id) || s.state === 'done');
+}
+
 /** A node Slurm lists, or whose Slurm says nothing fresh: then it may well be one. */
 function hasSlurmStep(input: HostInput): boolean {
+  if (!isInstalled(input.sources.slurm)) return false;
   return input.detail.host.slurm !== null || isStale(input, 'slurm');
 }
 
 /**
- * The steps of the way back, each computed from the state: done when its target holds. On a Slurm
- * node, Drain, the record, the probes, the acknowledge, the end of maintenance and Resume; with
- * no Slurm, the four in the middle. Neither Drain nor the record gates another step.
+ * The steps of the way back, each computed from the state: done when its target holds. Drain, the
+ * record, the probes, the acknowledge, the end of maintenance and Resume, less what the host does
+ * not have: Drain and Resume outside Slurm, the record on a source without a store, the three in the
+ * middle where Supervision does not watch the host. Neither Drain nor the record gates another step.
  */
 export function productionSteps(input: HostInput): ProductionStep[] {
   const { host, supervision } = input.detail;
   const record = productionRecord(input);
   const steps: ProductionStep[] = [];
 
-  // A step on a pack with no fresh data is unknown: not done, not blocked.
+  // A step on a pack with no fresh data, or on a host that Supervision has not given yet, is
+  // unknown: not done, not blocked.
   const unknown = (id: StepId, pack: 'supervision' | 'slurm'): ProductionStep | null =>
-    isStale(input, pack)
+    isStale(input, pack) || (pack === 'supervision' && supervision === null)
       ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } }
       : null;
 
@@ -277,64 +294,65 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     );
   }
 
-  steps.push(
-    record !== null
-      ? { id: 'record', state: 'done', record }
-      : {
-          id: 'record',
-          state: 'todo',
-          ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
-        }
-  );
+  // No record on a source without a store: nothing could write it.
+  if (input.detail.store !== null) {
+    steps.push(
+      record !== null
+        ? { id: 'record', state: 'done', record }
+        : {
+            id: 'record',
+            state: 'todo',
+            ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
+          }
+    );
+  }
 
-  // What a step waits for is read by id: the record and Drain are never among them.
-  const doneBefore = (...ids: StepId[]) =>
-    ids.every((id) => steps.find((s) => s.id === id)?.state === 'done');
+  if (hasSupervisionStep(input)) {
+    // Nothing read passes nothing.
+    const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
+    const passing = probes.length > 0 && probes.every((p) => p.ok === true);
+    // A pass from before the record proves nothing.
+    const afterRecord = lastProbe !== null && (record === null || lastProbe > record.at);
+    const failing = probes.filter((p) => p.ok === false);
+    steps.push(
+      unknown('probe', 'supervision') ??
+        (passing && afterRecord
+          ? { id: 'probe', state: 'done' }
+          : afterRecord && failing.length > 0
+            ? { id: 'probe', state: 'failed', failing }
+            : { id: 'probe', state: 'todo' })
+    );
 
-  // Nothing read passes nothing.
-  const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
-  const passing = probes.length > 0 && probes.every((p) => p.ok === true);
-  // A pass from before the record proves nothing.
-  const afterRecord = lastProbe !== null && (record === null || lastProbe > record.at);
-  const failing = probes.filter((p) => p.ok === false);
-  steps.push(
-    unknown('probe', 'supervision') ??
-      (passing && afterRecord
-        ? { id: 'probe', state: 'done' }
-        : afterRecord && failing.length > 0
-          ? { id: 'probe', state: 'failed', failing }
-          : { id: 'probe', state: 'todo' })
-  );
+    steps.push(
+      unknown('ack', 'supervision') ??
+        (!host.latched
+          ? { id: 'ack', state: 'done' }
+          : noneLeft(steps, 'probe')
+            ? { id: 'ack', state: 'todo' }
+            : {
+                id: 'ack',
+                state: 'blocked',
+                blockedBy: 'Probes still fail: acknowledge once they pass.',
+              })
+    );
 
-  steps.push(
-    unknown('ack', 'supervision') ??
-      (!host.latched
-        ? { id: 'ack', state: 'done' }
-        : doneBefore('probe')
-          ? { id: 'ack', state: 'todo' }
-          : {
-              id: 'ack',
-              state: 'blocked',
-              blockedBy: 'Probes still fail: acknowledge once they pass.',
-            })
-  );
-
-  steps.push(
-    unknown('endMaint', 'supervision') ??
-      (!inMaintenance(host)
-        ? { id: 'endMaint', state: 'done' }
-        : doneBefore('probe', 'ack')
-          ? { id: 'endMaint', state: 'todo' }
-          : {
-              id: 'endMaint',
-              state: 'blocked',
-              blockedBy:
-                'Once the probes pass and the error is acknowledged: the loop takes the host back at once.',
-            })
-  );
+    steps.push(
+      unknown('endMaint', 'supervision') ??
+        (!inMaintenance(host)
+          ? { id: 'endMaint', state: 'done' }
+          : noneLeft(steps, 'probe', 'ack')
+            ? { id: 'endMaint', state: 'todo' }
+            : {
+                id: 'endMaint',
+                state: 'blocked',
+                blockedBy:
+                  'Once the probes pass and the error is acknowledged: the loop takes the host back at once.',
+              })
+    );
+  }
 
   if (hasSlurmStep(input)) {
-    const clear = doneBefore('probe', 'ack', 'endMaint');
+    const clear = noneLeft(steps, 'probe', 'ack', 'endMaint');
     steps.push(
       unknown('resume', 'slurm') ??
         (clear

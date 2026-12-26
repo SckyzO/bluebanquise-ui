@@ -649,16 +649,19 @@ describe('a host whose parts are missing', () => {
     return { ...input, events: [], detail: { ...input.detail, supervision: null, store: null } };
   };
 
-  it('has no step done for want of an answer', () => {
-    const steps = Object.fromEntries(
-      productionSteps(bare('c017-mockup')).map((s) => [s.id, s.state])
-    );
-    expect(steps).toMatchObject({
-      record: 'todo',
-      probe: 'todo',
-      ack: 'blocked',
-      endMaint: 'blocked',
-      resume: 'blocked',
+  it("says Supervision's three steps are unknown until it gives the host", () => {
+    const steps = productionSteps(bare('c017-mockup'));
+    const unread = { state: 'unknown', stale: { pack: 'supervision', since: null } };
+    expect(steps.filter(bySupervision)).toEqual([
+      { id: 'probe', ...unread },
+      { id: 'ack', ...unread },
+      { id: 'endMaint', ...unread },
+    ]);
+    // Slurm speaks for itself, and Resume waits for what nothing has said.
+    expect(steps.find((s) => s.id === 'drain')?.state).toBe('done');
+    expect(steps.find((s) => s.id === 'resume')).toMatchObject({
+      state: 'blocked',
+      blockedBy: 'Once Supervision is clear.',
     });
   });
 
@@ -667,6 +670,95 @@ describe('a host whose parts are missing', () => {
     expect(productionRecord(input)).toBeNull();
     expect(dataAt(input, 'supervision')).toBeNull();
     expect(leftProductionAt(input)).toBe(input.detail.host.slurmReasonAt);
+  });
+});
+
+describe('without a store', () => {
+  const unstored = (input: HostInput): HostInput => ({
+    ...input,
+    detail: { ...input.detail, store: null },
+  });
+
+  it('has no record step: five on a Slurm node, three elsewhere', () => {
+    expect(productionSteps(unstored(hostFixture('c017'))).map((s) => s.id)).toEqual([
+      'drain',
+      'probe',
+      'ack',
+      'endMaint',
+      'resume',
+    ]);
+    expect(productionSteps(unstored(hostFixture('io01'))).map((s) => s.id)).toEqual([
+      'probe',
+      'ack',
+      'endMaint',
+    ]);
+    expect(productionRecord(unstored(hostFixture('c017')))).toBeNull();
+  });
+
+  it('asks no record of the probes, whatever the pass is older than', () => {
+    const at = hostFixture('c330').now;
+    const noted = bend(hostFixture('c330'), {
+      ok: true,
+      lastProbe: at - 1000,
+      notes: [{ text: 'fixed', by: 'a', at }],
+    });
+    expect(stepOf(noted, 'probe')?.state).toBe('todo');
+    expect(stepOf(unstored(noted), 'probe')?.state).toBe('done');
+  });
+
+  it('gives no hint of a note', () => {
+    const lost = bend(hostFixture('c330'), { events: [], host: { slurmReasonAt: null } });
+    expect(productionSteps(lost).some((s) => s.hint !== undefined)).toBe(true);
+    expect(productionSteps(unstored(lost)).some((s) => s.hint !== undefined)).toBe(false);
+  });
+});
+
+describe('a step that is not there', () => {
+  /** A drained node with no `packs.supervision`, on a site that has Supervision or not. */
+  const unwatched = (): HostInput => {
+    const input = hostFixture('c098');
+    const packs = { ...input.detail.host.packs };
+    delete packs.supervision;
+    const host = { ...input.detail.host, packs };
+    return { ...input, detail: { ...input.detail, host, supervision: null, store: null } };
+  };
+
+  it.each([
+    [
+      'a site without Supervision',
+      () => {
+        const input = without(hostFixture('c098'), 'supervision');
+        return { ...input, detail: { ...input.detail, supervision: null, store: null } };
+      },
+    ],
+    ['a host that Supervision does not watch', unwatched],
+  ])('blocks nothing on %s', (_, input) => {
+    expect(ids(input())).toEqual(['drain:done', 'resume:todo']);
+  });
+
+  // Whatever the host still says of a pack, a site that does not have it has none of its steps.
+  it.each([
+    ['supervision', ['drain', 'record', 'resume']],
+    ['slurm', ['record', 'probe', 'ack', 'endMaint']],
+  ] as const)('lists no step of %s where it is not installed', (pack, left) => {
+    const input = hostFixture('c017');
+    const source = { ...input.sources[pack], asOf: 0, failure: ABSENT };
+    const gone = { ...input, sources: { ...input.sources, [pack]: source } };
+    expect(gone.detail.host.packs[pack]).toBeDefined();
+    expect(gone.detail.host.slurm).not.toBeNull();
+    expect(productionSteps(gone).map((s) => s.id)).toEqual(left);
+  });
+
+  it('is unknown, not absent, while Supervision has never answered', () => {
+    // On a live site a pack that never answered leaves no key on the host.
+    const input = unwatched();
+    const { supervision } = hostFixture('never-supervision', 'c098').sources;
+    const silent = { ...input, sources: { ...input.sources, supervision } };
+    expect(ids(silent).filter((s) => s.endsWith(':unknown'))).toEqual([
+      'probe:unknown',
+      'ack:unknown',
+      'endMaint:unknown',
+    ]);
   });
 });
 
