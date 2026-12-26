@@ -1,0 +1,144 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { SlurmHosts, SupervisionHostDetail } from '../../../src/data/wire';
+import { control } from '../lab';
+import { JDOE, propose, read, send } from './helpers';
+
+// The page of a host on a live site, on the hosts of the lab.
+
+test.use({ httpCredentials: JDOE });
+
+const sections = (page: Page) => page.getByRole('navigation', { name: 'Host sections' });
+
+/** Every line of a console: the viewer draws those in view only, so it is scrolled through. */
+const consoleLines = (log: Locator) =>
+  log.evaluate(async (scroller) => {
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const lines: string[] = [];
+    for (let top = 0; ; top += scroller.clientHeight) {
+      scroller.scrollTop = top;
+      await drawn();
+      // Not the hidden row that the viewer measures.
+      const rows = scroller.querySelectorAll<HTMLElement>(
+        ':scope > div:not([aria-hidden]) > [data-index]'
+      );
+      for (const row of rows) lines[Number(row.dataset.index)] = row.textContent!;
+      if (top + scroller.clientHeight >= scroller.scrollHeight) {
+        return Array.from(lines, (line) => line ?? null);
+      }
+    }
+  });
+
+test('shows the charts of a host, and the GPUs of one that has some', async ({ page }) => {
+  /** A curve through two points at least. */
+  const CURVE = /^M[^A-Z]+[A-Z]/;
+  // On a lab that has just started: two scrapes 15 s apart, then two points 5 s apart.
+  const DRAWN = { timeout: 60_000 };
+  test.setTimeout(120_000);
+  await page.goto('hosts/c017/metrics');
+  for (const key of ['cpu', 'memory', 'temperature', 'powerW']) {
+    const curve = page.locator(`[data-metric="${key}"] .recharts-area-curve`);
+    await expect(curve, key).toHaveAttribute('d', CURVE, DRAWN);
+  }
+  // Prometheus has answered, and has no GPU of it: the host has no such page.
+  await expect(sections(page).getByRole('link', { name: 'Metrics', exact: true })).toBeVisible();
+  await expect(sections(page).getByRole('link', { name: /^GPUs/ })).toHaveCount(0);
+
+  await page.goto('hosts/g042/gpus');
+  const gpus = page.getByRole('region', { name: 'GPUs', exact: true });
+  const rows = gpus.getByRole('row').filter({ hasText: /^GPU \d/ });
+  await expect(rows).toHaveCount(4);
+  // Its temperature, its memory of its capacity and its power.
+  for (const row of await rows.all()) {
+    await expect(row).toContainText(/\d+ °C.*\d+ \/ \d+ GB.*\d+ W/);
+  }
+  const lines = gpus.locator('[data-gpu-metric="gpuTemperature"] .recharts-area-curve');
+  await expect(lines).toHaveCount(4);
+});
+
+test.describe('a node that is reset', () => {
+  let reset: string | null = null;
+  /** Booted: it answers again, and Slurm has it idle or at work. */
+  async function up(node: string) {
+    await expect
+      .poll(
+        async () => {
+          const res = await control('expected');
+          const { not_answering } = (await res.json()) as { not_answering: string[] };
+          const { hosts } = await read<SlurmHosts>('slurm/api/hosts');
+          return (
+            !not_answering.includes(node) && hosts.find(({ host }) => host === node)!.state === 'ok'
+          );
+        },
+        { timeout: 45_000 }
+      )
+      .toBe(true);
+  }
+
+  // The tests share one site: none leaves a node that boots.
+  test.afterEach(async () => {
+    if (reset !== null) await up(reset);
+    reset = null;
+  });
+
+  test('keeps the lines its console had, and adds those of the boot', async ({ page }) => {
+    test.setTimeout(150_000);
+    // A compute node that runs no job: the reset ends none.
+    const { hosts } = await read<SlurmHosts>('slurm/api/hosts');
+    const idle = hosts.filter((h) => /^c\d+$/.test(h.host) && h.slurm_state === 'idle');
+    const node = idle[0]!.host;
+    const readOn: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      // Not the page's own address, which ends the same.
+      if (url.pathname.endsWith(`/operation/api/hosts/${node}/console`)) readOn.push(url.search);
+    });
+    await page.goto(`hosts/${node}/console`);
+    const log = page.getByRole('log', { name: `Console of ${node}` });
+    await expect(log).toContainText('<ConMan>');
+    const before = await consoleLines(log);
+    expect(before).not.toContain(null);
+
+    // Before it is sent: a lost answer must not leave the next test a node that boots.
+    reset = node;
+    await send('operation/api/power', { hosts: node, action: 'reset' });
+    await expect(async () => {
+      const lines = await consoleLines(log);
+      expect(lines.slice(0, before.length)).toEqual(before);
+      const boot = lines.slice(before.length);
+      expect(boot.join('\n')).toContain('BIOS initialization');
+      expect(boot.at(-1)).toContain(`${node} login:`);
+    }).toPass({ timeout: 45_000 });
+    // The page read on from where it was, and did not ask for the whole log again.
+    expect(readOn.filter((search) => search === '')).toHaveLength(1);
+    expect(readOn.filter((search) => search.startsWith('?offset=')).length).toBeGreaterThan(0);
+  });
+});
+
+test.describe('the probes of a host', () => {
+  test.afterEach(() => propose(true));
+
+  test('are listed with their sources, and without them on the packs of today', async ({
+    page,
+  }) => {
+    const { probes: pass } = await read<SupervisionHostDetail>('supervision/api/hosts/c017');
+    // The probes of the pass, then its SSH gate and its drift check where it ran them.
+    const checks =
+      Object.keys(pass!.probes).length + (pass!.ssh === null ? 0 : 1) + (pass!.drift ? 1 : 0);
+    expect(checks).toBeGreaterThan(0);
+    const panel = page.getByRole('region', { name: 'Probes', exact: true });
+    const rows = panel.getByRole('group', { name: 'Probes' }).getByRole('listitem');
+    const sources = page.getByRole('region', { name: 'Where the probes come from' });
+    await page.goto('hosts/c017/probes');
+    await expect(rows).toHaveCount(checks);
+    await expect(sources).toBeVisible();
+
+    await propose(false);
+    const config = page.waitForResponse((r) => r.url().endsWith('/api/hosts/c017/config'));
+    await page.reload();
+    expect((await config).status()).toBe(404);
+    await expect(rows).toHaveCount(checks);
+    await expect(panel).toContainText(`${checks} checks`);
+    await expect(sources).toHaveCount(0);
+  });
+});
