@@ -123,6 +123,29 @@ describe('ResultView', () => {
     expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
   });
 
+  it('a batch left unsent fails its nodes with why, and ends the result', () => {
+    const hosts = names(9);
+    const { publish, onRetry } = mountResult({
+      ...sentDrain(hosts),
+      key: 'powerReset',
+      batches: [
+        { hosts: names(8), due: SENT_AT, sentAt: SENT_AT, job: 'j-1', refused: null },
+        {
+          hosts: names(1, 9),
+          due: SENT_AT + BATCH_GAP_MS,
+          sentAt: null,
+          job: null,
+          refused: NOT_SENT_ROLE,
+        },
+      ],
+    });
+    publish(Object.fromEntries(names(8).map((h) => [h, { ok: true, detail: 'reset' }])));
+    expect(row('c009')).toHaveTextContent(`c009Failed: ${NOT_SENT_ROLE}`);
+    expect(row('c009')).toHaveAttribute('data-status', 'failed');
+    fireEvent.click(within(row('c009')).getByRole('button', { name: 'Retry c009' }));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c009']);
+  });
+
   it('a batched power change offers no Retry while a batch is left to go', () => {
     vi.useFakeTimers();
     const { publish } = mountSent(itemOf('powerReset', names(17)), 'Power reset 17 nodes', '17');
@@ -247,8 +270,10 @@ describe('ResultView', () => {
   });
 
   it('96 done rows scroll in the dialog, whose body is a tab stop while it scrolls', () => {
-    // jsdom lays nothing out: what holds the rows gets its height, and they overflow it.
-    const holdsRows = (el: Element) => el.querySelector(':scope > ul[aria-label="Nodes"]') !== null;
+    // jsdom lays nothing out: the body, around the box of the list, gets its height, and the rows
+    // overflow it.
+    const holdsRows = (el: Element) =>
+      el.querySelector(':scope > div > ul[aria-label="Nodes"]') !== null;
     const content = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (
       this: Element
     ) {
@@ -269,7 +294,7 @@ describe('ResultView', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(96);
     // All done: no Retry among the rows, so what scrolls takes the keyboard itself.
     expect(within(list).queryByRole('button')).not.toBeInTheDocument();
-    expect(list.parentElement).toHaveAttribute('tabindex', '0');
+    expect(list.parentElement?.parentElement).toHaveAttribute('tabindex', '0');
   });
 
   it('the journal line', () => {
@@ -301,6 +326,9 @@ describe('ResultView', () => {
     expect(row('c001')).toHaveTextContent('c001Not done yet: Batch 1 of 3, at 11:21:00');
     expect(row('c009')).toHaveTextContent('c009Not done yet: Batch 2 of 3, at 11:21:10');
     expect(row('c017')).toHaveTextContent('c017Not done yet: Batch 3 of 3, at 11:21:20');
+    // Only the batch that went runs: the others wait for their time.
+    expect(row('c001')).toHaveAttribute('data-status', 'running');
+    expect(row('c009')).toHaveAttribute('data-status', 'pending');
 
     // Batch 2 goes as job j-power-2: its results come from that job.
     act(() => void vi.advanceTimersByTime(BATCH_GAP_MS));
