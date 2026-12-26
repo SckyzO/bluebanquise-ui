@@ -768,6 +768,69 @@ describe('the states of the hosts, when the packs could not be asked', () => {
     expect(isGray(site.snapshot(), 'slurm')).toBe(true);
   });
 
+  it('stay when an answer from before a second pause comes after it', async () => {
+    const site = await read();
+    let release = () => {};
+    site.hide(true);
+    await pass(5 * MINUTE);
+    site.answers[SUMMARIES.slurm] = async (query, signal) => {
+      const answer = await fresh('slurm')(query, signal);
+      return new Promise((resolve) => (release = () => resolve(answer)));
+    };
+    site.hide(false);
+    await pass(2 * SECOND);
+    site.answers[SUMMARIES.slurm] = fresh('slurm');
+    sleep(5 * MINUTE);
+    const woken = Date.now();
+    await pass(2 * SECOND);
+    release();
+    await pass(MINUTE);
+    expect(site.snapshot().sources.slurm.asOf).toBeGreaterThan(woken);
+    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+  });
+
+  it.each([
+    ['fails before any tick, and the network is back 8 s after', 0, true],
+    ['fails after some ticks, and the network is back 8 s after', 2 * SECOND, true],
+    ['fails, until two asked since have failed too', 0, false],
+  ])('stay when the question that the sleep cut %s', async (_, late, back) => {
+    const site = await read();
+    let cut = () => {};
+    site.answers[SUMMARIES.slurm] = (query, signal) =>
+      new Promise((resolve) => (cut = () => resolve(down(query, signal))));
+    await pass(30 * SECOND);
+    site.answers[SUMMARIES.slurm] = down;
+    sleep(5 * MINUTE);
+    await pass(late);
+    cut();
+    await pass(8 * SECOND - late);
+    if (back) site.answers[SUMMARIES.slurm] = fresh('slurm');
+    await pass(21 * SECOND);
+    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+    site.snapshots.length = 0;
+    await pass(MINUTE);
+    if (back) for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+    else expect(isGray(site.snapshots[3]!, 'slurm')).toBe(true);
+  });
+
+  it('stay when a question from before the sleep is given up on waking, for 35 s at most', async () => {
+    // Half a second late, it is given up between two ticks.
+    const site = await read({ [SUMMARIES.slurm]: after(SECOND / 2, fresh('slurm')) });
+    site.answers[SUMMARIES.slurm] = hang;
+    await pass(MINUTE);
+    const left = site.requests.filter(({ path }) => path === SUMMARIES.slurm).at(-1)!.at;
+    await pass(left + READ_TIMEOUT_MS - Date.now() - 200);
+    expect(gray(site.snapshot(), 'slurm')).toBe(0);
+    sleep(5 * MINUTE);
+    await pass(200);
+    site.snapshots.length = 0;
+    await pass(READ_TIMEOUT_MS - 2 * SECOND);
+    expect(site.snapshot().reads.slurmSummary.failure).toMatchObject({ kind: 'down', count: 2 });
+    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+    await pass(4 * SECOND);
+    expect(isGray(site.snapshot(), 'slurm')).toBe(true);
+  });
+
   it('stay when the question that the sleep cut fails, and turn gray when it is refused', async () => {
     for (const [answer, isRefused] of [
       [down, false],

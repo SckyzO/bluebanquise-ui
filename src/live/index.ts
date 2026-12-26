@@ -15,8 +15,9 @@ import {
   type Refresh,
 } from '../data/normalize';
 import { addressesOf } from '../data/normalize/federator';
-import { holds, NO_PARTS, type Part } from '../data/normalize/parts';
+import { isSilence, NO_PARTS, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
+import { isSilent } from '../data/packs';
 import { ReadError } from '../data/readError';
 import type { Actions, DataSource, StoreActions } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
@@ -129,12 +130,6 @@ function ofAnswer<T, R>(poller: Poller<T>, compute: (data: T) => R): () => R | n
     return last.made;
   };
 }
-
-/**
- * Whether a summary is known to fail. Not one that was not asked, while a list of its pack has it
- * left alone.
- */
-const isSilent = ({ failure }: Part<SummaryV1>) => holds(failure) && !failure.unasked;
 
 /** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
 function tell(listeners: ReadonlySet<() => void>) {
@@ -286,8 +281,8 @@ export function createLiveSource({
    * `at` is the site's time when a hidden tab or a machine that slept stopped the reads, for the
    * packs that answered until then: their hosts are judged at that time, not at `now`, until the
    * summary answers or is silent. Else they would all be gray on return, for the second the packs
-   * take, or until the network of a laptop is back. `question` is the last one asked by then, whose
-   * answer says nothing of the time since. `shownMs` is how long the tab has been shown since, in
+   * take, or until the network of a laptop is back. `question` is the last one asked before the
+   * last pause: its answer or its silence says nothing of the time since. `shownMs` is how long the tab has been shown since, in
    * all: a look too short for an answer or a failure must not keep the states for ever.
    */
   const keptStates = new Map<PackId, { at: number; question: number; shownMs: number }>();
@@ -302,15 +297,22 @@ export function createLiveSource({
 
   /** After each answer and each failure of a summary. */
   function summaryRead(pack: PackId) {
+    // First: after a sleep it asks the next question.
+    const question = questions[pack];
+    awake();
     const before = given[pack];
     const part = summaries[pack].part();
     const { data, failure } = part;
     const kept = keptStates.get(pack);
-    // A failure keeps the data it had, and so does a lone 404: other data is an answer.
-    const isAnswer = data !== before.data;
-    if (kept && (isSilent(part) || (isAnswer && questions[pack] > kept.question))) {
-      keptStates.delete(pack);
-    } else if (kept && isAnswer) summaries[pack].refresh();
+    if (kept) {
+      const since = question - kept.question;
+      // A failure keeps the data it had, and so does a lone 404: other data is an answer.
+      const isAnswer = data !== before.data;
+      const isRefusal = failure !== null && (!isSilence(failure.kind) || failure.refusedLogin);
+      const isOver = isAnswer ? since > 0 : isSilent(part) && (since > 1 || isRefusal);
+      if (isOver) keptStates.delete(pack);
+      else if (isAnswer) summaries[pack].refresh();
+    }
     if (isAbsent(before) && failure?.kind === 'down' && !failure.refusedLogin) return;
     given[pack] = part;
     if (isAbsent(part)) {
@@ -451,9 +453,13 @@ export function createLiveSource({
   function keepStates() {
     if (listeners.size === 0) return;
     for (const pack of PACKS) {
-      // One known to be silent turns gray with its age, and one kept already keeps its first time.
-      if (isSilent(given[pack]) || keptStates.has(pack)) continue;
-      keptStates.set(pack, { at: lastRun.siteAt, question: questions[pack], shownMs: 0 });
+      const question = questions[pack];
+      const kept = keptStates.get(pack);
+      // One kept already keeps its first time, and one known to be silent turns gray with its age.
+      if (kept) kept.question = question;
+      else if (!isSilent(given[pack])) {
+        keptStates.set(pack, { at: lastRun.siteAt, question, shownMs: 0 });
+      }
     }
   }
 
