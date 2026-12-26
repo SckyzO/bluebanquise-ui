@@ -123,6 +123,29 @@ describe('ResultView', () => {
     expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
   });
 
+  it('a batch left unsent fails its nodes with why, and ends the result', () => {
+    const hosts = names(9);
+    const { publish, onRetry } = mountResult({
+      ...sentDrain(hosts),
+      key: 'powerReset',
+      batches: [
+        { hosts: names(8), due: SENT_AT, sentAt: SENT_AT, job: 'j-1', refused: null },
+        {
+          hosts: names(1, 9),
+          due: SENT_AT + BATCH_GAP_MS,
+          sentAt: null,
+          job: null,
+          refused: NOT_SENT_ROLE,
+        },
+      ],
+    });
+    publish(Object.fromEntries(names(8).map((h) => [h, { ok: true, detail: 'reset' }])));
+    expect(row('c009')).toHaveTextContent(`c009Failed: ${NOT_SENT_ROLE}`);
+    expect(row('c009')).toHaveAttribute('data-status', 'failed');
+    fireEvent.click(within(row('c009')).getByRole('button', { name: 'Retry c009' }));
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(['c009']);
+  });
+
   it('a batched power change offers no Retry while a batch is left to go', () => {
     vi.useFakeTimers();
     const { publish } = mountSent(itemOf('powerReset', names(17)), 'Power reset 17 nodes', '17');
