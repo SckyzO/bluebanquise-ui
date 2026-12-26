@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { AppLink } from '../app/AppLink';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import type { Host, ProbeGroup, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
-import { nodeGridStateClass } from '@sckyzo/cosmos-react';
+import { LinkProvider, nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
 import { Hosts } from './Hosts';
 
@@ -19,9 +20,14 @@ function Location() {
   return <output aria-label="Location">{pathname + search}</output>;
 }
 
-function SetSearch() {
+function Navigation() {
   const navigate = useNavigate();
-  return <button onClick={() => void navigate('/hosts?q=c')}>Set the search</button>;
+  return (
+    <>
+      <button onClick={() => void navigate('/hosts?q=c')}>Set the search</button>
+      <button onClick={() => void navigate(-1)}>Go back</button>
+    </>
+  );
 }
 
 function renderHosts(
@@ -33,12 +39,14 @@ function renderHosts(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
         <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="/hosts" element={<Hosts />} />
-            <Route path="/hosts/:name" element={<p>Host page</p>} />
-          </Routes>
+          <LinkProvider component={AppLink}>
+            <Routes>
+              <Route path="/hosts" element={<Hosts />} />
+              <Route path="/hosts/:name" element={<p>Host page</p>} />
+            </Routes>
+          </LinkProvider>
           <Location />
-          <SetSearch />
+          <Navigation />
         </MemoryRouter>
       </RoleContext>
     </DataSourceProvider>
@@ -389,6 +397,166 @@ describe('the tabs and the group filter', () => {
     expect(bodyRows()).toHaveLength(50);
     expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
     expect(held.queryProbeGroups).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the table across the tabs, the filters and an error', () => {
+  const tab = (name: RegExp) => screen.getByRole('tab', { name });
+  const names = () => bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+  const page = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Page )?${n}$`) });
+  const sortOn = (label: string) =>
+    fireEvent.click(
+      within(screen.getByRole('columnheader', { name: new RegExp(label) })).getByRole('button', {
+        name: label,
+      })
+    );
+  const pickSlurm = (state: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: state }));
+  };
+  const list = () => screen.getByRole('group', { name: 'Host list' });
+  const location = () => screen.getByRole('status', { name: 'Location' });
+
+  /** The page with its groups read, or refused as many times as `failures` says first. */
+  async function open(path: string, failures = 0) {
+    const real = createSimulatorSource();
+    let left = failures;
+    const queryProbeGroups = () =>
+      left-- > 0 ? Promise.reject(new Error('The groups are away.')) : real.queryProbeGroups();
+    await act(async () => {
+      renderHosts(path, 'operator', { ...real, queryProbeGroups });
+    });
+  }
+
+  it('comes back from the Groups tab with its sort, its page and its column filters', async () => {
+    await open('/hosts');
+    pickSlurm('Idle');
+    sortOn('Host');
+    sortOn('Host');
+    fireEvent.click(page(2));
+    const before = names();
+    fireEvent.click(tab(/^Groups/));
+    expect(screen.queryByRole('group', { name: 'State' })).toBeNull();
+    fireEvent.click(tab(/^Hosts/));
+    expect(page(2)).toHaveAttribute('aria-current', 'page');
+    expect(names()).toEqual(before);
+  });
+
+  it('opens a group from the Groups tab without the column filters, in the same order', async () => {
+    await open('/hosts');
+    pickSlurm('Not a Slurm node');
+    sortOn('Host');
+    sortOn('Host');
+    fireEvent.click(tab(/^Groups/));
+    fireEvent.click(screen.getAllByRole('link', { name: 'rack_g03' })[0]!);
+    expect(screen.getByText('16 of 488 hosts')).toBeInTheDocument();
+    expect(names()).toEqual(Array.from({ length: 16 }, (_, i) => `g0${String(48 - i)}`));
+  });
+
+  it('opens the group that was already picked without the column filters too', async () => {
+    await open('/hosts?group=rack_g03');
+    pickSlurm('Not a Slurm node');
+    expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
+    fireEvent.click(tab(/^Groups/));
+    fireEvent.click(screen.getAllByRole('link', { name: 'rack_g03' })[0]!);
+    expect(names()).toHaveLength(16);
+  });
+
+  it('gives the Groups tab back its kind, its search and its sort, after a group or a tab', async () => {
+    await open('/hosts?tab=groups');
+    fireEvent.click(chip('Function'));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fn_' } });
+    sortOn('Group');
+    sortOn('Group');
+    const before = names();
+    expect(before).toHaveLength(6);
+    expect(before).toEqual([...before].sort().reverse());
+    const kept = () => {
+      expect(chip('Function')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('searchbox')).toHaveValue('fn_');
+      expect(names()).toEqual(before);
+    };
+    fireEvent.click(tab(/^Hosts/));
+    // The search of the hosts is another one.
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    fireEvent.click(tab(/^Groups/));
+    kept();
+    fireEvent.click(screen.getAllByRole('link', { name: 'fn_gpu' })[0]!);
+    expect(location()).toHaveTextContent(/^\/hosts\?group=fn_gpu$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(location()).toHaveTextContent(/^\/hosts\?tab=groups$/);
+    kept();
+  });
+
+  it.each([
+    [
+      'the group',
+      '/hosts?group=fn_compute',
+      () => screen.getByRole('button', { name: /^Remove Group/ }),
+    ],
+    [
+      'the node set',
+      '/hosts?nodes=c[001-200]',
+      () => screen.getByRole('button', { name: /remove/i }),
+    ],
+    ['the states', '/hosts', () => chip('OK')],
+  ])('goes back to its first page when %s changes', async (_, path, control) => {
+    await open(path);
+    fireEvent.click(page(3));
+    expect(page(3)).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(control());
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('takes the focus when a tag is removed', async () => {
+    await open('/hosts?group=rack_g03&nodes=g[030-040]');
+    for (const name of [/^Remove Group/, /remove/i]) {
+      const remove = screen.getByRole('button', { name });
+      remove.focus();
+      fireEvent.click(remove);
+      expect(remove).not.toBeInTheDocument();
+      expect(list()).toHaveFocus();
+    }
+    expect(list()).toContainElement(screen.getByRole('table'));
+  });
+
+  it('keeps the focus from one Retry to the next, until the groups come', async () => {
+    await open('/hosts?group=rack_g03', 2);
+    for (const left of [1, 0]) {
+      const retry = screen.getByRole('button', { name: 'Try again' });
+      retry.focus();
+      await act(async () => fireEvent.click(retry));
+      expect(retry).not.toBeInTheDocument();
+      expect(screen.queryAllByText('The groups are away.')).toHaveLength(left);
+      expect(list()).toHaveFocus();
+    }
+    expect(names()).toHaveLength(16);
+  });
+
+  it.each([
+    [
+      'the group already picked',
+      '/hosts?group=fn_compute',
+      () => screen.getAllByRole('link', { name: 'fn_compute' })[0]!,
+    ],
+    ['a search', '/hosts', () => screen.getByRole('button', { name: 'Set the search' })],
+  ])('opens on its first page from the Groups tab, on a link to %s', async (_, path, link) => {
+    await open(path);
+    fireEvent.click(page(2));
+    fireEvent.click(tab(/^Groups/));
+    fireEvent.click(link());
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('keeps its sort through an error of the groups in its place', async () => {
+    await open('/hosts?group=rack_g03', 1);
+    fireEvent.click(screen.getByRole('button', { name: /^Remove Group/ }));
+    sortOn('Host');
+    sortOn('Host');
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(screen.queryByRole('table')).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+    expect(names()).toEqual(Array.from({ length: 16 }, (_, i) => `g0${String(48 - i)}`));
   });
 });
 
