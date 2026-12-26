@@ -237,6 +237,13 @@ describe('fromSupervisionHost', () => {
     ...over,
   });
 
+  it('keeps the latched error of the answer', () => {
+    const answer = detail();
+    expect(fromSupervisionHost(answer, config).latched).toBe(true);
+    answer.summary.latched = false;
+    expect(fromSupervisionHost(answer, config).latched).toBe(false);
+  });
+
   it('gives each check of the configuration, with the output of the failed ones', () => {
     const { probes: list, lastProbe } = fromSupervisionHost(detail(), config);
     expect(lastProbe).toBe(Date.UTC(2026, 10, 5, 9, 15, 0));
@@ -398,6 +405,7 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
     expect(fromSupervisionHost(recorded('never/host'), null)).toEqual({
       config: null,
       lastProbe: null,
+      latched: false,
       probes: [],
       maintenance: null,
     });

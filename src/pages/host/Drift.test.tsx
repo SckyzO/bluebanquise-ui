@@ -6,6 +6,7 @@ import { Drift } from './Drift';
 
 const supervision = (drift?: Partial<ProbeResult>): NonNullable<HostDetail['supervision']> => ({
   lastProbe: 1,
+  latched: false,
   maintenance: null,
   config: {
     groups: [],

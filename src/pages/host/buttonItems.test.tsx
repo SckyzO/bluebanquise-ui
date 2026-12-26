@@ -99,6 +99,7 @@ function bent({ latched, supervision, slurm, repaired }: Bend): HostInput {
       },
       supervision: {
         ...detail.supervision,
+        latched,
         lastProbe: repaired ? T + MIN : detail.supervision.lastProbe,
         probes: repaired
           ? detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' }))

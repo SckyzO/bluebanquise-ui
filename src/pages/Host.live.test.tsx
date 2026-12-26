@@ -24,6 +24,7 @@ import {
   routesOf,
   SLURM_JOBS,
   SUMMARIES,
+  SUPERVISION_HOSTS,
   summaryNow,
   type Answer,
 } from '../live/fixtures/site';
@@ -692,12 +693,65 @@ describe('a link to the way back, when the host list answers before the packs', 
     expect(wayBack()).toHaveFocus();
   });
 
+  it('leaves the focus where the reader has put it on the Overview', async () => {
+    const { give } = await openBefore();
+    const range = screen.getByRole('combobox', { name: 'Time range' });
+    act(() => range.focus());
+    await give();
+    expect(wayBack()).toBeInTheDocument();
+    expect(range).toHaveFocus();
+  });
+
   it('is dropped by a reader who went to another section meanwhile', async () => {
     const { give, router } = await openBefore();
     await act(() => router.navigate('/hosts/c017/logs'));
     await act(() => router.navigate('/hosts/c017'));
     await give();
     expect(wayBack()).not.toHaveFocus();
+  });
+});
+
+describe('the way back of a host whose error the list of Supervision does not give', () => {
+  const stepsSaid = () =>
+    within(within(card('Back to production')!).getByRole('list', { name: 'Steps' }))
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('.sr-only')!.textContent);
+
+  /** c017 as a healthy pass in a maintenance, its error still latched. */
+  const inMaintenanceWithPass = (): Record<string, Answer> => {
+    const detail = hostDetail('c017', 'jdoe');
+    const probes = detail.probes!;
+    const passed = Object.fromEntries(
+      Object.entries(probes.probes).map(([id, p]) => [id, { ...p, error: false }])
+    );
+    return {
+      [SUMMARIES.supervision]: () =>
+        json(summaryNow('supervision', { c017: { state: 'maintenance', text: 'why' } })),
+      [routesOf('c017').detail]: () =>
+        json({ ...detail, probes: { ...probes, failed: [], probes: passed } }),
+    };
+  };
+
+  describe.each([
+    ['hangs', hang],
+    ['is down', down],
+  ])('when it %s', (_, answer) => {
+    // A list that hangs holds the read of the host back: the pack answers one read at a time.
+    it('does not say there is no latched error', async () => {
+      await openLive('/hosts/c017', { [SUPERVISION_HOSTS]: answer });
+      await pass(3 * MINUTE);
+      expect(card('Back to production')).not.toHaveTextContent('No latched error');
+      expect(stepsSaid()).toContain('Step 3, blocked: ');
+    });
+
+    it('does not send a maintenance to its end over a latched error', async () => {
+      await openLive('/hosts/c017', {
+        ...inMaintenanceWithPass(),
+        [SUPERVISION_HOSTS]: answer,
+      });
+      await pass(3 * MINUTE);
+      expect(stepsSaid()).toEqual(['Step 3, next: ', 'Step 4, blocked: ', 'Step 5, blocked: ']);
+    });
   });
 });
 

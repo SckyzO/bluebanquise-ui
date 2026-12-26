@@ -173,6 +173,16 @@ describe('TodoCard', () => {
     expect(doneLine()).toHaveTextContent('Not in maintenance');
   });
 
+  it('draws no lock for a step that is blocked with no reason', () => {
+    const steps: ProductionStep[] = [
+      { id: 'probe', state: 'todo' },
+      { id: 'ack', state: 'blocked' },
+    ];
+    show('c017', { steps, can: CAN_NOTHING });
+    expect(row(2)).toHaveTextContent(/^2Step 2, blocked: Acknowledge the error$/);
+    expect(row(2).querySelector('svg')).toBeNull();
+  });
+
   it('draws no reason of a Run that is not there', () => {
     show('stale-slurm', { can: CAN_NOTHING });
     const card = screen.getByRole('region', { name: 'Back to production' });

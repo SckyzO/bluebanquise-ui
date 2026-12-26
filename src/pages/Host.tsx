@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
-import { focusHeading } from '../app/focus';
+import { focusHeading, focusIsLost } from '../app/focus';
 import { scrollToTop } from '../app/routeFocus';
 import { useRole } from '../app/role';
 import { ToolsContext } from '../app/site';
@@ -165,16 +165,29 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
 
   // A link to #back-to-production, to a host out of production: once the card has rendered on the
   // Overview, its heading takes the focus, which brings it into view. The hash counts only on a
-  // page loaded on the Overview, and until the host's state is known, which on a live site may come
-  // after the host: a host not out then, or a reader gone to another section meanwhile, drops it for
-  // good, so that it does not take the focus later, when the node goes out. Once only: the card
-  // going and coming back does not call the focus again.
+  // page loaded on the Overview. On a live site the host may come before its packs: while one has
+  // not answered, an unknown state waits. A state that then says not out, or a reader gone to another
+  // section, drops the hash for good, so that it does not take the focus later, when the node goes
+  // out. A state that came late takes the focus only from where the load left it. Once only: the
+  // card going and coming back does not call the focus again.
   const hashAsked = useRef(hash === '#back-to-production' && section === 'overview');
+  const hashWaited = useRef(false);
+  const waiting =
+    production === 'unknown' &&
+    (['supervision', 'slurm'] as const).some(
+      (pack) => isInstalled(sources[pack]) && reads[`${pack}Summary`].asOf === null
+    );
   useEffect(() => {
-    if (!hashAsked.current || (section === 'overview' && production === 'unknown')) return;
+    if (!hashAsked.current) return;
+    if (section === 'overview' && waiting) {
+      hashWaited.current = true;
+      return;
+    }
     hashAsked.current = false;
-    if (section === 'overview' && out) focusHeading(cardHeading.current);
-  }, [section, production, out]);
+    if (section !== 'overview' || !out) return;
+    const moved = !focusIsLost() && document.activeElement?.matches('h1') !== true;
+    if (!hashWaited.current || !moved) focusHeading(cardHeading.current);
+  }, [section, waiting, out]);
 
   // A change of section within the host: the way back to production goes to the card's heading,
   // any other link to its own link in the row. Not on mount: the page's first render is a load.

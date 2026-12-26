@@ -281,7 +281,8 @@ describe('ready to finish', () => {
     const since = NOW - 2 * HOUR;
     const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
     const probed = maintenanceNode('c220', maintenance, { probed: since + HOUR });
-    const waiting = maintenanceNode('c221', maintenance);
+    // The loop probes no host in maintenance: its last pass is the one from before the work.
+    const waiting = maintenanceNode('c221', maintenance, { probed: since - HOUR });
     const rowsOf = ({ host, detail }: typeof probed) => {
       const item = makeItem({ hosts: [host.name], kind: 'maintenance', maintenance });
       const input = stagesInput({
@@ -296,7 +297,10 @@ describe('ready to finish', () => {
       ready: 1,
       lastUpdate: { kind: 'step', step: 4, total: 5, text: 'End maintenance' },
     });
-    expect(rowsOf(waiting).ready).toBe(0);
+    expect(rowsOf(waiting)).toMatchObject({
+      ready: 0,
+      lastUpdate: { kind: 'step', step: 2, total: 5, text: 'Probe now' },
+    });
   });
 
   const since = NOW - 2 * HOUR;

@@ -170,6 +170,7 @@ export function maintenanceDetail(
     },
     supervision: {
       lastProbe: maintenance.since,
+      latched: false,
       probes: [],
       config: {
         groups: [],

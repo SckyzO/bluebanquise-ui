@@ -283,6 +283,10 @@ const bend = (
     })),
     logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
   };
+  if (change.host?.latched !== undefined) {
+    // The answer on the host says it too.
+    supervision.latched = change.host.latched;
+  }
   return {
     ...input,
     events: change.events ?? input.events,
@@ -702,7 +706,7 @@ describe('without a store', () => {
     expect(productionRecord(unstored(hostFixture('c017')))).toBeNull();
   });
 
-  it('asks no record of the probes, whatever the pass is older than', () => {
+  it('asks no record of the probes of a host out of maintenance', () => {
     const at = hostFixture('c330').now;
     const noted = bend(hostFixture('c330'), {
       ok: true,
@@ -713,10 +717,83 @@ describe('without a store', () => {
     expect(stepOf(unstored(noted), 'probe')?.state).toBe('done');
   });
 
+  describe('in maintenance', () => {
+    const mockup = hostFixture('c017-mockup');
+    const since = mockup.detail.supervision.maintenance!.since;
+    /** Every probe passing at `lastProbe`, on a source without a store. */
+    const passed = (lastProbe: number, started: number = since): HostInput => {
+      const input = bend(mockup, { ok: true, lastProbe });
+      const supervision = input.detail.supervision;
+      const maintenance = { ...supervision.maintenance!, since: started };
+      return unstored({
+        ...input,
+        detail: { ...input.detail, supervision: { ...supervision, maintenance } },
+      });
+    };
+
+    it('counts a pass only once it is later than the start', () => {
+      expect(stepOf(passed(since - 3600_000), 'probe')?.state).toBe('todo');
+      expect(stepOf(passed(since), 'probe')?.state).toBe('todo');
+      expect(stepOf(passed(since + 1000), 'probe')?.state).toBe('done');
+    });
+
+    it('keeps the rule of the record where there is a store', () => {
+      const at = mockup.now;
+      const noted = bend(mockup, {
+        ok: true,
+        lastProbe: since - 1000,
+        notes: [{ text: 'x', by: 'a', at: since - 2000 }],
+        events: [],
+        host: { slurmReasonAt: since - 3600_000 },
+      });
+      expect(at).toBeGreaterThan(since - 1000);
+      expect(stepOf(noted, 'probe')?.state).toBe('done');
+    });
+
+    it('does not know of the probes while the start is not known', () => {
+      expect(stepOf(passed(since + 1000, NaN), 'probe')).toEqual({
+        id: 'probe',
+        state: 'unknown',
+      });
+      const unsaid = passed(since + 1000);
+      const supervision = { ...unsaid.detail.supervision!, maintenance: null };
+      const input = { ...unsaid, detail: { ...unsaid.detail, supervision } };
+      expect(stepOf(input, 'probe')).toEqual({ id: 'probe', state: 'unknown' });
+      expect(stepOf(input, 'endMaint')?.state).toBe('blocked');
+    });
+
+    it('gives no reason to a blocked acknowledge where no probe fails', () => {
+      expect(stepOf(passed(since - 1000), 'ack')).toEqual({ id: 'ack', state: 'blocked' });
+      const failing = bend(mockup, { lastProbe: since - 1000 });
+      expect(stepOf(unstored(failing), 'ack')?.blockedBy).toBe(
+        'Probes still fail: acknowledge once they pass.'
+      );
+    });
+  });
+
   it('gives no hint of a note', () => {
     const lost = bend(hostFixture('c330'), { events: [], host: { slurmReasonAt: null } });
     expect(productionSteps(lost).some((s) => s.hint !== undefined)).toBe(true);
     expect(productionSteps(unstored(lost)).some((s) => s.hint !== undefined)).toBe(false);
+  });
+});
+
+describe('the acknowledge', () => {
+  const c017 = hostFixture('c017');
+
+  it('is not done while the answer on the host says latched, whatever the list says', () => {
+    const host = { ...c017.detail.host, latched: false };
+    const unread = { ...c017, detail: { ...c017.detail, host } };
+    expect(c017.detail.supervision.latched).toBe(true);
+    expect(stepOf(unread, 'ack')?.state).not.toBe('done');
+  });
+
+  it('is not done while the list says latched, before the answer on the host does', () => {
+    const behind = {
+      ...c017,
+      detail: { ...c017.detail, supervision: { ...c017.detail.supervision, latched: false } },
+    };
+    expect(stepOf(behind, 'ack')?.state).not.toBe('done');
   });
 });
 
@@ -757,10 +834,9 @@ describe('a step that is not there', () => {
   });
 
   it('is unknown, not absent, while Supervision has never answered', () => {
-    // On a live site a pack that never answered leaves no key on the host.
-    const input = unwatched();
-    const { supervision } = hostFixture('never-supervision', 'c098').sources;
-    const silent = { ...input, sources: { ...input.sources, supervision } };
+    const input = hostFixture('never-supervision', 'c098');
+    expect(input.detail.host.packs.supervision).toBe('unknown');
+    const silent = { ...input, detail: { ...input.detail, supervision: null, store: null } };
     expect(ids(silent).filter((s) => s.endsWith(':unknown'))).toEqual([
       'probe:unknown',
       'ack:unknown',

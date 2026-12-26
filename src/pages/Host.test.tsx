@@ -749,6 +749,23 @@ describe('the host page', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it('#back-to-production of a host never probed leaves the focus alone when it goes out', () => {
+    vi.useFakeTimers();
+    try {
+      const source = createSimulatorSource();
+      mount('/hosts/c301#back-to-production', { source });
+      expect(screen.getByText('State unknown')).toBeInTheDocument();
+      const field = screen.getAllByRole('textbox')[0]!;
+      reactAct(() => field.focus());
+      reactAct(() => void source.act.drain(['c301'], 'disk swap', 'jdoe'));
+      play(60_000);
+      expect(screen.getByRole('region', { name: 'Back to production' })).toBeInTheDocument();
+      expect(field).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("#back-to-production reached from another page in the app ends on the card's heading", async () => {
     // The route focus waits one animation frame, then would take the focus to the h1.
     mount('/hosts/c018/logs', { routeFocus: true });

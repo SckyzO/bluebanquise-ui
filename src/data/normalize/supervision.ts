@@ -141,6 +141,7 @@ export function fromSupervisionHost(
   return {
     config,
     lastProbe: detail.summary.last_probe === null ? null : Date.parse(detail.summary.last_probe),
+    latched: detail.summary.latched,
     probes: checks.map(({ id, args }) => {
       const label = checkLabel(id);
       if (pass === null) return { id, label, args, ok: null, output: '' };

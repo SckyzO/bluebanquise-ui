@@ -360,7 +360,7 @@ export function TodoCard({
   const reasonOf = (step: ProductionStep): ReactNode => {
     switch (step.state) {
       case 'blocked':
-        return (
+        return step.blockedBy === undefined ? null : (
           <>
             <Lock aria-hidden="true" className="me-1 inline size-3 align-[-1px]" />
             {step.blockedBy}

@@ -421,6 +421,8 @@ export interface HostDetail {
   supervision: {
     /** End of the last probe pass, null when the host was never probed. */
     lastProbe: number | null;
+    /** An error waits for an acknowledge, as this answer says: the snapshot's list may not be read. */
+    latched: boolean;
     /**
      * The checks of `config`, SSH gate first, drift check last when the host has it. Those of the
      * last pass, in that order, without it.

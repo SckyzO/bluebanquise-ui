@@ -64,7 +64,7 @@ describe('Probes', () => {
   });
 
   it('says "Never probed", and not an empty list, for a host with no pass and no configuration', () => {
-    const never = { config: null, lastProbe: null, probes: [], maintenance: null };
+    const never = { config: null, lastProbe: null, latched: false, probes: [], maintenance: null };
     render(
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_NOTHING, null)}>
         {page('c017', never)}

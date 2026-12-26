@@ -315,29 +315,41 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     // Nothing read passes nothing.
     const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
     const passing = probes.length > 0 && probes.every((p) => p.ok === true);
-    // A pass from before the record proves nothing.
-    const afterRecord = lastProbe !== null && (record === null || lastProbe > record.at);
+    // A pass from before the repair proves nothing: from before the record, or, on a source without
+    // a store, from before the maintenance, during which the loop probes nothing. NaN is a start that
+    // Supervision has not said, which no pass is later than.
+    const noStore = input.detail.store === null;
+    const unrecorded = noStore && inMaintenance(host);
+    const start = supervision?.maintenance?.since ?? NaN;
+    const from = unrecorded ? start : (record?.at ?? -Infinity);
+    const counts = lastProbe !== null && lastProbe > from;
     const failing = probes.filter((p) => p.ok === false);
     steps.push(
       unknown('probe', 'supervision') ??
-        (passing && afterRecord
-          ? { id: 'probe', state: 'done' }
-          : afterRecord && failing.length > 0
-            ? { id: 'probe', state: 'failed', failing }
-            : { id: 'probe', state: 'todo' })
+        (unrecorded && Number.isNaN(start)
+          ? { id: 'probe', state: 'unknown' }
+          : passing && counts
+            ? { id: 'probe', state: 'done' }
+            : counts && failing.length > 0
+              ? { id: 'probe', state: 'failed', failing }
+              : { id: 'probe', state: 'todo' })
     );
+
+    // The list says it sooner, the answer on the host where the list was not read.
+    const latched = host.latched || supervision?.latched === true;
+    // Without a store a pass may be too old to count while nothing of it fails.
+    const why =
+      noStore && failing.length === 0
+        ? {}
+        : { blockedBy: 'Probes still fail: acknowledge once they pass.' };
 
     steps.push(
       unknown('ack', 'supervision') ??
-        (!host.latched
+        (!latched
           ? { id: 'ack', state: 'done' }
           : noneLeft(steps, 'probe')
             ? { id: 'ack', state: 'todo' }
-            : {
-                id: 'ack',
-                state: 'blocked',
-                blockedBy: 'Probes still fail: acknowledge once they pass.',
-              })
+            : { id: 'ack', state: 'blocked', ...why })
     );
 
     steps.push(
