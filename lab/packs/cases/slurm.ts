@@ -1,9 +1,9 @@
 // Slurm: the same situations on the real pack and on the lab, and the requests sent in each.
 // The two sides hold different hosts. Situations run in this order, on each side.
-import { until, type Client, type Step } from '../client.ts';
+import { EXPORTER, until, WEBUI, type Client, type Step } from '../client.ts';
 import { clearFaults, setController, setFault, startSlurm } from '../nodes.ts';
 import { SupervisionClient } from '../supervision.ts';
-import { reset } from '../world.ts';
+import { power, reset } from '../world.ts';
 import type { Case, Situation } from './situation.ts';
 import { freed, get, given, JOBS, occupy, ofHost, SUMMARY, to, type Hosts } from './steps.ts';
 import { cleanNodes as cleanProbes, EXT4 } from './supervision.ts';
@@ -95,7 +95,7 @@ async function drainThenResume(c: Client): Promise<void> {
 
 /** The real Supervision, whose probe drains the node of `on-fail`. */
 const supervision = (): SupervisionClient =>
-  new SupervisionClient('real', 'http://packs/webui/supervision', 'http://packs:9810/metrics');
+  new SupervisionClient('real', `${WEBUI.real}/supervision`, EXPORTER.real);
 
 /** Holds c001 with a drain of `hosts`. */
 const hold = (c: Client, hosts: string): Promise<void> =>
@@ -307,6 +307,10 @@ export const SITUATIONS: Situation<Client>[] = [
       host: 'c002',
       prepare: async (c) => {
         await cleanNodes(c);
+        // A job that starts clears the reason of the last drain: the node goes down without one.
+        setFault('c002', 'slurm', 'job');
+        await says(c, 'c002', 'mixed');
+        clearFaults('c002');
         setFault('c002', 'slurm', 'down');
         await says(c, 'c002', 'down*');
       },
@@ -314,6 +318,29 @@ export const SITUATIONS: Situation<Client>[] = [
     // The world starts with this one.
     lab: { host: 'c145', prepare: reset },
     cases: reads(),
+  },
+  {
+    // A drained node that stops answering.
+    name: 'lost',
+    real: {
+      host: 'c002',
+      prepare: async (c) => {
+        await cleanNodes(c);
+        await send(c, 'c002', drain('why'));
+        setFault('c002', 'slurm', 'down');
+        await says(c, 'c002', 'drained*');
+      },
+    },
+    lab: {
+      host: 'c002',
+      prepare: async (c) => {
+        await reset();
+        await send(c, 'c002', drain('why'));
+        await power('c002', 'off');
+      },
+    },
+    cases: reads(),
+    after: { real: cleanNodes, lab: reset },
   },
   {
     name: 'on-fail',

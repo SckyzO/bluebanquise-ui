@@ -844,11 +844,11 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source, 23.11 to 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
 
 ```bash
 make build-image  # once: the comparison runs in the dev image
-make lab-packs    # the comparison: about three and a half minutes once the images are built
+make lab-packs    # the comparison: about four minutes once the images are built
 ```
 
 It publishes nothing and removes its containers when it ends. Run it when `lab/site/` or `src/sim/` changes what a pack answers, and when the pinned commit moves. What each side answered stays in `dist-lab/packs/`.
@@ -899,11 +899,11 @@ make lab-packs PACKS_DIR=../bluebanquise
 | `<host>/stopped`     | One service per line                                   | `systemctl` says these services are inactive                             |
 | `<host>/no-ssh`      | Empty                                                  | The node refuses SSH                                                     |
 | `<host>/bmc`         | `dead` or `slow`                                       | The BMC closes the connection, or holds each request until the file goes |
-| `<host>/slurm`       | `job` or `down`, one per line                          | A job runs on the node, or it is down, and stays so until a resume       |
+| `<host>/slurm`       | `job` or `down`, one per line                          | `job`: a job runs on the node. `down`: Slurm loses it, drained or not    |
 | `slurm-ctld`         | `slow` or `dead`                                       | Slurm's commands wait until the file goes, or fail                       |
 | `console/<host>.log` | The lines of the console                               | Operation serves them; without the file, the host has no console log     |
 
-The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file. Slurm's three commands are one file, `lab/packs/image/slurm/lab-slurm`, which keeps the state of the nodes. A probe that finds a new error drains its node there: Supervision's `on_fail` calls `scontrol`.
+The probe scripts are the real ones. The commands they call on a node (`dmesg`, `nvidia-smi`, `systemctl` and others) are stand-ins, in `lab/packs/node/bin/`. The BMCs answer in Redfish, from `lab/packs/node/bmc.py`. No `conmand` runs: a console is only its file. Slurm's three commands are one file, `lab/packs/image/slurm/lab-slurm`, which keeps the state of the nodes: one that went down stays down once its file goes, until a resume. A probe that finds a new error drains its node there: Supervision's `on_fail` calls `scontrol`.
 
 ### Memory
 

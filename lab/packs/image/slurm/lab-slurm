@@ -3,6 +3,9 @@
 # pack's command lines and on_fail's on the nodes that start.sh writes, and refuses any other. The
 # files under /faults add jobs, take a node down, and slow or stop the controller. A node stays down
 # after its fault goes, until a resume.
+# It plays Slurm 23.11 to 25.11 without accounting, the default of BlueBanquise's Slurm role: a resume
+# keeps the reason of a drain and its time. Other versions, or accounting, clear them. The words of a
+# refused resume are those of 26.05.
 import fcntl
 import json
 import os
@@ -11,7 +14,9 @@ import time
 
 STATE = '/var/lib/lab-slurm/nodes.json'
 FAULTS = '/faults'
-PING = 2  # Seconds a resumed node stays "not responding".
+# Seconds a resumed node stays "not responding": the worker reads right after the resume, then 5 s later.
+PING = 4
+NO_ANSWER = 'Not responding'
 
 
 def fault(name):
@@ -75,6 +80,24 @@ def set_reason(node, reason):
     node.update(reason=reason, reason_time=int(time.time()))
 
 
+# What happened to a node since the last command, and whether anything did. A job that starts clears the
+# reason, and none starts on a node that is out. A node that is lost, drained or not, gets a new time,
+# and NO_ANSWER after the reason it had.
+def follow(name, node):
+    before = dict(node)
+    jobs = jobs_of(name)
+    if jobs > node.get('jobs', 0) and not (node['drain'] or node['down']):
+        node.update(reason='', reason_time=0)
+    node['jobs'] = jobs
+    if 'down' in fault(name + '/slurm') and not node['down']:
+        node['down'] = True
+        reason = node['reason']
+        if NO_ANSWER not in reason:
+            reason = reason + ' : ' + NO_ANSWER if reason else NO_ANSWER
+        set_reason(node, reason)
+    return node != before
+
+
 def update(nodes, name, state, reason):
     node = nodes.get(name)
     if node is None:
@@ -118,12 +141,8 @@ def main():
             f.truncate()
             json.dump(nodes, f)
 
-        for name, node in nodes.items():
-            if 'down' in fault(name + '/slurm') and not node['down']:
-                node['down'] = True
-                if not node['reason']:
-                    set_reason(node, 'Not responding')
-                save()
+        if any([follow(name, node) for name, node in nodes.items()]):
+            save()
         if change:
             update(nodes, *change)
             save()

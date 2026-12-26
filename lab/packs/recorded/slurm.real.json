@@ -11,7 +11,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290535,
+        "as_of": 1798292167,
         "cluster": {
           "state": "unknown",
           "text": "no node"
@@ -79,7 +79,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290554,
+        "as_of": 1798292186,
         "cluster": {
           "state": "ok",
           "text": "3 ok, 0/352 CPUs allocated, 0 running, 0 pending jobs"
@@ -90,7 +90,7 @@
         "version": "1.0.0",
         "hosts": {
           "c001": {
-            "as_of": 1798290554,
+            "as_of": 1798292186,
             "state": "ok",
             "text": "idle",
             "url": "hosts/c001"
@@ -107,7 +107,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290554,
+        "as_of": 1798292186,
         "counts": {
           "error": 0,
           "maintenance": 0,
@@ -128,13 +128,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290554,
+            "as_of": 1798292186,
             "drained": false,
             "group": "fn_compute",
             "host": "c001",
             "partitions": ["cpu", "debug", "preempt"],
             "reason": "[supervision] ssh_check_dmesg_errors",
-            "reason_time": "2026-12-26T13:08:11",
+            "reason_time": "2026-12-26T13:35:22",
             "slurm_state": "idle",
             "state": "ok",
             "text": "idle"
@@ -151,14 +151,14 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290554,
+        "as_of": 1798292186,
         "drained": false,
         "error": null,
         "group": "fn_compute",
         "host": "c001",
         "partitions": ["cpu", "debug", "preempt"],
         "reason": "[supervision] ssh_check_dmesg_errors",
-        "reason_time": "2026-12-26T13:08:11",
+        "reason_time": "2026-12-26T13:35:22",
         "refresh": 3,
         "slurm_state": "idle",
         "state": "ok",
@@ -174,7 +174,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290554,
+        "as_of": 1798292186,
         "contract": 1,
         "drained": false,
         "reason": "[supervision] ssh_check_dmesg_errors",
@@ -378,7 +378,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -389,7 +389,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -400,7 +400,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -411,7 +411,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -422,7 +422,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -433,7 +433,7 @@
       "status": 405,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": "<!doctype html>\n<html lang=en>\n<title>405 Method Not Allowed</title>\n<h1>Method Not Allowed</h1>\n<p>The method is not allowed for the requested URL.</p>\n"
     },
@@ -476,7 +476,7 @@
       "status": 200,
       "headers": {
         "content-type": "text/html; charset=utf-8",
-        "allow": "GET, OPTIONS, HEAD"
+        "allow": "OPTIONS, HEAD, GET"
       },
       "body": ""
     },
@@ -795,9 +795,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "de804396-d82f-42cb-af2a-6b98f5c22218",
+        "job": "7c5b48aa-64b1-4f14-a3ae-67ca06ca6315",
         "message": "drain requested on c001,g001",
-        "url": "api/jobs/de804396-d82f-42cb-af2a-6b98f5c22218"
+        "url": "api/jobs/7c5b48aa-64b1-4f14-a3ae-67ca06ca6315"
       }
     },
     {
@@ -807,9 +807,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290562,
+        "ended": 1798292194,
         "hosts": "c001,g001",
-        "job": "de804396-d82f-42cb-af2a-6b98f5c22218",
+        "job": "7c5b48aa-64b1-4f14-a3ae-67ca06ca6315",
         "message": "2 hosts: all done",
         "reason": "why",
         "results": {
@@ -822,7 +822,7 @@
             "ok": true
           }
         },
-        "started": 1798290561,
+        "started": 1798292193,
         "state": "success"
       }
     },
@@ -835,9 +835,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "c04c7b41-2b4c-4126-9d06-f607d3ddb943",
+        "job": "48e635ab-8209-446b-8df9-054016dc4fb2",
         "message": "drain requested on c[001-002]",
-        "url": "api/jobs/c04c7b41-2b4c-4126-9d06-f607d3ddb943"
+        "url": "api/jobs/48e635ab-8209-446b-8df9-054016dc4fb2"
       }
     },
     {
@@ -847,9 +847,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290563,
+        "ended": 1798292195,
         "hosts": "c[001-002]",
-        "job": "c04c7b41-2b4c-4126-9d06-f607d3ddb943",
+        "job": "48e635ab-8209-446b-8df9-054016dc4fb2",
         "message": "2 hosts: all done",
         "reason": "why",
         "results": {
@@ -862,7 +862,7 @@
             "ok": true
           }
         },
-        "started": 1798290562,
+        "started": 1798292194,
         "state": "success"
       }
     },
@@ -875,9 +875,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "66cf23e9-9020-4b62-9a82-b3c8b4bad8cd",
+        "job": "9b44c1f2-5007-4c7e-859e-961309d972f0",
         "message": "drain requested on c001",
-        "url": "api/jobs/66cf23e9-9020-4b62-9a82-b3c8b4bad8cd"
+        "url": "api/jobs/9b44c1f2-5007-4c7e-859e-961309d972f0"
       }
     },
     {
@@ -887,9 +887,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290564,
+        "ended": 1798292196,
         "hosts": "c001",
-        "job": "66cf23e9-9020-4b62-9a82-b3c8b4bad8cd",
+        "job": "9b44c1f2-5007-4c7e-859e-961309d972f0",
         "message": "c001: c001 drained",
         "reason": "why",
         "results": {
@@ -898,7 +898,7 @@
             "ok": true
           }
         },
-        "started": 1798290563,
+        "started": 1798292195,
         "state": "success"
       }
     },
@@ -911,9 +911,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "7a3b2207-4e11-48fd-ade9-8014d5f5166d",
+        "job": "fce344f2-53bc-4288-ac0e-9f5202cc7007",
         "message": "resume requested on c[001-002],g001",
-        "url": "api/jobs/7a3b2207-4e11-48fd-ade9-8014d5f5166d"
+        "url": "api/jobs/fce344f2-53bc-4288-ac0e-9f5202cc7007"
       }
     },
     {
@@ -923,9 +923,9 @@
       "body": {
         "action": "resume",
         "by": "jdoe",
-        "ended": 1798290565,
+        "ended": 1798292197,
         "hosts": "c[001-002],g001",
-        "job": "7a3b2207-4e11-48fd-ade9-8014d5f5166d",
+        "job": "fce344f2-53bc-4288-ac0e-9f5202cc7007",
         "message": "3 hosts: all done",
         "reason": null,
         "results": {
@@ -942,7 +942,7 @@
             "ok": true
           }
         },
-        "started": 1798290564,
+        "started": 1798292196,
         "state": "success"
       }
     },
@@ -955,9 +955,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "39f82448-1f84-469e-846f-c2a4751f340a",
+        "job": "15b4897a-10d7-4beb-bf92-9345916fdb75",
         "message": "drain requested on c002",
-        "url": "api/jobs/39f82448-1f84-469e-846f-c2a4751f340a"
+        "url": "api/jobs/15b4897a-10d7-4beb-bf92-9345916fdb75"
       }
     },
     {
@@ -967,9 +967,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290571,
+        "ended": 1798292203,
         "hosts": "c002",
-        "job": "39f82448-1f84-469e-846f-c2a4751f340a",
+        "job": "15b4897a-10d7-4beb-bf92-9345916fdb75",
         "message": "c002: c002 drained",
         "reason": "disk \"swap\" é — 50 % | done\"",
         "results": {
@@ -978,7 +978,7 @@
             "ok": true
           }
         },
-        "started": 1798290571,
+        "started": 1798292203,
         "state": "success"
       }
     },
@@ -991,7 +991,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290571,
+        "as_of": 1798292203,
         "cluster": {
           "state": "ok",
           "text": "2 ok, 1 drained, 0/352 CPUs allocated, 0 running, 0 pending jobs"
@@ -1002,7 +1002,7 @@
         "version": "1.0.0",
         "hosts": {
           "c002": {
-            "as_of": 1798290571,
+            "as_of": 1798292203,
             "state": "maintenance",
             "text": "drained: [jdoe] disk \"swap\" é — 50 % | done\"",
             "url": "hosts/c002"
@@ -1019,7 +1019,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290571,
+        "as_of": 1798292203,
         "counts": {
           "error": 0,
           "maintenance": 1,
@@ -1040,13 +1040,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290571,
+            "as_of": 1798292203,
             "drained": true,
             "group": "fn_compute",
             "host": "c002",
             "partitions": ["cpu", "debug", "preempt"],
             "reason": "[jdoe] disk \"swap\" é — 50 % | done\"",
-            "reason_time": "2026-12-26T13:09:31",
+            "reason_time": "2026-12-26T13:36:43",
             "slurm_state": "drained",
             "state": "maintenance",
             "text": "drained: [jdoe] disk \"swap\" é — 50 % | done\""
@@ -1063,14 +1063,14 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290571,
+        "as_of": 1798292203,
         "drained": true,
         "error": null,
         "group": "fn_compute",
         "host": "c002",
         "partitions": ["cpu", "debug", "preempt"],
         "reason": "[jdoe] disk \"swap\" é — 50 % | done\"",
-        "reason_time": "2026-12-26T13:09:31",
+        "reason_time": "2026-12-26T13:36:43",
         "refresh": 3,
         "slurm_state": "drained",
         "state": "maintenance",
@@ -1086,7 +1086,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290571,
+        "as_of": 1798292203,
         "contract": 1,
         "drained": true,
         "reason": "[jdoe] disk \"swap\" é — 50 % | done\"",
@@ -1110,9 +1110,9 @@
           {
             "action": "drain",
             "by": "jdoe",
-            "ended": 1798290571,
+            "ended": 1798292203,
             "hosts": "c002",
-            "job": "39f82448-1f84-469e-846f-c2a4751f340a",
+            "job": "15b4897a-10d7-4beb-bf92-9345916fdb75",
             "message": "c002: c002 drained",
             "reason": "disk \"swap\" é — 50 % | done\"",
             "results": {
@@ -1121,7 +1121,7 @@
                 "ok": true
               }
             },
-            "started": 1798290571,
+            "started": 1798292203,
             "state": "success"
           }
         ]
@@ -1148,9 +1148,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "58cc93ab-6f54-4d00-8137-48a3413f63af",
+        "job": "36ff8752-df1a-4f91-8050-7cf5ecbfe606",
         "message": "drain requested on c002",
-        "url": "api/jobs/58cc93ab-6f54-4d00-8137-48a3413f63af"
+        "url": "api/jobs/36ff8752-df1a-4f91-8050-7cf5ecbfe606"
       }
     },
     {
@@ -1160,9 +1160,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290573,
+        "ended": 1798292204,
         "hosts": "c002",
-        "job": "58cc93ab-6f54-4d00-8137-48a3413f63af",
+        "job": "36ff8752-df1a-4f91-8050-7cf5ecbfe606",
         "message": "c002: c002 drained",
         "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
         "results": {
@@ -1171,7 +1171,7 @@
             "ok": true
           }
         },
-        "started": 1798290572,
+        "started": 1798292204,
         "state": "success"
       }
     },
@@ -1184,9 +1184,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "2e6a0280-eacd-4098-b693-423c933b8dfe",
+        "job": "974ecc65-905d-48b6-a1c0-327732df0067",
         "message": "resume requested on c002",
-        "url": "api/jobs/2e6a0280-eacd-4098-b693-423c933b8dfe"
+        "url": "api/jobs/974ecc65-905d-48b6-a1c0-327732df0067"
       }
     },
     {
@@ -1196,9 +1196,9 @@
       "body": {
         "action": "resume",
         "by": "jdoe",
-        "ended": 1798290574,
+        "ended": 1798292205,
         "hosts": "c002",
-        "job": "2e6a0280-eacd-4098-b693-423c933b8dfe",
+        "job": "974ecc65-905d-48b6-a1c0-327732df0067",
         "message": "c002: c002 resumed",
         "reason": null,
         "results": {
@@ -1207,7 +1207,7 @@
             "ok": true
           }
         },
-        "started": 1798290573,
+        "started": 1798292204,
         "state": "success"
       }
     },
@@ -1220,7 +1220,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290581,
+        "as_of": 1798292213,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 down, 0/352 CPUs allocated, 0 running, 0 pending jobs"
@@ -1231,7 +1231,7 @@
         "version": "1.0.0",
         "hosts": {
           "c002": {
-            "as_of": 1798290581,
+            "as_of": 1798292213,
             "state": "error",
             "text": "idle* (not responding): [jdoe] why",
             "url": "hosts/c002"
@@ -1248,7 +1248,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290581,
+        "as_of": 1798292213,
         "counts": {
           "error": 1,
           "maintenance": 0,
@@ -1269,13 +1269,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290581,
+            "as_of": 1798292213,
             "drained": false,
             "group": "fn_compute",
             "host": "c002",
             "partitions": ["cpu", "debug", "preempt"],
             "reason": "[jdoe] why",
-            "reason_time": "2026-12-26T13:09:40",
+            "reason_time": "2026-12-26T13:36:52",
             "slurm_state": "idle*",
             "state": "error",
             "text": "idle* (not responding): [jdoe] why"
@@ -1292,14 +1292,14 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290581,
+        "as_of": 1798292213,
         "drained": false,
         "error": null,
         "group": "fn_compute",
         "host": "c002",
         "partitions": ["cpu", "debug", "preempt"],
         "reason": "[jdoe] why",
-        "reason_time": "2026-12-26T13:09:40",
+        "reason_time": "2026-12-26T13:36:52",
         "refresh": 3,
         "slurm_state": "idle*",
         "state": "error",
@@ -1315,7 +1315,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290581,
+        "as_of": 1798292213,
         "contract": 1,
         "drained": false,
         "reason": "[jdoe] why",
@@ -1335,7 +1335,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290586,
+        "as_of": 1798292218,
         "counts": {
           "error": 0,
           "maintenance": 0,
@@ -1356,13 +1356,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290586,
+            "as_of": 1798292218,
             "drained": false,
             "group": "fn_compute",
             "host": "c002",
             "partitions": ["cpu", "debug", "preempt"],
             "reason": "[jdoe] why",
-            "reason_time": "2026-12-26T13:09:40",
+            "reason_time": "2026-12-26T13:36:52",
             "slurm_state": "idle",
             "state": "ok",
             "text": "idle"
@@ -1379,9 +1379,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "82514003-094f-4c0a-921a-da9d861c240d",
+        "job": "c30c7163-1638-47fd-900b-cebb9c470c4e",
         "message": "resume requested on c002",
-        "url": "api/jobs/82514003-094f-4c0a-921a-da9d861c240d"
+        "url": "api/jobs/c30c7163-1638-47fd-900b-cebb9c470c4e"
       }
     },
     {
@@ -1391,9 +1391,9 @@
       "body": {
         "action": "resume",
         "by": "jdoe",
-        "ended": 1798290587,
+        "ended": 1798292219,
         "hosts": "c002",
-        "job": "82514003-094f-4c0a-921a-da9d861c240d",
+        "job": "c30c7163-1638-47fd-900b-cebb9c470c4e",
         "message": "c002: scontrol update NodeName=c002 State=RESUME failed: slurm_update error: Invalid node state transition",
         "reason": null,
         "results": {
@@ -1402,7 +1402,7 @@
             "ok": false
           }
         },
-        "started": 1798290586,
+        "started": 1798292218,
         "state": "failed"
       }
     },
@@ -1415,9 +1415,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "3062c774-a508-4211-95b9-9b39eabb2e4e",
+        "job": "70ecfc9c-81f0-46a8-a96b-112e04092256",
         "message": "resume requested on c[001-002]",
-        "url": "api/jobs/3062c774-a508-4211-95b9-9b39eabb2e4e"
+        "url": "api/jobs/70ecfc9c-81f0-46a8-a96b-112e04092256"
       }
     },
     {
@@ -1427,9 +1427,9 @@
       "body": {
         "action": "resume",
         "by": "jdoe",
-        "ended": 1798290588,
+        "ended": 1798292220,
         "hosts": "c[001-002]",
-        "job": "3062c774-a508-4211-95b9-9b39eabb2e4e",
+        "job": "70ecfc9c-81f0-46a8-a96b-112e04092256",
         "message": "2 hosts: 0 done, 2 failed (c[001-002])",
         "reason": null,
         "results": {
@@ -1442,7 +1442,7 @@
             "ok": false
           }
         },
-        "started": 1798290587,
+        "started": 1798292219,
         "state": "failed"
       }
     },
@@ -1459,9 +1459,9 @@
           {
             "action": "resume",
             "by": "jdoe",
-            "ended": 1798290588,
+            "ended": 1798292220,
             "hosts": "c[001-002]",
-            "job": "3062c774-a508-4211-95b9-9b39eabb2e4e",
+            "job": "70ecfc9c-81f0-46a8-a96b-112e04092256",
             "message": "2 hosts: 0 done, 2 failed (c[001-002])",
             "reason": null,
             "results": {
@@ -1474,7 +1474,7 @@
                 "ok": false
               }
             },
-            "started": 1798290587,
+            "started": 1798292219,
             "state": "failed"
           }
         ]
@@ -1489,9 +1489,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "41a8b683-55dd-4477-bfcf-1c283c88360c",
+        "job": "d0b4f950-f2f4-48f8-94c3-264b3bcd892d",
         "message": "drain requested on g001",
-        "url": "api/jobs/41a8b683-55dd-4477-bfcf-1c283c88360c"
+        "url": "api/jobs/d0b4f950-f2f4-48f8-94c3-264b3bcd892d"
       }
     },
     {
@@ -1501,9 +1501,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290594,
+        "ended": 1798292226,
         "hosts": "g001",
-        "job": "41a8b683-55dd-4477-bfcf-1c283c88360c",
+        "job": "d0b4f950-f2f4-48f8-94c3-264b3bcd892d",
         "message": "g001: g001 drained",
         "reason": "why",
         "results": {
@@ -1512,7 +1512,7 @@
             "ok": true
           }
         },
-        "started": 1798290593,
+        "started": 1798292225,
         "state": "success"
       }
     },
@@ -1525,7 +1525,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290594,
+        "as_of": 1798292226,
         "cluster": {
           "state": "ok",
           "text": "2 ok, 1 drained, 24/352 CPUs allocated, 1 running, 0 pending jobs"
@@ -1536,7 +1536,7 @@
         "version": "1.0.0",
         "hosts": {
           "g001": {
-            "as_of": 1798290594,
+            "as_of": 1798292226,
             "state": "maintenance",
             "text": "draining: [jdoe] why",
             "url": "hosts/g001"
@@ -1553,7 +1553,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290594,
+        "as_of": 1798292226,
         "counts": {
           "error": 0,
           "maintenance": 1,
@@ -1574,13 +1574,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290594,
+            "as_of": 1798292226,
             "drained": false,
             "group": "fn_gpu",
             "host": "g001",
             "partitions": ["gpu", "preempt"],
             "reason": "[jdoe] why",
-            "reason_time": "2026-12-26T13:09:54",
+            "reason_time": "2026-12-26T13:37:06",
             "slurm_state": "draining",
             "state": "maintenance",
             "text": "draining: [jdoe] why"
@@ -1597,14 +1597,14 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290594,
+        "as_of": 1798292226,
         "drained": false,
         "error": null,
         "group": "fn_gpu",
         "host": "g001",
         "partitions": ["gpu", "preempt"],
         "reason": "[jdoe] why",
-        "reason_time": "2026-12-26T13:09:54",
+        "reason_time": "2026-12-26T13:37:06",
         "refresh": 3,
         "slurm_state": "draining",
         "state": "maintenance",
@@ -1620,7 +1620,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290594,
+        "as_of": 1798292226,
         "contract": 1,
         "drained": false,
         "reason": "[jdoe] why",
@@ -1640,9 +1640,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "f3295d15-8901-4139-8ae4-9002323d3af4",
+        "job": "f93b8e7f-d612-4224-b5fd-643e8263b66e",
         "message": "resume requested on g001",
-        "url": "api/jobs/f3295d15-8901-4139-8ae4-9002323d3af4"
+        "url": "api/jobs/f93b8e7f-d612-4224-b5fd-643e8263b66e"
       }
     },
     {
@@ -1652,9 +1652,9 @@
       "body": {
         "action": "resume",
         "by": "jdoe",
-        "ended": 1798290595,
+        "ended": 1798292227,
         "hosts": "g001",
-        "job": "f3295d15-8901-4139-8ae4-9002323d3af4",
+        "job": "f93b8e7f-d612-4224-b5fd-643e8263b66e",
         "message": "g001: g001 resumed",
         "reason": null,
         "results": {
@@ -1663,7 +1663,7 @@
             "ok": true
           }
         },
-        "started": 1798290595,
+        "started": 1798292227,
         "state": "success"
       }
     },
@@ -1676,7 +1676,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290603,
+        "as_of": 1798292238,
         "cluster": {
           "state": "error",
           "text": "2 ok, 1 down, 0/352 CPUs allocated, 0 running, 0 pending jobs"
@@ -1687,9 +1687,9 @@
         "version": "1.0.0",
         "hosts": {
           "c002": {
-            "as_of": 1798290603,
+            "as_of": 1798292238,
             "state": "error",
-            "text": "down* (not responding): [jdoe] why",
+            "text": "down* (not responding): Not responding",
             "url": "hosts/c002"
           }
         }
@@ -1704,7 +1704,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290603,
+        "as_of": 1798292238,
         "counts": {
           "error": 1,
           "maintenance": 0,
@@ -1725,16 +1725,16 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290603,
+            "as_of": 1798292238,
             "drained": false,
             "group": "fn_compute",
             "host": "c002",
             "partitions": ["cpu", "debug", "preempt"],
-            "reason": "[jdoe] why",
-            "reason_time": "2026-12-26T13:09:40",
+            "reason": "Not responding",
+            "reason_time": "2026-12-26T13:37:18",
             "slurm_state": "down*",
             "state": "error",
-            "text": "down* (not responding): [jdoe] why"
+            "text": "down* (not responding): Not responding"
           }
         ]
       }
@@ -1748,18 +1748,18 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290603,
+        "as_of": 1798292238,
         "drained": false,
         "error": null,
         "group": "fn_compute",
         "host": "c002",
         "partitions": ["cpu", "debug", "preempt"],
-        "reason": "[jdoe] why",
-        "reason_time": "2026-12-26T13:09:40",
+        "reason": "Not responding",
+        "reason_time": "2026-12-26T13:37:18",
         "refresh": 3,
         "slurm_state": "down*",
         "state": "error",
-        "text": "down* (not responding): [jdoe] why"
+        "text": "down* (not responding): Not responding"
       }
     },
     {
@@ -1771,14 +1771,129 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290603,
+        "as_of": 1798292238,
         "contract": 1,
         "drained": false,
-        "reason": "[jdoe] why",
+        "reason": "Not responding",
         "refresh": 3,
         "slurm_state": "down*",
         "state": "error",
-        "text": "down* (not responding): [jdoe] why",
+        "text": "down* (not responding): Not responding",
+        "url": "hosts/c002"
+      }
+    },
+    {
+      "case": "lost/summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798292245,
+        "cluster": {
+          "state": "error",
+          "text": "2 ok, 1 down, 0/352 CPUs allocated, 0 running, 0 pending jobs"
+        },
+        "contract": 1,
+        "pack": "slurm",
+        "refresh": 3,
+        "version": "1.0.0",
+        "hosts": {
+          "c002": {
+            "as_of": 1798292245,
+            "state": "error",
+            "text": "drained* (not responding): [jdoe] why : Not responding",
+            "url": "hosts/c002"
+          }
+        }
+      }
+    },
+    {
+      "case": "lost/hosts",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798292245,
+        "counts": {
+          "error": 1,
+          "maintenance": 0,
+          "ok": 2,
+          "unknown": 0
+        },
+        "cpus": {
+          "allocated": 0,
+          "idle": 224,
+          "other": 128,
+          "total": 352
+        },
+        "error": null,
+        "jobs": {
+          "pending": 0,
+          "running": 0
+        },
+        "refresh": 3,
+        "hosts": [
+          {
+            "as_of": 1798292245,
+            "drained": true,
+            "group": "fn_compute",
+            "host": "c002",
+            "partitions": ["cpu", "debug", "preempt"],
+            "reason": "[jdoe] why : Not responding",
+            "reason_time": "2026-12-26T13:37:25",
+            "slurm_state": "drained*",
+            "state": "error",
+            "text": "drained* (not responding): [jdoe] why : Not responding"
+          }
+        ]
+      }
+    },
+    {
+      "case": "lost/host",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798292245,
+        "drained": true,
+        "error": null,
+        "group": "fn_compute",
+        "host": "c002",
+        "partitions": ["cpu", "debug", "preempt"],
+        "reason": "[jdoe] why : Not responding",
+        "reason_time": "2026-12-26T13:37:25",
+        "refresh": 3,
+        "slurm_state": "drained*",
+        "state": "error",
+        "text": "drained* (not responding): [jdoe] why : Not responding"
+      }
+    },
+    {
+      "case": "lost/host-summary",
+      "part": "answer",
+      "host": "c002",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "as_of": 1798292245,
+        "contract": 1,
+        "drained": true,
+        "reason": "[jdoe] why : Not responding",
+        "refresh": 3,
+        "slurm_state": "drained*",
+        "state": "error",
+        "text": "drained* (not responding): [jdoe] why : Not responding",
         "url": "hosts/c002"
       }
     },
@@ -1791,7 +1906,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290616,
+        "as_of": 1798292258,
         "cluster": {
           "state": "ok",
           "text": "2 ok, 1 drained, 0/352 CPUs allocated, 0 running, 0 pending jobs"
@@ -1802,7 +1917,7 @@
         "version": "1.0.0",
         "hosts": {
           "c001": {
-            "as_of": 1798290616,
+            "as_of": 1798292258,
             "state": "maintenance",
             "text": "drained: [supervision] ssh_check_dmesg_errors",
             "url": "hosts/c001"
@@ -1819,7 +1934,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290616,
+        "as_of": 1798292258,
         "counts": {
           "error": 0,
           "maintenance": 1,
@@ -1840,13 +1955,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290616,
+            "as_of": 1798292258,
             "drained": true,
             "group": "fn_compute",
             "host": "c001",
             "partitions": ["cpu", "debug", "preempt"],
             "reason": "[supervision] ssh_check_dmesg_errors",
-            "reason_time": "2026-12-26T13:10:13",
+            "reason_time": "2026-12-26T13:37:36",
             "slurm_state": "drained",
             "state": "maintenance",
             "text": "drained: [supervision] ssh_check_dmesg_errors"
@@ -1863,14 +1978,14 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290616,
+        "as_of": 1798292258,
         "drained": true,
         "error": null,
         "group": "fn_compute",
         "host": "c001",
         "partitions": ["cpu", "debug", "preempt"],
         "reason": "[supervision] ssh_check_dmesg_errors",
-        "reason_time": "2026-12-26T13:10:13",
+        "reason_time": "2026-12-26T13:37:36",
         "refresh": 3,
         "slurm_state": "drained",
         "state": "maintenance",
@@ -1886,7 +2001,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290616,
+        "as_of": 1798292258,
         "contract": 1,
         "drained": true,
         "reason": "[supervision] ssh_check_dmesg_errors",
@@ -1912,11 +2027,11 @@
             "by": "jdoe",
             "ended": null,
             "hosts": "c001,g001",
-            "job": "e96725af-0618-4a0c-979e-277311ba14f5",
+            "job": "5eb27f88-6b1d-498a-9b62-aa6cd863b5e7",
             "message": "Running",
             "reason": "held",
             "results": {},
-            "started": 1798290627,
+            "started": 1798292269,
             "state": "running"
           }
         ]
@@ -1935,11 +2050,11 @@
         "by": "jdoe",
         "ended": null,
         "hosts": "c001,g001",
-        "job": "e96725af-0618-4a0c-979e-277311ba14f5",
+        "job": "5eb27f88-6b1d-498a-9b62-aa6cd863b5e7",
         "message": "Running",
         "reason": "held",
         "results": {},
-        "started": 1798290627,
+        "started": 1798292269,
         "state": "running"
       }
     },
@@ -1976,7 +2091,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290641,
+        "as_of": 1798292283,
         "cluster": {
           "state": "error",
           "text": "Slurm not read: sinfo --noheader --Node --format=%N|%T|%C|%H|%P|%E failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)"
@@ -1987,7 +2102,7 @@
         "version": "1.0.0",
         "hosts": {
           "c002": {
-            "as_of": 1798290641,
+            "as_of": 1798292283,
             "state": "ok",
             "text": "idle",
             "url": "hosts/c002"
@@ -2004,7 +2119,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290641,
+        "as_of": 1798292283,
         "counts": {
           "error": 0,
           "maintenance": 0,
@@ -2025,13 +2140,13 @@
         "refresh": 3,
         "hosts": [
           {
-            "as_of": 1798290641,
+            "as_of": 1798292283,
             "drained": false,
             "group": "fn_compute",
             "host": "c002",
             "partitions": ["cpu", "debug", "preempt"],
-            "reason": "[jdoe] why",
-            "reason_time": "2026-12-26T13:09:40",
+            "reason": "[jdoe] why : Not responding",
+            "reason_time": "2026-12-26T13:37:25",
             "slurm_state": "idle",
             "state": "ok",
             "text": "idle"
@@ -2048,14 +2163,14 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290641,
+        "as_of": 1798292283,
         "drained": false,
         "error": "sinfo --noheader --Node --format=%N|%T|%C|%H|%P|%E failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
         "group": "fn_compute",
         "host": "c002",
         "partitions": ["cpu", "debug", "preempt"],
-        "reason": "[jdoe] why",
-        "reason_time": "2026-12-26T13:09:40",
+        "reason": "[jdoe] why : Not responding",
+        "reason_time": "2026-12-26T13:37:25",
         "refresh": 3,
         "slurm_state": "idle",
         "state": "ok",
@@ -2071,10 +2186,10 @@
         "content-type": "application/json"
       },
       "body": {
-        "as_of": 1798290641,
+        "as_of": 1798292283,
         "contract": 1,
         "drained": false,
-        "reason": "[jdoe] why",
+        "reason": "[jdoe] why : Not responding",
         "refresh": 3,
         "slurm_state": "idle",
         "state": "ok",
@@ -2091,9 +2206,9 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "cf48bb51-5e6d-48fb-a052-73ddb86db473",
+        "job": "a1b3a079-b776-4b12-a298-e61007f9a184",
         "message": "drain requested on c002",
-        "url": "api/jobs/cf48bb51-5e6d-48fb-a052-73ddb86db473"
+        "url": "api/jobs/a1b3a079-b776-4b12-a298-e61007f9a184"
       }
     },
     {
@@ -2103,9 +2218,9 @@
       "body": {
         "action": "drain",
         "by": "jdoe",
-        "ended": 1798290645,
+        "ended": 1798292287,
         "hosts": "c002",
-        "job": "cf48bb51-5e6d-48fb-a052-73ddb86db473",
+        "job": "a1b3a079-b776-4b12-a298-e61007f9a184",
         "message": "c002: sinfo --noheader --Node --format=%N failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
         "reason": "why",
         "results": {
@@ -2114,7 +2229,7 @@
             "ok": false
           }
         },
-        "started": 1798290644,
+        "started": 1798292286,
         "state": "failed"
       }
     },
@@ -2131,9 +2246,9 @@
           {
             "action": "drain",
             "by": "jdoe",
-            "ended": 1798290645,
+            "ended": 1798292287,
             "hosts": "c002",
-            "job": "cf48bb51-5e6d-48fb-a052-73ddb86db473",
+            "job": "a1b3a079-b776-4b12-a298-e61007f9a184",
             "message": "c002: sinfo --noheader --Node --format=%N failed: slurm_load_partitions: Unable to contact slurm controller (connect failure)",
             "reason": "why",
             "results": {
@@ -2142,7 +2257,7 @@
                 "ok": false
               }
             },
-            "started": 1798290644,
+            "started": 1798292286,
             "state": "failed"
           }
         ]

@@ -14,7 +14,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798290497,
+        "as_of": 1798292125,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -25,7 +25,7 @@
             "state": "ok",
             "text": "on",
             "url": "hosts/c001",
-            "as_of": 1798290497
+            "as_of": 1798292125
           }
         }
       }
@@ -81,7 +81,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798290498,
+        "as_of": 1798292125,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -92,7 +92,7 @@
             "state": "ok",
             "text": "on",
             "url": "hosts/c001",
-            "as_of": 1798290498
+            "as_of": 1798292125
           }
         }
       }
@@ -656,8 +656,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "2 hosts: all ok",
-        "started": 1798290523,
-        "ended": 1798290524,
+        "started": 1798292150,
+        "ended": 1798292152,
         "results": {
           "c001": {
             "ok": true,
@@ -696,8 +696,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "2 hosts: all ok",
-        "started": 1798290524,
-        "ended": 1798290525,
+        "started": 1798292152,
+        "ended": 1798292153,
         "results": {
           "c001": {
             "ok": true,
@@ -736,8 +736,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c001: already on",
-        "started": 1798290525,
-        "ended": 1798290526,
+        "started": 1798292153,
+        "ended": 1798292154,
         "results": {
           "c001": {
             "ok": true,
@@ -772,8 +772,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: already on",
-        "started": 1798290527,
-        "ended": 1798290528,
+        "started": 1798292154,
+        "ended": 1798292156,
         "results": {
           "c002": {
             "ok": true,
@@ -808,8 +808,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: next boot: disk",
-        "started": 1798290528,
-        "ended": 1798290529,
+        "started": 1798292156,
+        "ended": 1798292157,
         "results": {
           "c002": {
             "ok": true,
@@ -844,8 +844,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: next boot: bios",
-        "started": 1798290529,
-        "ended": 1798290531,
+        "started": 1798292157,
+        "ended": 1798292158,
         "results": {
           "c002": {
             "ok": true,
@@ -880,8 +880,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: reset",
-        "started": 1798290531,
-        "ended": 1798290532,
+        "started": 1798292158,
+        "ended": 1798292160,
         "results": {
           "c002": {
             "ok": true,
@@ -940,8 +940,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "2 hosts: all ok",
-        "started": 1798290532,
-        "ended": 1798290533,
+        "started": 1798292160,
+        "ended": 1798292161,
         "results": {
           "c001": {
             "ok": true,
@@ -980,8 +980,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: powered off",
-        "started": 1798290533,
-        "ended": 1798290535,
+        "started": 1798292161,
+        "ended": 1798292163,
         "results": {
           "c002": {
             "ok": true,
@@ -1002,7 +1002,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798290535,
+        "as_of": 1798292163,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -1013,7 +1013,7 @@
             "state": "ok",
             "text": "off",
             "url": "hosts/c002",
-            "as_of": 1798290535
+            "as_of": 1798292163
           }
         }
       }
@@ -1075,8 +1075,8 @@
             "by": "jdoe",
             "state": "success",
             "message": "c002: powered off",
-            "started": 1798290533,
-            "ended": 1798290535,
+            "started": 1798292161,
+            "ended": 1798292163,
             "results": {
               "c002": {
                 "ok": true,
@@ -1113,8 +1113,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: already off",
-        "started": 1798290535,
-        "ended": 1798290536,
+        "started": 1798292163,
+        "ended": 1798292164,
         "results": {
           "c002": {
             "ok": true,
@@ -1149,8 +1149,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: next boot: pxe",
-        "started": 1798290536,
-        "ended": 1798290537,
+        "started": 1798292164,
+        "ended": 1798292165,
         "results": {
           "c002": {
             "ok": true,
@@ -1185,8 +1185,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: powered on",
-        "started": 1798290537,
-        "ended": 1798290539,
+        "started": 1798292165,
+        "ended": 1798292167,
         "results": {
           "c002": {
             "ok": true,
@@ -1213,7 +1213,7 @@
             "by": "jdoe",
             "state": "running",
             "message": "Running bluebanquise-power",
-            "started": 1798290539,
+            "started": 1798292167,
             "ended": null,
             "results": {}
           }
@@ -1424,7 +1424,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798290539,
+        "as_of": 1798292167,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -1435,7 +1435,7 @@
             "state": "error",
             "text": "BMC error: could not discover Redfish system",
             "url": "hosts/c330",
-            "as_of": 1798290539
+            "as_of": 1798292167
           }
         }
       }
@@ -1505,8 +1505,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "c330: could not discover Redfish system",
-        "started": 1798290560,
-        "ended": 1798290561,
+        "started": 1798292188,
+        "ended": 1798292189,
         "results": {
           "c330": {
             "ok": false,
@@ -1541,8 +1541,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "c330: could not discover Redfish system",
-        "started": 1798290561,
-        "ended": 1798290562,
+        "started": 1798292189,
+        "ended": 1798292191,
         "results": {
           "c330": {
             "ok": false,
@@ -1577,8 +1577,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "2 hosts: 1 ok, 1 failed",
-        "started": 1798290562,
-        "ended": 1798290564,
+        "started": 1798292191,
+        "ended": 1798292192,
         "results": {
           "c330": {
             "ok": false,
@@ -1609,8 +1609,8 @@
             "by": "jdoe",
             "state": "failed",
             "message": "2 hosts: 1 ok, 1 failed",
-            "started": 1798290562,
-            "ended": 1798290564,
+            "started": 1798292191,
+            "ended": 1798292192,
             "results": {
               "c330": {
                 "ok": false,

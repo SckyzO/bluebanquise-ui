@@ -428,20 +428,24 @@ const NO_SLURM_ROUTE = [
   'protocol/summary-options',
 ];
 const WHY = '[jdoe] why';
+/** Of a node drained with WHY that Slurm then lost. */
+const LOST = `${WHY} : Not responding`;
 const PROBE = '[supervision] ssh_check_dmesg_errors';
 const SWAP = '[jdoe] disk "swap" é — 50 % | done"';
 /**
  * What the real pack says of the host in each situation that reads it: its state, Slurm's, whether
- * it is drained, the text and the reason.
+ * it is drained, the text and the reason. That of `healthy` is left by Supervision's cases, which run
+ * first: when they stop early, Slurm may report a difference that only follows from it.
  */
 const NODE_STATES = [
   ['healthy', 'ok', 'idle', false, 'idle', PROBE],
   ['drain', 'maintenance', 'drained', true, `drained: ${SWAP}`, SWAP],
   ['resumed', 'error', 'idle*', false, `idle* (not responding): ${WHY}`, WHY],
   ['draining', 'maintenance', 'draining', false, `draining: ${WHY}`, WHY],
-  ['down', 'error', 'down*', false, `down* (not responding): ${WHY}`, WHY],
+  ['down', 'error', 'down*', false, 'down* (not responding): Not responding', 'Not responding'],
+  ['lost', 'error', 'drained*', true, `drained* (not responding): ${LOST}`, LOST],
   ['on-fail', 'maintenance', 'drained', true, `drained: ${PROBE}`, PROBE],
-  ['ctld', 'ok', 'idle', false, 'idle', WHY],
+  ['ctld', 'ok', 'idle', false, 'idle', LOST],
 ];
 /** What a command of Slurm says when the controller does not answer. */
 const noController = (format: string) =>
@@ -509,32 +513,35 @@ export const SLURM: Exception[] = [
       'jobs.running',
     ].map((field) => on('answer', ['never/hosts'], `body.${field}`, 'missing', 'number')),
   ]),
-  ...because('The controller of the simulated site always answers', [
-    on('answer', ['ctld/hosts'], 'body.error', STATES_NOT_READ, 'null'),
-    ...(
-      [
-        ['job', 'ctld/drain', 'body'],
-        ['answer', 'ctld/jobs', 'body.jobs.0'],
-      ] as const
-    ).flatMap(([part, name, path]) => [
-      on(part, [name], `${path}.state`, '"failed"', '"success"'),
-      on(
-        part,
-        [name],
-        `${path}.message`,
-        JSON.stringify(`<host>: ${NODES_NOT_READ}`),
-        '"<host>: <host> drained"'
-      ),
-      on(part, [name], `${path}.results.<host>.ok`, 'false', 'true'),
-      on(
-        part,
-        [name],
-        `${path}.results.<host>.detail`,
-        JSON.stringify(NODES_NOT_READ),
-        '"<host> drained"'
-      ),
-    ]),
-  ]),
+  ...because(
+    "The controller of the simulated site always answers. The cluster's text differs too, which the comparison takes by type only, and its state is error on both sides: the lab's c145 is down",
+    [
+      on('answer', ['ctld/hosts'], 'body.error', STATES_NOT_READ, 'null'),
+      ...(
+        [
+          ['job', 'ctld/drain', 'body'],
+          ['answer', 'ctld/jobs', 'body.jobs.0'],
+        ] as const
+      ).flatMap(([part, name, path]) => [
+        on(part, [name], `${path}.state`, '"failed"', '"success"'),
+        on(
+          part,
+          [name],
+          `${path}.message`,
+          JSON.stringify(`<host>: ${NODES_NOT_READ}`),
+          '"<host>: <host> drained"'
+        ),
+        on(part, [name], `${path}.results.<host>.ok`, 'false', 'true'),
+        on(
+          part,
+          [name],
+          `${path}.results.<host>.detail`,
+          JSON.stringify(NODES_NOT_READ),
+          '"<host> drained"'
+        ),
+      ]),
+    ]
+  ),
   ...because('The two nodes that are down are not in the same partitions', [
     on('answer', ['down/hosts'], `${HOST_ENTRY}.partitions.2`, 'string', 'missing'),
   ]),
@@ -568,15 +575,10 @@ export const SLURM: Exception[] = [
     ]
   ),
   ...because(
-    "The stand-in keeps the reason of a drain and its time after the resume, even if the node goes down later: read in Slurm's source, not checked on a Slurm that runs. The lab clears them. BBUI shows them on a node that is out, and in the journal line of an on_fail drain",
+    "Slurm 23.11 to 25.11 without accounting, BlueBanquise's default, keeps the reason of a drain and its time after the resume: read in its source, not checked on a Slurm that runs. The other versions, and accounting, clear them, as the lab does. BBUI shows a kept reason in the journal line of an on_fail drain, and on a node just resumed (#311)",
     [
-      on(
-        'answer',
-        ['resumed/hosts', 'resumed/settled', 'ctld/hosts'],
-        `${HOST_ENTRY}.reason`,
-        `"${WHY}"`,
-        '""'
-      ),
+      on('answer', ['resumed/hosts', 'resumed/settled'], `${HOST_ENTRY}.reason`, `"${WHY}"`, '""'),
+      on('answer', ['ctld/hosts'], `${HOST_ENTRY}.reason`, `"${LOST}"`, '""'),
       // Of the drain by Supervision's last situation.
       on('answer', ['healthy/hosts'], `${HOST_ENTRY}.reason`, `"${PROBE}"`, '""'),
       on(
@@ -586,13 +588,26 @@ export const SLURM: Exception[] = [
         'string',
         'empty string'
       ),
-      on('answer', ['down/hosts'], `${HOST_ENTRY}.reason`, `"${WHY}"`, '"Not responding"'),
+    ]
+  ),
+  ...because(
+    'Slurm marks a drained node that stops answering, in its state and after its reason, and gives it a new time. The simulator keeps it as it was: #315',
+    [
       on(
         'answer',
-        ['down/summary', 'down/hosts'],
+        ['lost/summary', 'lost/hosts'],
+        `${HOST_ENTRY}.state`,
+        '"error"',
+        '"maintenance"'
+      ),
+      on('answer', ['lost/hosts'], `${HOST_ENTRY}.slurm_state`, '"drained*"', '"drained"'),
+      on('answer', ['lost/hosts'], `${HOST_ENTRY}.reason`, `"${LOST}"`, `"${WHY}"`),
+      on(
+        'answer',
+        ['lost/summary', 'lost/hosts'],
         `${HOST_ENTRY}.text`,
-        `"down* (not responding): ${WHY}"`,
-        '"down* (not responding): Not responding"'
+        `"drained* (not responding): ${LOST}"`,
+        `"drained: ${WHY}"`
       ),
     ]
   ),

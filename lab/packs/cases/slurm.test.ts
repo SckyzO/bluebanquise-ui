@@ -30,6 +30,7 @@ it('has the situations in the order that the real nodes need', () => {
     'resumed',
     'draining',
     'down',
+    'lost',
     'on-fail',
     'busy',
     'ctld',
