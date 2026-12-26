@@ -1,37 +1,14 @@
 // Slurm: the same situations on the real pack and on the lab, and the requests sent in each.
 // The two sides hold different hosts. Situations run in this order, on each side.
-import { until, type Client, type Job, type Step } from '../client.ts';
+import { until, type Client, type Step } from '../client.ts';
 import { clearFaults, setController, setFault, startSlurm } from '../nodes.ts';
-import type { Seen } from '../seen.ts';
 import { reset } from '../world.ts';
 import type { Case, Situation } from './situation.ts';
+import { freed, get, given, JOBS, occupy, ofHost, SUMMARY, to, type Hosts } from './steps.ts';
 
 const NODES = ['c001', 'c002', 'g001'];
 /** The real worker reads Slurm every 3 s, and 5 s after the read that follows a job. */
 const STATE_MS = 40_000;
-const JOB_MS = 30_000;
-
-type Path = Step['path'];
-type Hosts = (host: string) => string;
-
-const to = (
-  method: string,
-  path: string | Path,
-  status: number,
-  more: Partial<Step> = {}
-): Step => ({
-  method,
-  path: typeof path === 'string' ? () => path : path,
-  status,
-  ...more,
-});
-const get = (path: string | Path, status: number, more: Partial<Step> = {}): Step =>
-  to('GET', path, status, more);
-/** A path under the case's host. */
-const ofHost =
-  (rest = ''): Path =>
-  (host) =>
-    `/api/hosts/${host}${rest}`;
 
 const own: Hosts = (host) => host;
 /** Of the case's host unless `hosts` says otherwise. An accepted one is followed to its end. */
@@ -46,28 +23,13 @@ const resume = (hosts = own, status = 202): Step =>
     ...(status === 202 && { follow: true }),
   });
 
-/** The body of an answer that this side has given. */
-const given = (seen: readonly Seen[], name: string): unknown =>
-  seen.find((one) => one.case === name && one.part === 'answer')!.body;
-
-/** Leaves out the other hosts of a summary: the lab has 448. */
-const onlyOwn = (body: unknown, host: string): unknown => {
-  const { hosts, ...rest } = body as { hosts: Record<string, unknown> };
-  return { ...rest, hosts: Object.hasOwn(hosts, host) ? { [host]: hosts[host] } : {} };
-};
-/** The same of a list. */
+/** Leaves out the other hosts of the list: the lab has 448. */
 const onlyOwnEntry = (body: unknown, host: string): unknown => {
   const { hosts, ...rest } = body as { hosts: { host: string }[] };
   return { ...rest, hosts: hosts.filter((entry) => entry.host === host) };
 };
 
-// What a viewer reads.
-const SUMMARY = get('/api/summary', 200, { user: 'akim', keep: onlyOwn });
 const HOSTS = get('/api/hosts', 200, { keep: onlyOwnEntry });
-/** The jobs of the host, the newest first. */
-const JOBS = get((host) => `/api/jobs?host=${host}`, 200, {
-  keep: (body) => ({ jobs: (body as { jobs: Job[] }).jobs.slice(0, 1) }),
-});
 
 /** The four answers about the host. `before` runs before the first one. */
 const reads = (before?: Case<Client>['before']): Case<Client>[] => [
@@ -129,25 +91,13 @@ async function drainThenResume(c: Client): Promise<void> {
   await send(c, 'c002', resume());
 }
 
-const newestJob = async (c: Client, host: string): Promise<Job | undefined> =>
-  ((await c.get(host, JOBS)) as { jobs: Job[] }).jobs[0];
-
-/** Starts a drain that holds c001 for longer than the requests of `busy`, and waits until it runs. */
-async function occupy(c: Client, hosts: string): Promise<void> {
-  await c.write(
-    'c001',
-    drain('held', () => hosts)
+/** Holds c001 with a drain of `hosts`. */
+const hold = (c: Client, hosts: string): Promise<void> =>
+  occupy(
+    c,
+    drain('held', () => hosts),
+    'Running'
   );
-  await until(
-    'the job that holds c001 to run',
-    // It waits for the worker first, for a second at most.
-    async () => (await newestJob(c, 'c001'))?.message === 'Running',
-    JOB_MS
-  );
-}
-
-const freed = (c: Client): Promise<void> =>
-  until('c001 to be free', async () => (await newestJob(c, 'c001'))?.state !== 'running', JOB_MS);
 
 /** Waits for the end of a read of Slurm: the next one is 3 s away. */
 async function nextRead(c: Client): Promise<void> {
@@ -368,7 +318,7 @@ export const SITUATIONS: Situation<Client>[] = [
         // A read that the controller holds would keep the worker from the job.
         await nextRead(c);
         setController('slow');
-        await occupy(c, 'c001,g001');
+        await hold(c, 'c001,g001');
       },
     },
     lab: {
@@ -376,7 +326,7 @@ export const SITUATIONS: Situation<Client>[] = [
       prepare: async (c) => {
         await reset();
         // 99 nodes, 160 ms each.
-        await occupy(c, 'c[001,003-100]');
+        await hold(c, 'c[001,003-100]');
       },
     },
     cases: [
