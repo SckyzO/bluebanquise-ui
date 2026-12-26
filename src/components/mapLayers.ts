@@ -222,8 +222,8 @@ export function legendStates(layer: Layer): { key: string; label: string }[] {
 const SHARED_MAX = 32;
 
 /**
- * The groups the map draws, with their hosts: the ids given, in their order, or every group of the
- * cluster, the wide ones first.
+ * The groups the map draws, with their hosts: those of the ids given, or every group of the cluster.
+ * The wide ones first, then by name, a number in it as a number.
  */
 export function mapGroups(
   snapshot: Snapshot,
@@ -235,11 +235,12 @@ export function mapGroups(
     if (list) list.push(h);
     else byGroup.set(h.group, [h]);
   }
-  const groups = (ids ?? [...byGroup.keys()]).flatMap((id) => {
-    const hosts = byGroup.get(id);
-    return hosts ? [{ id, hosts, wide: hosts.length > SHARED_MAX }] : [];
-  });
-  return ids ? groups : groups.sort((a, b) => +b.wide - +a.wide);
+  return (ids ?? [...byGroup.keys()])
+    .flatMap((id) => {
+      const hosts = byGroup.get(id);
+      return hosts ? [{ id, hosts, wide: hosts.length > SHARED_MAX }] : [];
+    })
+    .sort((a, b) => +b.wide - +a.wide || a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
 const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unknown: 'Unknown' };
