@@ -200,6 +200,8 @@ describe('SilenceDialog', () => {
     // 31 days on is not a day the calendar offers; 30 days and a minute is refused.
     fireEvent.click(within(dialog()).getByLabelText('End'));
     const calendar = screen.getByRole('dialog', { name: 'End calendar' });
+    // Its week starts on Monday, as the calendar of Planned.
+    expect(within(calendar).getAllByText(/^(Mo|Tu|We|Th|Fr|Sa|Su)$/)[0]).toHaveTextContent('Mo');
     fireEvent.click(within(calendar).getByRole('button', { name: /next month/i }));
     expect(within(calendar).getByRole('button', { name: /January 17th, 2027/ })).toBeDisabled();
     fireEvent.click(within(calendar).getByRole('button', { name: /January 16th, 2027/ }));

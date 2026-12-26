@@ -145,6 +145,17 @@ const handed = (title: string) =>
   vi.mocked(EventCalendar).mock.lastCall?.[0].events.find((e) => e.title === title);
 
 describe('PlanDialog', () => {
+  it.each(['Start', 'End'])(
+    'the %s calendar starts its week on Monday, as Planned does',
+    (label) => {
+      renderDialog(null);
+      fireEvent.click(field(label));
+      const calendar = screen.getByRole('dialog', { name: `${label} calendar` });
+      const days = within(calendar).getAllByText(/^(Mo|Tu|We|Th|Fr|Sa|Su)$/);
+      expect(days.map((d) => d.textContent)).toEqual(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+    }
+  );
+
   it('plans an Update on c[065-068] and shows it in the calendar', async () => {
     const { source, plan } = spiedSource();
     render(<Operations />, { wrapper: providers(source, 'operator', '/operations?tab=planned') });
