@@ -105,7 +105,9 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   const storeWrite = useStoreWrite();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const [asked, setAsked] = useState<Offer | null>(null);
+  // The question on screen: a new object each time one is asked, so that an answer closes its own.
+  const [question, setQuestion] = useState<{ offer: Offer } | null>(null);
+  const asked = question?.offer ?? null;
   // The footer's Cancel… or End now…, and the drawer's body, to find its Close button.
   const opener = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -158,16 +160,15 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   // A role that cannot write closes the question and sends nothing, and so does a plan that no
   // longer offers it (it started while Cancel… was open, or ended while End now… was). Set while
   // rendering, so it does not come back with the role, as the page does for its note dialog.
-  if (asked !== null && (!canWrite || asked !== offer)) setAsked(null);
+  if (asked !== null && (!canWrite || asked !== offer)) setQuestion(null);
   const name = planName(plan);
   const set = fold(plan.hosts);
 
-  const send = (reason: string) => {
-    const done =
-      asked === 'cancel'
-        ? storeWrite(`Cancelled: ${set}`, () => store.cancelPlan(plan.id, reason, user))
-        : storeWrite(`Ending now: ${set}`, () => store.endPlan(plan.id, reason, user));
-    if (done) setAsked(null);
+  const send = async (reason: string) => {
+    const done = await (asked === 'cancel'
+      ? storeWrite(`Cancelled: ${set}`, () => store.cancelPlan(plan.id, reason, user))
+      : storeWrite(`Ending now: ${set}`, () => store.endPlan(plan.id, reason, user)));
+    if (done) setQuestion((now) => (now === question ? null : now));
   };
 
   return (
@@ -223,7 +224,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
               needs="store"
               ref={opener}
               variant="secondary"
-              onClick={() => setAsked(offer)}
+              onClick={() => setQuestion({ offer })}
             >
               {OFFERS[offer].label}
             </OperatorButton>
@@ -240,7 +241,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
           intent={asked === 'cancel' ? 'danger' : undefined}
           returnFocus={back}
           onConfirm={send}
-          onClose={() => setAsked(null)}
+          onClose={() => setQuestion(null)}
         />
       )}
     </>

@@ -1,16 +1,25 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { toast } from '@sckyzo/cosmos-react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { heldAnswer } from '../../test-answer';
 import { HandoverBand } from './HandoverBand';
 import type { Handover } from './handover';
 
+vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+
+afterEach(() => vi.clearAllMocks());
+
 function renderBand(handover: Handover, canRead = true, can: Can = CAN_ALL) {
   const real = createSimulatorSource();
-  const markRead = vi.fn(() => 0);
+  const markRead = vi.fn(() => Promise.resolve(0));
   const source = { ...real, can, store: { ...real.store, markRead } } as DataSource;
   render(
     <DataSourceProvider source={source}>
@@ -64,6 +73,32 @@ describe('HandoverBand', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
     expect(markRead).toHaveBeenCalledExactlyOnceWith('jdoe');
+  });
+
+  it('says why when Mark as read fails, and marks again on the next click', async () => {
+    const { markRead } = renderBand(base);
+    markRead.mockRejectedValueOnce(new Error('The store does not answer'));
+    const button = screen.getByRole('button', { name: 'Mark as read' });
+    await act(async () => void fireEvent.click(button));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not marked as read', {
+      description: 'The store does not answer',
+    });
+    await act(async () => void fireEvent.click(button));
+    expect(markRead).toHaveBeenCalledTimes(2);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once while the store has not answered', async () => {
+    const { answer, resolve } = heldAnswer<number>();
+    const { markRead } = renderBand(base);
+    markRead.mockReturnValueOnce(answer);
+    const button = screen.getByRole('button', { name: 'Mark as read' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(markRead).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(VISIT));
+    fireEvent.click(button);
+    expect(markRead).toHaveBeenCalledTimes(2);
   });
 
   it('has no Mark as read on a source without a store, which keeps no visit', () => {

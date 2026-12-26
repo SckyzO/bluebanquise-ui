@@ -6,6 +6,7 @@ import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { heldAnswer } from '../test-answer';
 import { useRunAction } from './useRunAction';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -28,6 +29,12 @@ function spied(record?: DataSource['store']['recordAction']) {
     </DataSourceProvider>
   );
   return { recordAction, wrapper };
+}
+
+/** `spied`, with a journal that does not answer until the test refuses the entry. */
+function journalHeld() {
+  const { answer, reject } = heldAnswer<string>();
+  return { ...spied(() => answer), refuse: reject };
 }
 
 describe('useRunAction', () => {
@@ -175,10 +182,11 @@ describe('useRunAction', () => {
     expect(recordAction).not.toHaveBeenCalled();
   });
 
-  it('writes the journal entry of what it sent', () => {
+  it('writes the journal entry of what it sent', async () => {
     const { wrapper, recordAction } = spied();
     const { result } = renderHook(() => useRunAction(), { wrapper });
-    act(() => {
+    // Awaited: a warning would come with the journal's answer.
+    await act(async () => {
       result.current('Drain c001', {
         name: 'Drain',
         hosts: ['c001'],
@@ -193,27 +201,41 @@ describe('useRunAction', () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
-  it('warns when the journal refuses, and still gives the job id', () => {
-    const { wrapper } = spied(() => {
-      throw new Error('The journal is full');
-    });
+  it('gives the job id at once, and warns when the journal refuses, after its toast', async () => {
+    const { wrapper, refuse } = journalHeld();
     const { result } = renderHook(() => useRunAction(), { wrapper });
-    let job: string | null = null;
-    act(() => {
-      job = result.current('Start maintenance c211', {
-        name: 'Start maintenance',
-        hosts: ['c211'],
-        reason: 'fan',
-        send: () => '4f2a1c',
-      });
+    const job = result.current('Start maintenance c211', {
+      name: 'Start maintenance',
+      hosts: ['c211'],
+      reason: 'fan',
+      send: () => '4f2a1c',
     });
     expect(job).toBe('4f2a1c');
     expect(toast.success).toHaveBeenCalledWith('Start maintenance c211', expect.anything());
+    await act(async () => {});
+    expect(toast.warning).not.toHaveBeenCalled();
+    await act(async () => refuse(new Error('The journal is full')));
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not written to the journal', {
+      description: 'The journal is full',
+    });
     // The warning comes after the success toast.
     expect(vi.mocked(toast.warning).mock.invocationCallOrder[0]).toBeGreaterThan(
       vi.mocked(toast.success).mock.invocationCallOrder[0]!
     );
-    expect(toast.warning).toHaveBeenCalledWith('Not written to the journal', {
+  });
+
+  it('warns of the journal even once the component has gone', async () => {
+    const { wrapper, refuse } = journalHeld();
+    const { result, unmount } = renderHook(() => useRunAction(), { wrapper });
+    result.current('Drain c001', {
+      name: 'Drain',
+      hosts: ['c001'],
+      reason: 'disk swap',
+      send: () => '4f2a1c',
+    });
+    unmount();
+    await act(async () => refuse(new Error('The journal is full')));
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not written to the journal', {
       description: 'The journal is full',
     });
   });

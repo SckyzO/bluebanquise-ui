@@ -7,14 +7,15 @@ import { fold } from '../data/nodeset';
 import { useSnapshot, useSource } from '../data/source';
 import { parseNodeset, validateNote } from '../data/validate';
 import { NOTE_ASK } from './actionAsks';
-import { useStoreWrite } from './useStoreWrite';
+import { useFormWrite } from './useStoreWrite';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 
 /**
  * Adds a note on a node set. The set is checked against the inventory, the note as the host
  * page's is (`validateNote`): Add note stays disabled until both are valid, so a set refused in
- * part, or a text the store would refuse, sends nothing. It closes once the store has the note.
+ * part, or a text the store would refuse, sends nothing. It closes once the store has the note, the
+ * button disabled until then; a note the store refuses leaves it open, and the toast says why.
  * Given `hosts`, the set is fixed: the menus' Add note… asks the note alone.
  */
 export function NoteDialog({
@@ -29,7 +30,8 @@ export function NoteDialog({
   onClose: () => void;
 }) {
   const { store } = useSource();
-  const storeWrite = useStoreWrite();
+  const addButton = useRef<HTMLButtonElement>(null);
+  const { sending, storeWrite } = useFormWrite(addButton);
   const { user } = useRole();
   const hosts = useSnapshot(selectHosts);
   const [nodes, setNodes] = useState('');
@@ -47,12 +49,11 @@ export function NoteDialog({
   const set = fixed ?? ('hosts' in parsed ? parsed.hosts : null);
   const noteError = validateNote(text);
 
-  const add = (e: FormEvent) => {
+  const add = async (e: FormEvent) => {
     e.preventDefault();
     if (set === null || noteError !== null) return;
-    if (storeWrite(`Note added to ${fold(set)}`, () => store.addNote(set, text.trim(), user))) {
-      onClose();
-    }
+    const done = `Note added to ${fold(set)}`;
+    if (await storeWrite(done, () => store.addNote(set, text.trim(), user))) onClose();
   };
 
   return (
@@ -103,7 +104,11 @@ export function NoteDialog({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={set === null || noteError !== null}>
+          <Button
+            ref={addButton}
+            type="submit"
+            disabled={set === null || noteError !== null || sending}
+          >
             {NOTE_ASK.confirm}
           </Button>
         </Modal.Footer>

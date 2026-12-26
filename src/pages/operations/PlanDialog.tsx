@@ -17,7 +17,7 @@ import {
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import { useFormWrite } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
@@ -75,8 +75,9 @@ function LabelSpace() {
 
 /**
  * The dialog that plans a maintenance, opened at `at` (a slot of the calendar), or with nothing
- * (the header's button) tomorrow at 08:00. It closes once the store has the plan. `returnFocus`
- * is where the focus goes back as it closes.
+ * (the header's button) tomorrow at 08:00. It closes once the store has the plan, the button
+ * disabled until then; a plan the store refuses leaves it open. `returnFocus` is where the focus
+ * goes back as it closes.
  */
 export function PlanDialog({
   at,
@@ -88,7 +89,8 @@ export function PlanDialog({
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const { store } = useSource();
-  const storeWrite = useStoreWrite();
+  const planButton = useRef<HTMLButtonElement>(null);
+  const { sending, storeWrite } = useFormWrite(planButton);
   const { user } = useRole();
   const hosts = useSnapshot(selectHosts);
   const running = useSnapshot(selectRunning);
@@ -184,10 +186,11 @@ export function PlanDialog({
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
   };
 
-  const send = (e: FormEvent) => {
+  const send = async (e: FormEvent) => {
     e.preventDefault();
     if (input === null) return;
-    if (storeWrite(`Planned: ${fold(input.hosts)}`, () => store.plan(input, user))) onClose();
+    const done = `Planned: ${fold(input.hosts)}`;
+    if (await storeWrite(done, () => store.plan(input, user))) onClose();
   };
 
   const today = pickerDay(now, timeZone);
@@ -316,7 +319,7 @@ export function PlanDialog({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={input === null}>
+          <Button ref={planButton} type="submit" disabled={input === null || sending}>
             Plan maintenance
           </Button>
         </Modal.Footer>

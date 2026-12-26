@@ -167,7 +167,7 @@ describe("the Director's previous step", () => {
       const { source, director, unsubscribe } = demo();
       director.select('gpu');
       director.next();
-      source.store.addNote(['c017'], 'Swapped the DIMM', 'jdoe');
+      void source.store.addNote(['c017'], 'Swapped the DIMM', 'jdoe');
       source.act.ack(['c017'], 'seen', 'jdoe');
       vi.advanceTimersByTime(5000);
       director.next();
@@ -273,7 +273,7 @@ describe("the Director's previous step", () => {
       director.select('plan');
       director.next();
       // Cancelled by hand, so the scenario can plan it again. The replay has no such cancel.
-      source.store.cancelPlan(planOf().id, 'again', 'jdoe');
+      void source.store.cancelPlan(planOf().id, 'again', 'jdoe');
       director.select('plan');
       director.next();
       expect(director.getState()).toMatchObject({ step: 0, error: null });

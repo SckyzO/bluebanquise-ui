@@ -71,6 +71,9 @@ function spied(source: DataSource = createSimulatorSource()) {
 const RUN_TIMEOUT = 30_000;
 const MIN = 60_000;
 
+/** A click, and what the store's answer to it changes. */
+const click = (button: HTMLElement) => reactAct(async () => void fireEvent.click(button));
+
 /** Plays the cluster `ms` further, a tick at a time. */
 const play = (ms: number) => reactAct(() => void vi.advanceTimersByTime(ms));
 
@@ -1157,7 +1160,7 @@ describe('the host page', () => {
 
   it(
     "when a card action resolves its step, the focus goes to the next step's button, else Run, else the heading",
-    () => {
+    async () => {
       vi.useFakeTimers();
       try {
         // Probe now passes on c211: End maintenance… is next.
@@ -1196,7 +1199,7 @@ describe('the host page', () => {
         fireEvent.change(note.getByRole('textbox', { name: /Note/ }), {
           target: { value: 'Kernel updated' },
         });
-        fireEvent.click(note.getByRole('button', { name: 'Add note' }));
+        await click(note.getByRole('button', { name: 'Add note' }));
         expect(doneLine()).toHaveTextContent(/Written .* by jdoe: Kernel updated/);
         expect(card().getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
         expect(card().getByRole('heading', { name: 'Back to production' })).toHaveFocus();
@@ -1318,7 +1321,7 @@ describe('the host page', () => {
     expect(claimButton()).toHaveAccessibleName("I'm on it");
   });
 
-  it('Take over asks first, then claims as jdoe', () => {
+  it('Take over asks first, then claims as jdoe', async () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
     const { since } = source.hostDetail('c017')!.store.claim!;
@@ -1338,9 +1341,7 @@ describe('the host page', () => {
     expect(takeOver).toHaveFocus();
 
     fireEvent.click(takeOver);
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' })
-    );
+    await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Take over' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).toHaveBeenCalledWith(['c017'], 'jdoe', true);
     expect(toast.success).toHaveBeenCalledWith('You are on c017');
@@ -1356,7 +1357,7 @@ describe('the host page', () => {
     reactAct(() => takeOver.focus());
     fireEvent.click(takeOver);
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    reactAct(() => source.store.release(['c017'], 'mlefevre'));
+    reactAct(() => void source.store.release(['c017'], 'mlefevre'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(store.claim).not.toHaveBeenCalled();
     // The line is still there, its one button now "I'm on it", and it keeps the focus.
@@ -1431,7 +1432,7 @@ describe('the host page', () => {
     expect(screen.queryByRole('table', { name: 'Logbook of c211' })).toBeNull();
   });
 
-  it("step 1's Logbook entry… opens the same dialog, and the entry ticks the step", () => {
+  it("step 1's Logbook entry… opens the same dialog, and the entry ticks the step", async () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
     fireEvent.click(card().getByRole('button', { name: 'Logbook entry…' }));
@@ -1442,7 +1443,7 @@ describe('the host page', () => {
     fireEvent.change(dialog.getByRole('textbox', { name: /^Serial/ }), {
       target: { value: 'NV0017' },
     });
-    fireEvent.click(dialog.getByRole('button', { name: 'Add entry' }));
+    await click(dialog.getByRole('button', { name: 'Add entry' }));
     expect(store.addLogbookEntry).toHaveBeenCalledWith(
       'c017',
       { text: 'NVMe drive swapped', part: null, serial: 'NV0017', ticket: null },
@@ -1453,7 +1454,7 @@ describe('the host page', () => {
     expect(card().getByRole('button', { name: 'Probe now' })).toHaveFocus();
   });
 
-  it("the Journal's field hands its text to the logbook dialog, keeps it on Cancel, clears it once written", () => {
+  it("the Journal's field hands its text to the logbook dialog, keeps it on Cancel, clears it once written", async () => {
     const { source, store } = spied();
     mount('/hosts/c017', { source });
     const journal = within(screen.getByRole('region', { name: 'Journal' }));
@@ -1475,7 +1476,7 @@ describe('the host page', () => {
 
     // Add again, and write it: the field empties and has the focus.
     fireEvent.click(journal.getByRole('button', { name: 'Add' }));
-    fireEvent.click(open().getByRole('button', { name: 'Add entry' }));
+    await click(open().getByRole('button', { name: 'Add entry' }));
     expect(store.addLogbookEntry).toHaveBeenCalledWith(
       'c017',
       { text: 'PSU swapped', part: null, serial: null, ticket: null },

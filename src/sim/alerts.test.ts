@@ -402,7 +402,7 @@ describe('alerts through the source', () => {
       { hosts: ['c211', 'c212'], endsAt: NOW + 7 * 86_400_000, comment: 'rack r07 rework' },
       'jdoe'
     );
-    source.store.linkSilence(id, ['c211', 'c212']);
+    void source.store.linkSilence(id, ['c211', 'c212']);
     expect(nodeDown().state).toBe('silenced');
     source.act.maintStop(['c211', 'c212'], 'rework done', 'jdoe');
     vi.advanceTimersByTime(5000);

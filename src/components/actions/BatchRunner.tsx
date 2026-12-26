@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useRole } from '../../app/role';
 import { notSentName } from '../../data/actionNames';
 import type { ActionJob, Snapshot } from '../../data/model';
-import type { ActionRequest } from '../../data/runAction';
+import { refusalOf, type ActionRequest } from '../../data/runAction';
 import { useSnapshot, useSource } from '../../data/source';
 import { REASON_ASKS, actionToast, askOf, requestOf } from '../actionAsks';
 import { useRunAction, warnNotJournaled } from '../useRunAction';
@@ -101,12 +101,8 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   // call, named them.
   const recordNotSent = useCallback(
     (name: string, hosts: string[], why: string, by: string) => {
-      try {
-        source.store.recordAction({ hosts, action: notSentName(name), text: why }, by);
-      } catch (e) {
-        if (!(e instanceof Error)) throw e;
-        warnNotJournaled(e.message);
-      }
+      const entry = { hosts, action: notSentName(name), text: why };
+      warnNotJournaled(refusalOf(() => source.store.recordAction(entry, by)));
     },
     [source]
   );

@@ -1,7 +1,8 @@
 import { Button, Input, Select } from '@sckyzo/cosmos-react';
 import { useRef, useState, type FormEvent } from 'react';
+import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
-import { useStoreWrite } from '../../components/useStoreWrite';
+import { useFormWrite } from '../../components/useStoreWrite';
 import { useSource } from '../../data/source';
 import { validateNote } from '../../data/validate';
 import type { OpenLogbook } from './HostActionDialogs';
@@ -20,37 +21,43 @@ const FIELD: Record<Kind, { name: string; placeholder: string }> = {
 
 /**
  * The Journal's add field: a kind, a line of text and Add. A note is written here, checked as a
- * reason is. A logbook entry opens its dialog with the text, which the field keeps until the
- * store has the entry: Cancel leaves it as it was. Nothing without a store.
+ * reason is. A logbook entry opens its dialog with the text. The field keeps the text until the
+ * store has the note or the entry, so Cancel or a refusal leaves it as it was, and then empties
+ * unless something else was typed meanwhile. Nothing without a store.
  */
 export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenLogbook }) {
   const { store, can } = useSource();
-  const storeWrite = useStoreWrite();
   const { user } = useRole();
   const [kind, setKind] = useState<Kind>('note');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const { sending, storeWrite } = useFormWrite(addButton);
 
-  const add = (e: FormEvent) => {
+  const add = async (e: FormEvent) => {
     e.preventDefault();
     if (text.trim() === '') return;
+    // Empties the field once the store has `text`, unless it holds something else by then.
+    const written = () => setText((now) => (now === text ? '' : now));
     if (kind === 'logbook') {
-      onLogbook(text.trim(), () => setText(''), field);
+      onLogbook(text.trim(), written, field);
       return;
     }
     const refused = validateNote(text);
     setError(refused ?? undefined);
     if (refused !== null) return;
-    if (storeWrite(`Note added to ${host}`, () => store.addNote([host], text.trim(), user))) {
-      setText('');
-      field.current?.focus();
-    }
+    const done = `Note added to ${host}`;
+    if (!(await storeWrite(done, () => store.addNote([host], text.trim(), user)))) return;
+    written();
+    // Back to the field for the next line, not from where the user went.
+    if (focusIsLost() || form.current?.contains(document.activeElement)) field.current?.focus();
   };
 
   if (!can.store) return null;
   return (
-    <form onSubmit={add} className="flex items-start gap-2">
+    <form ref={form} onSubmit={add} className="flex items-start gap-2">
       <Select
         size="sm"
         aria-label="Kind of line"
@@ -76,7 +83,7 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
           }}
         />
       </div>
-      <Button type="submit" variant="secondary" size="sm">
+      <Button ref={addButton} type="submit" variant="secondary" size="sm" disabled={sending}>
         Add
       </Button>
     </form>

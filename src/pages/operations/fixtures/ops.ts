@@ -65,7 +65,7 @@ export function playScenario(id: Scenario['id']) {
   // As the Shell does: the keys go to the store as soon as a snapshot shows them.
   const report = () => {
     const snapshot = source.getSnapshot();
-    source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
+    void source.store.reportFirstSeen(snapshot.now, untimedKeys(snapshot));
   };
   return {
     source,

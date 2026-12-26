@@ -39,7 +39,8 @@ export interface RunActionEnv {
    * set can carry a sibling's earlier time.
    */
   outSince(hosts: string[]): number | null;
-  record(entry: ActionRecord, user: string): void;
+  /** Writes the entry in the journal; rejects when the journal refuses it. */
+  record(entry: ActionRecord, user: string): Promise<unknown>;
 }
 
 /** What `runAction` needs of a data source: its actions, and its store to record into. */
@@ -75,20 +76,35 @@ export const runEnvOf = (source: DataSource): RunActionEnv => ({
     }
     return marks.length === 0 ? null : Math.min(...marks);
   },
-  record: (entry, user) => void source.store.recordAction(entry, user),
+  record: (entry, user) => source.store.recordAction(entry, user),
 });
 
 export interface RunResult {
   id: string;
-  journalError: string | null;
+  /** Why the journal refused the entry; null once it took it, or with nothing to record. */
+  journal: Promise<string | null>;
 }
 
 // A probe changes nothing a person would look back for, so the journal skips it.
 const PROBE = actionName('supervision', 'probe');
 
 /**
- * Sends an action, then journals it. A pack that refuses throws and nothing is recorded; a
- * journal that refuses after the pack accepted keeps the action and reports why.
+ * Writes in the journal with `record`, in the call, and gives why it refused, null once it took the
+ * entry. Never rejects: the pack has answered already, whatever the journal says.
+ */
+export async function refusalOf(record: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await record();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/**
+ * Sends an action, then journals it, both in the call: the Director replays minutes in one go, and
+ * each entry has the time of its action. A pack that refuses throws and nothing is recorded; a
+ * journal that refuses after the pack accepted keeps the action, and `journal` says why.
  */
 export function runAction(env: RunActionEnv, request: ActionRequest, user: string): RunResult {
   const action = request.journalAs === undefined ? request.name : request.journalAs;
@@ -97,20 +113,13 @@ export function runAction(env: RunActionEnv, request: ActionRequest, user: strin
   const wayBack = isReturn(action);
   const outSince = wayBack ? env.outSince(request.hosts) : null;
   const id = request.send(env.act);
-  if (action === null || action === PROBE) return { id, journalError: null };
-  try {
-    env.record(
-      {
-        hosts: request.hosts,
-        action,
-        text: request.reason,
-        ...(wayBack ? { outSince } : {}),
-        ...(request.batches === undefined ? {} : { batches: request.batches }),
-      },
-      user
-    );
-  } catch (e) {
-    return { id, journalError: e instanceof Error ? e.message : String(e) };
-  }
-  return { id, journalError: null };
+  if (action === null || action === PROBE) return { id, journal: Promise.resolve(null) };
+  const entry: ActionRecord = {
+    hosts: request.hosts,
+    action,
+    text: request.reason,
+    ...(wayBack ? { outSince } : {}),
+    ...(request.batches === undefined ? {} : { batches: request.batches }),
+  };
+  return { id, journal: refusalOf(() => env.record(entry, user)) };
 }

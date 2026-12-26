@@ -32,7 +32,7 @@ function attempt(
     return;
   }
   toast.success(title, { description: describe(result.id) });
-  if (result.journalError !== null) warnNotJournaled(result.journalError);
+  warnNotJournaled(result.journal);
 }
 
 /**

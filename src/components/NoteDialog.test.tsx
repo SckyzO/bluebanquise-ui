@@ -1,11 +1,12 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRef, useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../app/role';
 import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { heldAnswer } from '../test-answer';
 import { NoteDialog } from './NoteDialog';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -15,8 +16,13 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderDialog(props: Partial<ComponentProps<typeof NoteDialog>> = {}, user = 'jdoe') {
-  const addNote = vi.fn(() => 'n-1');
+/** The dialog, on a store that takes every note, or that answers as `write` does. */
+function renderDialog(
+  props: Partial<ComponentProps<typeof NoteDialog>> = {},
+  user = 'jdoe',
+  write: DataSource['store']['addNote'] = () => Promise.resolve('n-1')
+) {
+  const addNote = vi.fn(write);
   const onClose = vi.fn();
   const real = createSimulatorSource();
   const source = { ...real, store: { ...real.store, addNote } } as DataSource;
@@ -39,21 +45,75 @@ const type = (n: string, t: string) => {
 };
 
 describe('NoteDialog', () => {
-  it('adds one note on c[001-004] and toasts "Note added to c[001-004]"', () => {
+  it('adds one note on c[001-004] and toasts "Note added to c[001-004]"', async () => {
     const { addNote, onClose } = renderDialog();
     type('c[001-004]', ' rack swap ');
     fireEvent.click(confirm());
     expect(addNote).toHaveBeenCalledTimes(1);
     expect(addNote).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'rack swap', 'jdoe');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(toast.success).toHaveBeenCalledWith('Note added to c[001-004]');
-    expect(onClose).toHaveBeenCalled();
   });
 
-  it("writes the note as the session's user", () => {
-    const { addNote } = renderDialog({}, 'alice');
+  it("writes the note as the session's user", async () => {
+    const { addNote, onClose } = renderDialog({}, 'alice');
     type('c001', 'rack swap');
     fireEvent.click(confirm());
     expect(addNote).toHaveBeenCalledWith(['c001'], 'rack swap', 'alice');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('stays open with its button disabled until the store has the note, then closes', async () => {
+    const { answer, resolve } = heldAnswer<string>();
+    const { addNote, onClose } = renderDialog({}, 'jdoe', () => answer);
+    type('c001', 'rack swap');
+    fireEvent.click(confirm());
+    expect(confirm()).toBeDisabled();
+    // Enter in a field sends no second note.
+    fireEvent.submit(note());
+    expect(addNote).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    await act(async () => resolve('n-1'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c001');
+  });
+
+  it('keeps the text when the store refuses it, and the focus the disabled button lost', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    const { onClose } = renderDialog({}, 'jdoe', () => answer);
+    type('c001', 'rack swap');
+    act(() => confirm().focus());
+    fireEvent.click(confirm());
+    // As a browser does with a disabled button; jsdom leaves it the focus.
+    act(() => confirm().blur());
+    expect(document.body).toHaveFocus();
+    await act(async () => reject(new Error('Unknown host c001.')));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+      description: 'Unknown host c001.',
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(note()).toHaveValue('rack swap');
+    expect(confirm()).toBeEnabled();
+    expect(confirm()).toHaveFocus();
+  });
+
+  it('leaves the focus where the user went while the store was refusing', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    renderDialog({}, 'jdoe', () => answer);
+    type('c001', 'rack swap');
+    fireEvent.click(confirm());
+    act(() => nodes().focus());
+    await act(async () => reject(new Error('Unknown host c001.')));
+    expect(nodes()).toHaveFocus();
+  });
+
+  it('Cancel closes it at once while the store has not answered', () => {
+    const { onClose } = renderDialog({}, 'jdoe', () => heldAnswer<string>().answer);
+    type('c001', 'rack swap');
+    fireEvent.click(confirm());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('refuses an unknown node or a set that does not parse, and writes nothing', () => {
@@ -80,7 +140,7 @@ describe('NoteDialog', () => {
     expect(addNote).not.toHaveBeenCalled();
   });
 
-  it('on fixed nodes, asks the note alone, with the focus in it, and adds it there', () => {
+  it('on fixed nodes, asks the note alone, with the focus in it, and adds it there', async () => {
     const { addNote, onClose } = renderDialog({ hosts: ['c301', 'c302'] });
     expect(screen.getByRole('dialog', { name: 'Add a note to c[301-302]' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Nodes')).not.toBeInTheDocument();
@@ -89,8 +149,8 @@ describe('NoteDialog', () => {
     fireEvent.change(note(), { target: { value: 'fan swap' } });
     fireEvent.click(confirm());
     expect(addNote).toHaveBeenCalledExactlyOnceWith(['c301', 'c302'], 'fan swap', 'jdoe');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(toast.success).toHaveBeenCalledWith('Note added to c[301-302]');
-    expect(onClose).toHaveBeenCalled();
   });
 
   it('gives the focus back where it is told', () => {

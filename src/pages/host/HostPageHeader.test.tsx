@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { useCallback, useMemo, useState } from 'react';
@@ -672,7 +673,7 @@ describe('HostPageHeader', () => {
     );
   });
 
-  it('Add note… writes to the store', () => {
+  it('Add note… writes to the store', async () => {
     const real = createSimulatorSource();
     const addNote = vi.fn(real.store.addNote);
     mount('c017', { source: { ...real, store: { ...real.store, addNote } } as DataSource });
@@ -683,7 +684,7 @@ describe('HostPageHeader', () => {
     });
     fireEvent.click(dialog.getByRole('button', { name: 'Add note' }));
     expect(addNote).toHaveBeenCalledWith(['c017'], 'RMA 88231', 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Note added to c017');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Note added to c017'));
   });
 
   it('the Add note dialog calls the text a note when it refuses it', () => {

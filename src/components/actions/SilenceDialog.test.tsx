@@ -2,6 +2,7 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SILENCE_UNTIL_MAINTENANCE_MS } from '../../data/silences';
+import { heldAnswer } from '../../test-answer';
 import { dialogSource, itemOf, names, SENT_AT } from './fixtures/dialog';
 import type { MenuItem } from './menuItems';
 import { NodeActionDialogs, type NodeActionRequest } from './NodeActionDialogs';
@@ -299,9 +300,9 @@ describe('SilenceDialog', () => {
     ).toBeInTheDocument();
   });
 
-  it('the until-maintenance silence links itself in the store', () => {
+  it('the until-maintenance silence links itself in the store', async () => {
     const { packs, source } = mount(['c211', 'c212']);
-    const link = vi.spyOn(source.store, 'linkSilence').mockImplementation(() => {});
+    const link = vi.spyOn(source.store, 'linkSilence').mockResolvedValue();
     fireEvent.click(confirm());
     // A 7-day end for Alertmanager, and the store's link ends it with the maintenance.
     expect(packs.silence).toHaveBeenCalledExactlyOnceWith(
@@ -312,19 +313,33 @@ describe('SilenceDialog', () => {
       'jdoe'
     );
     expect(link).toHaveBeenCalledExactlyOnceWith(ID, ['c211', 'c212']);
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(await screen.findByRole('status')).toHaveTextContent(
       'Silence 3f2a1b2c… created. It ends with the maintenance of c[211-212], on 24 Dec 11:21 UTC at the latest.'
     );
     // The dialog says it: no toast over the panel repeats the silence or its link.
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('a link the store refuses keeps the silence, and says its 7-day end', () => {
+  it('shows the result once the store has answered for the link, and sends one silence', async () => {
+    const { answer, resolve } = heldAnswer<void>();
     const { packs, source } = mount(['c211', 'c212']);
-    vi.spyOn(source.store, 'linkSilence').mockImplementation(() => {
-      throw new Error('Unknown silence: 3f2a1b2c');
-    });
+    vi.spyOn(source.store, 'linkSilence').mockReturnValue(answer);
     fireEvent.click(confirm());
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(confirm()).toBeDisabled();
+    fireEvent.click(confirm());
+    expect(packs.silence).toHaveBeenCalledOnce();
+    await act(async () => resolve());
+    expect(screen.getByRole('status')).toHaveTextContent(/It ends with the maintenance of/);
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(packs.silence).toHaveBeenCalledOnce();
+  });
+
+  it('a link the store refuses keeps the silence, and says its 7-day end', async () => {
+    const { packs, source } = mount(['c211', 'c212']);
+    vi.spyOn(source.store, 'linkSilence').mockRejectedValue(new Error('Unknown silence: 3f2a1b2c'));
+    fireEvent.click(confirm());
+    await screen.findByRole('status');
     expect(packs.silence).toHaveBeenCalledOnce();
     expect(packs.expireSilence).not.toHaveBeenCalled();
     // A refused link is the one thing a toast says.

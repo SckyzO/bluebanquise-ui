@@ -14,7 +14,8 @@ const selectNow = (s: Snapshot) => s.now;
  * host has something to handle, or the store holds a claim on it; never without a store. With no
  * claim, the button takes it; on the user's own claim, "I'm done" releases it; on someone else's,
  * "Take over" asks the page's confirmation first (`onTakeOver`). It is one button whatever the
- * claim, its tooltip included, so the focus stays on it when the claim changes under it.
+ * claim, its tooltip included, so the focus stays on it when the claim changes under it. For the same
+ * reason it is not disabled while the store answers: `useStoreWrite` drops a second click.
  */
 export function ClaimLine({
   host,

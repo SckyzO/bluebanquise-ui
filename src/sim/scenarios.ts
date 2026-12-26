@@ -4,8 +4,9 @@
 // plan goes through the store as the plan dialog sends it.
 import { expand, fold } from '../data/nodeset';
 import { actionName } from '../data/actionNames';
+import type { PlanInput } from '../data/plans';
 import type { ActionRequest } from '../data/runAction';
-import type { StoreActions } from '../data/source';
+import type { BbuiLogbookPost } from '../data/wire';
 import { GPU_MODEL, xidLine } from './gpus';
 import { bootSequence, consolePush, NO_BMC } from './operation';
 import { endPlanNow, startPlanNow } from './planner';
@@ -38,8 +39,18 @@ const resumeRequest = (hosts: string[], reason: string): ActionRequest => ({
   send: (a) => a.resume(hosts, PRESENTER),
 });
 
-/** The store writes the scenarios make. */
-export type ScenarioStore = Pick<StoreActions, 'claim' | 'addLogbookEntry' | 'plan'>;
+/**
+ * The store writes the scenarios make. They answer at once, unlike those of `StoreActions`: the
+ * Director replays minutes of the world in one go, and a write refused stops its step.
+ */
+export interface ScenarioStore {
+  /** The hosts taken. */
+  claim(hosts: string[], user: string, takeOver: boolean): string[];
+  /** The id of the entry. */
+  addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): string;
+  /** The id of the plan. */
+  plan(input: PlanInput, user: string): string;
+}
 
 interface ScenarioContext {
   w: World;

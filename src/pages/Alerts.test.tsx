@@ -1,5 +1,5 @@
 import { LinkProvider, Modal, toast } from '@sckyzo/cosmos-react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -296,11 +296,9 @@ describe('the alerts page', () => {
     expect(toast.error).toHaveBeenCalled();
   });
 
-  it('a silence the journal refuses holds, and the toast says it was not written to the journal', () => {
+  it('a silence the journal refuses holds, and the toast says it was not written to the journal', async () => {
     const source = createSimulatorSource();
-    source.store.recordAction = () => {
-      throw new Error('the store is read-only');
-    };
+    source.store.recordAction = () => Promise.reject(new Error('the store is read-only'));
     const { silence, alerts } = renderAlerts('operator', source);
     const target = alerts.find((a) => a.state === 'firing' && a.host !== null)!;
     for (const b of collapsed()) fireEvent.click(b);
@@ -310,9 +308,11 @@ describe('the alerts page', () => {
     const id = silence.mock.results[0]!.value as string;
     expect(source.getSnapshot().silences.some((s) => s.id === id)).toBe(true);
     expect(toast.success).toHaveBeenCalledWith(`Silence ${target.name}`, expect.anything());
-    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not written to the journal', {
-      description: 'the store is read-only',
-    });
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not written to the journal', {
+        description: 'the store is read-only',
+      })
+    );
     expect(toast.error).not.toHaveBeenCalled();
   });
 
