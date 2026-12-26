@@ -1,6 +1,13 @@
-import { DataTable, ErrorState, Link, Tooltip, type ColumnDef } from '@sckyzo/cosmos-react';
+import {
+  DataTable,
+  ErrorState,
+  Link,
+  Tooltip,
+  type ColumnDef,
+  type DataTableSort,
+} from '@sckyzo/cosmos-react';
 import { ArrowRight, Info } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
 import { ToggleChip } from '../../components/ToggleChip';
 import type { GroupKind, ProbeGroup } from '../../data/model';
@@ -38,7 +45,7 @@ function Muted({ children }: { children: string }) {
 const ABOVE_ROW_LINK = 'focus-visible:focus-indicator relative z-1 cursor-help';
 
 const PROBE_CHIP =
-  'inline-block max-w-full rounded-md border bg-gray-50 px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
+  'inline-block max-w-full rounded-md border bg-gray-50 text-start px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
 
 /** A probe and its arguments; a dashed one runs on the management host. */
 function Probe({ id, args }: ProbeGroup['probes'][number]) {
@@ -134,12 +141,14 @@ const COLUMNS: ColumnDef<ProbeGroup>[] = [
   {
     key: 'probes',
     label: 'Probes and arguments',
+    // On a card the label sits beside the chips, which need the width.
+    mobileLabel: 'Probes',
     minWidth: '20rem',
     render: (g) =>
       g.probes.length === 0 ? (
         <Muted>None of its own</Muted>
       ) : (
-        <ul className="flex flex-wrap gap-1.5">
+        <ul className="flex flex-wrap gap-1.5 max-sm:justify-end">
           {g.probes.map((p) => (
             <li key={p.id} className="flex max-w-full">
               <Probe {...p} />
@@ -171,22 +180,36 @@ const COLUMNS: ColumnDef<ProbeGroup>[] = [
   },
 ];
 
+/** What the reader picked on the tab. */
+export type GroupsView = { kind: GroupKind | null; search: string; sort: DataTableSort };
+
 /**
  * What each inventory group sets by itself, before any merge. The rows start in the order written,
- * which is the merge order. The kind and the search are the tab's own: `q` is the Hosts tab's.
+ * which is the merge order. The kind, the search and the sort are the page's to keep while another
+ * tab shows, and stay out of the URL: `q` is the Hosts tab's.
  */
 export function GroupsTab({
   groups,
   error,
   onRetry,
+  view,
+  onViewChange,
 }: {
   /** Null while they are not known. */
   groups: ProbeGroup[] | null;
   error: string | null;
   onRetry: () => void;
+  view: GroupsView;
+  onViewChange: (change: Partial<GroupsView>) => void;
 }) {
-  const [picked, setPicked] = useState<GroupKind | null>(null);
-  const [search, setSearch] = useState('');
+  const { kind: picked, search, sort } = view;
+  const setPicked = (kind: GroupKind | null) => onViewChange({ kind });
+  const list = useRef<HTMLDivElement>(null);
+  // Retry goes with the press: the list, which stays through every answer, takes the focus.
+  const retry = () => {
+    onRetry();
+    list.current?.focus({ preventScroll: true });
+  };
   const shown = useMemo(
     () => (groups ?? []).filter((g) => picked === null || g.kind === picked),
     [groups, picked]
@@ -231,32 +254,43 @@ export function GroupsTab({
           the SSH gate.
         </p>
       </div>
-      {error !== null ? (
-        // Not the table's own error state: it centers it on the table's width, off a phone's screen.
-        <ErrorState title="Could not read the groups" description={error} onRetry={onRetry} />
-      ) : (
-        <DataTable
-          aria-label="Groups"
-          data-shortcut-filter=""
-          rows={shown}
-          columns={COLUMNS}
-          rowKey={(g) => g.name}
-          rowHref={hostsHref}
-          searchValue={search}
-          onSearchChange={setSearch}
-          // No column filters: only the table's "Clear filters" calls this, and it empties the search.
-          onFiltersChange={() => setPicked(null)}
-          labels={{ searchPlaceholder: 'Search groups and probes…' }}
-          pagination={false}
-          loading={groups === null}
-          emptyTitle={
-            groups?.length === 0 ? 'No group sets a probe' : 'No group matches these filters'
-          }
-          emptyDescription={
-            groups?.length === 0 ? undefined : 'Clear the search or the kind chip to see more.'
-          }
-        />
-      )}
+      <div
+        ref={list}
+        tabIndex={-1}
+        role="group"
+        aria-label="Group list"
+        className="focus-visible:focus-indicator rounded-xl"
+      >
+        {error !== null ? (
+          // Not the table's own error state: it centers it on the table's width, off a phone's screen.
+          <ErrorState title="Could not read the groups" description={error} onRetry={retry} />
+        ) : (
+          <DataTable
+            aria-label="Groups"
+            data-shortcut-filter=""
+            rows={shown}
+            columns={COLUMNS}
+            rowKey={(g) => g.name}
+            rowHref={hostsHref}
+            searchValue={search}
+            onSearchChange={(next) => onViewChange({ search: next })}
+            sort={sort}
+            onSortChange={(next) => onViewChange({ sort: next })}
+            // No column filters: only the table's "Clear filters" calls this, and it empties the search.
+            onFiltersChange={() => setPicked(null)}
+            labels={{ searchPlaceholder: 'Search groups and probes…' }}
+            pagination={false}
+            mobileLayout="cards"
+            loading={groups === null}
+            emptyTitle={
+              groups?.length === 0 ? 'No group sets a probe' : 'No group matches these filters'
+            }
+            emptyDescription={
+              groups?.length === 0 ? undefined : 'Clear the search or the kind chip to see more.'
+            }
+          />
+        )}
+      </div>
     </div>
   );
 }

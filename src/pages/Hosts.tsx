@@ -1,6 +1,6 @@
-import { PageHeader, Tabs } from '@sckyzo/cosmos-react';
-import { useId, useMemo } from 'react';
-import { useSearchParams } from 'react-router';
+import { PageHeader, Tabs, type DataTableSort } from '@sckyzo/cosmos-react';
+import { useId, useMemo, useState } from 'react';
+import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
 import { SavedFilters } from '../components/SavedFilters';
@@ -8,7 +8,7 @@ import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
 import { waitingForStates } from '../data/packs';
 import { useSnapshot } from '../data/source';
-import { GroupsTab } from './hosts/GroupsTab';
+import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { HostsTab } from './hosts/HostsTab';
 import { useProbeGroups } from './hosts/useProbeGroups';
@@ -77,6 +77,24 @@ export function Hosts() {
     return hostsInStates(hosts, states, nodes, members);
   }, [hosts, states, nodes, group, groups]);
 
+  // The state of the two tables, kept here: the other tab, or an error in its place, unmounts each.
+  const navigation = useNavigationType();
+  const [sort, setSort] = useState<DataTableSort>(null);
+  const [page, setPage] = useState(1);
+  const [columnFilters, setColumnFilters] = useState<Record<string, Set<string>>>({});
+  const [groupsView, setGroupsView] = useState<GroupsView>({ kind: null, search: '', sort: null });
+  const narrowing = JSON.stringify([group, stateParam, nodeParam]);
+  const [seen, setSeen] = useState({ narrowing, tab });
+  if (seen.narrowing !== narrowing || seen.tab !== tab) {
+    setSeen({ narrowing, tab });
+    // A link opens the hosts it counts from the first, with no filter left from before. A click on
+    // the tab, which replaces the entry, and the back button give the table back as it was.
+    const followed = seen.tab === 'groups' && navigation === 'PUSH';
+    // The table, while it shows, does so itself for its search, its sort and its column filters.
+    if (seen.narrowing !== narrowing || followed) setPage(1);
+    if (followed) setColumnFilters({});
+  }
+
   // Hosts, the first tab, has no parameter. A tab change replaces the entry, as on Operations.
   const setTab = (next: string) =>
     setParams(
@@ -123,6 +141,12 @@ export function Hosts() {
       nodes={nodes}
       reads={reads}
       waiting={waiting}
+      sort={sort}
+      onSortChange={setSort}
+      page={page}
+      onPageChange={setPage}
+      columnFilters={columnFilters}
+      onColumnFiltersChange={setColumnFilters}
       error={group === null ? null : problem}
       // A route that is not there is not asked again at once: a retry would do nothing.
       onRetry={absent ? undefined : retry}
@@ -157,7 +181,13 @@ export function Hosts() {
         )}
         {tabbed && (
           <Tabs.Panel value="groups">
-            <GroupsTab groups={groups} error={problem} onRetry={retry} />
+            <GroupsTab
+              groups={groups}
+              error={problem}
+              onRetry={retry}
+              view={groupsView}
+              onViewChange={(change) => setGroupsView((current) => ({ ...current, ...change }))}
+            />
           </Tabs.Panel>
         )}
       </Tabs>
