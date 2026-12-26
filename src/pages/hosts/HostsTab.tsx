@@ -1,6 +1,12 @@
-import { DataTable, ErrorState, Tag, type ColumnDef } from '@sckyzo/cosmos-react';
+import {
+  DataTable,
+  ErrorState,
+  Tag,
+  type ColumnDef,
+  type DataTableSort,
+} from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { WORST_FIRST, statesParam } from '../../app/watchList';
@@ -82,6 +88,12 @@ export function HostsTab({
   nodes,
   reads,
   waiting,
+  sort,
+  onSortChange,
+  page,
+  onPageChange,
+  columnFilters,
+  onColumnFiltersChange,
   error,
   onRetry,
   notice,
@@ -95,6 +107,13 @@ export function HostsTab({
   nodes: string[] | null;
   reads: Snapshot['reads'];
   waiting: ReturnType<typeof waitingForStates>;
+  /** The table's sort, page and column filters, which the page keeps while the table is away. */
+  sort: DataTableSort;
+  onSortChange: (sort: DataTableSort) => void;
+  page: number;
+  onPageChange: (page: number) => void;
+  columnFilters: Record<string, Set<string>>;
+  onColumnFiltersChange: (filters: Record<string, Set<string>>) => void;
   /** Why the members of the group could not be read. */
   error: string | null;
   /** Absent when asking again could not help. */
@@ -111,8 +130,9 @@ export function HostsTab({
   const waitingHosts = waitingForHosts(reads);
   const slurmRead = reads.slurmSummary.asOf !== null;
   const noPack = waiting === 'noPack';
-  // Held here to know which columns are filtered on.
-  const [filters, setFilters] = useState<Record<string, Set<string>>>({});
+  const list = useRef<HTMLDivElement>(null);
+  // A tag and Retry go with the press: the list, which stays through every answer, takes the focus.
+  const focusList = () => list.current?.focus({ preventScroll: true });
 
   const counts = useMemo(() => {
     const byState = { error: 0, unknown: 0, maintenance: 0, ok: 0 } satisfies Record<
@@ -243,13 +263,15 @@ export function HostsTab({
     );
   };
 
-  const drop = (param: 'group' | 'nodes') =>
+  const drop = (param: 'group' | 'nodes') => {
     setParams((current) => withParams(current, [param], new URLSearchParams()), {});
+    focusList();
+  };
 
   // What an empty table may still be waiting for. A state that no host is in yet: the packs waited
   // for may still put one in it. A filter on the column of a pack that has never answered.
   const unread = columns
-    .map(({ key }) => (filters[key]?.size ? COLUMN_PACKS[key] : undefined))
+    .map(({ key }) => (columnFilters[key]?.size ? COLUMN_PACKS[key] : undefined))
     .find((pack) => pack !== undefined && reads[`${pack}Summary`].asOf === null);
   const awaited =
     states.size > 0 && shown?.length === 0 && waiting !== null && waiting !== 'noPack'
@@ -257,6 +279,13 @@ export function HostsTab({
       : unread === undefined
         ? null
         : { read: reads[`${unread}Summary`], source: PACK_NAMES[unread] };
+
+  const retry =
+    onRetry &&
+    (() => {
+      onRetry();
+      focusList();
+    });
 
   return (
     <div className="flex flex-col gap-4">
@@ -300,32 +329,44 @@ export function HostsTab({
       {LIST_READS.map(({ key, source }) => (
         <RefreshError key={key} error={readRefreshError(reads[key], source)} />
       ))}
-      {waitingHosts !== null ? (
-        <NoDataYet waiting={waitingHosts} />
-      ) : error !== null ? (
-        // Not the table's own error state: it centers it on the table's width, off a phone's screen.
-        <ErrorState title="Could not read the groups" description={error} onRetry={onRetry} />
-      ) : (
-        <DataTable
-          data-shortcut-filter=""
-          rows={shown ?? []}
-          columns={columns}
-          rowKey={(h) => h.name}
-          rowHref={canRead ? (h) => `/hosts/${h.name}` : undefined}
-          searchValue={search}
-          onSearchChange={setSearch}
-          filters={filters}
-          onFiltersChange={setFilters}
-          pageSize={50}
-          loading={shown === null}
-          emptyTitle={awaited === null ? 'No host matches these filters' : 'No data yet'}
-          emptyDescription={
-            awaited === null
-              ? `Clear the search, ${group === null ? '' : 'the group, '}the node set${noPack ? '' : ', the state chips'} or the column filters to see more.`
-              : noDataText(awaited)
-          }
-        />
-      )}
+      <div
+        ref={list}
+        tabIndex={-1}
+        role="group"
+        aria-label="Host list"
+        className="focus-visible:focus-indicator rounded-xl"
+      >
+        {waitingHosts !== null ? (
+          <NoDataYet waiting={waitingHosts} />
+        ) : error !== null ? (
+          // Not the table's own error state: it centers it on the table's width, off a phone's screen.
+          <ErrorState title="Could not read the groups" description={error} onRetry={retry} />
+        ) : (
+          <DataTable
+            data-shortcut-filter=""
+            rows={shown ?? []}
+            columns={columns}
+            rowKey={(h) => h.name}
+            rowHref={canRead ? (h) => `/hosts/${h.name}` : undefined}
+            searchValue={search}
+            onSearchChange={setSearch}
+            sort={sort}
+            onSortChange={onSortChange}
+            page={page}
+            onPageChange={onPageChange}
+            filters={columnFilters}
+            onFiltersChange={onColumnFiltersChange}
+            pageSize={50}
+            loading={shown === null}
+            emptyTitle={awaited === null ? 'No host matches these filters' : 'No data yet'}
+            emptyDescription={
+              awaited === null
+                ? `Clear the search, ${group === null ? '' : 'the group, '}the node set${noPack ? '' : ', the state chips'} or the column filters to see more.`
+                : noDataText(awaited)
+            }
+          />
+        )}
+      </div>
     </div>
   );
 }
