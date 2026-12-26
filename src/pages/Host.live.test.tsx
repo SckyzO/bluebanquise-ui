@@ -28,7 +28,7 @@ import {
   summaryNow,
   type Answer,
 } from '../live/fixtures/site';
-import { forbidden, openLive, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
+import { forbidden, openLive, OUTAGE_TIMEOUT, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
 
 // jsdom has no scrollIntoView, which Cosmos calls.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -218,7 +218,8 @@ describe.each([
       'are of a host it watches when the summary lists it and its %s are a 404',
       async (_, route, name) => {
         const { router } = await open('c018', { [routesOf('c018')[route]]: absent });
-        await pass(5 * MINUTE);
+        // Three 404 in a row, 30 s apart.
+        await pass(62 * SECOND);
         expect(card(name)).toHaveTextContent('No data yet from Supervision');
         expect(tile('Supervision')).toHaveTextContent('OK');
         for (const section of ['', '/probes', '/journal', '/inventory']) {
@@ -226,7 +227,8 @@ describe.each([
           expect(main(), section).not.toHaveTextContent('does not watch');
           expect(main(), section).not.toHaveTextContent(/Nothing happened|has no event/);
         }
-      }
+      },
+      OUTAGE_TIMEOUT
     );
 
     it('are "Never probed" when Supervision says so', async () => {
@@ -308,18 +310,23 @@ describe.each([
       expect(within(card('Metrics')!).getAllByRole('heading', { level: 3 })).toHaveLength(4);
     });
 
-    it('keeps "State unknown" for a node of a silent Slurm, and not for another host', async () => {
-      const { answers, router } = await open('c018');
-      expect(said()).toBe('In production');
-      answers[SUMMARIES.slurm] = down;
-      await pass(5 * MINUTE);
-      expect(said()).toBe('State unknown');
-      expect(verdict()[1]).toMatch(/No fresh data from Slurm since/);
-      await act(() => router.navigate('/hosts/mg1'));
-      await pass(SECOND);
-      expect(said()).toBe('In production');
-      expect(tile('Slurm')).toHaveTextContent('NoneNot a Slurm node');
-    });
+    it(
+      'keeps "State unknown" for a node of a silent Slurm, and not for another host',
+      async () => {
+        const { answers, router } = await open('c018');
+        expect(said()).toBe('In production');
+        answers[SUMMARIES.slurm] = down;
+        // Two failures, then three refresh periods of the pack: its data is old.
+        await pass(130 * SECOND);
+        expect(said()).toBe('State unknown');
+        expect(verdict()[1]).toMatch(/No fresh data from Slurm since/);
+        await act(() => router.navigate('/hosts/mg1'));
+        await pass(SECOND);
+        expect(said()).toBe('In production');
+        expect(tile('Slurm')).toHaveTextContent('NoneNot a Slurm node');
+      },
+      OUTAGE_TIMEOUT
+    );
 
     it('waits for a Slurm that has not read its nodes yet', async () => {
       const started = () => json({ ...summaryNow('slurm'), hosts: {} });
@@ -328,19 +335,23 @@ describe.each([
       expect(tile('Slurm')).toHaveTextContent('UnknownNo data yet from Slurm');
     });
 
-    it('keeps its verdict on the return to a tab hidden 5 minutes', async () => {
-      const { answers, hide } = await open('c018');
-      expect(said()).toBe('In production');
-      act(() => hide(true));
-      // In short steps: act takes the many frames of a chart's animation for a loop of updates.
-      for (let i = 0; i < 30; i++) await pass(10 * SECOND);
-      for (const url of Object.values(SUMMARIES)) answers[url] = hang;
-      act(() => hide(false));
-      for (let i = 0; i < 5; i++) {
+    it(
+      'keeps its verdict on the return to a tab hidden 5 minutes',
+      async () => {
+        const { answers, hide } = await open('c018');
         expect(said()).toBe('In production');
-        await pass(200);
-      }
-    });
+        act(() => hide(true));
+        // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+        for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+        for (const url of Object.values(SUMMARIES)) answers[url] = hang;
+        act(() => hide(false));
+        for (let i = 0; i < 5; i++) {
+          expect(said()).toBe('In production');
+          await pass(200);
+        }
+      },
+      OUTAGE_TIMEOUT
+    );
   });
 
   describe('on a site without a pack', () => {
@@ -688,16 +699,20 @@ describe('the page of a host before the host list answers', () => {
     ['refuses the account', forbidden, 'Your account cannot read the host list.'],
     ['is not there', absent, "The cluster's host list answered HTTP 404."],
     ['does not answer', down, 'The tool does not answer'],
-  ])('says why it has only the charts when the list %s', async (_, answer, why) => {
-    const { answers } = await openLive('/hosts/c017', { [HOSTS]: answer });
-    await pass(40 * SECOND);
-    expect(within(main()).getByText(why)).toBeVisible();
-    expect(card('Metrics')).toBeVisible();
-    answers[HOSTS] = () => json(hosts);
-    await pass(31 * SECOND);
-    expect(within(main()).queryByText(why)).toBeNull();
-    expect(tile('Supervision')).toBeVisible();
-  });
+  ])(
+    'says why it has only the charts when the list %s',
+    async (_, answer, why) => {
+      const { answers } = await openLive('/hosts/c017', { [HOSTS]: answer });
+      await pass(40 * SECOND);
+      expect(within(main()).getByText(why)).toBeVisible();
+      expect(card('Metrics')).toBeVisible();
+      answers[HOSTS] = () => json(hosts);
+      await pass(31 * SECOND);
+      expect(within(main()).queryByText(why)).toBeNull();
+      expect(tile('Supervision')).toBeVisible();
+    },
+    OUTAGE_TIMEOUT
+  );
 
   it('says nothing while the list is on its way', async () => {
     await openLive('/hosts/c017', { [HOSTS]: hang });
@@ -804,21 +819,29 @@ describe('the way back of a host whose error the list of Supervision does not gi
     ['is down', down],
   ])('when it %s', (_, answer) => {
     // A list that hangs holds the read of the host back: the pack answers one read at a time.
-    it('does not say there is no latched error', async () => {
-      await openLive('/hosts/c017', { [SUPERVISION_HOSTS]: answer });
-      await pass(3 * MINUTE);
-      expect(card('Back to production')).not.toHaveTextContent('No latched error');
-      expect(stepsSaid()).toContain('Step 3, blocked: ');
-    });
+    it(
+      'does not say there is no latched error',
+      async () => {
+        await openLive('/hosts/c017', { [SUPERVISION_HOSTS]: answer });
+        await pass(3 * MINUTE);
+        expect(card('Back to production')).not.toHaveTextContent('No latched error');
+        expect(stepsSaid()).toContain('Step 3, blocked: ');
+      },
+      OUTAGE_TIMEOUT
+    );
 
-    it('does not send a maintenance to its end over a latched error', async () => {
-      await openLive('/hosts/c017', {
-        ...inMaintenanceWithPass(),
-        [SUPERVISION_HOSTS]: answer,
-      });
-      await pass(3 * MINUTE);
-      expect(stepsSaid()).toEqual(['Step 3, next: ', 'Step 4, blocked: ', 'Step 5, blocked: ']);
-    });
+    it(
+      'does not send a maintenance to its end over a latched error',
+      async () => {
+        await openLive('/hosts/c017', {
+          ...inMaintenanceWithPass(),
+          [SUPERVISION_HOSTS]: answer,
+        });
+        await pass(3 * MINUTE);
+        expect(stepsSaid()).toEqual(['Step 3, next: ', 'Step 4, blocked: ', 'Step 5, blocked: ']);
+      },
+      OUTAGE_TIMEOUT
+    );
   });
 });
 

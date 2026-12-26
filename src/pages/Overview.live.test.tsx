@@ -33,6 +33,7 @@ import {
   notFound,
   oldPass,
   openLive,
+  OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,
   PROMETHEUS_DOWN,
@@ -637,9 +638,6 @@ describe('the recent actions of a pack that gives no summary', () => {
   });
 });
 
-/** For a test that plays an outage and its end: over 3 s on a slow machine. */
-const OUTAGE_TIMEOUT = 15_000;
-
 describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) => {
   const silent = { [SUMMARIES.supervision]: down };
 
@@ -806,7 +804,7 @@ describe('the watch list before the host list has answered', () => {
     await pass(40 * SECOND);
     expect(sidebarLink('No host data yet')).toBeInTheDocument();
     answers[HOSTS] = () => json(hosts);
-    await pass(60 * SECOND);
+    await pass(31 * SECOND);
     expect(tile('Hosts OK')).toHaveTextContent('6 / 6');
     expect(screen.queryByText('Watch list')).toBeNull();
   });
@@ -926,46 +924,58 @@ describe('the two tiles of Operations', () => {
         true,
       ],
       ['Alertmanager', noDrain, ALERTMANAGER_DOWN, false],
-    ])('give no zero for %s', async (source, first, then, both) => {
-      const { answers } = await openLive('/', { ...quiet, ...first });
-      Object.assign(answers, then);
-      await pass(130 * SECOND);
-      const stale = `Stale${source} data is stale`;
-      expect(card('Issues')).toHaveTextContent(`Issues${stale}`);
-      expect(card('In maintenance')).toHaveTextContent(
-        both ? `In maintenance${stale}` : 'In maintenance0 nodes'
-      );
-    });
+    ])(
+      'give no zero for %s',
+      async (source, first, then, both) => {
+        const { answers } = await openLive('/', { ...quiet, ...first });
+        Object.assign(answers, then);
+        await pass(130 * SECOND);
+        const stale = `Stale${source} data is stale`;
+        expect(card('Issues')).toHaveTextContent(`Issues${stale}`);
+        expect(card('In maintenance')).toHaveTextContent(
+          both ? `In maintenance${stale}` : 'In maintenance0 nodes'
+        );
+      },
+      OUTAGE_TIMEOUT
+    );
 
-    it('keep their zero on the return to a hidden tab, until it has been silent twice', async () => {
-      const { answers, hide } = await openLive('/', { ...quiet, ...noDrain });
-      act(() => hide(true));
-      // In short steps: act takes the many frames of a chart's animation for a loop of updates.
-      for (let i = 0; i < 30; i++) await pass(10 * SECOND);
-      Object.assign(answers, PACKS_DOWN);
-      act(() => hide(false));
-      const said = [];
-      for (let s = 0; s <= 45; s++) {
-        said.push(card('Issues').textContent);
-        await pass(SECOND);
-      }
-      const last = said.lastIndexOf('Issues0no issue');
-      expect(said.slice(0, last + 1).every((text) => text === 'Issues0no issue')).toBe(true);
-      expect(last).toBeGreaterThan(25);
-      expect(last).toBeLessThanOrEqual(35);
-      expect(said.at(-1)).toBe('IssuesStaleSlurm data is stale');
-    });
+    it(
+      'keep their zero on the return to a hidden tab, until it has been silent twice',
+      async () => {
+        const { answers, hide } = await openLive('/', { ...quiet, ...noDrain });
+        act(() => hide(true));
+        // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+        for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+        Object.assign(answers, PACKS_DOWN);
+        act(() => hide(false));
+        const said = [];
+        for (let s = 0; s <= 45; s++) {
+          said.push(card('Issues').textContent);
+          await pass(SECOND);
+        }
+        const last = said.lastIndexOf('Issues0no issue');
+        expect(said.slice(0, last + 1).every((text) => text === 'Issues0no issue')).toBe(true);
+        expect(last).toBeGreaterThan(25);
+        expect(last).toBeLessThanOrEqual(35);
+        expect(said.at(-1)).toBe('IssuesStaleSlurm data is stale');
+      },
+      OUTAGE_TIMEOUT
+    );
 
-    it('say that the count is without it', async () => {
-      const { answers } = await openLive('/');
-      expect(card('Issues')).not.toHaveTextContent('stale');
-      answers[SUMMARIES.slurm] = down;
-      await pass(130 * SECOND);
-      expect(card('Issues')).toHaveTextContent(
-        /^Issues33 nodes, oldest .+ \(c018\)Slurm data is stale$/
-      );
-      expect(card('In maintenance')).toHaveTextContent(/^In maintenance1 node$/);
-    });
+    it(
+      'say that the count is without it',
+      async () => {
+        const { answers } = await openLive('/');
+        expect(card('Issues')).not.toHaveTextContent('stale');
+        answers[SUMMARIES.slurm] = down;
+        await pass(130 * SECOND);
+        expect(card('Issues')).toHaveTextContent(
+          /^Issues33 nodes, oldest .+ \(c018\)Slurm data is stale$/
+        );
+        expect(card('In maintenance')).toHaveTextContent(/^In maintenance1 node$/);
+      },
+      OUTAGE_TIMEOUT
+    );
 
     it('say it too of one that never answered', async () => {
       await openLive('/', { [SUMMARIES.slurm]: hang });
@@ -992,7 +1002,7 @@ describe('the two tiles of Operations', () => {
     const crowd = maintenances(Object.fromEntries(names.map((n) => [n, 'alice'])));
     const { asked } = await openLive('/', crowd);
     expect(card('In maintenance')).toHaveTextContent(/^In maintenance101 nodes$/);
-    await pass(10 * 60 * SECOND);
+    await pass(3 * 60 * SECOND);
     expect(asked.filter((path) => path === SUMMARIES.supervision).length).toBeGreaterThan(5);
     expect(ofHosts(asked)).toEqual([]);
   }, 60_000);

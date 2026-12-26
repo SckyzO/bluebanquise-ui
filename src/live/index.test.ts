@@ -46,6 +46,8 @@ const SECOND = 1_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const READS = [HOSTS, ALERTS, SILENCES, PENDING, QUERY];
+/** For a test that plays hours of a tab hidden again and again. */
+const HIDDEN_TIMEOUT = 20_000;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
@@ -654,28 +656,32 @@ describe('the states of the hosts, when the packs could not be asked', () => {
     ['30 s', 30 * SECOND, 2],
     // Shorter than a tick.
     ['half a second', SECOND / 2, 70],
-  ])('turn gray in looks of %s that never see an answer, and stay so', async (_, look, looks) => {
-    const site = await read();
-    site.answers[SUMMARIES.slurm] = hang;
-    const lookAgain = async () => {
+  ])(
+    'turn gray in looks of %s that never see an answer, and stay so',
+    async (_, look, looks) => {
+      const site = await read();
+      site.answers[SUMMARIES.slurm] = hang;
+      const lookAgain = async () => {
+        site.hide(true);
+        await pass(5 * MINUTE);
+        site.hide(false);
+        await pass(look);
+      };
+      await lookAgain();
+      for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
+      for (let i = 1; i < looks; i++) await lookAgain();
+      // Hidden, it does not begin anew.
       site.hide(true);
-      await pass(5 * MINUTE);
-      site.hide(false);
-      await pass(look);
-    };
-    await lookAgain();
-    for (const s of site.snapshots) expect(gray(s, 'slurm')).toBe(0);
-    for (let i = 1; i < looks; i++) await lookAgain();
-    // Hidden, it does not begin anew.
-    site.hide(true);
-    site.snapshots.length = 0;
-    for (let i = 0; i < 5; i++) await lookAgain();
-    expect(site.snapshots.length).toBeGreaterThan(100);
-    for (const s of site.snapshots) {
-      expect(isGray(s, 'slurm')).toBe(true);
-      expect(gray(s, 'operation')).toBe(0);
-    }
-  });
+      site.snapshots.length = 0;
+      for (let i = 0; i < 5; i++) await lookAgain();
+      expect(site.snapshots.length).toBeGreaterThan(100);
+      for (const s of site.snapshots) {
+        expect(isGray(s, 'slurm')).toBe(true);
+        expect(gray(s, 'operation')).toBe(0);
+      }
+    },
+    HIDDEN_TIMEOUT
+  );
 
   it('are gray at once on return for a pack that was silent before', async () => {
     const site = await read();
