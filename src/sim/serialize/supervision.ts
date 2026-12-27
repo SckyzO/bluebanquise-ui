@@ -105,8 +105,10 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
             drift: {
               error: driftOutput !== undefined,
               duration: 0,
-              findings: driftOutput === undefined ? [] : [driftOutput],
-              stderr: '',
+              // Behind a failed gate nothing is compared, and the pack says why in stderr.
+              ...('ssh' in h.sup.failed
+                ? { findings: [], stderr: driftOutput ?? '' }
+                : { findings: driftOutput === undefined ? [] : [driftOutput], stderr: '' }),
             },
           }),
         }

@@ -14,7 +14,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798334481,
+        "as_of": 1798379238,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -25,7 +25,7 @@
             "state": "ok",
             "text": "on",
             "url": "hosts/c001",
-            "as_of": 1798334481
+            "as_of": 1798379238
           }
         }
       }
@@ -40,7 +40,7 @@
       },
       "body": {
         "offset": 291,
-        "inode": 1798334502,
+        "inode": 1798379259,
         "reset": true,
         "text": "from the start"
       }
@@ -81,7 +81,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798334481,
+        "as_of": 1798379238,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -92,7 +92,7 @@
             "state": "ok",
             "text": "on",
             "url": "hosts/c001",
-            "as_of": 1798334481
+            "as_of": 1798379238
           }
         }
       }
@@ -107,7 +107,7 @@
       },
       "body": {
         "offset": 291,
-        "inode": 1798334502,
+        "inode": 1798379259,
         "reset": true,
         "text": "from the start"
       }
@@ -656,8 +656,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "2 hosts: all ok",
-        "started": 1798334506,
-        "ended": 1798334508,
+        "started": 1798379264,
+        "ended": 1798379265,
         "results": {
           "c001": {
             "ok": true,
@@ -696,8 +696,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "2 hosts: all ok",
-        "started": 1798334508,
-        "ended": 1798334509,
+        "started": 1798379265,
+        "ended": 1798379266,
         "results": {
           "c001": {
             "ok": true,
@@ -736,8 +736,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c001: already on",
-        "started": 1798334509,
-        "ended": 1798334510,
+        "started": 1798379266,
+        "ended": 1798379267,
         "results": {
           "c001": {
             "ok": true,
@@ -772,8 +772,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: already on",
-        "started": 1798334510,
-        "ended": 1798334512,
+        "started": 1798379268,
+        "ended": 1798379269,
         "results": {
           "c002": {
             "ok": true,
@@ -808,8 +808,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: next boot: disk",
-        "started": 1798334512,
-        "ended": 1798334513,
+        "started": 1798379269,
+        "ended": 1798379270,
         "results": {
           "c002": {
             "ok": true,
@@ -844,8 +844,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: next boot: bios",
-        "started": 1798334513,
-        "ended": 1798334514,
+        "started": 1798379270,
+        "ended": 1798379271,
         "results": {
           "c002": {
             "ok": true,
@@ -880,8 +880,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: reset",
-        "started": 1798334514,
-        "ended": 1798334515,
+        "started": 1798379271,
+        "ended": 1798379273,
         "results": {
           "c002": {
             "ok": true,
@@ -940,8 +940,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "2 hosts: all ok",
-        "started": 1798334516,
-        "ended": 1798334517,
+        "started": 1798379273,
+        "ended": 1798379274,
         "results": {
           "c001": {
             "ok": true,
@@ -980,8 +980,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: powered off",
-        "started": 1798334517,
-        "ended": 1798334519,
+        "started": 1798379274,
+        "ended": 1798379276,
         "results": {
           "c002": {
             "ok": true,
@@ -1002,7 +1002,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798334519,
+        "as_of": 1798379276,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -1013,7 +1013,7 @@
             "state": "ok",
             "text": "off",
             "url": "hosts/c002",
-            "as_of": 1798334519
+            "as_of": 1798379276
           }
         }
       }
@@ -1028,7 +1028,7 @@
       },
       "body": {
         "offset": 291,
-        "inode": 1798334517,
+        "inode": 1798379274,
         "reset": true,
         "text": "from the start"
       }
@@ -1075,8 +1075,8 @@
             "by": "jdoe",
             "state": "success",
             "message": "c002: powered off",
-            "started": 1798334517,
-            "ended": 1798334519,
+            "started": 1798379274,
+            "ended": 1798379276,
             "results": {
               "c002": {
                 "ok": true,
@@ -1113,8 +1113,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: already off",
-        "started": 1798334519,
-        "ended": 1798334520,
+        "started": 1798379276,
+        "ended": 1798379277,
         "results": {
           "c002": {
             "ok": true,
@@ -1149,8 +1149,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c002: next boot: pxe",
-        "started": 1798334520,
-        "ended": 1798334521,
+        "started": 1798379277,
+        "ended": 1798379278,
         "results": {
           "c002": {
             "ok": true,
@@ -1168,8 +1168,8 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "4a3ee596-96dc-4859-b6f1-b9ae07ace274",
-        "url": "api/jobs/4a3ee596-96dc-4859-b6f1-b9ae07ace274",
+        "job": "b2bc17f3-57d6-48c6-8397-571855a12966",
+        "url": "api/jobs/b2bc17f3-57d6-48c6-8397-571855a12966",
         "message": "power on requested on c002"
       }
     },
@@ -1178,15 +1178,15 @@
       "part": "job",
       "host": "c002",
       "body": {
-        "job": "4a3ee596-96dc-4859-b6f1-b9ae07ace274",
+        "job": "b2bc17f3-57d6-48c6-8397-571855a12966",
         "action": "power",
         "parameter": "on",
         "hosts": "c002",
         "by": "jdoe",
         "state": "success",
         "message": "c002: powered on",
-        "started": 1798334521,
-        "ended": 1798334523,
+        "started": 1798379278,
+        "ended": 1798379280,
         "results": {
           "c002": {
             "ok": true,
@@ -1213,7 +1213,7 @@
             "by": "jdoe",
             "state": "running",
             "message": "Running bluebanquise-power",
-            "started": 1798334523,
+            "started": 1798379280,
             "ended": null,
             "results": {}
           }
@@ -1254,7 +1254,7 @@
       },
       "body": {
         "offset": 291,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": true,
         "text": "from the start"
       }
@@ -1269,7 +1269,7 @@
       },
       "body": {
         "offset": 291,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": false,
         "text": ""
       }
@@ -1284,7 +1284,7 @@
       },
       "body": {
         "offset": 1728,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": false,
         "text": "what is new"
       }
@@ -1299,7 +1299,7 @@
       },
       "body": {
         "offset": 1728,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": false,
         "text": ""
       }
@@ -1314,7 +1314,7 @@
       },
       "body": {
         "offset": 1728,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": true,
         "text": "from the start"
       }
@@ -1329,7 +1329,7 @@
       },
       "body": {
         "offset": 1728,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": true,
         "text": "from the start"
       }
@@ -1344,7 +1344,7 @@
       },
       "body": {
         "offset": 1728,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": true,
         "text": "from the start"
       }
@@ -1359,7 +1359,7 @@
       },
       "body": {
         "offset": 1728,
-        "inode": 1798334534,
+        "inode": 1798379291,
         "reset": true,
         "text": "from the start"
       }
@@ -1424,7 +1424,7 @@
         "contract": 1,
         "pack": "operation",
         "version": "1.0.0",
-        "as_of": 1798334523,
+        "as_of": 1798379280,
         "refresh": 60,
         "cluster": {
           "state": "error",
@@ -1435,7 +1435,7 @@
             "state": "error",
             "text": "BMC error: could not discover Redfish system",
             "url": "hosts/c330",
-            "as_of": 1798334523
+            "as_of": 1798379280
           }
         }
       }
@@ -1450,7 +1450,7 @@
       },
       "body": {
         "offset": 291,
-        "inode": 1798334544,
+        "inode": 1798379301,
         "reset": true,
         "text": "from the start"
       }
@@ -1505,8 +1505,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "c330: could not discover Redfish system",
-        "started": 1798334544,
-        "ended": 1798334545,
+        "started": 1798379301,
+        "ended": 1798379302,
         "results": {
           "c330": {
             "ok": false,
@@ -1541,8 +1541,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "c330: could not discover Redfish system",
-        "started": 1798334545,
-        "ended": 1798334546,
+        "started": 1798379302,
+        "ended": 1798379304,
         "results": {
           "c330": {
             "ok": false,
@@ -1577,8 +1577,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "2 hosts: 1 ok, 1 failed",
-        "started": 1798334546,
-        "ended": 1798334548,
+        "started": 1798379304,
+        "ended": 1798379305,
         "results": {
           "c330": {
             "ok": false,
@@ -1609,8 +1609,8 @@
             "by": "jdoe",
             "state": "failed",
             "message": "2 hosts: 1 ok, 1 failed",
-            "started": 1798334546,
-            "ended": 1798334548,
+            "started": 1798379304,
+            "ended": 1798379305,
             "results": {
               "c330": {
                 "ok": false,

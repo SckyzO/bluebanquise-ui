@@ -159,15 +159,22 @@ export function fromSupervisionHost(
           : id === 'drift'
             ? pass.drift && {
                 error: pass.drift.error,
+                notCompared: pass.drift.error && pass.drift.findings.length === 0,
                 output: [...pass.drift.findings, pass.drift.stderr].filter(Boolean).join('\n'),
               }
             : pass.probes[id] && {
                 error: pass.probes[id].error,
                 output: pass.probes[id].stderr || pass.probes[id].stdout,
               };
-      return found
-        ? { id, label, args, ok: !found.error, output: found.error ? found.output : '' }
-        : { id, label, args, ok: null, output: '' };
+      if (!found) return { id, label, args, ok: null, output: '' };
+      return {
+        id,
+        label,
+        args,
+        ok: !found.error,
+        output: found.error ? found.output : '',
+        ...('notCompared' in found && found.notCompared && { notCompared: true as const }),
+      };
     }),
     maintenance: maintenance.active
       ? {

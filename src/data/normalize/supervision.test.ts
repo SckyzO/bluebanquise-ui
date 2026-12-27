@@ -400,6 +400,19 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
     ]);
   });
 
+  it.each([
+    ['skipped behind SSH', [], SKIPPED, true],
+    ['with an output it cannot read', [], 'Could not parse gathered data: incomplete', true],
+    ['with nothing to say', [], '', true],
+    ['with findings', ['kernel differs'], '', undefined],
+  ])('tells a drift check that compared nothing: %s', (_, findings, stderr, notCompared) => {
+    const body = structuredClone(recorded('gpu-xid/host'));
+    body.probes!.drift = { error: true, duration: 1, findings, stderr };
+    const drift = fromSupervisionHost(body, null).probes.at(-1)!;
+    expect(drift).toMatchObject({ id: 'drift', ok: false, output: findings[0] ?? stderr });
+    expect(drift.notCompared).toBe(notCompared);
+  });
+
   it('gives a number as text, and what the failed probe printed', () => {
     const { probes } = fromSupervisionHost(recorded('gpu-xid/host'), null);
     expect(probes.filter((p) => p.ok === false)).toEqual([

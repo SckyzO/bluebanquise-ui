@@ -87,7 +87,6 @@ The real side was seen in the trial, except where noted. The lab's side is read 
 | The pack's pages and their static files (read) | Its web interface | A page of the lab's own at the root, nothing else | No: a choice of the lab (lab spec, section 3) |
 | A host never probed, in the exporter (read) | No `probe_ok` series | `probe_ok` series | No page reads them |
 | `request_id` of a probe pass (read) | The job that asked for it | Always null | Not read |
-| A drift check skipped because SSH failed (read) | The reason in `stderr` | In `findings` | No: the text is read in both |
 | The text of an Error event | `Failed: …` | The same after a probe, `failed: …` for the errors the world starts with | No |
 | `job` of an `AUDIT` line (read) | The `X-BlueBanquise-Job` header, on every write | On refused writes only | No: BBUI does not send it |
 | `GET api/hosts/<host>/summary`, on Supervision, Operation and Slurm (read) | Served | Absent | No: the lab serves only what BBUI reads (lab spec, section 3) |

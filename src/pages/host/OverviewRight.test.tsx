@@ -227,7 +227,7 @@ describe('IdentityCard', () => {
     expect(screen.queryByText('InfiniBand')).not.toBeInTheDocument();
   });
 
-  it('says the drift in its five ways, and "Differs: 2 findings" links to the Inventory section', () => {
+  it('says the drift in its six ways, and "Differs: 2 findings" links to the Inventory section', () => {
     const { inventory } = detailOf('c017');
     const show = (probes: ProbeResult[]) => identity(inventory, supervisionWith(probes));
     const { rerender } = render(show([DRIFT]));
@@ -241,10 +241,13 @@ describe('IdentityCard', () => {
     const link = screen.getByRole('link', { name: 'Differs: 2 findings' });
     expect(link.className).toMatch(/text-red/);
     expect(link).toHaveAttribute('href', '/hosts/c017/inventory');
-    // The pass skips the check behind a failed SSH gate, and marks it as an error.
-    const gate = { ...DRIFT, id: 'ssh', ok: false };
-    rerender(show([gate, { ...DRIFT, ok: false, output: 'Skipped: no SSH' }]));
-    expect(screen.getByText('Did not run: SSH failed')).toBeInTheDocument();
+    const nothing = { ...DRIFT, ok: false, notCompared: true as const };
+    rerender(show([{ ...nothing, output: 'Skipped: SSH connection to the host failed' }]));
+    expect(screen.getByText('Did not run: SSH connection to the host failed')).toBeInTheDocument();
+    rerender(show([{ ...nothing, output: 'Could not parse gathered data: incomplete' }]));
+    expect(
+      screen.getByText('Could not compare: Could not parse gathered data: incomplete')
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Differs/)).toBeNull();
   });
 });
