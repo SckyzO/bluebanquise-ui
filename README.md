@@ -982,4 +982,4 @@ A user guide will follow once the UI is finished: a Zensical site that lists eve
 
 MIT, see [LICENSE](LICENSE).
 
-The build also includes other people's packages and fonts, each under its own license (MIT, ISC and the SIL Open Font License among them). `make build` lists them with their full texts in `dist/licenses.txt` for the page and `dist-server/licenses.txt` for the server. The image has both files under `/app`, next to `/app/LICENSE`, and serves the page's at `/licenses.txt`.
+The build also includes other people's packages and fonts, each under its own license (MIT, ISC and the SIL Open Font License among them). `make build` lists them with their full texts in `dist/licenses.txt` for the page and `dist-server/licenses.txt` for the server. The image has both files under `/app`, next to `/app/LICENSE`, and serves the page's at `licenses.txt` under `BBUI_BASE_PATH`, behind the login on a live site.

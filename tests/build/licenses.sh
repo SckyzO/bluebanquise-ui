@@ -4,7 +4,7 @@
 # OFL-1.1 all ask for their text to go with the copies, and the minified chunks keep none. This
 # fails when a file is missing, when a section has no license text, or when one of these has no
 # section:
-# - a runtime dependency of package.json, in either file;
+# - a runtime dependency of package.json, in the file of the bundle that uses it;
 # - a font of dist/assets, under the OFL-1.1;
 # - Tailwind CSS, whose base styles are in the stylesheet.
 # Reads dist/ and dist-server/ as `make build` left them.
@@ -45,9 +45,12 @@ done
 # package.json's "dependencies" block, one name per line.
 runtime=$(sed -nE '/^  "dependencies": \{/,/^  \}/s/^    "([^"]+)":.*/\1/p' package.json)
 [ -n "$runtime" ] || fail "no dependencies read from package.json"
-all=$(sections "$page" "$server")
 for name in $runtime; do
-  grep -qE "^$name( |\$)" <<< "$all" || fail "no section for $name, a dependency of package.json"
+  case "$name" in
+    pg | yaml) f=$server ;; # the server's own: the page uses the others
+    *) f=$page ;;
+  esac
+  grep -qE "^$name( |\$)" <<< "$(sections "$f")" || fail "$f has no section for $name, a dependency of package.json"
 done
 
 grep -qE '^tailwindcss \(MIT\)$' <<< "$(sections "$page")" || fail "$page has no section for tailwindcss (MIT)"

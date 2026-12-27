@@ -19,9 +19,12 @@ function packageOf(file: string): Package | null {
 
 /** The license files of a package, or the license section of its README when it has none. */
 function licenseText(dir: string): string {
-  const names = readdirSync(dir).sort();
+  const names = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
   const read = (name: string) => readFileSync(join(dir, name), 'utf8').trim();
-  const files = names.filter((name) => /^(licen[sc]e|copying|notice)/i.test(name));
+  const files = names.filter((name) => /^(licen[sc]e|copying|notice|third.?party)/i.test(name));
   if (files.length > 0) return files.map(read).join('\n\n');
   const readme = names.find((name) => /^readme/i.test(name));
   const section = readme && /^#+ *licen[sc]e *\n([^]*?)(?=^#|$(?![^]))/im.exec(read(readme));
