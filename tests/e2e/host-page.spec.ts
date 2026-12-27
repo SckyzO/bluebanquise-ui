@@ -478,6 +478,29 @@ test("at 390 px, a section picked from the Overview keeps its link in the row's 
   expect(l.x + l.width, 'the link ends inside the row').toBeLessThanOrEqual(n.x + n.width + 1);
 });
 
+test('at 390 px, Back and Forward bring the link of the section into the row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hosts/c017');
+  const nav = page.getByRole('navigation', { name: 'Host sections' });
+  const inRow = async (name: RegExp) => {
+    const link = nav.getByRole('link', { name });
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await expect
+      .poll(async () => {
+        const [l, n] = [await box(link), await box(nav)];
+        return l.x >= n.x - 1 && l.x + l.width <= n.x + n.width + 1;
+      })
+      .toBe(true);
+  };
+  await nav.getByRole('link', { name: /^Inventory/ }).click();
+  await inRow(/^Inventory/);
+  // Nothing scrolls the row but the page itself: no click on a link here.
+  await page.goBack();
+  await inRow(/^Overview/);
+  await page.goForward();
+  await inRow(/^Inventory/);
+});
+
 for (const width of [1340, 1920, 2560]) {
   test.describe(`the header at ${width} px`, () => {
     test.use({ viewport: { width, height: 1000 } });
@@ -978,7 +1001,7 @@ const nextLine = (page: Page) => page.locator('[data-next-line]');
 const cardDone = (page: Page) =>
   card(page)
     .getByText(/^Done:/)
-    .locator('xpath=ancestor::p[1]');
+    .locator('..');
 
 /** Writes a note from step 1's button, or from the Actions menu once step 1 has no button left. */
 async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card') {
@@ -1147,7 +1170,7 @@ test.describe('the to-do card at 390 px', () => {
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('span.block').first());
+      const title = await box(row.locator('bdi').first());
       const button = await box(row.getByRole('button').first());
       expect(button.y, `row ${i}: the button under the title`).toBeGreaterThanOrEqual(
         title.y + title.height - 1
@@ -1178,7 +1201,7 @@ test.describe('the to-do card at 1920 px', () => {
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('span.block').first());
+      const title = await box(row.locator('bdi').first());
       const line = await box(row.locator('span[id]').first());
       expect(
         line.y + line.height / 2,
@@ -1207,7 +1230,7 @@ test.describe('the to-do card at 1280 px', () => {
     const n = await rows.count();
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('span.block').first());
+      const title = await box(row.locator('bdi').first());
       const line = await box(row.locator('span[id]').first());
       expect(line.y, `row ${i}`).toBeGreaterThanOrEqual(title.y + title.height - 1);
     }

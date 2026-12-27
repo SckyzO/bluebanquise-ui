@@ -13,8 +13,8 @@ test.use({ viewport: { width: WIDTH, height: 844 } });
  * with more inside than it shows. A box with `text-overflow: ellipsis` cuts a long name on
  * purpose. Five kinds of box may scroll sideways on their own, with all they hold: the one a
  * DataTable puts around its table (the parent of a `table`), the strip Cosmos puts around a tab
- * list (the parent of a `tablist`, when it scrolls), the host page's row of section links (the
- * `nav` named Host sections, when it scrolls), a log viewer (`role="log"`) and a code block
+ * list (the parent of a `tablist`, when it scrolls), the same strip in the host page's row of
+ * section links (in the `nav` named Host sections, when it scrolls), a log viewer (`role="log"`) and a code block
  * (`pre`). Everything else must hold its content.
  */
 async function misfits(page: Page, roots: string): Promise<string[]> {
@@ -25,7 +25,7 @@ async function misfits(page: Page, roots: string): Promise<string[]> {
         el.querySelector(':scope > table') !== null ||
         (el.querySelector(':scope > [role="tablist"]') !== null &&
           ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)) ||
-        (el.matches('nav[aria-label="Host sections"]') &&
+        (el.matches('nav[aria-label="Host sections"] > div') &&
           ['auto', 'scroll'].includes(getComputedStyle(el).overflowX));
       const inScroller = (el: Element) => {
         for (let p = el.parentElement; p; p = p.parentElement) if (isScroller(p)) return true;
@@ -343,7 +343,9 @@ test('a long drain reason wraps on the host page at 390 px', async ({ page }) =>
 
   const slurm = page.getByRole('group', { name: 'Slurm' });
   const inTile = slurm.getByText(/^Down since /);
-  const done = page.locator('p').filter({ hasText: /^Done: Down since / });
+  const done = page
+    .locator('[data-checklist-done] > div')
+    .filter({ hasText: /^Done: Down since / });
   await expectReadIn(inTile, slurm);
   await expectReadIn(done, done);
   expect(await scrollWidths(page, WIDTH)).toEqual([]);
