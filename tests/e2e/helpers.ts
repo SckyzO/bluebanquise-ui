@@ -1,6 +1,32 @@
 // Helpers shared by the specs. Not a spec itself: Playwright collects `*.spec.ts` only.
 import { expect, type Locator, type Page } from '@playwright/test';
 
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * The box of each locator, all read in one frame. The page can still move after an action (a
+ * transition, a scroll that follows it), so boxes read one call after the other may come from
+ * different frames: compare the places of two elements with this, not with two `boundingBox()`.
+ */
+export async function boxes<T extends Locator[]>(
+  page: Page,
+  ...locators: T
+): Promise<{ [K in keyof T]: Box }> {
+  const elements = await Promise.all(locators.map((l) => l.elementHandle()));
+  const read = await page.evaluate(
+    (els) =>
+      els.map((el) => {
+        if (el === null || el.getClientRects().length === 0) return null;
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    elements
+  );
+  const missing = locators.filter((_, i) => read[i] === null);
+  if (missing.length > 0) throw new Error(`No box for ${missing.join(', ')}`);
+  return read as { [K in keyof T]: Box };
+}
+
 /**
  * What scrolls sideways at `width` px: the document, and each ancestor of `main` wider inside than
  * that, as "html (412)" or "div (431)"; empty when nothing does. The app scrolls inside the shell,

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { boxes } from './helpers';
 
 // Opens the node map style editor under Profile and returns its Preset radiogroup. A viewer or an
 // operator can do this: the section reads no role.
@@ -23,10 +24,7 @@ for (const width of [390, 1440]) {
       const area = card.locator(':scope > div').first();
       const preview = area.locator(':scope > span').first();
       await preview.scrollIntoViewIfNeeded();
-      const outer = await card.boundingBox();
-      const slot = await area.boundingBox();
-      const inner = await preview.boundingBox();
-      if (!outer || !slot || !inner) throw new Error('a preset card has no box');
+      const [outer, slot, inner] = await boxes(page, card, area, preview);
       // 0.5 px of tolerance for sub-pixel layout rounding.
       for (const box of [outer, slot]) {
         expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
@@ -43,9 +41,7 @@ test('in a 768 px column at 1440 px, the preview sits under the state list', asy
   await expect(preview).toBeVisible();
   // The state list is the grid cell before the preview.
   const states = preview.locator('xpath=preceding-sibling::div[1]');
-  const list = await states.boundingBox();
-  const below = await preview.boundingBox();
-  if (!list || !below) throw new Error('the editor has no box');
+  const [list, below] = await boxes(page, states, preview);
   // 0.5 px of tolerance for sub-pixel layout rounding.
   expect(below.y).toBeGreaterThanOrEqual(list.y + list.height - 0.5);
 });
@@ -70,9 +66,8 @@ for (const width of [390, 1440]) {
     const count = presets.getByText('Edited: 1 state');
     await expect(count).toBeVisible();
     // The count is on one line, with the button under it where the card is too narrow for both.
-    const text = await count.boundingBox();
-    const button = await reset.boundingBox();
-    if (!text || !button) throw new Error('the card has no count or no button');
+    // The card's border still grows here, and the page scrolls with it: one read for both.
+    const [text, button] = await boxes(page, count, reset);
     expect(text.height).toBeLessThan(25);
     if (width === 390) expect(button.y).toBeGreaterThanOrEqual(text.y + text.height - 0.5);
     else expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
