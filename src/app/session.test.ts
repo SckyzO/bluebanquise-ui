@@ -424,4 +424,41 @@ describe('too many failed logins', () => {
     expect(session.blocked()).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('put off the question that was due, and the one that a hidden tab owed', async () => {
+    const { hidden, hide } = tab();
+    const fetch = server(akim);
+    const session = await open(fetch, hidden);
+    await pass(40_000);
+    session.block(sentence(50), 50);
+    await pass(49_999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    hide(true);
+    await pass(SESSION_PERIOD_MS);
+    session.block(sentence(50), 50);
+    hide(false);
+    await pass(49_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('ask once more, not twice, when they come while /me is asked', async () => {
+    let answer = (_: Response) => {};
+    const fetch = vi.fn(() => Promise.resolve(akim()));
+    const session = await open(fetch as unknown as typeof globalThis.fetch);
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await pass(SESSION_PERIOD_MS);
+    session.block(sentence(20), 20);
+    await pass(5_000);
+    answer(limited(20)());
+    await pass(19_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await pass(SESSION_PERIOD_MS - 1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
 });

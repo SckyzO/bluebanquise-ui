@@ -98,9 +98,11 @@ async function ask(url: string, fetch: typeof globalThis.fetch, timeoutMs: numbe
 }
 
 /**
- * Asks `/api/v1/me`, then again a minute after each answer. Resolves with the first one, and
+ * Asks `/api/v1/me`, then again a minute after each answer, or sooner when BBUI says so while it
+ * checks no login. Resolves with the first one, and
  * rejects with `LoginRefused` when that is a refusal. A refusal, first or later, is the last
- * request. Once open, a hidden tab waits: it asks when it shows again, if its minute has passed.
+ * request. Once open, a hidden tab waits, unless it is blocked: it asks when it shows
+ * again, if its minute has passed.
  */
 export async function openSession({
   basePath,

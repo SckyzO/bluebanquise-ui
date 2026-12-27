@@ -291,6 +291,11 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
       me = next;
       for (const listener of sessionListeners) listener();
     },
+    /** BBUI checks logins again, after `session.block`. */
+    unblock() {
+      blocked = null;
+      for (const listener of sessionListeners) listener();
+    },
     /** What `/me` answers from now on. */
     login: (next: () => Promise<LoginState>) => (login = next),
     watchedTab: () => tabListeners.size > 0,

@@ -169,7 +169,8 @@ describe('the banner of the sources', () => {
         status: 429,
         headers: { 'Retry-After': '240' },
       });
-    const { answers, asked } = await opened();
+    const { answers, asked, unblock } = await opened();
+    const good = { ...answers };
     Object.assign(answers, { [ALERTS]: limited, [SILENCES]: limited, [PENDING]: limited });
     await pass(20 * SECOND);
     asked.length = 0;
@@ -181,6 +182,12 @@ describe('the banner of the sources', () => {
       expect(tile(name)).toHaveTextContent(`${SENTENCE}.`);
       expect(tile(name)).not.toHaveTextContent(/No answer|not answer/);
     }
+    // It ends: everything is read at once, before anyone is told that a source gave nothing.
+    Object.assign(answers, good);
+    act(unblock);
+    await pass(SECOND);
+    expect(banner()).toBeEmptyDOMElement();
+    expect(tile('Slurm')).not.toHaveTextContent(SENTENCE);
   });
 
   it('is absent for a wrong expression, whose sentence is on its own chart', async () => {
