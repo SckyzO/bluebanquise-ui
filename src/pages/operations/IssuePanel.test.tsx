@@ -15,7 +15,7 @@ import { addNote, claimHosts } from '../../sim/bbui';
 import { createWorld, type World } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
 import { Operations } from '../Operations';
-import { HOUR, MINUTE, NOW } from './fixtures/ops';
+import { errorEvent, HOUR, MINUTE, NOW } from './fixtures/ops';
 import { nowWrapper } from './fixtures/source';
 import { nextStep, stepsOfHosts } from './stages';
 
@@ -762,6 +762,47 @@ describe('IssuePanel', () => {
     expect(queryThread).toHaveBeenCalledWith(['c305'], 0);
     const thread = await within(dialog).findByRole('list', { name: 'Thread' });
     expect(thread).toHaveTextContent('DIMM A1 reseated');
+  });
+
+  it('the thread of nodes that failed days apart goes back, for each, to its own failure', async () => {
+    const DAY = 24 * HOUR;
+    const world = rackWorld();
+    // No Error event in the lists, as on a live site: each host's own events date its failure.
+    const failedAt: Record<string, number> = { c305: AT - 3 * DAY, c306: AT - 2 * HOUR };
+    for (const host of Object.keys(failedAt)) {
+      simHost(world, host).sup.failed = { check_bmc: 'the BMC does not answer' };
+    }
+    addNote(world, ['c305'], 'PSU swapped', 'bob', AT - 4 * DAY);
+    addNote(world, ['c305'], 'BMC card ordered', 'bob', AT - 2 * DAY);
+    addNote(world, ['c306'], 'fan replaced', 'bob', AT - DAY);
+    addNote(world, ['c305', 'c306'], 'same firmware on both', 'alice', AT - 20 * HOUR);
+    addNote(world, ['c306'], 'BMC gone too', 'alice', AT - HOUR);
+    renderAt('/operations?issue=c306', {
+      world,
+      wrap: (real) => ({
+        ...real,
+        hostDetail(name) {
+          const detail = wholeDetail(real.hostDetail(name));
+          const at = failedAt[name];
+          return at === undefined
+            ? detail
+            : { ...detail, events: [errorEvent(name, at, ['check_bmc'])] };
+        },
+      }),
+    });
+    const dialog = screen.getByRole('dialog');
+    // The item starts when its last node failed.
+    expect(dialog).toHaveTextContent('2 nodes, since 09:20 UTC (2 h), nobody on it');
+    const thread = await within(dialog).findByRole('list', { name: 'Thread' });
+    expect(
+      within(thread)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual([
+      expect.stringMatching(/c305 BMC card ordered$/),
+      expect.stringMatching(/c\[305-306\] same firmware on both$/),
+      expect.stringMatching(/c306 BMC gone too$/),
+    ]);
   });
 
   it('?issue=nope says "This issue is over"; an issue that ends keeps its last title', () => {

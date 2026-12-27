@@ -55,7 +55,7 @@ import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
-import { nextStep, stepsOfHosts, whoOf } from './stages';
+import { boundOf, nextStep, stepsOfHosts, whoOf } from './stages';
 import { TakeOverDialog } from './TakeOverDialog';
 import { Thread } from './Thread';
 import type { BackRow, Item } from './types';
@@ -677,12 +677,14 @@ export function IssuePanel({
                     key={node}
                     queue={queue}
                     hosts={hosts}
+                    // A return has one time for all its nodes.
                     since={
-                      item !== null
-                        ? item.startIsFallback
-                          ? 0
-                          : item.start
-                        : (back!.outSince ?? 0)
+                      new Map(
+                        hosts.map((name) => [
+                          name,
+                          item !== null ? boundOf(item, name) : (back!.outSince ?? 0),
+                        ])
+                      )
                     }
                   />
                 )}

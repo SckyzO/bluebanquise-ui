@@ -267,13 +267,21 @@ export function whoOf(item: Item, hosts: readonly string[], board: Board): Who {
   };
 }
 
+/**
+ * From when what was written on a node of `item` is about the item, in ms: the item's start, or
+ * before, from the start of the signal that puts the node in it. What is older is about something
+ * else. Nothing bounds a node whose signal has no known time: 0. The issue's thread reads it too.
+ */
+export function boundOf(item: Item, name: string): number {
+  const since = item.signals.get(name)?.since ?? null;
+  return since === null ? 0 : Math.min(item.start, since);
+}
+
 type EntryUpdate = Extract<LastUpdate, { kind: 'entry' }>;
 
 /**
- * The newest of what the board last wrote on each node and of a drain a person set, never one
- * older than both the item and the signal that puts the node in it: that one is about something
- * else. Nothing bounds a node whose signal has no known time: its newest counts. Now never reads the
- * paged journal.
+ * The newest of what the board last wrote on each node and of a drain a person set, never one from
+ * before the node's bound (`boundOf`). Now never reads the paged journal.
  */
 function entryUpdate(
   item: Item,
@@ -284,8 +292,7 @@ function entryUpdate(
 ): EntryUpdate | null {
   let newest: EntryUpdate | null = null;
   const keep = (name: string, update: EntryUpdate) => {
-    const since = item.signals.get(name)?.since ?? null;
-    const current = since === null || update.at >= Math.min(item.start, since);
+    const current = update.at >= boundOf(item, name);
     if (current && (newest === null || update.at > newest.at)) newest = update;
   };
   for (const name of hosts) {

@@ -44,9 +44,9 @@ function journalHref(hosts: readonly string[]): string {
 }
 
 /**
- * The thread of `hosts` since `since` (0 for no bound), and its composer where the user can write. A
- * comment is one line of 1000 characters at most, which the field counts. A text the store refuses
- * stays in the field, and the toast says why.
+ * The thread of `hosts`, each since its own time (`since`), and its composer where the user can
+ * write. A comment is one line of 1000 characters at most, which the field counts. A text the store
+ * refuses stays in the field, and the toast says why.
  */
 export function Thread({
   hosts,
@@ -54,11 +54,12 @@ export function Thread({
   queue,
 }: {
   hosts: string[];
-  since: number;
+  /** By node, from when what was written on it counts, in ms: 0 for no bound. */
+  since: ReadonlyMap<string, number>;
   /** The panel's queue, which outlives the thread: a role lost, or another item, takes this away. */
   queue: StoreQueue;
 }) {
-  const thread = useThread(hosts, since);
+  const thread = useThread(since);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { store } = useSource();
