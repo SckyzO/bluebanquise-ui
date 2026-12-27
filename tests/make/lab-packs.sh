@@ -233,7 +233,7 @@ expect_calls "clean-image" "image rm $packs_tag $ui_packs_tag $node_tag"
 grep -q '^	-lab/packs/packs\.sh clean-image$' Makefile || fail "make clean-lab-packs fails when an image does not exist"
 
 # 8. One place holds the pinned commits.
-for pinned_commit in dfaa2f15db1d 31b159c62f0e; do
+for pinned_commit in dfaa2f15db1d 31b159c62f0e e98d9a075645 cc761228a823; do
   named=$(git grep --untracked -l "$pinned_commit" -- lab Makefile || true)
   [ "$named" = lab/packs/packs.sh ] || fail "the pinned commit $pinned_commit is in: $named"
 done

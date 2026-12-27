@@ -4,8 +4,8 @@
 # `community-general`, `infrastructure` and `management`.
 #
 # The versions are fixed, but for what pip and dnf bring as dependencies. A package that leaves its
-# repository fails the build with its name: move the pin. The BlueBanquise
-# repository serves its latest release only.
+# repository fails the build with its name: move the pin. The BlueBanquise repository
+# serves its latest release only.
 FROM rockylinux/rockylinux:9@sha256:bb5755f96bec05ff26165e779ec843d7167544be9e50770508f307019a6d05c4
 
 RUN curl -sSf -o /etc/yum.repos.d/bluebanquise.repo https://bluebanquise.com/repository/releases/latest/el9/x86_64/bluebanquise/bluebanquise.repo \
