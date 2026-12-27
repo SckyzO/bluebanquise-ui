@@ -770,7 +770,7 @@ it('has a write wait for the record of its host, behind no journal that hangs', 
   };
   const revision = () => store.board.part().data!.revision;
   const store = createLiveStore({
-    http: { send },
+    http: { send, writes: { send, run: async (write) => write() } },
     clock: browserClock,
     now: () => Date.now(),
     changed: () => void records.boardRead(revision()),

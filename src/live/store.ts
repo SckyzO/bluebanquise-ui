@@ -18,8 +18,9 @@ import type { Awaitable } from '../store/operations';
 import { listAt, readable } from './checks';
 import type { Clock } from './clock';
 import { createGate } from './gate';
-import { kindOf, READ_TIMEOUT_MS, type Http } from './http';
+import { kindOf, READ_TIMEOUT_MS } from './http';
 import { createPoller, type Poller } from './poller';
+import type { HttpWithWrites } from './writes';
 
 /** What an action that a live site does not have yet rejects with. */
 export const READ_ONLY = 'BBUI only reads this site';
@@ -98,7 +99,7 @@ export function createLiveStore({
   dependents,
   publish,
 }: {
-  http: Pick<Http, 'send'>;
+  http: Pick<HttpWithWrites, 'send' | 'writes'>;
   /** The browser's own: it holds the waits. */
   clock: Clock;
   /** The site's time: it dates the board, and says which day it is. */
@@ -131,7 +132,9 @@ export function createLiveStore({
       throw new ReadError('down', error.message);
     }
   });
-  const writes = createStoreHttp((path, init) => http.send(path, init, WRITE_TIMEOUT_MS));
+  const writes = createStoreHttp((path, init) => http.writes.send(path, init, WRITE_TIMEOUT_MS));
+  // No reader asks for these: Log out cuts them as it does a read.
+  const reports = createStoreHttp((path, init) => http.send(path, init, WRITE_TIMEOUT_MS));
 
   // One connection for them all. What follows a write goes around it: a journal that hangs would
   // use up its 5 s.
@@ -218,7 +221,7 @@ export function createLiveStore({
   async function write<T>(send: () => Awaitable<T>): Promise<T> {
     let given: T;
     try {
-      given = await send();
+      given = await http.writes.run(send);
     } catch (error) {
       // It may be there: the screens say.
       if (error instanceof Unconfirmed) await shown();
@@ -251,7 +254,7 @@ export function createLiveStore({
       release: (hosts) => write(() => writes.release(hosts)),
       markRead: () => write(() => writes.markRead()),
       // The screens show these signals already: the next board brings their times.
-      reportFirstSeen: async (at, keys) => writes.reportFirstSeen(at, keys),
+      reportFirstSeen: async (at, keys) => reports.reportFirstSeen(at, keys),
       addLogbookEntry: (host, entry) => write(() => writes.addLogbookEntry(host, entry)),
       plan: refuseWrite,
       cancelPlan: refuseWrite,

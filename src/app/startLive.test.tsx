@@ -2,11 +2,17 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, type Config } from '../config';
+import { createLiveSource } from '../live';
+import { browserClock } from '../live/clock';
+import { createLiveStore } from '../live/store';
+import { LOG_OUT_WAIT_MS, type HttpWithWrites } from '../live/writes';
 import { NOT_READ } from '../pages/fixtures/livePage';
 import type { Blockage } from './blockage';
 import { start } from './start';
 import { startLive } from './startLive';
 import type { Started } from './started';
+
+vi.mock('../live', { spy: true });
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -16,7 +22,9 @@ const json = (body: unknown, status = 200) =>
 
 let root: Root;
 /** What the server answers for each path; a test changes it as it goes. */
-let answers: Record<string, () => Response>;
+let answers: Record<string, (init?: RequestInit) => Response | Promise<Response>>;
+/** The end of the requests that a test holds, and the start of those of Log out, in turn. */
+let log: string[];
 
 /** What the browser gives the request of Log out: a status and a body, or 0 for no answer. */
 let loggedOut: { status: number; response: unknown };
@@ -40,6 +48,7 @@ class LogOutRequest {
       Object.assign(this, loggedOut);
       this.onloadend();
     };
+    log.push('log out');
     logOuts.push({ sent: [...this.sent, this.responseType, this.timeout], end });
   }
 }
@@ -67,12 +76,15 @@ beforeEach(() => {
   };
   loggedOut = { status: 200, response: { message: 'Logged out' } };
   logOuts = [];
+  log = [];
   vi.stubGlobal('XMLHttpRequest', LogOutRequest);
   vi.stubGlobal(
     'fetch',
     // The tools of the site do not answer, unless a test says so.
-    vi.fn((path: string) =>
-      Promise.resolve((answers[path.split('?')[0]!] ?? (() => json({ error: 'No answer' }, 502)))())
+    vi.fn((path: string, init?: RequestInit) =>
+      Promise.resolve(
+        (answers[path.split('?')[0]!] ?? (() => json({ error: 'No answer' }, 502)))(init)
+      )
     )
   );
 });
@@ -297,5 +309,160 @@ describe('Log out', () => {
     expect(document.title).toBe('Log out not confirmed');
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Log out, with the store', () => {
+  const LINE = 'Your last change may not have been saved. Check it after you log in again.';
+  const USER = 'akim';
+
+  /** Holds the requests to a path of the API. The function it gives answers the last one. */
+  function hold(path: string) {
+    let answer!: (response: Response) => void;
+    answers[`/api/v1/${path}`] = (init) =>
+      new Promise((resolve, reject) => {
+        let isOver = false;
+        const end = (how: string) => {
+          if (!isOver) log.push(`${path} ${how}`);
+          isOver = true;
+        };
+        init!.signal!.addEventListener('abort', () => {
+          end('cut');
+          reject(init!.signal!.reason as Error);
+        });
+        answer = (response) => {
+          end('answered');
+          resolve(response);
+        };
+      });
+    return async (response: Response) => {
+      answer(response);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+  }
+  const asked = (path: string) =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => (url as string).startsWith(`/api/v1/${path}`));
+
+  /** The page, a store on what its source sends with, and Log out, one click away. */
+  async function opened() {
+    live();
+    await sidebar();
+    const { http } = vi.mocked(createLiveSource).mock.lastCall![0];
+    const store = createLiveStore({
+      http: http as HttpWithWrites,
+      clock: browserClock,
+      now: () => Date.now(),
+      changed: () => {},
+      dependents: () => Promise.resolve(),
+      publish: () => {},
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /akim/ }));
+    const item = await screen.findByRole('menuitem', { name: 'Log out' });
+    return { store, logOut: () => fireEvent.click(item) };
+  }
+  /** Ends the request of Log out, and gives the text of the page that comes. */
+  async function pageAfter() {
+    logOuts[0]!.end();
+    await screen.findByRole('heading', { level: 1, name: 'You are logged out' });
+    return screen.getByRole('main').textContent;
+  }
+  const addNote = (store: ReturnType<typeof createLiveStore>) => {
+    const settled = vi.fn();
+    store.actions.addNote(['c001'], 'Fan', USER).then(settled, settled);
+    return settled;
+  };
+
+  it('lets a write under way end first, and cuts the reads at once', async () => {
+    const answer = hold('notes');
+    hold('board');
+    const { store, logOut } = await opened();
+    store.board.start();
+    await vi.advanceTimersByTimeAsync(0);
+    addNote(store);
+    logOut();
+    expect(log).toEqual(['board cut']);
+    await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
+    expect(log).toEqual(['board cut']);
+    await answer(json({ id: 'n-1' }, 201));
+    // The board that follows the write is not waited for, nor sent.
+    expect(log).toEqual(['board cut', 'notes answered', 'log out']);
+    expect(asked('board')).toHaveLength(1);
+    expect(await pageAfter()).not.toContain(LINE);
+  });
+
+  it('says that a write refused meanwhile may not be saved', async () => {
+    const answer = hold('notes');
+    const { store, logOut } = await opened();
+    addNote(store);
+    logOut();
+    await answer(json({ error: 'No such node' }, 404));
+    expect(log).toEqual(['notes answered', 'log out']);
+    expect(await pageAfter()).toContain(LINE);
+  });
+
+  it('waits for each of the writes under way, and says when one was not saved', async () => {
+    const [refuse, save] = [hold('claims'), hold('notes')];
+    const { store, logOut } = await opened();
+    store.actions.claim(['c001'], USER, false).catch(() => {});
+    addNote(store);
+    logOut();
+    await refuse(json({ error: 'Taken' }, 409));
+    expect(logOuts).toEqual([]);
+    await save(json({ id: 'n-1' }, 201));
+    expect(logOuts).toHaveLength(1);
+    expect(await pageAfter()).toContain(LINE);
+  });
+
+  it('cuts a write after 5 s, before the login is forgotten, and only the last page says so', async () => {
+    hold('notes');
+    const { store, logOut } = await opened();
+    const settled = addNote(store);
+    logOut();
+    logOut();
+    await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
+    expect(log).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(log).toEqual(['notes cut', 'log out']);
+    // Past the time limit of the write.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
+    expect(await pageAfter()).toContain(LINE);
+    expect(log).toEqual(['notes cut', 'log out']);
+  });
+
+  it('waits for nothing when no write is under way', async () => {
+    const answer = hold('notes');
+    const { store, logOut } = await opened();
+    addNote(store);
+    await answer(json({ error: 'No such node' }, 404));
+    logOut();
+    // In the turn of the click.
+    expect(logOuts).toHaveLength(1);
+    // The reader was told of this one.
+    expect(await pageAfter()).not.toContain(LINE);
+  });
+
+  it('takes a first-seen report and a search for no write', async () => {
+    hold('first-seen');
+    hold('journal/search');
+    const { store, logOut } = await opened();
+    void store.actions.reportFirstSeen(Date.now(), ['c001|k']);
+    const query = { text: 'fan', chip: null, hosts: [], by: null, plan: null };
+    const page = { since: 0, offset: 0, limit: 25 };
+    void store.journal({ ...query, ...page }, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    logOut();
+    expect(log).toEqual(['first-seen cut', 'journal/search cut', 'log out']);
+    expect(await pageAfter()).not.toContain(LINE);
+  });
+
+  it('sends no write asked after the click, and says that it may not be saved', async () => {
+    const { store, logOut } = await opened();
+    logOut();
+    const settled = addNote(store);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked('notes')).toEqual([]);
+    expect(settled).not.toHaveBeenCalled();
+    expect(await pageAfter()).toContain(LINE);
   });
 });
