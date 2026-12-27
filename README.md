@@ -804,7 +804,7 @@ make lab-clean   # stop it, drop its data and its render
 | Prometheus                                                                                                                                                                              | http://127.0.0.1:19090/     | `LAB_PROMETHEUS_PORT`   |
 | Alertmanager                                                                                                                                                                            | http://127.0.0.1:19093/     | `LAB_ALERTMANAGER_PORT` |
 
-The packs' addresses are APIs: the lab does not have the packs' web pages. After the login, each one opens on a short page that lists the API addresses to try, such as `api/summary` (the federator's has `api/hosts` only), and links back to the control page.
+The packs' addresses are APIs: the lab does not have the packs' web pages. `/webui/` leads to the federator's, as on a site. After the login, each one opens on a short page that lists the API addresses to try, such as `api/summary` (the federator's has `api/hosts` only), and links back to the control page.
 
 The lab never uses port 8080, which is the demo's (`make run`), and `make lab-up` refuses it for any of the four. The `make lab-test` runs publish nothing. One lab runs per machine.
 
@@ -856,7 +856,7 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source: they play 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. The federator is not compared yet.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real federator and the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source: they play 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. It also checks [the rule that colors a host](#the-rule-of-the-general-state), which BBUI copies from the federator's page.
 
 ```bash
 make build-image  # once: the comparison runs in the dev image
@@ -876,7 +876,7 @@ gpu-xid/host, gpu-lost/host
     lab:  1
 ```
 
-The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `supervision.ts`, `operation.ts` and `slurm.ts`. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
+The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `federator.ts`, `supervision.ts`, `operation.ts` and `slurm.ts`. The report calls the federator `cluster`, as in its address. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
 The text of a console is not compared. No `conmand` runs, so the text of the real side is one that `lab/packs/` writes itself. In its place, each side says where the text starts: `from the start`, `what is new`, or empty when there is none. It is replaced before the files are written, so `dist-lab/packs/` does not hold the text either.
 
@@ -887,7 +887,14 @@ The run also fails when a case does not do what it says (the real pack gives ano
 - **BBUI reads the field, or will:** fix the lab, with a unit test.
 - **BBUI does not, or the lab is ahead on purpose:** add an exception to the pack's list in `lab/packs/exceptions.ts`, with its reason. It holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
 
-An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `<pack>.real.json` and `<pack>.lab.json`, for `supervision`, `operation` and `slurm`, from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
+An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `<pack>.real.json` and `<pack>.lab.json`, for `cluster` (the federator), `supervision`, `operation` and `slurm`, from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
+
+### The rule of the general state
+
+The federator's page works out the general state of a host in the browser: the most important of what the packs say, and data past three refresh periods is old. BBUI has a copy of that rule, `fedState` and `isStale` in `src/data/rules.ts`, and every host of its map takes its color from there. `make lab-packs` takes the rule out of the page that the real federator serves, runs it, and compares its answers with BBUI's, in the case `page/rule` of the report on `cluster`.
+
+- **A line differs:** upstream changed the rule. Change `src/data/rules.ts` first, then `BBUI_ANSWERS` in `lab/packs/rule.ts`, which a unit test holds to it.
+- **`the federator's page has no hostState any more`:** upstream renamed the function or wrote it otherwise. Read the page, then fix `lab/packs/rule.ts`, and the rule too if it changed.
 
 ### Moving the pinned commit
 
@@ -919,7 +926,7 @@ The probe scripts are the real ones. The commands they call on a node (`dmesg`, 
 
 ### Memory
 
-The limits of the comparison's containers add up to 1.75 GiB. The packs' container peaked at 211 MiB during a run, at 307 MiB under a burst of logins to one pack, and at 527 MiB under bursts to the three at once.
+The limits of the comparison's containers add up to 1.88 GiB. The packs' container peaked at 234 MiB during a run, at 321 MiB under a burst of logins to one pack, and at 707 MiB under bursts to the four at once.
 
 ## CI and release
 

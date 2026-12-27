@@ -22,7 +22,7 @@ It completes the lab spec, `2026-12-16-lab-design.md`. "(maintainer)" marks a de
 
 ## Non-goals
 
-- BBUI on the real packs, and the simulator driving them (maintainer). A larger lab on the real packs is a later decision, taken on what this one finds.
+- BBUI on the real packs, and the simulator driving them (maintainer). A larger lab on the real packs is not planned for now (maintainer, 2026-12-26).
 - Any change to `src/sim/` to run this. A difference may lead to a fix there, in a pull request of its own.
 - Deploying a cluster: PXE, DNS, the `prometheus` and `loki` roles, high availability.
 - A CI job: the lab has none.
@@ -141,7 +141,7 @@ runner ──> a shared volume: the faults of the nodes
 
 **The inventory** has `mg1` and the three nodes, and gives each node the probes of a host of the lab (my call), so that both sides answer with the same probe names: `c001` and `c002` those of a compute node, `g001` those of a GPU node, function and hardware groups together (`GROUP_CHECKS` in `src/sim/checks.ts`). The arguments keep the type an administrator would write: `85`, not `"85"`.
 
-- **The drift check runs,** since BBUI reads it. The inventory expects a processor, and GPUs on `g001`: `lscpu` and `nvidia-smi` are stand-ins, so a healthy node has no finding. It gives no network interface before the federator needs them, in PR 4.
+- **The drift check runs,** since BBUI reads it. The inventory expects a processor, and GPUs on `g001`: `lscpu` and `nvidia-smi` are stand-ins, so a healthy node has no finding. The network interfaces, which only the federator reads, carry `skip: true`: the check leaves them out.
 - **`check_bmc` joins in PR 2, the `on_fail` drain in PR 3.** Until then an exception covers each. It matches nothing once they are there, so the run asks for its removal.
 
 **Long intervals** (my call): the probe loop waits longer than any run, so that only the probes a test asks for run. The power and Slurm reads go down to a few seconds, since a test waits for them.
@@ -264,7 +264,7 @@ What to do with a difference (my call):
 | Operation | Whether the `conman` role installs without systemd | Create its user, and leave the role out |
 | Operation | What `conmand` writes with no console behind it | Write the console logs as a fault, without `conmand` |
 | Slurm | Whether three stand-in commands with a small state file are enough for a drain, then a resume | Real `slurmctld`, a decision for the maintainer |
-| Federator | Whether its host list depends on more than our inventory | |
+| Federator | Whether its host list depends on more than our inventory | It does not: the daemon serves the list that its role rendered, and never asks a pack |
 
 Each is answered at the start of its pull request.
 
@@ -294,7 +294,7 @@ Each is answered at the start of its pull request.
 
 - **PR 1 comes before the plan of #262,** and PR 1b too if #260 is merged by then. The others help it, and do not hold it.
 - PR 2 and PR 3 can swap. Each stops with a useful result if the next is not built.
-- **After PR 4, the maintainer decides** on the larger lab on the real packs, from the differences found.
+- **No larger lab on the real packs after PR 4** for now (maintainer, 2026-12-26, decision 3 of [PR 4's plan](../plans/2026-12-26-real-packs-federator.md)): the differences found are fixed or written down. An issue of its own if a real site shows more.
 
 ## Left to the builder
 
