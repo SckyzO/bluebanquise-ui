@@ -4,6 +4,7 @@ import { chipOf } from '../data/journalKinds';
 import type { JournalQuery } from '../data/model';
 import { fold } from '../data/nodeset';
 import type { Identity } from '../data/source';
+import { onOneLine } from '../data/validate';
 import type {
   BbuiHostRecord,
   BbuiJournalEntry,
@@ -69,13 +70,13 @@ export const entryToWire = (e: StoreEntry): BbuiJournalEntry => ({
 /**
  * The store's answer to the Journal tab, from its entries, newest first. The text is looked for in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
- * set holds it; the hosts filter keeps an entry whose set holds one of them. The authors are those
+ * set holds it. A line break in a note is found as a space. The hosts filter keeps an entry whose set holds one of them. The authors are those
  * of the window, whatever the other filters: the Person filter's options.
  */
 export function journalPage(entries: readonly StoreEntry[], q: JournalQuery): BbuiJournalPage {
   const text = q.text.trim().toLowerCase();
   const said = (e: StoreEntry) =>
-    [e.action, e.text, e.part, e.serial, e.ticket, e.by].some((f) =>
+    [e.action, onOneLine(e.text), e.part, e.serial, e.ticket, e.by].some((f) =>
       f?.toLowerCase().includes(text)
     ) || e.hosts.some((h) => h.toLowerCase() === text);
   // A group sends about 400 hosts: one lookup per entry host, not a scan of the list per entry.

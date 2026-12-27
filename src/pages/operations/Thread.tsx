@@ -45,8 +45,9 @@ function journalHref(hosts: readonly string[]): string {
 
 /**
  * The thread of `hosts`, each since its own time (`since`), and its composer where the user can
- * write. A comment is one line of 1000 characters at most, which the field counts. A text the store
- * refuses stays in the field, and the toast says why.
+ * write. Enter sends a comment and Shift+Enter adds a line; on a touch screen Enter adds one, and the
+ * button sends. The field counts its 1000 characters at most. A text the store refuses stays in the
+ * field, and the toast says why.
  */
 export function Thread({
   hosts,
@@ -90,7 +91,8 @@ export function Thread({
           canWrite ? (
             <CommentComposer
               onSubmit={add}
-              singleLine
+              submitOnEnter
+              rows={1}
               maxLength={STORE_TEXT_MAX}
               label="Add a comment"
               labels={{ placeholder: `Add a comment… (signed ${user})` }}
@@ -109,7 +111,8 @@ export function Thread({
             }
           >
             {/* The nodes as text: the panel's nodes are a table of links already. */}
-            <span className="font-mono">{fold(entry.hosts)}</span> {saidOf(entry)}
+            <span className="font-mono">{fold(entry.hosts)}</span>{' '}
+            <span className="whitespace-pre-line">{saidOf(entry)}</span>
           </Comment>
         ))}
       </CommentThread>

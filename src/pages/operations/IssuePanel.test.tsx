@@ -612,16 +612,20 @@ describe('IssuePanel', () => {
       expect.stringMatching(/bob11:15 UTCc\[302-303\] CRAC unit 2 restarted$/),
     ]);
 
-    // One line: a line break folds into a space.
+    // Shift+Enter leaves the field to add a line, and Enter sends the lines.
     const field = within(dialog).getByRole('textbox', { name: 'Add a comment' });
     expect(field).toHaveAttribute('placeholder', 'Add a comment… (signed jdoe)');
     fireEvent.change(field, { target: { value: 'cooling back\nat 11:25' } });
-    await click(within(dialog).getByRole('button', { name: 'Comment' }));
-    expect(added).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back at 11:25', 'jdoe');
+    expect(fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(added).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.keyDown(field, { key: 'Enter' }));
+    expect(added).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back\nat 11:25', 'jdoe');
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
     expect(field).toHaveValue('');
     await waitFor(() => expect(said()).toHaveLength(3));
-    expect(said()[2]).toMatch(/jdoe11:20 UTCc\[301-304\] cooling back at 11:25$/);
+    expect(said()[2]).toMatch(/jdoe11:20 UTCc\[301-304\] cooling back\nat 11:25$/);
+    // The thread shows the lines, which HTML would fold into spaces.
+    expect(within(thread).getByText(/cooling back/)).toHaveClass('whitespace-pre-line');
 
     // The field stops at 1000 characters, as the store does. A longer text does not go.
     expect(field).toHaveAttribute('maxlength', '1000');

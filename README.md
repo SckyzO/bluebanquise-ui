@@ -632,7 +632,7 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 {"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
 ```
 
-curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
+curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. The `text` of a note may hold line breaks (`\n`), here and in `GET /hosts/<name>`: a script that writes one line per entry must replace them. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
@@ -648,7 +648,8 @@ The limits:
 | A node set             | 10,000 nodes, 200,000 characters for the names of one element once written out, and 2048 characters in the address of `GET /journal` |
 | A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out                                                |
 | A page of the journal  | 200 entries with `limit`, 50 without it                                                                                              |
-| A note or a repair     | 1000 characters, on one line                                                                                                         |
+| A note                 | 1000 characters, on one line or several. A line ends with a line feed (`\n`) alone                                                   |
+| A repair               | 1000 characters, on one line                                                                                                         |
 | A part, serial, ticket | 100 characters each, on one line                                                                                                     |
 
 BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML. After a 500, a 502 or a 504, or with no answer at all, you cannot tell whether a write was saved: read the journal before you send it again.

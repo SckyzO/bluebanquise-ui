@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
-import { drainReasonMax, planSuffix } from '../data/validate';
+import { drainReasonMax, NOTE_LINE_END, planSuffix } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import {
   checkActionRecord,
@@ -75,7 +75,7 @@ describe("the writes' checks", () => {
     expect(() => checkNote(['c1'], '', 'jdoe', known)).toThrow('A note is required.');
   });
 
-  it('a note counts code points, trimmed, on one line', () => {
+  it('a note counts code points, trimmed', () => {
     expect(() => checkNote(['c1'], '🔥'.repeat(1000), 'jdoe', known)).not.toThrow();
     expect(() => checkNote(['c1'], ' ok ', 'jdoe', known)).not.toThrow();
     // The spaces around it do not count.
@@ -83,9 +83,13 @@ describe("the writes' checks", () => {
     expect(() => checkNote(['c1'], '🔥'.repeat(1001), 'jdoe', known)).toThrow(
       'At most 1000 characters: this note has 1001.'
     );
-    expect(() => checkNote(['c1'], 'a\u2028b', 'jdoe', known)).toThrow(
-      'One line only: the note holds a line break.'
+  });
+
+  it('a note keeps its lines, and no other line break', () => {
+    expect(checkNote(['c1'], ' fan swapped\n\nto watch \n', 'jdoe', known)).toBe(
+      'fan swapped\n\nto watch'
     );
+    expect(() => checkNote(['c1'], 'a\u2028b', 'jdoe', known)).toThrow(NOTE_LINE_END);
   });
 
   it('checkNote gives the text to keep, trimmed', () => {

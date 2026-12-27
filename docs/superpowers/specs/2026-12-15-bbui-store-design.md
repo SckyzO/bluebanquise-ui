@@ -556,7 +556,7 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 Phase 2 changes the transport, not the rules.
 
 **`src/store/`** (my call): plain TypeScript with no DOM and no Node API, imported by the simulator and by the server. It holds:
-- the checks of the writes: texts with `validateReason`, node sets, plan windows, overlaps, the release of a claim that is not yours;
+- the checks of the writes: texts with `validateReason` (a note with `validateNote`, which takes several lines since #347), node sets, plan windows, overlaps, the release of a claim that is not yours;
 - the claim rules: take, take over, release, end;
 - the plan state machine: which step is due, what a step acts on and what the return brings back, and, with S5, what the catch-up rule decides. The simulator runs each step on a world timer, at its time, so nothing calls the catch-up rule before S5's worker, the first to run a step late (corrected while planning S2);
 - the board's construction from entries, claims, plans, the last visits and the first-seen times;

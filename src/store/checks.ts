@@ -30,8 +30,8 @@ export function needKnown(hosts: readonly string[], known: (host: string) => boo
 }
 
 /**
- * A note's checks: a node at least, every one known, a user, then a text of one line of 1 to
- * `STORE_TEXT_MAX` characters (`validateNote`). Gives the text to keep, trimmed.
+ * A note's checks: a node at least, every one known, a user, then a text of 1 to
+ * `STORE_TEXT_MAX` characters, on one line or several (`validateNote`). Gives the text to keep, trimmed.
  */
 export function checkNote(
   hosts: readonly string[],

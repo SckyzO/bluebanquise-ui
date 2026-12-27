@@ -959,6 +959,20 @@ describe('the host page', () => {
     expect(reason).toBeValid();
   });
 
+  it('the run dialog takes a note of several lines as a reason of one line', () => {
+    mount('/hosts/c330');
+    fireEvent.click(card().getByRole('button', { name: 'Add note…' }));
+    const note = within(screen.getByRole('dialog'));
+    fireEvent.change(note.getByRole('textbox', { name: /Note/ }), {
+      target: { value: 'BMC board swapped\n\nfirmware 2.14' },
+    });
+    fireEvent.click(note.getByRole('button', { name: 'Add note' }));
+    fireEvent.click(card().getByRole('button', { name: 'Run the remaining steps' }));
+    const reason = screen.getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveValue('BMC board swapped firmware 2.14');
+    expect(reason).toBeValid();
+  });
+
   it('the run dialog is prefilled from step 1 and says whose record and when', () => {
     const { source, acts } = c211Repaired();
     mount('/hosts/c211', { source });
