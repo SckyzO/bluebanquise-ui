@@ -2,7 +2,7 @@
 // plans of the next 7 days in a list; a plan opens its panel, and for an operator an empty slot
 // opens the plan dialog at its time. The week (`?week=`) and the plan (`?plan=`) are in the URL;
 // the calendar's Month and Day views are the tab's own, out of it.
-// Times follow the Times preference: `calendar.ts` hands the calendar dates in that zone.
+// Times follow the Times preference: the calendar draws in that zone.
 import {
   Badge,
   Card,
@@ -11,14 +11,14 @@ import {
   type CalendarEvent,
   type CalendarView,
 } from '@sckyzo/cosmos-react';
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
-import { formatWhen, useTimeZone, zoneSuffix } from '../../app/time';
+import { formatWhen, pickerDay, useTimeZone, zoneSuffix } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
-import { dayKey, fromCalendarDate, mondayOf, toCalendarDate } from './calendar';
+import { dayKey, momentOf, mondayOf } from './calendar';
 import { plannedParams } from './params';
 import { PlanDialog } from './PlanDialog';
 import { atDefaultHour } from './planForm';
@@ -37,8 +37,8 @@ import { PlanPanel } from './PlanPanel';
 const selectPlans = (s: Snapshot) => s.board.plans;
 const selectNow = (s: Snapshot) => s.now;
 
-const sameMonth = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+/** Whether two days, `YYYY-MM-DD`, are in the same month. */
+const sameMonth = (a: string, b: string) => a.slice(0, 7) === b.slice(0, 7);
 
 /**
  * When a plan runs, its start without the zone the end says once: "12 Dec 08:00 to 12:00 UTC", or
@@ -65,21 +65,11 @@ export function PlannedTab() {
   if (slot !== null && !canWrite) setSlot(null);
   // A timed slot opens the dialog at its time, an all-day one on its day at the dialog's own hour.
   const openSlot = (start: Date, { allDay }: { allDay: boolean }) =>
-    setSlot(allDay ? atDefaultHour(start, timeZone) : fromCalendarDate(start, timeZone));
-  // Where the dialog gives the focus back, read as it closes: the calendar's hour grid, the one
-  // stop of its slots, while it is on the page.
-  const calendarBox = useRef<HTMLDivElement>(null);
-  const grid = useMemo<RefObject<HTMLElement | null>>(
-    () => ({
-      get current() {
-        return (
-          calendarBox.current?.querySelector<HTMLElement>('[role="group"][tabindex="0"]') ?? null
-        );
-      },
-      set current(_) {},
-    }),
-    []
-  );
+    setSlot(
+      allDay ? atDefaultHour(pickerDay(start.getTime(), timeZone), timeZone) : start.getTime()
+    );
+  // Where the dialog gives the focus back: the calendar's hour grid, the one stop of its slots.
+  const grid = useRef<HTMLDivElement>(null);
 
   // A default leaves the address: null removes the parameter. The other parameters stay.
   const change = (key: 'week' | 'plan', value: string | null) =>
@@ -93,16 +83,15 @@ export function PlannedTab() {
       { replace: true }
     );
 
-  const today = useMemo(() => toCalendarDate(now, timeZone), [now, timeZone]);
+  const today = dayKey(now, timeZone);
   // The Monday of the week shown: the URL's week snapped to its Monday, or the current week.
-  const thisWeek = dayKey(mondayOf(dayKey(today)));
-  const shownWeek = week === null ? thisWeek : dayKey(mondayOf(week));
-  const shown = useMemo(() => mondayOf(shownWeek), [shownWeek]);
+  const thisWeek = mondayOf(today);
+  const shownWeek = week === null ? thisWeek : mondayOf(week);
 
   // Week is the view of the URL. Month and Day open on the week shown and move a day of their own;
   // back to Week opens the week of the day they last showed.
   const [view, setView] = useState<CalendarView>('week');
-  const [local, setLocal] = useState<Date | null>(null);
+  const [local, setLocal] = useState<string | null>(null);
   // The view the calendar moves to. On a click of its switch, EventCalendar 0.14 calls
   // onViewChange, then, when the new view's period differs, onDateChange with a date of its own:
   // that onDateChange is for the new view. Set in changeView, cleared by the render that follows.
@@ -113,17 +102,18 @@ export function PlannedTab() {
 
   // A week goes in the URL as its Monday, the current one out of it; the week shown leaves the URL
   // as it is.
-  const showWeek = (d: Date) => {
-    const monday = dayKey(mondayOf(dayKey(d)));
+  const showWeek = (day: string) => {
+    const monday = mondayOf(day);
     if (monday !== shownWeek) change('week', monday === thisWeek ? null : monday);
   };
   const changeView = (next: CalendarView) => {
     switching.current = next;
-    if (next === 'week') showWeek(local ?? shown);
-    else if (view === 'week') setLocal(shown);
+    if (next === 'week') showWeek(local ?? shownWeek);
+    else if (view === 'week') setLocal(shownWeek);
     setView(next);
   };
-  const changeDate = (d: Date) => {
+  const changeDate = (date: Date) => {
+    const d = dayKey(date.getTime(), timeZone);
     const to = switching.current ?? view;
     if (to === 'week') {
       // Back to Week the calendar picks a week of its own (the current one, from the current
@@ -136,6 +126,11 @@ export function PlannedTab() {
     } else setLocal(d);
   };
 
+  // Dates that keep their identity while they say the same: the calendar indexes its events by them.
+  const shownDay = view === 'week' ? shownWeek : (local ?? shownWeek);
+  const date = useMemo(() => momentOf(shownDay, timeZone), [shownDay, timeZone]);
+  const currentMoment = useMemo(() => new Date(now), [now]);
+
   // A cancelled plan is not drawn; an ended or held one stays on its days.
   const events = useMemo<CalendarEvent[]>(
     () =>
@@ -144,24 +139,26 @@ export function PlannedTab() {
         .map((p) => ({
           id: p.id,
           title: eventTitle(p),
-          start: toCalendarDate(p.startsAt, timeZone),
-          end: toCalendarDate(p.endsAt, timeZone),
+          start: new Date(p.startsAt),
+          end: new Date(p.endsAt),
           allDay: false,
           intent: PLAN_KIND_INTENTS[p.kind],
         })),
-    [plans, timeZone]
+    [plans]
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <div ref={calendarBox} className="hidden md:block">
+      <div className="hidden md:block">
         <EventCalendar
           events={events}
           view={view}
           onViewChange={changeView}
-          date={view === 'week' ? shown : (local ?? shown)}
+          date={date}
           onDateChange={changeDate}
-          today={today}
+          today={currentMoment}
+          timeZone={timeZone}
+          gridRef={grid}
           onEventClick={(e) => change('plan', e.id)}
           // The grid of who cannot plan offers no slot: no cursor, nothing to click.
           onSlotClick={canWrite ? openSlot : undefined}

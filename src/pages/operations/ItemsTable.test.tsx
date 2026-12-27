@@ -348,7 +348,7 @@ describe('ItemsTable', () => {
     expect(within(rowOf('c020')).queryByRole('link')).toBeNull();
   });
 
-  it('a click or Enter on a row opens it, a click on its button does not; its Nodes cell names its nodes', () => {
+  it('a click or Enter on a row opens it, a click on its button does not; its key names its nodes', () => {
     const rows = rowsOf({ items: [makeItem({ hosts: ['c001', 'c002'] })] });
     const { rowOf, onOpen, onTake } = renderTable(rows);
     const row = rowOf('c[001-002]');
@@ -362,7 +362,7 @@ describe('ItemsTable', () => {
     expect(onTake).toHaveBeenCalledOnce();
     expect(onOpen).toHaveBeenCalledTimes(2);
     // The marker the focus finds the row by: node names, never a cause.
-    expect(row.querySelector('[data-row-nodes]')).toHaveAttribute('data-row-nodes', 'c001 c002');
+    expect(row).toHaveAttribute('data-row-key', 'c[001-002]');
   });
 
   it('a viewer\'s Take it is disabled with "Operator role needed."', () => {
