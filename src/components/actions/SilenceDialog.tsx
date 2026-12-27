@@ -349,7 +349,7 @@ export function SilenceDialog({
     if (sent === null) return;
     const until = choice === UNTIL;
     // The silence stays if the store refuses the link: its 7-day end holds, as the result says.
-    // The result says the link too: only a refusal toasts.
+    // The result says the link too: only a failure toasts.
     const linked =
       until &&
       (await storeWrite(

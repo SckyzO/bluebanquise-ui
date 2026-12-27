@@ -36,8 +36,9 @@ export const claimKey = (hosts: string[], takeOver: boolean) =>
 /**
  * Take it, or with `takeOver` Take over, through `queue`: claims `hosts` for the user and toasts the
  * nodes the store took (D17), which are the ones it says: someone may have taken some of them since
- * the board was read. Gives them once the store has answered, none when it took none; null when
- * nothing was written, for a role that cannot write, a refusal, which is toasted, or a second click.
+ * the board was read. Gives them once the store has answered, none when it took none; null for a
+ * role that cannot write or a second click, which send nothing, and for a failure, which is toasted:
+ * a claim with no clear answer may have been written.
  */
 export function useClaim(
   queue: StoreQueue

@@ -115,10 +115,12 @@ export function useStoreQueue(): StoreQueue {
       const couldWrite = canWriteRef.current;
       const send = async () => {
         if (before !== null) await before;
-        // The gate drops it without a word, and the user saw their click taken.
-        if (couldWrite && !canWriteRef.current)
-          sayFailure(new Error('Your account can no longer write in BBUI.'));
         try {
+          // The gate would drop it without a word, and the user saw their click taken.
+          if (couldWrite && !canWriteRef.current) {
+            sayFailure(new Error('Your account can no longer write in BBUI.'));
+            return false;
+          }
           return await storeWrite(done, write);
         } finally {
           keys.current.delete(key);
