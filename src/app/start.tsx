@@ -70,16 +70,19 @@ export async function start(
   const page = await loaded();
   const router = createBrowserRouter(routes, { basename: routerBasename(basePath) });
   const { session, logOut: forget } = started;
+  let leaving = false;
   const logOut =
     forget &&
     (async () => {
-      if (!(await forget())) return false;
+      if (leaving) return;
+      leaving = true;
+      const confirmed = await forget();
       // At once: the app would say that its login is refused.
-      flushSync(() => root.render(<LoggedOut onLogIn={() => window.location.reload()} />));
+      flushSync(() =>
+        root.render(<LoggedOut confirmed={confirmed} onLeave={() => window.location.reload()} />)
+      );
+      // Its timers and those of the source stop.
       session?.refuse();
-      // The Back button of the browser would have it load a page again.
-      router.dispose();
-      return true;
     });
   root.render(
     <StrictMode>

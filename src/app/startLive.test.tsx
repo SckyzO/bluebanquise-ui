@@ -273,27 +273,29 @@ describe('Log out', () => {
     expect(window.location.pathname + window.location.search).toBe('/hosts?state=error');
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(fetch).not.toHaveBeenCalled();
+    // Neither the session nor the source goes on behind the page.
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.each([
     ['no answer comes', { status: 0, response: null }],
     ['the server fails', { status: 502, response: { error: 'Bad gateway' } }],
     ['the page came back, so for the login of the reader', { status: 200, response: null }],
-  ])('says so when %s: the reader is still logged in, and the reads go on', async (_, given) => {
+    ['an error says the words', { status: 502, response: { message: 'Logged out' } }],
+  ])('does not claim it when %s, and asks nothing more', async (_, given) => {
     loggedOut = given;
     live();
     await sidebar();
     await click();
     vi.mocked(fetch).mockClear();
     logOuts[0]!.end();
-    expect(await screen.findByText('Could not log out')).toBeInTheDocument();
-    expect(screen.getByText('Close the browser to sign out.')).toBeInTheDocument();
-    expect(await sidebar()).toBeInTheDocument();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toContain('/api/v1/me');
-    loggedOut = { status: 200, response: { message: 'Logged out' } };
-    await click();
-    logOuts[1]!.end();
-    expect(await screen.findByRole('heading', { name: 'You are logged out' })).toBeVisible();
+    const title = await screen.findByRole('heading', { name: 'Log out was not confirmed' });
+    expect(title).toHaveFocus();
+    expect(screen.getByRole('main')).toHaveTextContent('this browser may still have your login');
+    expect(screen.getByRole('button', { name: 'Back to BBUI' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(document.title).toBe('Log out not confirmed');
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

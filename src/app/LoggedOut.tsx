@@ -2,14 +2,28 @@ import { Button } from '@sckyzo/cosmos-react';
 import { useEffect, useRef } from 'react';
 import { focusHeading } from './focus';
 
+const CONFIRMED = {
+  tab: 'Logged out',
+  title: 'You are logged out',
+  hint: 'This browser has forgotten your login, for BBUI and for the packs. Close the browser to be sure that none is kept.',
+  button: 'Log in',
+};
+const UNCONFIRMED = {
+  tab: 'Log out not confirmed',
+  title: 'Log out was not confirmed',
+  hint: 'BBUI did not answer, so this browser may still have your login. Close the browser to be sure that none is kept.',
+  button: 'Back to BBUI',
+};
+
 /** What takes the place of the app after a Log out: nothing of the cluster stays on the screen. */
-export function LoggedOut({ onLogIn }: { onLogIn: () => void }) {
+export function LoggedOut({ confirmed, onLeave }: { confirmed: boolean; onLeave: () => void }) {
+  const { tab, title, hint, button } = confirmed ? CONFIRMED : UNCONFIRMED;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    document.title = 'Logged out';
+    document.title = tab;
     // The menu that had the focus is gone.
     focusHeading(heading.current);
-  }, []);
+  }, [tab]);
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-(--color-bg-base) p-6 text-center">
       <h1
@@ -17,14 +31,11 @@ export function LoggedOut({ onLogIn }: { onLogIn: () => void }) {
         tabIndex={-1}
         className="text-xl font-semibold text-(--color-text-primary) outline-none"
       >
-        You are logged out
+        {title}
       </h1>
-      <p className="mt-2 max-w-104 text-sm text-(--color-text-secondary)">
-        This browser has forgotten your login, for BBUI and for the packs. Close the browser to be
-        sure that none is kept.
-      </p>
-      <Button className="mt-5" onClick={onLogIn}>
-        Log in
+      <p className="mt-2 max-w-104 text-sm text-(--color-text-secondary)">{hint}</p>
+      <Button className="mt-5" onClick={onLeave}>
+        {button}
       </Button>
     </main>
   );

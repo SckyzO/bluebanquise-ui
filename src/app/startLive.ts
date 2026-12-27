@@ -3,8 +3,8 @@ import type { Config } from '../config';
 import { createLiveSource } from '../live';
 import { browserClock, createServerClock } from '../live/clock';
 import { createHttp } from '../live/http';
-import { createHeldFetch } from './heldFetch';
 import { hiddenTab } from './hidden';
+import { createLastingFetch } from './lastingFetch';
 import { sendLogOut } from './logOut';
 import { readTools } from './mode';
 import { openSession } from './session';
@@ -24,17 +24,14 @@ export async function startLive(
   config: () => Promise<Config>,
   onFailure: (blocked?: Blockage) => void
 ): Promise<Started> {
-  const { fetch, hold } = createHeldFetch(globalThis.fetch);
+  const { fetch, end } = createLastingFetch(globalThis.fetch);
   const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);
-  let leaving: Promise<boolean> | null = null;
-  // Held first: a read that leaves after the browser has forgotten the login gets a 401, and its
-  // login window opens; the late answer to one that left before could have it keep the login.
-  const logOut = async () => {
-    const release = hold();
-    const gone = await sendLogOut(basePath);
-    if (!gone) release();
-    return gone;
+  // The reads end first: one sent after the browser has forgotten the login would open its login
+  // window, and the late answer to an earlier one could have it keep the login.
+  const logOut = () => {
+    end();
+    return sendLogOut(basePath);
   };
   return {
     source: createLiveSource({
@@ -48,8 +45,7 @@ export async function startLive(
     }),
     director: null,
     session,
-    // A second click asks for the same one.
-    logOut: () => (leaving ??= logOut().finally(() => (leaving = null))),
+    logOut,
     missing: MISSING,
     tools: readTools(document),
   };

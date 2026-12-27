@@ -12,8 +12,8 @@ export type Started = {
   /** Who is logged in; null in the demo, which has no login. */
   session: Session | null;
   /**
-   * Has the browser forget the login. Once it has, nothing is asked any more; resolves with false
-   * when it has not, and the site goes on. null in the demo.
+   * Asks nothing more, and has the browser forget the login. Resolves with whether the server
+   * confirmed it: if not, the browser may have forgotten it or not. null in the demo.
    */
   logOut: (() => Promise<boolean>) | null;
   /** The parts with no code yet on a live site; none in the demo. */

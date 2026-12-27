@@ -8,7 +8,6 @@ import {
   Shell as CosmosShell,
   Sidebar,
   Toaster,
-  toast,
   Topbar,
   UserMenu,
 } from '@sckyzo/cosmos-react';
@@ -114,11 +113,6 @@ function FirstSeenReporter() {
   return null;
 }
 
-async function leave(logOut: () => Promise<boolean>) {
-  if (await logOut()) return;
-  toast.error('Could not log out', { description: 'Close the browser to sign out.' });
-}
-
 export function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -219,7 +213,7 @@ export function Shell() {
                         Profile
                       </UserMenu.Item>
                       {logOut !== null && (
-                        <UserMenu.Item icon={LogOut} onClick={() => void leave(logOut)}>
+                        <UserMenu.Item icon={LogOut} onClick={() => void logOut()}>
                           Log out
                         </UserMenu.Item>
                       )}
