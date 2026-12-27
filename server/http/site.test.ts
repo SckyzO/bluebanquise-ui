@@ -41,6 +41,13 @@ describe('loadSite', () => {
     expect(files.has('/index.html')).toBe(false);
   });
 
+  it('serves the licenses as text, which a browser shows', () => {
+    writeFixtureDist(dir);
+    writeFileSync(join(dir, 'licenses.txt'), 'Copyright (c) Hannes Hörl\n');
+    const file = loadSite(dir, demo('/')).files.get('/licenses.txt');
+    expect(file?.type).toBe('text/plain; charset=utf-8');
+  });
+
   it('tells the page its mode and the optional tools of the site', () => {
     writeFixtureDist(dir);
     const page = (mode: 'demo' | 'live', tools: ('loki' | 'slurmrestd')[]) =>

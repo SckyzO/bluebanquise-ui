@@ -20,6 +20,7 @@
     "vite.config.ts",
     "vite.server.config.ts",
     "vite.lab.config.ts",
+    "vite.licenses.ts",
     "playwright.config.ts"
   ]
 }

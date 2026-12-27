@@ -2,11 +2,12 @@ import { availableParallelism } from 'node:os';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { licenses } from './vite.licenses';
 
 export default defineConfig({
   // Relative, so one build serves under any BBUI_BASE_PATH: the server rewrites the asset URLs.
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), licenses()],
   build: {
     rolldownOptions: {
       output: {

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the Playwright suite against the runtime image, on a private docker network: no host port
 # is used. A second container with a broken BBUI_CLUSTER_NAME proves the warning banner, a third
-# runs under a base path, and two more read a mounted template, at the new and the legacy path.
+# runs under a base path, and two more read a mounted template, at the new and the legacy path. The
+# image must carry the licenses of what it holds.
 # Everything it starts is removed on exit, success or not. Usage: docker/e2e-image.sh <image>
 set -euo pipefail
 
@@ -59,6 +60,20 @@ docker network create "$network" > /dev/null
 start "$good" -e BBUI_CLUSTER_NAME=zephyr
 start "$bad" -e BBUI_CLUSTER_NAME='a"b'
 start "$base" -e BBUI_BASE_PATH=/webui/bbui/ -e BBUI_CLUSTER_NAME=quartz
+
+# The licenses travel with the copies: this repository's, Node's, and those of the packages in the
+# two bundles (tests/build/licenses.sh reads what they say). The page's are served too, since the
+# browser gets a copy of its code and fonts.
+for path in /app/LICENSE /usr/local/LICENSE /app/dist/licenses.txt /app/dist-server/licenses.txt; do
+  if ! docker exec "$good" test -s "$path"; then
+    echo "the image has no $path" >&2
+    exit 1
+  fi
+done
+if ! fetch_in "$base" http://127.0.0.1:8080/webui/bbui/licenses.txt | grep -c 'OFL-1\.1' > /dev/null; then
+  echo "licenses.txt is not served with the fonts' licenses" >&2
+  exit 1
+fi
 
 # The README recipe for `kpis`: a template mounted at /etc/bluebanquise-ui, quotes escaped as \".
 # The expression must come back intact from /config.json, from the new path and from the legacy
