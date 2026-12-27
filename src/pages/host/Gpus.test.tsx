@@ -552,6 +552,19 @@ describe('the GPUs section', () => {
     expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
   });
 
+  it("writes the probe's threshold in the tooltip with its own decimals", async () => {
+    const source = bent();
+    const config = wholeDetail(source.hostDetail('g042')).supervision.config;
+    const probes = config.probes.map((p) =>
+      p.id === 'ssh_check_gpu_nvidia' ? { ...p, args: { ...p.args, value: '82.5' } } : p
+    );
+    mount(source, {}, undefined, { ...config, probes });
+    await drawn();
+    expect(within(card('gpuTemperature')).getByText('warn above 82.5 °C')).toBeInTheDocument();
+    const { formatValue } = chartOf('GPU temperature');
+    expect([82.5, 82.4].map(formatValue!)).toEqual(['82.5 °C', '82 °C']);
+  });
+
   it('draws no threshold without a gpu_nvidia probe', async () => {
     const source = bent();
     const config = wholeDetail(source.hostDetail('g042')).supervision.config;

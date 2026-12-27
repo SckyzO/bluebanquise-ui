@@ -195,7 +195,7 @@ A wrong value shows the warning banner, and the default applies. The demo reads 
 
 ### The thresholds of a host's charts
 
-The Memory and Temperature charts of a host, and their tiles on its Overview, draw the thresholds of the alert rules your Prometheus runs: amber for a warning, red for a critical one. BBUI reads the rules every minute while one of these charts, or [the Rules tab](#the-rules-tab), is open. No threshold is written in BBUI, and there is none to set in it: change the rule, and the line follows. In the Metrics section, the chart's tooltip lists the thresholds under the value. In the demo, the rules are the simulator's.
+The Memory and Temperature charts of a host, and their tiles on its Overview, draw the thresholds of the alert rules your Prometheus runs: amber for a warning, red for a critical one. In the Metrics section, a chart's tooltip lists them under the value; the GPU temperature chart does the same with its probe's threshold. BBUI reads the rules every minute while one of these charts, or [the Rules tab](#the-rules-tab), is open. No threshold is written in BBUI, and there is none to set in it: change the rule, and the line follows. In the demo, the rules are the simulator's.
 
 BBUI knows three series. A rule draws a line when it compares one of them, with or without matchers, to a number:
 
