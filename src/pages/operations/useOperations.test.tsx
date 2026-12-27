@@ -3,10 +3,10 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import { ConfigContext, validateConfig } from '../../config';
-import type { Host, Snapshot } from '../../data/model';
-import { DataSourceProvider } from '../../data/source';
+import type { Host, ReadState, Snapshot } from '../../data/model';
+import { DataSourceProvider, type Can } from '../../data/source';
 import { makeReturn } from './fixtures/back';
 import {
   HOUR,
@@ -20,7 +20,7 @@ import {
   makeSnapshot,
   playScenario,
 } from './fixtures/ops';
-import { fakeSource, nowWrapper } from './fixtures/source';
+import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from './fixtures/source';
 import { handoverOf } from './handover';
 import { useErrorDetails, useMaintenanceDetails, useOperations } from './useOperations';
 import { useReportFirstSeen } from './useReportFirstSeen';
@@ -324,6 +324,57 @@ describe('useOperations', () => {
     expect(backOf(day)).toEqual(['c001', 'c002']);
     expect(day.stages.counters.back).toMatchObject({ label: 'In the last 24 hours', count: 2 });
     expect(handoverOf(day.items, none.board, none).returned).toBe(2);
+  });
+
+  describe('waiting', () => {
+    const waitingOn = (can: Can, board: ReadState, over: Partial<Snapshot> = {}) => {
+      const { source } = fakeSource(makeSnapshot({ hosts, ...over }));
+      return renderHook(() => useOperations('today', 'cause'), {
+        wrapper: nowWrapper(storeSource(source, board, can)),
+      }).result.current.waiting;
+    };
+    const store = { read: BOARD_UNREAD, source: "BBUI's store", since: null };
+
+    it('has the store for who is on the issues, until its board has answered', () => {
+      expect(waitingOn(CAN_STORE, BOARD_UNREAD)).toEqual({
+        detected: store,
+        taken: store,
+        maintenance: null,
+      });
+      const none = { detected: null, taken: null, maintenance: null };
+      expect(waitingOn(CAN_STORE, { asOf: NOW, failure: null })).toEqual(none);
+      // Then its failures are the banner's.
+      const failure = {
+        kind: 'down',
+        message: 'BBUI does not answer.',
+        since: NOW - MINUTE,
+        count: 3,
+        refusedLogin: false,
+      } as const;
+      expect(waitingOn(CAN_STORE, { asOf: NOW - HOUR, failure })).toEqual(none);
+      expect(waitingOn(CAN_STORE, { asOf: null, failure })).toMatchObject({
+        detected: { read: { failure }, source: "BBUI's store" },
+      });
+    });
+
+    it('has it after what the packs and the alerts miss', () => {
+      const { sources } = makeSnapshot();
+      const slurm = { ...sources.slurm, asOf: NOW - HOUR };
+      const said = waitingOn(CAN_STORE, BOARD_UNREAD, { sources: { ...sources, slurm } });
+      expect(said).toMatchObject({
+        detected: { source: 'Slurm', since: NOW - HOUR },
+        taken: { source: 'Slurm', since: NOW - HOUR },
+        maintenance: null,
+      });
+    });
+
+    it('never has it on a source without one', () => {
+      expect(waitingOn(CAN_NOTHING, BOARD_UNREAD)).toEqual({
+        detected: null,
+        taken: null,
+        maintenance: null,
+      });
+    });
   });
 
   it('names the packs with no fresh data, and counts the firing alerts about no host', () => {

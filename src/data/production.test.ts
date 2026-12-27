@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Host, LogbookEntry, PackId, ReadFailure } from './model';
-import { hostFixture, type FixtureName, type WholeInput } from './fixtures/hosts';
+import { hostFixture, storeUnread, type FixtureName, type WholeInput } from './fixtures/hosts';
 import {
   dataAt,
   holdsClaim,
@@ -14,6 +14,7 @@ import {
   productionSteps,
   RECORD_WINDOW_MS,
   slurmReasonParts,
+  staleText,
   type HostInput,
   type StepId,
 } from './production';
@@ -792,6 +793,50 @@ describe('without a store', () => {
     const lost = bend(hostFixture('c330'), { events: [], host: { slurmReasonAt: null } });
     expect(productionSteps(lost).some((s) => s.hint !== undefined)).toBe(true);
     expect(productionSteps(unstored(lost)).some((s) => s.hint !== undefined)).toBe(false);
+  });
+});
+
+describe('a store that has not said what it keeps of the host', () => {
+  const recordOf = (input: HostInput) => productionSteps(input).find((s) => s.id === 'record');
+  const when = String;
+
+  it('leaves the record step unknown, for want of the store', () => {
+    // c211 as seeded has its record.
+    const input = hostFixture('c211');
+    expect(recordOf(input)).toMatchObject({ state: 'done' });
+    expect(recordOf(storeUnread(input))).toEqual({
+      id: 'record',
+      state: 'unknown',
+      stale: { pack: 'store', since: null },
+    });
+    // The other steps are the packs' to say.
+    const others = (i: HostInput) => productionSteps(i).filter((s) => s.id !== 'record');
+    expect(others(storeUnread(input)).map((s) => s.id)).toEqual(others(input).map((s) => s.id));
+  });
+
+  it('says why: no answer yet, or its failure once it counts', () => {
+    const textOf = (input: WholeInput) =>
+      staleText(input.detail, { pack: 'store', since: null }, when);
+    const input = hostFixture('c211');
+    expect(textOf(storeUnread(input))).toBe("No answer yet from BBUI's store.");
+    const failure: ReadFailure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: 1,
+      count: 1,
+      refusedLogin: false,
+    };
+    expect(textOf(storeUnread(input, failure))).toBe("No answer yet from BBUI's store.");
+    expect(textOf(storeUnread(input, { ...failure, count: 2 }))).toBe('BBUI does not answer.');
+  });
+
+  it('keeps the record it has read when its next reads fail', () => {
+    const input = hostFixture('c211');
+    const store = { asOf: 1, failure: { ...ABSENT, kind: 'down' as const } };
+    const reads = { ...input.detail.reads, store };
+    expect(recordOf({ ...input, detail: { ...input.detail, reads } })).toMatchObject({
+      state: 'done',
+    });
   });
 });
 

@@ -26,14 +26,14 @@ function renderDialog(
   const onClose = vi.fn();
   const real = createSimulatorSource();
   const source = { ...real, store: { ...real.store, addNote } } as DataSource;
-  render(
+  const { unmount } = render(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user, role: 'operator' }, CAN_ALL, () => {})}>
         <NoteDialog onClose={onClose} {...props} />
       </RoleContext>
     </DataSourceProvider>
   );
-  return { addNote, onClose };
+  return { addNote, onClose, unmount };
 }
 
 const nodes = () => screen.getByLabelText('Nodes');
@@ -108,11 +108,40 @@ describe('NoteDialog', () => {
     expect(nodes()).toHaveFocus();
   });
 
-  it('Cancel closes it at once while the store has not answered', () => {
-    const { onClose } = renderDialog({}, 'jdoe', () => heldAnswer<string>().answer);
+  it('holds its fields while it sends, and gives them back with their text on a refusal', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    renderDialog({}, 'jdoe', () => answer);
+    type('c001', 'rack swap');
+    act(() => nodes().focus());
+    // Enter in the field.
+    fireEvent.submit(nodes());
+    for (const held of [nodes(), note()]) {
+      expect(held).toHaveAttribute('readonly');
+      // Not disabled: a browser would take the focus from it.
+      expect(held).toBeEnabled();
+    }
+    expect(nodes()).toHaveFocus();
+    expect(nodes()).toHaveValue('c001');
+    expect(note()).toHaveValue('rack swap');
+    await act(async () => reject(new Error('Unknown host c001.')));
+    expect(nodes()).not.toHaveAttribute('readonly');
+    expect(note()).not.toHaveAttribute('readonly');
+    expect(nodes()).toHaveFocus();
+    expect(nodes()).toHaveValue('c001');
+    expect(note()).toHaveValue('rack swap');
+  });
+
+  it('Cancel closes it at once while the store has not answered, and the toast still comes', async () => {
+    const { answer, resolve } = heldAnswer<string>();
+    const { onClose, unmount } = renderDialog({}, 'jdoe', () => answer);
     type('c001', 'rack swap');
     fireEvent.click(confirm());
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // As its opener does on onClose.
+    unmount();
+    await act(async () => resolve('n-1'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c001');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

@@ -96,6 +96,7 @@ describe('outagesOf', () => {
         supervisionSummary: { asOf: NOW, ...down(NOW - 7) },
         inventory: { asOf: NOW, ...down(NOW - 8) },
         alerts: { asOf: NOW, ...down(NOW - 4) },
+        board: { asOf: NOW, ...down(NOW - 2) },
       }
     );
     expect(outagesOf(all)).toMatchObject({
@@ -107,8 +108,32 @@ describe('outagesOf', () => {
         'Alertmanager',
         'Prometheus',
         'Loki',
+        "BBUI's store",
       ],
       since: NOW - 9,
+    });
+  });
+
+  it('names the store from its second failure, with the time of its last answer', () => {
+    const at = (count: number) =>
+      outagesOf(site({}, { board: { asOf: NOW - MINUTE, failure: failure({ count }) } }));
+    expect(at(1)).toBeNull();
+    expect(at(2)).toEqual({
+      names: ["BBUI's store"],
+      since: NOW - 40 * SECOND,
+      lastAnswer: NOW - MINUTE,
+      allAnswered: true,
+      unreadable: false,
+      refusal: null,
+    });
+  });
+
+  it('says nothing of a store that was never asked, as on a site that has none', () => {
+    const board: ReadState = { asOf: null, failure: null };
+    expect(outagesOf(site({}, { board }))).toBeNull();
+    expect(outagesOf(site({ loki: { failure: failure() } }, { board }))).toMatchObject({
+      names: ['Loki'],
+      allAnswered: true,
     });
   });
 

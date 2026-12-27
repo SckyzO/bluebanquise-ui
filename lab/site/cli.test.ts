@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { freePort } from '../../server/testing/port';
 import type { Director } from '../../src/sim/director';
 import { power } from '../../src/sim/operation';
 import { createWorld } from '../../src/sim/world';
@@ -128,10 +129,7 @@ describe('scenarioCommand', () => {
   });
 
   it('says so when the control API does not answer', async () => {
-    const closed = createServer();
-    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
-    const dead = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
-    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    const dead = `http://127.0.0.1:${await freePort()}`;
     expect(await scenarioCommand(dead, 'gpu', false, deps())).toBe(1);
     expect(lines).toHaveLength(1);
     expect(lines[0].startsWith('lab-scenario: the control API does not answer:')).toBe(true);

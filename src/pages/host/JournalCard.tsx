@@ -2,6 +2,7 @@ import { Needs } from '../../app/notConnected';
 import { DemoBadge } from '../../components/DemoBadge';
 import { RefreshError } from '../../components/RefreshError';
 import { cardLines, eventsSilence, journalOf, needsAudit } from '../../data/hostJournal';
+import { noDataText, STORE_NAME, waitingForRecord } from '../../data/noData';
 import type { HostInput } from '../../data/production';
 import { heldError } from '../../data/refreshError';
 import type { OpenLogbook } from './HostActionDialogs';
@@ -14,7 +15,7 @@ import { SECTION_ICONS, sectionLabel } from './sections';
 /**
  * The host's Journal on the Overview: the add field, then the lines of the last 24 h, eight at
  * most, with a link to the whole Journal. `input.now` sets the 24 h window. Without a store, the
- * events of the packs alone.
+ * events of the packs alone. While the store has not answered, it says so whatever the packs gave.
  */
 export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook: OpenLogbook }) {
   const host = input.detail.host.name;
@@ -22,6 +23,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
   const title = sectionLabel('journal', store !== null);
   const lines = cardLines(journalOf(input), input.now);
   const silence = eventsSilence(input);
+  const unread = waitingForRecord(input.detail);
   const card = (
     <OverviewCard
       title={title}
@@ -45,14 +47,20 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
     >
       <div className="space-y-3">
         <JournalAdd host={host} onLogbook={onLogbook} />
+        <RefreshError error={heldError(reads.store, STORE_NAME)} />
         {silence === null && <RefreshError error={heldError(reads.events, 'Supervision')} />}
+        {unread !== null && (
+          <p className="text-sm text-(--color-text-secondary)">{noDataText(unread)}</p>
+        )}
         {lines.length === 0 ? (
-          <p className="text-sm text-(--color-text-secondary)">
-            {silence ??
-              (store === null
-                ? 'Supervision has no event of it in 24 h'
-                : 'Nothing happened in 24 h')}
-          </p>
+          (unread === null || silence !== null) && (
+            <p className="text-sm text-(--color-text-secondary)">
+              {silence ??
+                (store === null
+                  ? 'Supervision has no event of it in 24 h'
+                  : 'Nothing happened in 24 h')}
+            </p>
+          )
         ) : (
           <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
         )}

@@ -4,7 +4,7 @@ import { PACK_NAMES, actionName } from '../../data/actionNames';
 import { checkShort } from '../../data/checks';
 import type { ActionJob } from '../../data/model';
 import { joinNames } from '../../data/joinNames';
-import { noFreshData, type ProductionStep, type StepId } from '../../data/production';
+import { noFreshData, staleName, type ProductionStep, type StepId } from '../../data/production';
 
 // The rules live in `src/data/production.ts`; the host page's importers keep reading them here.
 export {
@@ -36,7 +36,7 @@ export function stepsDone(steps: ProductionStep[]): number {
 
 /**
  * The next step: the first one to do or that failed. A step that is blocked, or unknown while its
- * pack is stale, is not one anyone can act on, so it is never next.
+ * source is stale, is not one anyone can act on, so it is never next.
  */
 export function nextStep(steps: ProductionStep[]): ProductionStep | undefined {
   return steps.find((s) => s.state === 'todo' || s.state === 'failed');
@@ -52,12 +52,13 @@ export function stillRunning(kind: 'back' | 'takeOut'): string {
 /** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
 export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
   const record = steps.find((s) => s.id === 'record');
-  if (record !== undefined && record.state !== 'done') {
+  // An unknown one may well be written: what is stale says so below.
+  if (record !== undefined && record.state !== 'done' && record.state !== 'unknown') {
     return `Write down what was done first (step ${steps.indexOf(record) + 1}).`;
   }
   const stale = steps.find((s) => s.state === 'unknown')?.stale;
   if (stale !== undefined) {
-    return `${PACK_NAMES[stale.pack]} has no fresh data: the steps cannot be checked.`;
+    return `${staleName(stale.pack)} has no fresh data: the steps cannot be checked.`;
   }
   return takingOut ? stillRunning('takeOut') : null;
 }

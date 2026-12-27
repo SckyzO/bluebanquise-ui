@@ -7,7 +7,7 @@ import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
-import { CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { silence } from '../../sim/alerts';
@@ -15,8 +15,8 @@ import { addNote, claimHosts } from '../../sim/bbui';
 import { createWorld, type World } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
 import { Operations } from '../Operations';
-import { HOUR, MINUTE, NOW } from './fixtures/ops';
-import { nowWrapper } from './fixtures/source';
+import { errorEvent, HOUR, MINUTE, NOW } from './fixtures/ops';
+import { nowWrapper, storeSource } from './fixtures/source';
 import { nextStep, stepsOfHosts } from './stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -764,6 +764,47 @@ describe('IssuePanel', () => {
     expect(thread).toHaveTextContent('DIMM A1 reseated');
   });
 
+  it('the thread of nodes that failed days apart goes back, for each, to its own failure', async () => {
+    const DAY = 24 * HOUR;
+    const world = rackWorld();
+    // No Error event in the lists, as on a live site: each host's own events date its failure.
+    const failedAt: Record<string, number> = { c305: AT - 3 * DAY, c306: AT - 2 * HOUR };
+    for (const host of Object.keys(failedAt)) {
+      simHost(world, host).sup.failed = { check_bmc: 'the BMC does not answer' };
+    }
+    addNote(world, ['c305'], 'PSU swapped', 'bob', AT - 4 * DAY);
+    addNote(world, ['c305'], 'BMC card ordered', 'bob', AT - 2 * DAY);
+    addNote(world, ['c306'], 'fan replaced', 'bob', AT - DAY);
+    addNote(world, ['c305', 'c306'], 'same firmware on both', 'alice', AT - 20 * HOUR);
+    addNote(world, ['c306'], 'BMC gone too', 'alice', AT - HOUR);
+    renderAt('/operations?issue=c306', {
+      world,
+      wrap: (real) => ({
+        ...real,
+        hostDetail(name) {
+          const detail = wholeDetail(real.hostDetail(name));
+          const at = failedAt[name];
+          return at === undefined
+            ? detail
+            : { ...detail, events: [errorEvent(name, at, ['check_bmc'])] };
+        },
+      }),
+    });
+    const dialog = screen.getByRole('dialog');
+    // The item starts when its last node failed.
+    expect(dialog).toHaveTextContent('2 nodes, since 09:20 UTC (2 h), nobody on it');
+    const thread = await within(dialog).findByRole('list', { name: 'Thread' });
+    expect(
+      within(thread)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent)
+    ).toEqual([
+      expect.stringMatching(/c305 BMC card ordered$/),
+      expect.stringMatching(/c\[305-306\] same firmware on both$/),
+      expect.stringMatching(/c306 BMC gone too$/),
+    ]);
+  });
+
   it('?issue=nope says "This issue is over"; an issue that ends keeps its last title', () => {
     renderAt('/operations?issue=nope');
     let dialog = panel('nope');
@@ -863,6 +904,40 @@ describe('IssuePanel', () => {
       expect.stringMatching(/^Silence…/),
       expect.stringMatching(/^Expire silence…/),
     ]);
+  });
+
+  it('on a source with a store alone, the panel takes the issue and writes notes, and sends no action', async () => {
+    renderAt('/operations?issue=c301', { wrap: (real) => ({ ...real, can: CAN_STORE }) });
+    const dialog = panel();
+    expect(within(dialog).getByRole('button', { name: 'Take it' })).toBeEnabled();
+    expect(await within(dialog).findByRole('heading', { name: 'Thread' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toBeEnabled();
+    for (const name of ['Probe now', 'Power']) {
+      expect(within(dialog).queryByRole('button', { name })).toBeNull();
+    }
+    const names = openActions(dialog)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    expect(names).toEqual([expect.stringMatching(/^Add note…/)]);
+  });
+
+  it('before the board of the store has answered, says of no node that nobody is on it', async () => {
+    renderAt('/operations?issue=c301', { wrap: (real) => storeSource(real) });
+    const dialog = panel();
+    expect(dialog).toHaveTextContent('4 nodes, since 11:08 UTC (12 min)');
+    expect(dialog).not.toHaveTextContent(/nobody/);
+    const whoCells = within(nodesTable(dialog))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').at(-1)!.textContent);
+    expect(whoCells).toEqual(Array(4).fill('—unknown'));
+    for (const name of ['Take it', 'Take over…', "I'm done"]) {
+      expect(within(dialog).queryByRole('button', { name })).toBeNull();
+    }
+    // What can be written without knowing who is on it.
+    expect(await within(dialog).findByRole('heading', { name: 'Thread' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toBeEnabled();
+    expect(openActions(dialog).getByRole('menuitem', { name: /^Add note…/ })).toBeEnabled();
   });
 
   it("a Back today row's header", async () => {

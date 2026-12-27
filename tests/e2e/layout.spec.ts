@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { switchRole } from './helpers';
+import { boxes, switchRole } from './helpers';
 
 // Layout checks, shared by the pages that fill or balance their columns. The reference width is
 // 1 600 px; the two-column fills apply from `xl` (1 280 px) up.
@@ -21,13 +21,11 @@ async function box(locator: Locator, what: string) {
 
 /** The bottom edge, in px, of each card, found by the heading it holds. */
 export async function bottoms(page: Page, names: string[]): Promise<number[]> {
-  return Promise.all(
-    names.map(async (name) => {
-      await expect(panel(page, name), `the card "${name}"`).toHaveCount(1);
-      const b = await box(panel(page, name), `"${name}"`);
-      return b.y + b.height;
-    })
-  );
+  const cards = names.map((name) => panel(page, name));
+  for (const [i, name] of names.entries()) {
+    await expect(cards[i], `the card "${name}"`).toHaveCount(1);
+  }
+  return (await boxes(page, ...cards)).map((b) => b.y + b.height);
 }
 
 // How far, in px, the lowest line of text under `l` sits below its bottom edge.
@@ -64,14 +62,13 @@ test.describe('overview at 1 600 px', () => {
   test('small map groups share one line', async ({ page }) => {
     await page.goto('/');
     const names = ['fn_management', 'fn_login', 'fn_storage', 'fn_service'];
-    const tops: number[] = [];
-    for (const id of names) {
-      // A group is a list named by its id, under its line; its parent is the group's box.
-      const group = page.getByRole('list', { name: id, exact: true }).locator('xpath=..');
-      await expect(group).toBeVisible();
-      tops.push((await box(group, id)).y);
-    }
-    expect(new Set(tops.map(Math.round)).size).toBe(1);
+    // A group is a list named by its id, under its line; its parent is the group's box.
+    const groups = names.map((id) =>
+      page.getByRole('list', { name: id, exact: true }).locator('xpath=..')
+    );
+    for (const group of groups) await expect(group).toBeVisible();
+    const tops = (await boxes(page, ...groups)).map((b) => Math.round(b.y));
+    expect(new Set(tops).size).toBe(1);
   });
 
   test('an empty tile footer is as tall as one with a button', async ({ page }) => {
@@ -99,9 +96,9 @@ test('just below xl the overview flows, with no overlap and nothing clipped', as
   const cards = names.map((n) => panel(page, n));
   for (const [i, n] of names.entries()) await expect(cards[i], n).toHaveCount(1);
 
-  const boxes = await Promise.all(cards.map((c, i) => box(c, names[i])));
-  for (const [i, a] of boxes.entries()) {
-    for (const [j, b] of boxes.slice(i + 1).entries()) {
+  const places = await boxes(page, ...cards);
+  for (const [i, a] of places.entries()) {
+    for (const [j, b] of places.slice(i + 1).entries()) {
       const apart =
         a.y + a.height <= b.y + 1 ||
         b.y + b.height <= a.y + 1 ||
@@ -236,13 +233,9 @@ test.describe('slurm partitions at 1 600 px', () => {
     const cards = page.getByRole('region', { name: /^Partition / });
     await expect(cards).toHaveCount(6);
     // The region is the grid cell; the card is its only child, the box that is drawn.
-    const card = (i: number) => cards.nth(i).locator('xpath=./*[1]');
-    const first = await box(card(0), 'the first card');
-    const row: number[] = [];
-    for (let i = 0; i < 6; i++) {
-      const b = await box(card(i), `card ${i}`);
-      if (Math.abs(b.y - first.y) <= 1) row.push(b.y + b.height);
-    }
+    const drawn = Array.from({ length: 6 }, (_, i) => cards.nth(i).locator('xpath=./*[1]'));
+    const places = await boxes(page, ...drawn);
+    const row = places.filter((b) => Math.abs(b.y - places[0].y) <= 1).map((b) => b.y + b.height);
     expect(row.length).toBeGreaterThan(1);
     expect(Math.max(...row) - Math.min(...row)).toBeLessThanOrEqual(1);
   });
@@ -347,15 +340,14 @@ for (const width of [1280, 1536, 1600]) {
     for (const { path, label, first } of KPI_PAGES) {
       test(`${path}: every row of tiles is full`, async ({ page }) => {
         const { grid, cards } = await kpiGrid(page, path, label, first);
-        const g = await box(grid, 'the grid');
-        const boxes = await cards.evaluateAll((els) =>
-          els.map((el) => {
-            const b = el.getBoundingClientRect();
-            return { top: Math.round(b.top), left: b.left, right: b.right };
-          })
-        );
-        for (const top of new Set(boxes.map((b) => b.top))) {
-          const row = boxes.filter((b) => b.top === top);
+        const [g, ...places] = await boxes(page, grid, ...(await cards.all()));
+        const tiles = places.map((b) => ({
+          top: Math.round(b.y),
+          left: b.x,
+          right: b.x + b.width,
+        }));
+        for (const top of new Set(tiles.map((b) => b.top))) {
+          const row = tiles.filter((b) => b.top === top);
           expect(Math.min(...row.map((b) => b.left)), `row at ${top}: left edge`).toBeCloseTo(
             g.x,
             0
@@ -397,7 +389,7 @@ for (const { path, labels } of [
         const label = page.getByText(name, { exact: true });
         await expect(label).toBeVisible();
         const help = label.locator('xpath=../following-sibling::span//button');
-        const [l, h] = [await box(label, `${name} label`), await box(help, `${name} help`)];
+        const [l, h] = await boxes(page, label, help);
         expect(h.x, `${name}: help starts after the label`).toBeGreaterThanOrEqual(l.x);
         expect(
           h.y + h.height / 2,
@@ -416,7 +408,7 @@ test.describe('the KPI tiles at 1 280 px', () => {
   for (const { path, label, first } of KPI_PAGES) {
     test(`${path}: no card overlaps another, and none clips its content`, async ({ page }) => {
       const { cards } = await kpiGrid(page, path, label, first);
-      const boxes = await cards.evaluateAll((els) =>
+      const places = await cards.evaluateAll((els) =>
         els.map((el) => {
           const b = el.getBoundingClientRect();
           // Text or a child that leaves the card on the right or at the bottom.
@@ -429,9 +421,9 @@ test.describe('the KPI tiles at 1 280 px', () => {
           return { x: b.x, y: b.y, width: b.width, height: b.height, over };
         })
       );
-      for (const [i, a] of boxes.entries()) {
+      for (const [i, a] of places.entries()) {
         expect(a.over, `card ${i}: px outside the card`).toBeLessThanOrEqual(1);
-        for (const b of boxes.slice(i + 1)) {
+        for (const b of places.slice(i + 1)) {
           const apart =
             a.y + a.height <= b.y + 1 ||
             b.y + b.height <= a.y + 1 ||
@@ -449,7 +441,7 @@ test("the Customize button has the bell's size and border color", async ({ page 
   const customize = page.getByRole('button', { name: 'Customize' });
   const bell = page.getByRole('button', { name: /^Notifications/ });
   await expect(customize).toBeVisible();
-  const [c, b] = [await box(customize, 'Customize'), await box(bell, 'the bell')];
+  const [c, b] = await boxes(page, customize, bell);
   expect([c.width, c.height]).toEqual([b.width, b.height]);
   const border = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
   expect(await border(customize)).toBe(await border(bell));

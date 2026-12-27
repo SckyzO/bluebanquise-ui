@@ -4,14 +4,17 @@ import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostClaim, Snapshot } from '../../data/model';
+import { waitingForStore } from '../../data/noData';
 import { useSnapshot, useSource } from '../../data/source';
 import { DemoBadge } from '../../components/DemoBadge';
 
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
 
 /**
  * "I'm on it", under the header's meta: who handles the host. It shows only while `active`: the
- * host has something to handle, or the store holds a claim on it; never without a store. With no
+ * host has something to handle, or the store holds a claim on it; never without a store, nor before
+ * the store has said who is on what: "I'm on it" would say that nobody is. With no
  * claim, the button takes it; on the user's own claim, "I'm done" releases it; on someone else's,
  * "Take over" asks the page's confirmation first (`onTakeOver`). It is one button whatever the
  * claim, its tooltip included, so the focus stays on it when the claim changes under it. For the same
@@ -32,8 +35,9 @@ export function ClaimLine({
   const storeWrite = useStoreWrite();
   const { user } = useRole();
   const now = useSnapshot(selectNow);
+  const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
-  if (!active || !can.store) return null;
+  if (!active || !can.store || waitingForStore(can, reads) !== null) return null;
 
   const mine = claim?.by === user;
   const button =

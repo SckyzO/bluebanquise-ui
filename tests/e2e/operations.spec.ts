@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { scrollWidths, switchRole } from './helpers';
+import { boxes, scrollWidths, switchRole } from './helpers';
 
 /** The counter of the stage `label`, above Now's table. */
 const stageButton = (page: Page, label: string) =>
@@ -338,8 +338,7 @@ test.describe('Planned', () => {
     await expect(pick).toBeVisible();
     // The three titles wrap in the card, which clips what runs past its edge: the last one ends
     // inside it.
-    const card = (await director.boundingBox())!;
-    const button = (await pick.boundingBox())!;
+    const [card, button] = await boxes(page, director, pick);
     expect(button.x + button.width).toBeLessThanOrEqual(card.x + card.width);
     await pick.click();
     const steps = director.getByRole('list', { name: 'Steps' }).getByRole('listitem');

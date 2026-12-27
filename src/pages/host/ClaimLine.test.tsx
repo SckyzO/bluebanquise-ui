@@ -2,7 +2,8 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { readsAt } from '../../data/fixtures/snapshot';
 import { formatWhen } from '../../app/time';
 import type { HostClaim } from '../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
@@ -31,13 +32,17 @@ function renderLine(
     active = true,
     user = 'jdoe',
     can = CAN_ALL,
-  }: { active?: boolean; user?: string; can?: Can } = {}
+    answered = true,
+  }: { active?: boolean; user?: string; can?: Can; answered?: boolean } = {}
 ) {
   const real = createSimulatorSource();
   const now = real.getSnapshot().now;
   const claimed = vi.fn(() => Promise.resolve(['c017']));
   const store = { ...real.store, claim: claimed, release: vi.fn(() => Promise.resolve()) };
-  const source = { ...real, can, store } as DataSource;
+  const snapshot = real.getSnapshot();
+  const { board } = readsAt(answered ? now : null);
+  const read = { ...snapshot, reads: { ...snapshot.reads, board } };
+  const source = { ...real, can, store, getSnapshot: () => read } as DataSource;
   const held: HostClaim | null =
     claim === null ? null : { by: claim.by, since: now - claim.minutesAgo * MIN };
   const onTakeOver = vi.fn();
@@ -131,6 +136,15 @@ describe('ClaimLine', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText(/is on it/)).toBeNull();
     expect(screen.queryByText('Demo')).toBeNull();
+  });
+
+  it('shows nothing before the board has said whether someone is on it', () => {
+    renderLine(null, { can: CAN_STORE, answered: false });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Demo')).toBeNull();
+    cleanup();
+    renderLine(null, { can: CAN_STORE });
+    expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
   });
 
   it('shows nothing on a source without a store, which has no claim', () => {

@@ -43,6 +43,8 @@ export type WireParts = Omit<
   /** Supervision keeps no such list on a real site: its part never answers there. */
   packJobs: Record<PackId, Part<PackJob[]>>;
   inventory: Part<readonly InventoryHost[]>;
+  /** When the store answered its board, which `fromWire` does not read. */
+  board: ReadState;
 };
 
 /** A read with no answer yet. */
@@ -62,6 +64,7 @@ export const NO_PARTS: WireParts = {
   supervisionEvents: NO_PART,
   packJobs: { supervision: NO_PART, operation: NO_PART, slurm: NO_PART },
   jobs: NO_PART,
+  board: { asOf: null, failure: null },
 };
 
 /** A bundle that has everything, read at `now`: what the simulator gives. */
@@ -96,5 +99,6 @@ export function partsOf(
       slurm: part(wire.packJobs.slurm),
     },
     jobs: part(wire.jobs),
+    board: { asOf: now, failure: null },
   };
 }

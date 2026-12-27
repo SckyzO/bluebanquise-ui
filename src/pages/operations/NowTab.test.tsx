@@ -5,8 +5,9 @@ import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
-import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
-import type { DataSource } from '../../data/source';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import type { ReadState } from '../../data/model';
+import type { Can, DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
@@ -21,8 +22,8 @@ import {
   HOUR,
   makeSnapshot,
 } from './fixtures/ops';
-import { fakeSource, nowWrapper } from './fixtures/source';
-import { makeClaim } from './fixtures/stages';
+import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from './fixtures/source';
+import { maintenanceNode, makeClaim } from './fixtures/stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -443,6 +444,216 @@ describe('NowTab', () => {
     expect(rowOf('c098')).toHaveTextContent(/IB link flapping/);
     expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
     expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
+  });
+
+  it.each(['', '?stage=back'])(
+    'on a source with a store alone, "%s" shows three stages and no return',
+    (query) => {
+      renderNow(`/operations${query}`, { source: { ...seededSource(), can: CAN_STORE } });
+      const stages = within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
+      expect(stages.map((stage) => stage.textContent)).toEqual([
+        expect.stringMatching(/^Detected5/),
+        expect.stringMatching(/^Taken3/),
+        expect.stringMatching(/^In maintenance2/),
+      ]);
+      // No stage is picked, and no row is of a stage that has no counter.
+      expect(screen.queryByRole('button', { name: 'Show all stages' })).toBeNull();
+      expect(who('All', 10)).toBeChecked();
+      expect(shown()).toHaveLength(10);
+      expect(within(table()).queryByText('Back today')).toBeNull();
+    }
+  );
+
+  describe('on a source with a store', () => {
+    const whoCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[4]!;
+    const updateCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[5]!;
+    const noTake = () =>
+      expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
+
+    it('before its board has answered, says of no row that nobody is on it', () => {
+      renderNow('/operations', { source: storeSource(seededSource()) });
+      expect(shown()).toHaveLength(10);
+      expect(whoCell('c330')).toHaveTextContent('—unknown');
+      expect(updateCell('c330')).toHaveTextContent('—unknown');
+      // Who started a maintenance comes from Supervision.
+      expect(whoCell('g013')).toHaveTextContent(/started by/);
+      expect(within(table()).queryByText('nobody')).toBeNull();
+      noTake();
+      // No band over the tab, whose news it would count from no visit.
+      expect(screen.queryByRole('region', { name: /^(Since|In the last)/ })).toBeNull();
+      // Writing waits for nothing.
+      expect(screen.getByRole('button', { name: 'Add a note' })).toBeEnabled();
+    });
+
+    it('counts no row as mine or unclaimed then, and says what it waits for', () => {
+      renderNow('/operations?stage=maintenance&who=unclaimed', {
+        source: storeSource(seededSource()),
+      });
+      expect(shown()).toEqual([]);
+      expect(within(table()).getByText("No data yet from BBUI's store")).toBeInTheDocument();
+      expect(within(table()).getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Unclaimed' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Mine' })).toBeInTheDocument();
+      expect(who('All', 2)).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('combobox', { name: 'Who' }))
+          .getAllByRole('option')
+          .map((o) => o.textContent)
+      ).toEqual(['All (2)', 'Mine', 'Unclaimed']);
+      expect(screen.getByRole('button', { name: /^Taken/ })).toHaveTextContent(
+        "Taken—No answer yet from BBUI's store."
+      );
+    });
+
+    it('with ?since=visit, counts nothing as new since a visit that it has not said', () => {
+      // The seeded issues are younger than a day, but for c098: with no visit, news of 24 hours.
+      renderNow('/operations?since=visit', { source: storeSource(seededSource()) });
+      expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
+        /^Detected88 nodes, oldest /
+      );
+      expect(document.body).not.toHaveTextContent(/since your visit|in the last 24 hours/i);
+      expect(within(table()).queryByText('New')).toBeNull();
+      cleanup();
+      renderNow('/operations?since=visit', { source: { ...seededSource(), can: CAN_STORE } });
+      expect(screen.getByText('Since your visit, 10 Dec 17:00 UTC')).toBeInTheDocument();
+    });
+
+    describe('with an old Slurm too, before its board has answered', () => {
+      const emptyOf = (query: string) => {
+        const source = seededSource();
+        const snapshot = source.getSnapshot();
+        const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
+        const old = { ...snapshot, sources: { ...snapshot.sources, slurm } };
+        renderNow(`/operations?${query}`, {
+          source: storeSource({ ...source, getSnapshot: () => old }),
+        });
+        expect(shown()).toEqual([]);
+        return within(table());
+      };
+
+      it.each(['stage=maintenance&who=unclaimed', 'stage=maintenance&q=alice', 'who=mine'])(
+        'names the store that alone leaves "%s" empty',
+        (query) => {
+          const empty = emptyOf(query);
+          expect(empty.getByText("No data yet from BBUI's store")).toBeInTheDocument();
+        }
+      );
+
+      it('names Slurm where it may have had a row', () => {
+        const empty = emptyOf('stage=taken&who=mine');
+        expect(empty.getByText('Slurm has no fresh data since 08:00 UTC')).toBeInTheDocument();
+      });
+    });
+
+    it('once it has answered, keeps the holders while its reads fail', () => {
+      const failure = {
+        kind: 'down',
+        message: 'BBUI does not answer.',
+        since: NOW - MINUTE,
+        count: 3,
+        refusedLogin: false,
+      } as const;
+      renderNow('/operations', {
+        source: storeSource(seededSource(), { asOf: NOW - 2 * MINUTE, failure }),
+      });
+      expect(whoCell('io11')).toHaveTextContent('you');
+      expect(whoCell('c330')).toHaveTextContent('nobody');
+      expect(within(rowOf('c330')).getByRole('button', { name: 'Take it c330' })).toBeEnabled();
+      expect(who('Unclaimed', 5)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Since your visit' })).toBeInTheDocument();
+    });
+
+    it('says nothing of the board of a source that has none', () => {
+      renderNow('/operations', { source: storeSource(seededSource(), BOARD_UNREAD, CAN_NOTHING) });
+      const never = document.body.textContent;
+      cleanup();
+      expect(never).not.toMatch(/BBUI's store|No data yet/);
+      // The same page as with a board that answered with nothing.
+      const source = seededSource();
+      const snapshot = { ...source.getSnapshot(), board: makeBoard() };
+      const empty = { ...source, can: CAN_NOTHING, getSnapshot: () => snapshot };
+      renderNow('/operations', { source: empty });
+      expect(document.body.textContent).toBe(never);
+    });
+  });
+
+  it('says of a maintenance that its record is old once the store no longer answers', () => {
+    const maintenance = { since: NOW - 2 * HOUR, by: 'alice', reason: 'PSU swap' };
+    const { host, detail } = maintenanceNode('c301', maintenance, { record: NOW - HOUR });
+    const failure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: NOW - MINUTE,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const seen = (store: ReadState) => {
+      const read = { ...detail, reads: { ...detail.reads, store } };
+      const { source } = fakeSource(makeSnapshot({ hosts: [host] }), () => read);
+      renderNow('/operations', { source });
+      const text = rowOf('c301').textContent;
+      cleanup();
+      return text;
+    };
+    expect(seen({ asOf: NOW, failure })).toContain('Could not refresh: BBUI does not answer.');
+    // Never read, nothing of it is on screen to be old.
+    expect(seen({ asOf: null, failure })).not.toContain('Could not refresh');
+    expect(seen({ asOf: NOW, failure: null })).not.toContain('Could not refresh');
+  });
+
+  describe('with one-node maintenances ready to finish', () => {
+    // c301 and c302 are ready, alice on c302; c303 has nothing written yet.
+    const since = NOW - 2 * HOUR;
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const nodes = [
+      maintenanceNode('c301', { since, by: 'alice', reason: 'PSU swap' }, done),
+      maintenanceNode('c302', { since, by: 'alice', reason: 'DIMM swap' }, done),
+      maintenanceNode('c303', { since, by: 'alice', reason: 'Fan swap' }),
+    ];
+    const snapshot = makeSnapshot({
+      hosts: nodes.map((n) => n.host),
+      board: makeBoard({ claims: [makeClaim('c-1', ['c302'], 'alice')] }),
+    });
+    const renderWith = (can: Can, role: Role = 'operator') => {
+      const { source } = fakeSource(
+        snapshot,
+        (name) => nodes.find((n) => n.host.name === name)?.detail ?? null
+      );
+      renderNow('/operations', { role, source: { ...source, can } });
+    };
+    /** What a row offers: its buttons and links by name, but its host. */
+    const offered = (nodes: string) => {
+      const row = within(rowOf(nodes));
+      return [...row.queryAllByRole('button'), ...row.queryAllByRole('link')].map((el) =>
+        el.getAttribute('aria-label')
+      );
+    };
+    const readyLine = () => screen.getByRole('button', { name: /^In maintenance/ });
+
+    it('offers Finish on each where the source can act', () => {
+      renderWith(CAN_ALL);
+      expect(['c301', 'c302', 'c303'].map(offered)).toEqual([['Finish c301'], ['Finish c302'], []]);
+      expect(readyLine()).toHaveTextContent('3 nodes, 2 ready to finish');
+    });
+
+    it.each<Role>(['operator', 'viewer'])(
+      'offers no Finish to a role of %s on a source with a store alone, and still says they are ready',
+      (role) => {
+        renderWith(CAN_STORE, role);
+        // Taking over is the store's: it stays on the node someone else holds.
+        expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Take over… c302'], []]);
+        // The row with nothing to offer ends as any other with no action.
+        const last = (nodes: string) => rowOf(nodes).lastElementChild!.outerHTML;
+        expect(last('c301')).toBe(last('c303'));
+        expect(readyLine()).toHaveTextContent('3 nodes, 2 ready to finish');
+      }
+    );
+
+    it('has no Action column on a source that only reads', () => {
+      renderWith(CAN_NOTHING);
+      expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], [], []]);
+      expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
+    });
   });
 
   it('a stale Slurm shows its notice, and no drain row', () => {
