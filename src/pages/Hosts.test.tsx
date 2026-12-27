@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppLink } from '../app/AppLink';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
@@ -8,6 +8,7 @@ import type { Host, ProbeGroup, Snapshot } from '../data/model';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
+import { setWindowWidth } from '../test-window';
 import { LinkProvider, nodeGridStateClass } from '@sckyzo/cosmos-react';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../components/nodeMapStyle';
 import { Hosts } from './Hosts';
@@ -56,6 +57,49 @@ function renderHosts(
 const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 const bodyRows = () =>
   screen.getAllByRole('row').filter((row) => within(row).queryAllByRole('cell').length > 0);
+
+const column = (name: string) =>
+  screen.getAllByRole('columnheader').findIndex((h) => h.textContent?.includes(name));
+const cellsOf = (name: string) => {
+  const i = column(name);
+  return bodyRows().map((row) => within(row).getAllByRole('cell')[i]?.textContent);
+};
+
+/** The simulator with hosts given by `shape`, so one page holds them all. */
+const withHosts = (shape: (hosts: Host[]) => Host[]): DataSource => {
+  const source = createSimulatorSource();
+  let last: { from: Snapshot; to: Snapshot } | null = null;
+  return {
+    ...source,
+    getSnapshot() {
+      const from = source.getSnapshot();
+      if (last?.from !== from) last = { from, to: { ...from, hosts: shape(from.hosts) } };
+      return last.to;
+    },
+  };
+};
+const sortOn = (name: string) =>
+  fireEvent.click(
+    within(screen.getAllByRole('columnheader')[column(name)] as HTMLElement).getByRole('button', {
+      name,
+    })
+  );
+
+const ALL_COLUMNS = [
+  'Host',
+  'State',
+  'For',
+  'Reason',
+  'Supervision',
+  'Power',
+  'Slurm',
+  'Group',
+  'Rack',
+];
+const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+/** The hosts of a phone. */
+const cards = () => screen.getAllByRole('listitem').filter((li) => li.dataset.rowKey !== undefined);
+const hostNamed = (hosts: Host[], name: string) => hosts.find((h) => h.name === name)!;
 
 describe('the filter the / key reaches', () => {
   it('is the search box of the table', () => {
@@ -173,8 +217,10 @@ describe('Hosts', () => {
 
   it('links each host to its page for an operator', () => {
     renderHosts('/hosts?state=error');
-    const link = within(bodyRows()[0] as HTMLElement).getByRole('link');
-    expect(link.getAttribute('href')).toMatch(/^\/hosts\/[a-z]+\d+$/);
+    const [row] = bodyRows();
+    const name = within(row!).getAllByRole('cell')[0]!.textContent;
+    expect(name).toMatch(/^[a-z]+\d+$/);
+    expect(within(row!).getByRole('link', { name })).toHaveAttribute('href', `/hosts/${name}`);
   });
 
   it('gives a viewer the list without links, as host pages need the operator level', () => {
@@ -519,6 +565,18 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(page(1)).toHaveAttribute('aria-current', 'page');
   });
 
+  it('opens on its first page when its sort left with a column under the Groups tab', async () => {
+    await open('/hosts');
+    const first = names();
+    sortOn('Supervision');
+    fireEvent.click(page(2));
+    fireEvent.click(tab(/^Groups/));
+    act(() => setWindowWidth(1440));
+    fireEvent.click(tab(/^Hosts/));
+    expect(page(1)).toHaveAttribute('aria-current', 'page');
+    expect(names()).toEqual(first);
+  });
+
   it('takes the focus when a tag is removed', async () => {
     await open('/hosts?group=rack_g03&nodes=g[030-040]');
     for (const name of [/^Remove Group/, /remove/i]) {
@@ -572,13 +630,6 @@ describe('the table across the tabs, the filters and an error', () => {
 });
 
 describe('the Supervision and Slurm columns', () => {
-  const column = (name: string) =>
-    screen.getAllByRole('columnheader').findIndex((h) => h.textContent?.includes(name));
-  const cellsOf = (name: string) => {
-    const i = column(name);
-    return bodyRows().map((row) => within(row).getAllByRole('cell')[i]?.textContent);
-  };
-
   it('sorts the Supervision column worst first', () => {
     renderHosts();
     fireEvent.click(
@@ -610,7 +661,7 @@ describe('the Supervision and Slurm columns', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Not a Slurm node' }));
     const cells = cellsOf('Slurm');
     expect(cells.length).toBeGreaterThan(0);
-    expect(new Set(cells)).toEqual(new Set(['—']));
+    expect(new Set(cells)).toEqual(new Set(['—not a Slurm node']));
   });
 
   it('says why no host matches', () => {
@@ -622,26 +673,6 @@ describe('the Supervision and Slurm columns', () => {
       )
     ).toBeInTheDocument();
   });
-
-  // The simulator with hosts given by `shape`, so one page holds them all.
-  const withHosts = (shape: (hosts: Host[]) => Host[]): DataSource => {
-    const source = createSimulatorSource();
-    let last: { from: Snapshot; to: Snapshot } | null = null;
-    return {
-      ...source,
-      getSnapshot() {
-        const from = source.getSnapshot();
-        if (last?.from !== from) last = { from, to: { ...from, hosts: shape(from.hosts) } };
-        return last.to;
-      },
-    };
-  };
-  const sortOn = (name: string) =>
-    fireEvent.click(
-      within(screen.getAllByRole('columnheader')[column(name)] as HTMLElement).getByRole('button', {
-        name,
-      })
-    );
 
   it('puts the hosts Supervision does not report last when it sorts', () => {
     const source = withHosts((hosts) => {
@@ -662,7 +693,14 @@ describe('the Supervision and Slurm columns', () => {
     });
     renderHosts('/hosts', 'operator', source);
     sortOn('Supervision');
-    expect(cellsOf('Supervision')).toEqual(['Error', 'Unknown', 'Maintenance', 'OK', '—', '—']);
+    expect(cellsOf('Supervision')).toEqual([
+      'Error',
+      'Unknown',
+      'Maintenance',
+      'OK',
+      '—not in Supervision',
+      '—not in Supervision',
+    ]);
   });
 
   const bare = (h: Host): Host => ({ ...h, rack: null, hw: null, os: null });
@@ -673,14 +711,7 @@ describe('the Supervision and Slurm columns', () => {
       'operator',
       withHosts((hosts) => hosts.map(bare))
     );
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      'Host',
-      'State',
-      'Group',
-      'Supervision',
-      'Power',
-      'Slurm',
-    ]);
+    expect(headers()).toEqual(ALL_COLUMNS.filter((name) => name !== 'Rack'));
     expect(screen.queryByRole('button', { name: 'Filter Rack' })).not.toBeInTheDocument();
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
   });
@@ -724,7 +755,7 @@ describe('the Supervision and Slurm columns', () => {
       'Allocated',
       'Mixed',
       'Idle',
-      '—',
+      '—not a Slurm node',
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Unknown' }));
@@ -752,5 +783,278 @@ describe('Hosts Slurm badges', () => {
       }
       expect(m.className).toMatch(color);
     }
+  });
+});
+
+describe('the columns at each width of the window', () => {
+  const names = () => cellsOf('Host');
+  const without = (...left: string[]) => ALL_COLUMNS.filter((name) => !left.includes(name));
+  const pickError = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Supervision' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Error' }));
+  };
+  const filtered = () => screen.queryByRole('button', { name: 'Clear all' }) !== null;
+
+  it.each([
+    [1920, ALL_COLUMNS],
+    [1440, without('Supervision')],
+    [1280, without('Supervision', 'Group')],
+  ])('are, at %i px, %j', (px, shown) => {
+    setWindowWidth(px);
+    renderHosts();
+    expect(headers()).toEqual(shown);
+  });
+
+  it('take their filter with them, and come back with none', () => {
+    renderHosts();
+    const every = names();
+    pickError();
+    expect(new Set(cellsOf('Supervision'))).toEqual(new Set(['Error']));
+    expect(filtered()).toBe(true);
+    act(() => setWindowWidth(1440));
+    expect(names()).toEqual(every);
+    expect(filtered()).toBe(false);
+    act(() => setWindowWidth(1920));
+    expect(headers()).toContain('Supervision');
+    expect(names()).toEqual(every);
+    expect(filtered()).toBe(false);
+  });
+
+  it('take their sort with them, and leave the sort and the filters of the others', () => {
+    renderHosts();
+    const every = names();
+    sortOn('Group');
+    expect(names()).not.toEqual(every);
+    act(() => setWindowWidth(1280));
+    expect(names()).toEqual(every);
+    act(() => setWindowWidth(1920));
+    expect(names()).toEqual(every);
+
+    sortOn('Slurm');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Slurm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Drained' }));
+    const drained = names();
+    act(() => setWindowWidth(1280));
+    expect(names()).toEqual(drained);
+    expect(screen.getByRole('columnheader', { name: /Slurm/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
+  });
+
+  it('keep every filter on a phone, which has them all in its sheet', () => {
+    renderHosts();
+    pickError();
+    const failing = names();
+    act(() => setWindowWidth(390));
+    expect(cards().map((card) => card.dataset.rowKey)).toEqual(failing);
+  });
+
+  it.each(['fn_gpu', 'maintenance'])('find the same hosts for "%s"', (q) => {
+    renderHosts(`/hosts?q=${q}`);
+    const found = names();
+    expect(found.length).toBeGreaterThan(0);
+    for (const px of [1440, 1280]) {
+      act(() => setWindowWidth(px));
+      expect(names()).toEqual(found);
+    }
+  });
+});
+
+describe('since when and why a host is not OK', () => {
+  const NOT_OK = '/hosts?state=error,unknown,maintenance';
+  const picked = (...names: string[]) =>
+    withHosts((hosts) => names.map((name) => hostNamed(hosts, name)));
+
+  it('is blank on a host that is OK, and a dash where nobody knows', () => {
+    const lost = (h: Host): Host => ({ ...h, name: 'lost', packs: {}, fed: 'unknown' });
+    const source = withHosts((hosts) => [
+      hostNamed(hosts, 'c001'),
+      hostNamed(hosts, 'c301'),
+      lost(hostNamed(hosts, 'c002')),
+    ]);
+    renderHosts('/hosts', 'operator', source);
+    expect(cellsOf('Host')).toEqual(['c301', 'lost', 'c001']);
+    expect(cellsOf('For')).toEqual(['—unknown', '—unknown', '']);
+    expect(cellsOf('Reason')).toEqual(['Never probed', '—unknown', '']);
+  });
+
+  it('sorts the oldest first, then the newest, the hosts with no time last in both orders', () => {
+    renderHosts(NOT_OK);
+    const dated = [
+      ['c098', '1 d 2 h'],
+      ['g013', '5 h'],
+      ['c017', '3 h'],
+      ['c330', '2 h 12'],
+      ['c211', '2 h'],
+      ['c212', '2 h'],
+      ['io07', '52 min'],
+      ['c145', '41 min'],
+    ];
+    const undated = ['c301', 'c302', 'c303'].map((name) => [name, '—unknown']);
+    const shown = () => {
+      const ages = cellsOf('For');
+      return cellsOf('Host').map((name, i) => [name, ages[i]]);
+    };
+    sortOn('For');
+    expect(shown()).toEqual([...dated, ...undated]);
+    sortOn('For');
+    const ages = shown();
+    expect(ages.slice(0, 3)).toEqual([
+      ['c145', '41 min'],
+      ['io07', '52 min'],
+      ['c211', '2 h'],
+    ]);
+    expect(ages.slice(-3)).toEqual(undated);
+  });
+
+  it.each([
+    ['operator', ['c211', 'io07'], ['DIMM B2 swap', 'Disk health (SMART) (disk_smart)']],
+    ['viewer', ['io07', 'c211'], ['Disk health (SMART) (disk_smart)', 'In maintenance']],
+  ] as const)('sorts for the %s by the reason they read', (role, names, reasons) => {
+    renderHosts('/hosts', role, picked('c001', 'c211', 'io07'));
+    sortOn('Reason');
+    expect(cellsOf('Host')).toEqual([...names, 'c001']);
+    expect(cellsOf('Reason')).toEqual([...reasons, '']);
+  });
+
+  it('finds a host by the reason, for who reads it', () => {
+    const { unmount } = renderHosts('/hosts?q=flapping');
+    expect(cellsOf('Host')).toEqual(['c098']);
+    expect(cellsOf('Reason')).toEqual(['Slurm: drained, IB link flapping, investigating']);
+    unmount();
+    renderHosts('/hosts?q=flapping', 'viewer');
+    expect(screen.getByText('No host matches these filters')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['operator', 'Slurm: drained, IB link flapping, investigating'],
+    ['viewer', 'Slurm: drained'],
+  ] as const)('finds c098 by its name, as %s', (role, reason) => {
+    renderHosts('/hosts?q=c098', role);
+    expect(cellsOf('Host')).toEqual(['c098']);
+    expect(cellsOf('Reason')).toEqual([reason]);
+  });
+
+  it('opens the host from its reason too, said once and with no Tab stop of its own', () => {
+    renderHosts('/hosts?nodes=c017');
+    const row = within(bodyRows()[0]!);
+    const text = 'Kernel errors (dmesg)';
+    expect(row.getAllByText(text)).toHaveLength(1);
+    expect(row.getByTitle(text)).toHaveTextContent(text);
+    const link = row.getByRole('link', { name: text });
+    expect(link).toHaveAccessibleDescription('');
+    const stops = row.getAllByRole('link').filter((a) => a.tabIndex >= 0);
+    expect(stops).toEqual([row.getByRole('link', { name: 'c017' })]);
+    fireEvent.click(link);
+    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(/^\/hosts\/c017$/);
+  });
+
+  it('gives a viewer the reason as a text', () => {
+    renderHosts('/hosts?nodes=c017', 'viewer');
+    const row = within(bodyRows()[0]!);
+    expect(row.getByTitle('Kernel errors (dmesg)')).toBeInTheDocument();
+    expect(row.queryByRole('link')).toBeNull();
+  });
+
+  it.each(['operator', 'viewer'] as const)('has a long name whole in its title, as %s', (role) => {
+    const name = 'x'.repeat(40);
+    const long = withHosts((hosts) => [{ ...hosts[0]!, name }]);
+    renderHosts('/hosts', role, long);
+    expect(screen.getByTitle(name)).toHaveTextContent(name);
+  });
+
+  it('counts on as the clock ticks, and does not search the hosts again for it', () => {
+    const real = createSimulatorSource();
+    let snapshot = real.getSnapshot();
+    let reads = 0;
+    const counted = (h: Host): Host =>
+      Object.defineProperty({ ...h }, 'power', { get: () => (reads++, h.power) });
+    const hosts = [hostNamed(snapshot.hosts, 'c017'), counted(hostNamed(snapshot.hosts, 'c001'))];
+    snapshot = { ...snapshot, hosts };
+    const listeners = new Set<() => void>();
+    const source: DataSource = {
+      ...real,
+      getSnapshot: () => snapshot,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    // The search leaves c001 out of the page: only the table's search reads its power.
+    renderHosts('/hosts?q=c017', 'operator', source);
+    expect(cellsOf('For')).toEqual(['3 h']);
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    act(() => {
+      snapshot = { ...snapshot, now: snapshot.now + 60_000 };
+      for (const listener of listeners) listener();
+    });
+    expect(cellsOf('For')).toEqual(['3 h 01']);
+    expect(reads).toBe(0);
+  });
+});
+
+describe('the Power column', () => {
+  it('is a badge, sorted by what needs a look first', () => {
+    const source = withHosts((hosts) => {
+      const stale = hostNamed(hosts, 'c002');
+      return [
+        hostNamed(hosts, 'c001'),
+        { ...stale, packs: { ...stale.packs, operation: 'unknown' } },
+        hostNamed(hosts, 'c212'),
+        hostNamed(hosts, 'c330'),
+      ];
+    });
+    renderHosts('/hosts', 'operator', source);
+    sortOn('Power');
+    expect(cellsOf('Power')).toEqual(['BMC error', 'Off', 'Unknown', 'On']);
+    const i = column('Power');
+    const looks = ['error', 'off', 'unknown', 'ok'].map((state) =>
+      nodeGridStateClass(lookOf(DEFAULT_NODE_MAP_STYLE, 'power', state))
+        .trim()
+        .split(/\s+/)
+    );
+    bodyRows().forEach((row, at) => {
+      const mark = within(row).getAllByRole('cell')[i]!.querySelector('.forced-color-adjust-none');
+      expect(mark).toHaveClass(...looks[at]!);
+    });
+  });
+});
+
+describe('a host on a phone', () => {
+  const card = (name: string) => cards().find((li) => li.dataset.rowKey === name)!;
+  beforeEach(() => setWindowWidth(390));
+
+  it('has its name and state, then since when and why', () => {
+    renderHosts('/hosts?state=error,unknown,maintenance');
+    expect(card('c017')).toHaveTextContent(/^c017\s*Maintenance\s*3 h · Kernel errors \(dmesg\)$/);
+    expect(within(card('c017')).getByTitle('3 h · Kernel errors (dmesg)')).toBeInTheDocument();
+    expect(card('c301')).toHaveTextContent(/^c301\s*Unknown\s*Never probed$/);
+    expect(card('c098')).toHaveTextContent('IB link flapping');
+  });
+
+  it('gives a viewer no text that someone typed', () => {
+    renderHosts('/hosts?nodes=c[098,211]', 'viewer');
+    expect(card('c098')).toHaveTextContent(/^c098\s*Maintenance\s*1 d 2 h · Slurm: drained$/);
+    expect(card('c211')).toHaveTextContent(/^c211\s*Maintenance\s*2 h · In maintenance$/);
+  });
+
+  it('has its Slurm state and its rack when it is OK', () => {
+    const source = withHosts((hosts) => {
+      const allocated = hosts.find(
+        (h) => h.slurm === 'alloc' && h.fed === 'ok' && h.rack === 'r01'
+      );
+      const outside = hosts.find((h) => h.slurm === null && h.fed === 'ok')!;
+      return [
+        { ...allocated!, name: 'a1' },
+        { ...outside, name: 'a2', rack: 'r00' },
+        { ...outside, name: 'a3', rack: null },
+      ];
+    });
+    renderHosts('/hosts', 'operator', source);
+    expect(card('a1')).toHaveTextContent(/^a1\s*OK\s*Slurm: Allocated · r01$/);
+    expect(card('a2')).toHaveTextContent(/^a2\s*OK\s*r00$/);
+    expect(card('a3')).toHaveTextContent(/^a3\s*OK$/);
   });
 });

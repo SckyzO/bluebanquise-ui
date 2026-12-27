@@ -4,11 +4,14 @@ import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
 import { SavedFilters } from '../components/SavedFilters';
+import { useWindow } from '../components/table/widths';
+import { knownFacts } from '../data/inventoryFacts';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
-import { waitingForStates } from '../data/packs';
+import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
 import { useSnapshot } from '../data/source';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
+import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { HostsTab } from './hosts/HostsTab';
 import { useProbeGroups } from './hosts/useProbeGroups';
@@ -96,6 +99,27 @@ export function Hosts() {
     if (followed) setColumnFilters({});
   }
 
+  // The width of the window, a pack or the racks may take a column away, and its sort and its filter
+  // with it, which nothing on the page would show any more. It comes back with none.
+  const supervision = useSnapshot(hasSupervision);
+  const operation = useSnapshot(hasOperation);
+  const slurm = useSnapshot(hasSlurm);
+  const rack = useMemo(() => knownFacts(hosts).has('rack'), [hosts]);
+  const { wide, roomy } = useWindow();
+  const columnKeys = useMemo(
+    () => hostColumnKeys({ supervision, operation, slurm, rack, wide, roomy }),
+    [supervision, operation, slurm, rack, wide, roomy]
+  );
+  const isGone = (key: string) => !columnKeys.some((there) => there === key);
+  const sortGone = sort !== null && isGone(sort.key);
+  const filterGone = Object.keys(columnFilters).some(isGone);
+  if (sortGone) setSort(null);
+  if (filterGone) {
+    const kept = Object.entries(columnFilters).filter(([key]) => !isGone(key));
+    setColumnFilters(Object.fromEntries(kept));
+  }
+  if (sortGone || filterGone) setPage(1);
+
   // Hosts, the first tab, has no parameter. A tab change replaces the entry, as on Operations.
   const setTab = (next: string) =>
     setParams(
@@ -142,6 +166,7 @@ export function Hosts() {
       nodes={nodes}
       reads={reads}
       waiting={waiting}
+      columnKeys={columnKeys}
       sort={sort}
       onSortChange={setSort}
       page={page}

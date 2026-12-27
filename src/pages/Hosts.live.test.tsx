@@ -8,10 +8,11 @@ import {
   HOSTS,
   json,
   PROBE_GROUPS,
+  routesOf,
   SUMMARIES,
   summaryNow,
 } from '../live/fixtures/site';
-import { forbidden, openLive, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
+import { forbidden, maintenances, openLive, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -49,7 +50,17 @@ const MINUTE = 60 * SECOND;
 
 const BOTH = ['operator', 'viewer'] as const;
 const VIEWER = 'Host pages need the operator level, as in the BlueBanquise packs.';
-const ALL_COLUMNS = ['Host', 'State', 'Group', 'Rack', 'Supervision', 'Power', 'Slurm'];
+const ALL_COLUMNS = [
+  'Host',
+  'State',
+  'For',
+  'Reason',
+  'Supervision',
+  'Power',
+  'Slurm',
+  'Group',
+  'Rack',
+];
 const GROUPS_REFUSED = "Your account cannot read the groups' probes.";
 
 /** What a site has today: a federator with no groups, and no route for the probe groups. */
@@ -120,6 +131,16 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     const started = () => json({ ...summaryNow('slurm'), hosts: {} });
     await openLive('/hosts', { [SUMMARIES.slurm]: started }, role);
     expect(column('Slurm')).toEqual(Array(6).fill('Unknown'));
+  });
+
+  it('says since when and why a host is in maintenance, as far as the account may read', async () => {
+    const site = maintenances({ c214: 'jdoe' });
+    const { asked } = await openLive('/hosts?nodes=c214', site, role);
+    await pass(5 * SECOND);
+    expect(column('State')).toEqual(['Maintenance']);
+    expect(column('For')).toEqual([operates ? '30 min' : '—unknown']);
+    expect(column('Reason')).toEqual([operates ? 'why' : 'In maintenance']);
+    expect(asked.includes(routesOf('c214').detail)).toBe(operates);
   });
 
   it('waits for Supervision under a state filter that matches nothing', async () => {
@@ -220,9 +241,17 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     const { answers } = await openLive('/hosts', {}, role);
     filterBy('Power', 'On');
     expect(bodyRows()).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
     answers[SUMMARIES.operation] = absent;
     await pass(150 * SECOND);
     expect(columns()).not.toContain('Power');
+    expect(bodyRows()).toHaveLength(6);
+    // Nor does the table still name the filter.
+    expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull();
+    // Back, the column has none.
+    answers[SUMMARIES.operation] = () => json(summaryNow('operation'));
+    await pass(150 * SECOND);
+    expect(columns()).toContain('Power');
     expect(bodyRows()).toHaveLength(6);
   });
 
