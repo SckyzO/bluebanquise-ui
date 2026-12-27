@@ -2,6 +2,8 @@
 
 Status: approved by the maintainer (2026-12-23). Issue #272.
 
+**Since 2026-12-27, two repositories** (#335, maintainer): the packs are developed in `bluebanquise/user_interface`, ahead of `bluebanquise/bluebanquise`, and the two count the same. `make lab-packs` compares the lab with both at once, each at a pinned commit, and fails when either differs. `PACKS_FROM` takes one of them, and `PACKS_DIR` a clone of either. What only `user_interface` answers has its exceptions apart. Where this spec says "the pinned commit", there are now two.
+
 The lab plays the BlueBanquise packs itself (`lab/site/`), and phase 2 is built against it. Nothing checks that it answers as the real packs do. This design runs the real packs on three small nodes, sends the same requests to them and to the lab, and fails on every difference that is neither fixed nor written down.
 
 It completes the lab spec, `2026-12-16-lab-design.md`. "(maintainer)" marks a decision of 2026-12-23. "(my call)" marks mine. "Unverified" marks what I read in the code and did not see run.
@@ -237,12 +239,12 @@ What to do with a difference (my call):
 
 | Command | Does |
 |---|---|
-| `make lab-packs` | Builds, starts, compares, removes the containers whatever happened |
+| `make lab-packs` | Builds, starts, compares with both repositories at once, removes the containers whatever happened |
 | `make lab-packs-up` | The real packs and the nodes only, on `127.0.0.1:18180`, to call the API and open the packs' own pages |
 | `make lab-packs-down` | Stops them |
 | `make clean-lab-packs` | Removes the images |
 
-- `PACKS_DIR` works with the first two.
+- `PACKS_FROM` and `PACKS_DIR` work with the first two. `lab-packs-up` has one port, so one repository: `bluebanquise` by default.
 - The build and the comparison take the machine lock (`E2E_LOCK`), as `lab-test` does. `lab-packs-up` holds it for the build only.
 - The project and the images carry the worktree's hash, as the lab's do.
 - `make lab-test` does not run the comparison. It is run when the lab's packs or the pinned commit change.

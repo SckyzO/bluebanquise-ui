@@ -136,9 +136,10 @@ services:
     working_dir: /workspace
     volumes:
       - .:/workspace/lab/packs:ro
-      - ../../${LAB_PACKS_RESULTS:?}:/workspace/dist-lab/packs
+      - ../../${LAB_PACKS_FOLDER:?}:/workspace/dist-lab/packs
       - faults:/faults
     environment:
+      LAB_PACKS_FROM: ${LAB_PACKS_FROM:?}
       LAB_PACKS_SOURCE: ${LAB_PACKS_SOURCE:?}
     labels: *labels
 

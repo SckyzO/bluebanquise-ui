@@ -306,7 +306,7 @@ Two columns from `xl`, the left one two thirds wide. One column below, in DOM or
    - The POC opens nothing: each shows its target in a toast, as `ExternalLinkButton` does.
 4. **Notes** (built in PR 9.2, see section 9).
    - The newest five notes, oldest of them first, each with its text, then "jdoe, 3 h ago". "Show all 12" lists the rest in place.
-   - Under them, a field and its "Add" button on one line. The field is named "Add a note for the team" and shows "Add a note for the team…" as its placeholder, with no label above it, as the mockup draws it (amended 2026-12-16). Enter adds too. A note is one line of at most 1000 characters, checked as a reason is (`validateReason`). The error shows under the field.
+   - Under them, a field and its "Add" button on one line. The field is named "Add a note for the team" and shows "Add a note for the team…" as its placeholder, with no label above it, as the mockup draws it (amended 2026-12-16). Enter adds too. A note written here is one line of at most 1000 characters; one of several lines is written with Add note… (#347). The error shows under the field.
    - On success, the field clears, the focus stays in it, and a toast says "Note added to c017".
    - A "Demo" badge sits after the title. Its tooltip: "Kept in this tab until reload. BBUI keeps notes in its own database in phase 2, shared by the team."
 5. **Timeline.**
@@ -718,7 +718,7 @@ Five pull requests, each with a working app at its end. 9.1 and 9.2 land before 
 9. The production pill replaces the header's federated state, which moves to the State card.
 10. Firing alerts and BMC errors are rows of the band, but N does not count them.
 11. A stale pack's rows give way to one "no fresh data" row.
-12. Notes are one line of at most 1000 characters, append only.
+12. Notes have at most 1000 characters, on one line or several since #347, append only.
 13. The claim never expires, and only its holder releases it. Anyone can take it over, after a confirmation.
 14. Notes, claims and the logbook carry a "Demo" badge.
 15. Jobs lists running Slurm jobs only.

@@ -53,6 +53,15 @@ describe('JournalTab', () => {
     expect(where()).toBe('?jq=NVMe');
   });
 
+  it('shows the lines of a note', async () => {
+    renderTab('/operations?jq=c017', 'operator', (s) =>
+      s.store.addNote(['c017'], 'fan swapped\nto watch', 'jdoe')
+    );
+    const said = await screen.findByText(/fan swapped/);
+    expect(said.textContent).toMatch(/fan swapped\nto watch$/);
+    expect(said).toHaveClass('whitespace-pre-line');
+  });
+
   it('a claim row says "Took it", not the wire verb', async () => {
     renderTab('/operations?jq=c017');
     const row = await rowOf(/Took it/);

@@ -48,6 +48,25 @@ const hiddenEdges = (tooltip: Locator) =>
     return hidden;
   });
 
+test('Add note… keeps the lines of a note, and Enter sends it', async ({ page }) => {
+  await page.goto('/hosts/c017/journal');
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: /^Add note…/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await page.keyboard.type('fan 3 swapped');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('to watch until Monday');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  const note = page
+    .getByRole('list', { name: 'Journal of c017' })
+    .getByRole('listitem')
+    .filter({ hasText: 'fan 3 swapped' });
+  await expect(note).toBeVisible();
+  expect(await note.innerText()).toContain('fan 3 swapped\nto watch until Monday');
+});
+
 test('a note on c017 shows with jdoe, and is gone after a reload', async ({ page }) => {
   await page.goto('/hosts/c017');
   await expect(page.getByRole('heading', { name: 'c017', level: 1 })).toBeVisible();

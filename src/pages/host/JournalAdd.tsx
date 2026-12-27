@@ -21,10 +21,12 @@ const FIELD: Record<Kind, { name: string; placeholder: string }> = {
 };
 
 /**
- * The Journal's add field: a kind, a line of text and Add. A note is written here, checked as a
- * reason is. A logbook entry opens its dialog with the text. The field keeps the text until the
- * store has the note or the entry, so Cancel or a refusal leaves it as it was, and then empties
- * unless something else was typed meanwhile. Nothing without a store.
+ * The Journal's add field: a kind, a line of text and Add. The field stays on one line, for a note
+ * too: a logbook entry has one line, and a note of several is written in the dialog of Add note…
+ * (`NoteDialog`). A note is written here, checked as the store does. A logbook entry opens its
+ * dialog with the text. The field keeps the text until the store has the note or the entry, so
+ * Cancel or a refusal leaves it as it was, and then empties unless something else was typed
+ * meanwhile. Nothing without a store.
  */
 export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenLogbook }) {
   const { store, can } = useSource();

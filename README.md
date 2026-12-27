@@ -632,7 +632,7 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 {"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
 ```
 
-curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
+curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. The `text` of a note may hold line breaks (`\n`), here and in `GET /hosts/<name>`: a script that writes one line per entry must replace them. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
@@ -648,7 +648,8 @@ The limits:
 | A node set             | 10,000 nodes, 200,000 characters for the names of one element once written out, and 2048 characters in the address of `GET /journal` |
 | A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out                                                |
 | A page of the journal  | 200 entries with `limit`, 50 without it                                                                                              |
-| A note or a repair     | 1000 characters, on one line                                                                                                         |
+| A note                 | 1000 characters, on one line or several. A line ends with a line feed (`\n`) alone                                                   |
+| A repair               | 1000 characters, on one line                                                                                                         |
 | A part, serial, ticket | 100 characters each, on one line                                                                                                     |
 
 BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML. After a 500, a 502 or a 504, or with no answer at all, you cannot tell whether a write was saved: read the journal before you send it again.
@@ -819,8 +820,8 @@ make dev         # Vite dev server on http://localhost:5173
 | `make lab-clean`       | Stops the lab, drops its data and removes `lab/.render/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `make lab-image`       | Builds the lab's two images, the simulated site and BBUI's runtime image, each under a tag of this worktree's own (`bluebanquise-ui-lab-site:<hash>` and `bluebanquise-ui:lab-<hash>`). The lab targets that need them run it first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `make clean-lab-image` | Removes those two images                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `make lab-packs`       | Sends the same requests to the real BlueBanquise packs and to the lab, and fails on each difference that has no written reason. See [The real packs](#the-real-packs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `make lab-packs-up`    | The real packs and three small nodes on `127.0.0.1:18180`, to call their API and open their pages. One per machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `make lab-packs`       | Sends the same requests to the real BlueBanquise packs, those of `bluebanquise` and those of `user_interface`, and to the lab, and fails on each difference that has no written reason. `PACKS_FROM=<one of them>` compares with that one. See [The real packs](#the-real-packs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `make lab-packs-up`    | The real packs and three small nodes on `127.0.0.1:18180`, to call their API and open their pages: those of `bluebanquise`, or `PACKS_FROM=user_interface`. One per machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `make lab-packs-down`  | Stops them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `make clean-lab-packs` | Removes the images of the real packs and of their nodes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `make test-e2e`        | Playwright against the dev server (compose network, no host port needed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -900,18 +901,26 @@ When something is not up, open http://127.0.0.1:18080/lab/api/health. It checks 
 
 ## The real packs
 
-The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real federator and the real Supervision, Operation and Slurm packs, installed by their own roles at a pinned commit, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source: they play 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. It also checks [the rule that colors a host](#the-rule-of-the-general-state), which BBUI copies from the federator's page.
+The lab plays the BlueBanquise packs itself, and BBUI's live mode is written against it. `make lab-packs` checks that it answers as the real ones do. It runs the real federator and the real Supervision, Operation and Slurm packs, installed by their own roles, with three small nodes in containers and their simulated BMCs. No Slurm runs: `sinfo`, `squeue` and `scontrol` are stand-ins, written from Slurm's source: they play 25.11 without accounting. It sends the same requests to them and to the lab: the same logins, writes and mistakes, on hosts in the same state. It also checks [the rule that colors a host](#the-rule-of-the-general-state), which BBUI copies from the federator's page.
+
+The packs come from two repositories, each at a pinned commit, and the two count the same:
+
+- [`bluebanquise/bluebanquise`](https://github.com/bluebanquise/bluebanquise), which the sites install.
+- [`bluebanquise/user_interface`](https://github.com/bluebanquise/user_interface), where the packs are developed. It is ahead.
+
+BBUI has to work with both, so the run compares the lab with each, side by side, and fails when either differs. The `infrastructure` collection, which the packs need, comes from `bluebanquise` in both cases: `user_interface` does not have it.
 
 ```bash
-make build-image  # once: the comparison runs in the dev image
-make lab-packs    # the comparison: about four minutes once the images are built
+make build-image                          # once: the comparison runs in the dev image
+make lab-packs                            # both repositories: about four minutes once the images are built
+make lab-packs PACKS_FROM=user_interface  # one of them
 ```
 
-It publishes nothing and removes its containers when it ends. Run it when `lab/site/` or `src/sim/` changes what a pack answers, and when the pinned commit moves. What each side answered stays in `dist-lab/packs/`.
+It publishes nothing and removes its containers when it ends. Run it when `lab/site/` or `src/sim/` changes what a pack answers, and when a pinned commit moves. What each side answered stays in `dist-lab/packs/<repository>/`.
 
 ### Reading the report
 
-Each pack has its own report. The two sides hold different hosts at different times. So a field is compared by its type (a number, an empty string, a time that ends in `Z`), and by its value where the request or the state of the host sets it. A new difference looks like this:
+Each pack has its own report, and its first line names the repository and the commit. With both repositories, the reports come at the end, `bluebanquise` first. The two sides hold different hosts at different times. So a field is compared by its type (a number, an empty string, a time that ends in `Z`), and by its value where the request or the state of the host sets it. A new difference looks like this:
 
 ```text
 gpu-xid/host, gpu-lost/host
@@ -922,16 +931,16 @@ gpu-xid/host, gpu-lost/host
 
 The first line names the cases: a situation, then a request. They are in `lab/packs/cases/`, in `federator.ts`, `supervision.ts`, `operation.ts` and `slurm.ts`. The report calls the federator `cluster`, as in its address. The second line says what was compared (an answer, the end of a job, the events, the exporter's series or the `AUDIT` lines) and the field.
 
-The text of a console is not compared. No `conmand` runs, so the text of the real side is one that `lab/packs/` writes itself. In its place, each side says where the text starts: `from the start`, `what is new`, or empty when there is none. It is replaced before the files are written, so `dist-lab/packs/` does not hold the text either.
+The text of a console is not compared. No `conmand` runs, so the text of the real side is one that `lab/packs/` writes itself. In its place, each side says where the text starts: `from the start`, `what is new`, or empty when there is none. It is replaced before the files are written, so the files in `dist-lab/packs/` do not hold the text either.
 
 The run also fails when a case does not do what it says (the real pack gives another status than expected), when a side stops half way or lacks an answer, an event, a series or a log line that the case must give, when an exception matches nothing, and when the container of the packs or of the BMCs has stopped, even after the last answer. The calls that the BMCs refused and the command lines that Slurm's stand-ins refused are shown after the report and do not fail the run: a new version of the packs may ask for something that `lab/packs/node/bmc.py` or `lab/packs/image/slurm/lab-slurm` does not play.
 
 ### Settling a difference
 
 - **BBUI reads the field, or will:** fix the lab, with a unit test.
-- **BBUI does not, or the lab is ahead on purpose:** add an exception to the pack's list in `lab/packs/exceptions.ts`, with its reason. It holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
+- **BBUI does not, or the lab is ahead on purpose:** add an exception to the pack's list in `lab/packs/exceptions.ts`, with its reason. The pack's list serves both repositories; what only `user_interface` answers goes in `USER_INTERFACE`, in the same file. An exception holds the cases, the field and both sides. `*` stands for one segment of a case or of a path.
 
-An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `<pack>.real.json` and `<pack>.lab.json`, for `cluster` (the federator), `supervision`, `operation` and `slurm`, from `dist-lab/packs/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container.
+An exception covers that difference alone: another value on either side is a new difference. After a change to the cases or the exceptions, record the run again: copy `<pack>.real.json` and `<pack>.lab.json`, for `cluster` (the federator), `supervision`, `operation` and `slurm`, from `dist-lab/packs/bluebanquise/` to `lab/packs/recorded/`, and the `AUDIT` lines of `packs.log` and `site.log`, then run `make format`. `make check` compares that recorded run, with no container, and adds to it what `user_interface` answers more.
 
 ### The rule of the general state
 
@@ -940,13 +949,13 @@ The federator's page works out the general state of a host in the browser: the m
 - **A line differs:** upstream changed the rule. Change `src/data/rules.ts` first, then `BBUI_ANSWERS` in `lab/packs/rule.ts`, which a unit test holds to it.
 - **`the federator's page has no hostState any more`:** upstream renamed the function or wrote it otherwise. Read the page, then fix `lab/packs/rule.ts`, and the rule too if it changed.
 
-### Moving the pinned commit
+### Moving a pinned commit
 
-The commit is `PACKS_COMMIT` in `lab/packs/packs.sh`, and nowhere else. Change it, run `make lab-packs`, and settle what the new version changes. The versions of the packages are fixed too, in the two Dockerfiles of `lab/packs/`. A package that has left its repository fails the build with its name.
+The commits are `PACKS_COMMIT` (`bluebanquise`) and `USER_INTERFACE_COMMIT` in `lab/packs/packs.sh`, and nowhere else. Change one, run `make lab-packs`, and settle what the new version changes. The same file has the commits of the two public Ansible collections that the roles use, `ansible.posix` and `community.general`: they come from GitHub too, so the build does not need Ansible Galaxy. The versions of the packages are fixed too, in the two Dockerfiles of `lab/packs/`. A package that has left its repository fails the build with its name. When `bluebanquise` takes in what `user_interface` had first, the run shows it as new differences on that side: move their exceptions from `USER_INTERFACE` to the pack's list, or have the lab answer the same.
 
 ### Trying a changed probe
 
-`PACKS_DIR` builds from a clone of BlueBanquise instead of the pinned commit, and mounts its probe scripts. An edited probe is used by the next pass, with no new build:
+`PACKS_DIR` builds from a clone of either repository instead of a pinned commit, and mounts its probe scripts. The comparison is then with that clone alone. An edited probe is used by the next pass, with no new build:
 
 ```bash
 make lab-packs-up PACKS_DIR=../bluebanquise
@@ -970,7 +979,7 @@ The probe scripts are the real ones. The commands they call on a node (`dmesg`, 
 
 ### Memory
 
-The limits of the comparison's containers add up to 1.88 GiB. The packs' container peaked at 234 MiB during a run, at 321 MiB under a burst of logins to one pack, and at 707 MiB under bursts to the four at once.
+The limits of the comparison's containers add up to 1.88 GiB for one repository, so 3.75 GiB for both. Read every five seconds or so, the sixteen containers of a run with both used 764 MiB at most. The packs' container peaked at 234 MiB during a run, at 321 MiB under a burst of logins to one pack, and at 707 MiB under bursts to the four at once.
 
 ## CI and release
 

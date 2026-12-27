@@ -1,9 +1,11 @@
 # The real BlueBanquise packs on mg1, for make lab-packs: their daemons and their Apache, installed by
 # their own roles. A local image, never pushed: it holds an SSH key made during the build. The commit
-# comes from lab/packs/packs.sh, as the named context `collections`.
+# of each collection comes from lab/packs/packs.sh, as the named contexts `ansible-posix`,
+# `community-general`, `infrastructure` and `management`.
 #
-# The versions are fixed, but for what pip and dnf bring as dependencies. A package that leaves its repository fails the build with its name: move
-# the pin. The BlueBanquise repository serves its latest release only.
+# The versions are fixed, but for what pip and dnf bring as dependencies. A package that leaves its
+# repository fails the build with its name: move the pin. The BlueBanquise repository
+# serves its latest release only.
 FROM rockylinux/rockylinux:9@sha256:bb5755f96bec05ff26165e779ec843d7167544be9e50770508f307019a6d05c4
 
 RUN curl -sSf -o /etc/yum.repos.d/bluebanquise.repo https://bluebanquise.com/repository/releases/latest/el9/x86_64/bluebanquise/bluebanquise.repo \
@@ -21,11 +23,16 @@ RUN curl -sSf -o /etc/yum.repos.d/bluebanquise.repo https://bluebanquise.com/rep
 RUN python3.12 -m venv /opt/ansible \
  && /opt/ansible/bin/pip install --no-cache-dir --quiet ansible-core==2.21.7
 
-# The two public collections are those the roles use: infrastructure's others are left out.
-COPY --from=collections infrastructure /src/infrastructure
-COPY --from=collections management /src/management
-RUN /opt/ansible/bin/ansible-galaxy collection install ansible.posix:==2.2.2 community.general:==14.1.0 \
- && /opt/ansible/bin/ansible-galaxy collection install --no-deps /src/infrastructure /src/management
+# The two public collections are those the roles use: infrastructure's others are left out. Before the
+# packs, so that another version of those does not install them again. --no-deps, here and below, keeps
+# ansible-galaxy off its server. It leaves out community.library_inventory_filtering_v1, which
+# only an inventory plugin of community.general uses.
+COPY --from=ansible-posix . /src/ansible.posix
+COPY --from=community-general . /src/community.general
+RUN /opt/ansible/bin/ansible-galaxy collection install --no-deps /src/ansible.posix /src/community.general
+COPY --from=infrastructure . /src/infrastructure
+COPY --from=management . /src/management
+RUN /opt/ansible/bin/ansible-galaxy collection install --no-deps /src/infrastructure /src/management
 
 # The user that Slurm's role asks for, and stand-ins for the three commands its pack runs.
 RUN useradd --system --shell /sbin/nologin slurm

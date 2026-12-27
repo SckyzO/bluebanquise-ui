@@ -359,7 +359,7 @@ function What({ entry }: { entry: JournalEntry }) {
           </Link>{' '}
         </>
       )}
-      {said.join(', ')}
+      <span className="whitespace-pre-line">{said.join(', ')}</span>
     </span>
   );
 }

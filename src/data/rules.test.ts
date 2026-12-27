@@ -100,6 +100,21 @@ describe('on-fail command', () => {
     expect(drainsNode('scontrol update nodename=c001 state=resume')).toBe(false);
     expect(drainsNode('/bin/notify state=drain')).toBe(false);
   });
+
+  it("drains a node when it calls the Slurm pack's own command to drain, as its README gives it", () => {
+    const node = '/usr/lib/bluebanquise/bluebanquise-slurm/bluebanquise-slurm-node';
+    expect(
+      drainsNode(
+        `sudo -n -u slurm ${node} drain "$SUPERVISION_HOST" "supervision: $SUPERVISION_PROBES"`
+      )
+    ).toBe(true);
+    expect(drainsNode(`sudo -n -u slurm "${node}" drain c001 "dmesg"`)).toBe(true);
+    expect(drainsNode(`sudo -n -u slurm ${node} resume c001`)).toBe(false);
+    expect(drainsNode(`sudo -n -u slurm ${node} status`)).toBe(false);
+    // `drain` is the name of a node here, not the action.
+    expect(drainsNode(`sudo -n -u slurm ${node} resume drain c001`)).toBe(false);
+    expect(drainsNode('/bin/notify drain c001')).toBe(false);
+  });
 });
 
 describe('where a probe runs', () => {

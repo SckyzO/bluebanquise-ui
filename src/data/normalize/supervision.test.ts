@@ -306,6 +306,19 @@ describe('fromSupervisionHost', () => {
     expect(sshOf(null)).toMatchObject({ id: 'ssh', ok: null, output: '' });
   });
 
+  it('gives why SSH failed, when the pack says it', () => {
+    const outputOf = (ssh: boolean, ssh_error: string | null) => {
+      const read = detail();
+      Object.assign(read.probes!, { ssh, ssh_error });
+      return fromSupervisionHost(read, config).probes[0].output;
+    };
+    const why =
+      'Host key verification failed. (host key changed: run "bluebanquise-supervision …")';
+    expect(outputOf(false, why)).toBe(why);
+    expect(outputOf(false, null)).toBe('SSH connection to the host failed');
+    expect(outputOf(true, null)).toBe('');
+  });
+
   it('gives no gate to a host with check_bmc only', () => {
     const bmc = fromSupervisionConfig(wireConfig({ probes: { check_bmc: set(null) } }));
     expect(fromSupervisionHost(detail(), bmc).probes.map((p) => p.id)).toEqual(['check_bmc']);
