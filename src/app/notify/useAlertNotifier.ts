@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
+import { createLasting } from '../../data/lasting';
 import type { Alert, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { useRun } from '../directorContext';
@@ -17,7 +18,9 @@ const SOUND_GAP_MS = 600;
 const MAX_SOUNDS = 5;
 
 const selectAlerts = (s: Snapshot) => s.alerts;
-const selectAnswered = (s: Snapshot) => s.reads.alerts.asOf !== null;
+const selectAlertsAt = (s: Snapshot) => s.reads.alerts.asOf;
+const selectRuleAlerts = (s: Snapshot) => s.ruleAlerts;
+const selectPrometheusAt = (s: Snapshot) => s.reads.pending.asOf;
 const selectHosts = (s: Snapshot) => s.hosts;
 
 export type NotificationSupport = 'granted' | 'denied' | 'default' | 'needs-https' | 'unsupported';
@@ -67,13 +70,15 @@ export function showNotification(
  * new alert opens a fixed window and the alerts of the window go out as one burst when it closes.
  * Nothing runs while both switches are off, nor before the alerts have answered. Their first answer,
  * like a new run of the demo (the Director's reset or step back), starts afresh: the alerts it
- * brings are not new ones.
+ * brings are not new ones. Nor are those of an Alertmanager that restarts (data/lasting.ts).
  */
 export function useAlertNotifier(): void {
   const { browser, sound, from, group } = usePreferences().preferences.notifications;
   const enabled = browser || sound;
   const alerts = useSnapshot(selectAlerts);
-  const answered = useSnapshot(selectAnswered);
+  const alertsAt = useSnapshot(selectAlertsAt);
+  const ruleAlerts = useSnapshot(selectRuleAlerts);
+  const prometheusAt = useSnapshot(selectPrometheusAt);
   const hosts = useSnapshot(selectHosts);
   const navigate = useNavigate();
   const run = useRun();
@@ -82,6 +87,8 @@ export function useAlertNotifier(): void {
   // notifying started (at the first answer of the alerts, or when a switch turned on). null until
   // then, and while both switches are off.
   const seen = useRef<Set<string> | null>(null);
+  // Follows the firing alerts over a restart of Alertmanager; it starts and ends with `seen`.
+  const lasting = useRef<ReturnType<typeof createLasting> | null>(null);
   // The open window: the alerts it gathered, and the timer that closes it.
   const gathered = useRef<Alert[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -122,12 +129,19 @@ export function useAlertNotifier(): void {
       timer.current = undefined;
       gathered.current = [];
       seen.current = null;
+      lasting.current = null;
     };
   }, [enabled, run]);
 
   useEffect(() => {
-    if (!enabled || !answered) return;
-    const firing = alerts.filter((a) => a.state === 'firing');
+    if (!enabled || alertsAt === null) return;
+    lasting.current ??= createLasting();
+    const still = lasting.current({
+      alerts,
+      ruleAlerts,
+      reads: { alerts: { asOf: alertsAt }, pending: { asOf: prometheusAt } },
+    });
+    const firing = still.alerts.filter((a) => a.state === 'firing');
     firingKeys.current = new Set(firing.map(notifiedKey));
     if (seen.current === null) {
       seen.current = new Set(firing.map(notifiedKey));
@@ -158,7 +172,7 @@ export function useAlertNotifier(): void {
       rememberNotified(closed.map(notifiedKey), Date.now());
       if (burst.length > 0) send([burst]);
     }, WINDOW_MS);
-  }, [alerts, answered, enabled, run, from, group]);
+  }, [alerts, alertsAt, ruleAlerts, prometheusAt, enabled, run, from, group]);
 
   // After a reload the browser lets the sound start only in a gesture: a click, a touch or a key
   // anywhere on the page starts it.

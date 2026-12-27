@@ -2,6 +2,7 @@
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
 import { jobTitle } from './actionNames';
+import { createLasting, type AlertReads } from './lasting';
 import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
@@ -44,9 +45,8 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
 }
 
 /** The part of a snapshot the feed reads. */
-type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'> & {
-  reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'>;
-};
+type Observed = Pick<Snapshot, 'now' | 'actions'> &
+  AlertReads & { reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'> };
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
@@ -54,7 +54,8 @@ type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'> & {
  * takes one that nobody will see, of which only the part the feed reads is made.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
-  // The alerts of the last read, null until their first answer.
+  const lasting = createLasting();
+  // The alerts of the last read, with those that still fire, null until their first answer.
   let prev: Alert[] | null = null;
   const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
@@ -68,18 +69,23 @@ export function createFeed(caps: { events: number; notifications: number }) {
     if (list.length > cap) list.length = cap;
   };
 
-  function resolve(resolved: Alert[], now: number) {
-    const byName = new Map<string, string[]>();
+  /** One event for the alerts of a name that left at the same time, `ended`, and dated so. */
+  function resolve(resolved: Alert[], ended: ReadonlyMap<string, number>, now: number) {
+    const together = new Map<string, { name: string; ts: number; alerts: Alert[] }>();
     for (const a of resolved) {
-      byName.set(a.name, [...(byName.get(a.name) ?? []), a.host ?? '']);
+      const ts = ended.get(a.fp) ?? now;
+      const key = `${ts}|${a.name}`;
+      const one = together.get(key) ?? { name: a.name, ts, alerts: [] };
+      one.alerts.push(a);
+      together.set(key, one);
     }
-    for (const [name, list] of byName) {
-      const hosts = list.filter((h) => h !== '');
+    for (const { name, ts, alerts } of together.values()) {
+      const hosts = hostsOf(alerts);
       push(
         alertEvents,
         {
           id: `alertmanager/${next++}`,
-          ts: now,
+          ts,
           host: hosts.length === 1 ? hosts[0] : null,
           src: 'alertmanager',
           kind: 'Resolved',
@@ -133,11 +139,21 @@ export function createFeed(caps: { events: number; notifications: number }) {
     );
   }
 
-  function noteAlerts(alerts: Alert[], now: number) {
+  function noteAlerts(read: AlertReads, now: number) {
+    const { alerts, ended } = lasting(read);
     // The alerts of the first answer fired before it: no event, no notification.
     if (prev !== null) {
-      const { fired, resolved } = alertTransitions(prev, alerts);
-      resolve(resolved, now);
+      // One that resolved and fired again since it was last seen is in both.
+      const hasEnded = (a: Alert) => ended.has(a.fp);
+      const { resolved } = alertTransitions(
+        prev,
+        alerts.filter((a) => !hasEnded(a))
+      );
+      const { fired } = alertTransitions(
+        prev.filter((a) => !hasEnded(a)),
+        alerts
+      );
+      resolve(resolved, ended, now);
       for (const a of fired) {
         const group = groups.get(a.name) ?? { since: now, keys: new Set(), fps: new Set() };
         group.keys.add(alertKey(a));
@@ -173,8 +189,9 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   // Each starts with its own first answer: an empty list before it says nothing.
-  function note({ now, reads, alerts, actions }: Observed): void {
-    if (reads.alerts.asOf !== null) noteAlerts(alerts, now);
+  function note(read: Observed): void {
+    const { now, reads, actions } = read;
+    if (reads.alerts.asOf !== null) noteAlerts(read, now);
     const answered: PackId[] = [
       // It has no list of jobs on a real site: only the demo's are here, from the first snapshot.
       'supervision',

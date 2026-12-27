@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readsAt } from './fixtures/snapshot';
+import { asRuleAlert, readsAt } from './fixtures/snapshot';
 import type { ActionJob, Alert, ClusterEvent, Snapshot } from './model';
 import { createFeed, GROUP_WAIT_MS } from './feed';
 
@@ -411,6 +411,204 @@ describe('createFeed events', () => {
     expect(a.events.map((e) => e.kind)).toEqual(['Resolved', 'Error']);
     expect(b.events.map((e) => e.id)).toEqual(a.events.map((e) => e.id));
     expect(new Set(b.events.map((e) => e.id)).size).toBe(2);
+  });
+});
+
+/**
+ * A live site: Alertmanager and Prometheus are read apart. `firing` is what Prometheus says fires
+ * in its answer of `promAt`, which is by default that of `t`.
+ */
+const site = (t: number, alerts: Alert[], firing: Alert[], promAt: number | null = t) => {
+  const s = snap(t, alerts);
+  s.reads.pending = { asOf: promAt === null ? null : T0 + promAt * 1000, failure: null };
+  return { ...s, ruleAlerts: firing.map(asRuleAlert) };
+};
+
+describe('createFeed when Alertmanager restarts', () => {
+  // The three answers seen in the lab: 26 alerts, 9 of them, then 21.
+  const before = [
+    ...downs(20),
+    ...['c101', 'c102', 'c103'].map((host) => alert('DemoGPUXidError', host)),
+    ...['c111', 'c112', 'c113'].map((host) => alert('DemoHostDown', host)),
+  ];
+  const said = ({ events, notifications }: Snapshot) => ({
+    events: events.map((e) => e.text),
+    notifications: notifications.map((n) => n.title),
+  });
+  const NOTHING = { events: [], notifications: [] };
+
+  it('tells of none of the alerts that Prometheus still fires', () => {
+    const feed = createFeed(CAPS);
+    const back = before.slice(5);
+    expect(before).toHaveLength(26);
+    expect(back).toHaveLength(21);
+    feed.observe(site(0, before, before));
+    expect(said(feed.observe(site(10, before.slice(0, 9), before)))).toEqual(NOTHING);
+    expect(said(feed.observe(site(20, back, before)))).toEqual(NOTHING);
+    expect(said(feed.observe(site(30, before, before)))).toEqual(NOTHING);
+    expect(said(feed.observe(site(40, before, before)))).toEqual(NOTHING);
+  });
+
+  it('tells of none when they come back before Prometheus is read again', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, before, before));
+    // A tab in the background: Prometheus answered last before the restart.
+    for (const [t, alerts] of [
+      [10, before.slice(0, 9)],
+      [20, before.slice(5)],
+      [30, before],
+      [200, before],
+    ] as const) {
+      expect(said(feed.observe(site(t, alerts, before, 0)))).toEqual(NOTHING);
+    }
+  });
+
+  it('knows an alert again whose start time is another one, but before it was last seen', () => {
+    const feed = createFeed(CAPS);
+    const [a] = downs(1);
+    // Prometheus restarted too, earlier: Alertmanager had kept the first start time.
+    const later = { ...a, since: T0 + 50_000 };
+    feed.observe(site(100, [a], [a]));
+    feed.observe(site(110, [], [a], 100));
+    expect(said(feed.observe(site(120, [later], [a], 100)))).toEqual(NOTHING);
+    expect(said(feed.observe(site(130, [later], [a], 100)))).toEqual(NOTHING);
+  });
+
+  it('writes that one of them resolved as soon as Prometheus fires it no more', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, before, before));
+    feed.observe(site(10, [], before));
+    const out = feed.observe(site(25, before.slice(1), before.slice(1)));
+    expect(said(out)).toEqual({ events: ['NodeDown resolved on c001'], notifications: [] });
+  });
+
+  it('notifies an alert that had just fired, and tells it once', () => {
+    const feed = createFeed(CAPS);
+    const [a] = downs(1);
+    feed.observe(site(0, [], []));
+    feed.observe(site(1, [a], [a]));
+    // The wait of the group ends while Alertmanager is empty.
+    expect(said(feed.observe(site(5, [], [a]))).notifications).toEqual(['NodeDown firing']);
+    expect(said(feed.observe(site(15, [a], [a]))).notifications).toHaveLength(1);
+    expect(said(feed.observe(site(25, [a], [a]))).notifications).toHaveLength(1);
+  });
+});
+
+describe('createFeed when an alert resolves on a live site', () => {
+  const [a] = downs(1);
+  const again = { ...a, since: T0 + 18_000 };
+  const kinds = (s: Snapshot) => s.events.map((e) => e.kind);
+
+  it('waits for an answer of Prometheus later than that of Alertmanager', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [a], [a]));
+    // The answer of Prometheus is of before: it still has the alert.
+    expect(kinds(feed.observe(site(10, [], [a], 5)))).toEqual([]);
+    const out = feed.observe(site(20, [], [], 20));
+    expect(kinds(out)).toEqual(['Resolved']);
+    // Dated of when it left, not of when it was known.
+    expect(out.events[0].ts).toBe(T0 + 10_000);
+    expect(kinds(feed.observe(site(30, [], [], 20)))).toEqual(['Resolved']);
+  });
+
+  it('notifies it when it fires again', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [a], [a]));
+    feed.observe(site(10, [], []));
+    feed.observe(site(20, [again], [again]));
+    const out = feed.observe(site(30, [again], [again]));
+    expect(kinds(out)).toEqual(['Firing', 'Resolved']);
+    expect(out.notifications).toHaveLength(1);
+  });
+
+  it('notifies it when it fires again before Prometheus is read', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [a], [a]));
+    feed.observe(site(10, [], [a], 5));
+    // It started after it was last seen firing: it did resolve in between.
+    expect(kinds(feed.observe(site(20, [again], [a], 5)))).toEqual(['Resolved']);
+    const out = feed.observe(site(30, [again], [a], 5));
+    expect(kinds(out)).toEqual(['Firing', 'Resolved']);
+    expect(out.notifications).toHaveLength(1);
+  });
+
+  it.each([
+    ['has never answered', null, []],
+    ['answers no more', 10, [a]],
+  ])('waits two minutes when Prometheus %s', (_, promAt, firing) => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [a], firing, promAt));
+    feed.observe(site(10, [], firing, promAt));
+    expect(kinds(feed.observe(site(129, [], firing, promAt)))).toEqual([]);
+    const out = feed.observe(site(130, [], firing, promAt));
+    expect(kinds(out)).toEqual(['Resolved']);
+    expect(out.events[0].ts).toBe(T0 + 10_000);
+  });
+
+  it('says once that several resolved, whenever each was known to', () => {
+    const feed = createFeed(CAPS);
+    const three = downs(3);
+    feed.observe(site(0, three, three));
+    feed.observe(site(10, [three[2]], three, 5));
+    const out = feed.observe(site(20, [], [], 20));
+    expect(out.events.map((e) => [e.text, e.ts])).toEqual([
+      ['NodeDown resolved on c003', T0 + 20_000],
+      ['NodeDown resolved on c[001-002]', T0 + 10_000],
+    ]);
+  });
+});
+
+describe('createFeed, for an alert that Prometheus never gave', () => {
+  // From another Prometheus, the rules of Loki or amtool; or its labels are rewritten on the way.
+  const [a] = downs(1);
+  const foreign: Alert = { ...a, fp: 'foreign', name: 'BackupLate', host: null };
+
+  it('waits two minutes, whatever Prometheus answers', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [foreign, a], [a]));
+    expect(feed.observe(site(10, [a], [a])).events).toEqual([]);
+    expect(feed.observe(site(129, [a], [a])).events).toEqual([]);
+    const out = feed.observe(site(130, [a], [a]));
+    expect(out.events.map((e) => [e.text, e.ts])).toEqual([['BackupLate resolved', T0 + 10_000]]);
+  });
+
+  it('says nothing when it comes back before', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [foreign, a], [a]));
+    feed.observe(site(10, [], [a]));
+    for (const t of [40, 50, 200]) {
+      const out = feed.observe(site(t, [foreign, a], [a]));
+      expect(out.events).toEqual([]);
+      expect(out.notifications).toEqual([]);
+    }
+  });
+});
+
+describe('createFeed, for two sensors of one host', () => {
+  const sensor = (name: string): Alert => ({
+    ...alert('SensorHot', 'c001'),
+    fp: name,
+    labels: { alertname: 'SensorHot', sensor: name },
+  });
+  const [one, two] = [sensor('CPU1'), sensor('CPU2')];
+
+  it('writes Resolved once, when the last of them has resolved', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [one, two], [one, two]));
+    expect(feed.observe(site(10, [two], [two])).events).toEqual([]);
+    expect(feed.observe(site(20, [two], [two])).events).toEqual([]);
+    const out = feed.observe(site(30, [], []));
+    expect(out.events.map((e) => e.text)).toEqual(['SensorHot resolved on c001']);
+  });
+
+  it('says nothing when Alertmanager restarts after one of them resolved', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [one, two], [one, two]));
+    feed.observe(site(10, [], [two]));
+    feed.observe(site(20, [two], [two]));
+    const out = feed.observe(site(30, [two], [two]));
+    expect(out.events).toEqual([]);
+    expect(out.notifications).toEqual([]);
   });
 });
 
