@@ -115,10 +115,8 @@ export function Palette({
 
   // Cosmos gives the focus back to what had it when the palette opened, and so does a dialog that
   // an item opens. Two cases are left to the palette.
-  // A dialog that opens in the update that closes the palette has the focus on its close button and
-  // not on its field, in a production build (Cosmos 0.19.0, docs/cosmos-ports.md). What an item
-  // opens waits until the palette has closed, and so does a jump: the leave guard of Settings may
-  // stop it with a dialog.
+  // A jump waits until the palette has closed: the leave guard of Settings may stop it with a
+  // dialog.
   const afterClose = useRef<(() => void) | null>(null);
   const jumpTo = useRef<string | null>(null);
   useEffect(() => {
@@ -158,8 +156,8 @@ export function Palette({
     close();
   };
   const choose = (item: MenuItem) => {
-    afterClose.current = () => setRequest({ item });
     close();
+    setRequest({ item });
   };
 
   // The value is what cmdk filters on: the typed set stays in it, so the actions never vanish.
@@ -306,8 +304,8 @@ export function Palette({
                 icon={Keyboard}
                 value="help Keyboard shortcuts keys ?"
                 onSelect={() => {
-                  afterClose.current = onShowShortcuts;
                   close();
+                  onShowShortcuts();
                 }}
               >
                 Keyboard shortcuts

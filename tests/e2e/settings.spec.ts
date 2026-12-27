@@ -477,7 +477,16 @@ test.describe('on a phone', () => {
     await pickLook(section, 'Mixed', 'Shape', 'Circle');
     await page.keyboard.press('Escape');
     await section.getByRole('button', { name: 'Reset Slurm to the preset' }).click();
-    await expect(section.getByRole('combobox', { name: 'Layer menu' })).toBeFocused();
+    await expect(section.getByRole('combobox', { name: 'Layer' })).toBeFocused();
+  });
+
+  test('the layer menu names the layer that has a warning', async ({ page }) => {
+    const section = await openStyleSection(page);
+    const menu = section.getByRole('combobox', { name: 'Layer' });
+    await expect(menu.getByRole('option', { name: /warning/ })).toHaveCount(0);
+    await pickLook(section, 'Mixed', 'Fill', 'Solid');
+    await page.keyboard.press('Escape');
+    await expect(menu.getByRole('option', { name: /warning/ })).toHaveText(['Slurm (warning)']);
   });
 });
 

@@ -442,6 +442,17 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(names()).toEqual(before);
   });
 
+  it('comes back from the Groups tab with every host still on one page', async () => {
+    await open('/hosts');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(names()).toHaveLength(488);
+    fireEvent.click(tab(/^Groups/));
+    fireEvent.click(tab(/^Hosts/));
+    expect(names()).toHaveLength(488);
+    fireEvent.click(screen.getByRole('button', { name: 'Show paginated' }));
+    expect(names()).toHaveLength(50);
+  });
+
   it('opens a group from the Groups tab without the column filters, in the same order', async () => {
     await open('/hosts');
     pickSlurm('Not a Slurm node');
