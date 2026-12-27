@@ -52,10 +52,71 @@ describe('useWindow', () => {
     act(() => setWindowWidth(1280));
     expect(seen()).toEqual({ phone: false, roomy: false, wide: false });
   });
+
+  // An A4 page in portrait.
+  const PAPER = 794;
+
+  it.each([
+    [1920, { phone: false, roomy: true, wide: true }],
+    [1440, { phone: false, roomy: true, wide: false }],
+    [390, { phone: true, roomy: true, wide: true }],
+  ])('keeps its answer through a print, at %i px', (px, expected) => {
+    setWindowWidth(px);
+    render(<Probe />);
+    expect(seen()).toEqual(expected);
+    act(() => setWindowWidth(PAPER, 'print'));
+    expect(seen()).toEqual(expected);
+    act(() => setWindowWidth(px));
+    expect(seen()).toEqual(expected);
+  });
+
+  it('keeps its answer when it draws again on paper', () => {
+    setWindowWidth(1920);
+    const { rerender } = render(<Probe key="before" />);
+    act(() => setWindowWidth(PAPER, 'print'));
+    rerender(<Probe key="new" />);
+    expect(seen()).toEqual({ phone: false, roomy: true, wide: true });
+  });
+
+  it('follows the window again after a print', () => {
+    setWindowWidth(1920);
+    render(<Probe />);
+    act(() => setWindowWidth(PAPER, 'print'));
+    act(() => setWindowWidth(1920));
+    act(() => setWindowWidth(1440));
+    expect(seen()).toEqual({ phone: false, roomy: true, wide: false });
+    act(() => setWindowWidth(390));
+    expect(seen().phone).toBe(true);
+  });
+
+  it.each([
+    // No width query changes when the first one closes: the paper gave the same answers.
+    [1920, 1280, { phone: false, roomy: false, wide: false }],
+    [1280, 1920, { phone: false, roomy: true, wide: true }],
+    [1920, 390, { phone: true, roomy: true, wide: true }],
+  ])(
+    'sees, once the print dialog closes, a window that went from %i to %i px under it',
+    (before, after, expected) => {
+      setWindowWidth(before);
+      render(<Probe />);
+      act(() => setWindowWidth(PAPER, 'print'));
+      act(() => setWindowWidth(after));
+      expect(seen()).toEqual(expected);
+    }
+  );
+
+  it('reads the width of the paper when it never saw the screen', async () => {
+    vi.resetModules();
+    const fresh = await import('./widths');
+    const First = () => <output>{JSON.stringify(fresh.useWindow())}</output>;
+    setWindowWidth(PAPER, 'print');
+    render(<First />);
+    expect(seen()).toEqual({ phone: false, roomy: false, wide: false });
+  });
 });
 
 describe('the window of the tests', () => {
-  it('answers widths in px and in rem, and nothing else', () => {
+  it('answers widths in px and in rem, print, and nothing else', () => {
     setWindowWidth(640);
     const matches = (query: string) => window.matchMedia(query).matches;
     expect(matches('(min-width: 40rem)')).toBe(true);
@@ -63,6 +124,12 @@ describe('the window of the tests', () => {
     expect(matches('(max-width: 640px)')).toBe(true);
     expect(matches('(max-width: 639px)')).toBe(false);
     expect(matches('(prefers-color-scheme: dark)')).toBe(false);
+    expect(matches('print')).toBe(false);
+    setWindowWidth(794, 'print');
+    expect(matches('print')).toBe(true);
+    expect(matches('(min-width: 1600px)')).toBe(false);
+    setWindowWidth(1600);
+    expect(matches('print')).toBe(false);
   });
 
   it('tells a listener only when the answer to its query changes, until it is removed', () => {

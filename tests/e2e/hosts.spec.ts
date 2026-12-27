@@ -100,6 +100,49 @@ test.describe('at 1280x720, too low for the least frame', () => {
   });
 });
 
+test.describe('at 1920x1080', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  // The paper is narrower than the widths that take Supervision and Group away.
+  test('a print keeps the filter and the sort of the columns a narrow window has not', async ({
+    page,
+  }) => {
+    await open(page);
+    await list(page).getByRole('button', { name: 'Filter Supervision' }).click();
+    await page.getByRole('checkbox', { name: 'Error', exact: true }).check();
+    await page.keyboard.press('Escape');
+    await list(page).getByRole('button', { name: 'Group', exact: true }).click();
+    const rows = list(page).locator('tbody tr');
+    const sorted = list(page).getByRole('columnheader', { name: 'Group' });
+    await expect(sorted).toHaveAttribute('aria-sort', 'ascending');
+    const before = await rows.allInnerTexts();
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.length).toBeLessThan(50);
+
+    /** For the start and the end of the print: whether it is on, and whether the page is as wide. */
+    type Seen = { printing: boolean; wide: boolean }[];
+    const seen = await page.evaluateHandle(() => {
+      const seen: Seen = [];
+      const print = matchMedia('print');
+      print.addEventListener('change', () => {
+        seen.push({ printing: print.matches, wide: matchMedia('(min-width: 1400px)').matches });
+      });
+      return seen;
+    });
+    await page.pdf({ format: 'A4' });
+    await expect
+      .poll(() => seen.jsonValue())
+      .toEqual([
+        { printing: true, wide: false },
+        { printing: false, wide: true },
+      ]);
+    await expect(rows).toHaveCount(before.length);
+    expect(await rows.allInnerTexts()).toEqual(before);
+    await expect(sorted).toHaveAttribute('aria-sort', 'ascending');
+    await expect(list(page).getByRole('button', { name: 'Clear all' })).toBeVisible();
+  });
+});
+
 test.describe('at 1440x900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

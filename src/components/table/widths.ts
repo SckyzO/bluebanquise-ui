@@ -2,15 +2,30 @@
 import { useSyncExternalStore } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 
+/**
+ * Whether the window is at least `px` wide. A browser prints by laying the page out at the width of
+ * the paper: the answer stays the screen's meanwhile, or a print would take columns away, and the
+ * reader's filters with them.
+ */
 function widerThan(px: number) {
   const query = `(min-width: ${px}px)`;
+  let onScreen: boolean | undefined;
   return {
     subscribe: (listener: () => void) => {
-      const list = window.matchMedia(query);
-      list.addEventListener('change', listener);
-      return () => list.removeEventListener('change', listener);
+      // `print` too: a window resized under the print dialog can be, by its end, on the paper's side
+      // of the width, which then tells of no change.
+      const lists = [query, 'print'].map((q) => window.matchMedia(q));
+      for (const list of lists) list.addEventListener('change', listener);
+      return () => {
+        for (const list of lists) list.removeEventListener('change', listener);
+      };
     },
-    matches: () => window.matchMedia(query).matches,
+    matches: () => {
+      if (onScreen === undefined || !window.matchMedia('print').matches) {
+        onScreen = window.matchMedia(query).matches;
+      }
+      return onScreen;
+    },
   };
 }
 

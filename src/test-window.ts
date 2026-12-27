@@ -3,10 +3,12 @@
 const WIDTH_QUERY = /^\((min|max)-width:\s*([\d.]+)(px|rem)\)$/;
 
 let width = 0;
+let printing = false;
 // One per listener: tells it the answer to its query, when that answer changes.
 const listening = new Set<() => void>();
 
 function answer(query: string): boolean {
+  if (query === 'print') return printing;
   const asked = WIDTH_QUERY.exec(query);
   if (!asked) return false;
   const [, bound, value, unit] = asked;
@@ -39,9 +41,13 @@ function matchMedia(query: string) {
   };
 }
 
-/** Makes the window `px` wide: `matchMedia` answers the width queries for it, and no other. */
-export function setWindowWidth(px: number): void {
+/**
+ * Makes the window `px` wide, or, on `print`, lays the page out for a paper that wide, as a browser
+ * does until the next call. `matchMedia` answers the width queries and `print` for it, and no other.
+ */
+export function setWindowWidth(px: number, media: 'screen' | 'print' = 'screen'): void {
   width = px;
+  printing = media === 'print';
   // The setup also runs for the tests in Node, which have no window.
   if (typeof window !== 'undefined') {
     window.matchMedia = matchMedia as unknown as typeof window.matchMedia;
