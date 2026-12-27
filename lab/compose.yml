@@ -180,6 +180,8 @@ services:
       BBUI_LISTEN: 0.0.0.0:8099
       BBUI_BASE_PATH: /webui/bbui/
       BBUI_CLUSTER_NAME: lab
+      # Apache, whose address docker gives. Nobody else is on this network but the site and the runners.
+      BBUI_TRUSTED_PROXY: 0.0.0.0/0
       # The federator's host list, through Apache, as on a site: a write names a host it has.
       BBUI_PACKS_URL: http://apache/webui
       BBUI_ALERTMANAGER_API: http://alertmanager:9093

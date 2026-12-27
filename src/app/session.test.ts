@@ -353,3 +353,136 @@ describe('a hidden tab', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('too many failed logins', () => {
+  const sentence = (seconds: number) =>
+    `Too many failed logins from 192.0.2.10, try again in ${seconds} seconds`;
+  const limited = (seconds: number) => () =>
+    new Response(JSON.stringify({ error: sentence(seconds) }), {
+      status: 429,
+      headers: { 'Retry-After': `${seconds}` },
+    });
+  /** A block told now, to end in `seconds`. */
+  const block = (seconds: number) => ({
+    reason: 'Too many failed logins from 192.0.2.10',
+    until: Date.now() + seconds * 1000,
+  });
+  const open = (fetch: typeof globalThis.fetch, hidden = SHOWN, onFailure = vi.fn()) =>
+    openSession({ basePath: '/', fetch, onFailure, hidden });
+
+  it('are told as BBUI says them before the first answer', async () => {
+    const onFailure = vi.fn();
+    const [first, second] = [block(8), block(5 + 3)];
+    const opening = open(server(limited(8), limited(3), bad, akim), SHOWN, onFailure);
+    await pass(15_000);
+    expect(onFailure.mock.calls).toEqual([[first], [second], []]);
+    // The same one, for the page to say the same time.
+    expect(onFailure.mock.calls[1]![0]).toBe(onFailure.mock.calls[0]![0]);
+    expect((await opening).blocked()).toBeNull();
+  });
+
+  it('keep who is logged in, and end when BBUI accepts the login again', async () => {
+    const fetch = server(akim, limited(90), limited(30), akim);
+    const session = await open(fetch);
+    const heard = vi.fn();
+    session.subscribe(heard);
+    await pass(SESSION_PERIOD_MS);
+    const told = session.blocked();
+    expect(told).toEqual(block(90));
+    expect(session.refused()).toBe(false);
+    expect(session.get()).toEqual({ user: 'akim', role: 'viewer' });
+    // A minute at most, in case it ends before. The same end: nobody is told anything.
+    await pass(60_000);
+    expect(session.blocked()).toBe(told);
+    await pass(29_999);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await pass(1);
+    expect(session.blocked()).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it('move their end when BBUI gives another one, but not for the second it rounds up', async () => {
+    const session = await open(server(akim));
+    const heard = vi.fn();
+    session.block(sentence(40), 40);
+    session.subscribe(heard);
+    const told = session.blocked();
+    await pass(10_500);
+    session.block(sentence(30), 30);
+    expect(session.blocked()).toBe(told);
+    expect(heard).not.toHaveBeenCalled();
+    session.block(sentence(300), 300);
+    expect(session.blocked()).toEqual(block(300));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('may come from another read, whose time is waited for', async () => {
+    const fetch = server(akim);
+    const session = await open(fetch);
+    session.block(sentence(20), 20);
+    expect(session.blocked()).toEqual(block(20));
+    await pass(19_999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(session.blocked()).toBeNull();
+    await pass(SESSION_PERIOD_MS);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('end in a hidden tab too, which goes on with its alerts', async () => {
+    const { hidden, hide } = tab();
+    const session = await open(server(akim), hidden);
+    session.block(sentence(20), 20);
+    hide(true);
+    await pass(20_000);
+    expect(session.blocked()).toBeNull();
+  });
+
+  it('change nothing once the login is refused', async () => {
+    const fetch = server(akim);
+    const session = await open(fetch);
+    session.refuse();
+    session.block(sentence(20), 20);
+    await pass(10 * SESSION_PERIOD_MS);
+    expect(session.blocked()).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('put off the question that was due, and the one that a hidden tab owed', async () => {
+    const { hidden, hide } = tab();
+    const fetch = server(akim);
+    const session = await open(fetch, hidden);
+    await pass(40_000);
+    session.block(sentence(50), 50);
+    await pass(49_999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    hide(true);
+    await pass(SESSION_PERIOD_MS);
+    session.block(sentence(50), 50);
+    hide(false);
+    await pass(49_999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('leave no question of their own when they come while /me is asked', async () => {
+    let answer = (_: Response) => {};
+    const fetch = vi.fn(() => Promise.resolve(akim()));
+    const session = await open(fetch as unknown as typeof globalThis.fetch);
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await pass(SESSION_PERIOD_MS);
+    session.block(sentence(20), 20);
+    await pass(5_000);
+    answer(akim());
+    await pass(0);
+    expect(session.blocked()).toBeNull();
+    await pass(SESSION_PERIOD_MS - 1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});

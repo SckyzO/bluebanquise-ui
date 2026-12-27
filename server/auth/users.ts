@@ -12,6 +12,14 @@ export const LEVELS: readonly Level[] = ['viewer', 'operator', 'admin'];
 export type StoredUser = { passwordHash: string; role: Level };
 export type User = { name: string; role: Level };
 
+/** The name that the Log out button of the packs sends (webui_auth's `LOGOUT_USER`): nobody's. */
+export const LOGOUT_USER = 'logout';
+
+/** `login` in `users.yml`: a client that fails `maxFailures` logins within `failureWindow` seconds waits. */
+export type LoginLimit = { maxFailures: number; failureWindow: number };
+/** The packs' own, for a value that is missing or wrong. */
+export const DEFAULT_LIMIT: LoginLimit = { maxFailures: 10, failureWindow: 300 };
+
 /** Where the roles put the users files. */
 export const USERS_DIR = '/etc/bluebanquise/webui';
 
@@ -56,6 +64,8 @@ function stamp(path: string): string {
 
 export type UsersSource = {
   users(): ReadonlyMap<string, StoredUser>;
+  /** The limit of failed logins, from `users.yml` alone: every pack shares it. */
+  limit(): LoginLimit;
   /** Whether `users.yml` was read and parsed the last time the files changed. */
   readable(): boolean;
   /** Why it was not, on one line, or null. */
@@ -71,6 +81,7 @@ export type UsersSource = {
 export function createUsersSource(dir: string, log: (line: string) => void): UsersSource {
   let signature: string | null = null;
   let users: ReadonlyMap<string, StoredUser> = new Map();
+  let limit = DEFAULT_LIMIT;
   let fault: string | null = null;
   let version = 0;
 
@@ -94,12 +105,36 @@ export function createUsersSource(dir: string, log: (line: string) => void): Use
     }
   }
 
+  /** `login` of `users.yml`, as `webui_auth.file_login_settings` reads it. */
+  function readLimit(path: string, login: unknown): LoginLimit {
+    if (login === undefined || login === null) return DEFAULT_LIMIT;
+    if (!isMapping(login)) {
+      log(`WebUI users file ${path}: "login" must be a mapping, defaults used`);
+      return DEFAULT_LIMIT;
+    }
+    const positive = (key: string, fallback: number): number => {
+      const value = login[key];
+      if (value === undefined) return fallback;
+      if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+      log(`WebUI users file ${path}: login ${key} must be a positive integer, ${fallback} used`);
+      return fallback;
+    };
+    return {
+      maxFailures: positive('max_failures', DEFAULT_LIMIT.maxFailures),
+      failureWindow: positive('failure_window', DEFAULT_LIMIT.failureWindow),
+    };
+  }
+
   function load(paths: string[]): ReadonlyMap<string, StoredUser> {
     const found = new Map<string, StoredUser>();
     for (const [index, path] of paths.entries()) {
       const read = readFile(path);
       // The first path is users.yml.
-      if (index === 0) fault = 'why' in read ? read.why : null;
+      if (index === 0) {
+        fault = 'why' in read ? read.why : null;
+        const login = 'data' in read && isMapping(read.data) ? read.data.login : undefined;
+        limit = readLimit(path, login);
+      }
       if ('why' in read) continue;
       const section = isMapping(read.data) ? read.data.users : undefined;
       if (section === undefined || section === null) continue;
@@ -110,6 +145,10 @@ export function createUsersSource(dir: string, log: (line: string) => void): Use
       for (const [name, entry] of Object.entries(section)) {
         if (found.has(name)) {
           log(`WebUI users file ${path}: user ${name} already defined, ignored`);
+          continue;
+        }
+        if (name === LOGOUT_USER) {
+          log(`WebUI users file ${path}: user name ${name} is reserved, ignored`);
           continue;
         }
         const hash = isMapping(entry) ? entry.password_hash : undefined;
@@ -140,6 +179,10 @@ export function createUsersSource(dir: string, log: (line: string) => void): Use
     users() {
       refresh();
       return users;
+    },
+    limit() {
+      refresh();
+      return limit;
     },
     readable() {
       refresh();

@@ -75,6 +75,20 @@ describe('createUsersReader', () => {
     expect(log).toEqual([needs(join(dir, 'users.yml'), 'jdoe')]);
   });
 
+  it('keeps the name logout for the Log out button of the packs, in any file', () => {
+    const dir = tmp({
+      'users.yml': `${entry('logout', 'admin')}  bob:\n    password_hash: h\n    role: viewer\n`,
+      'users.d/a.yml': entry('logout'),
+    });
+    const { users, log } = read(dir);
+    expect([...users.keys()]).toEqual(['bob']);
+    expect(log).toEqual(
+      ['users.yml', 'users.d/a.yml'].map(
+        (name) => `WebUI users file ${join(dir, name)}: user name logout is reserved, ignored`
+      )
+    );
+  });
+
   it.each([
     ['no password_hash', 'users:\n  x:\n    role: viewer\n'],
     ['an empty password_hash', 'users:\n  x:\n    password_hash: ""\n    role: viewer\n'],
@@ -256,5 +270,66 @@ describe('createUsersSource', () => {
     expect(users.version()).toBe(first);
     writeFileSync(join(dir, 'users.yml'), entry('bob', 'admin'));
     expect(users.version()).toBe(first + 1);
+  });
+});
+
+describe('the limit of failed logins', () => {
+  const DEFAULTS = { maxFailures: 10, failureWindow: 300 };
+  function limitOf(files: Record<string, string>) {
+    const dir = tmp(files);
+    const log: string[] = [];
+    const users = createUsersSource(dir, (line) => log.push(line));
+    return { dir, log, users, limit: users.limit() };
+  }
+
+  it('is the one of the packs when users.yml has none', () => {
+    const { limit, log } = limitOf({ 'users.yml': entry('bob') });
+    expect(limit).toEqual(DEFAULTS);
+    expect(log).toEqual([]);
+  });
+
+  it('is read in users.yml, and again when it changes', () => {
+    const { dir, users, limit, log } = limitOf({
+      'users.yml': `login:\n  max_failures: 3\n  failure_window: 60\n${entry('bob')}`,
+    });
+    expect(limit).toEqual({ maxFailures: 3, failureWindow: 60 });
+    writeFileSync(join(dir, 'users.yml'), `login:\n  max_failures: 5\n${entry('bob')}`);
+    expect(users.limit()).toEqual({ ...DEFAULTS, maxFailures: 5 });
+    expect(log).toEqual([]);
+  });
+
+  it('is not read in users.d', () => {
+    const { limit } = limitOf({
+      'users.yml': entry('bob'),
+      'users.d/a.yml': 'login:\n  max_failures: 1000\n',
+    });
+    expect(limit).toEqual(DEFAULTS);
+  });
+
+  it.each(['0', '-1', '2.5', 'true', '"10"', '.inf', '[3]', ''])(
+    'takes the default for "%s", with a line in the log',
+    (value) => {
+      const { dir, limit, log } = limitOf({
+        'users.yml': `login:\n  max_failures: ${value}\n  failure_window: 60\n`,
+      });
+      expect(limit).toEqual({ maxFailures: 10, failureWindow: 60 });
+      expect(log).toEqual([
+        `WebUI users file ${join(dir, 'users.yml')}: login max_failures must be a positive integer, 10 used`,
+      ]);
+    }
+  );
+
+  it('takes the defaults for a login that is not a mapping, with a line in the log', () => {
+    const { dir, limit, log } = limitOf({ 'users.yml': 'login: 3\n' });
+    expect(limit).toEqual(DEFAULTS);
+    expect(log).toEqual([
+      `WebUI users file ${join(dir, 'users.yml')}: "login" must be a mapping, defaults used`,
+    ]);
+  });
+
+  it('is the default one while users.yml cannot be read', () => {
+    const { dir, users } = limitOf({ 'users.yml': 'login:\n  max_failures: 3\n' });
+    writeFileSync(join(dir, 'users.yml'), 'login: [');
+    expect(users.limit()).toEqual(DEFAULTS);
   });
 });
