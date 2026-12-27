@@ -39,8 +39,9 @@ export const STORE_NAME = "BBUI's store";
 
 /**
  * The store, while its board has never answered: nobody can say yet who is on what. Null on a source
- * that has no store, whose board nothing asks for. Once it has answered, the board it gave stays,
- * and the banner names a store that goes silent (`outagesOf`), not one that refuses the read.
+ * that has no store, whose board nothing asks for. Once it has answered, the board it gave stays.
+ * The banner then names a store that goes silent (`outagesOf`), and the band of the news, when it
+ * has none, one that refuses the read too (`HandoverLine`).
  */
 export function waitingForStore(
   { store }: Pick<Can, 'store'>,

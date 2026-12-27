@@ -194,6 +194,12 @@ describe('HandoverBand', () => {
       expect(screen.queryByText(/no fresh data/)).toBeNull();
     });
 
+    it('does not say that nothing is new once it refuses the read, from the first time', () => {
+      renderBand(none, true, CAN_STORE, { failure: down({ kind: 'refused', count: 1 }) });
+      const band = screen.getByRole('region', { name: 'Since your visit' });
+      expect(band).toHaveTextContent(/^BBUI's store has no fresh data since /);
+    });
+
     it('names what the issues miss first, and does not count one failure', () => {
       const missing = { read: { asOf: null, failure: null }, source: 'Slurm', since: null };
       renderBand(none, true, CAN_STORE, { failure: down(), missing });

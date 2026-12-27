@@ -163,13 +163,19 @@ describe('JournalPage', () => {
   /**
    * c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false,
    * the note and the logbook entry when `withStore` is false. `store` is how the read of these two
-   * went, when it is not well.
+   * went, when it is not well, and `eventsRead` how that of the events went.
    */
   function renderPage({
     withEvent = true,
     withStore = true,
     store,
-  }: { withEvent?: boolean; withStore?: boolean; store?: ReadState } = {}) {
+    eventsRead,
+  }: {
+    withEvent?: boolean;
+    withStore?: boolean;
+    store?: ReadState;
+    eventsRead?: ReadState;
+  } = {}) {
     const base = hostFixture('c017');
     const note = { id: 'n1', hosts: ['c017'], text: 'fan is loud', by: 'jdoe', at: NOW - 3000 };
     const entry = {
@@ -185,7 +191,11 @@ describe('JournalPage', () => {
       ...base,
       detail: {
         ...base.detail,
-        reads: { ...base.detail.reads, ...(store && { store }) },
+        reads: {
+          ...base.detail.reads,
+          ...(store && { store }),
+          ...(eventsRead && { events: eventsRead }),
+        },
         store: {
           ...base.detail.store,
           notes: withStore ? [note] : [],
@@ -282,6 +292,17 @@ describe('JournalPage', () => {
       expect(panel.queryByText('Nothing in this journal yet.')).toBeNull();
       show('Events');
       expect(panel.getByText('No event yet.')).toBeInTheDocument();
+    });
+
+    it('names Supervision under the store when it has not answered either', () => {
+      renderPage({ withEvent: false, store: never, eventsRead: never });
+      const panel = within(screen.getByRole('region', { name: 'Journal' }));
+      const title = panel.getByText(UNREAD);
+      const description = panel.getByText(/Supervision/);
+      expect(description).toHaveTextContent('No data yet from Supervision');
+      expect(
+        title.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
     });
   });
 

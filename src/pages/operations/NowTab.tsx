@@ -88,11 +88,11 @@ export function NowTab({ ops }: { ops: NowData }) {
   // Each choice counts what it would show, under the stage and the search.
   const counts = whoCounts(filterRows(stages.rows, { ...filters, who: 'all' }, canRead));
   // Before the store has said who is on what, only All has a count.
-  const store = waitingForStore(can, reads);
+  const unanswered = waitingForStore(can, reads);
   const whoOptions = (Object.keys(WHO_LABELS) as NowFilters['who'][]).map((value) => ({
     value,
     label: WHO_LABELS[value],
-    badge: store === null || value === 'all' ? counts[value] : undefined,
+    badge: unanswered === null || value === 'all' ? counts[value] : undefined,
   }));
 
   // Take over… asks about the row's nodes; who holds them is read live, so the question says the
@@ -128,7 +128,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   // Who is on the rows of the stage, a maintenance included, is the store's to say. A pick of who
   // leaves them all out for want of it alone; a search, which reads people too, may want a pack.
   const ofStage = stages.rows.some((r) => filters.stage === null || r.stage === filters.stage);
-  const people = store !== null && ofStage ? { ...store, since: null } : null;
+  const people = unanswered !== null && ofStage ? { ...unanswered, since: null } : null;
   const waiting =
     (filters.who === 'all' ? null : people) ??
     (filters.stage === null ? all : ops.waiting[filters.stage]) ??
@@ -148,7 +148,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   return (
     <div className="flex flex-col gap-4">
       {/* Before the store has said when the last visit was, nothing is marked since it. */}
-      {filters.sinceVisit && store === null && (
+      {filters.sinceVisit && unanswered === null && (
         <div>
           <Tag onRemove={() => change({ since: null })}>
             {lastVisit === null
