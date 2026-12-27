@@ -4,7 +4,7 @@ An admin takes the text out of a note or a logbook entry. The entry stays, and s
 
 This is S4e of `../plans/2026-12-23-store-s4-api.md` and the last part of issue #133. It replaces "Redacting a note or a logbook entry" in section 9 of `2026-12-15-bbui-store-design.md`, whose other decisions hold. The plan is `../plans/2026-12-27-store-s4e-remove-text.md`.
 
-The mockup is `q1-remove-text.png`, with `phones.png` for 390 px, in `.superpowers/sdd/2026-12-27-small-designs/` of the batch worktree (local, git-ignored). I approved its option A on 2026-12-27: a "…" button at the end of the line. That approves the dialog and the line that stays, and three choices: the dialog shows the text again, a logbook entry keeps its part, serial and ticket, and an author who is not an admin cannot remove their own text. Every string a test asserts on is written here.
+The mockup is `q1-remove-text.png`, with `phones.png` for 390 px, in `.superpowers/sdd/2026-12-27-small-designs/` of the batch worktree (local, git-ignored). I approved its option A on 2026-12-27: a "…" button at the end of the line. That approves the dialog and the line that stays, and three choices: the dialog shows the text again, a logbook entry keeps its part, serial and ticket, and an author who is not an admin cannot remove their own text. I added one thing to the mockup's words the same day: the dialog also names the action whose reason repeats the text. Every string a test asserts on is written here.
 
 ## Why
 
@@ -47,7 +47,7 @@ It opens over the page, and over the issue's panel.
 - **Title:** `Remove the text of this note`, or `Remove the text of this logbook entry`.
 - **The text**, in a box, with its line breaks, then `mlefevre on c098, 20 minutes ago`. The set is the entry's whole set: a note on several nodes is one entry, and its text goes from all of them.
 - **Reason**, required, one line of 1000 characters at most, with its counter. It has the focus. Under it: `Operators read it in the journal: do not write the secret again.`
-- **What it does**, in a second box: `The note stays, with its author and its time. You cannot undo this. The backups and the copies made before an upgrade still hold the text: if it is a password, change it.` For a logbook entry, `The entry stays, with its author and its time.`, and the rest is the same.
+- **What it does**, in a second box: `The note stays, with its author and its time. You cannot undo this. The backups, the copies made before an upgrade, and an action whose reason repeats it still hold the text: if it is a password, change it.` For a logbook entry, `The entry stays, with its author and its time.`, and the rest is the same.
 - **Buttons:** `Cancel`, and `Remove text`, red, disabled until the reason is valid.
 
 It behaves as the other forms of the store: read only while it sends, open with its text after a refusal, closed on success with the toast `Text removed`. A refusal is the toast of the other forms, `Not saved` or `Not confirmed`, with the store's words under it. When it closes, the focus goes back to the "…" it came from, or to the heading of the list's page or panel when the "…" has gone with the text. Two cases are its own:
