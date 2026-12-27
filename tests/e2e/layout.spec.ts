@@ -293,6 +293,22 @@ test.describe('alerts at phone width', () => {
   });
 });
 
+for (const width of [390, 360]) {
+  test(`at ${width} px, the search is a button like its neighbours in the top bar`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    const bar = page.getByRole('banner');
+    const sizeOf = async (name: RegExp) =>
+      (await bar.getByRole('button', { name }).boundingBox())!.width;
+    await expect(bar.getByText('Simulated cluster')).toBeAttached();
+    expect(await sizeOf(/^Search pages and hosts/)).toBeGreaterThanOrEqual(36);
+    expect(await sizeOf(/^Customize$/)).toBeGreaterThanOrEqual(36);
+    expect(await bar.evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
 // The KPI tiles: those of the Overview and of the Slurm page. The grid is the parent of the cell
 // of the first tile; the tiles are the children of the cells.
 const KPI_PAGES = [
