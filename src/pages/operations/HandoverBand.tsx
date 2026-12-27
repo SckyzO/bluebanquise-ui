@@ -1,7 +1,8 @@
-import { Button, Link, toast } from '@sckyzo/cosmos-react';
+import { Button, Link } from '@sckyzo/cosmos-react';
 import { useRef, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
+import { sayFailure } from '../../components/useStoreWrite';
 import { useSnapshot, useSource } from '../../data/source';
 import type { Snapshot } from '../../data/model';
 import { handoverText, type Handover, type HandoverCount } from './handover';
@@ -88,7 +89,7 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
       await store.markRead(user);
     } catch (e) {
       if (!(e instanceof Error)) throw e;
-      toast.error('Not marked as read', { description: e.message });
+      sayFailure(e, 'Not marked as read');
     } finally {
       underWay.current = false;
     }

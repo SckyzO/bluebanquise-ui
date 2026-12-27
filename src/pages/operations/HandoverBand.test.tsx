@@ -6,6 +6,7 @@ import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { Unconfirmed } from '../../store/errors';
 import { heldAnswer } from '../../test-answer';
 import { HandoverBand } from './HandoverBand';
 import type { Handover } from './handover';
@@ -86,6 +87,19 @@ describe('HandoverBand', () => {
     await act(async () => void fireEvent.click(button));
     expect(markRead).toHaveBeenCalledTimes(2);
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not say "Not marked as read" of a mark that got no clear answer', async () => {
+    const { markRead } = renderBand(base);
+    const lost = new Unconfirmed(new Error('Failed to fetch'));
+    markRead.mockRejectedValueOnce(lost);
+    await act(
+      async () => void fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }))
+    );
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not confirmed', {
+      description: lost.message,
+    });
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('asks once while the store has not answered', async () => {

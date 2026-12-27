@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
 import type { Can } from '../data/source';
+import { Unconfirmed } from '../store/errors';
 import { heldAnswer } from '../test-answer';
-import { useStoreQueue, useStoreWrite } from './useStoreWrite';
+import { useFormWrite, useStoreQueue, useStoreWrite } from './useStoreWrite';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -89,6 +90,17 @@ describe('useStoreWrite', () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
       description: 'One line only: the reason holds a line break.',
     });
+  });
+
+  it('warns that a write with no clear answer is not confirmed, not "Not saved"', async () => {
+    const { result } = renderHook(() => useStoreWrite(), { wrapper: asRole('operator') });
+    const lost = new Unconfirmed(new Error('Failed to fetch'));
+    expect(await result.current(NOTE, () => Promise.reject(lost))).toBe(false);
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Not confirmed', {
+      description: lost.message,
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('sends nothing and gives false while a write is under way, then writes again', async () => {
@@ -279,7 +291,7 @@ describe('useStoreQueue', () => {
     expect(again).toHaveBeenCalledTimes(1);
   });
 
-  it('checks the role when a write goes, not when it is asked', async () => {
+  it('checks the role when a write goes, not when it is asked, and says each one it drops', async () => {
     let role: Role = 'operator';
     const { writes, ends, rerender } = three(({ children }) => asRole(role)({ children }));
     role = 'viewer';
@@ -288,6 +300,26 @@ describe('useStoreQueue', () => {
     expect(await Promise.all(ends)).toEqual([true, false, false]);
     expect(writes.b.write).not.toHaveBeenCalled();
     expect(writes.c.write).not.toHaveBeenCalled();
+    const dropped = ['Not saved', { description: 'Your account can no longer write in BBUI.' }];
+    expect(vi.mocked(toast.error).mock.calls).toEqual([dropped, dropped]);
+  });
+
+  it('says nothing of a write asked by a role that cannot write, waiting or not', async () => {
+    let role: Role = 'operator';
+    const { result, rerender } = renderHook(() => useStoreQueue(), {
+      wrapper: ({ children }) => asRole(role)({ children }),
+    });
+    const first = held();
+    const wrote = result.current('a', 'Wrote a', first.write);
+    role = 'viewer';
+    rerender();
+    const late = vi.fn(() => Promise.resolve('n'));
+    const waited = result.current('b', 'Wrote b', late);
+    first.resolve('1');
+    expect(await Promise.all([wrote, waited])).toEqual([true, false]);
+    expect(await result.current('c', 'Wrote c', late)).toBe(false);
+    expect(late).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('still sends what waits once the component has gone', async () => {
@@ -300,4 +332,29 @@ describe('useStoreQueue', () => {
     expect(writes.b.write).toHaveBeenCalledTimes(1);
     expect(writes.c.write).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('useFormWrite', () => {
+  const form = () =>
+    renderHook(() => useFormWrite({ current: null }), { wrapper: asRole('operator') });
+
+  it.each([
+    ['its text', NOTE, [[NOTE]], []],
+    ['its warning', { warning: 'Already taken' }, [], [['Already taken']]],
+    ['nothing for null', null, [], []],
+  ])(
+    'says a write that went through once its form has gone, and gives false: %s',
+    async (_, said, successes, warnings) => {
+      const { result, unmount } = form();
+      const { write, resolve } = held();
+      let wrote!: Promise<boolean>;
+      act(() => void (wrote = result.current.storeWrite(() => said, write)));
+      unmount();
+      resolve('n-1');
+      expect(await wrote).toBe(false);
+      expect(vi.mocked(toast.success).mock.calls).toEqual(successes);
+      expect(vi.mocked(toast.warning).mock.calls).toEqual(warnings);
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+  );
 });
