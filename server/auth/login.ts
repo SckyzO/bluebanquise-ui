@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Failures } from './failures';
 import { UNKNOWN_USER_HASH } from './hash';
 
 // A page load sends a dozen requests at once, and each check of a password takes about 80 ms and
@@ -30,6 +31,10 @@ type LoginCacheDeps = {
   now(): number;
   /** Changes when the users do: everything known until then is forgotten. */
   version(): number;
+  /** Whether `users.yml` can be read: if not, a good login may fail, and none counts as failed. */
+  readable(): boolean;
+  /** The failed logins of each client, or null to limit none. */
+  failures: Failures | null;
 };
 
 /** What a login is known by, so that no password stays in memory as it was typed. */
@@ -60,11 +65,13 @@ function createLine(): <T>(check: () => Promise<T>) => Promise<T> {
 
 /**
  * A `verify` that remembers the logins that pass, until they have not been used for `LOGIN_TTL_MS`.
- * Rejects with `TooManyLogins`.
+ * Rejects with `TooManyLogins`, and with `Throttled` for a client that has failed too many logins.
  */
 export function createLoginCache(deps: LoginCacheDeps): {
-  verify(hash: string, password: string, user: string): Promise<boolean>;
+  /** `client` is who asks, by address, or null when it is not known. */
+  verify(hash: string, password: string, user: string, client: string | null): Promise<boolean>;
 } {
+  const { failures } = deps;
   /** When each login that passed stops being remembered, unless it is used before. */
   const passed = new Map<string, number>();
   const running = new Map<string, Promise<boolean>>();
@@ -78,7 +85,10 @@ export function createLoginCache(deps: LoginCacheDeps): {
   }
 
   return {
-    async verify(hash, password, user) {
+    async verify(hash, password, user, client) {
+      // Before the logins remembered: a client that is refused must not learn, by the one that
+      // passes, the password of somebody at work.
+      failures?.refuse(client);
       const began = deps.version();
       if (began !== version) {
         passed.clear();
@@ -92,11 +102,21 @@ export function createLoginCache(deps: LoginCacheDeps): {
         passed.set(key, deps.now() + LOGIN_TTL_MS);
         return true;
       }
-      const shared = running.get(key);
+      // Each client has its own check: one that is refused in the line refuses those who share it.
+      const asked = `${client} ${key}`;
+      const shared = running.get(asked);
       if (shared) return shared;
 
-      const check = inLine(() => deps.verify(hash, password));
-      running.set(key, check);
+      const readable = deps.readable();
+      const check = inLine(async () => {
+        // Again: a hundred passwords sent at once all came before the first one failed.
+        failures?.refuse(client);
+        const ok = await deps.verify(hash, password);
+        // Here, before the next one in line, and once for all who share this check.
+        if (readable && !(ok && hash !== UNKNOWN_USER_HASH)) failures?.record(client);
+        return ok;
+      });
+      running.set(asked, check);
       try {
         const ok = await check;
         // The password of UNKNOWN_USER_HASH is public and passes for any name that does not exist.
@@ -106,7 +126,7 @@ export function createLoginCache(deps: LoginCacheDeps): {
         return ok;
       } finally {
         // After a change of the users, the key may already belong to a newer check.
-        if (running.get(key) === check) running.delete(key);
+        if (running.get(asked) === check) running.delete(asked);
       }
     },
   };

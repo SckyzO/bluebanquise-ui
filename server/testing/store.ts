@@ -65,6 +65,7 @@ export async function startStore(
     metrics: createMetrics(),
     users: createUsersSource(dir, log),
     verify: async (_, password, user) => password === passwordOf(user),
+    clientOf: () => null,
     relay: () => Promise.reject(new Error('The store relays nothing.')),
     repository,
     store: createServerStore({ repository, inventory, now }),

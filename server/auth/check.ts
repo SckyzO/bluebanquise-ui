@@ -1,4 +1,4 @@
-import { LEVELS, type Level, type StoredUser, type User } from './users';
+import { LEVELS, LOGOUT_USER, type Level, type StoredUser, type User } from './users';
 import { UNKNOWN_USER_HASH } from './hash';
 
 // The login check of the BlueBanquise packs, as `webui_auth.check_request` runs it. It does no
@@ -22,6 +22,8 @@ export type Refusal = {
   body: string;
   /** What to audit for a refused write, or null: the handler adds the pack, the job and the result. */
   audit: { user: string; action: string; message: string } | null;
+  /** The 401 of the user `logout`: no login was checked, so it holds with `users.yml` unreadable. */
+  final?: true;
 };
 
 export type AuthDeps = {
@@ -79,6 +81,8 @@ export async function checkRequest(
 ): Promise<{ user: User } | { refusal: Refusal }> {
   const given = credentials(req.authorization);
   if (!given) return unauthorized();
+  // What the browser keeps after a Log out: the login is asked again, and nothing has failed.
+  if (given.name === LOGOUT_USER) return { refusal: { ...unauthorized().refusal, final: true } };
   const stored = deps.users().get(given.name);
   // An unknown user costs the same check as a known one, so the answer takes as long.
   const passed = await deps.verify(

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRanges, isRange, LOOPBACK } from './addresses';
 import { USERS_DIR } from './auth/users';
 
 export type Address = { host: string; port: number; basePath: string };
@@ -18,6 +19,8 @@ export type LiveSettings = Address & {
   /** Where the packs' web UI is, for the federator's host list. */
   packsUrl: string;
   database: DatabaseSettings;
+  /** The addresses whose X-Forwarded-For names the client, or null when BBUI cannot tell. */
+  trustedProxies: readonly string[] | null;
 };
 export type Settings = (Address & { mode: 'demo' }) | LiveSettings;
 
@@ -53,6 +56,29 @@ export function readAddress(env: NodeJS.ProcessEnv): Address {
     ...readListen(env.BBUI_LISTEN ?? '0.0.0.0:8080'),
     basePath: readBasePath(env.BBUI_BASE_PATH ?? '/'),
   };
+}
+
+/**
+ * Who may name the client of a request. Only the machine itself reaches a loopback address: its proxy
+ * does. On another one, a peer may be the proxy as well as a client, and BBUI does not guess.
+ */
+function readTrustedProxies(env: NodeJS.ProcessEnv, host: string): readonly string[] | null {
+  const loopback = host === 'localhost' || createRanges(LOOPBACK)(host);
+  const value = env.BBUI_TRUSTED_PROXY;
+  if (!value) return loopback ? LOOPBACK : null;
+  const ranges = value.split(',').map((range) => range.trim());
+  if (!ranges.every(isRange)) {
+    throw new SettingsError(
+      `BBUI_TRUSTED_PROXY must be IP addresses or ranges such as 172.17.0.1 or 10.0.0.0/8, separated by commas, got "${value}"`
+    );
+  }
+  const isTrusted = createRanges(ranges);
+  if (loopback && !isTrusted('127.0.0.1') && !isTrusted('::1')) {
+    throw new SettingsError(
+      `BBUI_TRUSTED_PROXY must have 127.0.0.1 or ::1 when BBUI_LISTEN is a loopback address, got "${value}"`
+    );
+  }
+  return ranges;
 }
 
 /** The base URL of a tool, without its last slash. */
@@ -169,5 +195,6 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
     },
     packsUrl: readUrl('BBUI_PACKS_URL', env.BBUI_PACKS_URL || 'http://127.0.0.1/webui'),
     database: readDatabase(env),
+    trustedProxies: readTrustedProxies(env, address.host),
   };
 }

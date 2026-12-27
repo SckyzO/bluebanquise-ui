@@ -56,7 +56,65 @@ const defaults = {
   },
   packsUrl: 'http://127.0.0.1/webui',
   database: { engine: 'sqlite', path: '/var/lib/bluebanquise-ui/bbui.db' },
+  trustedProxies: null,
 };
+
+describe('BBUI_TRUSTED_PROXY', () => {
+  const read = (listen: string, value?: string) => {
+    const settings = readSettings({ ...live, BBUI_LISTEN: listen, BBUI_TRUSTED_PROXY: value });
+    return settings.mode === 'live' ? settings.trustedProxies : undefined;
+  };
+
+  it.each(['127.0.0.1:8099', '127.0.0.2:8099', '[::1]:8099', 'localhost:8099'])(
+    'is the loopback addresses when BBUI listens on %s',
+    (listen) => {
+      expect(read(listen)).toEqual(['127.0.0.0/8', '::1']);
+      expect(read(listen, '')).toEqual(['127.0.0.0/8', '::1']);
+    }
+  );
+
+  it.each(['0.0.0.0:8099', '[::]:8099', '10.0.0.5:8099', 'mg1:8099'])(
+    'is not known when BBUI listens on %s',
+    (listen) => expect(read(listen)).toBeNull()
+  );
+
+  it('takes addresses and ranges, IPv4 and IPv6', () =>
+    expect(read('0.0.0.0:8099', '172.17.0.1, 10.0.0.0/8,2001:db8::/32 ,::1')).toEqual([
+      '172.17.0.1',
+      '10.0.0.0/8',
+      '2001:db8::/32',
+      '::1',
+    ]));
+
+  it.each([
+    'apache',
+    '172.17.0.1:80',
+    '172.17.0',
+    '10.0.0.0/33',
+    '10.0.0.0/',
+    '2001:db8::/129',
+    'fe80::1%eth0',
+    '::ffff:10.0.0.1',
+    '10.0.0.1,',
+    '10.0.0.1 10.0.0.2',
+  ])('refuses "%s"', (value) =>
+    expect(() => read('0.0.0.0:8099', value)).toThrow(
+      new SettingsError(
+        `BBUI_TRUSTED_PROXY must be IP addresses or ranges such as 172.17.0.1 or 10.0.0.0/8, separated by commas, got "${value}"`
+      )
+    )
+  );
+
+  it('must have the loopback address when BBUI listens there: nothing else connects to it', () => {
+    expect(() => read('127.0.0.1:8099', '172.17.0.1')).toThrow(
+      new SettingsError(
+        'BBUI_TRUSTED_PROXY must have 127.0.0.1 or ::1 when BBUI_LISTEN is a loopback address, got "172.17.0.1"'
+      )
+    );
+    expect(read('127.0.0.1:8099', '127.0.0.1')).toEqual(['127.0.0.1']);
+    expect(read('[::1]:8099', '::1')).toEqual(['::1']);
+  });
+});
 
 describe('readSettings, live mode', () => {
   it('is the demo by default, and reads none of the live settings then', () => {
