@@ -445,7 +445,7 @@ describe('too many failed logins', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it('ask once more, not twice, when they come while /me is asked', async () => {
+  it('leave no question of their own when they come while /me is asked', async () => {
     let answer = (_: Response) => {};
     const fetch = vi.fn(() => Promise.resolve(akim()));
     const session = await open(fetch as unknown as typeof globalThis.fetch);
@@ -453,12 +453,12 @@ describe('too many failed logins', () => {
     await pass(SESSION_PERIOD_MS);
     session.block(sentence(20), 20);
     await pass(5_000);
-    answer(limited(20)());
-    await pass(19_999);
+    answer(akim());
+    await pass(0);
+    expect(session.blocked()).toBeNull();
+    await pass(SESSION_PERIOD_MS - 1);
     expect(fetch).toHaveBeenCalledTimes(2);
     await pass(1);
-    expect(fetch).toHaveBeenCalledTimes(3);
-    await pass(SESSION_PERIOD_MS - 1);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
