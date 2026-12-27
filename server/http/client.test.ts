@@ -49,6 +49,13 @@ describe('a request of a trusted proxy', () => {
     expect(client(from(APACHE, '192.0.2.20'))).toBe('192.0.2.20');
   });
 
+  it('is of no known client with none from a proxy that names nobody, whatever another does', () => {
+    const client = clientOf([APACHE, '172.17.0.2']);
+    expect(client(from('172.17.0.2', '192.0.2.10'))).toBe('192.0.2.10');
+    expect(client(from(APACHE))).toBeNull();
+    expect(client(from('172.17.0.2'))).toBe('172.17.0.2');
+  });
+
   it.each([
     [['127.0.0.1'], '::ffff:127.0.0.1'],
     [LOOPBACK, '127.0.0.1'],

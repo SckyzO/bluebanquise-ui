@@ -424,11 +424,11 @@ BBUI and each pack count on their own. A login that BBUI could not check, becaus
   docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'
   ```
 
-The proxy must add the client's address at the end of the header, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`. As long as a trusted proxy has given no address, BBUI limits nothing, and logs one line at the first login that fails. Once it has given one, the requests that come without count together, for the proxy's own address.
+The proxy must add the client's address at the end of the header, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`. As long as a trusted proxy has given no address, BBUI does not limit its requests, and logs one line at the first login that fails. Once it has given one, the requests that come without count together, for the proxy's own address.
 
 What the limit does not do:
 
-- **It does not hold whoever reaches BBUI's own port,** such as someone with a shell on the management host. They can write any address in the header: a new one at each try to escape the limit, or somebody else's to have that person refused. A proxy that passes on the client's header without adding to it opens the same to everyone, and one of them can then have all those who come without an address refused. The packs trust the header in the same way.
+- **It does not hold whoever reaches BBUI's own port,** such as someone with a shell on the management host. They can write any address in the header: a new one at each try to escape the limit, or somebody else's to have that person refused. A proxy that passes on the client's header without adding to it opens the same to everyone, and any one of them can then have everyone who comes without an address refused. The packs trust the header in the same way.
 - **People who share an address share the limit,** and BBUI takes them for one client: behind a NAT, or a load balancer in front of Apache. If the address in the 429 is the one of your proxy, `BBUI_TRUSTED_PROXY` is wrong: until you correct it, ten failures keep everyone out.
 - **An IPv6 address counts whole.** Someone who has a range of them can try from each.
 
