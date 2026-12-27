@@ -985,7 +985,7 @@ const nextLine = (page: Page) => page.locator('[data-next-line]');
 const cardDone = (page: Page) =>
   card(page)
     .getByText(/^Done:/)
-    .locator('xpath=ancestor::p[1]');
+    .locator('..');
 
 /** Writes a note from step 1's button, or from the Actions menu once step 1 has no button left. */
 async function writeNote(page: Page, text: string, from: 'card' | 'menu' = 'card') {
@@ -1154,7 +1154,7 @@ test.describe('the to-do card at 390 px', () => {
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('span.block').first());
+      const title = await box(row.locator('bdi').first());
       const button = await box(row.getByRole('button').first());
       expect(button.y, `row ${i}: the button under the title`).toBeGreaterThanOrEqual(
         title.y + title.height - 1
@@ -1185,7 +1185,7 @@ test.describe('the to-do card at 1920 px', () => {
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('span.block').first());
+      const title = await box(row.locator('bdi').first());
       const line = await box(row.locator('span[id]').first());
       expect(
         line.y + line.height / 2,
@@ -1214,7 +1214,7 @@ test.describe('the to-do card at 1280 px', () => {
     const n = await rows.count();
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('span.block').first());
+      const title = await box(row.locator('bdi').first());
       const line = await box(row.locator('span[id]').first());
       expect(line.y, `row ${i}`).toBeGreaterThanOrEqual(title.y + title.height - 1);
     }
