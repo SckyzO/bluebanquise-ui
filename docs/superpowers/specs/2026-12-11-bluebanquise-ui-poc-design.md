@@ -216,10 +216,10 @@ step by step (presenter clicks "Next") or on autoplay.
 1. **GPU failure on g042** — GPU temperature climbs on the host sparkline → Loki log
    `NVRM: Xid 79, GPU has fallen off the bus` → alert `GPUXidError` pending then firing →
    `gpu_nvidia` fails, host latched in error, Error event → `on_fail` action drains the
-   node in Slurm (`[supervision] gpu_nvidia,drift`), its job is requeued → *presenter*:
-   acknowledge, start maintenance "GPU swap", power reset, console shows the boot → probe now:
-   ok → stop maintenance → resume in Slurm → alert resolved. One incident followed end to end
-   without leaving the UI.
+   node in Slurm (`[supervision] gpu_nvidia,drift`), which takes no new job while its own goes
+   on → *presenter*: acknowledge, start maintenance "GPU swap", power reset, which ends the
+   job, console shows the boot → probe now: ok → stop maintenance → resume in Slurm → alert
+   resolved. One incident followed end to end without leaving the UI.
 2. **Rack power loss** — 32 compute nodes stop answering at once: the map lights up, BMC errors,
    Slurm nodes down, Alertmanager groups them into one notification. Shows scale and grouping.
 3. **Reset** — back to the baseline.

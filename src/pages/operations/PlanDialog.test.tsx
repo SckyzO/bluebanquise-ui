@@ -394,6 +394,8 @@ describe('PlanDialog', () => {
   });
 
   it("a slot click opens it at that time; a viewer's slot does nothing", async () => {
+    // Not the zone of Times, UTC: midnight UTC is the day before in New York.
+    process.env.TZ = 'America/New_York';
     const { source } = spiedSource();
     const { unmount } = render(<PlannedTab />, {
       wrapper: providers(source, 'operator', '/operations?tab=planned'),

@@ -3,6 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DEFAULT_PREFERENCES } from '../../app/preferences';
+import { PreferencesContext } from '../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../../data/source';
@@ -49,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
@@ -146,6 +150,46 @@ describe('PlannedTab', () => {
     expect(
       within(calendar()).queryByRole('button', { name: /rack r02 firmware/ })
     ).not.toBeInTheDocument();
+  });
+
+  it('with UTC chosen, a plan in the hour a Paris browser skips in spring sits at its own time', () => {
+    vi.stubEnv('TZ', 'Europe/Paris');
+    const at = Date.UTC(2026, 2, 27, 9);
+    vi.setSystemTime(at);
+    // 02:30 UTC on 29 March: Paris goes from 02:00 to 03:00 that night.
+    const startsAt = Date.UTC(2026, 2, 29, 2, 30);
+    const plan: Plan = {
+      id: 'p-1',
+      kind: 'maintenance',
+      hosts: ['c001'],
+      reason: 'Fan swap',
+      drainAt: startsAt,
+      startsAt,
+      endsAt: startsAt + 2 * HOUR,
+      assignee: 'jdoe',
+      by: 'jdoe',
+      at: at - HOUR,
+      state: 'scheduled',
+      held: [],
+    };
+    const { source } = fakeSource(
+      makeSnapshot({ now: at, hosts: makeHosts('c001'), board: makeBoard({ plans: [plan] }) })
+    );
+    const utc = {
+      preferences: { ...DEFAULT_PREFERENCES, times: 'utc' as const },
+      setPreference: () => {},
+      appearance: DEFAULT_APPEARANCE,
+      setAppearance: () => {},
+    };
+    render(
+      <PreferencesContext value={utc}>
+        <PlannedTab />
+      </PreferencesContext>,
+      { wrapper: nowWrapper(source, 'operator', '/operations?tab=planned') }
+    );
+    expect(
+      within(day(/^Sunday,? 29 March 2026$/)).getByRole('button', { name: /^Fan swap/ })
+    ).toHaveAccessibleName(/02:30/);
   });
 
   it('the next week goes in the URL, and the current one leaves it', () => {
@@ -320,8 +364,8 @@ describe('PlannedTab', () => {
     expect(screen.queryByRole('dialog', { name: /^Cancel "/ })).not.toBeInTheDocument();
     expect(source.getSnapshot().board.plans.find((p) => p.id === id)?.state).toBe('cancelled');
     const drawer = panel('rack r02 firmware');
-    // Cancel… went with the write: the focus goes to the drawer's Close button, in its focus cycle,
-    // not behind the drawer nor on something Shift+Tab leaves the drawer from.
+    // Cancel… went with the write: the focus goes to the drawer's Close button, not behind the
+    // drawer.
     const close = within(drawer).getByRole('button', { name: 'Close drawer' });
     await waitFor(() => expect(document.activeElement).toBe(close));
     expect(field(drawer, 'State')).toHaveTextContent('Cancelled');

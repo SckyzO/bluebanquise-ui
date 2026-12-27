@@ -23,7 +23,7 @@ import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
 import { nodeCount } from './planned';
-import { ROW_NODES } from './rowFocus';
+import { rowKeyOf } from './rowFocus';
 import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
 import { STAGE_INTENT } from './stageIntent';
 import type { LastUpdate, Row } from './stages';
@@ -164,10 +164,7 @@ function What({
   );
 }
 
-/**
- * "c[129-160] (r05, 32)": the set, the racks that name the item, the count. It names the row's nodes
- * for the focus to find the row by (`rowFocus.ts`).
- */
+/** "c[129-160] (r05, 32)": the set, the racks that name the item, the count. */
 function Nodes({ row }: { row: Row }) {
   const whole = wholeItem(row);
   const racks = whole?.racks ?? [];
@@ -177,10 +174,7 @@ function Nodes({ row }: { row: Row }) {
     row.hosts.length > 1 ? String(row.hosts.length) : null,
   ].filter((part) => part !== null);
   return (
-    <span
-      {...{ [ROW_NODES]: row.hosts.join(' ') }}
-      className={`break-words ${row.stage === 'back' ? MUTED : ''}`}
-    >
+    <span className={`break-words ${row.stage === 'back' ? MUTED : ''}`}>
       <span className="font-mono">{fold(row.hosts)}</span>
       {where.length > 0 && ` (${where.join(', ')})`}
     </span>
@@ -460,8 +454,8 @@ export function ItemsTable({
       aria-label="Items"
       rows={rows}
       columns={columns}
-      // The node set: a node is in one row at most, and a cause carries reasons.
-      rowKey={(row) => fold(row.hosts)}
+      // The node set: a node is in one row at most. The focus finds a row by it (`rowFocus.ts`).
+      rowKey={rowKeyOf}
       onRowClick={onOpen}
       renderRowAction={
         can.store

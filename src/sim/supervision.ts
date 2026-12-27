@@ -9,7 +9,6 @@ import { xidLine } from './gpus';
 import { audit, startJob } from './jobs';
 import { gpuSample } from './metrics';
 import { powered } from './power';
-import { drainAndRequeue } from './slurm';
 import { after, host, pushEvent, type SimHost, type World } from './world';
 
 // The pack API limit for a reason.
@@ -93,12 +92,13 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
 }
 
 // on_fail of a Slurm node: drain it with the failed probes as the reason, as the pack's command
-// does (scontrol overwrites the reason of a node already drained; Slurm requeues the jobs the
-// node ran), and write its Action event. A node that went into maintenance since the error is
-// left alone.
+// does (scontrol overwrites the reason of a node already drained; the node takes no new job, and
+// the ones it runs go on until they end), and write its Action event. A node that went into
+// maintenance since the error is left alone.
 function runOnFail(w: World, h: SimHost, probes: string[]): void {
   if (h.slurm === null || h.sup.maintenance !== null) return;
-  drainAndRequeue(w, h, `[supervision] ${probes.join(',')}`);
+  const reason = `[supervision] ${probes.join(',')}`;
+  Object.assign(h.slurm, { drain: true, reason, reasonAt: w.now });
   pushEvent(w, {
     ts: w.now,
     host: h.inv.name,

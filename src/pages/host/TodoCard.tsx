@@ -403,7 +403,7 @@ export function TodoCard({
     if (inFlight)
       return (
         <StepMark tone="todo">
-          <Spinner size="xs" />
+          <Spinner size="xs" decorative />
         </StepMark>
       );
     const danger = step.state === 'failed' || (step.id === 'drain' && step.state === 'todo');
