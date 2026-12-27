@@ -43,6 +43,7 @@ function node(name: string, over: Partial<Host> = {}): Host {
     hiddenError: false,
     latched: false,
     failed: [],
+    neverProbed: false,
     power: 'on',
     slurm: 'idle',
     draining: false,

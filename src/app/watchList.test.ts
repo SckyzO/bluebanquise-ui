@@ -14,6 +14,7 @@ const host = (name: string, fed: PackState): Host => ({
   hiddenError: false,
   latched: false,
   failed: [],
+  neverProbed: false,
   power: 'on',
   slurm: null,
   draining: false,

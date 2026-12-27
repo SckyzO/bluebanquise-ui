@@ -131,6 +131,19 @@ describe('fromWire', () => {
     expect(at('d').failed).toEqual([]);
   });
 
+  it('says which hosts Supervision never probed, by its text', () => {
+    const said = pack('supervision', {
+      a: contractHost('ok', 'ok'),
+      b: contractHost('unknown', 'never probed'),
+    });
+    const neverProbed = (summaries: SummaryV1[]) =>
+      read({ ...wire, summaries }).hosts.map((h) => h.neverProbed);
+    // c and d are not in the summary.
+    expect(neverProbed([said])).toEqual([false, true, false, false]);
+    // A summary not read says it of no host.
+    expect(neverProbed([])).toEqual([false, false, false, false]);
+  });
+
   it('reads the power state from the Operation text', () => {
     expect(at('a').power).toBe('on');
     expect(at('b').power).toBe('off');

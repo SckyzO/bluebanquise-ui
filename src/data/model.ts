@@ -109,6 +109,8 @@ export interface Host {
   latched: boolean;
   /** The checks that failed at Supervision's last pass, in the pack's order, by their id. */
   failed: string[];
+  /** Supervision's summary says that it has never probed the host. */
+  neverProbed: boolean;
   power: PowerState;
   /** null when the host is not a Slurm node. */
   slurm: SlurmState | null;
