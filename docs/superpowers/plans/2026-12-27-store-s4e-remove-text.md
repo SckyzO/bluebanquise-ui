@@ -15,6 +15,7 @@ This plan was written on `91d456b`, before the last pull request of S4d (`2026-1
 ## Before starting
 
 - S4d's third pull request and #347 are merged. This one ends #133.
+- #347 shows a text on one line in some places (`onOneLine`): keep it in `titleOf`, `journalPage` and `HostActionDialogs`. S4d's third one makes `src/live/{store,records}.ts`: start from them as they are, and read the board again after a `Not confirmed` too.
 - The next free migration is `0003`. If another took it, take the next one, and correct the schema numbers of task 7.
 - These files were shared with other work when this was written. Look at the open pull requests again:
 
@@ -40,7 +41,7 @@ This plan was written on `91d456b`, before the last pull request of S4d (`2026-1
 1. **A node that left the cluster, or packs that are down:** the text goes all the same. Task 3.
 2. **An odd id:** `n-7` when 7 is a logbook entry, `n-99999999999999999999`, `x`. A 404 each, never a 500. Task 3.
 3. **A text of several lines or of 1000 four-byte characters:** the dialog shows all of it, and all its bytes go. Tasks 1 and 5.
-4. **One of the first notes of a database written before this,** and a backup made just after a removal: neither holds the text. Task 1.
+4. **A text that SQLite moved from page to page before its removal:** no copy is left in the files, nor in a backup made just after. Task 1.
 5. **The journal turns a page, or the role changes, while the dialog is open:** the dialog never points at another entry. Tasks 5 and 6.
 
 ## Files
@@ -48,8 +49,8 @@ This plan was written on `91d456b`, before the last pull request of S4d (`2026-1
 | File | What it does |
 |---|---|
 | `server/db/migrations/0003_redaction.{sqlite,pg}.sql` (new) | Three columns on `entries` |
-| `server/db/{database,sqlite,postgres}.ts` | `forgetOverwritten`: the old bytes leave the files. SQLite: one `VACUUM` before schema 3 |
-| `server/db/repository.ts` | One entry by its id, and its text overwritten |
+| `server/db/{database,sqlite,postgres}.ts` | `forgetOverwritten`: the old bytes leave the files |
+| `server/db/repository.ts`, `server/main.ts` | One entry by its id, and its text overwritten; the old bytes dropped at a start that needs it |
 | `src/store/removal.ts` (new) | The checks, and the removal's entry |
 | `src/store/{entries,roles,reads,board,operations,contract}.ts` | `removed` on an entry, `needAdmin`, what each read gives, the operation |
 | `src/data/{wire,model,journalKinds,hostJournal,production,source,storeHttp}.ts`, `src/data/normalize/bbui.ts` | The wire, the model, the call |
@@ -74,33 +75,30 @@ This plan was written on `91d456b`, before the last pull request of S4d (`2026-1
 ```ts
 /**
  * Takes what the committed writes have overwritten out of the database's own files. Resolves in any
- * case: one that must wait for a reader is tried again until it passes. PostgreSQL does nothing.
+ * case: what is held back is tried again until it passes. PostgreSQL does nothing.
  */
 forgetOverwritten(): Promise<void>;
 ```
 
 - `openSqlite(path, options: OpenOptions & { log(line: string): void })`, as `openPostgres` has it.
-- `CHECKPOINT_RETRY_MS = 10_000`, exported by `sqlite.ts`.
-- `CLEAN_SINCE_SCHEMA = 3` in `sqlite.ts`: the schema from which every page was written with `secure_delete` on.
+- `FORGET_RETRY_MS = 60_000`, exported by `sqlite.ts`.
 
-- [ ] **Step 1: Write the failing tests** in `sqlite.test.ts`. A helper `holds(marker)` says which of `bbui.db` and `bbui.db-wal` have it in their bytes. Each case writes 200 rows around the marked one, in a table of its own.
-  - `an overwritten text leaves both files`, for a marker alone, a text of 990 characters made of the marker, 1000 characters of four bytes with the marker at the end, and a marker in a row that has 5 KB in the column before it, as `text` comes after `hosts`. Each checks first that `holds` finds it, then after an `UPDATE` and `forgetOverwritten()` that it finds nothing. The last three fail without `secure_delete`, all fail without the checkpoint.
-  - `a text among the first ones of an older database leaves both files`: a plain `DatabaseSync`, without the pragma, creates the schema 2 of `SQLITE_MIGRATIONS` with its rows in `schema_migrations`, and 400 notes with the marker in the 10th. Then `openSqlite`, an `UPDATE`, `forgetOverwritten()`. It fails without the `VACUUM`.
-  - `a database at schema 3 is not rewritten at each start`, and `a new one is not either`.
+- [ ] **Step 1: Write the failing tests** in `sqlite.test.ts`. A helper `holds(marker)` says which of `bbui.db` and `bbui.db-wal` have it in their bytes.
+  - `an overwritten text leaves both files`, in the store's `entries`, with 200 rows on each side: a marker alone; 990 characters made of the marker; 1000 characters of four bytes with the marker at the end; a marker with 5 KB of `hosts`; and a marker in the 10th row of the table. Each checks first that `holds` finds it, then that it finds nothing after an `UPDATE` and `forgetOverwritten()`.
+  - `after random writes and removals, no removed text is left`: from a fixed seed, 300 notes, then 400 rounds that each add a note one time in three, remove the text of a random one, add the removal's entry, and call `forgetOverwritten()`. Texts of 8 to 240 bytes, node sets of 4 to 60, reasons of 10 to 80, a marker of its own in each text. No removed marker is in the files at any round. **Choose the seed first:** with `secure_delete = ON` and the checkpoint alone in place of `forgetOverwritten()`, about one seed in 17 leaves a text. Take the first that does, and say so in a comment.
   - `a backup made after it does not hold the text`, with `backupSqlite`.
-  - `a reader in the way does not hold up the server`: a second connection in a read transaction. `forgetOverwritten()` resolves in under 200 ms, one line is logged, a write passes meanwhile. After the reader's `COMMIT` and one retry (fake timers), the marker is gone and a second line is logged. Two calls while it waits leave one timer and one line.
-  - `an error of the checkpoint is said as such`: the line has its cause, and does not speak of another program.
-  - `closing while a retry waits`: `close()` resolves, and no timer is left.
-  - `a text left in the WAL by a kill is gone once the database is open`: copy `bbui.db`, `-wal` and `-shm` after the `UPDATE` and before the checkpoint, open the copy, look.
+  - `a reader in the way does not hold up the server`: a second connection in a read transaction. `forgetOverwritten()` resolves, one line is logged, a write passes meanwhile. After three retries (fake timers), the WAL is not larger than after the first try. After the reader's `COMMIT` and one retry, the marker is gone, the WAL is empty and a second line is logged.
+  - `a second removal while the first is held back` leaves one timer and one line, runs no `VACUUM` until the checkpoint has passed, and then both markers are gone.
+  - `an error is said as such`: the line has its cause, and does not speak of another program.
+  - `closing`: with a retry waiting, or with a call still in the queue behind `close()`, `close()` resolves, nothing is logged and no timer is left.
   - In `postgres.pg.ts`: `forgetOverwritten()` resolves.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run server/db/sqlite.test.ts`. Expected: FAIL, `forgetOverwritten is not a function`.
-- [ ] **Step 3: Implement.**
-  - `PRAGMA secure_delete = ON` in `prepare`, right after the WAL mode: the migrations then have it too.
-  - Then, still before `BEGIN IMMEDIATE`, `VACUUM` when the file has a schema of at least 1 and under `CLEAN_SINCE_SCHEMA`. It sets `PRAGMA temp_store = MEMORY` around it, so that no temporary file gets the texts. It is not optional: `VACUUM` writes its copy in `/tmp`, often a small `tmpfs`, and with a read-only root and no `/tmp` it fails with `disk I/O error` (measured). A `VACUUM` that fails refuses the start, as a copy that fails does, and a read-only file is still refused with its own advice.
-  - The checkpoint runs in the queue of `serve` (`inTurn`), never inside a transaction, where SQLite refuses it. `PRAGMA busy_timeout = 0`, then `PRAGMA wal_checkpoint(TRUNCATE)`, then the timeout back to `BUSY_TIMEOUT_MS`, in a `finally`. It has passed when its row has `busy` 0. A `busy` of 1 and an error both mean "try again".
-  - The retry is one `setTimeout`, with `unref()`. `close` clears it.
-  - `prepare` ends with the same call, once the queue exists, for the kill of the last test.
-  - The lines, with the file's own name: `cannot empty bbui.db-wal, which may still hold a removed text: another program reads the database. BBUI tries again every 10 s`; for an error, `cannot empty bbui.db-wal, which may still hold a removed text: <the error, on one line>. BBUI tries again every 10 s`; then `bbui.db-wal is empty again`.
+- [ ] **Step 3: Implement.** Two steps, `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, in the queue of `serve` (`inTurn`), never inside a transaction, where SQLite refuses them.
+  - `PRAGMA busy_timeout = 0` and `PRAGMA temp_store = MEMORY` before, both back to what they were after, in a `finally`. `temp_store` is not optional: `VACUUM` would write its copy in `/tmp`, and with a read-only root and no `/tmp` it fails with `disk I/O error` (measured).
+  - The checkpoint has passed when its row has `busy` 0. A `busy` of 1 and an error of either step both mean "try again".
+  - Two facts to keep: a `VACUUM` is due, a checkpoint is due. A try does the checkpoint first when one was held back, and stops there if it still is; then the `VACUUM` if one is due, then its checkpoint. So the WAL never holds more than one copy of the database.
+  - The retry is one `setTimeout`, with `unref()`. `close` clears it, and a call that comes after `close` does nothing.
+  - The lines, with the file's own name: `a removed text may still be in bbui.db or bbui.db-wal: another program reads the database. BBUI tries again every minute`; for an error, the same with its cause, on one line, in place of `another program reads the database`; then `the removed texts have left bbui.db and bbui.db-wal`.
 - [ ] **Step 4: Run** the same, then `./devctl run pnpm vitest run server/db/repository.test.ts` and `./devctl run pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(server): drop overwritten texts from the SQLite files`.
 
@@ -131,6 +129,8 @@ export function checkRemoval(
   id: string,
   reason: string
 ): { entry: StoreEntry; reason: string };
+/** "Already removed by alice": what the store refuses with, and what the page compares. */
+export function alreadyRemovedBy(name: string): string;
 export function removalEvent(
   entry: StoreEntry,
   reason: string,
@@ -155,7 +155,7 @@ export function removalEvent(
 
 **Files:**
 - Create: `server/db/migrations/0003_redaction.sqlite.sql`, `server/db/migrations/0003_redaction.pg.sql`
-- Modify: `src/store/{operations,contract}.ts`, `src/sim/{bbui,store}.ts`, `server/db/repository.ts`, `server/store/store.ts`, `server/http/api.ts`, `src/data/storeHttp.ts`, `server/testing/store.ts`
+- Modify: `src/store/{operations,contract}.ts`, `src/sim/{bbui,store}.ts`, `server/db/repository.ts`, `server/main.ts`, `server/store/store.ts`, `server/http/api.ts`, `src/data/storeHttp.ts`, `server/testing/store.ts`
 - Test: `src/store/contract.ts`, `server/db/repository.test.ts`, `server/db/pg/repository.pg.ts`, `server/store/store.test.ts`, `server/http/{api,live}.test.ts`, `src/data/storeHttp.test.ts`, and what names schema 2, tests and README (`git grep -n "schema: 2\|schema 2\|\"schema\":2"`)
 
 **Interfaces:**
@@ -167,6 +167,8 @@ export function removalEvent(
 removeText(id: string, reason: string): Awaitable<void>;
 // Reads: undefined for an id that is none's
 entry(id: string): Promise<StoreEntry | undefined>;
+// Repository: whether an entry has had its text removed
+hasRemovedText(): Promise<boolean>;
 // Writes: empties the text, and keeps who, when and why
 removeText(id: string, removed: NonNullable<StoreEntry['removed']>): Promise<void>;
 // ServerStore
@@ -187,12 +189,14 @@ removeText(who: Caller, id: string, reason: string): Promise<StoreEntry>;
   - `api.test.ts`: 200 with the note or the logbook entry; the audit line of the spec; the line of a write the database lost has the id, no node and no reason; `GET` on the path is a 405 with `Allow: POST`; a missing `reason` is a 400.
   - `live.test.ts`: an operator gets a 403 and an `AUDIT` line with `result="refused"`.
   - `storeHttp.test.ts`: `removeText` sends `POST entries/n-12/redact` with the reason; a 200 with another id is `Unconfirmed`; a 409 is a `StoreError` of kind `conflict`.
+  - `main.test.ts`: a start on a database with a removed text whose bytes are still in the files (written with `node:sqlite`, no `forgetOverwritten`) clears them; a start on one with no removed text does not rewrite the file.
   - `repository.test.ts` and `repository.pg.ts`: an entry read back after `removeText`; a database at schema 2 with a note migrates to 3 and keeps it.
 - [ ] **Step 3: Run** `./devctl run pnpm vitest run src/sim/store.test.ts`, then the same with `server/http/store.test.ts`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
   - The migration: three `ALTER TABLE entries ADD COLUMN`, `redacted_by TEXT`, `redacted_at INTEGER` (`BIGINT` for PostgreSQL), `redacted_reason TEXT`, under a comment that says what they hold and that `text` is then empty.
   - `entry(id)` takes at most 15 digits, so that no number is rounded and PostgreSQL gets none out of range, and compares the id it built from the row with the one asked.
   - `ServerStore.removeText`: `needAdmin`, then one `repository.write` (read, `checkRemoval`, `removeText`, the event through `add`), then `repository.forgetOverwritten()`, which `Repository` passes on from the database. It does not go through `writeOn`, which asks the packs.
+  - `server/main.ts`: once the repository is made, `forgetOverwritten()` when `hasRemovedText()`.
   - `api.ts`: a second pattern beside `HOST_PATH`, for `/entries/<id>/redact`; `level: 'admin'`; `audited` takes what to name in the message of a lost write.
   - In the simulator, the entry is replaced in the list, not changed in place: a snapshot may hold it.
 - [ ] **Step 5: Run** `./devctl run pnpm vitest run src/sim/store.test.ts`, then, under the machine's lock, `./devctl run pnpm vitest run server src/store src/data`, then `make test-pg`. Expected: PASS.
@@ -260,7 +264,7 @@ export function RemovedText(props: { removed: Removed; when: ReactNode }): React
   - `Remove text` is disabled while the reason is blank, over 1000 characters or on two lines;
   - on success: one call with the entry's id and the trimmed reason, the toast `Text removed`, the dialog closed, and the focus on the fallback;
   - `Cancel`, with two entries on the page: the focus is back on the "…" of the entry it was opened on;
-  - refused as `invalid`: still open, with the reason; refused as `conflict`: the toast says `Already removed by alice`, and it closes; `Unconfirmed`: `Not confirmed`, still open;
+  - refused as `invalid`: still open, with the reason; refused as `conflict`: the toast says `Already removed by alice`, and it closes; the same with the user's own name: `Text removed`, and it closes; `Unconfirmed`: `Not confirmed`, still open;
   - while it sends, the field is read only and the button disabled;
   - the role goes from admin to operator: the dialog closes and sends nothing;
   - the list renders again without the entry: the dialog keeps the entry it was opened on.
@@ -274,7 +278,7 @@ export function RemovedText(props: { removed: Removed; when: ReactNode }): React
   - `JournalLines` calls the hook itself, so that the Overview's card and the Journal section both have it. The "…" follows the time, inside its cell, also when the cell moves under the text in a narrow container.
   - The dialog is `RemoveTextDialog`, on `Modal` as `NoteDialog` is. The reason is a one-line `Input`, `required`, checked by `validateReason(reason, STORE_TEXT_MAX)`. The text is `whitespace-pre-line wrap-anywhere`, in a box that scrolls past 12 lines, so that the buttons stay on a phone.
   - The hook keeps the "…" of the open entry, and gives `Modal` a `returnFocus` that is this button while it is in the page, else the fallback, as `IssuePanel` does (`open`).
-  - A conflict is seen in the write given to `useFormWrite`, which still rejects so that the toast is the gate's.
+  - A conflict is seen in the write given to `useFormWrite`, which still rejects so that the toast is the gate's. The one with the user's own name (`alreadyRemovedBy(user)`) resolves instead: an earlier try had passed.
 - [ ] **Step 5: Run** the same. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(host): remove the text of a note or a logbook entry`.
 
@@ -308,7 +312,8 @@ export function RemovedText(props: { removed: Removed; when: ReactNode }): React
 - [ ] **Step 4: Docs.**
   - README, a section "Removing a text" after "Backups": who, from where, what stays; the table "How far it reaches" of the spec, in sentences; how to delete the copies (`bbui.db.schema-*`, `aside.*`) once the new version is trusted; that a backup restored brings the text back; what to run on PostgreSQL, with the command of the spec.
   - README, the same section: look for the note by its node or its author, since a search for the text itself puts it in the address.
-  - README, "Upgrades": schema 3 adds who removed a text, and the first start rewrites the file once, which takes as much free space again. The copy made by this upgrade holds every text written before it.
+  - README, the same section: what a removal costs on SQLite, and the log line that says it is held back.
+  - README, "Upgrades": schema 3 adds who removed a text. Going back to an earlier version restores a copy that holds every text removed since: they are on the pages again, and have to be removed again after the next upgrade. The copy made by this upgrade holds every text written before it.
   - README, the roles: an admin may remove a text. The API: null is now what an operator reads too, for a text that was removed; the `removal` kind; the `entry.redact` line.
   - `src/data/wire.ts`: the route in the table of the writes, and the comments that say "A later BBUI".
   - CLAUDE.md: `removal.ts` in the list of `src/store/`.
@@ -329,6 +334,7 @@ export function RemovedText(props: { removed: Removed; when: ReactNode }): React
 | What | Where it goes |
 |---|---|
 | The reason of an action or of a plan | Nowhere: the packs and Slurm have it too |
+| A secret written again in the reason of a removal | Nowhere: the dialog warns about it |
 | A comment on an alert | It will be a note, so it has "Remove text…" from the start |
 | `VACUUM FULL` by BBUI on PostgreSQL | Only if a site asks |
 | A place for a menu in Cosmos's `Comment` | An issue there, if a second need comes |

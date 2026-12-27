@@ -50,9 +50,10 @@ It opens over the page, and over the issue's panel.
 - **What it does**, in a second box: `The note stays, with its author and its time. You cannot undo this. The backups, the copies made before an upgrade, and an action whose reason repeats it still hold the text: if it is a password, change it.` For a logbook entry, `The entry stays, with its author and its time.`, and the rest is the same.
 - **Buttons:** `Cancel`, and `Remove text`, red, disabled until the reason is valid.
 
-It behaves as the other forms of the store: read only while it sends, open with its text after a refusal, closed on success with the toast `Text removed`. A refusal is the toast of the other forms, `Not saved` or `Not confirmed`, with the store's words under it. When it closes, the focus goes back to the "…" it came from, or to the heading of the list's page or panel when the "…" has gone with the text. Two cases are its own:
+It behaves as the other forms of the store: read only while it sends, open with its text after a refusal, closed on success with the toast `Text removed`. A refusal is the toast of the other forms, `Not saved` or `Not confirmed`, with the store's words under it. When it closes, the focus goes back to the "…" it came from, or to the heading of the list's page or panel when the "…" has gone with the text. Three cases are its own:
 
 - **Someone was faster.** The store answers `Already removed by alice`. The toast says so, under `Not saved`, and the dialog closes, since there is nothing left to remove.
+- **It was the admin's own removal,** sent again after a `Not confirmed` that had passed. The store answers `Already removed by` with their own name: the toast is `Text removed`, and the dialog closes.
 - **The user is no longer an admin.** The dialog closes.
 
 The dialog keeps the entry it was opened on. A journal that turns a page behind it does not change what is about to be removed. If the panel of an issue closes because the issue has ended, the dialog goes with it, and nothing is sent.
@@ -128,40 +129,36 @@ The README already tells scripts to accept an unknown kind, a new field and a nu
 
 Migration `0003_redaction` adds `redacted_by`, `redacted_at` and `redacted_reason` to `entries`, null for every entry there is. `text` stays `NOT NULL` and becomes empty.
 
-### SQLite needs two things
+### SQLite has to rewrite its file
 
-I looked for a removed text in the bytes of `bbui.db` and `bbui.db-wal`, with SQLite 3.54.0 in Node 26, on the real schema:
+An `UPDATE` leaves the old bytes in the pages it frees and in the WAL. I looked for removed texts in the bytes of `bbui.db` and `bbui.db-wal`, with SQLite 3.54.0 in Node 26, on the store's tables:
 
-| `secure_delete` | After the update | After `PRAGMA wal_checkpoint(TRUNCATE)` |
-|---|---|---|
-| Off, the default of `node:sqlite` | Still in the files | Gone for a short text; still in `bbui.db` for a text of 990 characters, or a short one on a very long node set |
-| `FAST` | Still in the files | Gone, but for the short text on a very long node set |
-| `ON` | Still in the files | **Gone in every case** |
-
-- **`PRAGMA secure_delete = ON`** makes SQLite write zeros over what it frees. `FAST` leaves alone the pages it frees whole.
-- **`PRAGMA wal_checkpoint(TRUNCATE)`** moves the WAL into the database and empties it. Until then, `bbui.db` has the old page and the WAL may have it too. A plain checkpoint does not do: it leaves the WAL's bytes in place.
-
-So BBUI opens the database with `secure_delete` on, and ends a removal with that checkpoint. It took 1.3 ms with 100,000 entries and a WAL of 4 MB.
-
-**A database written before S4e needs a third thing, once.** `secure_delete` cleans what is freed from then on, not what was freed before. As the table grew past its first page, SQLite moved the first entries and left their old bytes behind. I wrote 400 entries with it off, opened the file with it on, and removed one:
-
-| The database | What stays after the checkpoint |
+| What follows the update | What stays in the files |
 |---|---|
-| Written with `secure_delete` on | Nothing, wherever the entry is |
-| Written with it off | One copy of the text for about the first 20 entries |
-| The same, after one `VACUUM` | Nothing, wherever the entry is |
+| Nothing | The text |
+| `PRAGMA wal_checkpoint(TRUNCATE)` | A long text, or a short one on a very long node set |
+| The same, with `secure_delete` on since the database was created | Rarely the text: about 1 removal in 9,500, over a million random writes and removals. The bytes sit in the free space of a page, where no query sees them |
+| The same, with `secure_delete` turned on later | Also one copy of the text, for about the first 20 entries |
+| **`VACUUM`, then the checkpoint** | **Nothing, over 290,400 removals,** with `secure_delete` or without |
 
-So the upgrade to schema 3 starts with one `VACUUM` of a database that already exists. It took 138 ms with 100,000 entries. It runs before the migration: if BBUI is killed in between, the next start does it again.
+`secure_delete` is the obvious setting, and it is not enough: one password in 9,500 would stay, and nobody would know. So a removal ends with both steps, and BBUI does not set `secure_delete`:
 
-**A reader can hold the checkpoint back:** `bbui backup`, or a `sqlite3` left open in a transaction. With the connection's busy timeout of 1 s, the checkpoint then blocks the whole server for that second, since `node:sqlite` is synchronous. So it does not wait:
+- **`VACUUM`** writes the whole database again, from the rows that are there. It keeps its working copy in memory (`temp_store = MEMORY`): in a file, it would put the texts in `/tmp`, and fail where `/tmp` cannot be written (measured).
+- **`PRAGMA wal_checkpoint(TRUNCATE)`** moves the WAL into the database and empties it. A plain checkpoint does not do: it leaves the WAL's bytes in place.
 
-- it runs with a busy timeout of 0, and the removal is answered 200 in any case: it is saved;
-- while it is held back, BBUI tries again every 10 s, and logs one line when that begins, with its cause, and one when the WAL is empty;
-- it also runs when the database opens. After a kill between the commit and the checkpoint, the text is still in the WAL, and opening the database alone does not clear it (measured).
+**What it costs.** `node:sqlite` is synchronous, so the server answers nobody meanwhile: 35 ms for a database of 17 MB, 156 ms for 90 MB, 594 ms for 360 MB, in memory, and more on a real disk. The WAL takes the size of the database for that time. A site writes a few thousand entries a year and removes a text now and then: that is acceptable.
+
+**It can be held back:** by a full disk, or by a reader (`bbui backup`, or a `sqlite3` left open in a transaction), which the checkpoint has to wait for. So BBUI does not wait:
+
+- the removal is answered 200 in any case: it is saved, and no page shows the text;
+- both steps run with a busy timeout of 0, not the connection's 1 s, which would block the server;
+- what failed is tried again every minute, with one log line when that begins, with its cause, and one when it has passed;
+- **once `VACUUM` has passed, only the checkpoint is tried again.** With a reader in the way, each `VACUUM` adds the size of the database to the WAL: 11, 22, then 33 MB in three tries on a database of 11 MB;
+- a start does both steps when an entry has had its text removed: BBUI may have been killed between the commit and them, and opening the database clears nothing (measured). A site that never removed a text never pays for it.
 
 ### PostgreSQL
 
-PostgreSQL has no `secure_delete`. An `UPDATE` writes a new row and leaves the old one in the table's file, where no query sees it. I looked for a removed text in the files of PostgreSQL 15.20 and 18.6:
+An `UPDATE` of PostgreSQL writes a new row and leaves the old one in the table's file, where no query sees it. I looked for a removed text in the files of PostgreSQL 15.20 and 18.6:
 
 | After | In the table's files | In `pg_wal` |
 |---|---|---|
@@ -180,13 +177,14 @@ PostgreSQL has no `secure_delete`. An `UPDATE` writes a new row and leaves the o
 | Where | What becomes of the text |
 |---|---|
 | BBUI's pages and API | Gone, for every user |
-| `bbui.db`, `bbui.db-wal` | Gone, once the checkpoint has passed |
+| `bbui.db`, `bbui.db-wal` | Gone, once the `VACUUM` and the checkpoint have passed |
 | `bbui.db.schema-*`, the copies made before an upgrade | Still there, until three newer copies replace them or someone deletes them |
-| Backups, and what a restore set aside in `aside.*` | Still there. **Restoring one made before the removal brings the text back to the pages** |
+| Backups, and what a restore set aside in `aside.*` | Still there. **Restoring one made before the removal brings the text back to the pages,** a return to the version before S4e included: it has to be removed again |
 | PostgreSQL's table files | Still there until `VACUUM FULL entries` |
 | PostgreSQL's WAL, archives, replicas and logs | Still there, for as long as the site keeps them |
 | BBUI's log and `AUDIT` lines | It was never there |
 | The address of the Journal tab, for whoever searched for the text | In that browser's history, and in the web server's log if the page was loaded with it. The README says to look for the note by its node or its author |
+| The reason of the removal, if the admin wrote the secret again | Still there: it cannot be removed. The dialog warns about it |
 | An action's reason that repeats it | Still there, in BBUI, in the pack and in Slurm. "Back to production" proposes the text of the last note or logbook entry as its reason, so a password in that note may have been sent with it |
 | The blocks of a disk that a file no longer uses | Out of BBUI's hands |
 
@@ -195,7 +193,7 @@ The dialog says the short of it: change the password. The README has the table's
 ## Tests
 
 - **The contract suite, on the three stores:** the record, the journal, the thread, the newest records and the board after a removal; each refusal, word for word; the second admin; a viewer's record without the reason; the search; the title of a return; the removal in no `last_updates`.
-- **SQLite's files:** the bytes of both, after a removal, for a short text, one of 990 characters, and a short one on a node set of 5 KB; for one of the first entries of a database written before S4e; with a reader in the way, then gone; after a kill.
+- **SQLite's files:** the bytes of both, after a removal, for a short text, one of 990 characters, and a short one on a node set of 5 KB; for one of the first entries of a table; after random writes and removals from a fixed seed, which fail with `secure_delete` alone; with a reader in the way, then gone; after a kill.
 - **The pages:** the button for an admin only, in the four places; the dialog's text, its focus, a refusal, a conflict, a role lost; the line that stays, for an operator and a viewer.
 - **In a browser:** the removal from a host's Journal and from the thread, by keyboard; axe on the menu and the dialog, dark and light, 1440 and 390 px.
 - **In the image and the lab:** the removal over HTTP on a file, then the bytes of the data directory; a live site, where another user's page loses the text without a reload.
@@ -204,7 +202,7 @@ The dialog says the short of it: change the password. The README has the table's
 
 1. **The removal is no update of its nodes,** as said above.
 2. **Now says "note by mlefevre", not "Text removed".** Those words are there already, for an update with no text, and the row has no room for more. The thread, one click away, says the rest.
-3. **`secure_delete` for the whole life of the connection,** not for a removal alone: what an earlier write left behind is not cleaned later, as the `VACUUM` above shows. BBUI deletes little, so it costs nothing that shows.
+3. **The whole file is rewritten at each removal.** It is the one way that left nothing in every trial, and removals are rare.
 4. **BBUI does not run `VACUUM FULL` on PostgreSQL by itself,** as said above.
 5. **No way to remove a text from the command line.** The API does it, with the admin's login.
 
