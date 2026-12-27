@@ -60,6 +60,8 @@ export interface SupervisionHostDetail {
     request_id: string | null;
     /** SSH gate: null when no probe of the host needs SSH. */
     ssh: boolean | null;
+    /** Why the gate failed, null when it did not. The packs of `bluebanquise/bluebanquise` have no such field yet. */
+    ssh_error?: string | null;
     failed: string[];
     probes: Record<string, SupervisionProbeResult>;
     drift?: { error: boolean; duration: number; findings: string[]; stderr: string };
