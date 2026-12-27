@@ -38,7 +38,7 @@ describe('the federator behind Apache', () => {
       const location = res.headers.get('location') ?? '';
       expect(new URL(location, HTTP).pathname, path).toBe('/webui/cluster/');
     }
-    const bbui = await fetch(`${HTTP}/webui/bbui/`, { redirect: 'manual' });
+    const bbui = await call(`${HTTP}/webui/bbui/`, akim);
     expect(bbui.status).toBe(200);
     expect(await bbui.text()).toContain('<title>BlueBanquise');
   });
