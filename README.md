@@ -327,7 +327,7 @@ A site without the probe configuration route answers it with a 404: BBUI asks ag
 
 BBUI speaks plain http and the login is Basic, so the password travels with every request. Put BBUI behind the site's TLS proxy, as the packs are, on the same origin, and let nothing but the proxy reach BBUI's own port: whoever connects to it directly sends their password in clear.
 
-This example runs it on the management host, beside Apache and the tools. No release has live mode yet, and an older image ignores `BBUI_MODE` and starts the demo, so build the image first with `make image`. As root, make the directory of [the database](#the-database), then start BBUI:
+This example runs it on the management host, beside Apache and the tools. v0.2.0 is the first release with live mode: an older image ignores `BBUI_MODE` and starts the demo. The commands use the name that `make image` gives, `bluebanquise-ui:latest`. To run the release instead, write `ghcr.io/sckyzo/bluebanquise-ui:v0.2.0` in its place. As root, make the directory of [the database](#the-database), then start BBUI:
 
 ```bash
 install -d -o 1000 -g 1000 -m 0700 /var/lib/bluebanquise-ui
@@ -565,7 +565,7 @@ curl -u jdoe:jdoe-lab -H "$json" -X PUT -d '{"hosts": "c[017-018]", "take_over":
 
 `hosts` in the answer is what you took. The nodes that someone already holds are left out, with no error, and the answer is `null` when nothing was left to take. `"take_over": true` takes the others' nodes too.
 
-A claim lasts until its holder releases it, or until someone takes it over. BBUI does not end it when the nodes are back in production, so a script that takes nodes must release them, also when it fails.
+A claim lasts until its holder releases it, or until someone takes it over. BBUI does not end it when the nodes are back in production, so a script that takes nodes must release them, also when it fails. A later BBUI will end a claim itself, once all its nodes are in production with no alert. So do not use a claim to reserve healthy nodes, and read a 409 to a release as nothing left to release.
 
 **A release** answers 204 with no body. It lets go of your nodes among these, and answers 409 when none of them is yours:
 
@@ -597,7 +597,7 @@ curl gives a meaning of its own to the brackets of an address, so pass a node se
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
-The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below, such as a 429 after too many failed logins. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
 
 The other calls, `POST /journal` and the searches among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
