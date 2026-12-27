@@ -195,11 +195,11 @@ function powerState(input: HostInput, when: (t: number) => string): SystemState 
     at,
     mark: 'unknown',
   });
-  const { refresh } = input.sources.operation;
+  const { refresh, judgedAt } = input.sources.operation;
   // The pack has answered, and it is the answer that has no power.
   if (power === 'unknown' && at !== null) {
     if (packs.operation === undefined) return unknown('Operation does not have this host');
-    if (refresh !== null && !isOld(at, refresh, input.now)) {
+    if (refresh !== null && !isOld(at, refresh, judgedAt ?? input.now)) {
       return unknown('Operation has not read its power state yet');
     }
   }

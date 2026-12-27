@@ -20,6 +20,11 @@ export const HUNG_WAIT_MS = 120_000;
  * several at once, and each would ask it again.
  */
 export const LOGIN_FRESH_MS = 5_000;
+/**
+ * How long an answer of `/me` that is neither a login nor a 401 holds: enough for the reads that
+ * follow one another. No longer, since a read it fails is tried again 30 s later.
+ */
+export const LOGIN_UNKNOWN_MS = 1_000;
 /** How long one request may take, body included. The relay gives its own answer at 30 s. */
 export const READ_TIMEOUT_MS = 35_000;
 
@@ -82,17 +87,18 @@ export function createHttp({
   // Not the base path alone: served at the root, BBUI has the packs' /webui/ under its own.
   const own = [`${basePath}api/`, `${basePath}relay/`];
   const refusal = () => new LoginRefused('BBUI refused the login');
-  /** When `/me` last accepted the login; null when its last answer did not. */
-  let acceptedAt: number | null = null;
+  /** The last answer of `/me`, and when it came; null before the first. */
+  let checked: { state: LoginState; at: number } | null = null;
 
-  /** Asks `/me`, unless it has just accepted the login. */
+  /** Asks `/me`, unless it has just answered. */
   async function loginState(): Promise<LoginState> {
-    // Either way: the browser's clock can be set back.
-    if (acceptedAt !== null && Math.abs(clock.now() - acceptedAt) <= LOGIN_FRESH_MS) {
-      return 'accepted';
+    if (checked !== null) {
+      const holdsMs = checked.state === 'accepted' ? LOGIN_FRESH_MS : LOGIN_UNKNOWN_MS;
+      // Either way: the browser's clock can be set back.
+      if (Math.abs(clock.now() - checked.at) <= holdsMs) return checked.state;
     }
     const state = await login.check();
-    acceptedAt = state === 'accepted' ? clock.now() : null;
+    checked = { state, at: clock.now() };
     return state;
   }
 

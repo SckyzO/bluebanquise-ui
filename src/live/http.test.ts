@@ -5,6 +5,7 @@ import {
   createHttp,
   HUNG_WAIT_MS,
   LOGIN_FRESH_MS,
+  LOGIN_UNKNOWN_MS,
   READ_TIMEOUT_MS,
   REFUSED_WAIT_MS,
   type LoginState,
@@ -290,8 +291,24 @@ describe('the login', () => {
     check.mockResolvedValueOnce('unknown');
     await outcome(read(HOSTS));
     expect(fetch).toHaveBeenCalledTimes(1);
+    await pass(LOGIN_UNKNOWN_MS + 1);
     await read(HOSTS);
     expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  it('is not checked again for the reads that follow a check BBUI could not make', async () => {
+    const { read, check, fetch } = setup(() => json(['a']), 'unknown');
+    for (let i = 0; i < 5; i++) {
+      expect(await outcome(read(HOSTS))).toMatchObject({ kind: 'down', waitMs: undefined });
+      await pass(LOGIN_UNKNOWN_MS / 10);
+    }
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    // From the check itself, not from the last read: the return is not put off.
+    check.mockResolvedValueOnce('accepted');
+    await pass(LOGIN_UNKNOWN_MS / 2 + 1);
+    await expect(read(HOSTS)).resolves.toEqual(['a']);
+    expect(check).toHaveBeenCalledTimes(2);
   });
 
   it('that has just been accepted lets nothing through once it is refused', async () => {

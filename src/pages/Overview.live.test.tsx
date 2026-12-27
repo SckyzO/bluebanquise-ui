@@ -963,6 +963,23 @@ describe('the two tiles of Operations', () => {
     );
 
     it(
+      'keep the power states on the return to a hidden tab, until Operation is asked',
+      async () => {
+        const { answers, hide } = await openLive('/', quiet);
+        expect(tile('Power state')).toHaveTextContent('4 on1 off, 1 BMC not answering');
+        act(() => hide(true));
+        for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+        answers[SUMMARIES.operation] = hang;
+        act(() => hide(false));
+        await pass(200);
+        expect(tile('Power state')).toHaveTextContent('4 on1 off, 1 BMC not answering');
+        await pass(40 * SECOND);
+        expect(tile('Power state')).toHaveTextContent('StaleOperation data is stale');
+      },
+      OUTAGE_TIMEOUT
+    );
+
+    it(
       'say that the count is without it',
       async () => {
         const { answers } = await openLive('/');
