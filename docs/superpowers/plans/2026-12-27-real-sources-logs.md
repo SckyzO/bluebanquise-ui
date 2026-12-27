@@ -50,7 +50,7 @@ Every open page of an operator would take that every 30 s. So the server cuts it
 
 ## Decisions
 
-Those marked (Q) are asked to the maintainer. The plan is written on the first answer.
+I settled the two marked (Q) on 2026-12-27, as they are written here.
 
 1. **The settings**, in `config.json`: `logs.selector` (`{job="syslog"}`), `logs.labels.host`, `.unit`, `.level` (`host`, `app`, `level`), `logs.labels.group` (null) and `logs.datasource` (null). A mounted template sets them, as for `slurm.timeZone`. No `BBUI_*` variable.
 2. **(Q1) `logs.datasource` is the uid of Loki in the site's Grafana.** Without it a live site has no "Open in Explore" link for logs: Grafana would open its default source, with a LogQL query it cannot read. The demo keeps `loki`.
