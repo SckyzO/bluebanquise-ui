@@ -202,7 +202,7 @@ So c017 gives 2 and c330 gives 1, as the mockups say.
 
 **Under the header** comes the section links row on every page, then the content.
 
-**The section links row** is a `nav` named `Host sections`, made of links, not Tabs: a section is a route.
+**The section links row** is a `nav` named `Host sections`, made of links: a section is a route. Since Cosmos 0.18.0 it is a `Tabs` whose triggers have an `href`, underlined.
 - It lists Overview, Probes, Metrics, Jobs, Journal, Logs, Console and Inventory.
 - The active link has `aria-current="page"`.
 - Probes keeps its badge: `1/9` when a check fails, accessible name `Probes: 1 of 9 failed`.
@@ -452,7 +452,7 @@ Today's rules (§14 of the v2 spec) hold, card by card.
 - the step marks and the folded done line of the to-do card;
 - the segmented progress;
 - the Journal's source label in small capitals;
-- the section links row (a `nav` of `Link`s with `aria-current`; Cosmos `Tabs` are for panels, not routes).
+- the section links row (a `nav` of links with `aria-current`; Cosmos `Tabs` with an `href` per trigger since 0.18.0).
 
 ## Tests
 

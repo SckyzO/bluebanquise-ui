@@ -159,7 +159,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
 
   // The section is the route. The card's heading is the target of the way back to production, and
   // the links row holds the link that takes the focus when the section changes.
-  const row = useRef<HTMLElement>(null);
+  const row = useRef<HTMLDivElement>(null);
   const cardHeading = useRef<HTMLHeadingElement>(null);
   const { hash, search } = useLocation();
 
@@ -207,16 +207,10 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
     if (section === 'overview' && hash === '#back-to-production' && out) {
       focusHeading(cardHeading.current);
     } else {
-      const link = row.current?.querySelector<HTMLElement>('[aria-current="page"]');
-      link?.focus({ preventScroll: true });
-      // A link the row scrolled away from (Back, Forward, a card's link) may be out of the row's
-      // own view: bring it in, and only there, so the page stays at the top.
-      if (row.current !== null && link != null) {
-        const nav = row.current.getBoundingClientRect();
-        const at = link.getBoundingClientRect();
-        if (at.left < nav.left) row.current.scrollLeft += at.left - nav.left;
-        else if (at.right > nav.right) row.current.scrollLeft += at.right - nav.right;
-      }
+      // `Tabs` brings the link of a new section into the row's own view.
+      row.current
+        ?.querySelector<HTMLElement>('[aria-current="page"]')
+        ?.focus({ preventScroll: true });
     }
   }, [section, hash, out, absent]);
 

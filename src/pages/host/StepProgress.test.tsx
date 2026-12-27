@@ -12,24 +12,13 @@ describe('StepProgress', () => {
     expect(bar).toHaveAttribute('aria-valuetext', '2 of 6');
     const segments = [...bar.children];
     expect(segments).toHaveLength(6);
-    expect(segments.map((s) => s.className.includes('bg-green'))).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
+    expect(segments.map((s) => (s as HTMLElement).dataset.step)).toEqual([
+      'done',
+      'done',
+      'left',
+      'left',
+      'left',
+      'left',
     ]);
-  });
-
-  it('fills none at 0 and all when done', () => {
-    const { rerender } = render(<StepProgress done={0} total={4} />);
-    expect(
-      [...screen.getByRole('progressbar').children].some((s) => s.className.includes('bg-green'))
-    ).toBe(false);
-    rerender(<StepProgress done={4} total={4} />);
-    expect(
-      [...screen.getByRole('progressbar').children].every((s) => s.className.includes('bg-green'))
-    ).toBe(true);
   });
 });

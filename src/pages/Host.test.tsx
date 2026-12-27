@@ -191,10 +191,7 @@ const nextLine = () => within(document.querySelector<HTMLElement>('[data-next-li
 const runStatus = (message: RegExp) =>
   screen.getAllByRole('status').filter((el) => message.test(el.textContent ?? ''));
 const card = () => within(screen.getByRole('region', { name: 'Back to production' }));
-const doneLine = () =>
-  card()
-    .getByText(/^Done:/)
-    .closest('p')!;
+const doneLine = () => card().getByText(/^Done:/).parentElement!;
 const openActions = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Actions/ }));
   return within(screen.getByRole('menu', { name: 'Host actions' }));

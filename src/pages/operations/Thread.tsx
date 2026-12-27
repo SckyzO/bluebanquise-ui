@@ -2,8 +2,6 @@
 // first, from the store's thread read, not the paged journal; under it, a comment, one note on every
 // node of the item, checked or not. Operators only: it holds notes and reasons.
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';
-import { useRef, useState } from 'react';
-import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import type { StoreQueue } from '../../components/useStoreWrite';
@@ -11,6 +9,7 @@ import { eventLabel } from '../../data/journalKinds';
 import type { JournalEntry, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
+import { STORE_TEXT_MAX } from '../../data/validate';
 import { useThread } from './useThread';
 
 const selectNow = (s: Snapshot) => s.now;
@@ -46,8 +45,8 @@ function journalHref(hosts: readonly string[]): string {
 
 /**
  * The thread of `hosts` since `since` (0 for no bound), and its composer where the user can write. A
- * comment is one line: its line breaks fold into spaces. A text the store refuses, past 1000
- * characters, comes back to the field, and the toast says why.
+ * comment is one line of 1000 characters at most, which the field counts. A text the store refuses
+ * stays in the field, and the toast says why.
  */
 export function Thread({
   hosts,
@@ -64,20 +63,12 @@ export function Thread({
   const timeZone = useTimeZone();
   const { store } = useSource();
   const { user, canWrite } = useRole();
-  const [text, setText] = useState('');
-  const field = useRef<HTMLTextAreaElement>(null);
   const set = fold(hosts);
 
-  // Cosmos gives the text trimmed, and empties the field before the store has answered: a comment
-  // that did not go through comes back as it was typed, unless something else was typed since.
-  // The button of an empty field is disabled, which loses the focus: the field then takes it.
-  const add = async (trimmed: string) => {
-    const note = trimmed.replace(/\s*[\r\n]+\s*/g, ' ');
+  // The composer keeps the text of a note that did not go through, and gives the field the focus.
+  const add = async (note: string) => {
     const write = () => store.addNote(hosts, note, user);
-    const added = await queue(`note ${set}: ${note}`, `Note added to ${set}`, write);
-    if (added !== false) return;
-    setText((now) => (now === '' ? text : now));
-    if (field.current?.value === '' && focusIsLost()) field.current.focus();
+    return (await queue(`note ${set}: ${note}`, `Note added to ${set}`, write)) !== false;
   };
 
   return (
@@ -96,13 +87,9 @@ export function Thread({
         composer={
           canWrite ? (
             <CommentComposer
-              ref={field}
-              value={text}
-              onChange={setText}
-              // Gives nothing back, on purpose: given a promise, Cosmos locks the field and shows a
-              // spinner in the button until the answer.
-              onSubmit={(trimmed) => void add(trimmed)}
-              rows={1}
+              onSubmit={add}
+              singleLine
+              maxLength={STORE_TEXT_MAX}
               label="Add a comment"
               labels={{ placeholder: `Add a comment… (signed ${user})` }}
             />

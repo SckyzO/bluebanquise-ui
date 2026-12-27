@@ -67,7 +67,7 @@ export function ClaimLine({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-(--color-border) py-px ps-px pe-2.5 text-xs text-(--color-text-base)">
           {/* The sentence names who: the avatar is for the eye. */}
           <span aria-hidden="true" className="inline-flex">
-            <Avatar name={claim.by} size="xs" />
+            <Avatar name={claim.by} size="2xs" appearance="solid" />
           </span>
           {/* An element of its own, so that its text does not start with the initials. */}
           <span>{`${mine ? 'You are' : `${claim.by} is`} on it since ${formatWhen(claim.since, now, timeZone)}`}</span>

@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { scrollWidths, switchRole } from './helpers';
 
+/** The counter of the stage `label`, above Now's table. */
+const stageButton = (page: Page, label: string) =>
+  page
+    .getByRole('group', { name: 'Stages' })
+    .getByRole('button', { name: new RegExp(`^${label}`) });
+
 test('the journal finds a logbook entry, the Notes chip filters it out, and a viewer sees the lock', async ({
   page,
 }) => {
@@ -73,12 +79,11 @@ test.describe('the Now tab', () => {
       ['Taken', 3, '1 without news for 2 h'],
       ['In maintenance', 2, '3 nodes, 2 ready to finish'],
     ] as const) {
-      await expect(page.getByRole('radio', { name: new RegExp(`^${label}`) })).toHaveText(
-        `${label} ${count} ${line}`,
-        { useInnerText: true }
-      );
+      await expect(stageButton(page, label)).toHaveText(`${label} ${count} ${line}`, {
+        useInnerText: true,
+      });
     }
-    await expect(page.getByRole('radio', { name: /^Back today/ })).toBeVisible();
+    await expect(stageButton(page, 'Back today')).toBeVisible();
 
     await expect
       .poll(() => rows(page))
@@ -447,8 +452,8 @@ test.describe('Overview tiles', () => {
       await expect(page).toHaveURL(new RegExp(`/operations\\?stage=${stage}$`));
       // Now is drawn, on that stage, and its counter says what the tile said: so no row below is
       // no rows yet, even at 0.
-      const picked = page.getByRole('radio', { name: new RegExp(`^${counter}`) });
-      await expect(picked).toBeChecked();
+      const picked = stageButton(page, counter);
+      await expect(picked).toHaveAttribute('aria-pressed', 'true');
       await expect(picked).toHaveText(new RegExp(`^${counter}\\s+${count}(\\s|$)`), {
         useInnerText: true,
       });
