@@ -152,6 +152,12 @@ describe('OperationsTiles', () => {
     expect(line).not.toHaveTextContent(/returned/);
   });
 
+  it('on a source with a store and the actions but no plans, has the returns and no Planned tile', () => {
+    renderTiles('operator', { ...seededSource(), can: { ...CAN_STORE, actions: true } });
+    expectTile('Back in production today', '2', 'median time out 13 h 28');
+    expect(screen.queryByText('Planned, next 7 days')).toBeNull();
+  });
+
   it('on a source with a store alone and no news, the line does not say "Nothing new"', () => {
     // The board's maintenances come from actions such a source cannot send: not a fallback either.
     const board = makeBoard({
