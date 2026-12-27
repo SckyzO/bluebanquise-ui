@@ -56,11 +56,11 @@ Apache refuses a request line over 8190 characters (measured on 2.4.72: 8191 pas
 
 | Call | Body | Answer | Who |
 |---|---|---|---|
-| `POST /api/v1/journal/search` | `{ q, chip, hosts, by, plan, since, offset, limit }`, the names of `GET /journal`; all optional but `since` | 200, `BbuiJournalPage` | Operator |
+| `POST /api/v1/journal/search` | `{ q, chip, hosts, by, plan, since, offset, limit }`, the names of `GET /journal`, all optional as there | 200, `BbuiJournalPage` | Operator |
 | `POST /api/v1/thread/search` | `{ hosts, since }` | 200, `BbuiThread` | Operator |
 
 - `POST /journal` cannot be the search: it records an action.
-- They write nothing: no audit line, and the revision does not move.
+- They write nothing: no audit line, and the revision does not move. `checkRequest` (`server/auth/check.ts`) prints an `AUDIT` line for any POST it refuses, which would make a viewer's search look like a refused write. So the route says that it reads, and a refusal of it prints none. The JSON rule stays.
 - `GET /journal` stays as it is, with its 2048 characters: the README shows it to scripts. `GET /thread` goes: the README says it is for BBUI's own pages, and they no longer call it.
 
 ## S4d is three pull requests
@@ -83,16 +83,16 @@ One would touch about 60 files, on the server, in the pages and in the live sour
 The first four are to settle before this plan merges. The others are choices of detail made while writing it.
 
 1. **Three pull requests**, as above, one subagent per task and a review after each.
-2. **"Back" stays hidden until #264.** Now's Back counter, the Overview's "Back in production today" and the band's returns come from End maintenance and Resume sent through BBUI. On a live site nobody can send them from BBUI yet, so all three would say 0 on a day when twenty nodes came back. They need `can.store && can.actions`.
+2. **"Back" stays hidden until #264, and the band says what it knows.** Now's Back counter, the Overview's "Back in production today" and the band's returns come from End maintenance and Resume sent through BBUI. Its "maintenances started" come from there too. On a live site nobody can send them from BBUI yet, so all would say 0 on a day when twenty nodes came back. They need `can.store && can.actions`. Without `can.actions`, the band with no news reads **"No new issue or note since your visit"** ("in the last 24 hours" with no visit), not "Nothing new".
 3. **When BBUI cannot tell whether a write was saved, it says so.** Today every failure says "Not saved", which is wrong when the answer was lost: the reader writes the note again, and it is there twice. The new toast is a warning: **"Not confirmed"**, "BBUI got no clear answer. It may have been saved: check before you try again."
 4. **A dialog can still be closed while it sends.** The write is out and cannot be called back, so the toast says how it ended even after the dialog has gone. Its fields are read only meanwhile: what is typed then would be lost.
-5. **What counts as refused.** BBUI's own JSON with an `error`, unless its status is 500 or it says `unconfirmed: true`. A login refused, too: it is checked first. Anything else is not confirmed: the time limit, a connection cut, a proxy's page, a 200 or 201 that cannot be read. `unconfirmed` is new in the 503 of `CommitUnknown`, the one 503 after which the write may be there.
-6. **A write waits for the board.** It settles once a read of the board that started after its answer has ended. That read has 5 s; after that, or when it fails, the write resolves all the same, since it did go through. An unconfirmed write asks for the board too, then rejects.
-7. **A write has 20 s.** The server gives up before: 5 s for the host list, then about 8 s for the database.
+5. **What counts as refused.** BBUI's own JSON with an `error`, unless its status is 500 or it says `unconfirmed: true`. A login refused, too: it is checked first. Anything else is not confirmed: the time limit, a connection cut, a proxy's page whatever its status, a success that is not the one the operation expects. Task 4 has them all. `unconfirmed` is new in the 503 of `CommitUnknown`, the one 503 after which the write may be there.
+6. **A write waits for the screen, 5 s at most.** Once it is answered, the board is read again, then the records of the hosts watched, then the snapshot comes out, and the write settles. One limit of 5 s covers the three: past it, or when one fails, what has come is shown and the write resolves all the same, since it did go through. An unconfirmed write does the same, then rejects.
+7. **A write has 20 s.** In an ordinary outage the server gives up before: 5 s for the host list, then about 9 s for a database that is dead. Nothing guarantees it. The limit on a slow database is by statement, 2.5 s, and a claim can have eight; the queue of the logins and that of the browser's connections come on top. Past 20 s the write may still go through, and "Not confirmed" says so.
 8. **The record of a host is read when the board's revision has moved,** and when a page opens. No period of its own: nothing else can change it.
 9. **The hosts in maintenance make one read, not a hundred.** Now needs, for each, the newest note or logbook entry, to tick "Write down what was done". On 20,200 entries in SQLite, a hundred records one by one take 595 ms and 3.2 MB. One read of the newest of each takes 29 ms and 8 KB. So `POST /api/v1/records/search`, `{ hosts }`, operator.
 10. **A claim always comes from the board,** on the host page as well, so the page and Now never disagree.
-11. **Connections.** The store's reads go one at a time, on the connection that plan 3 left free. Writes do not wait for them.
+11. **Connections.** The store's reads go one at a time, on the connection that plan 3 leaves to Alertmanager and `/me`. A write does not wait in that queue, nor do the reads that follow it (decision 6): a journal that hangs would use up their 5 s, and the toast would say it is done over the old screen. Known limit: over HTTP/1.1, when Prometheus, Alertmanager and a pack hang together, the browser's six connections are taken for about 30 s, and a write can reach its limit without having left. It then says "Not confirmed", which stays true.
 12. **A store that has not answered is not an empty store.** `reads.board` and `HostDetail.reads.store` say so. Until the board's first answer: "No answer yet from BBUI's store", no "nobody", no Take it, no band. Once it has answered and goes silent, the last board stays and the banner names BBUI's store.
 13. **"Nothing new since your visit" only when BBUI could tell.** While a source that Now reads has no fresh data, the band says the same as the empty table: "Supervision has no fresh data since 08:50".
 14. **The "Demo" badge shows in the demo only,** as section 15 of the spec says.
@@ -111,10 +111,10 @@ The first four are to settle before this plan merges. The others are choices of 
 ## Review Focus
 
 1. **A board read that left before a write and ends after it** must not put the old board back. Task 9.
-2. **A write whose answer is lost** must not read "Not saved", and must not be sent again by BBUI. Tasks 4 and 5.
-3. **Two pages open at once:** a first-seen report must not move the revision of a board that already has its keys, or each page would answer the other without end. Task 12.
-4. **The role lost while a write waits in the queue:** nothing is sent, and it is said. Task 5.
-5. **Midnight in the reader's time zone, and a change of that zone:** the next board is asked with the new `today`, and the tag of the old day is not sent. Task 10.
+2. **A journal or a host's record that hangs** must hold no write past 5 s, nor keep the new board off the screen. Task 10.
+3. **A write whose answer is lost** must not read "Not saved", and must not be sent again by BBUI. Tasks 4 and 5.
+4. **Two pages open at once:** a first-seen report must not move the revision of a board that already has its keys, or each page would answer the other without end. Task 12.
+5. **From Now to the page of a host in maintenance:** its Journal must not show the one entry that Now has as if it were all. Task 11.
 
 ## Who else edits these files
 
@@ -135,7 +135,7 @@ The first four are to settle before this plan merges. The others are choices of 
 | `src/data/normalize/bbui.ts` | reads the list |
 | `src/data/storeHttp.ts` | the searches, `records`, `Unconfirmed`, an optional `signal` on the reads |
 | `src/sim/store.ts` | `records` |
-| `server/http/api.ts`, `server/store/store.ts` | the three routes, `unconfirmed` |
+| `server/http/{api,live}.ts`, `server/auth/check.ts`, `server/store/store.ts` | the three routes, which read though they are POST; `unconfirmed` |
 | Tests | beside them, and `lab/tests/store.test.ts` |
 | `README.md`, the store spec and the Operations spec | what these tasks change |
 
@@ -158,13 +158,14 @@ The first four are to settle before this plan merges. The others are choices of 
 
 ### Task 2: search the journal and the thread by POST
 
-**Files:** `server/http/api.ts`, `src/data/storeHttp.ts`, `src/data/wire.ts`, their tests, `lab/tests/store.test.ts`
+**Files:** `server/http/{api,live}.ts`, `server/auth/check.ts`, `src/data/storeHttp.ts`, `src/data/wire.ts`, their tests, `lab/tests/store.test.ts`, and the comments that name the routes: `src/store/operations.ts:30-32`, `src/data/source.ts:241-249`
 
 **Interfaces:**
-- Produces: the two routes above. `StoreOperations.journal` and `.thread` keep their signatures.
+- Produces: the two routes above. `StoreOperations.journal` and `.thread` keep their signatures. A route of `api.ts` may say `reads: true`; `AuthRequest` gains `reads?: boolean`, with which a refusal has `audit: null`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `api.test.ts`: a search on 1000 scattered nodes is a 200 with the entries of those nodes; `hosts` left out is every node for the journal and a 400 for the thread; a viewer gets a 403; a body of `c[1-9999999]` a 400; no audit line; the revision has not moved; `GET /thread` is a 404, and `GET /journal/search` a 405 with `Allow: POST`; `GET /journal` with 2049 characters is still a 400.
+  - `live.test.ts`: a viewer's `POST /thread/search` is a 403 with no `AUDIT` line; a viewer's `POST /notes` still has one; a search without `Content-Type: application/json` is a 415 with no line.
   - `storeHttp.test.ts`: `journal(q)` sends `POST journal/search` with every filter that is set and none that is null, and nothing in the address.
   - The contract: the journal and the thread of 1000 scattered nodes, which fails today over HTTP.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run server/http src/data/storeHttp.test.ts`. Expected: FAIL.
@@ -185,7 +186,8 @@ The first four are to settle before this plan merges. The others are choices of 
 
 - [ ] **Step 1: Write the failing contract cases:** `the newest note or logbook entry of each node, each node once`; an action and a claim are no record; a note and a logbook entry of the same millisecond give the note, as `productionRecord` does; a node with none is in no entry; no node gives an empty list; a viewer is refused.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/sim/store.test.ts server/http/store.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** on `repository.entriesOn(hosts)`, which already takes several hosts.
+- [ ] **Step 3: Implement** on `repository.entriesOn(hosts)`, which already takes several hosts. The route says `reads: true`.
+- [ ] **Step 3b: Measure** it with 100 hosts on 100,000 entries, on SQLite, since it reads with no date. Over 200 ms, stop and say so: the query then has to pick the newest itself.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(store): give the newest record of many hosts in one read`.
 
@@ -201,15 +203,22 @@ The first four are to settle before this plan merges. The others are choices of 
 
 - [ ] **Step 1: Write the failing tests** of `storeHttp`, for a write:
 
-| Answer | Rejects with |
+| Answer to a write | Outcome |
 |---|---|
-| 400, 403, 404, 409 with `error` | `StoreError`, as today |
-| 413, 415, 503 with `error` | `Error` with that sentence |
+| 400, 403, 404, 409 with a JSON `error` | `StoreError`, as today |
+| 413, 415, 503 with a JSON `error` | `Error` with that sentence |
 | 503 with `error` and `unconfirmed: true` | `Unconfirmed` |
 | 500, whatever the body | `Unconfirmed` |
-| 502, 503, 504 in HTML | `Unconfirmed` |
-| 200 or 201 that is not JSON, or has no `id` | `Unconfirmed` |
+| Any other status, or one above 299 with no JSON `error`: a page of Apache in 400, 403, 404, 409, 413, 502, 503 or 504 | `Unconfirmed` |
+| A success that is not the expected one, in the table below | `Unconfirmed` |
 | `send` rejects | `Unconfirmed`, unless the error is a `LoginRefused`, which passes as it is |
+
+| Operation | The success it expects |
+|---|---|
+| `addNote`, `addLogbookEntry`, `recordAction` | 201, an object whose `id` is a string |
+| `claim` | 200, `null` (nothing was left to take: `[]`, as today) or an object whose `hosts` is a node set |
+| `markRead` | 200, an object whose `last_visit` is a time |
+| `release`, `reportFirstSeen` | 204. A 200 in its place is some page, not BBUI |
 
   For a read, nothing changes. In `api.test.ts`: `CommitUnknown` gives the field, `Outage` and `NoInventory` do not.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data/storeHttp.test.ts server/http/api.test.ts`. Expected: FAIL.
@@ -264,7 +273,7 @@ The first four are to settle before this plan merges. The others are choices of 
 
 - [ ] **Step 1: Write the failing tests** with `CAN_STORE`:
   - no "Plan a maintenance", no Planned tab, and `?tab=planned` opens Now;
-  - `nowStages` gives Detected, Taken and In maintenance; `?stage=back` picks none; the band has no "returned to production";
+  - `nowStages` gives Detected, Taken and In maintenance; `?stage=back` picks none; the band has no "returned to production" and no maintenance started, and with no news it says "No new issue or note since your visit", or "in the last 24 hours";
   - the Overview has three tiles at most: Issues, nobody on it; In maintenance; and neither "Back in production today" nor "Planned, next 7 days";
   - `SilenceDialog` with `plans: false` has no "Until the maintenance ends", and opens on its default length even when every node is in maintenance;
   - the issue panel has Take it, Add a note and the thread, and no Probe now, Power or packs' item.
@@ -285,7 +294,7 @@ The first four are to settle before this plan merges. The others are choices of 
 - [ ] **Step 1: Write the failing tests** with `CAN_STORE`:
   - `reads.board.asOf` null: `waiting` has the store for Detected and Taken after the packs' own reasons; Who reads "—" ("unknown" to a screen reader), with no Take it; no band; "Issues, nobody on it" says "No answer yet from BBUI's store";
   - the board answered and then fails for good: the rows keep their holders, and `outagesOf` names `BBUI's store`, with its last answer;
-  - a source that Now reads is stale and there is nothing new: the band says `missingTitle(…)`, not "Nothing new since your visit". With news, it gives its counts;
+  - a source that Now reads is stale and there is nothing new: the band says `missingTitle(…)`, neither "Nothing new…" nor "No new issue or note…". With news, it gives its counts;
   - `reads.store.asOf` null: "Write down what was done" is `unknown`, neither done nor to do, and Now does not count the host as ready; the Journal says it has no answer yet, and is not empty;
   - the claim line shows nothing before the board has answered.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/pages`. Expected: FAIL.
@@ -342,15 +351,18 @@ export function createLiveStore(deps: {
   clock: Clock;
   now(): number;
   changed(): void;
-  /** Reads what depends on the board, then publishes. Called after a write. */
-  settled(): Promise<void>;
+  /** Reads what depends on the board, out of the queue. Called after a write, within its 5 s. */
+  dependents(): Promise<void>;
+  /** Makes a snapshot of what has come, now. */
+  publish(): void;
 }): {
   board: Poller<Board>;
   setTimeZone(zone: string | undefined): void;
   journal(q: JournalQuery, signal: AbortSignal): Promise<JournalPage>;
   thread(hosts: string[], since: number, signal: AbortSignal): Promise<JournalThread>;
-  records(hosts: string[], signal: AbortSignal): Promise<BbuiRecords>;
-  host(name: string, signal: AbortSignal): Promise<BbuiHostRecord>;
+  /** `soon`: after a write, so it does not wait in the queue of the reads. */
+  records(hosts: string[], signal: AbortSignal, soon?: boolean): Promise<BbuiRecords>;
+  host(name: string, signal: AbortSignal, soon?: boolean): Promise<BbuiHostRecord>;
   /** The writes. `user` is ignored: the server takes the login. The plans' calls reject. */
   actions: StoreActions;
 };
@@ -358,13 +370,15 @@ export function createLiveStore(deps: {
 
 - [ ] **Step 1: Write the failing tests** with a `send` that answers when the test says so:
   - the board is asked with `today` at midnight in the zone given, and with the tag of the last; a 304 keeps the same `Board` object; a new zone, and a new day, send no tag;
-  - a write resolves after the board that follows it, not before; when that board fails, or takes over 5 s, it resolves all the same; when the write is refused, no board is read and the `StoreError` passes; when it is `Unconfirmed`, the board is read, then it rejects;
+  - a write resolves after the board that follows it, then `dependents`, then `publish`, in that order, and not before; when the board fails, it resolves all the same; when the write is refused, no board is read and the `StoreError` passes; when it is `Unconfirmed`, the same three happen, then it rejects;
+  - the board answers and `dependents` never does: the write resolves 5 s after its answer, not 5 s after the board, and `publish` has run;
+  - a journal that never answers holds the queue: a write goes, and its board is read and published;
   - a write in a hidden tab, where the poller is stopped, still resolves;
-  - reads leave one at a time, and a write leaves while a read is out;
+  - the other reads leave one at a time, the regular board first among those that wait;
   - a read's failure becomes a `ReadError`: `forbidden` is `refused`, `unknown` is `absent`, `invalid` is `rejected`, an answer that is not the wire's is `unreadable`, the rest is `down`;
   - `reportFirstSeen` reads no board after it.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/live/store.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** on `createStoreHttp`, `createPoller` and `createGate(1)`.
+- [ ] **Step 3: Implement** on `createStoreHttp`, `createPoller` and `createGate(1)`, which the read of `reread()` and those of `soon` go around.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(live): read the board and write to the store`.
 
@@ -374,12 +388,12 @@ export function createLiveStore(deps: {
 
 **Interfaces:**
 - Consumes: `host` and `records` of task 10.
-- Produces: `createRecords(deps): { watch(names, depth): () => void; detail(host): { notes: Note[]; logbook: LogbookEntry[]; read: ReadState }; boardRead(revision: number): Promise<void>; stop(): void; drop(): void }`
+- Produces: `createRecords(deps): { watch(names, depth): () => void; detail(host, depth: 'page' | 'maintenance'): { notes: Note[]; logbook: LogbookEntry[]; read: ReadState }; boardRead(revision: number, soon?: boolean): Promise<void>; stop(): void; drop(): void }`
 
 - [ ] **Step 1: Write the failing tests:**
   - a host watched for its page asks `GET /hosts/<host>` once, and again when `boardRead` gives another revision, not when it gives the same;
   - a hundred hosts in maintenance make one `records` call, and none while the set and the revision stay; past `MAINTENANCE_MAX`, the first hundred by name, as `hosts.ts` takes them;
-  - a host watched both ways has its whole record;
+  - a host watched for its page has its whole record or none: read for Now first, then opened, its `read.asOf` is null and it has no entry until `GET /hosts/<host>` answers, however long that takes. Once it has answered, Now reads it too;
   - `boardRead` resolves once the records it asked for have ended;
   - a failure is tried again after 30 s;
   - a viewer's page host is read, since the route is open to all and gives them no text. The list is not.
@@ -398,6 +412,7 @@ export function createLiveStore(deps: {
   - the role that goes from operator to viewer drops the records and reads the board again: the one held has texts;
   - two sources on one stand-in store, each reporting first-seen keys: the revision moves once, and the requests stop;
   - `reads.board` and `HostDetail.reads.store` follow their reads.
+  - `hostDetail` asks the records with the depth `page` while a page watches the host, else `maintenance`;
   - in `DemoBadge.test.tsx`: nothing without a Director, the badge with one.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/live src/components/DemoBadge.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `NO_BOARD` stays for the time before the first answer. The plans' and silence links' writes stay refused.
