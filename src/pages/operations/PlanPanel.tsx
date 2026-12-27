@@ -116,7 +116,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
       ?.closest('[role="dialog"]')
       ?.querySelector<HTMLElement>(`button[aria-label="${CLOSE_LABEL}"]`) ?? null;
   // Where a reason dialog gives the focus back, read as it closes: the button that opened it while
-  // it is on the page (Esc, Keep the plan, Cancel), else Close, in the drawer's focus cycle.
+  // it is on the page (Esc, Keep the plan, Cancel), else Close.
   const back = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -130,8 +130,8 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
   );
   // A write takes the opener away in the commit that closes the dialog, and the dialog can give it
   // the focus just before it goes; focusIfLost then sends it behind the drawer. Once a dialog has
-  // closed, a focus that is not on a tabbable element of the drawer goes to Close, so that Tab and
-  // Shift+Tab stay in the drawer.
+  // closed, a focus that is not in the drawer goes to Close; from anywhere inside, Tab and Shift+Tab
+  // stay in the drawer.
   const wasAsked = useRef(false);
   useEffect(() => {
     if (asked !== null) {
@@ -141,13 +141,7 @@ function PlanDrawer({ plan, onClose }: { plan: Plan; onClose(): void }) {
     if (!wasAsked.current) return;
     wasAsked.current = false;
     const dialog = body.current?.closest('[role="dialog"]');
-    const active = document.activeElement;
-    const kept =
-      active instanceof HTMLElement &&
-      active !== dialog &&
-      dialog?.contains(active) === true &&
-      active.tabIndex >= 0;
-    if (!kept) closeButton()?.focus();
+    if (dialog?.contains(document.activeElement) !== true) closeButton()?.focus();
   }, [asked]);
 
   // End now… goes once the end has run: End now sets the end to now, and so does the end's timer.

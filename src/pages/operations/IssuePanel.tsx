@@ -69,8 +69,7 @@ const NONE_CHECKED: ReadonlySet<string> = new Set();
 
 const MUTED = 'text-(--color-text-muted)';
 
-// O3's width (R-F1): Cosmos stops at `lg`, 28rem (docs/cosmos-ports.md). The class comes after the
-// size's in the stylesheet, and the drawer's `max-w-full` keeps it within the screen: at 390 px it
+// O3's width (R-F1), past the largest size of a drawer. The screen caps it: at 390 px the panel
 // takes the whole width. The end-to-end test measures it.
 const PANEL_WIDTH = 'w-[45rem]';
 
@@ -466,7 +465,8 @@ export function IssuePanel({
     () => body.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
     []
   );
-  // The drawer's title, which names it: Cosmos gives no handle on it (docs/cosmos-ports.md).
+  // The drawer's title, which names it: Cosmos focuses it as the drawer opens, and gives no handle
+  // on it for later (docs/cosmos-ports.md).
   const heading = useCallback(() => {
     const id = dialog()?.getAttribute('aria-labelledby');
     return id ? document.getElementById(id) : null;
@@ -480,7 +480,7 @@ export function IssuePanel({
     }),
     [node]
   );
-  // The heading takes the focus as the panel opens, and as a click on a row moves it.
+  // The heading takes the focus as a click on a row moves the panel, as it does when it opens.
   useLayoutEffect(() => focusHeading(heading()), [node, heading]);
   // Closed with no row to go back to (a filter or another page of the table hides it, or its item
   // ended), the page heading takes the focus rather than <body>: after the drawer's own return,
@@ -588,9 +588,9 @@ export function IssuePanel({
         open
         onClose={onClose}
         side="end"
-        size="lg"
-        className={PANEL_WIDTH}
+        width={PANEL_WIDTH}
         withBackdrop={false}
+        initialFocus="title"
         returnFocus={backToRow}
       >
         {/* The title holds on one line: hovered, it reads whole. */}

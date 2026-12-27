@@ -1,56 +1,26 @@
-// The Planned tab's dates. Cosmos's EventCalendar draws a `Date` at its fields in the browser's
-// zone and takes no zone of its own: with another zone chosen in Times, the tab hands it dates
-// whose browser fields show the wall clock of that zone, and reads its dates back the same way.
+// The Planned tab's days, `YYYY-MM-DD`, as the week of the URL is written. The calendar draws in the
+// zone of the Times preference and takes and gives moments: these turn one into the other.
 import { fromWallClock, wallClock } from '../../data/day';
 
 const DAY = 86_400_000;
+const NOON = DAY / 2;
+
+/** The day of `t` in `timeZone` (`undefined`: the browser's own zone). */
+export function dayKey(t: number, timeZone: string | undefined): string {
+  return new Date(wallClock(t, timeZone)).toISOString().slice(0, 10);
+}
 
 /**
- * A `Date` whose fields in the browser's zone show the wall clock of `t` in `timeZone`, with the
- * offset of `t`'s own date, so a plan at 08:00 sits at 08:00 on either side of a change of daylight
- * saving time. `undefined` is the browser's zone: `t` as it is. A time that falls in the hour the
- * browser skips in spring is drawn an hour late.
+ * A moment of `day` in `timeZone`, for the calendar's `date`: noon, as a zone can skip midnight on
+ * the day its clocks change.
  */
-export function toCalendarDate(t: number, timeZone: string | undefined): Date {
-  if (timeZone === undefined) return new Date(t);
-  const wall = new Date(wallClock(t, timeZone));
-  return new Date(
-    wall.getUTCFullYear(),
-    wall.getUTCMonth(),
-    wall.getUTCDate(),
-    wall.getUTCHours(),
-    wall.getUTCMinutes(),
-    wall.getUTCSeconds(),
-    wall.getUTCMilliseconds()
-  );
+export function momentOf(day: string, timeZone: string | undefined): Date {
+  return new Date(fromWallClock(Date.parse(day) + NOON, timeZone));
 }
 
-/** The time a date of the calendar shows in `timeZone`, in ms: what `toCalendarDate` undoes. */
-export function fromCalendarDate(d: Date, timeZone: string | undefined): number {
-  if (timeZone === undefined) return d.getTime();
-  const wall = Date.UTC(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate(),
-    d.getHours(),
-    d.getMinutes(),
-    d.getSeconds(),
-    d.getMilliseconds()
-  );
-  return fromWallClock(wall, timeZone);
-}
-
-/** The Monday of a day `YYYY-MM-DD`, as a date of the calendar, at midnight. */
-export function mondayOf(day: string): Date {
-  const [year, month, date] = day.split('-').map(Number);
-  const t = Date.UTC(year, month - 1, date);
+/** The Monday of the week that holds `day`. */
+export function mondayOf(day: string): string {
+  const t = Date.parse(day);
   // getUTCDay: Sunday is 0, and belongs to the week before.
-  const monday = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * DAY);
-  return new Date(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate());
-}
-
-/** The day of a date of the calendar, `YYYY-MM-DD`, from its fields in the browser's zone. */
-export function dayKey(d: Date): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
 }
