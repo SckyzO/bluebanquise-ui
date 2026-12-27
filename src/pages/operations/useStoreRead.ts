@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { hiddenTab } from '../../app/hidden';
 import { LoginRefused } from '../../app/session';
 import type { Snapshot } from '../../data/model';
 import { ReadError } from '../../data/readError';
@@ -26,7 +27,9 @@ const isRefusal = (e: unknown) =>
  * What the store answers to `asked`: the last answer or failure, of an earlier question until this
  * one has its own (`question` says which), null before the first. It asks when `asked` changes and
  * when the board's revision moves, since what was written may be in the answer, and again 30 s after
- * a failure, until the store answers or refuses. The answer to an earlier request is dropped.
+ * a failure, until the store answers or refuses. The answer to an earlier request is dropped. A hidden
+ * tab asks nothing: it gives up the request in flight, and what has no answer yet is asked once when
+ * the tab shows again.
  *
  * `question` names what the reader asked, where `asked` may move by itself: a failure keeps the
  * value the same question had, unless it is a refusal. `ask` must be the same function at each
@@ -44,16 +47,25 @@ export function useStoreRead<Q, T>(
   const [answer, setAnswer] = useState<StoreAnswer<T> | null>(null);
   useEffect(() => {
     if (key === null) return;
-    let current = true;
+    /** The request in flight, or the last one. */
+    let asking = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
+    /** Whether the store has answered, or refused: only another question or revision asks then. */
+    let isOver = false;
     const run = () => {
+      if (isOver || hiddenTab.now()) return;
+      const mine = new AbortController();
+      asking = mine;
       ask(source, JSON.parse(key) as Q).then(
         (value) => {
-          if (current) setAnswer({ question, value, error: null });
+          if (mine.signal.aborted) return;
+          isOver = true;
+          setAnswer({ question, value, error: null });
         },
         (e: unknown) => {
-          if (!current) return;
+          if (mine.signal.aborted) return;
           const refused = isRefusal(e);
+          isOver = refused;
           if (!refused) retry = setTimeout(run, RETRY_MS);
           const error = e instanceof Error ? e.message : String(e);
           setAnswer((last) => {
@@ -63,10 +75,18 @@ export function useStoreRead<Q, T>(
         }
       );
     };
-    run();
-    return () => {
-      current = false;
+    const stop = () => {
       clearTimeout(retry);
+      asking.abort();
+    };
+    run();
+    const unwatch = hiddenTab.subscribe(() => {
+      stop();
+      run();
+    });
+    return () => {
+      unwatch();
+      stop();
     };
     // `revision` is not read: it says the store may have changed.
   }, [source, ask, question, key, revision]);

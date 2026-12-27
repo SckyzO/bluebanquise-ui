@@ -32,6 +32,8 @@ const silent = () => new ReadError('down', 'BBUI does not answer.');
 /** What the screen has: the entries by their id, and why there is none. */
 type Seen = { ids: string[] | null; error: string | null };
 type Ask = () => Promise<string[]>;
+/** What a test does to the page: another question, or a write in the store. */
+type Page = { seen(): Seen; question(question: number): Promise<void>; write(): Promise<void> };
 
 function useThreadSeen(question: number): Seen {
   const thread = useThread(new Map([['c017', question]]));
@@ -212,6 +214,101 @@ describe.each(HOOKS)('$name', ({ useSeen, reads }) => {
       expect(ask).toHaveBeenCalledTimes(2);
       await pass(30 * SECOND);
       expect(ask).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('in a hidden tab', () => {
+    let state: DocumentVisibilityState;
+    beforeEach(() => {
+      state = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+    });
+    const show = (next: DocumentVisibilityState) =>
+      act(async () => {
+        state = next;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+
+    it.each([
+      ['the question', (page: Page) => page.question(2)],
+      ['the revision', (page: Page) => page.write()],
+    ])('asks nothing when %s moves, and once when it shows again', async (_, move) => {
+      const ask = vi.fn<Ask>().mockResolvedValue(['fan']);
+      const page = await open(ask);
+      await show('hidden');
+      ask.mockResolvedValue(['disk']);
+      await move(page);
+      await move(page);
+      await pass(300 * SECOND);
+      expect(ask).toHaveBeenCalledTimes(1);
+      await show('visible');
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(page.seen()).toEqual({ ids: ['disk'], error: null });
+    });
+
+    it('asks nothing when it shows again with nothing moved', async () => {
+      const ask = vi.fn<Ask>().mockResolvedValue(['fan']);
+      const { seen } = await open(ask);
+      await show('hidden');
+      await show('visible');
+      await pass(300 * SECOND);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(seen()).toEqual({ ids: ['fan'], error: null });
+    });
+
+    it('does not try a failure again, but once when it shows, then every 30 s', async () => {
+      const ask = vi.fn<Ask>().mockRejectedValue(silent());
+      const { seen } = await open(ask);
+      await show('hidden');
+      await pass(300 * SECOND);
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      await show('visible');
+      expect(ask).toHaveBeenCalledTimes(2);
+      ask.mockResolvedValue(['fan']);
+      await pass(30 * SECOND);
+      expect(ask).toHaveBeenCalledTimes(3);
+      expect(seen()).toEqual({ ids: ['fan'], error: null });
+    });
+
+    it('does not ask again, when it shows, what was refused', async () => {
+      const ask = vi.fn<Ask>().mockRejectedValue(new ReadError('refused', 'No.'));
+      await open(ask);
+      await show('hidden');
+      await show('visible');
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the answer to come, and asks for it again when it shows', async () => {
+      const held: ((ids: string[]) => void)[] = [];
+      const ask = vi.fn<Ask>(() => new Promise((resolve) => held.push(resolve)));
+      const { seen } = await open(ask);
+      await show('hidden');
+      await show('visible');
+      expect(ask).toHaveBeenCalledTimes(2);
+      await act(async () => held[1]!(['new']));
+      await act(async () => held[0]!(['late']));
+      expect(seen()).toEqual({ ids: ['new'], error: null });
+    });
+
+    it('asks once it shows when it opened there', async () => {
+      state = 'hidden';
+      const ask = vi.fn<Ask>().mockResolvedValue(['fan']);
+      const { seen } = await open(ask);
+      expect(ask).not.toHaveBeenCalled();
+      await show('visible');
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(seen()).toEqual({ ids: ['fan'], error: null });
+    });
+
+    it('leaves nothing behind when its page goes', async () => {
+      const ask = vi.fn<Ask>().mockRejectedValue(silent());
+      const { unmount } = await open(ask);
+      await show('hidden');
+      unmount();
+      await show('visible');
+      await pass(300 * SECOND);
+      expect(ask).toHaveBeenCalledTimes(1);
     });
   });
 });

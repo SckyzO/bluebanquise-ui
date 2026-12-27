@@ -624,6 +624,29 @@ describe.each([
       expect(journal()).toHaveTextContent('Fan to swap');
     });
 
+    it('is not read in a hidden tab, though its window slides, and once on the return', async () => {
+      const site = await openJournal('operator');
+      // The first-seen times are in the store by then: nothing moves its revision any more.
+      await pass(25 * SECOND);
+      const requests = () => site.asked.filter((path) => path === JOURNAL).length;
+      const tab = vi.spyOn(document, 'visibilityState', 'get');
+      const show = async (state: DocumentVisibilityState) => {
+        tab.mockReturnValue(state);
+        // The source hears of it before the page, as it does in the app.
+        act(() => site.hide(state === 'hidden'));
+        act(() => void document.dispatchEvent(new Event('visibilitychange')));
+        await pass(SECOND);
+      };
+      const before = requests();
+      await show('hidden');
+      await pass(5 * MINUTE);
+      expect(requests()).toBe(before);
+      await show('visible');
+      expect(requests()).toBe(before + 1);
+      expect(journal()).toHaveTextContent('Fan to swap');
+      tab.mockRestore();
+    });
+
     it('is locked for a viewer, with no request', async () => {
       const { asked } = await openJournal('viewer');
       expect(journal()).toHaveTextContent('The journal is locked');
