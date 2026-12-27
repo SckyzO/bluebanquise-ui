@@ -642,6 +642,7 @@ describe('IssuePanel', () => {
     const source = renderAt('/operations?issue=c301');
     const addNote = vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
     const field = within(panel()).getByRole('textbox', { name: 'Add a comment' });
+    act(() => field.focus());
     fireEvent.change(field, { target: { value: text } });
     fireEvent.click(commentButton());
     return { field, addNote, resolve, reject };
