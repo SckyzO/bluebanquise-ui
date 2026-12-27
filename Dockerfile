@@ -39,6 +39,9 @@ ENV BBUI_BASE_PATH=/
 COPY --from=build --chown=root:root /app/dist /app/dist
 COPY --from=build --chown=root:root /app/dist-server /app/dist-server
 COPY --chown=root:root docker/config.json.template /app/docker/config.json.template
+# This repository's license. Those of the bundled packages are in dist/ and dist-server/, as
+# licenses.txt (vite.licenses.ts).
+COPY --chown=root:root LICENSE /app/LICENSE
 
 USER node
 EXPOSE 8080
