@@ -202,7 +202,7 @@ describe.each(WRITES)('%s, a write that fails', (_, write) => {
     expect(error).toMatchObject({ kind, message: 'No.' });
   });
 
-  it.each([413, 415, 503])('%i with a sentence is a plain error', async (status) => {
+  it.each([413, 415, 429, 503])('%i with a sentence is a plain error', async (status) => {
     const error = await failure({ status, body: { error: 'No.', unconfirmed: false } });
     expect(error).toMatchObject({ name: 'Error', message: 'No.' });
   });
@@ -218,7 +218,7 @@ describe.each(WRITES)('%s, a write that fails', (_, write) => {
       { status, body: { error: 'No.' } },
       'No.',
     ]),
-    ...[302, 400, 401, 403, 404, 409, 413, 415, 502, 503, 504].map(
+    ...[302, 400, 401, 403, 404, 409, 413, 415, 429, 502, 503, 504].map(
       (status): [string, Answer, string] => [
         `a page in ${status}`,
         { status, text: page },

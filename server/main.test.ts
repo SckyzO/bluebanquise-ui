@@ -451,6 +451,35 @@ describe('main in live mode', () => {
     expect(err).toEqual([]);
   });
 
+  it('limits the failed logins of each client of the proxy', async () => {
+    writeFileSync(usersFile, `login:\n  max_failures: 2\n${readFileSync(usersFile, 'utf8')}`);
+    await serving({}, async (get) => {
+      const status = async (client: string, password: string) => {
+        const headers = { ...login('akim', password), 'X-Forwarded-For': client };
+        return (await get('/api/v1/me', { headers })).status;
+      };
+      expect(await status('192.0.2.10', 'a')).toBe(401);
+      expect(await status('203.0.113.9, 192.0.2.10', 'b')).toBe(401);
+      expect(await status('192.0.2.10', 'akim-pw')).toBe(429);
+      expect(await status('192.0.2.20', 'akim-pw')).toBe(200);
+    });
+    expect(err).toContain(
+      'Too many failed logins from 192.0.2.10: 2 within 300 s, refused for now'
+    );
+  });
+
+  it('says at its start that it does not limit them when it cannot tell clients apart', async () => {
+    const port = await freePort();
+    const env = { ...liveEnv(port), BBUI_LISTEN: `0.0.0.0:${port}` };
+    expect(await main([], env, makeIo(), paths)).toBe(0);
+    const line =
+      'bbui: failed logins are not limited: BBUI cannot tell its clients apart. Set BBUI_TRUSTED_PROXY to the address of your proxy';
+    expect(err).toEqual([line]);
+    err = [];
+    expect(await main([], { ...env, BBUI_TRUSTED_PROXY: '127.0.0.1' }, makeIo(), paths)).toBe(0);
+    expect(err).toEqual([]);
+  });
+
   it('opens its database, tells its status and closes it', async () => {
     const headers = login('akim');
     // The first start creates the database, the second finds it.
@@ -566,7 +595,9 @@ describe('main in live mode', () => {
       expect(out).toHaveLength(1);
       expect(out[0]).toMatch(/^AUDIT user="akim" pack="bbui" action="POST \/api\/v1\/me"/);
       expect(err).toEqual([]);
-      expect((await get('/', { headers: login('akim', 'wrong') })).status).toBe(401);
+      // From the proxy, which names the client.
+      const wrong = { ...login('akim', 'wrong'), 'X-Forwarded-For': '192.0.2.10' };
+      expect((await get('/', { headers: wrong })).status).toBe(401);
       expect(err).toEqual(["Authentication failed for user 'akim'"]);
       expect(out).toHaveLength(1);
     });

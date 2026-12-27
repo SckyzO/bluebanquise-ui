@@ -59,16 +59,19 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
     if (login === 'refused') over = true;
     return Promise.resolve(login);
   });
+  let blocked = false;
+  const block = vi.fn(() => void (blocked = true));
   const http = createHttp({
     fetch: fetch as typeof fetch & typeof globalThis.fetch,
     clock: browserClock,
     basePath,
     heard,
-    login: { refused: () => over, refuse, check },
+    login: { refused: () => over, refuse, blocked: () => (blocked ? {} : null), block, check },
   });
   const read = (url: string, signal = new AbortController().signal) =>
     http.json('Prometheus', url, isList, signal);
-  return { read, fetch, signals, heard, refuse, check };
+  const unblock = () => void (blocked = false);
+  return { read, fetch, signals, heard, refuse, check, block, unblock };
 }
 
 /** What a read rejects with, or what it gives. */
@@ -375,5 +378,38 @@ describe('the time of the server', () => {
     });
     expect(await outcome(read(ALERTS))).toBe(fault);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('too many failed logins', () => {
+  const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 240 seconds';
+  const limited = (headers: Record<string, string> = { 'Retry-After': '240' }) =>
+    new Response(JSON.stringify({ error: SENTENCE }), { status: 429, headers });
+
+  it('are told to the session, with their sentence and its seconds, and keep every read from leaving', async () => {
+    let answer = () => limited();
+    const { read, fetch, block, unblock, check } = setup(() => answer());
+    const failure = { name: 'ReadError', kind: 'unreadable', message: 'Too many failed logins.' };
+    expect(await outcome(read('/webui/bbui/relay/prometheus/api/v1/alerts'))).toMatchObject(
+      failure
+    );
+    expect(block.mock.calls).toEqual([[SENTENCE, 240]]);
+    for (const url of ['/webui/bbui/relay/prometheus/api/v1/rules', '/webui/slurm/api/summary']) {
+      expect(await outcome(read(url))).toMatchObject(failure);
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(check).not.toHaveBeenCalled();
+    answer = () => json(['a']);
+    unblock();
+    expect(await read('/webui/bbui/relay/prometheus/api/v1/alerts')).toEqual(['a']);
+  });
+
+  it.each([
+    ['a tool, through the relay: it gives no time', '/webui/bbui/relay/loki/x', {}],
+    ['a pack, which counts for itself', '/webui/slurm/api/summary', { 'Retry-After': '240' }],
+  ])('of %s are a failure of that read alone', async (_, url, headers) => {
+    const { read, block } = setup(() => limited(headers));
+    expect(await outcome(read(url))).toMatchObject({ kind: 'down', message: SENTENCE });
+    expect(block).not.toHaveBeenCalled();
   });
 });

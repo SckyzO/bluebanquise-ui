@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createFailures } from './auth/failures';
 import { hashPassword, verifyPassword } from './auth/hash';
 import { createLoginCache } from './auth/login';
 import { createUsersSource, type UsersSource } from './auth/users';
@@ -7,6 +8,7 @@ import { DbError, openDatabase, Outage, type Database } from './db/database';
 import { createRepository, type Repository } from './db/repository';
 import { backupSqlite } from './db/sqlite';
 import { healthcheck } from './healthcheck';
+import { createClientOf } from './http/client';
 import {
   chooseTemplate,
   configEnv,
@@ -126,7 +128,7 @@ export function showRevision(
 }
 
 function liveHandler(
-  { basePath, packsUrl, tools }: LiveSettings,
+  { basePath, packsUrl, tools, trustedProxies }: LiveSettings,
   parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   /** `closed` comes last: until then, a write under way may still need the packs. */
   { stop, closed }: { stop: AbortSignal; closed: AbortSignal },
@@ -134,12 +136,15 @@ function liveHandler(
 ): ReturnType<typeof createLiveHandler> {
   const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
-  // A clock set back must not make a login, or Slurm's jobs, live longer.
+  // A clock set back must not make a login, a refusal or Slurm's jobs live longer.
   const now = () => performance.now();
+  const { users } = served;
   const { verify } = createLoginCache({
     verify: (hash, password) => verifyPassword(hash, password, log),
     now,
-    version: () => served.users.version(),
+    version: () => users.version(),
+    readable: () => users.readable(),
+    failures: trustedProxies && createFailures({ limit: () => users.limit(), now, log }),
   });
   const asking = { fetch, timeoutMs: RELAY_TIMEOUT_MS, log };
   const slurmJobs =
@@ -158,6 +163,7 @@ function liveHandler(
     ...served,
     basePath,
     verify,
+    clientOf: trustedProxies ? createClientOf(trustedProxies, log) : () => null,
     relay: createRelay({ ...asking, tools, slurmJobs }),
     repository,
     store: createServerStore({ repository, inventory, now: timeOfDay }),
@@ -246,6 +252,11 @@ async function serveLive(
   io.out(
     `bbui: serving live ${where(settings, running)}, ${logins}, ${describeDatabase(database)}`
   );
+  if (settings.trustedProxies === null) {
+    io.err(
+      'bbui: failed logins are not limited: BBUI cannot tell its clients apart. Set BBUI_TRUSTED_PROXY to the address of your proxy'
+    );
+  }
   await io.waitForStop();
   // Before the server's own stop, which waits for the readers this lets go.
   stop.abort();
