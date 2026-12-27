@@ -173,8 +173,10 @@ describe.each([
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('region', { name: /Since your visit|In the last 24/ })).toBeNull();
     expect(
-      screen.queryByRole('radio', { name: /^(Taken|Back today|All|Mine|Unclaimed)/ })
-    ).toBeNull();
+      stages().filter((s) => /^(Taken|Back today)/.test(s.textContent)),
+      'the stages that take a store'
+    ).toEqual([]);
+    expect(screen.queryByRole('radio', { name: /^(All|Mine|Unclaimed)/ })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Who' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Group by person' })).toBeNull();
     for (const name of ['Plan a maintenance', 'Add a note', 'Mark as read', /^Take/]) {
