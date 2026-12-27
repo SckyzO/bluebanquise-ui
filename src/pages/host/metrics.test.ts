@@ -8,6 +8,7 @@ import {
   axisFloor,
   bands,
   formatTick,
+  formatWithLimits,
   limitsOf,
   METRICS,
   rangeStats,
@@ -56,6 +57,14 @@ describe('limitsOf', () => {
     ]);
     expect(limitsOf(metric('memory'), thresholds(null, null))).toEqual([]);
     expect(limitsOf(metric('memory'), null)).toEqual([]);
+  });
+});
+
+describe('formatWithLimits', () => {
+  it('writes a threshold with its own decimals, and rounds every other value', () => {
+    const format = formatWithLimits(metric('memory').format, '%', [87.5, 92.5]);
+    expect([87.5, 92.5].map(format)).toEqual(['87.5 %', '92.5 %']);
+    expect([87.4, 92.6, 90].map(format)).toEqual(['87 %', '93 %', '90 %']);
   });
 });
 

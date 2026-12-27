@@ -8,7 +8,15 @@ import type { GpuSeries, HostGpu } from '../../data/model';
 import type { PolledAnswer } from '../../data/usePolledQuery';
 import { GpuLegend } from './GpuLegend';
 import { alignGpuSeries, gpuColor, type GpuChart } from './gpus';
-import { axisCategories, axisFloor, bands, formatTick, rangeStats, timeTicks } from './metrics';
+import {
+  axisCategories,
+  axisFloor,
+  bands,
+  formatTick,
+  formatWithLimits,
+  rangeStats,
+  timeTicks,
+} from './metrics';
 
 /**
  * The chart of a GPU card: one line per GPU over the range, in its colour, with the threshold as a
@@ -68,7 +76,10 @@ const GpuPlot = memo(function GpuPlot({
       showLegend={false}
       min={axisFloor(chart, values, threshold === null ? [] : [threshold])}
       max={chart.max ?? capacityGB ?? undefined}
-      formatValue={chart.format}
+      // The threshold is a temperature, the only one a GPU chart has.
+      formatValue={
+        threshold === null ? chart.format : formatWithLimits(chart.format, '°C', [threshold])
+      }
       xTitle={timeZone === 'UTC' ? 'Time (UTC)' : undefined}
       referenceLines={
         threshold === null
@@ -77,11 +88,13 @@ const GpuPlot = memo(function GpuPlot({
               {
                 value: threshold,
                 label: `gpu_nvidia probe fails above ${threshold} °C`,
+                name: 'Warning',
                 intent: 'warning',
                 dashed: true,
               },
             ]
       }
+      referenceLinesInTooltip
       // The band tints a step of the axis above the threshold at least: with no top, it would have
       // no height while the GPUs run under it.
       referenceBands={

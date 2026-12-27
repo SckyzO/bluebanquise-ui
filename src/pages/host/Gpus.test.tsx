@@ -54,6 +54,8 @@ type ChartProps = {
   min?: number;
   max?: number;
   referenceLines?: unknown;
+  referenceLinesInTooltip?: boolean;
+  formatValue?: (v: number) => string;
   referenceBands?: unknown;
 };
 const chartOf = (title: string) => charts.get(`${title}, last 30 minutes`) as ChartProps;
@@ -296,8 +298,15 @@ describe('the GPUs section', () => {
     );
     expect(within(card('gpuTemperature')).getByText('warn above 85 °C')).toBeInTheDocument();
     expect(chartOf('GPU temperature').referenceLines).toEqual([
-      { value: 85, label: 'gpu_nvidia probe fails above 85 °C', intent: 'warning', dashed: true },
+      {
+        value: 85,
+        label: 'gpu_nvidia probe fails above 85 °C',
+        name: 'Warning',
+        intent: 'warning',
+        dashed: true,
+      },
     ]);
+    expect(chartOf('GPU temperature').referenceLinesInTooltip).toBe(true);
     // The axis reaches the threshold, and the band tints a step of the axis above it, as the
     // Metrics temperature's does: g042 runs under 95 °C.
     const temperature = chartOf('GPU temperature');
