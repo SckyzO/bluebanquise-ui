@@ -43,6 +43,7 @@ const makeStore = () => ({
   board: vi.fn<ServerStore['board']>(async () => board(7)),
   journal: vi.fn<ServerStore['journal']>(async () => ({ entries: [], total: 0, authors: [] })),
   thread: vi.fn<ServerStore['thread']>(async () => ({ entries: [], more: false })),
+  records: vi.fn<ServerStore['records']>(async () => ({ records: [] })),
   addNote: vi.fn<ServerStore['addNote']>(async () => entry()),
   addLogbookEntry: vi.fn<ServerStore['addLogbookEntry']>(async () =>
     entry({ id: 'l-3', kind: 'logbook', hosts: ['c001'], text: 'PSU swapped', part: 'PSU' })
@@ -121,6 +122,7 @@ describe('the routes', () => {
     ['HEAD /journal', 'operator'],
     ['POST /journal/search', 'operator'],
     ['POST /thread/search', 'operator'],
+    ['POST /records/search', 'operator'],
     ['POST /notes', 'operator'],
     ['POST /hosts/c001/logbook', 'operator'],
     ['POST /journal', 'operator'],
@@ -136,6 +138,7 @@ describe('the routes', () => {
   it('says of the searches alone that they read, for a POST is a write', () => {
     expect(match('POST', '/journal/search')).toMatchObject({ reads: true });
     expect(match('POST', '/thread/search')).toMatchObject({ reads: true });
+    expect(match('POST', '/records/search')).toMatchObject({ reads: true });
     for (const path of ['/journal', '/notes', '/claims/release', '/hosts/c001/logbook']) {
       expect(match('POST', path)).not.toMatchObject({ reads: true });
     }
@@ -148,6 +151,7 @@ describe('the routes', () => {
     ['PUT /journal', 'GET, HEAD, POST'],
     ['GET /journal/search', 'POST'],
     ['GET /thread/search', 'POST'],
+    ['GET /records/search', 'POST'],
     ['GET /notes', 'POST'],
     ['HEAD /claims', 'PUT'],
     ['GET /hosts/c001/logbook', 'POST'],
@@ -343,6 +347,27 @@ describe('the reads', () => {
   // PostgreSQL takes no null character: the read would be a 500.
   it('/thread/search refuses a node with a null character', async () => {
     expect(await call('POST /thread/search', { body: { ...THREAD, hosts: 'c\0' } })).toEqual(
+      invalid('A node name cannot hold a control character.')
+    );
+  });
+});
+
+describe('the records search', () => {
+  it('/records/search gives the newest record of its nodes', async () => {
+    const answer = await call('POST /records/search', { body: { hosts: 'c[001-002]', other: 1 } });
+    expect(answer).toEqual({ status: 200, body: { records: [] } });
+    expect(store.records.mock.calls).toEqual([[JDOE, ['c001', 'c002']]]);
+  });
+
+  it('/records/search takes an empty set, which is no node', async () => {
+    for (const hosts of ['', ' ']) {
+      expect((await call('POST /records/search', { body: { hosts } })).status).toBe(200);
+    }
+    expect(store.records.mock.calls.map(([, hosts]) => hosts)).toEqual([[], []]);
+  });
+
+  it('/records/search refuses a node with a null character', async () => {
+    expect(await call('POST /records/search', { body: { hosts: 'c\0' } })).toEqual(
       invalid('A node name cannot hold a control character.')
     );
   });
@@ -590,6 +615,7 @@ describe('a body', () => {
     ['POST /claims/release', { hosts: 'c001' }, 'hosts', 1, 'a string'],
     ['POST /thread/search', THREAD, 'hosts', null, 'a string'],
     ['POST /thread/search', THREAD, 'since', NOW, 'a string'],
+    ['POST /records/search', { hosts: 'c001' }, 'hosts', ['c001'], 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'at', null, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'keys', 'c001', 'a list of strings'],
   ])('%s %j names %s when it is missing or %j', async (route, whole, field, wrong, kind) => {
@@ -618,6 +644,7 @@ describe('a body', () => {
     ['POST /claims/release', {}],
     ['POST /journal/search', {}],
     ['POST /thread/search', THREAD],
+    ['POST /records/search', {}],
   ])('%s takes a node set that can be read, and no more', async (route, whole) => {
     const refused = async (hosts: string) => call(route, { body: { ...whole, hosts } });
     expect(await refused('c[1-9999999]')).toEqual(
@@ -657,6 +684,8 @@ describe('a body', () => {
     expect(store.journal.mock.calls[0]![1].hosts).toEqual(nodes);
     expect((await call('POST /thread/search', { body: { ...THREAD, hosts } })).status).toBe(200);
     expect(store.thread.mock.calls[0]![1]).toEqual(nodes);
+    expect((await call('POST /records/search', { body: { hosts } })).status).toBe(200);
+    expect(store.records.mock.calls[0]![1]).toEqual(nodes);
 
     const inAddress = (length: number) =>
       call('GET /journal', { query: `hosts=${'c001'.padEnd(length)}` });

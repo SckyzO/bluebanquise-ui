@@ -547,6 +547,7 @@ describe('under /webui/bbui/', () => {
     it.each([
       ['journal/search', '{}'],
       ['thread/search', '{"hosts":"c017","since":"2026-12-24T09:00:00Z"}'],
+      ['records/search', '{"hosts":"c017"}'],
     ])('a refused %s has no audit line, a refused note has one', async (path, body) => {
       await serve();
       const search = (user: string, headers: Record<string, string>) =>

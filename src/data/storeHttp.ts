@@ -11,6 +11,7 @@ import type {
   BbuiJournalPage,
   BbuiLogbookEntry,
   BbuiNote,
+  BbuiRecords,
   BbuiThread,
 } from './wire';
 
@@ -144,6 +145,8 @@ export function createStoreHttp(send: Send): StoreOperations {
 
     thread: (hosts, since) =>
       search<BbuiThread>('thread/search', { hosts: fold(hosts), since: time(since) }),
+
+    records: (hosts) => search<BbuiRecords>('records/search', { hosts: fold(hosts) }),
 
     addNote: (hosts, text) => add('notes', { hosts: fold(hosts), text }),
 

@@ -451,6 +451,11 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     return { status: 200, body: await store.thread(request.who, hosts, since) };
   }
 
+  async function searchRecords(request: ApiRequest): Promise<ApiAnswer> {
+    const hosts = nodesOf(textIn(await fieldsOf(request), 'hosts'));
+    return { status: 200, body: await store.records(request.who, hosts) };
+  }
+
   async function addNote(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
     const hosts = nodesOf(textIn(fields, 'hosts'));
@@ -536,6 +541,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     ['/journal', { GET: operator(journal), POST: operator(recordAction) }],
     ['/journal/search', { POST: search(searchJournal) }],
     ['/thread/search', { POST: search(searchThread) }],
+    ['/records/search', { POST: search(searchRecords) }],
     ['/notes', { POST: operator(addNote) }],
     ['/hosts/<host>/logbook', { POST: operator(addLogbookEntry) }],
     ['/claims', { PUT: operator(claim) }],

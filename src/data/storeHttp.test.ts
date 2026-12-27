@@ -231,6 +231,14 @@ describe('what is sent', () => {
     ]);
   });
 
+  it('asks for the records with its nodes in the body', async () => {
+    const { store, sent } = over({ status: 200, body: {} }, { status: 200, body: {} });
+    await store.records(HOSTS);
+    await store.records([]);
+    expect(sent[0]).toMatchObject({ path: 'records/search', method: 'POST', headers: JSON_TYPE });
+    expect(sent.map(bodyOf)).toEqual([{ hosts: SET }, { hosts: '' }]);
+  });
+
   it('writes the times in ISO 8601', async () => {
     const { store, sent } = over(created, { status: 204 });
     await store.recordAction({ hosts: [], action: 'Silence', text: '', outSince: TODAY });

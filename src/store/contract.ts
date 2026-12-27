@@ -523,12 +523,13 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
-    it('a search of the journal and a thread leave the revision where it was', async () => {
+    it('the reads that search leave the revision where it was', async () => {
       const since = h.now();
       await op.addNote([a], 'Fan noisy');
       const before = await revision();
       await op.journal(query(since, { hosts: [a] }));
       await op.thread([a], since);
+      await op.records([a]);
       expect(await revision()).toBe(before);
     });
 
@@ -536,6 +537,63 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       const since = h.now();
       await op.addNote([a], 'Fan noisy');
       expect(await op.thread([], since)).toEqual({ entries: [], more: false });
+    });
+
+    it('the newest note or logbook entry of each node, each node once', async () => {
+      const [rack, rackSpan] = await during(() => op.addNote([b, c], 'Rack recabled'));
+      const [psu, psuSpan] = await during(() =>
+        op.addLogbookEntry(a, { ...NO_FIELDS, text: 'PSU swapped', part: 'PSU' })
+      );
+      const [fan, fanSpan] = await during(() => other.addNote([b], 'Fan noisy'));
+      const { records } = await op.records([a, b, c]);
+      expect(records).toEqual([
+        {
+          id: fan,
+          kind: 'note',
+          hosts: b,
+          text: 'Fan noisy',
+          author: 'mlefevre',
+          created_at: within(records[0]?.created_at, fanSpan),
+        },
+        {
+          id: psu,
+          kind: 'logbook',
+          hosts: a,
+          text: 'PSU swapped',
+          author: 'jdoe',
+          created_at: within(records[1]?.created_at, psuSpan),
+        },
+        {
+          id: rack,
+          kind: 'note',
+          hosts: c,
+          text: 'Rack recabled',
+          author: 'jdoe',
+          created_at: within(records[2]?.created_at, rackSpan),
+        },
+      ]);
+      // Only the nodes asked for, though the note is on two.
+      const asked = await op.records([c]);
+      expect(asked.records.map((r) => [r.id, r.hosts])).toEqual([[rack, c]]);
+    });
+
+    it('an action and a claim are no record of a node', async () => {
+      const note = await op.addNote([a], 'Fan noisy');
+      await op.recordAction({ hosts: [a, b], action: 'Power reset', text: 'Hung' });
+      await op.claim([a, b], false);
+      const { records } = await op.records([a, b]);
+      expect(records.map((r) => [r.id, r.hosts])).toEqual([[note, a]]);
+    });
+
+    it('a node with no record, or that the store does not know, is in no record', async () => {
+      await op.addNote([a], 'Fan noisy');
+      expect((await op.records([a, b, h.unknown])).records.map((r) => r.hosts)).toEqual([a]);
+      expect(await op.records([b, h.unknown])).toEqual({ records: [] });
+    });
+
+    it('the records of no node are none', async () => {
+      await op.addNote([a], 'Fan noisy');
+      expect(await op.records([])).toEqual({ records: [] });
     });
 
     it("a board's last updates give each node once, under its newest entry", async () => {
@@ -615,9 +673,10 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
-    it('a viewer is refused the journal and the thread', async () => {
+    it('a viewer is refused the journal, the thread and the records', async () => {
       expect(await refusal(() => viewer.journal(query(h.now())))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.thread([a], h.now()))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.records([a]))).toEqual(TOO_LOW);
     });
 
     it('a viewer writes nothing', async () => {

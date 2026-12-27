@@ -10,6 +10,7 @@ import type {
   BbuiHostRecord,
   BbuiJournalPage,
   BbuiLogbookPost,
+  BbuiRecords,
   BbuiThread,
 } from '../data/wire';
 
@@ -31,6 +32,8 @@ export interface StoreOperations {
   journal(q: JournalQuery): Awaitable<BbuiJournalPage>;
   /** `POST /api/v1/thread/search`: the entries on those nodes since then. Refused to a viewer. */
   thread(hosts: string[], since: number): Awaitable<BbuiThread>;
+  /** `POST /api/v1/records/search`: the newest record of each of the nodes. Refused to a viewer. */
+  records(hosts: string[]): Awaitable<BbuiRecords>;
   /** `POST /api/v1/notes`: one note on the nodes; gives the note's id. */
   addNote(hosts: string[], text: string): Awaitable<string>;
   /** `POST /api/v1/hosts/<host>/logbook`: gives the entry's id. */

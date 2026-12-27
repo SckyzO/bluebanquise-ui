@@ -461,7 +461,8 @@ export interface BbuiLogbookPost {
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
  * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state, 413 for a
  * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
- * viewer, on every write but the last visit, and on the journal and the thread, which are free text):
+ * viewer, on every write but the last visit, and on the journal, the thread and the records, which
+ * are free text):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -635,6 +636,24 @@ export interface BbuiJournalPage {
 export interface BbuiThread {
   entries: BbuiJournalEntry[];
   more: boolean;
+}
+
+/**
+ * `POST /api/v1/records/search` with `{ hosts }`, which writes nothing: the newest note or logbook
+ * entry of each of those nodes, newest first. A record's `hosts` holds the nodes asked for that it
+ * is the newest of, so a node is in one record at most, and in none when it has no record. A note
+ * wins over a logbook entry of the same millisecond. 403 for a viewer, as for the journal.
+ */
+export interface BbuiRecords {
+  records: {
+    id: string;
+    kind: 'note' | 'logbook';
+    /** A node set. */
+    hosts: string;
+    text: string;
+    author: string;
+    created_at: string;
+  }[];
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────
