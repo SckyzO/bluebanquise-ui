@@ -44,7 +44,13 @@ export type ApiAnswer = {
 type Run = (request: ApiRequest) => Promise<ApiAnswer>;
 
 /** The path is a route, whose method is not the one asked, or may be run. */
-export type ApiMatch = { allow: string } | { level: Level | null; run: Run };
+export type ApiMatch = { allow: string } | (Access & { run: Run });
+
+type Access = {
+  level: Level | null;
+  /** A POST that writes nothing: its body is what it looks for. */
+  reads?: boolean;
+};
 
 type Deps = {
   store: ServerStore;
@@ -57,7 +63,7 @@ type Deps = {
 
 type Method = 'GET' | 'POST' | 'PUT';
 /** `host` is the one of the path, empty for a path with none. */
-type Route = { level: Level | null; run(request: ApiRequest, host: string): Promise<ApiAnswer> };
+type Route = Access & { run(request: ApiRequest, host: string): Promise<ApiAnswer> };
 
 const PREFIX = '/api/v1';
 const HOST_PATH = /^\/hosts\/([^/]+)(\/[^/]+)?$/;
@@ -162,12 +168,11 @@ function paramsOf(query: string) {
       if (text === null) throw missing(name);
       return text;
     },
-    integer(name: string, fallback: number, min: number, max: number, range: string): number {
+    /** null for one that is absent or empty, NaN for one that is not made of digits. */
+    number(name: string): number | null {
       const text = get(name);
-      if (text === null) return fallback;
-      const value = /^\d+$/.test(text) ? Number(text) : NaN;
-      if (value >= min && value <= max) return value;
-      throw invalid(`"${name}" is a whole number${range}.`);
+      if (text === null) return null;
+      return /^\d+$/.test(text) ? Number(text) : NaN;
     },
   };
 }
@@ -211,6 +216,15 @@ function optionalText(fields: Fields, name: string): string | null {
   return field(fields, name, isStringOrNull, 'a string or null');
 }
 
+/** A number that may be null, or left out. */
+function optionalNumber(fields: Fields, name: string): number | null {
+  const value = fields[name] ?? null;
+  if (value !== null && typeof value !== 'number') {
+    throw invalid(`"${name}" must be a number or null.`);
+  }
+  return value;
+}
+
 /** The action of a body, field by field: nothing else of it reaches the store. */
 function actionOf(fields: Fields): ActionRecord {
   const record: ActionRecord = {
@@ -222,11 +236,8 @@ function actionOf(fields: Fields): ActionRecord {
     const outSince = optionalText(fields, 'out_since');
     record.outSince = outSince === null ? null : timeOf(outSince, 'out_since');
   }
-  const { batches } = fields;
-  if (batches !== undefined && batches !== null) {
-    if (typeof batches !== 'number') throw invalid('"batches" must be a number.');
-    record.batches = batches;
-  }
+  const batches = optionalNumber(fields, 'batches');
+  if (batches !== null) record.batches = batches;
   return record;
 }
 
@@ -243,22 +254,33 @@ function keysOf(fields: Fields): string[] {
   return keys;
 }
 
-function journalQuery(query: string): JournalQuery {
-  const params = paramsOf(query);
-  const chip = params.get('chip');
+/** The filters of a request, by name: null for one that filters nothing. */
+type Filters = {
+  text(name: string): string | null;
+  number(name: string): number | null;
+};
+
+/** What to look for in the journal, the same in an address and in a body. */
+function journalQuery({ text, number }: Filters, read?: typeof expandBody): JournalQuery {
+  const integer = (name: string, fallback: number, min: number, max: number, range: string) => {
+    const value = number(name) ?? fallback;
+    if (Number.isInteger(value) && value >= min && value <= max) return value;
+    throw invalid(`"${name}" is a whole number${range}.`);
+  };
+  const chip = text('chip');
   if (chip !== null && !JOURNAL_CHIPS.includes(chip as JournalChip)) {
     throw invalid(`The chip is one of ${JOURNAL_CHIPS.join(', ')}.`);
   }
-  const since = params.get('since');
+  const since = text('since');
   return {
-    text: params.get('q') ?? '',
+    text: text('q') ?? '',
     chip: chip as JournalChip | null,
-    hosts: nodesOf(params.get('hosts') ?? '', expandBounded),
-    by: params.get('by'),
-    plan: params.get('plan'),
+    hosts: nodesOf(text('hosts') ?? '', read),
+    by: text('by'),
+    plan: text('plan'),
     since: since === null ? 0 : timeOf(since, 'since'),
-    offset: params.integer('offset', 0, 0, Number.MAX_SAFE_INTEGER, ', 0 or more'),
-    limit: params.integer('limit', PAGE, 1, MAX_PAGE, ` from 1 to ${MAX_PAGE}`),
+    offset: integer('offset', 0, 0, Number.MAX_SAFE_INTEGER, ', 0 or more'),
+    limit: integer('limit', PAGE, 1, MAX_PAGE, ` from 1 to ${MAX_PAGE}`),
   };
 }
 
@@ -291,7 +313,9 @@ function refusalOf(error: unknown): ApiAnswer | null {
     return say(503, "BBUI's database does not answer. Try again later.");
   }
   if (error instanceof CommitUnknown) {
-    return say(503, 'The database did not confirm the write. Check before you try again.');
+    const sentence = 'The database did not confirm the write. Check before you try again.';
+    // The one 503 after which the write may be there: a program must not take it for a no.
+    return { status: 503, body: { error: sentence, unconfirmed: true } };
   }
   return null;
 }
@@ -408,11 +432,32 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     return { status: 200, body, headers: { ETag: tag(body.revision) } };
   }
 
-  async function thread({ who, query }: ApiRequest): Promise<ApiAnswer> {
-    const params = paramsOf(query);
-    const hosts = nodesOf(params.need('hosts'), expandBounded);
-    const since = timeOf(params.need('since'), 'since');
-    return { status: 200, body: await store.thread(who, hosts, since) };
+  // For scripts: an address holds a short node set only.
+  async function journal({ who, query }: ApiRequest): Promise<ApiAnswer> {
+    const { get, number } = paramsOf(query);
+    const asked = journalQuery({ text: get, number }, expandBounded);
+    return { status: 200, body: await store.journal(who, asked) };
+  }
+
+  async function searchJournal(request: ApiRequest): Promise<ApiAnswer> {
+    const fields = await fieldsOf(request);
+    const asked = journalQuery({
+      text: (name) => optionalText(fields, name) || null,
+      number: (name) => optionalNumber(fields, name),
+    });
+    return { status: 200, body: await store.journal(request.who, asked) };
+  }
+
+  async function searchThread(request: ApiRequest): Promise<ApiAnswer> {
+    const fields = await fieldsOf(request);
+    const hosts = nodesOf(textIn(fields, 'hosts'));
+    const since = timeOf(textIn(fields, 'since'), 'since');
+    return { status: 200, body: await store.thread(request.who, hosts, since) };
+  }
+
+  async function searchRecords(request: ApiRequest): Promise<ApiAnswer> {
+    const hosts = nodesOf(textIn(await fieldsOf(request), 'hosts'));
+    return { status: 200, body: await store.records(request.who, hosts) };
   }
 
   async function addNote(request: ApiRequest): Promise<ApiAnswer> {
@@ -486,6 +531,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
 
   const open = (run: Route['run']): Route => ({ level: null, run });
   const operator = (run: Route['run']): Route => ({ level: 'operator', run });
+  const search = (run: Route['run']): Route => ({ level: 'operator', reads: true, run });
   const routes = new Map<string, Partial<Record<Method, Route>>>([
     ['/me', { GET: open(me) }],
     ['/status', { GET: open(async () => ({ status: 200, body: status })) }],
@@ -496,17 +542,10 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
         GET: open(async ({ who }, host) => ({ status: 200, body: await store.host(who, host) })),
       },
     ],
-    [
-      '/journal',
-      {
-        GET: operator(async ({ who, query }) => ({
-          status: 200,
-          body: await store.journal(who, journalQuery(query)),
-        })),
-        POST: operator(recordAction),
-      },
-    ],
-    ['/thread', { GET: operator(thread) }],
+    ['/journal', { GET: operator(journal), POST: operator(recordAction) }],
+    ['/journal/search', { POST: search(searchJournal) }],
+    ['/thread/search', { POST: search(searchThread) }],
+    ['/records/search', { POST: search(searchRecords) }],
     ['/notes', { POST: operator(addNote) }],
     ['/hosts/<host>/logbook', { POST: operator(addLogbookEntry) }],
     ['/claims', { PUT: operator(claim) }],
@@ -538,7 +577,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
           return refusal;
         }
       };
-      return { level: route.level, run };
+      return { level: route.level, reads: route.reads, run };
     },
   };
 }

@@ -3,6 +3,7 @@
 // of Back today and the rows, by hand.
 import { DEFAULT_OPERATIONS } from '../../../config';
 import { startOfDay } from '../../../data/day';
+import { CAN_ALL } from '../../../data/fixtures/can';
 import type { BoardEntry, Claim, Host, HostDetail } from '../../../data/model';
 import type { Row, StagesInput } from '../stages';
 import type { BackRow } from '../types';
@@ -12,8 +13,8 @@ import { NOW, maintenanceDetail, makeBoard, makeHost, makeItem, makeSnapshot } f
 export const TODAY = startOfDay(NOW, 'UTC');
 
 /**
- * An input with nothing in it, read by an operator, Back today since midnight UTC, one row per
- * item; `over` fills it.
+ * An input with nothing in it, read by an operator on a source that can do everything, Back today
+ * since midnight UTC, one row per item; `over` fills it.
  */
 export function stagesInput(over: Partial<StagesInput> = {}): StagesInput {
   return {
@@ -25,6 +26,7 @@ export function stagesInput(over: Partial<StagesInput> = {}): StagesInput {
     config: DEFAULT_OPERATIONS,
     window: { kind: 'today', from: TODAY },
     canRead: true,
+    can: CAN_ALL,
     groupby: 'cause',
     ...over,
   };
@@ -118,7 +120,7 @@ export function makeRow(over: Partial<Row> = {}): Row {
     back: null,
     hosts,
     at: item?.start ?? NOW,
-    who: { holders: [], total: hosts.length, mine: false, startedBy: null },
+    who: { holders: [], total: hosts.length, mine: false, startedBy: null, unknown: false },
     lastUpdate: null,
     noUpdateFor: null,
     ready: 0,

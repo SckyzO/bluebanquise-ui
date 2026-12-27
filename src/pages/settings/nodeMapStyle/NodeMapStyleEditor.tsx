@@ -6,7 +6,6 @@ import {
   IconButton,
   MarkStylePicker,
   OptionPicker,
-  Select,
   SegmentedControl,
 } from '@sckyzo/cosmos-react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
@@ -128,8 +127,7 @@ export function NodeMapStyleEditor({
 
   // A reset removes the button that was pressed: the focus goes to what stays, not to the page.
   const pickers = useRef(new Map<string, HTMLButtonElement>());
-  const layerControl = useRef<HTMLButtonElement>(null);
-  const layerSelect = useRef<HTMLSelectElement>(null);
+  const layerControl = useRef<HTMLButtonElement | HTMLSelectElement>(null);
   const resetAll = () => {
     onChange({ preset: value.preset, states: {} });
     document
@@ -182,34 +180,24 @@ export function NodeMapStyleEditor({
         }}
       />
 
-      {/* Five layers do not fit a phone's width as a segmented control: a menu there. Not its
-          `narrow="select"`, which leaves the warning out and gives no ref to the menu. */}
-      <div className="sm:hidden">
-        <Select
-          ref={layerSelect}
-          aria-label="Layer menu"
-          options={LAYERS.map((l) => ({
-            value: l,
-            label: all[l].length > 0 ? `${LAYER_LABELS[l]} (warning)` : LAYER_LABELS[l],
-          }))}
-          value={layer}
-          onChange={(e) => setLayer(e.target.value as Layer)}
-        />
-      </div>
-      <div className="hidden sm:block">
+      {/* Five layers do not fit a phone's width as a segmented control: a menu there, which shows
+          no badge, so the warning is in its words, and as wide as the section. */}
+      <div className="sm:w-fit">
         <SegmentedControl
           id={`${idPrefix}-layer`}
           aria-label="Layer"
+          narrow="select"
+          fullWidth
           value={layer}
           onChange={setLayer}
           ref={layerControl}
           options={LAYERS.map((l) => ({
             value: l,
             label: LAYER_LABELS[l],
-            badge:
-              all[l].length > 0 ? (
-                <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />
-              ) : undefined,
+            ...(all[l].length > 0 && {
+              badge: <TriangleAlert aria-label="Warning" role="img" className="size-3.5" />,
+              narrowLabel: `${LAYER_LABELS[l]} (warning)`,
+            }),
           }))}
         />
       </div>
@@ -306,10 +294,7 @@ export function NodeMapStyleEditor({
                   size="sm"
                   onClick={() => {
                     onChange(resetLayer(value, layer));
-                    // One of the two controls is hidden, by width: the one that takes the focus is shown.
                     layerControl.current?.focus();
-                    if (document.activeElement !== layerControl.current)
-                      layerSelect.current?.focus();
                   }}
                 >
                   {`Reset ${LAYER_LABELS[layer]} to the preset`}

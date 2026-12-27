@@ -1204,8 +1204,10 @@ describe('boardOf', () => {
     markRead(w, 'jdoe', NOW - 10 * DAY);
     const board = boardOf(w, JDOE, TODAY);
     expect(board.back.map((e) => e.hosts)).toEqual(['c088', 'c122', 'c122', 'c071']);
-    expect(board.last_updates.c070).toBeUndefined();
-    expect(board.last_updates.c071).toMatchObject({ action: 'Resume', out_since: null });
+    const updateOf = (name: string) =>
+      board.last_updates.find((e) => expand(e.hosts).includes(name));
+    expect(updateOf('c070')).toBeUndefined();
+    expect(updateOf('c071')).toMatchObject({ action: 'Resume', out_since: null });
     expect(board.me).toEqual({ user: 'jdoe', last_visit: '2026-12-01T09:00:00.000Z' });
   });
 });

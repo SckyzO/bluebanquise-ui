@@ -81,6 +81,7 @@ export function Hosts() {
   const navigation = useNavigationType();
   const [sort, setSort] = useState<DataTableSort>(null);
   const [page, setPage] = useState(1);
+  const [showAll, setShowAll] = useState(false);
   const [columnFilters, setColumnFilters] = useState<Record<string, Set<string>>>({});
   const [groupsView, setGroupsView] = useState<GroupsView>({ kind: null, search: '', sort: null });
   const narrowing = JSON.stringify([group, stateParam, nodeParam]);
@@ -145,6 +146,8 @@ export function Hosts() {
       onSortChange={setSort}
       page={page}
       onPageChange={setPage}
+      showAll={showAll}
+      onShowAllChange={setShowAll}
       columnFilters={columnFilters}
       onColumnFiltersChange={setColumnFilters}
       error={group === null ? null : problem}

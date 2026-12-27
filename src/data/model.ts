@@ -43,7 +43,10 @@ export type ReadFailure = {
   unasked?: boolean;
 };
 
-/** The reads whose silence a screen or the feed has to tell from an empty answer. */
+/**
+ * The reads whose silence a screen or the feed has to tell from an empty answer. `board` is the
+ * team's board in BBUI's store: never asked on a source that has no store.
+ */
 export type ReadId =
   | 'inventory'
   | 'alerts'
@@ -56,7 +59,8 @@ export type ReadId =
   | 'supervisionHosts'
   | 'slurmHosts'
   | 'operationJobs'
-  | 'slurmJobs';
+  | 'slurmJobs'
+  | 'board';
 
 /**
  * `asOf` is the time of the last answer, null until the first. `failure` is there from the first
@@ -108,6 +112,8 @@ export interface Host {
   power: PowerState;
   /** null when the host is not a Slurm node. */
   slurm: SlurmState | null;
+  /** Slurm still runs jobs on the node it drains: true with `slurm: 'drain'` only. */
+  draining: boolean;
   /** Why Slurm keeps the node out of production, as it stores it; empty when it is not. */
   slurmReason: string;
   /** When Slurm set that reason, null when it does not say. */
@@ -353,7 +359,10 @@ export interface Board {
   plans: Plan[];
   /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };
-  /** By host: the newest entry on it in the last 7 days. */
+  /**
+   * By host: the newest entry on it in the last 7 days. The entry's `hosts` are the nodes it is the
+   * newest on, not its whole set.
+   */
   lastUpdates: ReadonlyMap<string, BoardEntry>;
   /** The returns to production since the earlier of today and the last visit, newest first. */
   back: (BoardEntry & { title: string | null })[];
@@ -429,7 +438,10 @@ export interface HostDetail {
   supervision: {
     /** End of the last probe pass, null when the host was never probed. */
     lastProbe: number | null;
-    /** An error waits for an acknowledge, as this answer says: the snapshot's list may not be read. */
+    /**
+     * An error waits for an acknowledge, as this answer says. The pages read the `latched` of the
+     * `host` above, which a live site settles between this and its lists (live/latched.ts).
+     */
     latched: boolean;
     /**
      * The checks of `config`, SSH gate first, drift check last when the host has it. Those of the
@@ -443,9 +455,12 @@ export interface HostDetail {
   } | null;
   /** What the packs' own routes say of this host, newest first. */
   events: ClusterEvent[];
-  /** What BBUI's own store keeps about the host; null on a site that has no store. */
+  /**
+   * What BBUI's own store keeps about the host; null on a site that has no store. Before the read of
+   * the host answers, the claim its board gives and no entry: `reads.store` tells that from none.
+   */
   store: HostStore | null;
-  reads: Record<'supervision' | 'events' | 'config' | 'inventory', ReadState>;
+  reads: Record<'supervision' | 'events' | 'config' | 'inventory' | 'store', ReadState>;
 }
 
 /** `loading` until the host list answers; null for a host it does not have. */

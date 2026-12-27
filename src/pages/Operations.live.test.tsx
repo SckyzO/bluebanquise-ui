@@ -229,6 +229,38 @@ describe.each([
     expect(main()).toHaveTextContent('Nothing for these filters');
   });
 
+  it('dates a failed check from the events of its node, for an operator', async () => {
+    const events = [
+      { kind: 'Error', message: 'Failed: check_bmc', number: 1, time: '2026-12-23T07:00:00+00:00' },
+    ];
+    const answers = { [routesOf('c330').events]: () => json({ events }) };
+    const { asked } = await open('/operations', answers);
+    expect(rowOf('c330')!.Age).toBe('3 h');
+    expect(ofHosts(asked).filter((path) => path.includes('/c330'))).toEqual([
+      routesOf('c330').events,
+    ]);
+  });
+
+  it.each([
+    ['its summary', { [SUMMARIES.supervision]: forbidden }],
+    ['everything', { [SUMMARIES.supervision]: forbidden, [SUPERVISION_HOSTS]: forbidden }],
+  ])('asks nothing about a node while Supervision refuses %s', async (_, refusals) => {
+    const { answers, asked } = await open('/operations', refusals);
+    for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+    expect(asked).toContain(SUMMARIES.supervision);
+    expect(ofHosts(asked)).toEqual([]);
+    // Once it answers, the nodes in error are read.
+    answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+    expect(ofHosts(asked)).toContain(routesOf('c330').events);
+  });
+
+  it('leaves the age of a failed check unknown to a viewer, and asks nothing', async () => {
+    const { asked } = await open('/operations', {}, 'viewer');
+    expect(rowOf('c330')!.Age).toBe('unknown');
+    expect(ofHosts(asked)).toEqual([]);
+  });
+
   describe('a host in maintenance', () => {
     it('says who started it, why, since when and its next step', async () => {
       const { router } = await open('/operations', {
@@ -273,6 +305,41 @@ describe.each([
       expect(rowOf('c212')!.Who).toMatch(/you$/);
     });
 
+    it(
+      'says when its details are old, on its row and in its panel',
+      async () => {
+        const { answers, router } = await open('/operations');
+        const SAID = 'Could not refresh: The tool does not answer';
+        expect(main()).not.toHaveTextContent('Could not refresh');
+        answers[routesOf('c212').detail] = down;
+        // Read every five minutes: the failure counts from the second in a row.
+        for (let i = 0; i < 36; i++) await pass(10 * SECOND);
+        expect(rowOf('c212')!.What).toContain(SAID);
+        expect(rowOf('c212')!.Who).toMatch(/you$/);
+        expect(rowOf('c017')!.What).not.toContain('Could not refresh');
+        await act(() => router.navigate('/operations?issue=c212'));
+        expect(screen.getByRole('dialog')).toHaveTextContent(SAID);
+        answers[routesOf('c212').detail] = BY_JDOE[routesOf('c212').detail]!;
+        for (let i = 0; i < 31; i++) await pass(10 * SECOND);
+        expect(document.body).not.toHaveTextContent('Could not refresh');
+      },
+      OUTAGE_TIMEOUT
+    );
+
+    it(
+      'names the nodes of its row whose details are old, when others are not',
+      async () => {
+        const by = { c212: 'jdoe', c401: 'jdoe' };
+        const { answers } = await open('/operations?stage=maintenance', maintenances(by));
+        answers[routesOf('c401').detail] = down;
+        for (let i = 0; i < 36; i++) await pass(10 * SECOND);
+        expect(rowOf('c[212,401]')!.What).toContain(
+          'Could not refresh: c401: The tool does not answer'
+        );
+      },
+      OUTAGE_TIMEOUT
+    );
+
     it('has no time when Supervision gives none', async () => {
       const detail = hostDetail('c212', 'alice');
       const untimed = { ...detail, maintenance: { ...detail.maintenance, since: null } };
@@ -288,7 +355,8 @@ describe.each([
         ['c402', 'alice'],
       ]);
       expect(rowOf('c[212,401]')!['Last update']).toBe('0 of 2 ready to finish');
-      expect(new Set(ofHosts(asked)).size).toBe(6);
+      const ofThree = ofHosts(asked).filter((path) => /\/(c212|c401|c402)(\/|$)/.test(path));
+      expect(new Set(ofThree).size).toBe(6);
     });
 
     it('is ready to finish once the probes pass and the error is acknowledged', async () => {

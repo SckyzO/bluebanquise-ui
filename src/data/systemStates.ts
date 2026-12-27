@@ -2,7 +2,7 @@
 // sentence of reason. Pure rules over what the page already holds; the tiles only draw them.
 import { durationText } from './age';
 import { allPassed, checkLabel, checkShort } from './checks';
-import type { Alert } from './model';
+import type { Alert, SlurmJob } from './model';
 import { isInstalled } from './packs';
 import { POWER_LOOKS } from './powerLooks';
 import {
@@ -14,6 +14,7 @@ import {
   productionOf,
   slurmReasonParts,
   SLURM_UP,
+  staleText,
   type HostInput,
   type LastData,
 } from './production';
@@ -50,21 +51,35 @@ const NOT_INSTALLED: SystemState = {
 const timeOf = (data: LastData): number | null => (typeof data === 'number' ? data : null);
 
 /** Alert severities, the worst first. */
-export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
+const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
 
-/** What each system says of the host, in the words of the spec's tiles table. `when` formats a clock time. */
+/** The most severe first, then the newest. */
+export const worstFirst = (alerts: readonly Alert[]): Alert[] =>
+  [...alerts].sort(
+    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since
+  );
+
+/**
+ * What each system says of the host, in the words of the spec's tiles table. `running` is the host's
+ * running jobs, null while nothing has given them. `when` formats a clock time.
+ */
 export function systemStates(
   input: HostInput,
+  running: SlurmJob[] | null,
   when: (t: number) => string
 ): Record<SystemId, SystemState> {
   const { supervision, slurm, operation } = input.sources;
   return {
     supervision: isInstalled(supervision) ? supervisionState(input, when) : NOT_INSTALLED,
-    slurm: isInstalled(slurm) ? slurmState(input, when) : NOT_INSTALLED,
+    slurm: isInstalled(slurm) ? slurmState(input, running, when) : NOT_INSTALLED,
     power: isInstalled(operation) ? powerState(input, when) : NOT_INSTALLED,
     alerts: alertsState(input),
   };
 }
+
+/** " and 1 more", after the first of a list; empty when it is alone. */
+const andMore = (list: readonly unknown[]) =>
+  list.length > 1 ? ` and ${list.length - 1} more` : '';
 
 /**
  * The first of the failed checks and how many more, "Kernel errors (dmesg) failed 3 h ago and 1
@@ -72,8 +87,7 @@ export function systemStates(
  */
 function failedText(failed: { id: string; label: string }[], since: string): string {
   const [first] = failed;
-  const more = failed.length > 1 ? ` and ${failed.length - 1} more` : '';
-  return `${first!.label} (${checkShort(first!.id)}) failed${since}${more}`;
+  return `${first!.label} (${checkShort(first!.id)}) failed${since}${andMore(failed)}`;
 }
 
 function supervisionState(input: HostInput, when: (t: number) => string): SystemState {
@@ -97,7 +111,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     mark: listed,
   });
   if (listed === 'unknown') {
-    return say('neutral', 'Unknown', noFreshData('supervision', said, when));
+    return say('neutral', 'Unknown', staleText(detail, { pack: 'supervision', since: said }, when));
   }
   if (listed === 'maintenance') {
     const record = supervision?.maintenance ?? { since: null, by: '', reason: '' };
@@ -140,16 +154,34 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
   );
 }
 
-function slurmState(input: HostInput, when: (t: number) => string): SystemState {
+/**
+ * The jobs a draining node waits for. Slurm's word says there are some: with no list, or with one
+ * read after the last job ended, the line gives no count.
+ */
+function jobsLeft(running: SlurmJob[] | null): string {
+  if (running === null || running.length === 0) return 'Jobs still run on it';
+  return running.length === 1 ? '1 job still runs' : `${running.length} jobs still run`;
+}
+
+function slurmState(
+  input: HostInput,
+  running: SlurmJob[] | null,
+  when: (t: number) => string
+): SystemState {
   const { host } = input.detail;
   const said = dataAt(input, 'slurm');
   const ago = (t: number) => `${durationText(t, input.now)} ago`;
   const mark = isStale(input, 'slurm') ? 'unknown' : (host.slurm ?? 'none');
-  const say = (intent: SystemIntent, value: string, reason: string): SystemState => ({
+  const say = (
+    intent: SystemIntent,
+    value: string,
+    reason: string,
+    detail: string | null = null
+  ): SystemState => ({
     intent,
     value,
     reason,
-    detail: null,
+    detail,
     at: timeOf(said),
     mark,
   });
@@ -161,8 +193,10 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
   const because = reason === '' ? '' : `: ${reason}`;
   if (host.slurm === 'drain') {
     const tail = host.slurmReasonAt === null ? '' : ` ${ago(host.slurmReasonAt)}`;
-    const lead = by === null ? 'Drained' : `By ${by}`;
-    return say('warning', SLURM_LOOKS.drain.label, `${lead}${tail}${because}`);
+    const value = host.draining ? 'Draining' : SLURM_LOOKS.drain.label;
+    const lead = by === null ? value : `By ${by}`;
+    const left = host.draining ? jobsLeft(running) : null;
+    return say('warning', value, `${lead}${tail}${because}`, left);
   }
   if (host.slurm === 'down') {
     const since = host.slurmReasonAt === null ? '' : ` since ${when(host.slurmReasonAt)}`;
@@ -170,7 +204,7 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
   }
   const look = SLURM_LOOKS[host.slurm];
   if (SLURM_UP.includes(host.slurm) && productionOf(input).state === 'out') {
-    return say('warning', look.label, 'Ready for jobs: it still takes jobs');
+    return say('warning', look.label, 'Not drained: new jobs can still start');
   }
   return say('success', look.label, look.text);
 }
@@ -195,11 +229,11 @@ function powerState(input: HostInput, when: (t: number) => string): SystemState 
     at,
     mark: 'unknown',
   });
-  const { refresh } = input.sources.operation;
+  const { refresh, judgedAt } = input.sources.operation;
   // The pack has answered, and it is the answer that has no power.
   if (power === 'unknown' && at !== null) {
     if (packs.operation === undefined) return unknown('Operation does not have this host');
-    if (refresh !== null && !isOld(at, refresh, input.now)) {
+    if (refresh !== null && !isOld(at, refresh, judgedAt ?? input.now)) {
       return unknown('Operation has not read its power state yet');
     }
   }
@@ -252,10 +286,10 @@ function alertsState({ alerts, reads, now }: HostInput): SystemState {
     at,
     mark,
   });
+  const named = (list: Alert[]) => `${worstFirst(list)[0]!.name}${andMore(list)}`;
   if (firing.length > 0) {
-    const worst = [...firing].sort(
-      (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since
-    )[0]!;
+    const worst = worstFirst(firing)[0]!;
+    const more = firing.length > 1 ? `,${andMore(firing)}` : '';
     const intent: SystemIntent = firing.some((a) => a.severity === 'critical')
       ? 'danger'
       : firing.some((a) => a.severity === 'warning')
@@ -264,18 +298,18 @@ function alertsState({ alerts, reads, now }: HostInput): SystemState {
     return say(
       intent,
       `${firing.length} firing`,
-      `${worst.name}, ${worst.severity}, for ${durationText(worst.since, now)}`,
+      `${worst.name}, ${worst.severity}, for ${durationText(worst.since, now)}${more}`,
       `${pending.length} pending · ${silenced.length} silenced`
     );
   }
   if (silenced.length > 0) {
-    return say('neutral', `${silenced.length} silenced`, `Silenced: ${silenced[0]!.name}`);
+    return say('neutral', `${silenced.length} silenced`, `Silenced: ${named(silenced)}`);
   }
   if (inhibited.length > 0) {
-    return say('neutral', `${inhibited.length} inhibited`, `Inhibited: ${inhibited[0]!.name}`);
+    return say('neutral', `${inhibited.length} inhibited`, `Inhibited: ${named(inhibited)}`);
   }
   if (pending.length > 0) {
-    return say('neutral', `${pending.length} pending`, `Pending: ${pending[0]!.name}`);
+    return say('neutral', `${pending.length} pending`, `Pending: ${named(pending)}`);
   }
   return say('success', 'None firing', 'Nothing pending or silenced either');
 }

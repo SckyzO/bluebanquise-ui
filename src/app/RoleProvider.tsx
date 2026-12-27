@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useSource } from '../data/source';
 import {
+  LoginBlockedContext,
   LoginRefusedContext,
   RoleContext,
   RoleGuardContext,
@@ -41,10 +42,13 @@ function SessionRole({ session, children }: { session: Session; children: ReactN
   const { can } = useSource();
   const me = useSyncExternalStore(session.subscribe, session.get);
   const refused = useSyncExternalStore(session.subscribe, session.refused);
+  const blocked = useSyncExternalStore(session.subscribe, session.blocked);
   const value = useMemo(() => roleValue(me, can, null), [me, can]);
   return (
     <RoleContext value={value}>
-      <LoginRefusedContext value={refused}>{children}</LoginRefusedContext>
+      <LoginRefusedContext value={refused}>
+        <LoginBlockedContext value={blocked}>{children}</LoginBlockedContext>
+      </LoginRefusedContext>
     </RoleContext>
   );
 }

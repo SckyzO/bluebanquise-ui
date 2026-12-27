@@ -106,12 +106,32 @@ describe('401', () => {
     const real = vi.fn((hash: string, password: string) =>
       verifyPassword(hash, password, () => {})
     );
-    deps.verify = createLoginCache({ verify: real, now: () => 0, version: () => 1 }).verify;
+    const cache = createLoginCache({
+      verify: real,
+      now: () => 0,
+      version: () => 1,
+      readable: () => true,
+      failures: null,
+    });
+    deps.verify = (hash, password, user) => cache.verify(hash, password, user, null);
     const mallory = req({ authorization: basic('mallory', 'unknown user') });
     expect((await refusal(mallory, 'viewer')).status).toBe(401);
     expect((await refusal(mallory, 'viewer')).status).toBe(401);
     expect(real).toHaveBeenCalledTimes(2);
   });
+
+  it.each(['', 'logout', 'unknown user'])(
+    'answers the user logout at once, with no check, whatever its password: "%s"',
+    async (password) => {
+      const authorization = basic('logout', password);
+      const { final, ...r } = await refusal(req({ method: 'POST', authorization }), 'viewer');
+      const missing = await refusal(req({ authorization: undefined }), 'viewer');
+      expect(r).toEqual(missing);
+      expect(final).toBe(true);
+      expect(verify).not.toHaveBeenCalled();
+      expect(log).toEqual([]);
+    }
+  );
 
   it('logs a wrong password', async () => {
     const r = await refusal(req({ authorization: basic('jdoe', 'nope') }), 'viewer');
@@ -167,6 +187,13 @@ describe('415', () => {
     expect(none.audit?.action).toBe('POST /nope');
   });
 
+  it('refuses a form that only reads, without an audit', async () => {
+    const r = await refusal(req({ method: 'POST', contentType: form, reads: true }), 'operator');
+    expect(r.status).toBe(415);
+    expect(r.body).toBe(JSON.stringify({ error: FORM_MESSAGE }));
+    expect(r.audit).toBeNull();
+  });
+
   it.each([
     'application/json; charset=utf-8',
     'Application/Merge-Patch+JSON',
@@ -208,6 +235,25 @@ describe('403', () => {
     expect(r.status).toBe(403);
     expect(r.body).toBe(JSON.stringify({ error }));
     expect(r.audit).toEqual({ user: 'akim', action: 'POST /api/hosts/c001/probe', message: error });
+  });
+
+  it('refuses a POST that only reads as a write, without an audit', async () => {
+    const r = await refusal(
+      req({
+        method: 'POST',
+        path: '/api/search',
+        authorization: akim,
+        contentType: 'application/json',
+        reads: true,
+      }),
+      'operator'
+    );
+    expect(r.status).toBe(403);
+    expect(r.body).toBe(JSON.stringify({ error }));
+    expect(r.audit).toBeNull();
+    expect(log).toEqual([
+      'POST /api/search refused to akim: operator level needed, user is viewer',
+    ]);
   });
 
   it('answers 415 before 403', async () => {

@@ -9,6 +9,7 @@ export function startDemo(): Started {
     source,
     director: source.director,
     session: null,
+    logOut: null,
     missing: [],
     tools: new Set(OPTIONAL_TOOLS),
   };

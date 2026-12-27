@@ -18,6 +18,8 @@ function sessionOf(me: Me) {
       return () => listeners.delete(listener);
     },
     refuse: () => {},
+    blocked: () => null,
+    block: () => {},
     check: () => Promise.resolve('accepted'),
   };
   const become = (next: Me) => {

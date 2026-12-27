@@ -65,13 +65,12 @@ test('a plan longer than a week keeps its title and its buttons on a phone held 
   await page.goto('/operations?tab=planned');
   await page.getByRole('button', { name: 'Plan a maintenance' }).click();
   const dialog = page.getByRole('dialog', { name: 'Plan a maintenance' });
+  await page.setViewportSize({ width: 844, height: 390 });
   await dialog.getByRole('button', { name: /^End/ }).click();
   await page.getByRole('button', { name: /next month/i }).click();
   await page.getByRole('button', { name: / 20th, / }).click();
   // Under the End date, and for screen readers alone under the times.
   await expect(dialog.getByText('A plan lasts 7 days at most.')).toHaveCount(2);
-  // Turned once the date is picked: the calendar itself does not fit this height.
-  await page.setViewportSize({ width: 844, height: 390 });
 
   const title = dialog.getByRole('heading', { level: 2 });
   await expectStill(title);

@@ -3,6 +3,7 @@ import { createServer, type AddressInfo, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createUsersReader } from '../../server/auth/users';
+import { freePort } from '../../server/testing/port';
 import { createWorld } from '../../src/sim/world';
 import { createProposed } from './proposed';
 import { SiteError, siteAnswers, startSite, type Site, type SitePorts } from './site';
@@ -85,12 +86,11 @@ function listen(server: Server, port: number): Promise<number> {
 
 const close = (server: Server) => new Promise<void>((resolve) => server.close(() => resolve()));
 
-/** `n` ports nothing listens on, all different: held together, then let go. */
+/** `n` ports nothing listens on, all different. */
 async function freePorts(n: number): Promise<number[]> {
-  const servers = Array.from({ length: n }, () => createServer());
-  const ports = await Promise.all(servers.map((s) => listen(s, 0)));
-  await Promise.all(servers.map(close));
-  return ports;
+  const ports = new Set<number>();
+  while (ports.size < n) ports.add(await freePort());
+  return [...ports];
 }
 
 describe('the site', () => {

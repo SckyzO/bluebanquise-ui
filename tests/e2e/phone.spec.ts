@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openSettings, scrollWidths, switchRole } from './helpers';
+import { boxes, openSettings, scrollWidths, switchRole } from './helpers';
 
 // Every page at 390 px (an iPhone 14), as operator then as admin: nothing scrolls sideways, nothing
 // in `main` ends past the screen, and a full-page screenshot goes to test-results/phone/.
@@ -255,8 +255,8 @@ test('Recent actions puts its description under its title at 390 px', async ({ p
   const title = page.getByRole('heading', { name: 'Recent actions', level: 2 });
   const sub = page.getByText('Jobs of the Supervision, Operation and Slurm packs');
   await expect(sub).toBeVisible();
-  const [t, s] = [await title.boundingBox(), await sub.boundingBox()];
-  expect(s!.y).toBeGreaterThanOrEqual(t!.y + t!.height - 1);
+  const [t, s] = await boxes(page, title, sub);
+  expect(s.y).toBeGreaterThanOrEqual(t.y + t.height - 1);
 });
 
 test('the Cluster map layer control fits the card at 390 px', async ({ page }) => {
@@ -266,8 +266,8 @@ test('the Cluster map layer control fits the card at 390 px', async ({ page }) =
   await expect(control).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Map layer' })).toHaveCount(0);
   const card = page.getByRole('region', { name: 'Cluster map' });
-  const [c, k] = [await control.boundingBox(), await card.boundingBox()];
-  expect(c!.x + c!.width).toBeLessThanOrEqual(k!.x + k!.width);
+  const [c, k] = await boxes(page, control, card);
+  expect(c.x + c.width).toBeLessThanOrEqual(k.x + k.width);
   await control.selectOption({ label: 'Alerts' });
   await expect(page.getByText('Firing alerts from Alertmanager, by host')).toBeVisible();
 });
@@ -304,21 +304,25 @@ const RACK_REASON =
 /** Every line of the text of `text` lies between the left and right edges of `frame`. */
 async function expectReadIn(text: Locator, frame: Locator) {
   await expect(text).toContainText(RACK_REASON);
-  const edges = (await frame.boundingBox())!;
-  const lines = await text.evaluate((el) => {
-    const out: { left: number; right: number }[] = [];
-    const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let node = nodes.nextNode(); node !== null; node = nodes.nextNode()) {
-      // Screen-reader text shows nothing.
-      if (node.parentElement!.closest('.sr-only') !== null) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      for (const { left, right } of range.getClientRects()) out.push({ left, right });
-    }
-    return out;
-  });
-  expect(Math.min(...lines.map((l) => l.left))).toBeGreaterThanOrEqual(edges.x - 0.5);
-  expect(Math.max(...lines.map((l) => l.right))).toBeLessThanOrEqual(edges.x + edges.width + 0.5);
+  // One read for the frame and its text: a drawer that still slides would move between two.
+  const { edges, lines } = await text.evaluate(
+    (el, box) => {
+      const out: { left: number; right: number }[] = [];
+      const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = nodes.nextNode(); node !== null; node = nodes.nextNode()) {
+        // Screen-reader text shows nothing.
+        if (node.parentElement!.closest('.sr-only') !== null) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const { left, right } of range.getClientRects()) out.push({ left, right });
+      }
+      const { left, right } = box!.getBoundingClientRect();
+      return { edges: { left, right }, lines: out };
+    },
+    await frame.elementHandle()
+  );
+  expect(Math.min(...lines.map((l) => l.left))).toBeGreaterThanOrEqual(edges.left - 0.5);
+  expect(Math.max(...lines.map((l) => l.right))).toBeLessThanOrEqual(edges.right + 0.5);
 }
 
 /** Plays the first `count` steps of the rack scenario from c129's page, and stays on it. */

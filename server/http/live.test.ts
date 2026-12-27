@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
+import { createFailures } from '../auth/failures';
 import { verifyPassword } from '../auth/hash';
 import { createLoginCache, LOGIN_CHECKS_AT_ONCE, LOGIN_QUEUE } from '../auth/login';
 import { createUsersSource } from '../auth/users';
@@ -14,6 +15,8 @@ import type { RelayAnswer } from '../relay/relay';
 import type { ServerStore } from '../store/store';
 import { send, type RawResponse } from '../testing/http';
 import { writeFixtureDist } from '../testing/site';
+import { LOOPBACK } from '../addresses';
+import { createClientOf } from './client';
 import { SECURITY_HEADERS } from './headers';
 import { createLiveHandler } from './live';
 import { createMetrics } from './metrics';
@@ -35,6 +38,8 @@ let server: Server;
 let idle: () => Promise<void>;
 let audits: string[];
 let logs: string[];
+/** The clock of the failed logins, in ms. */
+let clock: number;
 /** What the relay was asked, and the signal it was given. */
 let asked: { tool: string; path: string; query: string; signal: AbortSignal }[];
 
@@ -45,6 +50,7 @@ beforeEach(() => {
   copyFileSync(FIXTURES, usersFile);
   audits = [];
   logs = [];
+  clock = 0;
   asked = [];
 });
 afterEach(async () => {
@@ -67,6 +73,8 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     verify: (hash, password) => verifyPassword(hash, password, log),
     now: () => performance.now(),
     version: () => users.version(),
+    readable: () => users.readable(),
+    failures: createFailures({ limit: () => users.limit(), now: () => clock, log }),
   });
   const deps: Deps = {
     site: loadSite(dir, { basePath, mode: 'live', tools: ['loki'] }),
@@ -74,7 +82,9 @@ async function start(basePath: string, more: Partial<Deps> = {}): Promise<void> 
     basePath,
     metrics: createMetrics(),
     users,
-    verify: (hash, password, user) => cache.verify(hash, password, user),
+    verify: (hash, password, user, client) => cache.verify(hash, password, user, client),
+    // The tests that send no X-Forwarded-For have no client, hence no limit.
+    clientOf: createClientOf(LOOPBACK, log),
     relay: async () => answerOf('{"status":"success"}'),
     repository: { lastVisit: async () => null, check: async () => {} },
     // Each test gives the operations it calls.
@@ -239,6 +249,155 @@ describe('under /webui/bbui/', () => {
     });
   });
 
+  describe('the user logout', () => {
+    const LOGOUT = { 'X-BlueBanquise-Logout': '1' };
+    beforeEach(() => start('/webui/bbui/'));
+
+    // Chromium sends the first one before it sends the login of a Log out button.
+    it.each([
+      ['the header of the button, with no login', LOGOUT],
+      [
+        'another value of the header',
+        { ...login('logout', 'logout'), 'X-BlueBanquise-Logout': '0' },
+      ],
+      ['what the browser keeps after it', login('logout', '')],
+    ])('gets the ordinary 401 with %s', async (_, headers) => {
+      for (const path of ['', 'api/v1/me', 'relay/prometheus/api/v1/query']) {
+        const res = await send(server, `/webui/bbui/${path}`, { headers });
+        expect(res.status).toBe(401);
+        expect(res.headers['www-authenticate']).toBe('Basic realm="BlueBanquise"');
+        expect(textOf(res)).toBe('Authentication required\n');
+      }
+      expect(logs).toEqual([]);
+    });
+
+    it('gets a 200 from the button, and nothing else, whatever it asks', async () => {
+      writeFileSync(usersFile, 'users: [');
+      const headers = { ...login('logout', 'logout'), ...LOGOUT };
+      for (const path of ['', 'config.json', 'api/v1/me', 'relay/prometheus/api/v1/query']) {
+        for (const method of ['GET', 'POST']) {
+          const res = await send(server, `/webui/bbui/${path}`, { headers, method });
+          expect(res.status).toBe(200);
+          expect(res.headers['cache-control']).toBe('no-store');
+          expect(JSON.parse(textOf(res))).toEqual({ message: 'Logged out' });
+        }
+      }
+    });
+
+    it('is not whoever sends the header with another login', async () => {
+      const good = { ...login('alice'), ...LOGOUT };
+      const res = await send(server, '/webui/bbui/api/v1/me', { headers: good });
+      expect(JSON.parse(textOf(res))).toMatchObject({ user: 'alice' });
+      const wrong = { ...login('alice', 'wrong'), ...LOGOUT };
+      expect((await send(server, '/webui/bbui/', { headers: wrong })).status).toBe(401);
+    });
+
+    it('gets it while users.yml cannot be read too, where a login that fails gets a 503', async () => {
+      writeFileSync(usersFile, 'users: [');
+      const answers = await Promise.all(
+        ['logout', 'alice'].map((user) =>
+          send(server, '/webui/bbui/api/v1/me', { headers: login(user, 'x') })
+        )
+      );
+      expect(answers.map(({ status }) => status)).toEqual([401, 503]);
+    });
+  });
+
+  describe('a client that fails too many logins', () => {
+    const ME = '/webui/bbui/api/v1/me';
+    const A = '192.0.2.10';
+    const sentence = (seconds: number) =>
+      `Too many failed logins from ${A}, try again in ${seconds} seconds`;
+    /** As Apache passes it on, with what the client had written itself before its address. */
+    const through = (client: string, headers: Record<string, string>, path = ME) =>
+      send(server, path, { headers: { 'X-Forwarded-For': `203.0.113.9, ${client}`, ...headers } });
+    async function fail(times: number, client = A): Promise<void> {
+      for (let i = 0; i < times; i++) {
+        const res = await through(client, login('alice', `wrong ${i}`));
+        expect(res.status).toBe(401);
+      }
+    }
+    beforeEach(() => start('/webui/bbui/'));
+
+    it('gets a 429 that says when to come back, with a good login too', async () => {
+      await fail(10);
+      clock = 60_000;
+      for (const path of ['api/v1/me', 'api/v1/nope', 'relay/prometheus/api/v1/query']) {
+        const res = await through(A, login('alice'), `/webui/bbui/${path}`);
+        expect(res.status).toBe(429);
+        expect(res.headers['retry-after']).toBe('240');
+        expect(res.headers['content-type']).toBe('application/json');
+        expect(res.headers['www-authenticate']).toBeUndefined();
+        expectOwnHeaders(res);
+        expect(textOf(res)).toBe(JSON.stringify({ error: sentence(240) }));
+      }
+      const page = await through(A, login('alice'), '/webui/bbui/hosts/c017');
+      expect(page.status).toBe(429);
+      expect(page.headers['content-type']).toBe('text/plain; charset=utf-8');
+      expect(textOf(page)).toBe(`${sentence(240)}\n`);
+      expect(asked).toEqual([]);
+      expect(await metricsText()).toContain('code="429"');
+    });
+
+    it('leaves the others alone, and those who are asked for a login', async () => {
+      await fail(10);
+      expect((await through('192.0.2.20', login('alice'))).status).toBe(200);
+      expect((await through(A, {})).status).toBe(401);
+      expect((await through(A, login('logout', 'logout'))).status).toBe(401);
+      const button = { ...login('logout', 'logout'), 'X-BlueBanquise-Logout': '1' };
+      expect((await through(A, button)).status).toBe(200);
+      expect((await send(server, '/healthz')).status).toBe(200);
+    });
+
+    it('is let in again after the wait, which its tries do not make longer', async () => {
+      await fail(10);
+      clock = 299_000;
+      for (let i = 0; i < 20; i++) {
+        expect((await through(A, login('alice', 'wrong'))).status).toBe(429);
+      }
+      clock = 300_000;
+      expect((await through(A, login('alice'))).status).toBe(200);
+    });
+
+    it('follows the limit of users.yml', async () => {
+      const users = readFileSync(usersFile, 'utf8');
+      writeFileSync(usersFile, `login:\n  max_failures: 2\n  failure_window: 30\n${users}`);
+      await fail(2);
+      const res = await through(A, login('alice'));
+      expect(res.status).toBe(429);
+      expect(res.headers['retry-after']).toBe('30');
+    });
+
+    it('does not fail by the name logout, nor while users.yml cannot be read', async () => {
+      for (let i = 0; i < 12; i++) await through(A, login('logout', `${i}`));
+      const users = readFileSync(usersFile, 'utf8');
+      writeFileSync(usersFile, 'users: [');
+      for (let i = 0; i < 12; i++) {
+        expect((await through(A, login('alice', `wrong ${i}`))).status).toBe(503);
+      }
+      writeFileSync(usersFile, users);
+      expect((await through(A, login('alice'))).status).toBe(200);
+    });
+
+    it('stops a write, with nothing audited', async () => {
+      await fail(10);
+      const headers = { 'X-Forwarded-For': A, ...login('alice'), ...JSON_TYPE };
+      const body = '{"hosts":"c017","text":"Fan"}';
+      const res = await send(server, '/webui/bbui/api/v1/notes', { method: 'POST', headers, body });
+      expect(res.status).toBe(429);
+      expect(audits).toEqual([]);
+    });
+
+    it('is not limited when the proxy gives no address, which the log says once', async () => {
+      for (let i = 0; i < 12; i++) {
+        const headers = login('alice', `wrong ${i}`);
+        expect((await send(server, ME, { headers })).status).toBe(401);
+      }
+      expect((await as('alice', ME)).status).toBe(200);
+      expect(logs.filter((line) => line.includes('X-Forwarded-For'))).toHaveLength(1);
+    });
+  });
+
   describe('the login while too many are being checked', () => {
     const BUSY = 'BBUI is checking too many logins at once. Try again in a few seconds.';
     const NOTES = '/webui/bbui/api/v1/notes';
@@ -258,6 +417,8 @@ describe('under /webui/bbui/', () => {
         verify: () => new Promise((resolve) => ends.push(resolve)),
         now: () => 0,
         version: () => 1,
+        readable: () => true,
+        failures: null,
       });
       await start('/webui/bbui/', {
         verify: (...given) => {
@@ -352,7 +513,13 @@ describe('under /webui/bbui/', () => {
       verifyPassword(hash, password, () => {})
     );
     const users = createUsersSource(dir, () => {});
-    const cache = createLoginCache({ verify, now: () => now, version: () => users.version() });
+    const cache = createLoginCache({
+      verify,
+      now: () => now,
+      version: () => users.version(),
+      readable: () => true,
+      failures: null,
+    });
     await start('/webui/bbui/', { users, verify: cache.verify });
     for (let minutes = 0; minutes <= 20; minutes += 4) {
       now = minutes * 60_000;
@@ -541,6 +708,41 @@ describe('under /webui/bbui/', () => {
       expect(audits.map((line) => /action="[^"]*"/.exec(line)?.[0])).toEqual(
         Array(2).fill('action="POST /api/v1/notes"')
       );
+    });
+
+    // A search is a POST that writes nothing: refused, it must not look like a refused write.
+    it.each([
+      ['journal/search', '{}'],
+      ['thread/search', '{"hosts":"c017","since":"2026-12-24T09:00:00Z"}'],
+      ['records/search', '{"hosts":"c017"}'],
+    ])('a refused %s has no audit line, a refused note has one', async (path, body) => {
+      await serve();
+      const search = (user: string, headers: Record<string, string>) =>
+        as(user, `/webui/bbui/api/v1/${path}`, { method: 'POST', headers, body });
+      const refused = await search('akim', JSON_TYPE);
+      expect(refused.status).toBe(403);
+      expect(textOf(refused)).toBe('{"error":"operator level needed, akim is viewer"}');
+      for (const user of ['akim', 'jdoe']) {
+        const res = await search(user, FORM_TYPE);
+        expect(res.status).toBe(415);
+        expect(textOf(res)).toBe(JSON.stringify({ error: NOT_JSON }));
+      }
+      expect(audits).toEqual([]);
+      expect(logs).toEqual([
+        `POST /api/v1/${path} refused to akim: operator level needed, user is viewer`,
+      ]);
+      expect((await write('akim')).status).toBe(403);
+      expect(audits).toEqual([expect.stringContaining('action="POST /api/v1/notes"')]);
+    });
+
+    it('answers a search, with no audit line', async () => {
+      const page = { entries: [], total: 0, authors: ['jdoe'] };
+      await serve({ journal: async () => page });
+      const path = '/webui/bbui/api/v1/journal/search';
+      const res = await as('jdoe', path, { method: 'POST', headers: JSON_TYPE, body: '{}' });
+      expect(res.status).toBe(200);
+      expect(JSON.parse(textOf(res))).toEqual(page);
+      expect([audits, logs]).toEqual([[], []]);
     });
 
     it('answers a refused login before the body comes', async () => {

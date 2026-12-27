@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { journalParams, nowParams, plannedParams, tabOf, withTab } from './params';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import {
+  hasBack,
+  journalParams,
+  nowParams,
+  nowStages,
+  plannedParams,
+  tabOf,
+  withTab,
+} from './params';
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -138,7 +147,7 @@ describe('operations params', () => {
   });
 
   it('without a store, a link to what needs one opens Now as if it had no parameter', () => {
-    const none = { store: false };
+    const none = CAN_NOTHING;
     for (const tab of ['now', 'journal', 'planned', null]) expect(tabOf(tab, none)).toBe('now');
     const plain = nowParams(q(''), none);
     for (const link of [
@@ -160,6 +169,35 @@ describe('operations params', () => {
       issue: 'c017',
     });
     expect(nowParams(q('stage=detected'), none).stage).toBe('detected');
+  });
+
+  it('without plans, a link to Planned opens Now, and the Journal stays', () => {
+    expect(tabOf('planned', CAN_STORE)).toBe('now');
+    expect(tabOf('journal', CAN_STORE)).toBe('journal');
+    expect(tabOf('planned', { ...CAN_STORE, plans: true })).toBe('planned');
+  });
+
+  it('Back needs a store and the actions, whose returns it shows', () => {
+    expect(hasBack(CAN_ALL)).toBe(true);
+    expect(hasBack(CAN_STORE)).toBe(false);
+    expect(hasBack({ ...CAN_NOTHING, actions: true })).toBe(false);
+    expect(hasBack({ ...CAN_STORE, actions: true })).toBe(true);
+  });
+
+  it('the stages are what the source can say, and ?stage picks one of them alone', () => {
+    expect(nowStages(CAN_ALL)).toEqual(['detected', 'taken', 'maintenance', 'back']);
+    expect(nowStages(CAN_STORE)).toEqual(['detected', 'taken', 'maintenance']);
+    expect(nowStages(CAN_NOTHING)).toEqual(['detected', 'maintenance']);
+    expect(nowParams(q('stage=back'), CAN_STORE).stage).toBeNull();
+    // What the store alone gives stays.
+    expect(nowParams(q('stage=taken&who=mine&groupby=person&since=visit'), CAN_STORE)).toEqual({
+      stage: 'taken',
+      who: 'mine',
+      groupby: 'person',
+      q: '',
+      sinceVisit: true,
+      issue: null,
+    });
   });
 
   it("?group= is the Journal's filter and does not set Now's grouping", () => {

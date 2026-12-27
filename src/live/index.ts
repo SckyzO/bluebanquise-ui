@@ -5,7 +5,7 @@ import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type { Board, HostRead, InventoryHost, PackId, Snapshot } from '../data/model';
+import type { Board, HostRead, InventoryHost, PackId, ReadState, Snapshot } from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -26,6 +26,7 @@ import { createConsoles } from './console';
 import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type Http } from './http';
+import { withLatched } from './latched';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
@@ -501,7 +502,10 @@ export function createLiveSource({
     // Before the time moves on.
     if (slept) keepStates();
     runsNow();
-    if (!slept) return;
+    if (slept) readAll();
+  }
+
+  function readAll() {
     for (const poller of pollers) poller.refresh();
     hostReads.refresh();
     consoles.refresh();
@@ -569,6 +573,7 @@ export function createLiveSource({
 
   const mayOperate = () => session.get().role !== 'viewer';
   let operates = mayOperate();
+  let blocked = false;
   /** Aborted when the login is refused, or is a viewer's from now on. */
   let operator = new AbortController();
 
@@ -580,6 +585,9 @@ export function createLiveSource({
       stop();
       return;
     }
+    // Each read has failed since, and waits for its own time: a source would seem quiet until then.
+    if (blocked && session.blocked() === null) readAll();
+    blocked = session.blocked() !== null;
     if (mayOperate() === operates) return;
     operates = !operates;
     if (operates) {
@@ -603,6 +611,17 @@ export function createLiveSource({
     read: reads.probeGroups,
   });
 
+  /**
+   * Why a route of a host has given nothing. Supervision is not asked about a host before its
+   * summary has answered: a refusal of the summary, or of the login, is one of the host's routes
+   * too. The silence of the pack is not told here: a banner says it.
+   */
+  function whyNothing(own: ReadState): ReadState {
+    const { asOf, failure } = snapshot.reads.supervisionSummary;
+    if (own.asOf !== null || own.failure !== null || asOf !== null || failure === null) return own;
+    const refuses = !isSilence(failure.kind) || failure.refusedLogin;
+    return refuses && failure.kind !== 'absent' ? { asOf: null, failure } : own;
+  }
   function readHost(name: string, own: OwnParts): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
     const host = snapshot.hosts.find((h) => h.name === name);
@@ -611,12 +630,18 @@ export function createLiveSource({
     const { interfaces, supervision, events, reads } = own;
     return {
       status: 'ready',
-      host,
+      host: withLatched(host, own, snapshot.reads),
       inventory: interfaces === null ? inventory : { ...inventory, ...addressesOf(interfaces) },
       supervision,
       events,
       store: null,
-      reads,
+      reads: {
+        ...reads,
+        supervision: whyNothing(reads.supervision),
+        events: whyNothing(reads.events),
+        // Never asked: a live site has no store yet.
+        store: { asOf: null, failure: null },
+      },
     };
   }
   /**
@@ -626,7 +651,7 @@ export function createLiveSource({
   let details = { of: snapshot, byName: new Map<string, { own: OwnParts; read: HostRead }>() };
 
   return {
-    can: { actions: false, silences: false, store: false, routing: false },
+    can: { actions: false, silences: false, store: false, plans: false, routing: false },
     subscribe(listener) {
       listeners.add(listener);
       start();

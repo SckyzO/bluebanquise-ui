@@ -120,6 +120,8 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 - A checked login is remembered until it has not been used for 5 minutes (each use renews it since 2026-12-24, #268), keyed as the store spec says, and forgotten when a users file changes. Requests that arrive together with the same login share one check: a page load sends a dozen at once, and each check takes about 80 ms and 32 MiB.
 - **While `users.yml` cannot be read, a login that fails is a 503, not a 401** (added while building live mode). It may be a good one, and a 401 would tell every open page that its login is refused, and stop its reads until a reload. The answer is the same whether the name exists or not. A request with no login keeps its 401, so the accounts of `users.d` still get in. The packs answer 401 in both cases.
 - **Two checks at most run at once, and 200 wait behind them** (added on 2026-12-24, #268). With 32, a script on forty connections kept new logins out: it took each place that came free (measured). With 200, the last one waits about 8 s, under the 10 s of a page's first `/me`. Past that, a login that is not remembered gets a 503 with `Retry-After: 5`, reads and writes alike. Two of Node's four threads stay free for the name lookups and slurmrestd's token file. A remembered login never waits, and requests with the same login still share one check, in line or not.
+- **Failed logins are limited per client address, as in the packs of `user_interface`** (added on 2026-12-27, #348): 10 within 300 seconds, or what `login` says in `users.yml`, then a 429 with `Retry-After`. The client is the last entry of `X-Forwarded-For` for a request of `BBUI_TRUSTED_PROXY` (the loopback addresses by default when BBUI listens on one), and the peer for any other. Without a proxy to trust, or as long as a proxy has named no client, nothing is limited; once it has, its requests with no address count for its own. The limit comes before the remembered logins, which each client has for itself, since a pass would tell it that a password is good, and again when a check leaves the line. One failure counts per check, and none that BBUI could not judge.
+- **The user `logout` is reserved** (#348): the ordinary 401 with no check, even while `users.yml` cannot be read. With the header `X-BlueBanquise-Logout: 1`, it gets a 200 with `{"message": "Logged out"}` on any path and method, as in the packs (#349). The header with no login gets the ordinary 401: Chromium sends the request once without the login, and waits for that answer to send it.
 - `GET <base>/api/v1/me` answers `{ user, role }`. S3 adds `last_visit`, null until S4 writes it.
 - Anything else under `<base>/api/` is a JSON 404 in live mode.
 - **A refused write** (403, 415) prints an audit line with `pack="bbui"`, from PR 1, as the packs do. A method that a path does not take gets its 405 after the login, not before.
@@ -153,7 +155,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 
 `/metrics` gains `bbui_relay_requests_total{tool,code}`.
 
-**slurmrestd** (my call for the details). The server sends `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN`. It reads the token file again whenever it changes, because a token lives 30 minutes by default and the site renews it. It waits 3 s at most for that file, and never starts a second read while one is stuck: each stuck read holds one of Node's four threads, which the password checks need too. One answer serves every reader for 15 s, so ten open tabs make one request to slurmctld. A reader who leaves does not stop that request, since others wait for it. A failure is shared by those who were waiting, then forgotten: the next reader asks again.
+**slurmrestd** (my call for the details). The server sends `X-SLURM-USER-NAME` and `X-SLURM-USER-TOKEN`. It reads the token file again whenever it changes, because a token lives 30 minutes by default and the site renews it. It waits 3 s at most for that file, and never starts a second read while one is stuck: each stuck read holds one of Node's four threads, which the password checks need too. One answer serves every reader for 15 s, so ten open tabs make one request to slurmctld. The server keeps the running and pending jobs, and the 11 fields of each that the pages read (added with PR 4's plan): 10,000 whole jobs would be about 60 MB at every read of every tab. A reader who leaves does not stop that request, since others wait for it. A failure is shared by those who were waiting, then forgotten: the next reader asks again.
 
 ### 3. The live source
 
@@ -188,6 +190,7 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 - **By role.** The source starts after `/me` and never asks for what the role cannot read, so a 403 is a real surprise and not a normal answer.
 - **The packs' reads, corrected with PR 3's plan.** Prometheus gets 3 connections, its polls and the charts together; the packs and the federator 2 in all, and 1 each. That leaves 1 for Alertmanager and `/me`. `/me` is asked before a pack's read only when its last answer is more than 5 s old. When one read of a pack has to wait, the others of that pack wait with it.
 - **One failure stays alone.** Each read has its own timer, its own last answer and its own error. A read never starts while the one before is still running. A failure is dated from the last answer, the time its tile shows, or from its own question when that left more than 35 s later: a host list read every 10 minutes has not been silent for ten.
+- **Loki and slurmrestd, corrected with PR 4's plan.** On a site that has one of them, Prometheus gets 2 connections, and Loki and slurmrestd share the third.
 - **The questions of a page** (added while building the live source), its charts and the GPUs table, go to Prometheus three at a time, and the others wait for their turn. The read of the alert rules, which came with the thresholds of a host's charts, takes its turn with them. Over HTTP/1.1 a browser keeps six connections to a site, so a Prometheus that hangs would else hold them all, and the alerts of Alertmanager would come late. A page that is left gives its questions up. When one finds Prometheus down, those that wait fail with it.
 - **A hidden tab** keeps Alertmanager only, for the notifications. The rest stops, the charts of the page included, and runs at once when the tab shows again.
 - **A new snapshot** comes out at most once a second, and every 5 s with no new data, so ages move.
@@ -273,7 +276,8 @@ max(
 
 - Detected and In maintenance. Taken and Back today are absent, since both come from the store. So are the handover band, the claim buttons, "Add a note", "Plan a maintenance", the Journal and Planned tabs, the All, Mine and Unclaimed filter, and "Group by person". The Action column is absent until the actions come. With one tab left there is no tab bar. A link to `?tab=journal` opens Now.
 - Who: the person who started the maintenance. Last update: the steps back to production, without "Write down what was done", which the store holds.
-- An issue whose cause has no time of its own shows no age, as Now already does when it has none.
+- An issue with no known time shows no age, as Now already does when it has none.
+- **The hosts in error** need their events, which say when a check failed (#333). `watchHosts` reads them with one request per host, at the pace of the hosts in maintenance, in the places those leave among the 100, the first by name. These times count for the age alone, never for the grouping, so a group does not split while its hosts are read. A viewer may not read them: the age stays "unknown".
 - **The hosts in maintenance** need their detail and events: who, why, which step. `watchHosts` reads them one at a time (section 3), and again only when their summary changes or after 5 minutes. A viewer may not read them: the state shows without the person. Past 100 hosts, the rest show the state without the person, and the table says so.
 
 **The event feed** has the audit lines, so every action made through a pack, by anyone. It does not have Supervision's own "Error" events: the pack gives those host by host. A failing host still shows through its state and its alerts. The host page has both.
@@ -288,15 +292,24 @@ max(
  ┌──────────────────────────────┐
  │  jdoe             [operator] │
  │  Signed in as jdoe (operator)│
- │  To sign out, close the      │
- │  browser.                    │
+ │  Log out also logs you out   │
+ │  of the packs.               │
  │ ──────────────────────────── │
  │  Profile                     │
+ │  Log out                     │
  └──────────────────────────────┘
 ```
 
 - No role switcher, no "Simulated cluster" badge, no "Demo" badges, no Director.
 - `USER` stops being a constant: the name comes with the role.
+
+**Log out** (#349, maintainer, 2026-12-27):
+
+- **After it, a page of its own** takes the place of the app, in the reader's theme: "You are logged out", and a "Log in" button that loads the page again where the reader was. The app already loaded draws it, so the server opens no path. The packs' own page, `/webui/logged-out`, exists only in `user_interface`.
+- **The request** is the packs': an `XMLHttpRequest` to the base path with the user `logout` and the header. Not `fetch`, whose header does not replace the login that the browser keeps.
+- **The page stops asking first.** The requests with no answer yet are stopped, and nothing new leaves: a read sent once the login is forgotten would open the browser's login window, and the late answer to an earlier one could have the browser keep the login. The icons of the custom links, which load once when the app opens, are not stopped.
+- **Without the 200 and its message within 10 seconds,** the browser has most often forgotten the login all the same (measured: always when the button's request gets an error, a cut connection or no answer; in Firefox and WebKit, not in Chromium, when BBUI was already down). So the app does not come back: the same page says "Log out was not confirmed", that the browser may still have the login, and to close it, with a "Back to BBUI" button that loads the page again.
+- **Measured** in Playwright 1.64.1's Chromium, Firefox and WebKit, with BBUI, a pack and Grafana on one address: BBUI and the pack then ask for the login, and Grafana, which has its own, gets nothing. Another tab of BBUI gets a 401 at its next read, and the browser opens its login window there. Not measured: Safari itself, and a Grafana that Apache protects with the packs' login.
 
 ### 8. Logs
 
@@ -306,7 +319,7 @@ max(
 - **A group filter** uses the group label when the site has one, else the names of the group's hosts.
 - **Levels** read syslog's names, long or short, as `error`, `warning` and `info`, with the table of the lab spec. A filter on a level asks for all its names.
 - **One trailing line feed is dropped** from a line, in the one function both readers use (`fromLoki` and `fromAudit`). Today an audit line that ends with one is not recognized, and every pack event is lost in silence.
-- **Following** is polling (settled here, as the lab spec asked): every 5 s while the page follows, from 10 s before the last line, without the lines already shown. The 10 s catch lines that arrive late. When an answer is full at 1000 lines, the page says that some are missing. When a long list of hosts is split into several requests (section 2), the newest 1000 of the merged lines stay, and the page says the same if any part was full.
+- **Following** is polling (settled here, as the lab spec asked): every 5 s while the page follows, from 10 s before the last line, without the lines already shown. The 10 s catch lines that arrive late. When a long list of hosts is split into several requests (section 2), the newest 1000 of the merged lines stay. An answer that is full at 1000 lines leaves no hole in the page, which keeps the 400 newest: only the count of new lines while paused then says "more than 1000" (corrected with PR 4's plan). A list too long for 4 requests is not asked, and the page says so.
 - **The audit query** is `{<selector>, <unit>=~"bluebanquise-.*-api"} |= "AUDIT"`: 24 hours on the first read, then the new ones.
 - **The demo follows the same defaults**: its Loki answers carry `job="syslog"` and `app`, so the LogQL on screen is the one of a BlueBanquise site.
 
@@ -327,6 +340,7 @@ max(
 | Alertmanager starts to answer 403, 404 or 400 | No banner. The alerts and the silences stay, under "Could not refresh: Alertmanager answered HTTP 404." |
 | Prometheus starts to answer one of these | No banner. The Alerts page says the same of Prometheus, under Pending, and under All when it has nothing to say of Alertmanager |
 | 401 from BBUI | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
+| 429 from BBUI, after too many failed logins (#348) | A banner with the start of BBUI's sentence and the time of the end, `BBUI tries again by itself at 09:21.`: the seconds of the sentence would be wrong as soon as they are drawn. The page keeps what it read last and asks `/me` alone, at the end of `Retry-After` or a minute later at most, then goes on by itself. A page that opens during the wait gets the sentence as plain text, and one that was starting says the same as the banner on the start screen |
 | 401 from a pack or the federator | They answer it to a good login too, while `users.yml` is broken. So `/api/v1/me` is asked before each of their reads, and they are asked only when it accepts the login. If one refuses it all the same, the read has failed, and is tried again after 10 minutes at least, since each try opens the login window |
 | Loki or slurmrestd not configured | Logs is absent and Loki's tile says "Not configured"; slurmrestd has no tile, so the jobs card says it |
 
@@ -408,7 +422,7 @@ Each pull request leaves a working app. `#132` is the store spec's S3.
 | 1 | `feat(server): live mode with the packs' login and the relay` | Sections 1, 2, 10 and 12; `/me`, the user menu; every page "Not connected yet" | `BBUI_MODE=live`, the guard on pages and API, the login cache, `/me`, the user menu | Nothing in `server/` and `lab/`. For the lab's `groups` field, #122's second pull request |
 | 2 | `feat(live): read Prometheus and Alertmanager` | `src/live/` with its poller; `fromWire` by parts; the federator's host list; sections 4, 5 and 6; the banner; Alerts, the Overview's charts and tiles, the host's Metrics tab and GPUs | Nothing | PR 1, #122's three pull requests |
 | 3 | `feat(live): read the packs` and two more, in `2026-12-24-real-sources-packs.md` | Section 7. 3a: the map, Hosts, Slurm. 3b: the host page, Now, `watchHosts`, a pack without `/config`. 3c: Settings, read only | Nothing | PR 2 |
-| 4 | `feat(live): read Loki and slurmrestd` | Section 8, the event feed, the jobs; "Not connected yet" removed; the README | Nothing | PR 3 |
+| 4 | `feat(live): read Loki and slurmrestd`, as three in `2026-12-27-real-sources-logs.md` | 4a: section 8's settings, the one LogQL builder, the demo on the same labels. 4b: Loki and the event feed. 4c: the jobs; "Not connected yet" removed; the README | Nothing | PR 3. 4b also waits for the store on a live site (S4d-3) and #283 |
 | 5 | `feat(live): act on the packs` | Section 11, the packs | Nothing | PR 4 |
 | 6 | `feat(live): create and expire silences` | Section 11, the silences | BBUI's audit line format in use (`pack="bbui"`) | PR 5 |
 
@@ -448,7 +462,7 @@ Each pull request leaves a working app. `#132` is the store spec's S3.
 - **Unit, live source**, on a fake `fetch` and a fake clock: each row of section 9's table; no read for a role that cannot; a slow read never doubled; the hidden tab; the corrected clock.
 - **Unit, silences:** the demo's one silence on a host still shows; a silence on one alert reads as today; two parts of three do not make a host silenced.
 - **`fromWire` by parts:** each part missing, alone, gives a snapshot that every page renders.
-- **The simulator through the same path:** the existing suites pass unchanged, and `make test-screens` shows no difference, except the LogQL text in PR 4.
+- **The simulator through the same path:** the existing suites pass unchanged, and `make test-screens` shows no difference, except the LogQL text and Loki's tile in PR 4.
 - **Lab** (`make lab-test`), against the real tools:
   1. 401 with the realm without a login; akim (viewer) and jdoe (operator) on each relay route;
   2. an alert's host read from `host`, from `node`, and from `instance` with its port;

@@ -176,6 +176,7 @@ The entry records what was sent; the result stays in the pack's job.
   - "2 returned to production" opens Now with `?since=visit&stage=back`;
   - "3 notes" and "1 maintenance started" open Journal, kind Notes or Maintenances, since the visit (`?since=<visit + 1 ms>`), or on its last 24 hours (`?period=24h`) with no visit. For a viewer they are plain text: the Journal is locked.
 - A count of 0 is left out; with none, "Nothing new since your visit". At the end: "See what changed", which opens Now with `?since=visit` (my call), and "Mark as read".
+- "Nothing new" only when BBUI can tell. With no count, while a source of the issues (Alertmanager, Supervision, Slurm or the host list) has no fresh data, or the store no longer gives its board, the band says so in the words of the empty table: "Supervision has no fresh data since 08:50". A source that sends no action has no returns and no maintenances started, so with no count the band says "No new issue or note since your visit". Before the board's first answer there is no band.
 - New issues are Detected and Taken items that started after the visit. Returned counts the board's back entries after it (section 4). Notes and maintenances are the board's `since_last_visit` counts: entries written by someone else, as my own writes are not news to me (my call).
 - **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table. A counter still counts the rows it filters to, so a pick never shows more than it says: Detected's and Taken's lines read "N new since your visit", and the fourth, "Returned since your visit", counts the returns since the visit.
 - **The last visit** is the time of my last "Mark as read", kept per user by the store (section 11). It moves only on that click, so a reload or a visit does not lose the news (my call). With no record, the band counts the last 24 hours and says "In the last 24 hours".
@@ -193,7 +194,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 |---|---|---|---|---|---|
 | Supervision | in maintenance | `maint:<by>:<reason>` | the reason ("DIMM B2 swap") | `maintenance.since` | none |
 | Alertmanager | `NodeDown`, firing or silenced | `alert:NodeDown` | "Node down" | the alert's `since` | critical |
-| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event that names the check, else first seen (below) | error |
+| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event, when it names the check, else first seen (below) | error |
 | Alertmanager | another alert with a `host` label, firing or silenced | `alert:<alertname>` | the alert name | the alert's `since` | its severity |
 | Slurm | down | `slurm:down:<reason>` | "Slurm: down, Not responding" | `slurmReasonAt`, else first seen (below) | error |
 | Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt`, else first seen | info |
@@ -225,7 +226,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 2. The first node starts a group. A node joins the current group when its time is at most `stormWindowMin` (5 minutes) after the group's first node. Otherwise it starts the next group (maintainer). The window is anchored on the first node, not chained, so a slow cascade over an hour does not become one row (my call).
 3. Maintenance groups the same way: same `by`, same reason, started within the window.
 
-**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check no `Error` event names, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
+**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check the newest `Error` event does not name, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
 
 **The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by every inventory host with that `rack`, whatever its type: a PDU takes them all (my call). In the simulator `r00` holds 40 service, storage, login and management hosts. A share strictly above `stormRackPercent` (75) names the group by the rack. The rule applies to issue groups only, never to maintenance items, and an issue keeps its rack name once someone takes it (my call):
 
@@ -235,7 +236,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 
 With 32 nodes per rack, 24 nodes is exactly 75% and is not named, 25 is. Nodes of the group outside the named racks show as "+ 3 nodes".
 
-An item's start is the earliest signal time of its nodes.
+**An item's age** (#333, 2026-12-27). A node is as old as its oldest signal with a known time, whichever signal gives the title: a node drained yesterday does not become new when the alert about the drain fires. An issue starts with the first signal that names it, or before when every node with a known time had an older signal: then from when the last of them did, so one old drain does not make a whole rack old. On a live site, where the lists give no time to a failed check, a group of them starts when its last node failed. With no time known, the age is "unknown". The grouping above and "New" still go by the signal that gives the title, and a maintenance starts at its own time.
 
 **Its row** is keyed by its folded node set, the DataTable `rowKey`: a node is in one row at most, and a cause carries free text. The panel's URL holds one node, `?issue=c129`: a node is in one item at most, so the node finds its item after any regrouping. When that node is in no item any more, the panel says "This issue is over" with its last title, as Alerts' panel says an alert is gone.
 
@@ -306,7 +307,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 
 - **Age colors** (maintainer): green under 30 minutes, amber under 2 hours, red beyond. These are the defaults of `ageAmberMin` and `ageRedMin` (section 13). The color is a dot before the text, and the text carries the value, so the color is never alone. They apply to Detected and Taken only: a maintenance is planned work (my call).
 - **Last update:**
-  - The newest of: the board's `last_updates` entry of each of the item's nodes, when written after the item's start; a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Now never reads the paged journal (my call).
+  - The newest of: the board's `last_updates` entry of each of the item's nodes, and a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Each counts when written after the item's start, or after that node's own failure when it is earlier. Now never reads the paged journal (my call).
   - It reads "25 min · "rebooting it"", or nothing. A claim entry reads by its label ("Claim ended by bbui"), as it has no text of its own. A viewer gets who, when and the kind: "25 min · note by jdoe".
   - Maintenance: "step 2 of 5 · waiting for the NVMe" for one node, the first step not done (host spec, section 7), "2 of 4 ready to finish" for more.
   - Back: "out 3 h 12".
@@ -350,7 +351,7 @@ A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, pa
 5. The same cause elsewhere: other items with the same cause key. For example "Kernel errors (`dmesg`) also on c017, for 3 h, mlefevre is on it" (O3's "c017 had the same").
 6. Silences that match: "Silenced until 15:00 by akim: chrony rework on svc4", with "Expire…" for an operator.
 
-**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
+**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start, or on each node since its own failure when it is earlier (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
 
 **Footer:** "Show these hosts" opens `/hosts?nodes=<node set>`.
 
@@ -590,8 +591,8 @@ Three reads, each for one use (my call):
 | Read | For | Who |
 |---|---|---|
 | `GET /api/v1/board?today=<ISO>` | Now, the band, the Overview tiles: exactly what they need | Everyone, filtered by role |
-| `GET /api/v1/thread?hosts=<set>&since=<ISO>` | The panel's thread: entries on those nodes since then, oldest first, at most 200 | Operators; 403 for a viewer |
-| `GET /api/v1/journal?…` | The Journal tab only, paged | Operators; 403 for a viewer |
+| `POST /api/v1/thread/search` with `{ hosts, since }` | The panel's thread: entries on those nodes since then, the 200 newest, oldest first | Operators; 403 for a viewer |
+| `POST /api/v1/journal/search` with the filters | The Journal tab only, paged | Operators; 403 for a viewer |
 
 **The board** is light: no page, no search. `today` is midnight in the user's zone. The answer carries `ETag: "<revision>-<today>-<user>-<role>-<minute>"`, and the client reads it with every refresh with `If-None-Match`: the store answers 304 while none of them moves, so it updates when the revision changes, and once a minute as its windows (`back`, `since_last_visit`) slide. For a viewer every `text`, `title` and `reason` is null, and `first_seen` is empty, as its keys carry Slurm reasons: who, when, node and kind stay, so Last update and Back today work for viewers without the journal, and their untimed ages fall back to the snapshot's time.
 
@@ -606,8 +607,8 @@ export interface BbuiBoard {
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
-  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
-  last_updates: Record<string, BbuiBoardEntry>;
+  /** The newest entry on each node in the last 7 days, newest first. `hosts` has the nodes it is the newest on, so a node is in one entry only. An item's last update. */
+  last_updates: BbuiBoardEntry[];
   /** End maintenance and Resume entries since the earlier of `today` and the last visit, 7 days at most. */
   back: (BbuiBoardEntry & { title: string | null })[];
   /** Entries written by someone else since the last visit, or in the last 24 hours with none. */
@@ -645,7 +646,7 @@ export interface BbuiPlan {
   /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }
-/** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */
+/** `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. `GET /api/v1/journal?…` answers the same, for scripts. `POST /api/v1/thread/search` answers `{ entries, more }`, oldest first: `more` is true when older ones were left out. */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
   total: number;
@@ -719,6 +720,7 @@ export function handoverOf(items: readonly Item[], board: Board): Handover;
 - The host spec's `store` gains `recordAction`, `markRead`, `plan`, `cancelPlan`, `endPlan` and `linkSilence`.
 - `claim`, `release` and `addNote` take a node list. The host page passes one node.
 - Each throws, and changes nothing, on a refused input; `useStoreWrite` gates them by role (host spec).
+- A write that fails says so in a toast. "Not saved" is a write that was not saved, with the reason: the store refused it, or the role was lost while it waited. "Not confirmed", a warning, is a write that got no clear answer: it may have been saved.
 
 **`runAction`** (`src/data/runAction.ts`, my call). It sends one action through `act`. Once the pack accepts it (a job id), it writes the journal entry through `store.recordAction`, with `out_since` for End maintenance and Resume: the earliest time a node left production, by the host spec's rule (section 7 there). A way back the board already holds on those nodes since they left keeps its `out_since`, so a Resume after End maintenance still counts from the maintenance's start. It is plain TypeScript, so the Director uses it too. `useNodeAction` wraps it with the role gate, the toasts and, for power, the batches.
 

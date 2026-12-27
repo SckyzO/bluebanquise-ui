@@ -23,7 +23,15 @@ import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './par
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
-import { failuresOf, fromSummaries, isAbsent, packTile, powerOf, slurmOf } from './summaries';
+import {
+  failuresOf,
+  fromSummaries,
+  isAbsent,
+  isDraining,
+  packTile,
+  powerOf,
+  slurmOf,
+} from './summaries';
 import {
   byNewest,
   fromSupervisionConfig,
@@ -198,6 +206,7 @@ export function fromWire(
       failed,
       power: powerOf(operation.data?.hosts[h.name]?.text),
       slurm: slurmText === undefined ? null : slurmOf(slurmText),
+      draining: slurmText !== undefined && isDraining(slurmText),
       slurmReason: slurmNodes.get(h.name)?.reason ?? '',
       slurmReasonAt: slurmNodes.get(h.name)?.reasonAt ?? null,
       partitions: slurmNodes.get(h.name)?.partitions ?? [],
@@ -246,6 +255,7 @@ export function fromWire(
       slurmHosts: stateOf(parts.slurmHosts),
       operationJobs: stateOf(packJobs.operation),
       slurmJobs: stateOf(packJobs.slurm),
+      board: parts.board,
     },
     alerts: [...am, ...pending],
     ruleAlerts: read(parts.pending, (r) => fromRuleAlerts(r, rules, known), []),

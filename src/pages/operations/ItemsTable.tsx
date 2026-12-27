@@ -16,12 +16,14 @@ import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
+import { RefreshError } from '../../components/RefreshError';
 import { SeverityBadge } from '../../components/SeverityBadge';
 import { useConfig, type OperationsConfig } from '../../config';
-import type { Snapshot } from '../../data/model';
+import type { HostDetail, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
+import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';
 import { rowKeyOf } from './rowFocus';
 import { STAGE_ORDER, freeHosts, holderNames, titleOf } from './rows';
@@ -102,11 +104,14 @@ function StageCell({ row }: { row: Row }) {
 
 function What({
   row,
+  old,
   canRead,
   now,
   timeZone,
 }: {
   row: Row;
+  /** Why what the row says of its maintenance is old, null when it is not. */
+  old: string | null;
   canRead: boolean;
   now: number;
   timeZone: string | undefined;
@@ -152,6 +157,7 @@ function What({
           )}
         </span>
       )}
+      <RefreshError error={old} />
     </span>
   );
 }
@@ -226,8 +232,9 @@ function Starter({ row }: { row: Row }) {
 }
 
 function Who({ row }: { row: Row }) {
-  const { holders, total, startedBy } = row.who;
+  const { holders, total, startedBy, unknown } = row.who;
   if (holders.length === 0) {
+    if (startedBy === null && unknown) return <Nothing word="unknown" />;
     if (startedBy === null) return <span className="text-(--color-text-muted)">nobody</span>;
     return (
       <span className="inline-flex items-center gap-2">
@@ -287,6 +294,8 @@ function LastUpdateCell({ row, now, store }: { row: Row; now: number; store: boo
           {update.ready} of {update.total} ready to finish
         </>
       );
+    case 'unknown':
+      return <Nothing word="unknown" />;
     case 'out':
       return (
         <span className={MUTED}>
@@ -363,6 +372,7 @@ function Action({
  */
 export function ItemsTable({
   rows,
+  details,
   canWrite,
   canRead,
   onTake,
@@ -373,6 +383,8 @@ export function ItemsTable({
   emptyAction,
 }: {
   rows: Row[];
+  /** The details of the nodes in maintenance. */
+  details: ReadonlyMap<string, HostDetail>;
   canWrite: boolean;
   canRead: boolean;
   onTake(hosts: string[]): void;
@@ -401,7 +413,15 @@ export function ItemsTable({
         label: 'What',
         minWidth: SHARED_MIN,
         mobile: 'title',
-        render: (row) => <What row={row} canRead={canRead} now={now} timeZone={timeZone} />,
+        render: (row) => (
+          <What
+            row={row}
+            old={oldDetails(row.hosts, details)}
+            canRead={canRead}
+            now={now}
+            timeZone={timeZone}
+          />
+        ),
         sortable: true,
         // The public title for a viewer: a sort on the hidden one would tell it.
         sortValue: (row) => titleOf(row, canRead).toLowerCase(),
@@ -439,7 +459,7 @@ export function ItemsTable({
         sortValue: updateAt,
       },
     ],
-    [canRead, now, timeZone, config, can.store]
+    [details, canRead, now, timeZone, config, can.store]
   );
   return (
     <DataTable

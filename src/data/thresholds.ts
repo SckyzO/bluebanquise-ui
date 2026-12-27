@@ -124,7 +124,7 @@ const SEVERITY_ORDER: Record<RuleLine['severity'], number> = { critical: 0, warn
  * labels. One with a label that `alert_relabel_configs` rewrites finds none: silenced, it still
  * reads as firing.
  */
-function pairedWith(alert: RuleAlert, alerts: Alert[]): Alert[] {
+export function pairedWith(alert: RuleAlert, alerts: Alert[]): Alert[] {
   // The pending ones of the list come from Prometheus.
   const there = alerts.filter((a) => a.state !== 'pending' && a.severity === alert.severity);
   if (alert.host !== null) {

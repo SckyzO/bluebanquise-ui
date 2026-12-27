@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -19,7 +20,7 @@ import {
   makeSnapshot,
   seededOps,
 } from '../operations/fixtures/ops';
-import { fakeSource, nowWrapper } from '../operations/fixtures/source';
+import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from '../operations/fixtures/source';
 import { HandoverBand } from '../operations/HandoverBand';
 import { handoverOf } from '../operations/handover';
 import { itemsOf } from '../operations/issues';
@@ -108,6 +109,7 @@ describe('OperationsTiles', () => {
       config: DEFAULT_OPERATIONS,
       window: { kind: 'today', from },
       canRead: true,
+      can: CAN_ALL,
       groupby: 'cause',
     });
     expect([counters.detected.count, counters.maintenance.count, counters.back.count]).toEqual([
@@ -138,6 +140,85 @@ describe('OperationsTiles', () => {
     ]);
   });
 
+  it('on a source with a store alone, has the two tiles it can count, under the news', () => {
+    renderTiles('operator', { ...seededSource(), can: CAN_STORE });
+    expectTile('Issues, nobody on it', '5', 'of 8 issues, oldest 3 h (svc4)');
+    expectTile('In maintenance', '2', '3 nodes, oldest since 04:00 UTC (g013)');
+    for (const label of ['Back in production today', 'Planned, next 7 days']) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    const line = screen.getByRole('region', { name: 'Since your visit' });
+    expect(line).toHaveTextContent(/7 new issues, 1 note/);
+    expect(line).not.toHaveTextContent(/returned/);
+  });
+
+  it('says that the store has not answered in place of how many nobody is on, with no line', () => {
+    renderTiles('operator', storeSource(seededSource()));
+    expectTile('Issues, nobody on it', 'No data yet', "No answer yet from BBUI's store.");
+    // Without the board, the issues date from their signals.
+    expect(tile('Issues, nobody on it')).toHaveTextContent(/8 issues, oldest /);
+    expect(tile('Issues, nobody on it')).not.toHaveTextContent(/of 8/);
+    // The packs alone say who is in maintenance.
+    expectTile('In maintenance', '2', '3 nodes, oldest since 04:00 UTC (g013)');
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('says so of no issue too', () => {
+    renderTiles('operator', storeSource(fakeSource(makeSnapshot()).source));
+    expectTile('Issues, nobody on it', 'No data yet', "No answer yet from BBUI's store.");
+  });
+
+  it('the line names the store once it is silent instead of saying no news', () => {
+    const failure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: NOW - MINUTE,
+      count: 3,
+      refusedLogin: false,
+    } as const;
+    const { source } = fakeSource(makeSnapshot());
+    renderTiles('operator', storeSource(source, { asOf: NOW - HOUR, failure }));
+    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toHaveTextContent(
+      /^BBUI's store has no fresh data since 08:00 UTC/
+    );
+  });
+
+  it('waits for no store on a source that has none', () => {
+    const source = storeSource(seededSource(), BOARD_UNREAD, CAN_NOTHING);
+    const { container } = renderTiles('operator', source);
+    expect(within(screen.getByText('Issues').closest('a')!).getByText('8')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/store|No data yet/);
+  });
+
+  it('the line names a source that is stale instead of saying no news', () => {
+    const snapshot = makeSnapshot();
+    const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
+    const sources = { ...snapshot.sources, slurm };
+    renderTiles('operator', fakeSource({ ...snapshot, sources }).source);
+    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toHaveTextContent(
+      /^Slurm has no fresh data since 08:00 UTC/
+    );
+  });
+
+  it('on a source with a store and the actions but no plans, has the returns and no Planned tile', () => {
+    renderTiles('operator', { ...seededSource(), can: { ...CAN_STORE, actions: true } });
+    expectTile('Back in production today', '2', 'median time out 13 h 28');
+    expect(screen.queryByText('Planned, next 7 days')).toBeNull();
+  });
+
+  it('on a source with a store alone and no news, the line does not say "Nothing new"', () => {
+    // The board's maintenances come from actions such a source cannot send: not a fallback either.
+    const board = makeBoard({
+      me: { user: 'jdoe', lastVisit: NOW - 16 * HOUR },
+      sinceLastVisit: { notes: 0, maintenances: 2 },
+    });
+    const { source } = fakeSource(makeSnapshot({ board }));
+    renderTiles('operator', { ...source, can: CAN_STORE });
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+      /^No new issue or note since your visit/
+    );
+  });
+
   it("the handover line keeps the band's words", () => {
     const source = seededSource();
     const { snapshot, board, details } = seededOps();
@@ -147,9 +228,12 @@ describe('OperationsTiles', () => {
       snapshot
     );
     // The band, as Operations draws it, and the line, side by side.
-    const { container: band } = render(<HandoverBand handover={handover} canRead />, {
-      wrapper: nowWrapper(source),
-    });
+    const { container: band } = render(
+      <HandoverBand handover={handover} canRead missing={null} />,
+      {
+        wrapper: nowWrapper(source),
+      }
+    );
     const { container: tiles } = renderTiles('operator', source);
     const line = within(tiles).getByRole('region', { name: 'Since your visit' });
     const countsOf = (where: HTMLElement) =>
@@ -255,9 +339,12 @@ describe('OperationsTiles', () => {
       snapshot.board,
       snapshot
     );
-    const { container: band } = render(<HandoverBand handover={handover} canRead />, {
-      wrapper: nowWrapper(source),
-    });
+    const { container: band } = render(
+      <HandoverBand handover={handover} canRead missing={null} />,
+      {
+        wrapper: nowWrapper(source),
+      }
+    );
     const { container: tiles } = renderTiles('operator', source);
     const countsOf = (where: HTMLElement) =>
       within(within(where).getByRole('region', { name: 'Since your visit' }))
