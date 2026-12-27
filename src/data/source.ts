@@ -178,8 +178,11 @@ export interface DataSource {
   getSnapshot(): Snapshot;
   /** `loading` until the host list has answered, then null for a host it does not have. */
   hostDetail(name: string): HostRead;
-  /** Reads these hosts until the returned function is called. A viewer's call reads nothing. */
-  watchHosts(names: readonly string[], depth: 'page' | 'maintenance'): () => void;
+  /**
+   * Reads these hosts until the returned function is called: all of each for its page, what Now
+   * says of those in maintenance, or the events of those in error. A viewer's call reads nothing.
+   */
+  watchHosts(names: readonly string[], depth: 'page' | 'maintenance' | 'error'): () => void;
   /**
    * Follows a host's console until the returned function is called: `onChange` gets what there is
    * of the log so far after each answer, with the same `lines` when it brought no text, and after

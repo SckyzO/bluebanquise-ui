@@ -10,6 +10,7 @@ import {
   MINUTE,
   NOW,
   errorEvent,
+  maintenanceDetail,
   makeBoard,
   makeHost,
   makeItem,
@@ -46,6 +47,43 @@ function seeded(over: Partial<StagesInput> = {}): StagesInput {
 }
 
 const rowOf = (rows: Row[], host: string) => rows.find((r) => r.hosts.includes(host))!;
+
+describe('the last update of a row whose nodes failed days apart', () => {
+  it('keeps a drain set since its node failed, and drops one from before', () => {
+    const failing = (name: string, drainedAt: number) =>
+      makeHost(name, {
+        latched: true,
+        failed: ['ssh'],
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+        slurm: 'drain',
+        slurmReason: '[jdoe] ssh',
+        slurmReasonAt: drainedAt,
+      });
+    const lastUpdate = (drainedAt: number, firstFailedAt: number | null = NOW - 72 * HOUR) => {
+      const hosts = [failing('c001', drainedAt), makeHost('c002', { failed: ['ssh'] })];
+      const snapshot = makeSnapshot({ hosts });
+      const failedAt = [firstFailedAt, NOW - 2 * MINUTE];
+      const details = new Map<string, HostDetail>(
+        hosts.map((h, i) => [
+          h.name,
+          {
+            ...maintenanceDetail(h, { since: null, by: '', reason: '' }),
+            events: failedAt[i] === null ? [] : [errorEvent(h.name, failedAt[i]!, ['ssh'])],
+          },
+        ])
+      );
+      const { board } = snapshot;
+      const hostDown = DEFAULT_CONFIG.alerts.hostDown;
+      const items = itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, hostDown);
+      expect(items).toMatchObject([{ hosts: ['c001', 'c002'], start: NOW - 2 * MINUTE }]);
+      return stagesOf(stagesInput({ items, board, snapshot, details })).rows[0]!.lastUpdate;
+    };
+    expect(lastUpdate(NOW - 48 * HOUR)).toMatchObject({ entryKind: 'drain', by: 'jdoe' });
+    expect(lastUpdate(NOW - 80 * HOUR)).toBeNull();
+    // Its events are not read: nothing says that the drain is from before.
+    expect(lastUpdate(NOW - 48 * HOUR, null)).toMatchObject({ entryKind: 'drain', by: 'jdoe' });
+  });
+});
 
 describe('stages and who', () => {
   it('Detected and Taken follow the claims; a partial claim reads "jdoe, on 21 of 32 nodes"; a maintenance with no claim reads "started by mlefevre"', () => {

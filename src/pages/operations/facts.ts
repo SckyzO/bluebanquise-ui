@@ -58,12 +58,13 @@ function whereOf(nodes: readonly Host[], snapshot: Snapshot): Fact[] {
 
 /**
  * How far apart the nodes' signals started, over the nodes with a time of their own: a stand-in
- * is the snapshot's time, not a start. Rounded up within the hour, so "within" holds.
+ * is the snapshot's time, not a start. Rounded up within the hour, so "within" holds. None when
+ * the item is older than the signals that name it: they do not say how its nodes started.
  */
 function whenOf(item: Item): Fact[] {
   const times = [...item.signals.values()].filter((s) => !s.atIsFallback).map((s) => s.at);
   // One time has nothing to compare with.
-  if (times.length < 2) return [];
+  if (times.length < 2 || item.start < Math.min(...times)) return [];
   const spread = Math.max(...times) - Math.min(...times);
   const text =
     spread === 0

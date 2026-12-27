@@ -268,8 +268,9 @@ type EntryUpdate = Extract<LastUpdate, { kind: 'entry' }>;
 
 /**
  * The newest of what the board last wrote on each node and of a drain a person set, never one
- * older than the item: that one is about something else. An item whose start is the snapshot's
- * time sets no bound: its newest counts. Now never reads the paged journal.
+ * older than both the item and the signal that puts the node in it: that one is about something
+ * else. Nothing bounds a node whose signal has no known time: its newest counts. Now never reads the
+ * paged journal.
  */
 function entryUpdate(
   item: Item,
@@ -279,14 +280,15 @@ function entryUpdate(
   canRead: boolean
 ): EntryUpdate | null {
   let newest: EntryUpdate | null = null;
-  const keep = (update: EntryUpdate) => {
-    const current = item.startIsFallback || update.at >= item.start;
+  const keep = (name: string, update: EntryUpdate) => {
+    const since = item.signals.get(name)?.since ?? null;
+    const current = since === null || update.at >= Math.min(item.start, since);
     if (current && (newest === null || update.at > newest.at)) newest = update;
   };
   for (const name of hosts) {
     const entry = board.lastUpdates.get(name);
     if (entry !== undefined) {
-      keep({
+      keep(name, {
         kind: 'entry',
         at: entry.at,
         by: entry.by,
@@ -310,7 +312,7 @@ function entryUpdate(
     // reach it.
     const { by, reason } = slurmReasonParts(host.slurmReason);
     if (by === null || by === PACK_AUTHOR) continue;
-    keep({
+    keep(name, {
       kind: 'entry',
       at: host.slurmReasonAt,
       by,

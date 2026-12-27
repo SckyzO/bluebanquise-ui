@@ -14,12 +14,13 @@ import { ABSENT_MS, ABSENT_ONCE_MS, type PackServer } from './packs';
 import { createTally, RETRY_MS, type Tally } from './poller';
 import type { HostAnswers, HostRoute, Reads } from './reads';
 
-type Depth = 'page' | 'maintenance';
+/** Why a host is read: a page shows it, or Now lists it, in maintenance or in error. */
+type Depth = 'page' | 'maintenance' | 'error';
 type Route = keyof HostAnswers;
 
 /** How long the answers of a host that nobody watches any more are kept: a reader comes back. */
 const KEPT_MS = 300_000;
-/** How long after a recovery of a server the next one brings no host in maintenance forward. */
+/** How long after a recovery of a server the next one brings no host of Now forward. */
 const RETRIED_MS = 300_000;
 
 /** How often each route is read. The configuration and the interfaces hardly change. */
@@ -28,6 +29,8 @@ const PERIODS: Record<Depth, Partial<Record<Route, number>>> = {
   // Sooner when the lists say something else of the host. A maintenance that ends and another that
   // starts between two reads of the summary cannot be seen: who and why are then the old ones.
   maintenance: { supervision: 300_000, events: 300_000 },
+  // For when its checks failed: the lists say the rest.
+  error: { events: 300_000 },
 };
 const routesAt = (depth: Depth) => Object.keys(PERIODS[depth]) as Route[];
 
@@ -74,8 +77,8 @@ type Entry = {
 
 /**
  * How long a route waits after its last question. A page asks again soon after any failure. A host
- * in maintenance does until the failure counts: a hundred of them would else press a pack that is
- * in trouble, or that does not have them.
+ * of Now does until the failure counts: a hundred of them would else press a pack that is in
+ * trouble, or that does not have them.
  */
 function waitMs({ good, heldMs, tally }: One, route: Route, depth: Depth): number {
   if (heldMs !== null) return heldMs;
@@ -93,7 +96,7 @@ type Due = { host: string; route: Route; depth: Depth; one: One };
  */
 function isBefore(a: Due, b: Due): boolean {
   if (a.one.hung !== b.one.hung) return b.one.hung;
-  if (a.depth !== b.depth) return a.depth === 'page';
+  if ((a.depth === 'page') !== (b.depth === 'page')) return a.depth === 'page';
   return (a.one.endedAt ?? -Infinity) < (b.one.endedAt ?? -Infinity);
 }
 
@@ -133,7 +136,7 @@ function ownParts(host: string, { routes }: Entry): OwnParts {
 
 /**
  * Reads the hosts that pages watch, one request at a time over all their routes: the reads of the
- * lists take their turn between two. The hosts of a page go before those in maintenance, then the
+ * lists take their turn between two. The hosts of a page go before those of Now, then the
  * one read the longest ago. A host watched twice is read once, as often as the page asks. A page
  * that comes back, or watches one host more, asks again only for what is due.
  */
@@ -156,7 +159,7 @@ export function createHosts({
   changed(): void;
   /** Whether this server may be asked about this host. */
   ready(server: PackServer, host: string): boolean;
-  /** A host in maintenance is read again when this changes. A part is left out until it is known. */
+  /** A host of Now is read again when this changes. A part is left out until it is known. */
   said(host: string): Said;
 }): {
   /** Reads these hosts from the next `start` on, until the returned function is called. */
@@ -164,7 +167,7 @@ export function createHosts({
   /** The same object until the next answer or failure of the host. */
   detail(host: string): OwnParts;
   /**
-   * Runs, and reads at once the hosts of a page: those in maintenance keep their wait. Already
+   * Runs, and reads at once the hosts of a page: those of Now keep their wait. Already
    * running, looks again at what there is to read.
    */
   start(): void;
@@ -173,8 +176,8 @@ export function createHosts({
   /** Reads the hosts of a page now rather than at the end of the period. */
   refresh(): void;
   /**
-   * Reads at once what this server was silent about: it answers again. The hosts in maintenance
-   * once in 5 minutes at most: a server that comes and goes is not asked for them each time.
+   * Reads at once what this server was silent about: it answers again. The hosts of Now once
+   * in 5 minutes at most: a server that comes and goes is not asked for them each time.
    */
   retry(server: PackServer): void;
   /** Drops what this server said of every host. */
@@ -205,7 +208,7 @@ export function createHosts({
    * (queries.ts).
    */
   let noConfig: { host: string; at: number; count: number } | null = null;
-  /** When the recovery of a server last brought hosts in maintenance forward. */
+  /** When the recovery of a server last brought hosts of Now forward. */
   const retriedAt = new Map<PackServer, number>();
 
   const newOne = <T>(): One<T> => ({
@@ -274,7 +277,7 @@ export function createHosts({
   }
 
   /**
-   * Has a host read again, once it is watched in maintenance, when the lists say something else
+   * Has a host read again, once Now watches it, when the lists say something else
    * than before. In another state, what was read of it is dropped: it may be of the maintenance
    * before. Whether something was. Not while a page shows the host, which reads it often enough.
    */
@@ -403,7 +406,7 @@ export function createHosts({
   }
 
   /**
-   * The hosts of a page are due. Not those in maintenance: a hundred of them would be read at each
+   * The hosts of a page are due. Not those of Now: a hundred of them would be read at each
    * return to the tab. Until now, nobody asked.
    */
   function hurry() {
@@ -423,8 +426,12 @@ export function createHosts({
     const namesAt = (at: Depth) =>
       new Set([...watches].flatMap(({ names, depth }) => (depth === at ? names : [])));
     const hosts = new Map<string, Depth>([...namesAt('page')].map((host) => [host, 'page']));
-    for (const host of [...namesAt('maintenance')].sort().slice(0, MAINTENANCE_MAX)) {
-      if (!hosts.has(host)) hosts.set(host, 'maintenance');
+    // Those in maintenance first: without its detail, Now cannot say who started one and why.
+    const ofNow = (['maintenance', 'error'] as const).flatMap((depth) =>
+      [...namesAt(depth)].sort().map((host) => ({ host, depth }))
+    );
+    for (const { host, depth } of ofNow.slice(0, MAINTENANCE_MAX)) {
+      if (!hosts.has(host)) hosts.set(host, depth);
     }
     return hosts;
   }
@@ -494,14 +501,15 @@ export function createHosts({
     retry(server) {
       const tooSoon = wasRetried(server);
       for (const [host, { routes: own }] of entries) {
-        const onPage = watched.get(host) === 'page';
+        const depth = watched.get(host);
+        const onPage = depth === 'page';
         if (tooSoon && !onPage) continue;
         for (const route of routesAt('page')) {
           const { failure } = own[route].tally.part();
           if (routes[route].server !== server || failure === null) continue;
           if (!isSilence(failure.kind)) continue;
           bringForward(own[route]);
-          if (watched.get(host) === 'maintenance' && route in PERIODS.maintenance)
+          if (depth !== undefined && !onPage && route in PERIODS[depth])
             retriedAt.set(server, clock.now());
         }
       }

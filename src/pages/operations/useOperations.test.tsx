@@ -12,6 +12,7 @@ import {
   HOUR,
   MINUTE,
   NOW,
+  errorEvent,
   maintenanceDetail,
   makeAlert,
   makeBoard,
@@ -21,7 +22,7 @@ import {
 } from './fixtures/ops';
 import { fakeSource, nowWrapper } from './fixtures/source';
 import { handoverOf } from './handover';
-import { useMaintenanceDetails, useOperations } from './useOperations';
+import { useErrorDetails, useMaintenanceDetails, useOperations } from './useOperations';
 import { useReportFirstSeen } from './useReportFirstSeen';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -209,7 +210,81 @@ describe('useMaintenanceDetails', () => {
   });
 });
 
+describe('useErrorDetails', () => {
+  const inError = (name: string, over: Partial<Host> = {}) =>
+    makeHost(name, {
+      failed: ['ssh_check_dmesg_errors'],
+      packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+      ...over,
+    });
+
+  it('has the events of the nodes in error read, not of those in maintenance or gone silent', () => {
+    const snapshot = makeSnapshot({
+      hosts: [
+        makeHost('c001'),
+        inError('c002'),
+        inError('c003', { failed: [], latched: true }),
+        inError('c004', { packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' } }),
+        inError('c005', { packs: { supervision: 'unknown', operation: 'ok', slurm: 'ok' } }),
+      ],
+    });
+    const { source, watchHosts, unwatch } = fakeSource(snapshot);
+    const { unmount } = renderHook(() => useErrorDetails(), { wrapper: nowWrapper(source) });
+    expect(watchHosts.mock.calls).toEqual([[['c002', 'c003'], 'error']]);
+    unmount();
+    expect(unwatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('has nothing read for who only counts them', () => {
+    const { source, watchHosts } = fakeSource(makeSnapshot({ hosts: [inError('c002')] }));
+    renderHook(() => useErrorDetails({ watch: false }), { wrapper: nowWrapper(source) });
+    expect(watchHosts).not.toHaveBeenCalled();
+  });
+});
+
 describe('useOperations', () => {
+  it('counts the same items for the Overview as for Now, whatever events are read', () => {
+    const bmc = (name: string) =>
+      makeHost(name, {
+        failed: ['check_bmc'],
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+      });
+    const failedAt: Record<string, number> = { c017: NOW - 3 * HOUR, c330: NOW - 6 * HOUR };
+    const read = (name: string) => ({
+      ...maintenanceDetail(bmc(name), { since: null, by: '', reason: '' }),
+      supervision: null,
+      events: [errorEvent(name, failedAt[name]!, ['check_bmc'])],
+    });
+    const snapshot = makeSnapshot({ hosts: [bmc('c017'), bmc('c330')] });
+    const count = (detail: Parameters<typeof fakeSource>[1], watch: boolean) =>
+      renderHook(() => useOperations('today', 'cause', { watch }), {
+        wrapper: nowWrapper(fakeSource(snapshot, detail).source),
+      }).result.current.stages.counters.detected.count;
+    const counts = [read, () => null].flatMap((d) => [count(d, true), count(d, false)]);
+    expect(counts).toEqual([1, 1, 1, 1]);
+  });
+
+  it('dates a failed check from the events of its node, and keeps it out of the maintenances', () => {
+    const node = makeHost('c017', {
+      latched: true,
+      failed: ['ssh_check_dmesg_errors'],
+      packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+    });
+    const detail = {
+      ...maintenanceDetail(node, { since: null, by: '', reason: '' }),
+      supervision: null,
+      events: [errorEvent('c017', NOW - 3 * HOUR, ['ssh_check_dmesg_errors'])],
+    };
+    const { source } = fakeSource(makeSnapshot({ hosts: [node] }), () => detail);
+    const { result } = renderHook(() => useOperations('today', 'cause'), {
+      wrapper: nowWrapper(source),
+    });
+    expect(result.current.items).toMatchObject([
+      { title: 'Kernel errors (dmesg)', start: NOW - 3 * HOUR, startIsFallback: false },
+    ]);
+    expect([...result.current.details]).toEqual([]);
+  });
+
   // c001 came back 20 hours ago, before midnight; c002 an hour ago; c003 too, but an alert fires
   // on it now.
   const hosts = [makeHost('c001'), makeHost('c002'), makeHost('c003')];
