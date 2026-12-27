@@ -351,8 +351,6 @@ export function productionSteps(input: HostInput): ProductionStep[] {
               : { id: 'probe', state: 'todo' })
     );
 
-    // The list says it sooner, the answer on the host where the list was not read.
-    const latched = host.latched || supervision?.latched === true;
     // Without a store a pass may be too old to count while nothing of it fails.
     const why =
       noStore && failing.length === 0
@@ -361,7 +359,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 
     steps.push(
       unknown('ack', 'supervision') ??
-        (!latched
+        (!host.latched
           ? { id: 'ack', state: 'done' }
           : noneLeft(steps, 'probe')
             ? { id: 'ack', state: 'todo' }

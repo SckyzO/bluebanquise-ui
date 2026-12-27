@@ -41,6 +41,7 @@ function renderTable(
   render(
     <ItemsTable
       rows={rows}
+      details={new Map()}
       canWrite={operator}
       canRead={operator}
       onTake={onTake}
