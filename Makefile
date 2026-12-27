@@ -172,11 +172,13 @@ lab-clean: ## Stop the lab and drop its data and its render
 clean-lab-image: ## Remove this worktree's two lab images (no error when they do not exist)
 	-lab/lab.sh clean-image
 
-# A clone of bluebanquise to build the real packs from, instead of the commit lab/packs/packs.sh pins.
-export PACKS_DIR
+# Where the real packs come from: PACKS_FROM=user_interface for the repository they are developed in,
+# instead of bluebanquise, and PACKS_DIR for a clone of either, instead of the commit that
+# lab/packs/packs.sh pins.
+export PACKS_FROM PACKS_DIR
 
 # The builds, then the comparison: the lock taken twice in a row, never one inside the other.
-lab-packs: ## Compare the lab with the real packs: the same requests to both, each difference fixed or written down (no host port, under the machine lock)
+lab-packs: ## Compare the lab with the real packs: the same requests to both, each difference fixed or written down (PACKS_FROM=user_interface for the packs in development; no host port, under the machine lock)
 	tests/e2e-lock.sh lab/packs/packs.sh image site
 	tests/e2e-lock.sh lab/packs/packs.sh test
 

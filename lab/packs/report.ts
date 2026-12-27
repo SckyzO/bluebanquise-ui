@@ -231,8 +231,9 @@ export function reportAll(
 if (import.meta.main) {
   // Loaded here, as only the program needs them.
   const { readFileSync } = await import('node:fs');
-  const { PACKS } = await import('./registry.ts');
-  const { text, ok } = reportAll(PACKS, process.env.LAB_PACKS_SOURCE ?? 'unknown source', (name) =>
+  const { packsFrom } = await import('./registry.ts');
+  const packs = packsFrom(process.env.LAB_PACKS_FROM);
+  const { text, ok } = reportAll(packs, process.env.LAB_PACKS_SOURCE ?? 'unknown source', (name) =>
     readFileSync(`${process.argv[2]}/${name}`, 'utf8')
   );
   console.log(text);

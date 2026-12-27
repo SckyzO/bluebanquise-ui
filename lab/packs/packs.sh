@@ -14,15 +14,18 @@
 #   clean-image The packs' and the nodes' images removed (make clean-lab-packs). The site's is
 #         lab-image's.
 #
-# PACKS_DIR=<clone of bluebanquise> builds from that clone instead of the pinned commit, and mounts
-# its probe scripts.
+# PACKS_FROM=user_interface takes the packs from bluebanquise/user_interface, where they are developed,
+# instead of bluebanquise/bluebanquise, which the sites install. PACKS_DIR=<clone of either> builds from
+# that clone instead of a pinned commit, and mounts its probe scripts.
 #
 # The host needs docker and git.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-# The one place that names the commit of bluebanquise/bluebanquise. Moving it: README, "The real packs".
+# The one place that names the commits: of bluebanquise/bluebanquise, the reference, and of
+# bluebanquise/user_interface. Moving them: README, "The real packs".
 PACKS_COMMIT=dfaa2f15db1d652fd3c0d881b120425c1ef31113
+USER_INTERFACE_COMMIT=31b159c62f0e053acbf1383b2d41ad924aa8eb82
 
 # The containers carry this path (org.bluebanquise-ui.lab.worktree).
 LAB_WORKTREE=$(pwd -P)
@@ -34,27 +37,53 @@ LAB_PACKS_IMAGE=${LAB_PACKS_IMAGE:-bluebanquise-ui-lab-packs:$worktree_hash}
 LAB_PACKS_NODE_IMAGE=${LAB_PACKS_NODE_IMAGE:-bluebanquise-ui-lab-packs-node:$worktree_hash}
 LAB_SITE_IMAGE=${LAB_SITE_IMAGE:-bluebanquise-ui-lab-site:$worktree_hash}
 LAB_PACKS_RESULTS=${LAB_PACKS_RESULTS:-dist-lab/packs}
-# The first line of the report.
-LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
-export LAB_PACKS_RESULTS LAB_PACKS_SOURCE
-export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_IMAGE LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE
+export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_IMAGE LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE LAB_PACKS_RESULTS
 
-# The folder of the two collections the image installs, and the compose file that a clone adds.
-collections=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections
+# The two collections the image installs, `infrastructure` being in bluebanquise only, and the compose
+# file that a clone adds. compose.yml wants LAB_PACKS_FROM, what the runner expects of the packs, and
+# LAB_PACKS_SOURCE, the first line of the report, for every command: down too.
+bluebanquise=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections
+infrastructure=$bluebanquise/infrastructure
+management=$bluebanquise/management
+LAB_PACKS_FROM=bluebanquise
+LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
+export LAB_PACKS_FROM LAB_PACKS_SOURCE
 clone_file=()
-# Reads PACKS_DIR, for the commands that build or start the packs. Empty is unset: make exports it.
-use_clone() {
-  [ -n "${PACKS_DIR:-}" ] || return 0
-  local collection
-  for collection in management infrastructure; do
-    if [ ! -f "$PACKS_DIR/collections/$collection/galaxy.yml" ]; then
-      echo "lab-packs: $PACKS_DIR/collections/$collection/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" >&2
+# Reads PACKS_FROM and PACKS_DIR, for the commands that build or start the packs. Empty is unset: make
+# exports them.
+use_source() {
+  case "${PACKS_FROM:-bluebanquise}" in
+    bluebanquise) ;;
+    user_interface)
+      management=https://github.com/bluebanquise/user_interface.git#$USER_INTERFACE_COMMIT:collections/management
+      LAB_PACKS_FROM=user_interface
+      LAB_PACKS_SOURCE="user_interface ${USER_INTERFACE_COMMIT:0:8}"
+      ;;
+    *)
+      echo "lab-packs: PACKS_FROM must be bluebanquise or user_interface: $PACKS_FROM" >&2
       exit 1
-    fi
-  done
-  collections=$(cd "$PACKS_DIR/collections" && pwd -P)
-  PACKS_PROBES=$collections/management/roles/bluebanquise_supervision/files/probes
-  LAB_PACKS_SOURCE="the clone at $(cd "$PACKS_DIR" && pwd -P), not the pinned commit"
+      ;;
+  esac
+  [ -z "${PACKS_DIR:-}" ] || use_clone
+}
+# The clone says which of the two it is: user_interface has no collections/infrastructure, and the
+# pinned one is used.
+use_clone() {
+  if [ ! -f "$PACKS_DIR/collections/management/galaxy.yml" ]; then
+    echo "lab-packs: $PACKS_DIR/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise or of user_interface" >&2
+    exit 1
+  fi
+  local clone
+  clone=$(cd "$PACKS_DIR" && pwd -P)
+  management=$clone/collections/management
+  if [ -d "$clone/collections/infrastructure" ]; then
+    infrastructure=$clone/collections/infrastructure
+    LAB_PACKS_FROM=bluebanquise
+  else
+    LAB_PACKS_FROM=user_interface
+  fi
+  PACKS_PROBES=$management/roles/bluebanquise_supervision/files/probes
+  LAB_PACKS_SOURCE="the clone at $clone, not the pinned commit"
   export PACKS_PROBES
   clone_file=(-f lab/packs/compose.clone.yml)
 }
@@ -195,17 +224,17 @@ packs_up() {
 
 case "${1:-}" in
   image)
-    use_clone
-    docker build -t "$LAB_PACKS_IMAGE" --build-context "collections=$collections" lab/packs/image
+    use_source
+    docker build -t "$LAB_PACKS_IMAGE" --build-context "infrastructure=$infrastructure" --build-context "management=$management" lab/packs/image
     docker build -t "$LAB_PACKS_NODE_IMAGE" lab/packs/node
     if [ "${2:-}" = site ]; then docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .; fi
     ;;
   test)
-    use_clone
+    use_source
     packs_test
     ;;
   up)
-    use_clone
+    use_source
     packs_up
     ;;
   # With the runner's profile: a runner that a signal left would keep both networks.

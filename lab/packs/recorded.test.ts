@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PackCases } from './cases/situation.ts';
-import { PACKS } from './registry.ts';
+import { PACKS, packsFrom } from './registry.ts';
 import { report } from './report.ts';
 import type { Pack, Run } from './seen.ts';
 
@@ -109,4 +109,61 @@ it("fails when a line of the federator's rule changes, or when neither side has 
   });
   expect(unread.ok).toBe(false);
   expect(unread.text).toContain('never ran: page/rule');
+});
+
+// The run is of bluebanquise. What user_interface adds, as its packs gave it on 2026-12-27, is written
+// here on top of it, so that make check holds its exceptions too.
+describe.each(packsFrom('user_interface'))('$pack of user_interface', (pack) => {
+  type Body = Record<string, unknown>;
+  const HTML = 'text/html; charset=utf-8';
+  const JSON_TYPE = 'application/json';
+  const login = (name: string, status: number, body: unknown, headers = {}) => ({
+    case: `login/${name}`,
+    part: 'answer' as const,
+    host: 'c001',
+    status,
+    headers: { 'content-type': typeof body === 'string' ? HTML : JSON_TYPE, ...headers },
+    body,
+  });
+  const refused = (name: string) =>
+    login(name, 401, 'Authentication required\n', {
+      'www-authenticate': 'Basic realm="BlueBanquise"',
+    });
+  const add = (real: Run, lab: Run) => {
+    for (const { case: name, part, body } of real.seen) {
+      if (part !== 'answer') continue;
+      if (name.endsWith('/summary') && !name.startsWith('protocol/')) {
+        Object.assign(body as Body, { collection: '0.1.0', bluebanquise: null });
+        (body as { cluster: Body }).cluster.facts =
+          name === 'ctld/summary' ? [] : [{ label: 'ok', state: 'ok', value: 3 }];
+      }
+      const { probes } = body as { probes?: Body | null };
+      if (pack.pack === 'supervision' && name.endsWith('/host') && probes) {
+        probes.ssh_error = name === 'no-ssh/host' ? 'Permission denied (publickey).' : null;
+      }
+    }
+    if (pack.pack !== 'slurm') return;
+    const error = 'Too many failed logins from <address>, try again in <n> seconds';
+    real.seen.push(
+      login('logout-button', 200, { message: 'Logged out' }),
+      refused('logout'),
+      login('throttled', 429, { error })
+    );
+    lab.seen.push(
+      refused('logout-button'),
+      refused('logout'),
+      login('throttled', 404, { error: 'Not found' })
+    );
+  };
+
+  it('holds: each difference has its exception, each exception its difference', () => {
+    const { text, ok } = reportOf(pack, add);
+    expect(ok, text).toBe(true);
+  });
+});
+
+it('knows the two repositories only', () => {
+  expect(packsFrom('bluebanquise')).toBe(PACKS);
+  expect(() => packsFrom(undefined)).toThrow('LAB_PACKS_FROM must be');
+  expect(() => packsFrom('elsewhere')).toThrow('elsewhere');
 });
