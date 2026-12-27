@@ -1,7 +1,14 @@
 import { Needs } from '../../app/notConnected';
+import { usePartState } from '../../app/site';
 import { DemoBadge } from '../../components/DemoBadge';
 import { RefreshError } from '../../components/RefreshError';
-import { cardLines, eventsSilence, journalOf, needsAudit } from '../../data/hostJournal';
+import {
+  cardLines,
+  eventsSilence,
+  journalOf,
+  needsAudit,
+  noLineText,
+} from '../../data/hostJournal';
 import { noDataText, STORE_NAME, waitingForRecord } from '../../data/noData';
 import type { HostInput } from '../../data/production';
 import { heldError } from '../../data/refreshError';
@@ -16,6 +23,7 @@ import { SECTION_ICONS, sectionLabel } from './sections';
  * The host's Journal on the Overview: the add field, then the lines of the last 24 h, eight at
  * most, with a link to the whole Journal. `input.now` sets the 24 h window. Without a store, the
  * events of the packs alone. While the store has not answered, it says so whatever the packs gave.
+ * With no line, it says that nothing happened only where the audit of the packs is read.
  */
 export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook: OpenLogbook }) {
   const host = input.detail.host.name;
@@ -24,6 +32,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
   const lines = cardLines(journalOf(input), input.now);
   const silence = eventsSilence(input);
   const unread = waitingForRecord(input.detail);
+  const audit = usePartState('loki');
   const card = (
     <OverviewCard
       title={title}
@@ -58,7 +67,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
               {silence ??
                 (store === null
                   ? 'Supervision has no event of it in 24 h'
-                  : 'Nothing happened in 24 h')}
+                  : noLineText(input, audit, 'card'))}
             </p>
           )
         ) : (
