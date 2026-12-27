@@ -420,7 +420,7 @@ export interface BbuiNote {
   id: string;
   /** The node set it was written on: a note on several nodes is one note. */
   hosts: string;
-  /** Null for a viewer. */
+  /** Null for a viewer. A later BBUI also gives null for a text that was removed. */
   text: string | null;
   author: string;
   created_at: string;
@@ -434,7 +434,7 @@ export interface BbuiClaim {
 
 /**
  * A node logbook entry: a repair, with the part, serial and ticket when there are any. For a viewer
- * the four are null.
+ * the four are null. A later BBUI also gives a null `text` when it was removed.
  */
 export interface BbuiLogbookEntry {
   id: string;
@@ -598,7 +598,10 @@ export interface BbuiJournalEntry {
    * a claim. Null for a note or a logbook entry.
    */
   action: string | null;
-  /** The note, the logbook text, or the reason; empty for an action that asked none. */
+  /**
+   * The note, the logbook text, or the reason; empty for an action that asked none. A later BBUI
+   * gives null for a text that was removed.
+   */
   text: string;
   part: string | null;
   serial: string | null;
@@ -657,6 +660,7 @@ export interface BbuiRecords {
     kind: 'note' | 'logbook';
     /** A node set. */
     hosts: string;
+    /** A later BBUI gives null for a text that was removed. */
     text: string;
     author: string;
     created_at: string;

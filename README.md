@@ -595,9 +595,11 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 
 curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
-`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it). The other addresses, the searches by `POST` among them, are for BBUI's own pages, and [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
+`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
-This API, v1, only grows: a later BBUI may add a field to an answer, or a `kind` to the journal. A script ignores the fields and the kinds it does not know. It also accepts a `text` that is null, as a viewer gets.
+The addresses that this section shows only grow within v1: a later BBUI may add a field to an answer, or a `kind` to the journal. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+
+The other addresses, the searches by `POST` among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
 The limits:
 

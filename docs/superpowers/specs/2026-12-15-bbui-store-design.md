@@ -311,7 +311,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 - Paths are under `<base>/api/v1/`; the `/api/v1/…` paths in #51 and #52 are relative to it. The format is JSON.
 - Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 403, 404, 405, 409, 413 (a body over 1 MiB), 415, 500 or 503. A 401 is plain text, and so is the 503 of a BBUI that is starting. A 503 with `unconfirmed: true` follows a write that may have been saved (added on 2026-12-27, with S4d's plan).
 - Lists are paged with `offset` and `limit` (200 at most).
-- **v1 only grows** (my call): new fields and new routes. An incompatible change would serve `/api/v2/` next to v1 for one release, by the two-phase rule.
+- **v1 only grows, for scripts** (my call, narrowed on 2026-12-27): new fields, new kinds of entry and new routes. This holds for the addresses scripts use, the ones the README shows: the note, the claim, the release, the logbook, the journal, a node and the status. An incompatible change to one of them would serve `/api/v2/` next to v1 for one release, by the two-phase rule. The addresses of BBUI's own pages may change with the pages, which ship in the same image.
 - **Scripts use it as they use the packs** (my call). The README shows `curl -u jdoe -H 'Content-Type: application/json' -d '{"hosts":"c017","text":"…"}' https://<mgmt>/webui/bbui/api/v1/notes`.
 - The author always comes from the login, never from the body (#51).
 
@@ -714,7 +714,7 @@ S6 and S7 can be built alongside each other, and S8 alongside S6 and S7.
 10. One table of entries holds notes, logbook entries and every journal kind.
 11. Times are stored as UTC milliseconds, and ids keep the simulator's `<prefix>-<number>`.
 12. A write on a host the packs do not name gets 404. Until the worker's first read, writes get 503; before S5, until the federator's list has been read once.
-13. API v1 only grows. An incompatible change would get v2, side by side for one release.
+13. API v1 only grows, for the addresses the README shows to scripts (narrowed on 2026-12-27, section 6). An incompatible change to them would get v2, side by side for one release.
 14. The relay allow-lists its paths and sets a silence's `createdBy` from the login.
 15. The tick runs every 10 s and reads every 30 s.
 16. A failed or refused plan step stops at that node, the others go on, and the node is named in `held`. There is no automatic retry. A waiting plan whose end passes is cancelled, and its return runs.
