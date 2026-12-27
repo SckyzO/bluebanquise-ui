@@ -1,5 +1,13 @@
 import { Button, Input, Modal, Textarea } from '@sckyzo/cosmos-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { focusIfLost } from '../app/focus';
 import { useRole } from '../app/role';
 import type { Snapshot } from '../data/model';
@@ -12,11 +20,26 @@ import { useFormWrite } from './useStoreWrite';
 const selectHosts = (s: Snapshot) => s.hosts;
 
 /**
+ * The keys of a comment, as Cosmos's `CommentComposer` has them with `submitOnEnter`: Enter sends
+ * the form, Shift+Enter adds a line. The keyboard of a touch screen has no Shift+Enter: Enter adds
+ * a line there. Ctrl+Enter or Cmd+Enter sends everywhere.
+ */
+function sendOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+  // The Enter that ends a word of an input method; Safari sends it late, with the key code 229.
+  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+  const addsLine = e.shiftKey || window.matchMedia?.('(pointer: coarse)').matches;
+  if (addsLine && !e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  e.currentTarget.form?.requestSubmit();
+}
+
+/**
  * Adds a note on a node set. The set is checked against the inventory, the note as the host
  * page's is (`validateNote`): Add note stays disabled until both are valid, so a set refused in
  * part, or a text the store would refuse, sends nothing. It closes once the store has the note;
  * until then the button is disabled and the fields are read only, as what is typed then would be
- * lost. A note the store refuses leaves it open, and the toast says why.
+ * lost. A note the store refuses leaves it open, and the toast says why. A note may have several
+ * lines, and Enter sends it.
  * Given `hosts`, the set is fixed: the menus' Add note… asks the note alone.
  */
 export function NoteDialog({
@@ -97,6 +120,7 @@ export function NoteDialog({
             rows={3}
             value={text}
             readOnly={sending}
+            onKeyDown={sendOnEnter}
             // An empty field is not an error yet: Add note is disabled, and the label says what
             // is expected.
             error={text.trim() === '' ? undefined : (noteError ?? undefined)}

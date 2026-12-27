@@ -404,10 +404,10 @@ describe('createSimulatorSource actions', () => {
     unsubscribe();
   });
 
-  it('rejects a two-line note and publishes nothing', async () => {
+  it('rejects a note with a tab and publishes nothing', async () => {
     const source = createSimulatorSource();
     const before = source.getSnapshot();
-    await expect(source.store.addNote(['c017'], 'two\nlines', 'jdoe')).rejects.toThrow(/one line/i);
+    await expect(source.store.addNote(['c017'], 'two\tcells', 'jdoe')).rejects.toThrow(/control/i);
     await expect(source.store.addNote(['nope'], 'text', 'jdoe')).rejects.toThrow('nope');
     expect(source.getSnapshot()).toBe(before);
     expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([]);

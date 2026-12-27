@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NOTE_LINE_END,
+  onOneLine,
   isFirstSeenKey,
   DRAIN_LEADS_H,
   assigneeError,
@@ -10,6 +12,7 @@ import {
   planWindowError,
   validateLogbookField,
   validateOptionalLine,
+  validateNote,
   validateReason,
 } from './validate';
 
@@ -53,6 +56,46 @@ describe('parseNodeset', () => {
 
   it('lists a host given twice once', () => {
     expect(parseNodeset('c001,c[001-002]', slurmOnly)).toEqual({ hosts: ['c001', 'c002'] });
+  });
+});
+
+describe('validateNote', () => {
+  it('takes several lines, blank ones too', () => {
+    expect(validateNote('fan swapped\n\nto watch until Monday\n')).toBeNull();
+  });
+
+  it('checks the text without what is around it, a carriage return included', () => {
+    expect(validateNote('fan swapped\r\n')).toBeNull();
+  });
+
+  it('counts a line break as one character', () => {
+    expect(validateNote(`${'x'.repeat(499)}\n${'x'.repeat(500)}`)).toBeNull();
+    expect(validateNote(`${'x'.repeat(500)}\n${'x'.repeat(500)}`)).toBe(
+      'At most 1000 characters: this note has 1001.'
+    );
+  });
+
+  it.each(['a\r\nb', 'a\rb', 'a\vb', 'a\fb', 'a\u0085b', 'a\u2028b', 'a\u2029b'])(
+    'refuses %j: a line ends with a line feed alone',
+    (text) => {
+      expect(validateNote(text)).toBe(NOTE_LINE_END);
+    }
+  );
+
+  it('refuses another control character, and a blank text', () => {
+    expect(validateNote('a\nb\tc')).toBe('No control character (tab, escape…) in a note.');
+    expect(validateNote('a\n\u001bb')).toBe('No control character (tab, escape…) in a note.');
+    expect(validateNote(' \n\n ')).toBe('A note is required.');
+  });
+});
+
+describe('onOneLine', () => {
+  it('puts one space for the line breaks, blank lines and the spaces around them', () => {
+    expect(onOneLine('fan swapped \n\n  to watch')).toBe('fan swapped to watch');
+  });
+
+  it('leaves a text of one line as it is', () => {
+    expect(onOneLine('fan  swapped')).toBe('fan  swapped');
   });
 });
 

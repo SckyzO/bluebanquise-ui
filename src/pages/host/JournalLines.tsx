@@ -65,7 +65,7 @@ export function JournalLines({
               {JOURNAL_LABELS[line.source]}
             </span>
             <div className="min-w-0">
-              <p className="break-words">{line.text}</p>
+              <p className="break-words whitespace-pre-line">{line.text}</p>
               {by !== '' && <p className="text-xs text-(--color-text-secondary)">{by}</p>}
             </div>
             <span className="col-start-2 text-xs whitespace-nowrap text-(--color-text-secondary) @[24rem]:col-start-3 @[24rem]:row-start-1 @[24rem]:text-right">
