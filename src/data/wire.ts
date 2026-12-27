@@ -560,8 +560,7 @@ export interface BbuiPlan {
 export interface BbuiBoardEntry {
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim` or `plan` today. v1 only grows, so a client keeps a kind it
-   * does not know.
+   * `note`, `logbook`, `action`, `claim` or `plan` today. A client keeps a kind it does not know.
    */
   kind: string;
   /** A node set. */

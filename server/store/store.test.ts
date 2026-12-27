@@ -210,6 +210,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(await failure(store.addNote(AKIM, ['c001'], 'x'))).toMatchObject(refused);
     expect(await failure(store.claim(AKIM, ['c001'], true))).toMatchObject(refused);
     expect(await failure(store.release(AKIM, ['c001']))).toMatchObject(refused);
+    expect(await failure(store.records(AKIM, ['c001']))).toMatchObject(refused);
     expect(asked).toEqual(['Basic jdoe']);
   });
 
