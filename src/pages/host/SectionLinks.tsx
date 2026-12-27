@@ -1,7 +1,14 @@
+import { Tabs } from '@sckyzo/cosmos-react';
 import type { ReactNode, Ref } from 'react';
+import { useMatch, useSearchParams } from 'react-router';
 import type { GpuPresence } from './gpus';
-import { SectionLink } from './SectionLink';
-import { HOST_SECTIONS, SECTION_ICONS, sectionLabel, type HostSection } from './sections';
+import {
+  HOST_SECTIONS,
+  SECTION_ICONS,
+  sectionHref,
+  sectionLabel,
+  type HostSection,
+} from './sections';
 
 /** A link's count: the digits for the eye, words for a screen reader ("Probes: 1 of 9 failed"). */
 function Count({ shown, said, danger }: { shown: string; said: string; danger?: boolean }) {
@@ -52,8 +59,10 @@ export function SectionLinks({
   absent: ReadonlySet<HostSection>;
   /** Whether the site has BBUI's store, for the name of the Journal. */
   store: boolean;
-  ref?: Ref<HTMLElement>;
+  ref?: Ref<HTMLDivElement>;
 }) {
+  const host = useMatch('/hosts/:name/*')?.params.name ?? '';
+  const [params] = useSearchParams();
   const counts: Partial<Record<HostSection, ReactNode>> = {
     probes:
       failed === 0 ? undefined : total === null ? (
@@ -77,35 +86,25 @@ export function SectionLinks({
       ) : undefined,
   };
   return (
-    <nav
-      ref={ref}
-      aria-label="Host sections"
-      // The route focus leaves a change of section within the host alone, and the focus on this row.
-      data-keep-focus=""
-      // `w-0 min-w-full`: the row asks for no width of its own, so its links never widen the page.
-      // `relative`: the screen-reader words of a count are absolute, and stay inside the scroll box.
-      className="relative flex w-0 min-w-full gap-1 overflow-x-auto rounded-xl border border-(--color-border) p-1"
-    >
-      {HOST_SECTIONS.filter((section) => !absent.has(section)).map((section) => {
-        const Icon = SECTION_ICONS[section];
-        const active = section === current;
-        return (
-          <SectionLink
-            key={section}
-            section={section}
-            variant={active ? 'colored' : 'subtle'}
-            aria-current={active ? 'page' : undefined}
-            className={[
-              'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium no-underline',
-              active ? 'bg-brand-50 dark:bg-brand-500/15' : '',
-            ].join(' ')}
-          >
-            <Icon aria-hidden className="size-4" />
-            {sectionLabel(section, store)}
-            {counts[section]}
-          </SectionLink>
-        );
-      })}
-    </nav>
+    // `data-keep-focus`: the route focus leaves a change of section within the host alone, and the
+    // focus on this row. `w-0 min-w-full`: the row asks for no width of its own, so its links never
+    // widen the page.
+    <div ref={ref} data-keep-focus="" className="w-0 min-w-full">
+      <Tabs value={current} variant="underline">
+        <Tabs.List aria-label="Host sections">
+          {HOST_SECTIONS.filter((section) => !absent.has(section)).map((section) => (
+            <Tabs.Trigger
+              key={section}
+              value={section}
+              href={sectionHref(host, section, params)}
+              icon={SECTION_ICONS[section]}
+            >
+              {sectionLabel(section, store)}
+              {counts[section]}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+      </Tabs>
+    </div>
   );
 }
