@@ -36,7 +36,7 @@ const orderOf = ({ cause, hostDown }: Pick<Signal, 'cause' | 'hostDown'>) =>
   ORDER.findIndex((prefix) => (hostDown ? HOST_DOWN : cause).startsWith(prefix));
 
 // A signal before its time is settled: `at` is null when it has none of its own.
-type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback'> & { at: number | null };
+type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback' | 'since'> & { at: number | null };
 // A maintenance signal carries who and why, for its item.
 type Found = Raw & { maintenance?: Item['maintenance'] };
 
@@ -72,6 +72,11 @@ interface Reads {
   alerts: Map<string, HostAlerts>;
   /** By host: its Supervision Error events, newest first. */
   errors: Map<string, SupervisionError[]>;
+  /**
+   * The same with the events read of the hosts in error, for the ages alone: they come one host at
+   * a time, and not for all, so by them a group would split while it is read.
+   */
+  readErrors: Map<string, SupervisionError[]>;
   /** By id: when each silence ends. */
   silenceEnds: Map<string, number>;
   details: ReadonlyMap<string, HostDetail>;
@@ -132,16 +137,20 @@ function readsOf(
     if (list === undefined) events.set(e.host, [e]);
     else list.push(e);
   }
-  // A host in maintenance has events of its own routes too.
+  // A host in maintenance or in error has events of its own routes too.
+  const inError = new Map<string, ClusterEvent[]>();
   for (const [host, detail] of details) {
-    events.set(host, hostEvents(events.get(host) ?? [], detail));
+    const list = hostEvents(events.get(host) ?? [], detail);
+    (inMaintenance(detail.host) ? events : inError).set(host, list);
   }
   const errors = new Map([...events].map(([host, list]) => [host, errorsOf(list)]));
+  const read = [...inError].map(([host, list]) => [host, errorsOf(list)] as const);
   return {
     sources: snapshot.sources,
     now: snapshot.now,
     alerts,
     errors,
+    readErrors: new Map([...errors, ...read]),
     silenceEnds: new Map(snapshot.silences.map((s) => [s.id, s.endsAt])),
     details,
   };
@@ -176,6 +185,18 @@ function alertSignal(a: Alert, hostDown: boolean, silenceEnds: ReadonlyMap<strin
   };
 }
 
+const CHECK = 'check:';
+const LATCHED = `${CHECK}latched`;
+
+/**
+ * When a check failed: by the newest Error event, the one that latched the error. An older event
+ * that names it is of a failure settled since. Undefined when the newest does not name it.
+ */
+const latchedOn = (check: string, errors: readonly SupervisionError[]) => {
+  const newest = errors.at(0);
+  return newest?.checks.includes(check) ? newest.ts : undefined;
+};
+
 /** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
 function checkTitle(id: string): string {
   const name = checkLabel(id);
@@ -184,8 +205,8 @@ function checkTitle(id: string): string {
 
 /**
  * The first check that fails, in the pack's order; with none failing now, a latched error takes the
- * first check its newest Error event names, else `check:latched`. A check's time is the newest
- * Error event that names it: one that fails after the error latched has none of its own.
+ * first check its newest Error event names, else `check:latched`. A check's time is that
+ * of the newest Error event, when it names it: one that fails after the error latched has none.
  */
 function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
   if (h.failed.length === 0 && !h.latched) return null;
@@ -193,18 +214,14 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
   const id = h.failed.at(0) ?? newest?.checks.at(0);
   const name = id === undefined ? 'Latched error' : checkLabel(id);
   const label = id === undefined ? name : checkTitle(id);
-  const at =
-    id === undefined
-      ? (newest?.ts ?? null)
-      : (errors.find((e) => e.checks.includes(id))?.ts ?? null);
   return {
-    cause: `check:${id ?? 'latched'}`,
+    cause: id === undefined ? LATCHED : `${CHECK}${id}`,
     label,
     publicLabel: label,
     also: name,
     chip: 'Error',
     rank: 1,
-    at,
+    at: (id === undefined ? newest?.ts : latchedOn(id, errors)) ?? null,
     silencedUntil: null,
     summary: null,
     hostDown: false,
@@ -280,6 +297,8 @@ interface Node {
   host: Host;
   index: number;
   signal: Signal;
+  /** The time of its oldest signal, over those that have one; null with none. */
+  oldest: number | null;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -353,6 +372,21 @@ function heldTitle(
     : `Plan ended: still fails ${checkTitle(check)}`;
 }
 
+/**
+ * When an issue started, null when no node gives a time: with the first signal that names it, or
+ * before when every node had an older signal, from when the last of them did. A node drained for
+ * weeks does not make its rack down for weeks. A node with no time says nothing.
+ */
+function issueStart(nodes: readonly Node[]): number | null {
+  const oldest = nodes.map((n) => n.oldest).filter((at) => at !== null);
+  if (oldest.length === 0) return null;
+  // Its own time groups it. A first-seen one can be of an earlier failure: `since` is then later.
+  const named = nodes.flatMap(({ signal: { at, atIsFallback, since } }) =>
+    atIsFallback || since === null ? [] : [Math.max(at, since)]
+  );
+  return Math.min(Math.max(...oldest), ...named);
+}
+
 /** One item from a group of nodes of one cause, the earliest first. `held`: the held plans. */
 function itemOf(
   group: Node[],
@@ -364,6 +398,9 @@ function itemOf(
   const nodes = [...group].sort((a, b) => a.index - b.index);
   const hosts = nodes.map((n) => n.host.name);
   const maintenance = first.maintenance;
+  // A maintenance is as old as itself, whatever else is wrong on its nodes.
+  const known = first.signal.atIsFallback ? null : first.signal.at;
+  const start = maintenance === null ? issueStart(nodes) : known;
   // Planned work is never a storm: the rule names issues only, taken or not.
   const racks = maintenance === null ? namingRacks(nodes, rackSize, config.stormRackPercent) : [];
   const named = new Set(racks);
@@ -385,8 +422,8 @@ function itemOf(
       racks.length === 0
         ? 0
         : nodes.filter((n) => n.host.rack === null || !named.has(n.host.rack)).length,
-    start: first.signal.at,
-    startIsFallback: first.signal.atIsFallback,
+    start: start ?? first.signal.at,
+    startIsFallback: start === null,
     signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
@@ -396,9 +433,10 @@ function itemOf(
 }
 
 /**
- * The items of the snapshot. `details` are the host details of the nodes in maintenance; the
- * board gives the first-seen times of the signals with no time of their own, the snapshot's time
- * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest;
+ * The items of the snapshot. `details` are the host details of the nodes in maintenance, and of those
+ * in error, whose events count for the ages alone. The board gives the first-seen times of the
+ * signals with no time of their own, the snapshot's time standing in for one not seen yet (a
+ * viewer's board has none). Ordered by rank, then the oldest;
  * a tie keeps the order the causes are met in the inventory, as the rows sort again anyway.
  * `hostDown`: the matchers of the alert that says a host is down.
  */
@@ -417,7 +455,22 @@ export function itemsOf(
     const [first, ...others] = signalsOf(host, r);
     if (first === undefined) return;
     const { maintenance = null, ...raw } = first;
-    const known = raw.at ?? board.firstSeen.get(`${host.name}|${raw.cause}`);
+    const firstSeen = (s: Raw) => board.firstSeen.get(`${host.name}|${s.cause}`);
+    const known = raw.at ?? firstSeen(raw);
+    const errors = r.readErrors.get(host.name) ?? [];
+    const sinceOf = (s: Raw) => {
+      if (!s.cause.startsWith(CHECK)) return s.at ?? firstSeen(s);
+      const id = s.cause.slice(CHECK.length);
+      return (s.cause === LATCHED ? errors.at(0)?.ts : latchedOn(id, errors)) ?? firstSeen(s);
+    };
+    const signals = [raw, ...others];
+    // A host has one check signal, for the first that fails: the others count too, so that one more
+    // failure does not make it younger.
+    const checks = signals.some((s) => s.cause.startsWith(CHECK)) ? host.failed.slice(1) : [];
+    const times = [
+      ...signals.map(sinceOf),
+      ...checks.map((check) => latchedOn(check, errors)),
+    ].filter((at) => at !== undefined);
     const node: Node = {
       host,
       index,
@@ -426,7 +479,9 @@ export function itemsOf(
         host: host.name,
         at: known ?? snapshot.now,
         atIsFallback: known === undefined,
+        since: sinceOf(raw) ?? null,
       },
+      oldest: times.length === 0 ? null : Math.min(...times),
       others,
       maintenance,
     };
@@ -439,7 +494,8 @@ export function itemsOf(
   });
 
   // The storm rule: the window is anchored on the group's first node, not chained, so a slow
-  // cascade does not become one row.
+  // cascade does not become one row. By the signals that name the nodes, never by their age: an old
+  // drain would take its node out of the group.
   const span = config.stormWindowMin * MINUTE;
   const held = board.plans.filter((p) => p.state === 'held');
   const items: Item[] = [];

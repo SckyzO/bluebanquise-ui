@@ -29,13 +29,16 @@ export function sinceOf(board: Board, now: number): number {
 }
 
 /**
- * An issue that started after `since`, as the band counts it and Now marks it "New". A visit at T
- * has read what started at T. A start that is the snapshot's time, for want of one, does not say
- * when the issue started: a viewer's board has no first-seen time to settle it, so its untimed
- * issues would be new at every visit. A maintenance is planned work, not news.
+ * An issue that started after `since`, as the band counts it and Now marks it "New": by the
+ * signals that name it, not by its age, as a node drained for weeks that goes down is news. A visit
+ * at T has read what started at T. A time that is the snapshot's, for want of one, does not say when
+ * the issue started: a viewer's board has no first-seen time to settle it, so its untimed issues
+ * would be new at every visit. A maintenance is planned work, not news.
  */
 export function isNewSince(item: Item, since: number): boolean {
-  return item.kind === 'issue' && !item.startIsFallback && item.start > since;
+  if (item.kind !== 'issue') return false;
+  const times = [...item.signals.values()].filter((s) => !s.atIsFallback).map((s) => s.at);
+  return times.length > 0 && Math.min(...times) > since;
 }
 
 export function handoverOf(

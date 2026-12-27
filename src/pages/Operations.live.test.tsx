@@ -229,6 +229,24 @@ describe.each([
     expect(main()).toHaveTextContent('Nothing for these filters');
   });
 
+  it('dates a failed check from the events of its node, for an operator', async () => {
+    const events = [
+      { kind: 'Error', message: 'Failed: check_bmc', number: 1, time: '2026-12-23T07:00:00+00:00' },
+    ];
+    const answers = { [routesOf('c330').events]: () => json({ events }) };
+    const { asked } = await open('/operations', answers);
+    expect(rowOf('c330')!.Age).toBe('3 h');
+    expect(ofHosts(asked).filter((path) => path.includes('/c330'))).toEqual([
+      routesOf('c330').events,
+    ]);
+  });
+
+  it('leaves the age of a failed check unknown to a viewer, and asks nothing', async () => {
+    const { asked } = await open('/operations', {}, 'viewer');
+    expect(rowOf('c330')!.Age).toBe('unknown');
+    expect(ofHosts(asked)).toEqual([]);
+  });
+
   describe('a host in maintenance', () => {
     it('says who started it, why, since when and its next step', async () => {
       const { router } = await open('/operations', {
@@ -323,7 +341,8 @@ describe.each([
         ['c402', 'alice'],
       ]);
       expect(rowOf('c[212,401]')!['Last update']).toBe('0 of 2 ready to finish');
-      expect(new Set(ofHosts(asked)).size).toBe(6);
+      const ofThree = ofHosts(asked).filter((path) => /\/(c212|c401|c402)(\/|$)/.test(path));
+      expect(new Set(ofThree).size).toBe(6);
     });
 
     it('is ready to finish once the probes pass and the error is acknowledged', async () => {
