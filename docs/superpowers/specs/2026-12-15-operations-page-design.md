@@ -235,7 +235,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 
 With 32 nodes per rack, 24 nodes is exactly 75% and is not named, 25 is. Nodes of the group outside the named racks show as "+ 3 nodes".
 
-An item's start is the earliest signal time of its nodes.
+**An item's age** (#333, 2026-12-27). A node is as old as its oldest signal with a known time, whichever signal gives the title: a node drained yesterday does not become new when the alert about the drain fires. An issue starts with the first signal that names it, or before when every node with a known time had an older signal: then from when the last of them did, so one old drain does not make a whole rack old. With no time known, the age is "unknown". The grouping above and "New" still go by the signal that gives the title, and a maintenance starts at its own time.
 
 **Its row** is keyed by its folded node set, the DataTable `rowKey`: a node is in one row at most, and a cause carries free text. The panel's URL holds one node, `?issue=c129`: a node is in one item at most, so the node finds its item after any regrouping. When that node is in no item any more, the panel says "This issue is over" with its last title, as Alerts' panel says an alert is gone.
 

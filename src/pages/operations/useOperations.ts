@@ -225,15 +225,5 @@ export function useOperations(
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };
-  }, [
-    snapshot,
-    details,
-    inError,
-    config,
-    hostDown,
-    canRead,
-    timeZone,
-    kind,
-    groupby,
-  ]);
+  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby]);
 }

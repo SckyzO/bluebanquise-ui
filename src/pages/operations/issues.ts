@@ -192,6 +192,12 @@ const LATCHED = `${CHECK}latched`;
 const failedAt = (check: string, errors: readonly SupervisionError[]) =>
   errors.find((e) => e.checks.includes(check))?.ts;
 
+/** When the check of a check signal failed, by the errors read; undefined for any other signal. */
+function readTimeOf({ cause }: Raw, errors: readonly SupervisionError[]): number | undefined {
+  if (!cause.startsWith(CHECK)) return undefined;
+  return cause === LATCHED ? errors.at(0)?.ts : failedAt(cause.slice(CHECK.length), errors);
+}
+
 /**
  * The times of the signals of a host, those that have one. A host has one check signal, for the
  * first that fails: the others count here, so that one more failure does not make it younger.
@@ -204,11 +210,10 @@ function timesOf(
 ): number[] {
   return signals
     .flatMap((s) => {
-      if (!s.cause.startsWith(CHECK)) return [timeOf(s)];
-      const id = s.cause.slice(CHECK.length);
       // Before a first-seen time, which can be of an earlier failure of the check.
-      const own = s.cause === LATCHED ? errors.at(0)?.ts : failedAt(id, errors);
-      return [own ?? timeOf(s), ...h.failed.slice(1).map((other) => failedAt(other, errors))];
+      const own = readTimeOf(s, errors) ?? timeOf(s);
+      if (!s.cause.startsWith(CHECK)) return [own];
+      return [own, ...h.failed.slice(1).map((other) => failedAt(other, errors))];
     })
     .filter((at) => at !== undefined);
 }
@@ -315,6 +320,8 @@ interface Node {
   signal: Signal;
   /** The time of its oldest signal, over those that have one; null with none. */
   oldest: number | null;
+  /** The time of `signal`, null with none; that of a failure read since, when it is later. */
+  named: number | null;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -396,7 +403,7 @@ function heldTitle(
 function issueStart(nodes: readonly Node[]): number | null {
   const oldest = nodes.map((n) => n.oldest).filter((at) => at !== null);
   if (oldest.length === 0) return null;
-  const named = nodes.filter((n) => !n.signal.atIsFallback).map((n) => n.signal.at);
+  const named = nodes.map((n) => n.named).filter((at) => at !== null);
   return Math.min(Math.max(...oldest), ...named);
 }
 
@@ -470,7 +477,8 @@ export function itemsOf(
     const { maintenance = null, ...raw } = first;
     const timeOf = (s: Raw) => s.at ?? board.firstSeen.get(`${host.name}|${s.cause}`);
     const known = timeOf(raw);
-    const times = timesOf(host, [raw, ...others], r.readErrors.get(host.name) ?? [], timeOf);
+    const errors = r.readErrors.get(host.name) ?? [];
+    const times = timesOf(host, [raw, ...others], errors, timeOf);
     const node: Node = {
       host,
       index,
@@ -481,6 +489,7 @@ export function itemsOf(
         atIsFallback: known === undefined,
       },
       oldest: times.length === 0 ? null : Math.min(...times),
+      named: known === undefined ? null : Math.max(known, readTimeOf(raw, errors) ?? known),
       others,
       maintenance,
     };
