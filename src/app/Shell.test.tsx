@@ -176,8 +176,7 @@ describe('the Shell and the store', () => {
       const { written } = live(JDOE, `/profile?tab=${tab}`);
       expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
       expect(screen.getByRole('tabpanel')).not.toBeEmptyDOMElement();
-      // The report of what a page shows alone, which every page of an operator sends.
-      expect(new Set(written())).toEqual(new Set(['first-seen']));
+      expect(written()).toEqual([]);
     }
   );
 });

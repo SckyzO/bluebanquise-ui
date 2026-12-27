@@ -524,13 +524,13 @@ describe('Log out, with the store', () => {
     hold('first-seen');
     hold('journal/search');
     const { source, logOut } = await opened();
+    void source.store.reportFirstSeen(Date.now(), ['c001|k']);
     const query = { text: 'fan', chip: null, hosts: [], by: null, plan: null };
     const page = { since: 0, offset: 0, limit: 25 };
     source.queryJournal({ ...query, ...page }).catch(() => {});
     await vi.advanceTimersByTimeAsync(0);
     logOut();
-    // The page of an operator reports by itself, and more than once as it opens.
-    expect([...new Set(log)]).toEqual(['first-seen cut', 'journal/search cut', 'log out']);
+    expect(log).toEqual(['first-seen cut', 'journal/search cut', 'log out']);
     expect(await pageAfter()).not.toContain(LINE);
   });
 

@@ -141,6 +141,19 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).toHaveBeenCalledTimes(2);
   });
 
+  it('sends nothing before the board has answered, then the keys at once', () => {
+    const read = makeSnapshot({ hosts: [failing('c001')] });
+    const { source, reportFirstSeen, publish } = fakeSource({
+      ...read,
+      reads: { ...read.reads, board: { asOf: null, failure: null } },
+    });
+    renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
+    expect(reportFirstSeen).not.toHaveBeenCalled();
+    // The board that comes is the same: its read alone tells that it was read.
+    act(() => publish(read));
+    expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors']]]);
+  });
+
   it('sends nothing for an operator on a source without a store', () => {
     const { source, reportFirstSeen } = fakeSource(makeSnapshot({ hosts: [failing('c001')] }));
     renderHook(() => useReportFirstSeen(), {
