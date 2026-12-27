@@ -584,6 +584,76 @@ describe('signals', () => {
   });
 });
 
+describe('the age of a node', () => {
+  const drained = (name: string, at: number | null) =>
+    makeHost(name, { slurm: 'drain', slurmReason: '[jdoe] IB link', slurmReasonAt: at });
+  const ages = (c: Case) =>
+    byNode(itemsOfCase(c)).map((i) => [i.title, i.start, i.startIsFallback]);
+
+  it('is that of its oldest signal, whichever gives the title', () => {
+    const hosts = [drained('c098', NOW - 26 * HOUR)];
+    expect(ages({ hosts })).toEqual([['Slurm: drained, IB link', NOW - 26 * HOUR, false]]);
+    // The alert about that drain fires: it gives the title, and the age goes on.
+    const alerts = [
+      makeAlert({ name: 'SlurmNodeWarning', host: 'c098', since: NOW - MINUTE }),
+    ];
+    expect(ages({ hosts, alerts })).toEqual([['SlurmNodeWarning', NOW - 26 * HOUR, false]]);
+    // A signal that comes after the one of the title does not make it younger.
+    expect(ages({ hosts: [drained('c098', NOW)], alerts })).toEqual([
+      ['SlurmNodeWarning', NOW - MINUTE, false],
+    ]);
+  });
+
+  it('comes from the signals that have a time, and is unknown when none has', () => {
+    const failing = { latched: true, failed: ['ssh_check_dmesg_errors'] };
+    const age = (at: number | null, board = makeBoard()) =>
+      ages({ hosts: [{ ...drained('c001', at), ...failing }], board });
+    expect(age(NOW - HOUR)).toEqual([['Kernel errors (dmesg)', NOW - HOUR, false]]);
+    // A first-seen time is one, on a signal that does not give the title too.
+    const board = makeBoard({ firstSeen: { 'c001|slurm:drain:IB link': NOW - 2 * HOUR } });
+    expect(age(null, board)).toEqual([['Kernel errors (dmesg)', NOW - 2 * HOUR, false]]);
+    expect(age(null)).toEqual([['Kernel errors (dmesg)', NOW, true]]);
+  });
+
+  it('of one in maintenance is that of the maintenance', () => {
+    const hosts = [drained('c001', NOW - 26 * HOUR)];
+    const maintenance = { c001: { since: NOW - HOUR, by: 'jdoe', reason: 'DIMM swap' } };
+    expect(ages({ hosts, maintenance })).toEqual([['DIMM swap', NOW - HOUR, false]]);
+  });
+
+  it('makes its group older only when every node of the group is', () => {
+    const names = expand('c[001-032]');
+    const day = NOW - 24 * HOUR;
+    // All drained yesterday, over 31 min; the alert about it fires now.
+    const warned = names.map((host) =>
+      makeAlert({ name: 'SlurmNodeWarning', host, since: NOW - MINUTE })
+    );
+    const all = names.map((name, i) => drained(name, day + i * MINUTE));
+    expect(ages({ hosts: all, alerts: warned })).toEqual([
+      ['SlurmNodeWarning', day + 31 * MINUTE, false],
+    ]);
+
+    // One drained three weeks ago, in a rack that fell 5 min ago: it stays in the rack's item.
+    const fell = NOW - 5 * MINUTE;
+    const rack = names.map((name) => makeHost(name, { rack: 'r05' }));
+    rack[6] = { ...drained('c007', NOW - 21 * 24 * HOUR), rack: 'r05' };
+    const items = itemsOfCase({ hosts: rack, alerts: names.map((name) => nodeDown(name, fell)) });
+    expect(items.map((i) => [i.title, i.hosts.length, i.start])).toEqual([
+      ['Rack r05 is down', 32, fell],
+    ]);
+  });
+
+  it('that nobody knows does not count in its group', () => {
+    const failing = { latched: true, failed: ['ssh_check_dmesg_errors'] };
+    const hosts = [
+      { ...drained('c001', null), ...failing },
+      { ...drained('c002', NOW - 3 * HOUR), ...failing },
+      { ...drained('c003', NOW - 2 * HOUR), ...failing },
+    ];
+    expect(ages({ hosts })).toEqual([['Kernel errors (dmesg)', NOW - 2 * HOUR, false]]);
+  });
+});
+
 describe('grouping', () => {
   it('5 min joins, 5 min 1 s starts a new group, a chain over 12 min gives three groups', () => {
     const t0 = NOW - HOUR;

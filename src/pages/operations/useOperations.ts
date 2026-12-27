@@ -9,7 +9,7 @@ import { freshness } from '../../components/freshness';
 import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import { startOfDay } from '../../data/day';
-import type { Board, HostDetail, PackId, ReadState, Snapshot } from '../../data/model';
+import type { Board, Host, HostDetail, PackId, ReadState, Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
@@ -26,8 +26,8 @@ import type { Item, Stage } from './types';
 const selectSnapshot = (s: Snapshot) => s;
 
 /**
- * Whether the hosts in maintenance are read, two requests each on a live site: not for who only
- * counts them, who then has the details that something else has read.
+ * Whether the hosts in maintenance and those in error are read, two requests and one each on a live
+ * site: not for who only counts them, who then has the details that something else has read.
  */
 interface Watching {
   watch: boolean;
@@ -35,34 +35,51 @@ interface Watching {
 const WATCH: Watching = { watch: true };
 
 /**
- * The details of the hosts whose Supervision says maintenance: who started it, why, since when,
- * and their steps back. Read once per snapshot, as `useHostDetail` does.
+ * The details of the hosts that `isRead` picks, a function of the module. Read once per snapshot,
+ * as `useHostDetail` does.
  */
-export function useMaintenanceDetails({ watch } = WATCH): ReadonlyMap<string, HostDetail> {
+function useDetails(
+  isRead: (h: Host) => boolean,
+  depth: 'maintenance' | 'error',
+  { watch }: Watching
+): ReadonlyMap<string, HostDetail> {
   const source = useSource();
   const snapshot = useSnapshot(selectSnapshot);
-  // One string: a snapshot with the same hosts in maintenance asks for nothing again.
+  // One string: a snapshot with the same hosts asks for nothing again.
   const names = useMemo(
     () =>
       snapshot.hosts
-        .filter(inMaintenance)
+        .filter(isRead)
         .map((h) => h.name)
         .join(' '),
-    [snapshot.hosts]
+    [snapshot.hosts, isRead]
   );
   useEffect(() => {
-    if (watch && names !== '') return source.watchHosts(names.split(' '), 'maintenance');
-  }, [source, names, watch]);
+    if (watch && names !== '') return source.watchHosts(names.split(' '), depth);
+  }, [source, names, depth, watch]);
   return useMemo(() => {
     const details = new Map<string, HostDetail>();
     for (const host of snapshot.hosts) {
-      if (!inMaintenance(host)) continue;
+      if (!isRead(host)) continue;
       const detail = source.hostDetail(host.name);
       if (detail?.status === 'ready') details.set(host.name, detail);
     }
     return details;
-  }, [source, snapshot]);
+  }, [source, snapshot, isRead]);
 }
+
+/**
+ * The details of the hosts whose Supervision says maintenance: who started it, why, since when,
+ * and their steps back.
+ */
+export const useMaintenanceDetails = (watching = WATCH) =>
+  useDetails(inMaintenance, 'maintenance', watching);
+
+/** Whether Supervision says now that a check of the host fails, or did until an acknowledge. */
+const isInError = (h: Host) => h.packs.supervision === 'error' && (h.latched || h.failed.length > 0);
+
+/** The details of the hosts in error: their events, which say when their checks failed. */
+export const useErrorDetails = (watching = WATCH) => useDetails(isInError, 'error', watching);
 
 /** A source whose data Now leaves out: since when it has none, null when it never gave any. */
 export interface StalePack {
@@ -170,6 +187,7 @@ export function useOperations(
 ): NowData {
   const snapshot = useSnapshot(selectSnapshot);
   const details = useMaintenanceDetails(watching);
+  const inError = useErrorDetails(watching);
   const {
     operations: config,
     alerts: { hostDown },
@@ -179,7 +197,8 @@ export function useOperations(
   const timeZone = useTimeZone();
   return useMemo(() => {
     const { board, now } = snapshot;
-    const items = itemsOf(snapshot, board, details, config, hostDown);
+    const read = new Map([...details, ...inError]);
+    const items = itemsOf(snapshot, board, read, config, hostDown);
     const from = kind === 'visit' ? sinceOf(board, now) : startOfDay(now, timeZone);
     const back = backRowsOf(board, snapshot, hostsInItems(items), from);
     const stages = stagesOf({
@@ -205,5 +224,5 @@ export function useOperations(
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };
-  }, [snapshot, details, config, hostDown, canRead, timeZone, kind, groupby]);
+  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby]);
 }

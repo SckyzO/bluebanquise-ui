@@ -104,7 +104,10 @@ export function maintenanceTail(
   return `${since === null ? '' : ` since ${when(since)}`}${by === '' ? '' : ` by ${by}`}`;
 }
 
-/** How many hosts in maintenance a live site reads, the first by name: each takes two requests. */
+/**
+ * How many hosts a live site reads for Now: those in maintenance, the first by name, two requests
+ * each, then in the places left those in error, one each.
+ */
 export const MAINTENANCE_MAX = 100;
 
 /**

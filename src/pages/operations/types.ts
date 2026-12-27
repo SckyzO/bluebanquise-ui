@@ -55,7 +55,10 @@ export interface Item {
   /** The racks that name it, and the nodes outside them: 0 when no rack names it. */
   racks: string[];
   outside: number;
-  /** The earliest signal time of its nodes. */
+  /**
+   * Of an issue: the earliest time of the signals that name it, or before, when each node with a
+   * time had an older signal. Of a maintenance: its own.
+   */
   start: number;
   /**
    * No node gave a time yet, from the packs or a first-seen report: `start` is the snapshot's

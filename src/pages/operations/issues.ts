@@ -132,7 +132,7 @@ function readsOf(
     if (list === undefined) events.set(e.host, [e]);
     else list.push(e);
   }
-  // A host in maintenance has events of its own routes too.
+  // A host in maintenance or in error has events of its own routes too.
   for (const [host, detail] of details) {
     events.set(host, hostEvents(events.get(host) ?? [], detail));
   }
@@ -280,6 +280,8 @@ interface Node {
   host: Host;
   index: number;
   signal: Signal;
+  /** The time of its oldest signal, over those that have one; null with none. */
+  oldest: number | null;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -353,6 +355,18 @@ function heldTitle(
     : `Plan ended: still fails ${checkTitle(check)}`;
 }
 
+/**
+ * When an issue started, null when no node gives a time: with the first signal that names it, or
+ * before when every node had an older signal, from when the last of them did. A node drained for
+ * weeks does not make its rack down for weeks. A node with no time says nothing.
+ */
+function issueStart(nodes: readonly Node[]): number | null {
+  const oldest = nodes.map((n) => n.oldest).filter((at) => at !== null);
+  if (oldest.length === 0) return null;
+  const named = nodes.filter((n) => !n.signal.atIsFallback).map((n) => n.signal.at);
+  return Math.min(Math.max(...oldest), ...named);
+}
+
 /** One item from a group of nodes of one cause, the earliest first. `held`: the held plans. */
 function itemOf(
   group: Node[],
@@ -364,6 +378,9 @@ function itemOf(
   const nodes = [...group].sort((a, b) => a.index - b.index);
   const hosts = nodes.map((n) => n.host.name);
   const maintenance = first.maintenance;
+  // A maintenance is as old as itself, whatever else is wrong on its nodes.
+  const known = first.signal.atIsFallback ? null : first.signal.at;
+  const start = maintenance === null ? issueStart(nodes) : known;
   // Planned work is never a storm: the rule names issues only, taken or not.
   const racks = maintenance === null ? namingRacks(nodes, rackSize, config.stormRackPercent) : [];
   const named = new Set(racks);
@@ -385,8 +402,8 @@ function itemOf(
       racks.length === 0
         ? 0
         : nodes.filter((n) => n.host.rack === null || !named.has(n.host.rack)).length,
-    start: first.signal.at,
-    startIsFallback: first.signal.atIsFallback,
+    start: start ?? first.signal.at,
+    startIsFallback: start === null,
     signals: new Map(nodes.map((n) => [n.host.name, n.signal])),
     also: alsoOf(nodes),
     // Silenced while every node is, until the first of their silences ends.
@@ -396,7 +413,7 @@ function itemOf(
 }
 
 /**
- * The items of the snapshot. `details` are the host details of the nodes in maintenance; the
+ * The items of the snapshot. `details` are the host details of the nodes in maintenance or in error; the
  * board gives the first-seen times of the signals with no time of their own, the snapshot's time
  * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest;
  * a tie keeps the order the causes are met in the inventory, as the rows sort again anyway.
@@ -417,7 +434,9 @@ export function itemsOf(
     const [first, ...others] = signalsOf(host, r);
     if (first === undefined) return;
     const { maintenance = null, ...raw } = first;
-    const known = raw.at ?? board.firstSeen.get(`${host.name}|${raw.cause}`);
+    const timeOf = (s: Raw) => s.at ?? board.firstSeen.get(`${host.name}|${s.cause}`);
+    const known = timeOf(raw);
+    const times = [raw, ...others].map(timeOf).filter((at) => at !== undefined);
     const node: Node = {
       host,
       index,
@@ -427,6 +446,7 @@ export function itemsOf(
         at: known ?? snapshot.now,
         atIsFallback: known === undefined,
       },
+      oldest: times.length === 0 ? null : Math.min(...times),
       others,
       maintenance,
     };
@@ -439,7 +459,8 @@ export function itemsOf(
   });
 
   // The storm rule: the window is anchored on the group's first node, not chained, so a slow
-  // cascade does not become one row.
+  // cascade does not become one row. By the signals that name the nodes, never by their age: an old
+  // drain would take its node out of the group.
   const span = config.stormWindowMin * MINUTE;
   const held = board.plans.filter((p) => p.state === 'held');
   const items: Item[] = [];
