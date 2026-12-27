@@ -5,7 +5,6 @@ import { useTimeZone } from '../../app/time';
 import type { LogLine } from '../../data/model';
 import { JOURNAL_DAY_MS } from '../../data/hostJournal';
 import { cardLogs } from './cardLogs';
-import { logHeight } from './logHeight';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -81,7 +80,8 @@ export function LatestLogs({
           order="newest-first"
           columns={['time', 'level', 'source']}
           timeZone={timeZone}
-          height={logHeight(rows.length, 1)}
+          truncate
+          height="auto"
         />
       )}
     </OverviewCard>
