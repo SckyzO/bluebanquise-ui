@@ -753,7 +753,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - A host powered off is not an error for Operation. A BMC that does not answer is.
 - Data older than 3 x the pack's refresh period is unknown (gray), never green. When a live site's tab was hidden or its machine slept, the age stops there until the pack answers, refuses, or fails twice in a row, and for 35 seconds on screen at most.
 - The federated state has the priority maintenance > error > unknown > ok. A pack with nothing to say about a host does not count. A pack that does not answer is not used, and the map names it. Supervision is the exception: its hosts turn gray with the age of its data.
-- In Slurm, drained and draining nodes are maintenance, down nodes are error.
+- In Slurm, drained and draining nodes are maintenance, down nodes are error. The Slurm tile of a host's page says Draining while jobs still run on the node, and Drained once the last one ends; the counts, the filters and the map say Drained for both.
 - A drain reason is stored as `[<user>] <reason>`.
 - A viewer gets the summaries only.
 - A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in the style editor (Settings, Node map, or Profile, Node map), and two states drawn the same cannot be saved.

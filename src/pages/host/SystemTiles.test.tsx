@@ -9,6 +9,7 @@ import { PreferencesContext } from '../../app/preferencesContext';
 import type { Layer } from '../../components/mapLayers';
 import { DEFAULT_NODE_MAP_STYLE, lookOf } from '../../components/nodeMapStyle';
 import { DataSourceProvider, type DataSource } from '../../data/source';
+import type { SlurmJob } from '../../data/model';
 import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
 import { readsAt } from '../../data/fixtures/snapshot';
 import { SystemTiles } from './SystemTiles';
@@ -35,13 +36,17 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
   );
 }
 
-function tiles(name: FixtureName, bend?: (input: ReturnType<typeof hostFixture>) => void) {
+function tiles(
+  name: FixtureName,
+  bend?: (input: ReturnType<typeof hostFixture>) => void,
+  running: SlurmJob[] | null = []
+) {
   const input = hostFixture(name);
   bend?.(input);
   const now = input.sources.slurm.asOf + 23_000;
   render(
     <InUtc now={now}>
-      <SystemTiles input={input} />
+      <SystemTiles input={input} running={running} />
     </InUtc>
   );
   return { input, now };
@@ -93,7 +98,19 @@ describe('SystemTiles', () => {
 
   it('c330: Slurm says the host still takes jobs', () => {
     tiles('c330');
-    expect(card('Slurm')).toHaveTextContent('Ready for jobs: it still takes jobs');
+    expect(card('Slurm')).toHaveTextContent('Not drained: new jobs can still start');
+  });
+
+  it('says that a drained node is still draining, with the mark of a drain', () => {
+    tiles(
+      'c017',
+      (input) => {
+        input.detail.host = { ...input.detail.host, draining: true };
+      },
+      null
+    );
+    expectMark('Slurm', 'Draining', 'slurm', 'drain');
+    expect(card('Slurm')).toHaveTextContent('Jobs still run on it');
   });
 
   it('draws each state with a mark, then its word', () => {

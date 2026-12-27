@@ -191,10 +191,15 @@ describe('drain', () => {
     expect(slurmText(w, name)).toBe('draining: [jdoe] disk swap');
     expect(snapshot(w).hosts.find((h) => h.name === name)).toMatchObject({
       slurm: 'drain',
+      draining: true,
       packs: { slurm: 'maintenance' },
     });
     for (const id of [...node.jobs]) endJob(w, w.running.get(id)!);
     expect(slurmText(w, name)).toBe('drained: [jdoe] disk swap');
+    expect(snapshot(w).hosts.find((h) => h.name === name)).toMatchObject({
+      slurm: 'drain',
+      draining: false,
+    });
   });
 });
 
