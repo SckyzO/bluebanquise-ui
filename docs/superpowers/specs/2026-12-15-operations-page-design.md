@@ -176,6 +176,7 @@ The entry records what was sent; the result stays in the pack's job.
   - "2 returned to production" opens Now with `?since=visit&stage=back`;
   - "3 notes" and "1 maintenance started" open Journal, kind Notes or Maintenances, since the visit (`?since=<visit + 1 ms>`), or on its last 24 hours (`?period=24h`) with no visit. For a viewer they are plain text: the Journal is locked.
 - A count of 0 is left out; with none, "Nothing new since your visit". At the end: "See what changed", which opens Now with `?since=visit` (my call), and "Mark as read".
+- "Nothing new" only when BBUI can tell. While a source that Now reads has no fresh data, or the store no longer gives its board, the band says so in the words of the empty table: "Supervision has no fresh data since 08:50". A source that sends no action has no returns and no maintenances started, so with no count the band says "No new issue or note since your visit". Before the board's first answer there is no band.
 - New issues are Detected and Taken items that started after the visit. Returned counts the board's back entries after it (section 4). Notes and maintenances are the board's `since_last_visit` counts: entries written by someone else, as my own writes are not news to me (my call).
 - **Two windows, two names** (my call). The band counts since my visit; the Back today counter and tile count since midnight. They never share a word: the band and the `?since=visit` view say "since your visit", "new" and "returned", the default view and Overview say "today" and "Back today". With `?since=visit`, a removable chip "Since your visit, yesterday 18:04" sits above the table. A counter still counts the rows it filters to, so a pick never shows more than it says: Detected's and Taken's lines read "N new since your visit", and the fourth, "Returned since your visit", counts the returns since the visit.
 - **The last visit** is the time of my last "Mark as read", kept per user by the store (section 11). It moves only on that click, so a reload or a visit does not lose the news (my call). With no record, the band counts the last 24 hours and says "In the last 24 hours".
@@ -306,7 +307,7 @@ A node is "ready to finish" when steps 1 and 2 of its Back to production are don
 
 - **Age colors** (maintainer): green under 30 minutes, amber under 2 hours, red beyond. These are the defaults of `ageAmberMin` and `ageRedMin` (section 13). The color is a dot before the text, and the text carries the value, so the color is never alone. They apply to Detected and Taken only: a maintenance is planned work (my call).
 - **Last update:**
-  - The newest of: the board's `last_updates` entry of each of the item's nodes, when written after the item's start; a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Now never reads the paged journal (my call).
+  - The newest of: the board's `last_updates` entry of each of the item's nodes, and a drain by a person (`[mlefevre] …` at `slurmReasonAt`). Each counts when written after the item's start, or after that node's own failure when it is earlier. Now never reads the paged journal (my call).
   - It reads "25 min · "rebooting it"", or nothing. A claim entry reads by its label ("Claim ended by bbui"), as it has no text of its own. A viewer gets who, when and the kind: "25 min · note by jdoe".
   - Maintenance: "step 2 of 5 · waiting for the NVMe" for one node, the first step not done (host spec, section 7), "2 of 4 ready to finish" for more.
   - Back: "out 3 h 12".
@@ -350,7 +351,7 @@ A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, pa
 5. The same cause elsewhere: other items with the same cause key. For example "Kernel errors (`dmesg`) also on c017, for 3 h, mlefevre is on it" (O3's "c017 had the same").
 6. Silences that match: "Silenced until 15:00 by akim: chrony rework on svc4", with "Expire…" for an operator.
 
-**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
+**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start, or on each node since its own failure when it is earlier (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
 
 **Footer:** "Show these hosts" opens `/hosts?nodes=<node set>`.
 
@@ -719,6 +720,7 @@ export function handoverOf(items: readonly Item[], board: Board): Handover;
 - The host spec's `store` gains `recordAction`, `markRead`, `plan`, `cancelPlan`, `endPlan` and `linkSilence`.
 - `claim`, `release` and `addNote` take a node list. The host page passes one node.
 - Each throws, and changes nothing, on a refused input; `useStoreWrite` gates them by role (host spec).
+- A write that fails says so in a toast. "Not saved" is a refusal, with the store's reason. "Not confirmed", a warning, is a write that got no clear answer: it may have been saved.
 
 **`runAction`** (`src/data/runAction.ts`, my call). It sends one action through `act`. Once the pack accepts it (a job id), it writes the journal entry through `store.recordAction`, with `out_since` for End maintenance and Resume: the earliest time a node left production, by the host spec's rule (section 7 there). A way back the board already holds on those nodes since they left keeps its `out_since`, so a Resume after End maintenance still counts from the maintenance's start. It is plain TypeScript, so the Director uses it too. `useNodeAction` wraps it with the role gate, the toasts and, for power, the batches.
 
