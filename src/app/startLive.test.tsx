@@ -396,7 +396,8 @@ describe('Log out, with the store', () => {
   it('waits for each of the writes under way, and says when one was not saved', async () => {
     const [refuse, save] = [hold('claims'), hold('notes')];
     const { source, logOut } = await opened();
-    source.store.claim(['c001'], USER, false).catch(() => {});
+    const settled = vi.fn();
+    source.store.claim(['c001'], USER, false).then(settled, settled);
     addNote(source);
     logOut();
     await refuse(json({ error: 'Taken' }, 409));
@@ -404,6 +405,8 @@ describe('Log out, with the store', () => {
     await save(json({ id: 'n-1' }, 201));
     expect(logOuts).toHaveLength(1);
     expect(await pageAfter()).toContain(LINE);
+    // The last page says it, and no other.
+    expect(settled).not.toHaveBeenCalled();
   });
 
   it('cuts a write after 5 s, before the login is forgotten, and only the last page says so', async () => {

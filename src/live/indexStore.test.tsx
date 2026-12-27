@@ -389,13 +389,20 @@ describe('a write', () => {
 
   it('does not wait for a journal that hangs, nor do the other sources', async () => {
     const site = await openedBy('operator', { [JOURNAL]: hang });
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
     site.source.queryJournal(QUERY).catch(() => {});
     await pass(0);
     const writing = vi.fn();
     void site.source.store.claim(['c017'], 'jdoe', false).then(writing);
     await pass(0);
-    expect(writing).toHaveBeenCalled();
+    expect(writing).toHaveBeenCalledTimes(1);
     expect(holders(site)).toEqual([['c017', 'jdoe']]);
+    // Nor does the record of the host, which the board has read again before the write asks for it.
+    void site.source.store.addNote(['c017'], 'Fan', 'jdoe').then(writing);
+    await pass(0);
+    expect(writing).toHaveBeenCalledTimes(2);
+    expect(notesOf(site, 'c017')).toEqual(['Fan']);
     site.asked.length = 0;
     await pass(30 * SECOND);
     expect(times(site, ALERTS)).toBe(3);
