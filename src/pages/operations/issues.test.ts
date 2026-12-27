@@ -480,7 +480,7 @@ describe('signals', () => {
     ]);
   });
 
-  it('a check is timed by the newest Error event that names it; with none, it takes its first-seen time', () => {
+  it('a check is timed by the newest Error event when it names it; else it takes its first-seen time', () => {
     // Latched 41 min ago on services; bmc fails since, with no Error event of its own (the error
     // was latched already).
     const c145 = makeHost('c145', { latched: true, failed: ['check_bmc', 'ssh_check_services'] });
