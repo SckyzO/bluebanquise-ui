@@ -1,6 +1,7 @@
 import { KpiCard, KpiGrid, Link } from '@sckyzo/cosmos-react';
 import { Bell, CirclePlay, Layers, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
+import { useDirector } from '../../app/directorContext';
 import { useRole } from '../../app/role';
 import { formatWhen, formatWithinWeek, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
@@ -93,13 +94,14 @@ function StageTile({
 }
 
 /**
- * The maintenances: "3 nodes, oldest since 06:29 (g013)" under how many they are. Without a store
- * the nodes are the value: who started each maintenance is known only once Now has read its hosts,
- * so their number would change with where the reader has been. The oldest is known once every node
- * of them has a start.
+ * The nodes in maintenance: "3 nodes" over "oldest since 06:29 (g013)". A live site counts them and
+ * not the maintenances, whatever it can do: who started each one is known only once Now has read its
+ * hosts, so their number would change with where the reader has been. The demo, which has every
+ * host, gives the maintenances over "3 nodes, oldest since 06:29 (g013)". The oldest is known once
+ * every node of them has a start.
  */
 function MaintenanceTile({ ops }: { ops: NowData }) {
-  const { can } = useSource();
+  const isLive = useDirector() === null;
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const maintenance = ops.stages.rows.filter((r) => r.stage === 'maintenance');
@@ -119,8 +121,8 @@ function MaintenanceTile({ ops }: { ops: NowData }) {
       icon={Wrench}
       count={ops.stages.counters.maintenance.count}
       missing={ops.waiting.maintenance}
-      value={can.store ? undefined : nodes}
-      sub={can.store ? [nodes, since].filter(Boolean).join(', ') : since}
+      value={isLive ? nodes : undefined}
+      sub={isLive ? since : [nodes, since].filter(Boolean).join(', ')}
     />
   );
 }
@@ -231,7 +233,7 @@ function TeamTiles() {
  * Operations on what it counts, two of them, under the band's news with a store, and one more each
  * for the returns and the plans where the source has them. The values are Now's stage counters in the
  * default view (Back today from midnight in the Times zone), so a click lands on as many rows as the
- * tile says, and Planned counts the plans its tab's badge counts. Without a store, In maintenance
+ * tile says, and Planned counts the plans its tab's badge counts. On a live site, In maintenance
  * counts nodes. They read no host in maintenance: two counters are not worth two requests for each.
  */
 export function OperationsTiles() {
