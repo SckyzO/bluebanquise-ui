@@ -114,10 +114,8 @@ export interface PendingJob {
   /** A job on one node that may share it with others, rather than take it whole. */
   shared: boolean;
   submit: number;
-  /** Why it waits: Priority, Resources, Requeued… */
+  /** Why it waits: Priority, Resources… */
   reason: string;
-  /** Never ended by the scheduler, whichever node it runs on. */
-  pinned: boolean;
 }
 
 /**

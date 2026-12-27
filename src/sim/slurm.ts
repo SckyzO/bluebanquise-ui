@@ -141,7 +141,7 @@ export function spawnJob(w: World, p: PendingJob, start: number): SimJob | null 
     per,
     start,
     submit: p.submit,
-    pinned: p.pinned,
+    pinned: false,
   };
   for (const h of nodes) {
     h.slurm!.alloc += per;
@@ -185,7 +185,6 @@ function request(w: World, submit: number, partition: PendingJob['partition']): 
     shared,
     submit,
     reason: pick(w.rand, WAIT_REASONS),
-    pinned: false,
   };
 }
 

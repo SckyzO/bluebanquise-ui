@@ -451,7 +451,6 @@ describe('a node whose host boots', () => {
       shared: false,
       submit: NOW,
       reason: 'None',
-      pinned: false,
     };
     expect(spawnJob(w, request, w.now)).toBeNull();
     advance(w, host(w, 'c001').upAt);
@@ -548,7 +547,6 @@ describe('the scheduler', () => {
         shared: false,
         submit: NOW,
         reason: 'None',
-        pinned: false,
       },
       NOW
     );
@@ -598,7 +596,6 @@ describe('the scheduler', () => {
         shared: false,
         submit: NOW,
         reason: 'None',
-        pinned: false,
       },
       NOW
     );
@@ -724,7 +721,6 @@ describe('GPU allocation', () => {
     shared,
     submit: NOW,
     reason: 'None',
-    pinned: false,
   });
   const emptyAll = (w: World) => {
     for (const h of slurmNodes(w)) empty(w, h.inv.name);
