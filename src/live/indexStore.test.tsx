@@ -519,6 +519,20 @@ describe('a role that changes', () => {
     expect(texts(site)).toEqual([]);
   });
 
+  it('asks nothing in a hidden tab, and forgets what it had until the tab is back', async () => {
+    const site = await withNote('operator');
+    site.hide(true);
+    site.asked.length = 0;
+    site.become({ user: 'jdoe', role: 'viewer' });
+    await pass(5 * SECOND);
+    expect(times(site, BOARD)).toBe(0);
+    expect(texts(site)).toEqual([]);
+    site.hide(false);
+    await pass(SECOND);
+    expect(times(site, BOARD)).toBe(1);
+    expect(texts(site)).toEqual([]);
+  });
+
   it('from viewer to operator reads the texts, though the revision is the same', async () => {
     const site = await withNote('viewer');
     expect(texts(site)).toEqual([]);
