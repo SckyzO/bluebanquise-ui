@@ -17,6 +17,7 @@ import { Lock } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
+import { usePartState } from '../../app/site';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
 import { badgeOf, eventLabel, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
@@ -149,6 +150,7 @@ function JournalBody() {
   const clear = () => change(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
   const filtered = JSON.stringify(filters) !== JSON.stringify(journalParams(new URLSearchParams()));
   const noteId = useId();
+  const hasLogs = usePartState('loki') === 'read';
   const authors = withCurrent(answer?.authors ?? [], filters.by);
 
   return (
@@ -162,8 +164,8 @@ function JournalBody() {
           onChange={(v) => change({ jq: v })}
         />
         <p id={noteId} className="text-xs text-(--color-text-secondary)">
-          What was done through BBUI. Commands run from a shell are in the packs&apos; AUDIT lines,
-          on Logs.
+          What was done through BBUI.
+          {hasLogs && " Commands run from a shell are in the packs' AUDIT lines, on Logs."}
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-3">

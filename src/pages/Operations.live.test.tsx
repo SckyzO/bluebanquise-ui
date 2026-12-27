@@ -617,6 +617,13 @@ describe.each([
       expect(asked).toContain(JOURNAL);
     });
 
+    it('does not send to Logs for the commands of a shell while Loki is not read', async () => {
+      await openJournal('operator');
+      expect(within(journal()).getByLabelText('Search the journal')).toHaveAccessibleDescription(
+        'What was done through BBUI.'
+      );
+    });
+
     it('keeps its rows when the store fails after a write, says why, and has the new one once it answers', async () => {
       const site = await openJournal('operator');
       expect(journal()).not.toHaveTextContent('Could not refresh');
