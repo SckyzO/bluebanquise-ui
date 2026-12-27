@@ -528,6 +528,38 @@ describe('IssuePanel', () => {
       expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are no longer on c145');
     });
 
+    it("I'm done that is refused gives the focus to the button now in its place", async () => {
+      const { world, source, release } = renderHeld();
+      claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
+      await act(async () => void source.store.markRead('alice'));
+      const held = heldAnswer<void>();
+      release.mockReturnValueOnce(held.answer);
+      const done = within(panel()).getByRole('button', { name: "I'm done" });
+      act(() => done.focus());
+      await click(done);
+      // The board of a conflict comes before the refusal.
+      claimHosts(world, RACK, 'alice', true, AT);
+      await act(async () => void source.store.markRead('alice'));
+      expect(done).not.toBeInTheDocument();
+      await act(async () => held.reject(new Error('alice is on c[301-304], not jdoe.')));
+      expect(within(panel()).getByRole('button', { name: 'Take over…' })).toHaveFocus();
+    });
+
+    it("I'm done that fails and stays moves no focus, on it or not", async () => {
+      const { world, source, release } = renderHeld();
+      claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
+      await act(async () => void source.store.markRead('alice'));
+      release.mockRejectedValue(new Error('The store does not answer'));
+      const done = within(panel()).getByRole('button', { name: "I'm done" });
+      // Some browsers do not focus a button that is clicked: the heading keeps it.
+      for (const focused of [done, headingOf(panel())]) {
+        act(() => focused.focus());
+        await click(done);
+        expect(focused).toHaveFocus();
+      }
+      expect(toast.error).toHaveBeenCalledTimes(2);
+    });
+
     it('Take it takes no focus from the dialog or the field the user went to', async () => {
       const { answer } = renderHeld();
       const take = () => within(panel()).getByRole('button', { name: 'Take it' });
