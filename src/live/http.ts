@@ -69,6 +69,9 @@ const KINDS: Partial<Record<number, FailureKind>> = {
   500: 'unreadable',
 };
 
+/** What an answer of this status, which is no success, says of the read. */
+export const kindOf = (status: number): FailureKind => KINDS[status] ?? 'down';
+
 /** undefined for a text that is not JSON. */
 function parse(text: string): unknown {
   try {
@@ -225,7 +228,7 @@ export function createHttp({
       if (!ok) {
         if (ofBbui && toldBlock(status, body, headers)) throw blockage();
         const message = errorOf(body) ?? `${name} answered HTTP ${status}.`;
-        throw new ReadError(KINDS[status] ?? 'down', message);
+        throw new ReadError(kindOf(status), message);
       }
       if (body === undefined || !check(body)) {
         throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`);

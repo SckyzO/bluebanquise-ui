@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { StoreError, Unconfirmed } from '../store/errors';
 import type { JournalQuery } from './model';
-import { createStoreHttp, type Send, type StoreHttp } from './storeHttp';
+import { BadAnswer, createStoreHttp, type HeldBoard, type Send, type StoreHttp } from './storeHttp';
 import type { BbuiBoard } from './wire';
 
 type Answer = { status: number; etag?: string; body?: unknown; text?: string };
@@ -114,6 +114,18 @@ describe('the board', () => {
     expect(headers[3]).toEqual({ 'If-None-Match': '"1"' });
   });
 
+  it('is one for the stores that share it', async () => {
+    const shared: HeldBoard = { last: null };
+    const text = async () => JSON.stringify(board(1));
+    const send = vi
+      .fn<Send>()
+      .mockResolvedValueOnce({ status: 200, etag: '"1"', text })
+      .mockResolvedValueOnce({ status: 304, etag: '"1"', text });
+    const [one, other] = [createStoreHttp(send, shared), createStoreHttp(send, shared)];
+    expect(await other.board(TODAY)).toBe(await one.board(TODAY));
+    expect(send.mock.calls[1]?.[1].headers).toEqual({ 'If-None-Match': '"1"' });
+  });
+
   it('rejects a 304 it asked no tag for', async () => {
     const { store } = over({ status: 304 });
     await expect(store.board(TODAY)).rejects.toThrow('BBUI answered 304');
@@ -171,7 +183,10 @@ describe.each(READS)('%s, a read that fails', (_, read) => {
     ['no sentence', { status: 403, body: null }, 'BBUI answered 403'],
     ['a success that is not JSON', { status: 200, text: '<html>' }, 'BBUI answered 200'],
   ])('%s is a plain error', async (_name, answer, message) => {
-    expect(await failure(answer)).toMatchObject({ name: 'Error', message });
+    const error = await failure(answer);
+    expect(error).toBeInstanceOf(BadAnswer);
+    const sentence = message.startsWith('BBUI answered') ? null : message;
+    expect(error).toMatchObject({ name: 'Error', message, status: answer.status, sentence });
   });
 
   it('gives the cause when the request or its answer is cut', async () => {

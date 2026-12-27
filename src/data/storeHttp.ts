@@ -64,7 +64,16 @@ function keysToSend(keys: string[]): string[] {
   return sent;
 }
 
-const unexpected = (status: number) => new Error(`BBUI answered ${status}`);
+/** An answer that is neither the success expected nor a refusal of the store. */
+export class BadAnswer extends Error {
+  constructor(
+    readonly status: number,
+    /** What BBUI says is wrong; null when it says nothing, or when something else answered. */
+    readonly sentence: string | null = null
+  ) {
+    super(sentence ?? `BBUI answered ${status}`);
+  }
+}
 
 type Failure = {
   error: Error;
@@ -81,10 +90,10 @@ function failureOf(status: number, text: string): Failure {
     // Not the server's JSON: the login's page, or a proxy's.
   }
   const sentence = said?.error;
-  if (typeof sentence !== 'string') return { error: unexpected(status), isRefusal: false };
+  if (typeof sentence !== 'string') return { error: new BadAnswer(status), isRefusal: false };
   const kind = KINDS[status];
   return {
-    error: kind ? new StoreError(kind, sentence) : new Error(sentence),
+    error: kind ? new StoreError(kind, sentence) : new BadAnswer(status, sentence),
     isRefusal:
       (kind !== undefined || OTHER_REFUSALS.includes(status)) && said?.unconfirmed !== true,
   };
@@ -96,7 +105,7 @@ async function jsonOf(answer: Answer): Promise<unknown> {
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw unexpected(answer.status);
+    throw new BadAnswer(answer.status);
   }
 }
 
@@ -114,9 +123,10 @@ async function fieldsOf(answer: Answer): Promise<Record<string, unknown>> {
 /** Whether the login was refused. The class is the session's, which Node does not load. */
 const isLoginRefused = (error: unknown) => error instanceof Error && error.name === 'LoginRefused';
 
-export function createStoreHttp(send: Send): StoreHttp {
-  let last: { today: string; etag: string; board: BbuiBoard } | null = null;
+/** The last board and its tag: one for the stores that share it, each with a `Send` of its own. */
+export type HeldBoard = { last: { today: string; etag: string; board: BbuiBoard } | null };
 
+export function createStoreHttp(send: Send, shared: HeldBoard = { last: null }): StoreHttp {
   const get = (path: string, signal?: AbortSignal, headers: Record<string, string> = {}) =>
     send(path, { method: 'GET', headers, ...(signal && { signal }) });
 
@@ -159,7 +169,7 @@ export function createStoreHttp(send: Send): StoreHttp {
   const add = (path: string, body: unknown) =>
     write('POST', path, body, 201, async (answer) => {
       const { id } = await fieldsOf(answer);
-      if (typeof id !== 'string') throw unexpected(answer.status);
+      if (typeof id !== 'string') throw new BadAnswer(answer.status);
       return id;
     });
 
@@ -174,12 +184,12 @@ export function createStoreHttp(send: Send): StoreHttp {
 
     async board(today, signal) {
       const day = time(today);
-      const held = last?.today === day ? last : null;
+      const held = shared.last?.today === day ? shared.last : null;
       const headers: Record<string, string> = held ? { 'If-None-Match': held.etag } : {};
       const answer = await get(`board?${new URLSearchParams({ today: day })}`, signal, headers);
       if (held && answer.status === 304) return held.board;
       const board = await bodyOf<BbuiBoard>(answer);
-      last = answer.etag === null ? null : { today: day, etag: answer.etag, board };
+      shared.last = answer.etag === null ? null : { today: day, etag: answer.etag, board };
       return board;
     },
 
@@ -223,7 +233,7 @@ export function createStoreHttp(send: Send): StoreHttp {
       write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver }, 200, async (answer) => {
         const taken = (await jsonOf(answer)) as { hosts?: unknown } | null;
         if (taken === null) return [];
-        if (typeof taken.hosts !== 'string') throw unexpected(answer.status);
+        if (typeof taken.hosts !== 'string') throw new BadAnswer(answer.status);
         return expand(taken.hosts);
       }),
 
@@ -233,7 +243,7 @@ export function createStoreHttp(send: Send): StoreHttp {
       write('PUT', 'me/last-visit', undefined, 200, async (answer) => {
         const { last_visit: visit } = await fieldsOf(answer);
         const at = typeof visit === 'string' ? Date.parse(visit) : NaN;
-        if (Number.isNaN(at)) throw unexpected(answer.status);
+        if (Number.isNaN(at)) throw new BadAnswer(answer.status);
         return at;
       }),
 

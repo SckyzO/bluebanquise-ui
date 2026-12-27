@@ -38,9 +38,9 @@ import {
   type Read,
 } from './reads';
 import { share } from './share';
+import { READ_ONLY } from './store';
 import { createArrivals } from './arrivals';
 
-const READ_ONLY = 'BBUI only reads this site';
 const refuse = (): never => {
   throw new Error(READ_ONLY);
 };
