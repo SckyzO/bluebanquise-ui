@@ -47,12 +47,14 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
 /**
  * The transitions between two reads, where `ended` has the time each alert left (lasting.ts). It can
  * be known later than the answer of `at`: what has fired since then, the same alert or another of its
- * key, is new, though the one that left was still counted.
+ * key, is new, though the one that left was still counted. Not one that `toldAt`, by key, says was
+ * told of since it started.
  */
 function transitionsOf(
   prev: Alert[],
   next: Alert[],
   ended: ReadonlyMap<string, number>,
+  toldAt: ReadonlyMap<string, number>,
   at: number
 ): { fired: Alert[]; resolved: Alert[] } {
   const back = new Set(next.map((a) => a.fp));
@@ -64,7 +66,11 @@ function transitionsOf(
     const key = alertKey(a);
     leftAt.set(key, Math.max(ended.get(a.fp)!, leftAt.get(key) ?? 0));
   }
-  const stayed = prev.filter((a) => !hasLeft(a) && a.since < (leftAt.get(alertKey(a)) ?? Infinity));
+  const stayed = prev.filter((a) => {
+    const key = alertKey(a);
+    const isKnown = a.since < (leftAt.get(key) ?? Infinity) || a.since <= (toldAt.get(key) ?? 0);
+    return !hasLeft(a) && isKnown;
+  });
   const { fired } = alertTransitions(stayed, next);
   const isNew = identified(fired);
   const { resolved } = alertTransitions(
@@ -178,7 +184,13 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const { alerts, ended } = lasting(read);
     // The alerts of the first answer fired before it: no event, no notification.
     if (prev !== null) {
-      const { fired, resolved } = transitionsOf(prev, alerts, ended, read.reads.alerts.asOf!);
+      const { fired, resolved } = transitionsOf(
+        prev,
+        alerts,
+        ended,
+        toldAt,
+        read.reads.alerts.asOf!
+      );
       resolve(resolved, ended, now);
       for (const a of fired) {
         const group = groups.get(a.name) ?? { since: now, keys: new Set(), fps: new Set() };

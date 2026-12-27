@@ -698,6 +698,22 @@ describe('createFeed, for two sensors of one host', () => {
     expect(feed.observe(site(60, [second], [second])).notifications).toHaveLength(1);
   });
 
+  it('tells once of one that comes back while the second is awaited', () => {
+    const feed = createFeed(CAPS);
+    // A tab in the background: Prometheus is not read.
+    const read = (t: number, alerts: Alert[]) => feed.observe(site(t, alerts, [one], 0));
+    const second = { ...two, since: T0 + 12_000 };
+    const again = { ...one, since: T0 + 35_000 };
+    read(0, [one]);
+    read(10, []);
+    read(20, [second]);
+    read(30, []);
+    read(40, [again]);
+    expect(read(50, [again]).notifications).toHaveLength(1);
+    read(150, [again]);
+    expect(read(160, [again]).notifications).toHaveLength(1);
+  });
+
   it('says nothing of a second one that fires as the first resolves', () => {
     const feed = createFeed(CAPS);
     feed.observe(site(0, [one], [one]));
