@@ -30,7 +30,7 @@ cd "$(dirname "$0")/../.."
 PACKS_COMMIT=dfaa2f15db1d652fd3c0d881b120425c1ef31113
 USER_INTERFACE_COMMIT=31b159c62f0e053acbf1383b2d41ad924aa8eb82
 # The public collections that the roles use, at the commit of a release: ansible.posix 2.2.2 and
-# community.general 14.1.0. From GitHub as the packs, not from Ansible Galaxy, which can be down for days.
+# community.general 14.1.0. From GitHub as the packs, not from Ansible Galaxy, which can be down.
 ANSIBLE_POSIX_COMMIT=e98d9a0756458be1ac710988498000973889075c
 COMMUNITY_GENERAL_COMMIT=cc761228a823927e5e9e85a6d8b0683aa0269ddd
 
