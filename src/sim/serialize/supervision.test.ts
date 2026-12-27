@@ -97,6 +97,32 @@ describe('the last pass', () => {
   });
 });
 
+describe('the drift check of a pass', () => {
+  const driftOf = (change: (h: ReturnType<typeof host>) => void) => {
+    const w = createWorld(NOW);
+    const h = host(w, 'c001');
+    change(h);
+    probePass(w, h, NOW);
+    return supervisionHost(w, 'c001').probes!.drift;
+  };
+
+  it('gives why it was skipped in stderr, with no finding, as the pack does', () => {
+    expect(driftOf((h) => (h.power = { state: 'off', detail: '' }))).toMatchObject({
+      error: true,
+      findings: [],
+      stderr: 'Skipped: SSH connection to the host failed',
+    });
+  });
+
+  it('gives what differs as findings', () => {
+    expect(driftOf((h) => (h.faults.drift = 'kernel differs'))).toMatchObject({
+      error: true,
+      findings: ['kernel differs'],
+      stderr: '',
+    });
+  });
+});
+
 describe('the configuration routes', () => {
   it('give no credential', () => {
     const w = createWorld(NOW);

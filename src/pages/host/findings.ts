@@ -1,11 +1,19 @@
 import type { HostDetail, ProbeResult } from '../../data/model';
 
-const NO_OUTPUT = 'The drift check failed and printed nothing.';
+const SKIPPED = 'Skipped: ';
 
-/** What the drift probe reported, one finding per line of its output. */
-export function findingsOf(output: string): string[] {
-  const lines = output.split('\n').filter((line) => line.trim() !== '');
-  return lines.length > 0 ? lines : [NO_OUTPUT];
+/** What the drift check found, one finding per line of its output. */
+export const findingsOf = (output: string): string[] =>
+  output.split('\n').filter((line) => line.trim() !== '');
+
+/**
+ * What a check that compared nothing says: that it did not run, when the pass skipped it, else that
+ * it could not compare; and why, in the words of the pack.
+ */
+export function notComparedText(output: string): { what: string; why: string } {
+  return output.startsWith(SKIPPED)
+    ? { what: 'did not run', why: output.slice(SKIPPED.length) }
+    : { what: 'could not compare', why: output.trim() || 'It failed and printed nothing.' };
 }
 
 /** The drift check as the last pass left it; undefined for a host that has none. */
@@ -13,16 +21,10 @@ export function driftOf({
   config,
   lastProbe,
   probes,
-}: NonNullable<HostDetail['supervision']>): Pick<ProbeResult, 'ok' | 'output'> | undefined {
+}: NonNullable<HostDetail['supervision']>):
+  Pick<ProbeResult, 'ok' | 'output' | 'notCompared'> | undefined {
   const drift = probes.find((p) => p.id === 'drift');
   // With no configuration, a host never probed may have one: nothing says that it has not.
   if (drift === undefined && config === null && lastProbe === null) return { ok: null, output: '' };
   return drift;
 }
-
-/**
- * Whether the pass skipped the drift check: it runs over SSH, and behind a failed gate the pack
- * marks it as an error with nothing compared.
- */
-export const driftSkipped = ({ probes }: NonNullable<HostDetail['supervision']>): boolean =>
-  probes.some((p) => p.id === 'ssh' && p.ok === false);

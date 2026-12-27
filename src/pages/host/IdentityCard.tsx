@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFacts';
 import type { Host, HostDetail, InventoryHost, ReadState } from '../../data/model';
 import { noHostDataText } from '../../data/production';
-import { driftOf, driftSkipped, findingsOf } from './findings';
+import { driftOf, findingsOf, notComparedText } from './findings';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 
@@ -18,8 +18,10 @@ function Drift({
   if (drift.ok === null) return 'Not run yet';
   if (drift.ok)
     return <span className="text-green-700 dark:text-green-400">Matches the inventory</span>;
-  if (driftSkipped(supervision)) return 'Did not run: SSH failed';
-  // One finding per line of the output; a failed check that printed nothing is still one.
+  if (drift.notCompared) {
+    const { what, why } = notComparedText(drift.output);
+    return `${what[0]!.toUpperCase()}${what.slice(1)}: ${why}`;
+  }
   const findings = findingsOf(drift.output).length;
   const text = `Differs: ${findings} ${findings === 1 ? 'finding' : 'findings'}`;
   return (
