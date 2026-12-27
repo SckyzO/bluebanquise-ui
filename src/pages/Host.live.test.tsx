@@ -261,6 +261,39 @@ describe.each([
       expect(back).not.toHaveTextContent('No data yet');
     });
 
+    const unknown = () =>
+      json(summaryNow('supervision', { c018: { state: 'unknown', text: 'no fresh data' } }));
+    it.each([
+      ['refuses everything', forbidden, forbidden, 'Your account cannot read Supervision.', 1],
+      ['refuses the login', refuse, refuse, 'Supervision refused a login that BBUI accepts', 4],
+      ['refuses its details', unknown, forbidden, 'Your account cannot read Supervision.', 1],
+      ['gives no detail', unknown, down, 'The tool does not answer', 4],
+    ])(
+      'give the tile and the verdict the same reason when Supervision %s',
+      async (_, summary, detail, why, tens) => {
+        await open('c018', {
+          [SUMMARIES.supervision]: summary,
+          [routesOf('c018').detail]: detail,
+        });
+        for (let i = 0; i < tens; i++) await pass(10 * SECOND);
+        expect(tile('Supervision')).toHaveTextContent(`Unknown${why}`);
+        expect(verdict()[0]).toBe('State unknown');
+        expect(verdict()[1]).toContain(why);
+        expect(card('Probes')).toHaveTextContent(why);
+      }
+    );
+
+    it('take a refusal from the summary, and drop it once the summary answers', async () => {
+      const why = 'Your account cannot read Supervision.';
+      const { answers } = await open('c018', { [SUMMARIES.supervision]: forbidden });
+      await pass(10 * SECOND);
+      expect(card('Events')).toHaveTextContent(why);
+      answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+      for (let i = 0; i < 8; i++) await pass(10 * SECOND);
+      expect(main()).not.toHaveTextContent(why);
+      expect(tile('Supervision')).toHaveTextContent('OK');
+    });
+
     it('say why they never came, once the failure counts', async () => {
       await open('c017/probes', { [routesOf('c017').detail]: forbidden });
       expect(card('Probes')).toHaveTextContent('Your account cannot read Supervision.');
