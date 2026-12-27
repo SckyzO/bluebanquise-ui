@@ -9,7 +9,10 @@ import type { Clock } from './clock';
 import { createTally, RETRY_MS, type Tally } from './poller';
 import type { createLiveStore } from './store';
 
-/** How long the records of a host that nobody watches any more are kept: a reader comes back. */
+/**
+ * How long the records of a host that nobody watches any more are kept: a reader comes back. The
+ * whole record goes by its page alone.
+ */
 const KEPT_MS = 300_000;
 
 type Entries = Pick<HostStore, 'notes' | 'logbook'>;
@@ -50,6 +53,8 @@ type Entry = {
   newest: Held | null;
   /** Since when nobody watches it, on the browser's clock. */
   leftAt: number | null;
+  /** Since when no page does, though Now may. */
+  pageLeftAt: number | null;
   /** What `detail` gave last at each depth, and what it was made of. */
   given: Partial<
     Record<
@@ -138,15 +143,25 @@ export function createRecords({
   function entryOf(host: string): Entry {
     let entry = entries.get(host);
     if (entry === undefined) {
-      entry = { line: newLine(), whole: null, newest: null, leftAt: null, given: {} };
+      entry = {
+        line: newLine(),
+        whole: null,
+        newest: null,
+        leftAt: null,
+        pageLeftAt: null,
+        given: {},
+      };
       entries.set(host, entry);
     }
     return entry;
   }
 
   // Either way: the browser's clock can be set back.
-  const isLost = ({ leftAt }: Entry) =>
+  const isLost = (leftAt: number | null) =>
     leftAt !== null && Math.abs(clock.now() - leftAt) >= KEPT_MS;
+  /** What `leftAt` is from now on. */
+  const leftSince = (leftAt: number | null, isWatched: boolean) =>
+    isWatched ? null : (leftAt ?? clock.now());
 
   function settle(line: Line) {
     for (const resolve of line.waiting) resolve();
@@ -166,6 +181,13 @@ export function createRecords({
   function giveUp(line: Line) {
     withdraw(line);
     settle(line);
+  }
+
+  /** Ends the list when it has nothing to ask. Its failure was of hosts that need it no more. */
+  function endList() {
+    giveUp(list);
+    // Without one, its last answer still dates the next.
+    if (list.tally.part().failure !== null) list.tally.forget();
   }
 
   function stopAll() {
@@ -211,14 +233,15 @@ export function createRecords({
 
   /**
    * What to ask on this line, null for nothing. `soon`: a write waits, and must not wait in the
-   * queue behind a read that hangs, so what may be there is asked again around it.
+   * queue behind a read that hangs, so what may be there is asked again around it. So is what has
+   * failed, whose next try would come too late.
    */
   function toAsk({ question }: Line, hosts: ReadonlySet<string>, soon: boolean) {
     const at = revision!;
     const out = question?.request ? question : null;
-    const covers =
-      question?.revision === at && [...hosts].every((host) => question.hosts.has(host));
-    if (covers && !(soon && out?.soon === false)) return null;
+    const asked = soon && !out?.soon ? null : question;
+    const covers = asked?.revision === at && [...hosts].every((host) => asked.hosts.has(host));
+    if (covers) return null;
     // A write may still wait for the one that this replaces.
     const isSoon = soon || out?.soon === true;
     return { hosts, revision: at, soon: isSoon, request: new AbortController() };
@@ -242,13 +265,13 @@ export function createRecords({
   }
 
   function askList(soon: boolean) {
-    if (listed.size === 0) {
-      giveUp(list);
-      return;
-    }
     // All of them: a failure is told of each host asked.
     const own = [...listed].map(entryOf);
-    if (own.every(({ newest }) => newest?.revision === revision)) return;
+    if (own.every(({ newest }) => newest?.revision === revision)) {
+      // Their pages may have read them while it was out.
+      endList();
+      return;
+    }
     const question = toAsk(list, listed, soon);
     if (question === null) return;
     const { hosts } = question;
@@ -279,11 +302,18 @@ export function createRecords({
     const inMaintenance = mayOperate() ? [...namesAt('maintenance')].sort() : [];
     listed = new Set(inMaintenance.slice(0, MAINTENANCE_MAX));
     for (const [host, entry] of entries) {
-      if (isLost(entry)) entries.delete(host);
-      else if (pages.has(host) || listed.has(host)) entry.leftAt = null;
-      else entry.leftAt ??= clock.now();
-      if (!pages.has(host)) giveUp(entry.line);
+      if (isLost(entry.leftAt)) entries.delete(host);
+      if (isLost(entry.pageLeftAt)) {
+        entry.whole = null;
+        entry.line.tally.forget();
+      }
+      const hasPage = pages.has(host);
+      entry.leftAt = leftSince(entry.leftAt, hasPage || listed.has(host));
+      entry.pageLeftAt = leftSince(entry.pageLeftAt, hasPage);
+      if (!hasPage) giveUp(entry.line);
     }
+    // Stopped or not: the next hosts are others.
+    if (listed.size === 0) endList();
     if (state !== 'running') return;
     for (const host of pages) askPage(host, soon);
     askList(soon);
@@ -314,7 +344,8 @@ export function createRecords({
     },
     detail(host, depth) {
       const entry = entries.get(host);
-      if (entry === undefined || isLost(entry)) return NOTHING;
+      if (entry === undefined || isLost(entry.leftAt)) return NOTHING;
+      if (depth === 'page' && isLost(entry.pageLeftAt)) return NOTHING;
       const held = depth === 'page' ? entry.whole : entry.newest;
       const line = depth === 'page' ? entry.line : listed.has(host) ? list : null;
       // Read at this revision, by one way or the other, it lacks nothing.

@@ -236,6 +236,29 @@ describe('a host watched for its page', () => {
     expect(pages).toHaveLength(2);
   });
 
+  it('is forgotten as well while Now still has the host, with its failure', async () => {
+    const { records, pages, lists, boardRead } = await running();
+    const leaves = [records.watch(['c001'], 'page'), records.watch(['c002'], 'page')];
+    records.watch(['c001', 'c002'], 'maintenance');
+    await pass(0);
+    await pages[0]!.answer(recordOf('c001'));
+    await pages[1]!.fail(down());
+    await lists[0]!.answer(newestOf(['c001', 'c002']));
+    await boardRead(2);
+    await lists[1]!.answer(newestOf(['c001', 'c002']));
+    for (const leave of leaves) leave();
+    await pass(5 * MINUTE - 1);
+    expect(records.detail('c001', 'page').notes).toHaveLength(1);
+    await pass(1);
+    const all = () => ['c001', 'c002'].map((host) => records.detail(host, 'page'));
+    expect(all()).toEqual([UNREAD, UNREAD]);
+    records.watch(['c001', 'c002'], 'page');
+    await pass(0);
+    expect(all()).toEqual([UNREAD, UNREAD]);
+    expect(pages.slice(-2).map(({ of }) => of)).toEqual(['c001', 'c002']);
+    expect(records.detail('c001', 'maintenance').notes).toHaveLength(1);
+  });
+
   it('goes on when a page lets go of it and takes it again at once', async () => {
     const { records, pages } = await running();
     const leave = records.watch(['c001'], 'page');
@@ -488,6 +511,16 @@ describe('boardRead', () => {
     expect([pages.at(-1)!.soon, lists.at(-1)!.soon]).toEqual([false, false]);
   });
 
+  it('is not held by a list whose hosts were read by their pages', async () => {
+    const { records, pages, lists, boardRead } = await running();
+    records.watch(['c001'], 'page');
+    records.watch(['c001'], 'maintenance');
+    await pass(0);
+    await pages[0]!.answer(recordOf('c001'));
+    expect(await boardRead(1, true)).toHaveBeenCalledTimes(1);
+    expect(lists.map(({ signal }) => signal.aborted)).toEqual([true]);
+  });
+
   it('is not held by a host that its page has left', async () => {
     const { records, boardRead } = setup();
     const leave = records.watch(['c001'], 'page');
@@ -572,6 +605,71 @@ describe('a failure', () => {
     await pass(RETRY_MS);
     await lists.at(-1)!.answer(newestOf(['n001']));
     expect(records.detail('n001', 'maintenance').read.failure).toBeNull();
+  });
+
+  it('of the list goes with its hosts, the reads stopped or not', async () => {
+    const { records, lists, boardRead } = await running();
+    for (const isStopped of [false, true]) {
+      const leave = records.watch(['c001'], 'maintenance');
+      await pass(0);
+      await lists.at(-1)!.fail(down());
+      if (isStopped) records.stop();
+      leave();
+      await pass(MINUTE);
+      const leaveOther = records.watch(['c002'], 'maintenance');
+      await boardRead(1);
+      expect(records.detail('c002', 'maintenance')).toEqual(UNREAD);
+      leaveOther();
+      await pass(0);
+    }
+  });
+
+  it('of the list goes once its hosts were read by their pages', async () => {
+    const { records, pages, lists, boardRead } = await running();
+    records.watch(['c001'], 'page');
+    records.watch(['c001'], 'maintenance');
+    await pass(0);
+    await lists[0]!.fail(down());
+    await pages[0]!.answer(recordOf('c001'));
+    await boardRead(1);
+    await pass(MINUTE);
+    expect(lists).toHaveLength(1);
+    records.watch(['c002'], 'maintenance');
+    await pass(0);
+    expect(records.detail('c002', 'maintenance')).toEqual(UNREAD);
+  });
+
+  it('of the list dates from its last answer, though the boards since asked nothing', async () => {
+    const { records, lists, boardRead } = await running();
+    records.watch(['c001'], 'maintenance');
+    await pass(0);
+    await lists[0]!.answer(newestOf(['c001']));
+    await pass(10_000);
+    await boardRead(1);
+    await pass(10_000);
+    await boardRead(2);
+    await lists[1]!.fail(down());
+    expect(records.detail('c001', 'maintenance').read.failure).toMatchObject({ since: START });
+  });
+
+  it('is tried again at once for a write, around the queue', async () => {
+    const { records, pages, lists, boardRead } = await running();
+    records.watch(['c001'], 'page');
+    records.watch(['c002'], 'maintenance');
+    await pass(0);
+    await pages[0]!.fail(down());
+    await lists[0]!.fail(down());
+    const ended = await boardRead(1, true);
+    expect([pages, lists].map((to) => to.map(({ soon }) => soon))).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+    expect(ended).not.toHaveBeenCalled();
+    await pages[1]!.answer(recordOf('c001'));
+    await lists[1]!.answer(newestOf(['c002']));
+    expect(ended).toHaveBeenCalledTimes(1);
+    await pass(RETRY_MS);
+    expect([pages, lists].map(({ length }) => length)).toEqual([2, 2]);
   });
 
   it('that is a refused login ends the reads', async () => {
