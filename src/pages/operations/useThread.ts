@@ -16,27 +16,25 @@ export interface ThreadAnswer extends JournalThread {
  * written on it counts (UTC ms, 0 for no bound): the store is asked from the earliest, and an entry
  * stays when one of these nodes that it names counts it. `more` is what the store says. It asks
  * again when the board's revision moves, so a comment shows without a reload, and keeps the entries
- * on screen meanwhile. Null until the first answer for these nodes and these times, so a panel that
- * moves to another item never shows the last one's thread, and for a viewer, who reads no thread: it
- * never asks then. An answer to an earlier request is dropped.
+ * on screen meanwhile. Null until the first answer for these nodes and their earliest time, so a
+ * panel that moves to another item never shows the last one's thread, and for a viewer, who reads no
+ * thread: it never asks then. Another node's time moves as its failures are read: that picks the
+ * entries again, and asks nothing. An answer to an earlier request is dropped.
  */
 export function useThread(since: ReadonlyMap<string, number>): ThreadAnswer | null {
   const source = useSource();
   const { canRead } = useRole();
   const revision = useSnapshot(selectRevision);
   // The effect depends on what is asked, not on the identity of a map built per render.
-  const key = canRead ? JSON.stringify([...since]) : null;
+  const key = canRead ? JSON.stringify([[...since.keys()], Math.min(...since.values())]) : null;
   const [answer, setAnswer] = useState<{ key: string; thread: ThreadAnswer } | null>(null);
   useEffect(() => {
     if (key === null) return;
     let current = true;
-    const bounds = new Map(JSON.parse(key) as [string, number][]);
-    const counts = ({ hosts, at }: JournalEntry) =>
-      hosts.some((host) => (bounds.get(host) ?? Infinity) <= at);
-    source.queryThread([...bounds.keys()], Math.min(...bounds.values())).then(
-      ({ entries, more }) => {
-        if (!current) return;
-        setAnswer({ key, thread: { entries: entries.filter(counts), more, error: null } });
+    const [hosts, from] = JSON.parse(key) as [string[], number];
+    source.queryThread(hosts, from).then(
+      (thread) => {
+        if (current) setAnswer({ key, thread: { ...thread, error: null } });
       },
       (e: unknown) => {
         if (!current) return;
@@ -49,5 +47,8 @@ export function useThread(since: ReadonlyMap<string, number>): ThreadAnswer | nu
     };
     // `revision` is not read: it says the store may have changed.
   }, [source, key, revision]);
-  return key !== null && answer?.key === key ? answer.thread : null;
+  if (key === null || answer?.key !== key) return null;
+  const counts = ({ hosts, at }: JournalEntry) =>
+    hosts.some((host) => (since.get(host) ?? Infinity) <= at);
+  return { ...answer.thread, entries: answer.thread.entries.filter(counts) };
 }

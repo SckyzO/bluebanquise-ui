@@ -105,6 +105,28 @@ describe('useThread', () => {
     });
   });
 
+  it('keeps the thread on screen, and asks nothing, while the time of a node moves', async () => {
+    const on = (id: string, at: number, host: string) => ({ ...entry(id, host), at });
+    const entries = [on('first', 10, 'c001'), on('second', 15, 'c002'), on('third', 30, 'c002')];
+    const queryThread = vi.fn(() => Promise.resolve({ entries, more: false }));
+    const source = { ...createSimulatorSource(), queryThread } as DataSource;
+    const at = (second: number) =>
+      new Map([
+        ['c001', 10],
+        ['c002', second],
+      ]);
+    const { result, rerender } = renderHook(({ since }) => useThread(since), {
+      wrapper: withSource(source),
+      initialProps: { since: at(20) },
+    });
+    await waitFor(() => expect(result.current).not.toBeNull());
+    expect(result.current?.entries.map((e) => e.text)).toEqual(['first', 'third']);
+    // Its own failure is read, and began before.
+    rerender({ since: at(12) });
+    expect(result.current?.entries.map((e) => e.text)).toEqual(['first', 'second', 'third']);
+    expect(queryThread).toHaveBeenCalledTimes(1);
+  });
+
   it('drops an answer to the nodes it asked for before, and reads nothing for the new ones until theirs comes', async () => {
     const real = createSimulatorSource();
     const answers = new Map<string, (t: JournalThread) => void>();
