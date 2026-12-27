@@ -505,6 +505,20 @@ describe('a write', () => {
     expect(store.board.part().data).toMatchObject({ revision: 2 });
   });
 
+  it('has its board past a journal that hangs though the zone changes meanwhile', async () => {
+    const { store, log, to, last, write } = await running();
+    void outcome(store.journal(QUERY, never()));
+    write(store.actions.addNote(['c001'], 'Fan', USER));
+    await last('notes').answer(201, { id: 'n-1' });
+    store.setTimeZone('Asia/Tokyo');
+    await pass(0);
+    expect(to('board')).toHaveLength(3);
+    expect(paramsOf(last('board'))).toEqual({ today: '2026-12-23T15:00:00.000Z' });
+    await last('board').answer(200, board(2));
+    expect(log.slice(-3)).toEqual(['dependents', 'publish', 'saved']);
+    expect(store.board.part().data).toMatchObject({ revision: 2 });
+  });
+
   it('is not undone by a board that left before it and ends after it', async () => {
     const { store, to, last, write } = await running({ deaf: true });
     await pass(BOARD_PERIOD_MS);

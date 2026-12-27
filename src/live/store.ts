@@ -171,15 +171,15 @@ export function createLiveStore({
   });
 
   let timeZone: string | undefined;
-  /** Whether the read that `reread` starts, within its call, follows a write. */
-  let isAfterWrite = false;
+  /** Whether the read that `reread` starts, within its call, goes around the queue. */
+  let isSoon = false;
   const board = createPoller<Board>({
     read: (signal) =>
       read(
         signal,
         // The day when it leaves, not when it begins to wait.
         async (store) => boardOf(await store.board(startOfDay(now(), timeZone), signal)),
-        { soon: isAfterWrite, first: true, failure: boardFailureOf }
+        { soon: isSoon, first: true, failure: boardFailureOf }
       ),
     periodMs: BOARD_PERIOD_MS,
     clock,
@@ -189,9 +189,9 @@ export function createLiveStore({
 
   /** Resolves when the board has been read again, or has failed; at once when it is stopped. */
   function rereadBoard(): Promise<void> {
-    isAfterWrite = true;
+    isSoon = true;
     const ended = board.reread();
-    isAfterWrite = false;
+    isSoon = false;
     return ended;
   }
 
@@ -237,8 +237,9 @@ export function createLiveStore({
     setTimeZone(zone) {
       if (zone === timeZone) return;
       timeZone = zone;
-      // The one in flight has the midnight of the zone before.
-      void board.reread();
+      // The one in flight has the midnight of the zone before. A write may wait for it: the next one
+      // must not go back in the queue.
+      void rereadBoard();
     },
     journal: (q, signal) =>
       read(signal, async (store) => journalOf(await store.journal(q, signal))),
