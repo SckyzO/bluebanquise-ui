@@ -230,16 +230,17 @@ describe('a failure of the board', () => {
     expect(await failed(status, body)).toMatchObject({ kind, message });
   });
 
-  it.each<[unknown]>([
-    [null],
-    [{}],
-    [[]],
-    [3],
-    [{ ...board(1), claims: [null] }],
-    [{ ...board(1), me: undefined }],
+  // Its list of claims missing is told by the failure alone; a fault further in, by the console too.
+  it.each<[unknown, number]>([
+    [null, 0],
+    [{}, 0],
+    [[], 0],
+    [3, 0],
+    [{ ...board(1), claims: [null] }, 1],
+    [{ ...board(1), me: undefined }, 1],
   ])(
-    'is an answer that is not a board, %j: it stays unreadable on a 304, and is told once',
-    async (body) => {
+    'is an answer that is not a board, %j: it stays unreadable on a 304, told %i times in the console',
+    async (body, told) => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       const { store, last } = setup();
       store.board.start();
@@ -255,7 +256,7 @@ describe('a failure of the board', () => {
           count: 2,
         },
       });
-      expect(error.mock.calls.length).toBeLessThanOrEqual(1);
+      expect(error).toHaveBeenCalledTimes(told);
       await pass(BOARD_PERIOD_MS);
       await last('board').answer(200, board(2));
       expect(store.board.part()).toMatchObject({ data: { revision: 2 }, failure: null });
