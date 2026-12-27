@@ -27,6 +27,7 @@ describe('fromAmAlerts', () => {
       since: Date.parse('2026-11-15T09:30:00.000Z'),
       state: 'silenced',
       silencedBy: ['3f6e8a52-1c4d-4b7a-9e0f-2a5b6c7d8e9f'],
+      inhibitedBy: [],
       labels: alerts[0].labels,
     });
     expect(fromAmAlerts(alerts, DEFAULT_ALERT_RULES, null)[1].silencedBy).toEqual([]);
@@ -49,7 +50,7 @@ describe('fromAmAlerts', () => {
     expect('rack' in drained).toBe(false);
   });
 
-  it('an alert suppressed by an inhibition only is inhibited', () => {
+  it('an alert suppressed by an inhibition only is inhibited, and names its inhibitor', () => {
     const inhibited: AmAlertV2 = {
       ...alerts[1],
       status: {
@@ -59,7 +60,9 @@ describe('fromAmAlerts', () => {
         mutedBy: [],
       },
     };
-    expect(fromAmAlerts([inhibited], DEFAULT_ALERT_RULES, null)[0].state).toBe('inhibited');
+    const [alert] = fromAmAlerts([inhibited], DEFAULT_ALERT_RULES, null);
+    expect(alert.state).toBe('inhibited');
+    expect(alert.inhibitedBy).toEqual(['a4c9e2d17b3f5068']);
   });
 
   it('a silence wins over an inhibition', () => {

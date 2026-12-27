@@ -181,11 +181,12 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   function noteAlerts(read: AlertReads, now: number) {
-    const { alerts, ended } = lasting(read);
-    // The alerts of the first answer fired before it: no event, no notification.
+    const { alerts, ended, old } = lasting(read);
+    // The alerts of the first answer fired before it: no event, no notification. Nor for the old
+    // ones, which a restart of Alertmanager kept out of it.
     if (prev !== null) {
       const { fired, resolved } = transitionsOf(
-        prev,
+        [...prev, ...alerts.filter((a) => old.has(a.fp))],
         alerts,
         ended,
         toldAt,
