@@ -465,8 +465,7 @@ export function IssuePanel({
     () => body.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
     []
   );
-  // The drawer's title, which names it: Cosmos focuses it as the drawer opens, and gives no handle
-  // on it for later (docs/cosmos-ports.md).
+  // The drawer's title, which names it: Cosmos gives no handle on it (docs/cosmos-ports.md).
   const heading = useCallback(() => {
     const id = dialog()?.getAttribute('aria-labelledby');
     return id ? document.getElementById(id) : null;
@@ -480,7 +479,7 @@ export function IssuePanel({
     }),
     [node]
   );
-  // The heading takes the focus as a click on a row moves the panel, as it does when it opens.
+  // The heading takes the focus as the panel opens, and as a click on a row moves it.
   useLayoutEffect(() => focusHeading(heading()), [node, heading]);
   // Closed with no row to go back to (a filter or another page of the table hides it, or its item
   // ended), the page heading takes the focus rather than <body>: after the drawer's own return,
@@ -590,11 +589,9 @@ export function IssuePanel({
         side="end"
         width={PANEL_WIDTH}
         withBackdrop={false}
-        initialFocus="title"
         returnFocus={backToRow}
       >
-        {/* The title holds on one line: hovered, it reads whole. */}
-        <Drawer.Header title={<span title={title}>{title}</span>} onClose={onClose} />
+        <Drawer.Header title={title} onClose={onClose} />
         <Drawer.Body>
           <div ref={body} className="flex flex-col gap-6">
             {hosts === null ? (
