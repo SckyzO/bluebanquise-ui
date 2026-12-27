@@ -229,6 +229,9 @@ describe('factsOf', () => {
     expect(apart(NOW + 3 * MINUTE, NOW)).toEqual(['Started within 3 min of each other']);
     expect(apart(NOW, NOW + 3 * MINUTE + 1000)).toEqual(['Started within 4 min of each other']);
     expect(apart(NOW - (2 * HOUR + 10 * MINUTE), NOW)).toEqual(['Started over 2 h 10']);
+    // Older than the signal that names it, an alert about an old drain: the header has its age.
+    const { signals } = makeItem({ hosts: ['c001', 'c002'], start: NOW });
+    expect(when(makeItem({ hosts: ['c001', 'c002'], start: NOW - HOUR, signals }))).toEqual([]);
     expect(when(makeItem({ hosts: ['c001'] }))).toEqual([]);
     expect(when(makeItem({ hosts: ['c001', 'c002'], start: NOW, startIsFallback: true }))).toEqual(
       []

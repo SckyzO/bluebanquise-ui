@@ -320,14 +320,15 @@ No list gives these, so BBUI asks for them one host at a time, for an operator o
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------- |
 | Its page is open                            | Every 30 seconds                                                                           | Every 10 minutes                          | Every 5 seconds while the Console section shows, and every 30 while it fails |
 | It is in maintenance and Operations is open | At once, again when the summary or the list says something else of it, and every 5 minutes | Not read                                  | Not read                                                                     |
+| It is in error and Operations is open       | Its events only, as often                                                                  | Not read                                  | Not read                                                                     |
 
-A site without the probe configuration route answers it with a 404: BBUI asks again a minute later, then once an hour. The addresses come from the federator, at `/webui/cluster/api/hosts/<name>`, and the console from Operation. Past 100 hosts in maintenance, the first 100 by name are read, and Now says so. A host that no page shows any more is kept for 5 minutes.
+A site without the probe configuration route answers it with a 404: BBUI asks again a minute later, then once an hour. The addresses come from the federator, at `/webui/cluster/api/hosts/<name>`, and the console from Operation. Past 100 hosts in maintenance, the first 100 by name are read, and Now says so. The hosts in error are read in the places left among those 100, by name too. A host that no page shows any more is kept for 5 minutes.
 
 ### Starting it
 
 BBUI speaks plain http and the login is Basic, so the password travels with every request. Put BBUI behind the site's TLS proxy, as the packs are, on the same origin, and let nothing but the proxy reach BBUI's own port: whoever connects to it directly sends their password in clear.
 
-This example runs it on the management host, beside Apache and the tools. No release has live mode yet, and an older image ignores `BBUI_MODE` and starts the demo, so build the image first with `make image`. As root, make the directory of [the database](#the-database), then start BBUI:
+This example runs it on the management host, beside Apache and the tools. v0.2.0 is the first release with live mode: an older image ignores `BBUI_MODE` and starts the demo. The commands use the name that `make image` gives, `bluebanquise-ui:latest`. To run the release instead, write `ghcr.io/sckyzo/bluebanquise-ui:v0.2.0` in its place. As root, make the directory of [the database](#the-database), then start BBUI:
 
 ```bash
 install -d -o 1000 -g 1000 -m 0700 /var/lib/bluebanquise-ui
@@ -565,7 +566,7 @@ curl -u jdoe:jdoe-lab -H "$json" -X PUT -d '{"hosts": "c[017-018]", "take_over":
 
 `hosts` in the answer is what you took. The nodes that someone already holds are left out, with no error, and the answer is `null` when nothing was left to take. `"take_over": true` takes the others' nodes too.
 
-A claim lasts until its holder releases it, or until someone takes it over. BBUI does not end it when the nodes are back in production, so a script that takes nodes must release them, also when it fails.
+A claim lasts until its holder releases it, or until someone takes it over. BBUI does not end it when the nodes are back in production, so a script that takes nodes must release them, also when it fails. A later BBUI will end a claim itself, once all its nodes are in production with no alert. So do not use a claim to reserve healthy nodes, and read a 409 to a release as nothing left to release.
 
 **A release** answers 204 with no body. It lets go of your nodes among these, and answers 409 when none of them is yours:
 
@@ -595,44 +596,48 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 
 curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
-`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. The other addresses are for BBUI's own pages, and [`src/data/wire.ts`](src/data/wire.ts) describes them all.
+`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
+
+The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below, such as a 429 after too many failed logins. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+
+The other calls, `POST /journal` and the searches among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
 The limits:
 
-| What                   | At most                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------- |
-| The body of a request  | 1 MiB                                                                                 |
-| A node set             | 10,000 nodes, and 2048 characters in an address (the journal and the thread)          |
-| A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out |
-| A page of the journal  | 200 entries with `limit`, 50 without it                                               |
-| A note or a repair     | 1000 characters, on one line                                                          |
-| A part, serial, ticket | 100 characters each, on one line                                                      |
+| What                   | At most                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The body of a request  | 1 MiB                                                                                                                                |
+| A node set             | 10,000 nodes, 200,000 characters for the names of one element once written out, and 2048 characters in the address of `GET /journal` |
+| A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out                                                |
+| A page of the journal  | 200 entries with `limit`, 50 without it                                                                                              |
+| A note or a repair     | 1000 characters, on one line                                                                                                         |
+| A part, serial, ticket | 100 characters each, on one line                                                                                                     |
 
-BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML.
+BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML. After a 500, a 502 or a 504, or with no answer at all, you cannot tell whether a write was saved: read the journal before you send it again.
 
-| Status | Meaning                                                          |
-| ------ | ---------------------------------------------------------------- |
-| 400    | The body, a node set, a text or a parameter is not valid         |
-| 401    | No login, or a wrong one                                         |
-| 403    | The login is a viewer's                                          |
-| 404    | The cluster has no such node, or the API no such address         |
-| 405    | The address does not take this method                            |
-| 409    | A release of nodes that are not yours                            |
-| 413    | The body is over 1 MiB                                           |
-| 415    | A write without `Content-Type: application/json`                 |
-| 500    | `Internal error`: a fault of BBUI's. Its log says more           |
-| 503    | BBUI cannot answer now. What to do depends on the message, below |
+| Status | Meaning                                                                                                   |
+| ------ | --------------------------------------------------------------------------------------------------------- |
+| 400    | The body, a node set, a text or a parameter is not valid                                                  |
+| 401    | No login, or a wrong one                                                                                  |
+| 403    | The login is a viewer's                                                                                   |
+| 404    | The cluster has no such node, or the API no such address                                                  |
+| 405    | The address does not take this method                                                                     |
+| 409    | A release of nodes that are not yours                                                                     |
+| 413    | The body is over 1 MiB                                                                                    |
+| 415    | A write or a search without `Content-Type: application/json`                                              |
+| 500    | `Internal error`: a fault of BBUI's. Its log says more                                                    |
+| 503    | BBUI cannot answer now: see the messages below. With `"unconfirmed": true`, the write may have been saved |
 
 The messages of a 503:
 
 - `BBUI's database does not answer. Try again later.` Nothing was written: send it again later.
-- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice.
+- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice. This answer has `"unconfirmed": true` beside `error`, for a script to test. None of the other messages here has it.
 - `BBUI cannot read the cluster's host list. Try again later.` Nothing was written. BBUI asks the packs again after 30 seconds at the earliest, so wait that long. If it goes on, check [the packs' address](#the-packs-address).
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
 - `BBUI is checking too many logins at once. Try again in a few seconds.` Nothing was written. Wait the 5 seconds of its `Retry-After`, then send it again.
 - `BBUI is starting`: wait a few seconds.
 
-A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. Only the report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
+A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. A refused search prints none, since it writes nothing. The report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
 
 ### Hashing a password
 
@@ -968,7 +973,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 
 - Simulated data only, and no login in the demo. A [live site](#live-mode) has the login, and shows only what the packs, Alertmanager, Prometheus and the federator give. The browser keeps, in `localStorage`, the appearance, the preferences of the Profile page, the memory of the alerts already notified, the admin's config overrides and the simulated data sources, and the profile photo (`bbui.avatar`). Nothing else survives a reload.
 - On a live site, Now takes who started a maintenance, and why, from Supervision, for the first 100 hosts in maintenance by name. A maintenance that ends and another that starts on a host between two reads of the summary leaves the old author and reason on Now until the next read, 5 minutes at most. With no record of the repair, only a probe pass later than the start of the maintenance counts: a host just put in maintenance reads "Probe now" as its next step.
-- On a live site, a host that Now lists for a failed check has the age "unknown": no list of the packs says when the check failed, and the pages do not record it yet.
+- On a live site, the age of a failed check on Now comes from the events of its host. It reads "unknown" for a viewer, who may not read them, for a host past the 100 that BBUI reads, and for a check that began to fail when the host already had an error to acknowledge, since Supervision then writes no event. Hosts that fail the same check stay one row, however far apart they failed, with the age of the last one.
 - On a live site, the first time a list of a pack hangs, nothing of that pack is read for about 2 min 30: with one of Slurm's lists, whose pack refreshes every 30 s, its nodes are then gray for more than a minute. While the list goes on hanging, the pack's summary is read every 30 to 65 s. Its data can already be up to one refresh period old when it is read, so Slurm's nodes may still turn gray for a few seconds. With a list that refuses a login BBUI accepts, the summary is read every 10 minutes, and the nodes are gray for most of that time.
 - BBUI reads the summary of a pack every 30 seconds, and a host turns gray once its data is older than three refresh periods of its pack. With a refresh period under about 15 seconds, hosts can turn gray between two reads.
 - Notes, claims, the logbook, Operations' journal and the plans live in the simulated BBUI store, which resets with the cluster. Operations' journal holds only what was sent through BBUI: a command run from a shell leaves no entry there, and shows in the packs' AUDIT lines on Logs.

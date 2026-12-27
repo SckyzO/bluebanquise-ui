@@ -193,7 +193,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 |---|---|---|---|---|---|
 | Supervision | in maintenance | `maint:<by>:<reason>` | the reason ("DIMM B2 swap") | `maintenance.since` | none |
 | Alertmanager | `NodeDown`, firing or silenced | `alert:NodeDown` | "Node down" | the alert's `since` | critical |
-| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event that names the check, else first seen (below) | error |
+| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event, when it names the check, else first seen (below) | error |
 | Alertmanager | another alert with a `host` label, firing or silenced | `alert:<alertname>` | the alert name | the alert's `since` | its severity |
 | Slurm | down | `slurm:down:<reason>` | "Slurm: down, Not responding" | `slurmReasonAt`, else first seen (below) | error |
 | Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt`, else first seen | info |
@@ -225,7 +225,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 2. The first node starts a group. A node joins the current group when its time is at most `stormWindowMin` (5 minutes) after the group's first node. Otherwise it starts the next group (maintainer). The window is anchored on the first node, not chained, so a slow cascade over an hour does not become one row (my call).
 3. Maintenance groups the same way: same `by`, same reason, started within the window.
 
-**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check no `Error` event names, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
+**A signal with no time of its own** (a Slurm reason with no `reason_time`; a check the newest `Error` event does not name, as one that starts failing once the error is latched, since a latched host writes no new event) takes its **first seen** time: the snapshot time when the UI first saw it (my call). The UI sends the keys (`<host>|<cause>`) of such signals to the store whenever their set changes, on every revision of the board and at least every ten minutes, with the snapshot's `now`; the store keeps the first time of each key and drops a key a day after it was last sent, so a pack that goes stale for a while does not start the times over (section 11). Only an operator's or an admin's UI sends them: the keys carry Slurm reasons, and the store answers a viewer 403. So the time survives a re-render and a reload, is the same for two people, and comes from the world clock in the simulator. It goes into the window like any other time, so the rack rule applies to these signals too.
 
 **The rack rule** (maintainer). For each rack a group touches, the share is the group's nodes in that rack divided by every inventory host with that `rack`, whatever its type: a PDU takes them all (my call). In the simulator `r00` holds 40 service, storage, login and management hosts. A share strictly above `stormRackPercent` (75) names the group by the rack. The rule applies to issue groups only, never to maintenance items, and an issue keeps its rack name once someone takes it (my call):
 
@@ -235,7 +235,7 @@ Why: a maintenance says why someone took the node out; a node that is gone expla
 
 With 32 nodes per rack, 24 nodes is exactly 75% and is not named, 25 is. Nodes of the group outside the named racks show as "+ 3 nodes".
 
-An item's start is the earliest signal time of its nodes.
+**An item's age** (#333, 2026-12-27). A node is as old as its oldest signal with a known time, whichever signal gives the title: a node drained yesterday does not become new when the alert about the drain fires. An issue starts with the first signal that names it, or before when every node with a known time had an older signal: then from when the last of them did, so one old drain does not make a whole rack old. On a live site, where the lists give no time to a failed check, a group of them starts when its last node failed. With no time known, the age is "unknown". The grouping above and "New" still go by the signal that gives the title, and a maintenance starts at its own time.
 
 **Its row** is keyed by its folded node set, the DataTable `rowKey`: a node is in one row at most, and a cause carries free text. The panel's URL holds one node, `?issue=c129`: a node is in one item at most, so the node finds its item after any regrouping. When that node is in no item any more, the panel says "This issue is over" with its last title, as Alerts' panel says an alert is gone.
 
@@ -590,8 +590,8 @@ Three reads, each for one use (my call):
 | Read | For | Who |
 |---|---|---|
 | `GET /api/v1/board?today=<ISO>` | Now, the band, the Overview tiles: exactly what they need | Everyone, filtered by role |
-| `GET /api/v1/thread?hosts=<set>&since=<ISO>` | The panel's thread: entries on those nodes since then, oldest first, at most 200 | Operators; 403 for a viewer |
-| `GET /api/v1/journal?…` | The Journal tab only, paged | Operators; 403 for a viewer |
+| `POST /api/v1/thread/search` with `{ hosts, since }` | The panel's thread: entries on those nodes since then, the 200 newest, oldest first | Operators; 403 for a viewer |
+| `POST /api/v1/journal/search` with the filters | The Journal tab only, paged | Operators; 403 for a viewer |
 
 **The board** is light: no page, no search. `today` is midnight in the user's zone. The answer carries `ETag: "<revision>-<today>-<user>-<role>-<minute>"`, and the client reads it with every refresh with `If-None-Match`: the store answers 304 while none of them moves, so it updates when the revision changes, and once a minute as its windows (`back`, `since_last_visit`) slide. For a viewer every `text`, `title` and `reason` is null, and `first_seen` is empty, as its keys carry Slurm reasons: who, when, node and kind stay, so Last update and Back today work for viewers without the journal, and their untimed ages fall back to the snapshot's time.
 
@@ -606,8 +606,8 @@ export interface BbuiBoard {
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
-  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
-  last_updates: Record<string, BbuiBoardEntry>;
+  /** The newest entry on each node in the last 7 days, newest first. `hosts` has the nodes it is the newest on, so a node is in one entry only. An item's last update. */
+  last_updates: BbuiBoardEntry[];
   /** End maintenance and Resume entries since the earlier of `today` and the last visit, 7 days at most. */
   back: (BbuiBoardEntry & { title: string | null })[];
   /** Entries written by someone else since the last visit, or in the last 24 hours with none. */
@@ -645,7 +645,7 @@ export interface BbuiPlan {
   /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }
-/** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */
+/** `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. `GET /api/v1/journal?…` answers the same, for scripts. `POST /api/v1/thread/search` answers `{ entries, more }`, oldest first: `more` is true when older ones were left out. */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
   total: number;

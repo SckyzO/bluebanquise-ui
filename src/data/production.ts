@@ -104,7 +104,10 @@ export function maintenanceTail(
   return `${since === null ? '' : ` since ${when(since)}`}${by === '' ? '' : ` by ${by}`}`;
 }
 
-/** How many hosts in maintenance a live site reads, the first by name: each takes two requests. */
+/**
+ * How many hosts a live site reads for Now: those in maintenance, the first by name, two requests
+ * each, then in the places left those in error, one each.
+ */
 export const MAINTENANCE_MAX = 100;
 
 /**
@@ -215,6 +218,20 @@ export function noFreshData(
   if (since === 'notWatched') return title ? `${name}: does not watch this host` : NOT_WATCHED;
   const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
+}
+
+/**
+ * Why a pack with no fresh data says nothing of the host. With nothing of what Supervision says of
+ * it, the read that gave nothing says why: "Your account cannot read Supervision."
+ */
+export function staleText(
+  { host, supervision, reads }: HostDetail,
+  { pack, since }: { pack: PackId; since: LastData },
+  when: (t: number) => string
+): string {
+  return pack === 'supervision' && supervision === null
+    ? noHostDataText(host, reads.supervision)
+    : noFreshData(pack, since, when);
 }
 
 export type StepId = 'drain' | 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';

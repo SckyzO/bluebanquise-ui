@@ -116,6 +116,9 @@ describe('isNewSince', () => {
     expect(isNewSince(makeItem({ start: VISIT - MINUTE }), VISIT)).toBe(false);
     // A start that is the snapshot's time, for want of one, says nothing of when it started.
     expect(isNewSince(makeItem({ start: NOW, startIsFallback: true }), VISIT)).toBe(false);
+    // A node drained long before the visit that goes down after it: old, and news.
+    const { signals } = makeItem({ start: VISIT + MINUTE });
+    expect(isNewSince(makeItem({ start: VISIT - 20 * HOUR, signals }), VISIT)).toBe(true);
     // A maintenance is planned work, not news.
     expect(isNewSince(makeItem({ kind: 'maintenance', start: VISIT + MINUTE }), VISIT)).toBe(false);
   });

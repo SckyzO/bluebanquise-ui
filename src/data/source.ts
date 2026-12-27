@@ -178,8 +178,11 @@ export interface DataSource {
   getSnapshot(): Snapshot;
   /** `loading` until the host list has answered, then null for a host it does not have. */
   hostDetail(name: string): HostRead;
-  /** Reads these hosts until the returned function is called. A viewer's call reads nothing. */
-  watchHosts(names: readonly string[], depth: 'page' | 'maintenance'): () => void;
+  /**
+   * Reads these hosts until the returned function is called: all of each for its page, what Now
+   * says of those in maintenance, or the events of those in error. A viewer's call reads nothing.
+   */
+  watchHosts(names: readonly string[], depth: 'page' | 'maintenance' | 'error'): () => void;
   /**
    * Follows a host's console until the returned function is called: `onChange` gets what there is
    * of the log so far after each answer, with the same `lines` when it brought no text, and after
@@ -238,13 +241,13 @@ export interface DataSource {
     q: { host: string; lines: RuleLine[]; rangeMs: number; end: number } & Abandonable
   ): Promise<ReadonlySet<string>>;
   /**
-   * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
-   * who reads no free text (phase 2: 403).
+   * `POST /api/v1/journal/search`: a page of what was done through BBUI, newest first. Rejects for a
+   * viewer, who reads no free text (phase 2: 403).
    */
   queryJournal(q: JournalQuery): Promise<JournalPage>;
   /**
-   * `GET /api/v1/thread?hosts=<set>&since=<ISO>`: the entries on those nodes since then, the 200
-   * newest, oldest first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
+   * `POST /api/v1/thread/search`: the entries on those nodes since then, the 200 newest, oldest
+   * first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
    */
   queryThread(hosts: string[], since: number): Promise<JournalThread>;
   /**

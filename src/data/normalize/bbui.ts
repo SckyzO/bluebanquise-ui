@@ -182,16 +182,11 @@ export function fromBbuiBoard(wire: BbuiBoard): Board {
   }
   const claimByHost = new Map<string, Claim>();
   for (const c of claims) for (const name of c.hosts) claimByHost.set(name, c);
-  // One entry is the last update of every host of its set: read it once, by its id.
-  const read = new Map<string, BoardEntry | null>();
+  // An entry lists the hosts it is the last update of: they share it.
   const lastUpdates = new Map<string, BoardEntry>();
-  for (const [name, e] of Object.entries(wire.last_updates)) {
-    let entry = read.get(e.id);
-    if (entry === undefined) {
-      entry = boardEntryOf(e);
-      read.set(e.id, entry);
-    }
-    if (entry !== null) lastUpdates.set(name, entry);
+  for (const e of wire.last_updates) {
+    const entry = boardEntryOf(e);
+    if (entry !== null) for (const name of entry.hosts) lastUpdates.set(name, entry);
   }
   const back: Board['back'] = [];
   for (const e of wire.back) {

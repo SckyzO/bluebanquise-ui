@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StoreError } from '../../src/store/errors';
+import { StoreError, Unconfirmed } from '../../src/store/errors';
 import { createWorld } from '../../src/sim/world';
 import { startClock } from './clock';
 import {
@@ -95,6 +95,27 @@ describe('the lab store', () => {
     ]);
   });
 
+  it('logs a write that may have been saved as such, with what was lost', async () => {
+    const lost = [
+      new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') }),
+      new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+      new Error('BBUI answered 502'),
+    ];
+    for (const cause of lost) {
+      const unsure = (user: string): BbuiWrites => ({
+        ...bbui(user),
+        claim: () => Promise.reject(new Unconfirmed(cause)),
+      });
+      labStore(ref.get, unsure, log).claim(['g042'], 'jdoe', false);
+    }
+    await vi.waitFor(() => expect(logged).toHaveLength(3));
+    expect(logged).toEqual([
+      "BBUI did not confirm jdoe's claim on g042: fetch failed: connect ECONNREFUSED",
+      "BBUI did not confirm jdoe's claim on g042: timed out after 10000 ms",
+      "BBUI did not confirm jdoe's claim on g042: BBUI answered 502",
+    ]);
+  });
+
   it('logs a claim that takes nothing, and not one that does', async () => {
     const held = (user: string): BbuiWrites => ({ ...bbui(user), claim: async () => [] });
     labStore(ref.get, bbui, log).claim(['g041'], 'jdoe', false);
@@ -148,6 +169,14 @@ describe("BBUI's store for the lab", () => {
     expect(await store.claim(['g042'], false)).toEqual(['g042']);
     const authorization = `Basic ${btoa('jdoe:jdoe-lab')}`;
     expect(asked).toEqual([{ url: '/webui/bbui/api/v1/claims', method: 'PUT', authorization }]);
+  });
+
+  it('gives up a read when its caller does', async () => {
+    const { port } = server.address() as AddressInfo;
+    const store = bbuiStore(`http://127.0.0.1:${port}`)('jdoe');
+    const read = Promise.resolve(store.host('g042', AbortSignal.abort()));
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    expect(asked).toEqual([]);
   });
 });
 

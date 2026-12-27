@@ -355,7 +355,10 @@ export interface Board {
   plans: Plan[];
   /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };
-  /** By host: the newest entry on it in the last 7 days. */
+  /**
+   * By host: the newest entry on it in the last 7 days. The entry's `hosts` are the nodes it is the
+   * newest on, not its whole set.
+   */
   lastUpdates: ReadonlyMap<string, BoardEntry>;
   /** The returns to production since the earlier of today and the last visit, newest first. */
   back: (BoardEntry & { title: string | null })[];

@@ -8,6 +8,7 @@ import type { ScenarioStore } from '../../src/sim/scenarios';
 import { drain, resume } from '../../src/sim/slurm-actions';
 import { ack, maintStart, maintStop, probe } from '../../src/sim/supervision';
 import type { World } from '../../src/sim/world';
+import { Unconfirmed } from '../../src/store/errors';
 import type { StoreOperations } from '../../src/store/operations';
 import { describeError } from './health';
 import type { WorldRef } from './world';
@@ -51,10 +52,11 @@ export type BbuiWrites = Pick<StoreOperations, 'claim' | 'addLogbookEntry'>;
  */
 export const bbuiStore = (url: string) => (user: string) =>
   createStoreHttp(async (path, init) => {
+    const timeout = AbortSignal.timeout(BBUI_TIMEOUT_MS);
     const response = await fetch(`${url}/webui/bbui/api/v1/${path}`, {
       ...init,
       headers: { ...init.headers, Authorization: `Basic ${btoa(`${user}:${user}-lab`)}` },
-      signal: AbortSignal.timeout(BBUI_TIMEOUT_MS),
+      signal: init.signal ? AbortSignal.any([timeout, init.signal]) : timeout,
     });
     return {
       status: response.status,
@@ -65,9 +67,9 @@ export const bbuiStore = (url: string) => (user: string) =>
 
 /**
  * The scenarios' store writes. The claim and the logbook entry go to BBUI, as the user `bbui` is
- * given. A step does not wait: they are sent, what they give is not known yet, and a refusal, or a
- * claim that takes nothing, is one line of the log. The plan stays in the world's simulated store:
- * BBUI has none yet.
+ * given. A step does not wait: they are sent, what they give is not known yet, and a refusal, a
+ * write that may have been saved, or a claim that takes nothing, is one line of the log. The plan
+ * stays in the world's simulated store: BBUI has none yet.
  */
 export function labStore(
   world: () => World,
@@ -78,7 +80,10 @@ export function labStore(
     try {
       await write();
     } catch (error) {
-      log(`BBUI did not take ${what}: ${describeError(error, BBUI_TIMEOUT_MS)}`);
+      const isUnsure = error instanceof Unconfirmed;
+      // What was lost says more than the sentence written for the pages.
+      const why = describeError(isUnsure ? error.cause : error, BBUI_TIMEOUT_MS);
+      log(`BBUI did not ${isUnsure ? 'confirm' : 'take'} ${what}: ${why}`);
     }
   }
   return {
