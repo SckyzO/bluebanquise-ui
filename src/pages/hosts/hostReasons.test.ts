@@ -191,6 +191,12 @@ describe('reasonsOf, with no signal', () => {
     ],
     ['old data of Slurm, last', node({ slurm: 'unknown' }), {}, 'No fresh data from Slurm'],
     [
+      'nothing of old data that is not what puts the host aside',
+      node({ supervision: 'error', slurm: 'unknown' }),
+      {},
+      null,
+    ],
+    [
       'not a Slurm that the state does without',
       { ...node({ slurm: 'unknown' }), fed: 'unknown' },
       silent('slurm'),

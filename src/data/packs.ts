@@ -16,7 +16,7 @@ export const hasSupervision = (s: Snapshot) => isInstalled(s.sources.supervision
 export const hasOperation = (s: Snapshot) => isInstalled(s.sources.operation);
 export const hasSlurm = (s: Snapshot) => isInstalled(s.sources.slurm);
 
-const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
+export const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
 
 /** The read of the summary of each pack, and what it asks. Empty for a pack that is not installed. */
 export const SUMMARY_READS = PACKS.map(

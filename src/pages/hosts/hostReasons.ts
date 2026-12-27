@@ -6,7 +6,7 @@ import { POWER_LABEL, powerCellState } from '../../components/mapLayers';
 import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { Host, PackId, Snapshot } from '../../data/model';
-import { isInstalled, isLeftOut } from '../../data/packs';
+import { isInstalled, isLeftOut, PACKS } from '../../data/packs';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { itemsOf } from '../operations/issues';
 import type { Item } from '../operations/types';
@@ -21,8 +21,6 @@ export interface HostReason {
 type Reasons = ReadonlyMap<string, HostReason>;
 type States = Pick<Snapshot, 'hosts' | 'sources' | 'reads'>;
 
-const PACKS: readonly PackId[] = ['supervision', 'operation', 'slurm'];
-
 /** Why a host that no signal names is not OK, by the packs its state counts. */
 function unnamedReason(host: Host, { sources, reads }: States): string | null {
   const counts = (pack: PackId) =>
@@ -32,6 +30,7 @@ function unnamedReason(host: Host, { sources, reads }: States): string | null {
     return `No data yet from ${PACK_NAMES.supervision}`;
   }
   if (host.neverProbed) return 'Never probed';
+  if (host.fed !== 'unknown') return null;
   const old = PACKS.find((pack) => counts(pack) && host.packs[pack] === 'unknown');
   return old === undefined ? null : `No fresh data from ${PACK_NAMES[old]}`;
 }
@@ -73,8 +72,9 @@ function keepLast(): (next: Reasons) => Reasons {
 }
 
 /**
- * `reasonsOf` the snapshot, from the items as `useOperations` computes them. The same object until a
- * reason changes: a tick of the clock does not draw the table again.
+ * `reasonsOf` the snapshot, from the items as `useOperations` computes them. Its component renders
+ * at every tick of the clock, but the Map is the same object until a reason changes: what is
+ * memoized on it is kept.
  */
 export function useHostReasons(): Reasons {
   const snapshot = useSnapshot(selectSnapshot);
