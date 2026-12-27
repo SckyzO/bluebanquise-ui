@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { onlyOwnHost, SITUATIONS } from './federator.ts';
-import { expectedCases } from './situation.ts';
+import { Client } from '../client.ts';
+import { BBUI_ANSWERS } from '../rule.ts';
+import { expectedOf, onlyOwnHost, readRule, SITUATIONS } from './federator.ts';
 
 const casesOf = ({ first = [], cases = [] }: (typeof SITUATIONS)[number]) => [...first, ...cases];
 
@@ -17,11 +18,13 @@ it('asks about the host of the same name on both sides', () => {
     ['gpu', 'g001', 'g001'],
     ['management', 'mg1', 'mg1'],
     ['protocol', 'c001', 'c001'],
+    // Last: a page that has changed stops what follows.
+    ['page', 'c001', 'c001'],
   ]);
 });
 
 it("expects every case: the AUDIT line of each write, or none, and the case's host in each list", () => {
-  const expected = expectedCases(SITUATIONS);
+  const expected = expectedOf(SITUATIONS);
   for (const s of SITUATIONS) {
     for (const c of casesOf(s)) {
       const { method, status, keep } = c.step;
@@ -34,6 +37,7 @@ it("expects every case: the AUDIT line of each write, or none, and the case's ho
     }
   }
   expect(expected.get('compute/hosts')).toEqual({ status: 200, parts: ['answer'], listed: true });
+  expect(expected.get('page/rule')).toEqual({ parts: ['answer'] });
   expect(expected.get('protocol/hosts-form')).toEqual({ status: 415, parts: ['answer', 'audit'] });
 });
 
@@ -43,4 +47,12 @@ it("keeps the case's host of the list, and says whether the names came sorted", 
   expect(onlyOwnHost({ hosts: [a, b] }, 'a')).toEqual({ hosts: [a], sorted: true });
   // A field that upstream adds is still seen.
   expect(onlyOwnHost({ hosts: [a], more: 1 }, 'a')).toEqual({ hosts: [a], sorted: true, more: 1 });
+});
+
+it("records the rule once, in a situation of its own: BBUI's answers on the lab's side", async () => {
+  const client = new Client('lab', 'http://nowhere.invalid');
+  for (const situation of SITUATIONS) await readRule(client, situation, situation.lab.host);
+  expect(client.seen).toEqual([
+    { case: 'page/rule', part: 'answer', host: 'c001', body: { state: BBUI_ANSWERS } },
+  ]);
 });

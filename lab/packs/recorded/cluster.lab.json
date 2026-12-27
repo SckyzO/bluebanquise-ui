@@ -635,6 +635,34 @@
         "location": "http://apache/webui/cluster/"
       },
       "body": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://"
+    },
+    {
+      "case": "page/rule",
+      "part": "answer",
+      "host": "c001",
+      "body": {
+        "state": [
+          "none: unknown",
+          "maintenance: maintenance",
+          "error: error",
+          "maintenance + error: maintenance",
+          "unknown: unknown",
+          "maintenance + unknown: maintenance",
+          "error + unknown: error",
+          "maintenance + error + unknown: maintenance",
+          "ok: ok",
+          "maintenance + ok: maintenance",
+          "error + ok: error",
+          "maintenance + error + ok: maintenance",
+          "unknown + ok: unknown",
+          "maintenance + unknown + ok: maintenance",
+          "error + unknown + ok: error",
+          "maintenance + error + unknown + ok: maintenance",
+          "0 s old, read every 30 s: fresh",
+          "90 s old, read every 30 s: fresh",
+          "91 s old, read every 30 s: old"
+        ]
+      }
     }
   ],
   "failure": null

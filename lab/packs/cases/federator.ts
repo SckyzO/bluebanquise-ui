@@ -1,7 +1,9 @@
 // What the comparison asks of the federator, whose address is `cluster`: the inventory that its role
 // rendered, read when it starts. It only reads: no case sets a fault or waits for anything.
 import type { Client } from '../client.ts';
-import type { Case, Situation } from './situation.ts';
+import type { Expected } from '../report.ts';
+import { answersOf, BBUI_ANSWERS } from '../rule.ts';
+import { expectedCases, type Case, type Situation } from './situation.ts';
 import { get, ofHost, to } from './steps.ts';
 import { reset } from '../world.ts';
 
@@ -82,4 +84,27 @@ export const SITUATIONS: Situation<Client>[] = [
     { name: 'webui', step: get('/..', 302) },
     { name: 'webui-no-slash', step: get('/../../webui', 302) },
   ]),
+  // readRule's, and the last: a page that has changed stops what comes after it.
+  on('page', 'c001', []),
 ];
+
+/**
+ * In the situation `page`, records what the rule of the general state answers: the one of the real
+ * federator's page, and BBUI's for the lab, which has no such page.
+ */
+export async function readRule(
+  c: Client,
+  { name }: Situation<Client>,
+  host: string
+): Promise<void> {
+  if (name !== 'page') return;
+  const state =
+    c.side === 'real'
+      ? answersOf(await c.text('/'), await c.text('/static/bluebanquise-webui.js'))
+      : BBUI_ANSWERS;
+  c.seen.push({ case: 'page/rule', part: 'answer', host, body: { state } });
+}
+
+/** With the rule: a run where neither side read it would show no difference. */
+export const expectedOf = (situations: Situation<Client>[]): Map<string, Expected> =>
+  expectedCases(situations).set('page/rule', { parts: ['answer'] });

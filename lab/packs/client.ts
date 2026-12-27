@@ -85,7 +85,7 @@ export class Client {
     this.#base = base;
   }
 
-  async #ask(host: string, step: Step): Promise<Answer> {
+  async #fetch(host: string, step: Step): Promise<Response> {
     const { user = 'jdoe' } = step;
     const json = step.jsonOf ? step.jsonOf(host) : step.json;
     const headers: Record<string, string> = { ...step.headers };
@@ -101,13 +101,17 @@ export class Client {
       body = typeof json === 'string' ? json : JSON.stringify(json);
       headers['Content-Type'] = 'application/json';
     }
-    const res = await fetch(this.#base + step.path(host, this.seen), {
+    return fetch(this.#base + step.path(host, this.seen), {
       method: step.method,
       headers,
       body,
       redirect: 'manual',
       signal: AbortSignal.timeout(REQUEST_MS),
     });
+  }
+
+  async #ask(host: string, step: Step): Promise<Answer> {
+    const res = await this.#fetch(host, step);
     const text = await res.text();
     const kept = HEADERS.flatMap((name) => {
       const value = res.headers.get(name);
@@ -130,6 +134,13 @@ export class Client {
       );
     }
     return body;
+  }
+
+  /** A page or a script, whole: an answer keeps the start only. Records nothing. */
+  async text(path: string): Promise<string> {
+    const res = await this.#fetch('', { method: 'GET', path: () => path, status: 200 });
+    if (res.status !== 200) throw new Error(`GET ${path}: ${res.status}, 200 expected`);
+    return res.text();
   }
 
   /** A form that both sides refuse with an AUDIT line: it marks their logs. */

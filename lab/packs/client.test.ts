@@ -43,6 +43,22 @@ afterEach(() => new Promise((done) => server.close(done)));
 
 const client = () => new Client('real', base);
 
+describe('text', () => {
+  it('gives a page whole, where an answer keeps its start', async () => {
+    const page = 'x'.repeat(5000);
+    handler = (_req, res) => void res.writeHead(200, { 'Content-Type': 'text/html' }).end(page);
+    const c = client();
+    expect(await c.text('/')).toBe(page);
+    expect(c.seen).toEqual([]);
+    expect(got).toEqual(['GET /']);
+  });
+
+  it('rejects another status than 200', async () => {
+    handler = (_req, res) => json(res, 503, {});
+    await expect(client().text('/static/x.js')).rejects.toThrow('GET /static/x.js: 503');
+  });
+});
+
 describe('run', () => {
   it('records the status, the body and the headers that are compared, and follows no redirect', async () => {
     handler = (_req, res) =>

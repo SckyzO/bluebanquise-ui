@@ -1,5 +1,9 @@
 // The packs that make lab-packs compares, in the order it asks them. A new one is an entry here.
-import { SITUATIONS as FEDERATOR_SITUATIONS } from './cases/federator.ts';
+import {
+  expectedOf as federatorExpected,
+  readRule,
+  SITUATIONS as FEDERATOR_SITUATIONS,
+} from './cases/federator.ts';
 import { SITUATIONS as OPERATION_SITUATIONS, withoutConsoles } from './cases/operation.ts';
 import { SITUATIONS as SLURM_SITUATIONS } from './cases/slurm.ts';
 import { askPack, expectedCases, type PackCases } from './cases/situation.ts';
@@ -12,8 +16,13 @@ export const PACKS: readonly PackCases[] = [
   {
     pack: 'cluster',
     ask: (side) =>
-      askPack('cluster', new Client(side, `${WEBUI[side]}/cluster`), FEDERATOR_SITUATIONS),
-    expected: expectedCases(FEDERATOR_SITUATIONS),
+      askPack(
+        'cluster',
+        new Client(side, `${WEBUI[side]}/cluster`),
+        FEDERATOR_SITUATIONS,
+        readRule
+      ),
+    expected: federatorExpected(FEDERATOR_SITUATIONS),
     exceptions: FEDERATOR,
   },
   {
