@@ -188,16 +188,14 @@ function alertSignal(a: Alert, hostDown: boolean, silenceEnds: ReadonlyMap<strin
 const CHECK = 'check:';
 const LATCHED = `${CHECK}latched`;
 
-/** When a check last failed, by the newest Error event that names it. */
-const failedAt = (check: string, errors: readonly SupervisionError[]) =>
-  errors.find((e) => e.checks.includes(check))?.ts;
-
 /**
- * When a check failed, for an age: by the newest Error event, the one that latched the error. An
- * older event that names it is of a failure settled since. Undefined when it does not name it.
+ * When a check failed: by the newest Error event, the one that latched the error. An older event
+ * that names it is of a failure settled since. Undefined when the newest does not name it.
  */
-const latchedOn = (check: string, errors: readonly SupervisionError[]) =>
-  failedAt(check, errors.slice(0, 1));
+const latchedOn = (check: string, errors: readonly SupervisionError[]) => {
+  const newest = errors.at(0);
+  return newest?.checks.includes(check) ? newest.ts : undefined;
+};
 
 /** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
 function checkTitle(id: string): string {
@@ -207,8 +205,8 @@ function checkTitle(id: string): string {
 
 /**
  * The first check that fails, in the pack's order; with none failing now, a latched error takes the
- * first check its newest Error event names, else `check:latched`. A check's time is the newest
- * Error event that names it: one that fails after the error latched has none of its own.
+ * first check its newest Error event names, else `check:latched`. A check's time is that
+ * of the newest Error event, when it names it: one that fails after the error latched has none.
  */
 function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
   if (h.failed.length === 0 && !h.latched) return null;
@@ -223,7 +221,7 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
     also: name,
     chip: 'Error',
     rank: 1,
-    at: (id === undefined ? newest?.ts : failedAt(id, errors)) ?? null,
+    at: (id === undefined ? newest?.ts : latchedOn(id, errors)) ?? null,
     silencedUntil: null,
     summary: null,
     hostDown: false,

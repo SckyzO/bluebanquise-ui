@@ -498,14 +498,12 @@ describe('signals', () => {
     expect(timesOf({ hosts: [c145], events, board: seen })).toEqual([
       [NOW - 2 * MINUTE, NOW - 41 * MINUTE],
     ]);
-    // An older event that names it times it, not its age: the error has latched since.
+    // An older event that names it is of a failure settled since: it does not time it.
     const named = [
       ...events,
       errorEvent('c145', NOW - 5 * HOUR, ['check_bmc', 'ssh_check_dmesg_errors']),
     ];
-    expect(timesOf({ hosts: [c145], events: named })).toEqual([
-      [NOW - 5 * HOUR, NOW - 41 * MINUTE],
-    ]);
+    expect(timesOf({ hosts: [c145], events: named })).toEqual([[NOW, NOW - 41 * MINUTE]]);
   });
 
   it('[supervision] ssh_check_dmesg_errors and [jdoe] ssh_check_dmesg_errors are one cause', () => {
@@ -710,6 +708,18 @@ describe('the age of a node', () => {
     expect(ages({ hosts: failing('check_bmc', 'ssh_check_services'), events: swapped })).toEqual([
       ['BMC answers (bmc)', NOW - HOUR, false],
     ]);
+  });
+
+  it('waits for its first-seen time when only a settled failure names its check', () => {
+    const { snapshot, items } = run({
+      hosts: [makeHost('c017', { latched: true, failed: ['check_bmc'] })],
+      events: [
+        errorEvent('c017', NOW - 120 * HOUR, ['check_bmc']),
+        errorEvent('c017', NOW - HOUR, ['ssh']),
+      ],
+    });
+    expect(items).toMatchObject([{ start: NOW, startIsFallback: true }]);
+    expect(untimedKeys(snapshot)).toEqual(['c017|check:check_bmc']);
   });
 
   it('of one in maintenance is that of the maintenance', () => {

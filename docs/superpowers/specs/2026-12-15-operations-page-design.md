@@ -193,7 +193,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 |---|---|---|---|---|---|
 | Supervision | in maintenance | `maint:<by>:<reason>` | the reason ("DIMM B2 swap") | `maintenance.since` | none |
 | Alertmanager | `NodeDown`, firing or silenced | `alert:NodeDown` | "Node down" | the alert's `since` | critical |
-| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event that names the check, else first seen (below) | error |
+| Supervision | a failed or latched check | `check:<id>` | "Kernel errors (`dmesg`)" | the newest `Error` event, when it names the check, else first seen (below) | error |
 | Alertmanager | another alert with a `host` label, firing or silenced | `alert:<alertname>` | the alert name | the alert's `since` | its severity |
 | Slurm | down | `slurm:down:<reason>` | "Slurm: down, Not responding" | `slurmReasonAt`, else first seen (below) | error |
 | Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt`, else first seen | info |

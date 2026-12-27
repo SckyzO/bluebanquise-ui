@@ -59,16 +59,16 @@ describe('the last update of a row whose nodes failed days apart', () => {
         slurmReason: '[jdoe] ssh',
         slurmReasonAt: drainedAt,
       });
-    const lastUpdate = (drainedAt: number) => {
+    const lastUpdate = (drainedAt: number, firstFailedAt: number | null = NOW - 72 * HOUR) => {
       const hosts = [failing('c001', drainedAt), makeHost('c002', { failed: ['ssh'] })];
       const snapshot = makeSnapshot({ hosts });
-      const failedAt = [NOW - 72 * HOUR, NOW - 2 * MINUTE];
+      const failedAt = [firstFailedAt, NOW - 2 * MINUTE];
       const details = new Map<string, HostDetail>(
         hosts.map((h, i) => [
           h.name,
           {
             ...maintenanceDetail(h, { since: null, by: '', reason: '' }),
-            events: [errorEvent(h.name, failedAt[i]!, ['ssh'])],
+            events: failedAt[i] === null ? [] : [errorEvent(h.name, failedAt[i]!, ['ssh'])],
           },
         ])
       );
@@ -80,6 +80,8 @@ describe('the last update of a row whose nodes failed days apart', () => {
     };
     expect(lastUpdate(NOW - 48 * HOUR)).toMatchObject({ entryKind: 'drain', by: 'jdoe' });
     expect(lastUpdate(NOW - 80 * HOUR)).toBeNull();
+    // Its events are not read: nothing says that the drain is from before.
+    expect(lastUpdate(NOW - 48 * HOUR, null)).toMatchObject({ entryKind: 'drain', by: 'jdoe' });
   });
 });
 

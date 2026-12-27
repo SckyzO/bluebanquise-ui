@@ -269,8 +269,8 @@ type EntryUpdate = Extract<LastUpdate, { kind: 'entry' }>;
 /**
  * The newest of what the board last wrote on each node and of a drain a person set, never one
  * older than both the item and the signal that puts the node in it: that one is about something
- * else. An item whose start is the snapshot's time sets no bound: its newest counts. Now never reads
- * the paged journal.
+ * else. Nothing bounds a node whose signal has no known time: its newest counts. Now never reads the
+ * paged journal.
  */
 function entryUpdate(
   item: Item,
@@ -281,8 +281,8 @@ function entryUpdate(
 ): EntryUpdate | null {
   let newest: EntryUpdate | null = null;
   const keep = (name: string, update: EntryUpdate) => {
-    const from = Math.min(item.start, item.signals.get(name)?.since ?? item.start);
-    const current = item.startIsFallback || update.at >= from;
+    const since = item.signals.get(name)?.since ?? null;
+    const current = since === null || update.at >= Math.min(item.start, since);
     if (current && (newest === null || update.at > newest.at)) newest = update;
   };
   for (const name of hosts) {
