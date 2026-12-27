@@ -1,7 +1,7 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import { checkShort } from '../../data/checks';
 import type { Alert, Maintenance, PackId, ProbeResult } from '../../data/model';
-import { SEVERITY_RANK } from '../../data/systemStates';
+import { worstFirst } from '../../data/systemStates';
 import {
   dataAt,
   inMaintenance,
@@ -68,9 +68,7 @@ export function attentionRows(input: HostInput): AttentionRow[] {
 
   if (!stale('operation') && host.power === 'bmc') rows.push({ kind: 'bmc' });
 
-  const firing = alerts
-    .filter((a) => a.state === 'firing')
-    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since);
+  const firing = worstFirst(alerts.filter((a) => a.state === 'firing'));
   for (const alert of firing.slice(0, ALERT_ROWS)) rows.push({ kind: 'alert', alert });
   if (firing.length > ALERT_ROWS)
     rows.push({ kind: 'moreAlerts', count: firing.length - ALERT_ROWS });

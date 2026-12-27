@@ -10,6 +10,7 @@ import type {
   BbuiHostRecord,
   BbuiJournalPage,
   BbuiLogbookPost,
+  BbuiRecords,
   BbuiThread,
 } from '../../src/data/wire';
 import { boardFrom, buildBoard, oldestTimeOut } from '../../src/store/board';
@@ -34,7 +35,7 @@ import {
 import { NO_FIELDS, type StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { firstSeenChange } from '../../src/store/firstSeen';
-import { hostRecord, journalPage, threadOf } from '../../src/store/reads';
+import { hostRecord, journalPage, newestRecords, threadOf } from '../../src/store/reads';
 import { needReader, needWriter } from '../../src/store/roles';
 import type { Reads, Repository, Writes } from '../db/repository';
 import { NoInventory, type Inventory } from './inventory';
@@ -54,6 +55,7 @@ export type ServerStore = {
   board(who: Caller, today: number): Promise<BbuiBoard>;
   journal(who: Caller, q: JournalQuery): Promise<BbuiJournalPage>;
   thread(who: Caller, hosts: string[], since: number): Promise<BbuiThread>;
+  records(who: Caller, hosts: string[]): Promise<BbuiRecords>;
   addNote(who: Caller, hosts: string[], text: string): Promise<StoreEntry>;
   addLogbookEntry(who: Caller, host: string, entry: BbuiLogbookPost): Promise<StoreEntry>;
   recordAction(who: Caller, record: ActionRecord): Promise<StoreEntry>;
@@ -184,6 +186,11 @@ export function createServerStore(deps: {
     async thread(who, hosts, since) {
       needReader(who);
       return threadOf(await repository.entriesOn(hosts, since), hosts, since);
+    },
+
+    async records(who, hosts) {
+      needReader(who);
+      return newestRecords(await repository.entriesOn(hosts), hosts);
     },
 
     addNote: (who, hosts, text) =>

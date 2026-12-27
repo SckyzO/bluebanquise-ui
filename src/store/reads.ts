@@ -1,10 +1,16 @@
-// The store's reads over its records: a host's record, the Journal tab's page and an issue's
-// thread.
+// The store's reads over its records: a host's record, the Journal tab's page, an issue's thread
+// and the newest record of many hosts.
 import { chipOf } from '../data/journalKinds';
 import type { JournalQuery } from '../data/model';
 import { fold } from '../data/nodeset';
 import type { Identity } from '../data/source';
-import type { BbuiHostRecord, BbuiJournalEntry, BbuiJournalPage, BbuiThread } from '../data/wire';
+import type {
+  BbuiHostRecord,
+  BbuiJournalEntry,
+  BbuiJournalPage,
+  BbuiRecords,
+  BbuiThread,
+} from '../data/wire';
 import { iso, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
 import { readsText } from './roles';
@@ -108,5 +114,39 @@ export function threadOf(
   return {
     entries: found.slice(0, THREAD_LIMIT).reverse().map(entryToWire),
     more: found.length > THREAD_LIMIT,
+  };
+}
+
+type RecordEntry = StoreEntry & { kind: 'note' | 'logbook' };
+
+const isRecord = (e: StoreEntry): e is RecordEntry => e.kind === 'note' || e.kind === 'logbook';
+
+/**
+ * The newest note or logbook entry of each of the hosts, as productionRecord (data/production.ts)
+ * picks it: a note wins over a logbook entry of the same millisecond. The entries come newest
+ * first, as the store keeps them. Only for who reads the text: the caller checks.
+ */
+export function newestRecords(
+  entries: readonly StoreEntry[],
+  hosts: readonly string[]
+): BbuiRecords {
+  const wanted = new Set(hosts);
+  const records = entries.filter(isRecord);
+  const newest = new Map<string, RecordEntry>();
+  for (const e of records) {
+    for (const host of e.hosts) {
+      if (!wanted.has(host)) continue;
+      const held = newest.get(host);
+      const noteOnTie = held?.kind === 'logbook' && e.kind === 'note' && held.at === e.at;
+      if (held === undefined || noteOnTie) newest.set(host, e);
+    }
+  }
+  return {
+    records: records.flatMap((e) => {
+      const own = e.hosts.filter((host) => newest.get(host) === e);
+      if (own.length === 0) return [];
+      const { id, kind, text, by, at } = e;
+      return [{ id, kind, hosts: fold(own), text, author: by, created_at: iso(at) }];
+    }),
   };
 }

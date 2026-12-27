@@ -12,6 +12,8 @@ export type AuthRequest = {
   path: string;
   authorization: string | undefined;
   contentType: string | undefined;
+  /** A POST that only reads, a search: its refusal is no refused write, and has nothing to audit. */
+  reads?: boolean;
 };
 
 export type Refusal = {
@@ -91,6 +93,8 @@ export async function checkRequest(
   const user: User = { name: given.name, role: stored.role };
   const write = WRITE_METHODS.includes(req.method);
   const action = `${req.method} ${req.path}`;
+  const audit = (message: string) =>
+    write && !req.reads ? { user: user.name, action, message } : null;
 
   if (write && !isJson(req.contentType)) {
     return {
@@ -98,7 +102,7 @@ export async function checkRequest(
         status: 415,
         headers: JSON_HEADERS,
         body: JSON.stringify({ error: NOT_JSON }),
-        audit: { user: user.name, action, message: NOT_JSON },
+        audit: audit(NOT_JSON),
       },
     };
   }
@@ -111,7 +115,7 @@ export async function checkRequest(
       status: 403,
       headers: JSON_HEADERS,
       body: JSON.stringify({ error }),
-      audit: write ? { user: user.name, action, message: error } : null,
+      audit: audit(error),
     },
   };
 }

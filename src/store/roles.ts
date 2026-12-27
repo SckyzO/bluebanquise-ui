@@ -17,7 +17,10 @@ export function needWriter(who: Identity): void {
   if (who.role === 'viewer') throw tooLow(who);
 }
 
-/** Throws, `forbidden`, for a role that may not read the journal and the thread: they are free text. */
+/**
+ * Throws, `forbidden`, for a role that may not read the journal, the thread and the records: they
+ * are free text.
+ */
 export function needReader(who: Identity): void {
   if (!readsText(who.role)) throw tooLow(who);
 }

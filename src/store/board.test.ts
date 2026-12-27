@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { expand, fold } from '../data/nodeset';
+import type { BbuiBoard } from '../data/wire';
 import { boardFrom, buildBoard, oldestTimeOut, type BoardStore } from './board';
 import type { StoreEntry } from './entries';
 import type { StorePlan } from './plans';
@@ -84,6 +86,10 @@ const store = (change: Partial<BoardStore>): BoardStore => ({
   ...change,
 });
 
+// The last update of a node on a board: the entry whose nodes hold it.
+const updateOf = (board: BbuiBoard, name: string) =>
+  board.last_updates.find((e) => expand(e.hosts).includes(name));
+
 describe('the board', () => {
   it("a viewer's board has no text, no title, no plan reason and no first-seen time", () => {
     const s = store({
@@ -101,23 +107,19 @@ describe('the board', () => {
     const viewer = buildBoard(s, AKIM, TODAY, NOW);
 
     // jdoe reads them all.
-    expect(op.last_updates.c1.text).toBe('fan noisy');
+    expect(updateOf(op, 'c1')?.text).toBe('fan noisy');
     expect(op.back.map((e) => [e.text, e.title])).toEqual([['done', 'PSU swapped']]);
     expect(op.plans.map((p) => p.reason)).toEqual(['PDU swap']);
     expect(op.first_seen).toEqual({ 'c1|Not responding': '2026-12-11T08:55:00.000Z' });
 
     // akim reads none of them.
-    expect(Object.values(viewer.last_updates).map((e) => e.text)).toEqual([null, null]);
+    expect(viewer.last_updates.map((e) => e.text)).toEqual([null]);
     expect(viewer.back.map((e) => [e.text, e.title])).toEqual([[null, null]]);
     expect(viewer.plans.map((p) => p.reason)).toEqual([null]);
     expect(viewer.first_seen).toEqual({});
 
     // The rest is jdoe's: ids, kinds, authors, times and node sets.
-    expect(viewer.last_updates).toEqual(
-      Object.fromEntries(
-        Object.entries(op.last_updates).map(([name, e]) => [name, { ...e, text: null }])
-      )
-    );
+    expect(viewer.last_updates).toEqual(op.last_updates.map((e) => ({ ...e, text: null })));
     expect(viewer.back).toEqual(op.back.map((e) => ({ ...e, text: null, title: null })));
     expect(viewer.plans).toEqual(op.plans.map((p) => ({ ...p, reason: null })));
     expect(viewer.claims).toEqual(op.claims);
@@ -135,14 +137,12 @@ describe('the board', () => {
       entry('j-1', { kind: 'plan', hosts: ['c6'], action: 'end now', at: NOW - 6 * HOUR }),
     ];
     const names = (who: typeof JDOE | typeof AKIM) =>
-      Object.values(buildBoard(store({ entries }), who, TODAY, NOW).last_updates).map(
-        (e) => e.action
-      );
+      buildBoard(store({ entries }), who, TODAY, NOW).last_updates.map((e) => e.action);
     const others = ['Power reset', 'Power reset not sent', 'Resume', 'take over', 'end now'];
     expect(names(JDOE)).toEqual(['IB cable swapped, vendor on site', ...others]);
     expect(names(AKIM)).toEqual([null, ...others]);
     // Who, when, node and kind stay.
-    const { c1 } = buildBoard(store({ entries }), AKIM, TODAY, NOW).last_updates;
+    const c1 = updateOf(buildBoard(store({ entries }), AKIM, TODAY, NOW), 'c1');
     expect(c1).toMatchObject({ kind: 'action', hosts: 'c1', author: 'alice', text: null });
   });
 
@@ -154,20 +154,36 @@ describe('the board', () => {
         entry('n-1', { hosts: ['c3'], text: 'too old', at: NOW - 8 * DAY }),
       ],
     });
-    const { last_updates } = buildBoard(s, JDOE, TODAY, NOW);
-    expect(last_updates.c1).toEqual({
-      id: 'n-3',
-      kind: 'note',
-      hosts: 'c[1-2]',
-      action: null,
-      author: 'alice',
-      created_at: '2026-12-11T08:00:00.000Z',
-      out_since: null,
-      text: 'fan noisy',
-    });
-    expect(last_updates.c2).toBe(last_updates.c1);
-    expect(last_updates.c3).toBeUndefined();
-    expect(Object.keys(last_updates)).toEqual(['c1', 'c2']);
+    // n-2 is the newest on no node, and n-1 is too old: neither is listed.
+    expect(buildBoard(s, JDOE, TODAY, NOW).last_updates).toEqual([
+      {
+        id: 'n-3',
+        kind: 'note',
+        hosts: 'c[1-2]',
+        action: null,
+        author: 'alice',
+        created_at: '2026-12-11T08:00:00.000Z',
+        out_since: null,
+        text: 'fan noisy',
+      },
+    ]);
+  });
+
+  it('the last updates give each node once, however many entries cover it', () => {
+    // 1000 nodes whose numbers do not fold into a range, one note on all of them, then one on each
+    // of ten nested halves.
+    const hosts = Array.from({ length: 1000 }, (_, i) => `c${String(2 * i + 1).padStart(4, '0')}`);
+    const entries = [entry('n-1', { hosts, at: NOW - HOUR })];
+    let half = hosts;
+    for (let i = 2; i <= 11; i++) {
+      half = half.slice(0, Math.ceil(half.length / 2));
+      entries.unshift(entry(`n-${i}`, { hosts: half, at: NOW - HOUR + i }));
+    }
+    const { last_updates } = buildBoard(store({ entries }), JDOE, TODAY, NOW);
+
+    expect(JSON.stringify(last_updates).length).toBeLessThan(20_000);
+    expect(fold(last_updates.flatMap((e) => expand(e.hosts)))).toBe(fold(hosts));
+    expect(last_updates.reduce((n, e) => n + expand(e.hosts).length, 0)).toBe(hosts.length);
   });
 
   it('back lists the returns since the earlier of today and the last visit, 7 days at most, titled by what was written while the nodes were out', () => {
@@ -266,7 +282,7 @@ describe('the board', () => {
       // Up to the entry written as the node went out, whose text titles its return.
       expect(read).toBe(6);
       expect(board.back.map((e) => e.title)).toEqual(['on it']);
-      expect(Object.keys(board.last_updates)).toEqual(['c1', 'c2']);
+      expect(board.last_updates.map((e) => e.hosts)).toEqual(['c1', 'c2']);
     }
     // With no return, the visit says how far, or the 7 days without one.
     const quiet = [...week, ...visited, ...wentOut, older];

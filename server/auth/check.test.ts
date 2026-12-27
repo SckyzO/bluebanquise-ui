@@ -167,6 +167,13 @@ describe('415', () => {
     expect(none.audit?.action).toBe('POST /nope');
   });
 
+  it('refuses a form that only reads, without an audit', async () => {
+    const r = await refusal(req({ method: 'POST', contentType: form, reads: true }), 'operator');
+    expect(r.status).toBe(415);
+    expect(r.body).toBe(JSON.stringify({ error: FORM_MESSAGE }));
+    expect(r.audit).toBeNull();
+  });
+
   it.each([
     'application/json; charset=utf-8',
     'Application/Merge-Patch+JSON',
@@ -208,6 +215,25 @@ describe('403', () => {
     expect(r.status).toBe(403);
     expect(r.body).toBe(JSON.stringify({ error }));
     expect(r.audit).toEqual({ user: 'akim', action: 'POST /api/hosts/c001/probe', message: error });
+  });
+
+  it('refuses a POST that only reads as a write, without an audit', async () => {
+    const r = await refusal(
+      req({
+        method: 'POST',
+        path: '/api/search',
+        authorization: akim,
+        contentType: 'application/json',
+        reads: true,
+      }),
+      'operator'
+    );
+    expect(r.status).toBe(403);
+    expect(r.body).toBe(JSON.stringify({ error }));
+    expect(r.audit).toBeNull();
+    expect(log).toEqual([
+      'POST /api/search refused to akim: operator level needed, user is viewer',
+    ]);
   });
 
   it('answers 415 before 403', async () => {

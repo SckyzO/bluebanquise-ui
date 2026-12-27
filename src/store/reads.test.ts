@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StoreClaim } from './claims';
 import type { StoreEntry } from './entries';
-import { hostRecord } from './reads';
+import { hostRecord, newestRecords } from './reads';
 
 // 11 December 2026, 09:00 UTC.
 const NOW = Date.UTC(2026, 11, 11, 9);
@@ -80,5 +80,26 @@ describe('hostRecord', () => {
 
   it('gives no claim for a host nobody holds', () => {
     expect(hostRecord(store, 'c3', JDOE)).toMatchObject({ claim: null, logbook: [] });
+  });
+});
+
+describe('newestRecords', () => {
+  const note = entry('n-1', {});
+  const logbook = entry('l-9', { kind: 'logbook' });
+  const ids = (entries: StoreEntry[]) => newestRecords(entries, ['c1']).records.map((r) => r.id);
+
+  // The store lists the higher id first in a millisecond: neither order nor id may decide.
+  it('gives the note of a note and a logbook entry of the same millisecond', () => {
+    expect(ids([logbook, note])).toEqual(['n-1']);
+    expect(ids([note, logbook])).toEqual(['n-1']);
+  });
+
+  it('gives the first listed of two records of a kind of the same millisecond', () => {
+    expect(ids([entry('n-2', {}), note])).toEqual(['n-2']);
+    expect(ids([logbook, entry('l-3', { kind: 'logbook' })])).toEqual(['l-9']);
+  });
+
+  it('gives a newer logbook entry before an older note', () => {
+    expect(ids([logbook, entry('n-1', { at: NOW - 1 })])).toEqual(['l-9']);
   });
 });

@@ -5,10 +5,11 @@
 // own: every time comes from the harness.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
-import { fold } from '../data/nodeset';
+import { expand, fold } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
 import type { Identity } from '../data/source';
+import type { BbuiBoard } from '../data/wire';
 import { NO_FIELDS } from './entries';
 import { StoreError, type RefusalKind } from './errors';
 import type { Awaitable, PlanOperations, StoreOperations } from './operations';
@@ -128,6 +129,10 @@ async function readBoard(h: StoreHarness, who: StoreOperations) {
   const now = h.now();
   return who.board(now - (now % DAY));
 }
+
+// The last update of a node on a board: the entry whose nodes hold it.
+const updateOf = (board: BbuiBoard, name: string) =>
+  board.last_updates.find((e) => expand(e.hosts).includes(name));
 
 // Runs a write, and gives what it gave with the store's clock around it.
 async function timed<T>(h: StoreHarness, write: () => Awaitable<T>): Promise<[T, Span]> {
@@ -499,10 +504,108 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
+    // Half of a large cluster, where nothing folds. A read does not check that a node is known.
+    it('the journal and the thread of 1000 scattered nodes', async () => {
+      const since = h.now();
+      await op.addNote([a], 'Fan noisy');
+      await op.addNote([b], 'elsewhere');
+      const scattered = Array.from({ length: 999 }, (_, index) => `x${1000 + 2 * index}`);
+      const hosts = [...scattered.slice(0, 500), a, ...scattered.slice(500)];
+      const page = await op.journal(query(since, { hosts }));
+      expect({ texts: page.entries.map((e) => e.text), total: page.total }).toEqual({
+        texts: ['Fan noisy'],
+        total: 1,
+      });
+      const thread = await op.thread(hosts, since);
+      expect({ texts: thread.entries.map((e) => e.text), more: thread.more }).toEqual({
+        texts: ['Fan noisy'],
+        more: false,
+      });
+    });
+
+    it('the reads that search leave the revision where it was', async () => {
+      const since = h.now();
+      await op.addNote([a], 'Fan noisy');
+      const before = await revision();
+      await op.journal(query(since, { hosts: [a] }));
+      await op.thread([a], since);
+      await op.records([a]);
+      expect(await revision()).toBe(before);
+    });
+
     it('the thread of no node is empty', async () => {
       const since = h.now();
       await op.addNote([a], 'Fan noisy');
       expect(await op.thread([], since)).toEqual({ entries: [], more: false });
+    });
+
+    it('the newest note or logbook entry of each node, each node once', async () => {
+      const [rack, rackSpan] = await during(() => op.addNote([b, c], 'Rack recabled'));
+      const [psu, psuSpan] = await during(() =>
+        op.addLogbookEntry(a, { ...NO_FIELDS, text: 'PSU swapped', part: 'PSU' })
+      );
+      const [fan, fanSpan] = await during(() => other.addNote([b], 'Fan noisy'));
+      const { records } = await op.records([a, b, c]);
+      expect(records).toEqual([
+        {
+          id: fan,
+          kind: 'note',
+          hosts: b,
+          text: 'Fan noisy',
+          author: 'mlefevre',
+          created_at: within(records[0]?.created_at, fanSpan),
+        },
+        {
+          id: psu,
+          kind: 'logbook',
+          hosts: a,
+          text: 'PSU swapped',
+          author: 'jdoe',
+          created_at: within(records[1]?.created_at, psuSpan),
+        },
+        {
+          id: rack,
+          kind: 'note',
+          hosts: c,
+          text: 'Rack recabled',
+          author: 'jdoe',
+          created_at: within(records[2]?.created_at, rackSpan),
+        },
+      ]);
+      // Only the nodes asked for, though the note is on two.
+      const asked = await op.records([c]);
+      expect(asked.records.map((r) => [r.id, r.hosts])).toEqual([[rack, c]]);
+    });
+
+    it('an action and a claim are no record of a node', async () => {
+      const note = await op.addNote([a], 'Fan noisy');
+      await op.recordAction({ hosts: [a, b], action: 'Power reset', text: 'Hung' });
+      await op.claim([a, b], false);
+      const { records } = await op.records([a, b]);
+      expect(records.map((r) => [r.id, r.hosts])).toEqual([[note, a]]);
+    });
+
+    it('a node with no record, or that the store does not know, is in no record', async () => {
+      await op.addNote([a], 'Fan noisy');
+      expect((await op.records([a, b, h.unknown])).records.map((r) => r.hosts)).toEqual([a]);
+      expect(await op.records([b, h.unknown])).toEqual({ records: [] });
+    });
+
+    it('the records of no node are none', async () => {
+      await op.addNote([a], 'Fan noisy');
+      expect(await op.records([])).toEqual({ records: [] });
+    });
+
+    it("a board's last updates give each node once, under its newest entry", async () => {
+      const first = await op.addNote([a, b, c], 'Rack recabled');
+      const second = await op.addNote([b], 'Fan noisy');
+      const listed = async (who: StoreOperations) =>
+        (await boardOf(who)).last_updates.filter((e) => e.id === first || e.id === second);
+      expect((await listed(op)).map((e) => [e.id, e.hosts])).toEqual([
+        [second, b],
+        [first, fold([a, c])],
+      ]);
+      expect((await listed(viewer)).map((e) => e.text)).toEqual([null, null]);
     });
 
     it("a viewer's board has no text, no title and no first-seen time", async () => {
@@ -520,7 +623,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       const shown = async (who: StoreOperations) => {
         const board = await boardOf(who);
         const ret = board.back.find((e) => e.id === back);
-        return { update: board.last_updates[a]?.text, back: [ret?.text, ret?.title] };
+        return { update: updateOf(board, a)?.text, back: [ret?.text, ret?.title] };
       };
       expect(await shown(viewer)).toEqual({ update: null, back: [null, null] });
       expect((await boardOf(viewer)).first_seen).toEqual({});
@@ -532,8 +635,8 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       await op.recordAction({ hosts: [a], action: 'IB cable swapped', text: '' });
       await op.recordAction({ hosts: [b], action: 'Power reset', text: '' });
       const names = async (who: StoreOperations) => {
-        const { last_updates } = await boardOf(who);
-        return [a, b].map((name) => last_updates[name]?.action);
+        const board = await boardOf(who);
+        return [a, b].map((name) => updateOf(board, name)?.action);
       };
       expect(await names(op)).toEqual(['IB cable swapped', 'Power reset']);
       expect(await names(viewer)).toEqual([null, 'Power reset']);
@@ -570,9 +673,10 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
-    it('a viewer is refused the journal and the thread', async () => {
+    it('a viewer is refused the journal, the thread and the records', async () => {
       expect(await refusal(() => viewer.journal(query(h.now())))).toEqual(TOO_LOW);
       expect(await refusal(() => viewer.thread([a], h.now()))).toEqual(TOO_LOW);
+      expect(await refusal(() => viewer.records([a]))).toEqual(TOO_LOW);
     });
 
     it('a viewer writes nothing', async () => {
@@ -789,7 +893,7 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
         const board = await boardOf(who);
         const plan = board.plans.find((p) => p.id === id);
         return {
-          update: board.last_updates[a]?.text,
+          update: updateOf(board, a)?.text,
           reason: plan?.reason,
           assignee: plan?.assignee,
         };
