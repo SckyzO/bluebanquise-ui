@@ -172,10 +172,11 @@ export function createLiveHandler(deps: Deps): {
     const method = req.method ?? '';
     const tool = rel.startsWith(RELAY) ? relayRoute(rel.slice(RELAY.length)) : null;
     const { authorization, 'content-type': contentType } = req.headers;
-    const request = { method, path: rel, authorization, contentType };
-    // Before the check, which needs its level.
+    // Before the check, which needs its level and whether it only reads.
     const route = api.match(method, rel);
-    const level = tool?.level ?? (route !== null && 'level' in route ? route.level : null);
+    const { level: apiLevel = null, reads } = route !== null && 'level' in route ? route : {};
+    const level = tool?.level ?? apiLevel;
+    const request = { method, path: rel, authorization, contentType, reads };
     // Before the check: it reads the same users, and they may change while it runs.
     const readable = users.readable();
     let checked: Awaited<ReturnType<typeof checkRequest>>;

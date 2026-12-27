@@ -5,6 +5,7 @@ import type {
   BbuiJournalPage,
   BbuiLogbookEntry,
   BbuiNote,
+  BbuiThread,
 } from '../../src/data/wire';
 import { call, control, HTTP, PASSWORDS, resetWorld } from './lab';
 
@@ -45,6 +46,25 @@ describe("BBUI's store behind Apache", () => {
     const found = await call(`${API}journal?hosts=c017&chip=notes`, jdoe);
     const { entries } = (await found.json()) as BbuiJournalPage;
     expect(entries.find(({ id }) => id === note.id)).toMatchObject({ kind: 'note', text });
+  });
+
+  // Apache refuses a request line over 8190 characters: a search has its nodes in the body.
+  it('finds a note again among more nodes than an address holds', async () => {
+    const res = await post('notes', { hosts: 'c019', text: 'Fan 1 replaced' });
+    expect(res.status).toBe(201);
+    const { id, created_at: since } = (await res.json()) as BbuiNote;
+    const scattered = Array.from({ length: 2000 }, (_, index) => `x${1000 + 2 * index}`);
+    const hosts = [...scattered, 'c019'].join(',');
+    expect(hosts.length).toBeGreaterThan(8190);
+
+    const found = await post('journal/search', { hosts, since });
+    expect(found.status).toBe(200);
+    const { entries } = (await found.json()) as BbuiJournalPage;
+    expect(entries.map((entry) => entry.id)).toContain(id);
+
+    const thread = await post('thread/search', { hosts, since });
+    expect(thread.status).toBe(200);
+    expect(((await thread.json()) as BbuiThread).entries.map((entry) => entry.id)).toContain(id);
   });
 
   it('refuses a host that the federator does not list', async () => {
