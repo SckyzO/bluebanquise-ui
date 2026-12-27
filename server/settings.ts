@@ -73,9 +73,12 @@ function readTrustedProxies(env: NodeJS.ProcessEnv, host: string): readonly stri
     );
   }
   const isTrusted = createRanges(ranges);
-  if (loopback && !isTrusted('127.0.0.1') && !isTrusted('::1')) {
+  // Where the machine's own connections come from: 127.0.0.1 for any address of 127.0.0.0/8.
+  const own =
+    host === 'localhost' ? ['127.0.0.1', '::1'] : host === '::1' ? ['::1'] : ['127.0.0.1'];
+  if (loopback && !own.some(isTrusted)) {
     throw new SettingsError(
-      `BBUI_TRUSTED_PROXY must have 127.0.0.1 or ::1 when BBUI_LISTEN is a loopback address, got "${value}"`
+      `BBUI_TRUSTED_PROXY must have ${own.join(' or ')} when BBUI listens on ${host}, got "${value}"`
     );
   }
   return ranges;

@@ -22,6 +22,7 @@ describe('a request of a trusted proxy', () => {
     ['IPv6', '1.1.1.1, 2001:db8::10', '2001:db8::10'],
     ['IPv4 written in IPv6', '::ffff:192.0.2.10', '192.0.2.10'],
     ['IPv6 in capitals', '2001:DB8::10', '2001:db8::10'],
+    ['IPv6 with its zone, which may be of any length', 'fe80::1%eth0', 'fe80::1'],
   ])('is of the client in X-Forwarded-For: %s', (_, header, client) => {
     expect(clientOf([APACHE])(from(APACHE, header))).toBe(client);
   });
@@ -35,6 +36,17 @@ describe('a request of a trusted proxy', () => {
   ])('is of no known client with %s', (_, header) => {
     expect(clientOf([APACHE])(from(APACHE, header))).toBeNull();
     expect(log).toEqual([]);
+  });
+
+  // `Connection: X-Forwarded-For` of the client has some older Apaches, such as 2.4.53, leave the
+  // header out.
+  it('is of the proxy itself with none, once the proxy has named a client', () => {
+    const client = clientOf([APACHE]);
+    expect(client(from(APACHE))).toBeNull();
+    expect(client(from(APACHE, '192.0.2.10'))).toBe('192.0.2.10');
+    expect(client(from(APACHE))).toBe(APACHE);
+    expect(client(from(APACHE, '192.0.2.10, unknown'))).toBe(APACHE);
+    expect(client(from(APACHE, '192.0.2.20'))).toBe('192.0.2.20');
   });
 
   it.each([

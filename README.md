@@ -389,7 +389,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 
 - `BBUI_MODE` is neither `demo` nor `live`;
 - `BBUI_LISTEN` is not `<host>:<port>`, or `BBUI_BASE_PATH` is not a plain path;
-- `BBUI_TRUSTED_PROXY` is not a list of IP addresses or ranges, or `BBUI_LISTEN` is a loopback address and the list has none;
+- `BBUI_TRUSTED_PROXY` is not a list of IP addresses or ranges, or lacks the loopback address that BBUI listens on;
 - `BBUI_PACKS_URL` or one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
 - `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address is not one of the two forms above or has an `@` after its host;
@@ -402,7 +402,7 @@ An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody 
 
 ### Failed logins
 
-BBUI limits the failed logins of each client address, as the packs of `user_interface` do. After 10 failures within 300 seconds, that address gets a 429 with `Retry-After` until enough of them are more than 300 seconds old, even with a good login. The page then gives BBUI's sentence, such as `Too many failed logins from 192.0.2.10, try again in 240 seconds`, and starts again by itself. BBUI logs one line for each address it refuses. It never locks a user name, since anyone could then lock an administrator out.
+BBUI limits the failed logins of each client address, as the packs of `user_interface` do. After 10 failures within 300 seconds, that address gets a 429 with `Retry-After` until enough of them are more than 300 seconds old, even with a good login. BBUI's answer says so: `Too many failed logins from 192.0.2.10, try again in 240 seconds`. A page that is open shows this sentence, keeps what it read last, and goes on by itself. Someone who opens BBUI gets the sentence alone, and reloads the page after the wait. BBUI logs one line for each address it refuses. It never locks a user name, since anyone could then lock an administrator out.
 
 The packs' own settings change both numbers, in `users.yml` and not in `users.d`:
 
@@ -424,12 +424,12 @@ BBUI and each pack count on their own. A login that BBUI could not check, becaus
   docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'
   ```
 
-The proxy must add the client's address at the end of the header, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`. When a trusted proxy gives no address, BBUI does not limit that request, and logs one line at the first login that fails.
+The proxy must add the client's address at the end of the header, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`. As long as a trusted proxy has given no address, BBUI limits nothing, and logs one line at the first login that fails. Once it has given one, the requests that come without count together, for the proxy's own address.
 
 What the limit does not do:
 
 - **It does not hold whoever reaches BBUI's own port,** such as someone with a shell on the management host. They can write any address in the header: a new one at each try to escape the limit, or somebody else's to have that person refused. A proxy that passes on the client's header without adding to it opens the same to everyone. The packs trust the header in the same way.
-- **People who share an address share the limit:** behind a NAT, or a load balancer in front of Apache. If the address in the 429 is the one of your proxy, `BBUI_TRUSTED_PROXY` is wrong: until you correct it, ten failures keep everyone out.
+- **People who share an address share the limit,** and BBUI takes them for one client: behind a NAT, or a load balancer in front of Apache. If the address in the 429 is the one of your proxy, `BBUI_TRUSTED_PROXY` is wrong: until you correct it, ten failures keep everyone out.
 - **An IPv6 address counts whole.** Someone who has a range of them can try from each.
 
 `logout` is a reserved user name, as in the packs of `user_interface`: BBUI ignores an entry of that name in the users files, with a line in its log, and answers it with a 401 that never counts as a failure.

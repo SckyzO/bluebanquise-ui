@@ -37,10 +37,15 @@ type LoginCacheDeps = {
   failures: Failures | null;
 };
 
-/** What a login is known by, so that no password stays in memory as it was typed. */
-function keyOf(hash: string, password: string, user: string): string {
+/**
+ * What a login is known by, so that no password stays in memory as it was typed. Each client has its
+ * own: a remembered login passes at once where a wrong one waits in the line, so shared, it would
+ * tell a client the password of somebody at work before one of its tries had failed. And a check
+ * that is refused in the line is refused to all who share it.
+ */
+function keyOf(hash: string, password: string, user: string, client: string | null): string {
   return createHash('sha256')
-    .update(JSON.stringify([user, password, hash]))
+    .update(JSON.stringify([user, password, hash, client]))
     .digest('hex');
 }
 
@@ -86,8 +91,7 @@ export function createLoginCache(deps: LoginCacheDeps): {
 
   return {
     async verify(hash, password, user, client) {
-      // Before the logins remembered: a client that is refused must not learn, by the one that
-      // passes, the password of somebody at work.
+      // Before the logins remembered: they would tell a client that is refused a good password.
       failures?.refuse(client);
       const began = deps.version();
       if (began !== version) {
@@ -95,16 +99,14 @@ export function createLoginCache(deps: LoginCacheDeps): {
         running.clear(); // those who wait still get their answer, nobody new joins them
         version = began;
       }
-      const key = keyOf(hash, password, user);
+      const key = keyOf(hash, password, user, client);
       const until = passed.get(key);
       if (until !== undefined && deps.now() < until) {
         // Whoever is at work stays out of the line, however long it stays full.
         passed.set(key, deps.now() + LOGIN_TTL_MS);
         return true;
       }
-      // Each client has its own check: one that is refused in the line refuses those who share it.
-      const asked = `${client} ${key}`;
-      const shared = running.get(asked);
+      const shared = running.get(key);
       if (shared) return shared;
 
       const readable = deps.readable();
@@ -116,7 +118,7 @@ export function createLoginCache(deps: LoginCacheDeps): {
         if (readable && !(ok && hash !== UNKNOWN_USER_HASH)) failures?.record(client);
         return ok;
       });
-      running.set(asked, check);
+      running.set(key, check);
       try {
         const ok = await check;
         // The password of UNKNOWN_USER_HASH is public and passes for any name that does not exist.
@@ -126,7 +128,7 @@ export function createLoginCache(deps: LoginCacheDeps): {
         return ok;
       } finally {
         // After a change of the users, the key may already belong to a newer check.
-        if (running.get(asked) === check) running.delete(asked);
+        if (running.get(key) === check) running.delete(key);
       }
     },
   };

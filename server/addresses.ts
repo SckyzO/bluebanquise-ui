@@ -15,11 +15,14 @@ export function isRange(text: string): boolean {
   );
 }
 
-/** An address in one form only, IPv4 in IPv6 as IPv4, or null for a text that is none. */
+/**
+ * An address in one form only, IPv4 in IPv6 as IPv4 and without the zone, which may be of any
+ * length. null for a text that is no address.
+ */
 export function plainAddress(text: string): string | null {
-  const address = text.replace(/^::ffff:/i, '');
-  if (isIPv4(address)) return copied(address);
-  return isIP(text) === 0 ? null : copied(text.toLowerCase());
+  if (isIP(text) === 0) return null;
+  const address = text.replace(/%.*/s, '').replace(/^::ffff:(?=\d+\.)/i, '');
+  return copied(address.toLowerCase());
 }
 
 // A part of a string keeps the whole of it in memory: here a header of up to 16 KiB, for as long as

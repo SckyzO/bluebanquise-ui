@@ -270,7 +270,30 @@ describe('a client that fails', () => {
     expect(await good).toBe(true);
     await fail(A, 3);
     await expect(cache.verify('h', 'pw', 'jdoe', A)).rejects.toBeInstanceOf(Throttled);
+    const other = cache.verify('h', 'pw', 'jdoe', B);
+    settle(true);
+    expect(await other).toBe(true);
+  });
+
+  it('learns nothing from the logins that others had remembered, by a hundred tries at once', async () => {
+    const work = cache.verify('h', 'pw', 'jdoe', B);
+    settle(true);
+    expect(await work).toBe(true);
+    // The good one is the last of the hundred: it would pass at once, and the others wait.
+    const tries = Array.from({ length: 100 }, (_, i) =>
+      cache.verify('h', i === 99 ? 'pw' : `guess ${i}`, 'jdoe', A).catch((error: unknown) => error)
+    );
+    while (pending.length > 0) {
+      settle(false);
+      await tick();
+    }
+    const answers = await Promise.all(tries);
+    expect(answers).not.toContain(true);
+    expect(answers.at(-1)).toBeInstanceOf(Throttled);
+    // Nor when it is checked: the one at work goes on without a check.
+    calls = 0;
     expect(await cache.verify('h', 'pw', 'jdoe', B)).toBe(true);
+    expect(calls).toBe(0);
   });
 
   it('fails too with a name that does not exist, even with the password of its hash', async () => {

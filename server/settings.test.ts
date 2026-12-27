@@ -105,15 +105,29 @@ describe('BBUI_TRUSTED_PROXY', () => {
     )
   );
 
-  it('must have the loopback address when BBUI listens there: nothing else connects to it', () => {
-    expect(() => read('127.0.0.1:8099', '172.17.0.1')).toThrow(
+  // What connects to 127.0.0.2 comes from 127.0.0.1 too.
+  it.each([
+    ['127.0.0.1:8099', '172.17.0.1', '127.0.0.1'],
+    ['127.0.0.1:8099', '::1', '127.0.0.1'],
+    ['127.0.0.2:8099', '127.0.0.2', '127.0.0.1'],
+    ['[::1]:8099', '127.0.0.1', '::1'],
+    ['localhost:8099', '172.17.0.1', '127.0.0.1 or ::1'],
+  ])('refuses, when BBUI listens on %s, "%s" without %s', (listen, value, needed) =>
+    expect(() => read(listen, value)).toThrow(
       new SettingsError(
-        'BBUI_TRUSTED_PROXY must have 127.0.0.1 or ::1 when BBUI_LISTEN is a loopback address, got "172.17.0.1"'
+        `BBUI_TRUSTED_PROXY must have ${needed} when BBUI listens on ${listen.replace(':8099', '').replace(/[[\]]/g, '')}, got "${value}"`
       )
-    );
-    expect(read('127.0.0.1:8099', '127.0.0.1')).toEqual(['127.0.0.1']);
-    expect(read('[::1]:8099', '::1')).toEqual(['::1']);
-  });
+    )
+  );
+
+  it.each([
+    ['127.0.0.1:8099', '127.0.0.1'],
+    ['[::1]:8099', '::1'],
+    ['localhost:8099', '::1'],
+    ['localhost:8099', '127.0.0.0/8'],
+  ])('takes, when BBUI listens on %s, "%s"', (listen, value) =>
+    expect(read(listen, value)).toEqual([value])
+  );
 });
 
 describe('readSettings, live mode', () => {
