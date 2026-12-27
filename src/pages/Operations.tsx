@@ -78,7 +78,7 @@ export function Operations() {
         as="h1"
         title="Operations"
         description={`${cluster}. You are ${user} (${role}).`}
-        meta={can.store && <DemoBadge what="claims, notes, the journal and the plans" />}
+        badge={can.store && <DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
           can.store && (
             <>
