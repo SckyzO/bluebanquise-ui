@@ -85,6 +85,18 @@ export function limitsOf(metric: Pick<Metric, 'unit'>, thresholds: Thresholds | 
 }
 
 /**
+ * `format`, but for a threshold's own value, written with its decimals as the legend writes it: a
+ * chart's tooltip has one format for its values and its thresholds.
+ */
+export function formatWithLimits(
+  format: (v: number) => string,
+  unit: string,
+  limits: number[]
+): (v: number) => string {
+  return (v) => (limits.includes(v) ? `${v} ${unit}` : format(v));
+}
+
+/**
  * The scale of a metric's Overview tile: its own `tileScale`, or the metric's `min` and `max`,
  * widened to hold the highest of `lines`.
  */

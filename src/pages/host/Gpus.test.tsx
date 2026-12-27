@@ -54,6 +54,8 @@ type ChartProps = {
   min?: number;
   max?: number;
   referenceLines?: unknown;
+  referenceLinesInTooltip?: boolean;
+  formatValue?: (v: number) => string;
   referenceBands?: unknown;
 };
 const chartOf = (title: string) => charts.get(`${title}, last 30 minutes`) as ChartProps;
@@ -296,8 +298,15 @@ describe('the GPUs section', () => {
     );
     expect(within(card('gpuTemperature')).getByText('warn above 85 °C')).toBeInTheDocument();
     expect(chartOf('GPU temperature').referenceLines).toEqual([
-      { value: 85, label: 'gpu_nvidia probe fails above 85 °C', intent: 'warning', dashed: true },
+      {
+        value: 85,
+        label: 'gpu_nvidia probe fails above 85 °C',
+        name: 'Warning',
+        intent: 'warning',
+        dashed: true,
+      },
     ]);
+    expect(chartOf('GPU temperature').referenceLinesInTooltip).toBe(true);
     // The axis reaches the threshold, and the band tints a step of the axis above it, as the
     // Metrics temperature's does: g042 runs under 95 °C.
     const temperature = chartOf('GPU temperature');
@@ -541,6 +550,19 @@ describe('the GPUs section', () => {
     const legend = card('gpuUtilization').querySelector<HTMLElement>('[data-gpu-legend]')!;
     expect(within(legend).getByText('GPU 1').parentElement).toHaveTextContent('no sample');
     expect(squareOf(legend, 2).style.backgroundColor).toBe(gpuColor(2));
+  });
+
+  it("writes the probe's threshold in the tooltip with its own decimals", async () => {
+    const source = bent();
+    const config = wholeDetail(source.hostDetail('g042')).supervision.config;
+    const probes = config.probes.map((p) =>
+      p.id === 'ssh_check_gpu_nvidia' ? { ...p, args: { ...p.args, value: '82.5' } } : p
+    );
+    mount(source, {}, undefined, { ...config, probes });
+    await drawn();
+    expect(within(card('gpuTemperature')).getByText('warn above 82.5 °C')).toBeInTheDocument();
+    const { formatValue } = chartOf('GPU temperature');
+    expect([82.5, 82.4].map(formatValue!)).toEqual(['82.5 °C', '82 °C']);
   });
 
   it('draws no threshold without a gpu_nvidia probe', async () => {
