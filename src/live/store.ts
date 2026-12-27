@@ -11,7 +11,7 @@ import {
 import { STORE_NAME } from '../data/noData';
 import { ReadError } from '../data/readError';
 import type { StoreActions } from '../data/source';
-import { BadAnswer, createStoreHttp, type HeldBoard } from '../data/storeHttp';
+import { BadAnswer, createStoreHttp } from '../data/storeHttp';
 import type { BbuiBoard, BbuiHostRecord, BbuiRecords } from '../data/wire';
 import { StoreError, Unconfirmed, type RefusalKind } from '../store/errors';
 import type { Awaitable } from '../store/operations';
@@ -121,20 +121,16 @@ export function createLiveStore({
   /** The writes. `user` is ignored: the server takes the login. The plans' calls reject. */
   actions: StoreActions;
 } {
-  const held: HeldBoard = { last: null };
-  const readsWithin = (limitMs: number) =>
-    createStoreHttp(async (path, init) => {
-      try {
-        return await http.send(path, init, limitMs);
-      } catch (error) {
-        // `send` has a plain error for no answer, and only for that.
-        const isSilence = error instanceof Error && error.name === 'Error';
-        if (!isSilence || init.signal?.aborted) throw error;
-        throw new ReadError('down', error.message);
-      }
-    }, held);
-  const inTurn = readsWithin(READ_TIMEOUT_MS);
-  const afterWrite = readsWithin(REREAD_MS);
+  const reads = createStoreHttp(async (path, init) => {
+    try {
+      return await http.send(path, init, READ_TIMEOUT_MS);
+    } catch (error) {
+      // `send` has a plain error for no answer, and only for that.
+      const isSilence = error instanceof Error && error.name === 'Error';
+      if (!isSilence || init.signal?.aborted) throw error;
+      throw new ReadError('down', error.message);
+    }
+  });
   const writes = createStoreHttp((path, init) => http.send(path, init, WRITE_TIMEOUT_MS));
 
   // One connection for them all. What follows a write goes around it: a journal that hangs would
@@ -143,13 +139,13 @@ export function createLiveStore({
 
   async function read<T>(
     signal: AbortSignal,
-    ask: (store: typeof inTurn) => Promise<T>,
+    ask: () => Promise<T>,
     { soon = false, first = false, failure = failureOf } = {}
   ): Promise<T> {
     // Within its turn: the queue reads the kind of a failure.
     const asked = async () => {
       try {
-        return await ask(soon ? afterWrite : inTurn);
+        return await ask();
       } catch (error) {
         throw failure(error);
       }
@@ -178,7 +174,7 @@ export function createLiveStore({
       read(
         signal,
         // The day when it leaves, not when it begins to wait.
-        async (store) => boardOf(await store.board(startOfDay(now(), timeZone), signal)),
+        async () => boardOf(await reads.board(startOfDay(now(), timeZone), signal)),
         { soon: isSoon, first: true, failure: boardFailureOf }
       ),
     periodMs: BOARD_PERIOD_MS,
@@ -212,7 +208,7 @@ export function createLiveStore({
       }
       const cancel = clock.after(REREAD_MS, end);
       void rereadBoard()
-        // Too late, they are read as after any other board.
+        // A board that comes too late for the write is as any other: `changed` tells of it.
         .then(() => (isOver ? undefined : dependents()))
         .catch((error: unknown) => console.error(error))
         .then(end);
@@ -241,14 +237,13 @@ export function createLiveStore({
       // must not go back in the queue.
       void rereadBoard();
     },
-    journal: (q, signal) =>
-      read(signal, async (store) => journalOf(await store.journal(q, signal))),
+    journal: (q, signal) => read(signal, async () => journalOf(await reads.journal(q, signal))),
     thread: (hosts, since, signal) =>
-      read(signal, async (store) => threadOf(await store.thread(hosts, since, signal))),
+      read(signal, async () => threadOf(await reads.thread(hosts, since, signal))),
     records: (hosts, signal, soon) =>
-      read(signal, async (store) => recordsOf(await store.records(hosts, signal)), { soon }),
+      read(signal, async () => recordsOf(await reads.records(hosts, signal)), { soon }),
     host: (name, signal, soon) =>
-      read(signal, async (store) => hostOf(await store.host(name, signal)), { soon }),
+      read(signal, async () => hostOf(await reads.host(name, signal)), { soon }),
     actions: {
       addNote: (hosts, text) => write(() => writes.addNote(hosts, text)),
       recordAction: (record) => write(() => writes.recordAction(record)),

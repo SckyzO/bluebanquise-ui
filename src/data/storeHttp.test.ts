@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { StoreError, Unconfirmed } from '../store/errors';
 import type { JournalQuery } from './model';
-import { BadAnswer, createStoreHttp, type HeldBoard, type Send, type StoreHttp } from './storeHttp';
+import { BadAnswer, createStoreHttp, type Send, type StoreHttp } from './storeHttp';
 import type { BbuiBoard } from './wire';
 
 type Answer = { status: number; etag?: string; body?: unknown; text?: string };
@@ -112,18 +112,6 @@ describe('the board', () => {
     }
     expect(await store.board(TODAY)).toBe(first);
     expect(headers[3]).toEqual({ 'If-None-Match': '"1"' });
-  });
-
-  it('is one for the stores that share it', async () => {
-    const shared: HeldBoard = { last: null };
-    const text = async () => JSON.stringify(board(1));
-    const send = vi
-      .fn<Send>()
-      .mockResolvedValueOnce({ status: 200, etag: '"1"', text })
-      .mockResolvedValueOnce({ status: 304, etag: '"1"', text });
-    const [one, other] = [createStoreHttp(send, shared), createStoreHttp(send, shared)];
-    expect(await other.board(TODAY)).toBe(await one.board(TODAY));
-    expect(send.mock.calls[1]?.[1].headers).toEqual({ 'If-None-Match': '"1"' });
   });
 
   it('rejects a 304 it asked no tag for', async () => {

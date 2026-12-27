@@ -71,16 +71,21 @@ type Request = {
 
 /**
  * A store over a `send` that answers when the test says so, and `log`, what happens in turn. As the
- * real one, a request that is given up rejects at once, unless `deaf`: its answer had come.
+ * real one, a request rejects past its limit, and at once when it is given up, unless `deaf`: its
+ * answer had come.
  */
 function setup({ deaf = false } = {}) {
   const requests: Request[] = [];
   const log: string[] = [];
   const send = vi.fn((path: string, init: Init, limitMs: number) => {
     const answered = deferred<Awaited<ReturnType<Http['send']>>>();
-    if (!deaf) {
-      init.signal?.addEventListener('abort', () => answered.reject(init.signal!.reason as Error));
-    }
+    const late = new Error(`BBUI took more than ${limitMs / 1000} seconds.`);
+    const cancel = browserClock.after(limitMs, () => answered.reject(late));
+    const fail = (error: Error) => {
+      cancel();
+      answered.reject(error);
+    };
+    if (!deaf) init.signal?.addEventListener('abort', () => fail(init.signal!.reason as Error));
     log.push(path.split('?')[0]!);
     requests.push({
       path,
@@ -88,11 +93,12 @@ function setup({ deaf = false } = {}) {
       limitMs,
       answer(status, body, etag = null) {
         const text = typeof body === 'string' ? body : JSON.stringify(body ?? null);
+        cancel();
         answered.resolve({ status, etag, text: () => Promise.resolve(text) });
         return pass(0);
       },
       fail(error) {
-        answered.reject(error);
+        fail(error);
         return pass(0);
       },
     });
@@ -292,7 +298,7 @@ describe('a write', () => {
     expect(JSON.parse(last('notes').init.body!)).toEqual({ hosts: 'c001', text: 'Fan' });
     await last('notes').answer(201, { id: 'n-1' });
     expect(log).toEqual(['notes', 'board']);
-    expect(last('board').limitMs).toBe(REREAD_MS);
+    expect(last('board').limitMs).toBe(READ_TIMEOUT_MS);
     await last('board').answer(200, board(2));
     expect(store.board.part().data).toMatchObject({ revision: 2 });
     expect(log).toEqual(['notes', 'board', 'dependents']);
@@ -438,18 +444,23 @@ describe('a write', () => {
     expect(log).toEqual(['notes', 'board', 'publish', 'saved']);
   });
 
-  it('waits no longer for a board that hangs, and reads nothing for it after', async () => {
-    const { store, log, last, write } = await running();
+  it('waits no longer for a slow board, which is kept when it comes', async () => {
+    const { store, log, to, last, write, changed } = await running();
     write(store.actions.addNote(['c001'], 'Fan', USER));
     await last('notes').answer(201, { id: 'n-1' });
     await pass(REREAD_MS - 1);
     expect(log).toEqual(['notes', 'board']);
     await pass(1);
     expect(log).toEqual(['notes', 'board', 'publish', 'saved']);
-    // `changed` tells of a board that comes later.
+    // `changed` tells of it.
+    await pass(REREAD_MS);
+    changed.mockClear();
     await last('board').answer(200, board(2));
     expect(log).toHaveLength(4);
     expect(store.board.part().data).toMatchObject({ revision: 2 });
+    expect(store.board.part().failure).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(to('board')).toHaveLength(2);
   });
 
   it('ends in a hidden tab, whose reads are stopped', async () => {
@@ -643,14 +654,18 @@ describe('the other reads', () => {
     expect(log.slice(2)).toEqual(['thread/search', 'hosts/c001', 'records/search']);
   });
 
-  it.each(READS.slice(2))('%s after a write does not wait', async (_, path, body, read) => {
-    const { store, last } = setup();
-    void outcome(store.journal(QUERY, never()));
-    const soon = read(store, never(), true);
-    expect(last(path).limitMs).toBe(REREAD_MS);
-    await last(path).answer(200, body);
-    expect(await soon).toEqual(body);
-  });
+  it.each(READS.slice(2))(
+    '%s after a write does not wait, and may be slow',
+    async (_, path, body, read) => {
+      const { store, last } = setup();
+      void outcome(store.journal(QUERY, never()));
+      const soon = read(store, never(), true);
+      expect(last(path).limitMs).toBe(READ_TIMEOUT_MS);
+      await pass(REREAD_MS + 1_000);
+      await last(path).answer(200, body);
+      expect(await soon).toEqual(body);
+    }
+  );
 
   it('fail together when one finds the store down, but for the board', async () => {
     const { store, to, last } = await running();

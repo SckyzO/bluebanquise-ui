@@ -123,10 +123,9 @@ async function fieldsOf(answer: Answer): Promise<Record<string, unknown>> {
 /** Whether the login was refused. The class is the session's, which Node does not load. */
 const isLoginRefused = (error: unknown) => error instanceof Error && error.name === 'LoginRefused';
 
-/** The last board and its tag: one for the stores that share it, each with a `Send` of its own. */
-export type HeldBoard = { last: { today: string; etag: string; board: BbuiBoard } | null };
+export function createStoreHttp(send: Send): StoreHttp {
+  let last: { today: string; etag: string; board: BbuiBoard } | null = null;
 
-export function createStoreHttp(send: Send, shared: HeldBoard = { last: null }): StoreHttp {
   const get = (path: string, signal?: AbortSignal, headers: Record<string, string> = {}) =>
     send(path, { method: 'GET', headers, ...(signal && { signal }) });
 
@@ -184,12 +183,12 @@ export function createStoreHttp(send: Send, shared: HeldBoard = { last: null }):
 
     async board(today, signal) {
       const day = time(today);
-      const held = shared.last?.today === day ? shared.last : null;
+      const held = last?.today === day ? last : null;
       const headers: Record<string, string> = held ? { 'If-None-Match': held.etag } : {};
       const answer = await get(`board?${new URLSearchParams({ today: day })}`, signal, headers);
       if (held && answer.status === 304) return held.board;
       const board = await bodyOf<BbuiBoard>(answer);
-      shared.last = answer.etag === null ? null : { today: day, etag: answer.etag, board };
+      last = answer.etag === null ? null : { today: day, etag: answer.etag, board };
       return board;
     },
 
