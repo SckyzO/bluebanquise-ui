@@ -97,6 +97,7 @@ case "$1" in
     esac
     ;;
   exec)
+    case "$*" in *licenses.txt) echo OFL-1.1 && exit 0 ;; esac
     case "$2" in
       *-good) printf '%s' '{"nodeMapStyle":{"preset":"bluebanquise"}}' ;;
       *) printf '%s' '{"kpis":{"gpuAllocated":"avg(gpu_util{job=\"dcgm\"})"}}' ;;
