@@ -167,7 +167,7 @@ The entry records what was sent; the result stays in the pack's job.
 
 - Title "Operations", and the line "atlas, 488 hosts. You are jdoe (operator)."
 - A "Demo" badge after the title: the host spec's badge, once for the page, for "claims, notes, the journal and the plans". Its tooltip: "Kept in this tab until reload. BBUI keeps claims, notes, the journal and the plans in its own database in phase 2, shared by the team." (my call).
-- "Plan a maintenance" (section 9) and "Add a note" (a node set and one line of 1000 characters). For a viewer, both are disabled with "Operator role needed."
+- "Plan a maintenance" (section 9) and "Add a note" (a node set and a text of 1000 characters, on one line or several since #347). For a viewer, both are disabled with "Operator role needed."
 
 **Since your last visit.** A band under the header, on every tab.
 
@@ -351,7 +351,7 @@ A Cosmos `Drawer`, side `end`, non-modal, 45rem wide (720 px) as O3 draws it, pa
 5. The same cause elsewhere: other items with the same cause key. For example "Kernel errors (`dmesg`) also on c017, for 3 h, mlefevre is on it" (O3's "c017 had the same").
 6. Silences that match: "Silenced until 15:00 by akim: chrony rework on svc4", with "Expire…" for an operator.
 
-**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start, or on each node since its own failure when it is earlier (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", one line of 1000 characters. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
+**Thread.** A Cosmos `CommentThread`, oldest first, for operators only. It holds the entries on the item's nodes since the item's start, or on each node since its own failure when it is earlier (notes, logbook entries, actions and claims, each with its author and time), from the thread read of section 11, not from the paged journal (my call). Under it, a `CommentComposer`: "Add a comment… (signed jdoe)", 1000 characters at most. Since #347, Enter sends it and Shift+Enter adds a line; on a touch screen Enter adds a line and the button sends. A comment is one note on every node of the item, checked or not (my call), so each host page shows it too.
 
 **Footer:** "Show these hosts" opens `/hosts?nodes=<node set>`.
 

@@ -54,7 +54,7 @@ export function write(w: World, entry: Omit<StoreEntry, 'id'>): StoreEntry {
 
 /**
  * Adds a note on hosts, one entry for all of them. Throws, and changes nothing, for no host, an unknown host,
- * an empty user or a text that is not one line of 1 to `STORE_TEXT_MAX` characters.
+ * an empty user or a text `validateNote` refuses.
  */
 export function addNote(
   w: World,

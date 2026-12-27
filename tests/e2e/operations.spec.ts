@@ -674,6 +674,55 @@ test.describe('The issue panel', () => {
     await expect(thread).toContainText('jdoe');
   });
 
+  test('in a comment, Shift+Enter adds a line and Enter sends, and the thread keeps the lines', async ({
+    page,
+  }) => {
+    await page.goto('/operations?issue=c330');
+    const drawer = panel(page, /BMC answers/);
+    const field = drawer.getByRole('textbox', { name: 'Add a comment' });
+    const comments = drawer.getByRole('list', { name: 'Thread' }).getByRole('listitem');
+    await field.click();
+    await page.keyboard.type('BMC board ordered');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('due on Monday');
+    await expect(field).toHaveValue('BMC board ordered\ndue on Monday');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveValue('');
+    const typed = comments.filter({ hasText: 'BMC board ordered' });
+    // The text as it is drawn: a folded line break would be a space here.
+    await expect(typed).toContainText(/BMC board ordered\s+due on Monday/);
+    expect(await typed.innerText()).toContain('BMC board ordered\ndue on Monday');
+
+    // Several lines at once, as a paste puts them.
+    await page.keyboard.insertText('ping: 2 of 3 lost\nssh: refused');
+    await expect(field).toHaveValue('ping: 2 of 3 lost\nssh: refused');
+    await page.keyboard.press('Enter');
+    const pasted = comments.filter({ hasText: 'ping: 2 of 3 lost' });
+    await expect(pasted).toBeVisible();
+    expect(await pasted.innerText()).toContain('ping: 2 of 3 lost\nssh: refused');
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('Enter adds a line to a comment, and the button sends it', async ({ page }) => {
+      await page.goto('/operations?issue=c330');
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const drawer = panel(page, /BMC answers/);
+      const field = drawer.getByRole('textbox', { name: 'Add a comment' });
+      await field.tap();
+      await page.keyboard.type('BMC board ordered');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('due on Monday');
+      await expect(field).toHaveValue('BMC board ordered\ndue on Monday');
+      await drawer.getByRole('button', { name: 'Comment', exact: true }).tap();
+      await expect(field).toHaveValue('');
+      await expect(
+        drawer.getByRole('listitem').filter({ hasText: 'BMC board ordered' })
+      ).toBeVisible();
+    });
+  });
+
   test('on the storm item, Start maintenance… asks for "32" and Confirm waits for it', async ({
     page,
   }) => {
