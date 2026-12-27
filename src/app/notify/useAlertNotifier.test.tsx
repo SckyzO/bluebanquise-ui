@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readsAt } from '../../data/fixtures/snapshot';
+import { asRuleAlert, readsAt } from '../../data/fixtures/snapshot';
 import type { Alert, Snapshot } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -56,7 +56,7 @@ const alert = (i: number, over: Partial<Alert> = {}): Alert => ({
   summary: '',
   since: 1_000 + i,
   state: 'firing',
-  labels: { alertname: 'NodeDown' },
+  labels: { alertname: 'NodeDown', host: RACKED[i].name },
   ...over,
 });
 
@@ -92,7 +92,15 @@ function setup({
 } = {}) {
   const listeners = new Set<() => void>();
   const reads = answered ? BASE.reads : readsAt(null);
-  let snapshot: Snapshot = { ...BASE, reads, alerts: initial };
+  // Prometheus fires what Alertmanager has, unless a test says otherwise.
+  const firing = (alerts: Alert[]) => ({ alerts, ruleAlerts: alerts.map(asRuleAlert) });
+  let snapshot: Snapshot = { ...BASE, reads, ...firing(initial) };
+  // Each change is a later answer of both.
+  let answers = 0;
+  const later = () => {
+    const read = { asOf: BASE.now + ++answers, failure: null };
+    return { reads: { ...snapshot.reads, alerts: read, pending: read } };
+  };
   const source: DataSource = {
     ...SIM,
     getSnapshot: () => snapshot,
@@ -135,18 +143,25 @@ function setup({
     /** The snapshot now holds `alerts` as well. */
     fire: (...alerts: Alert[]) =>
       act(() => {
-        snapshot = { ...snapshot, alerts: [...alerts, ...snapshot.alerts] };
+        snapshot = { ...snapshot, ...later(), ...firing([...alerts, ...snapshot.alerts]) };
         listeners.forEach((l) => l());
       }),
     /** The alerts of the snapshot are replaced by `alerts`. */
     become: (...alerts: Alert[]) =>
       act(() => {
-        snapshot = { ...snapshot, alerts };
+        snapshot = { ...snapshot, ...later(), ...firing(alerts) };
+        listeners.forEach((l) => l());
+      }),
+    /** Alertmanager answers `alerts` at `at`, and Prometheus still fires what it did. */
+    alertmanager: (at: number, ...alerts: Alert[]) =>
+      act(() => {
+        const read = { asOf: at, failure: null };
+        snapshot = { ...snapshot, alerts, reads: { ...snapshot.reads, alerts: read } };
         listeners.forEach((l) => l());
       }),
     answer: (...alerts: Alert[]) =>
       act(() => {
-        snapshot = { ...snapshot, reads: BASE.reads, alerts };
+        snapshot = { ...snapshot, reads: BASE.reads, ...firing(alerts) };
         listeners.forEach((l) => l());
       }),
     wait: (ms: number) =>
@@ -253,6 +268,46 @@ describe('useAlertNotifier', () => {
     expect(loadNotified(Date.now())).toEqual(
       new Set([0, 1, 2, 3, 4].map((i) => notifiedKey(alert(i))))
     );
+  });
+
+  it('a restart of Alertmanager notifies nothing again, whatever the start times it brings back', () => {
+    const { fire, alertmanager, wait } = setup({ initial: [alert(0), alert(1)] });
+    fire(alert(2));
+    wait(10_000);
+    expect(sent()).toHaveLength(1);
+
+    alertmanager(BASE.now + 10_000);
+    wait(10_000);
+    // Prometheus had restarted since: it dates its alerts later than Alertmanager did.
+    const later = { since: BASE.now - 60_000 };
+    alertmanager(BASE.now + 20_000, alert(0), alert(1, later), alert(2, later));
+    wait(20_000);
+    expect(sent()).toHaveLength(1);
+    expect(playAlertSound).toHaveBeenCalledTimes(1);
+
+    // One that did resolve, then fired again.
+    alertmanager(BASE.now + 30_000, alert(0), alert(1, later));
+    alertmanager(
+      BASE.now + 60_000,
+      alert(0),
+      alert(1, later),
+      alert(2, { since: BASE.now + 50_000 })
+    );
+    wait(10_000);
+    expect(sent()).toHaveLength(2);
+    expect(sent()[1].title).toBe(`NodeDown on ${RACKED[2].name}`);
+  });
+
+  it('an alert whose window closes while Alertmanager restarts is notified', () => {
+    const { fire, alertmanager, wait } = setup();
+    fire(alert(0));
+    wait(4_000);
+    alertmanager(BASE.now + 5_000);
+    wait(6_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown on ${RACKED[0].name}`]);
+    alertmanager(BASE.now + 15_000, alert(0));
+    wait(20_000);
+    expect(sent()).toHaveLength(1);
   });
 
   it('a new run of the demo notifies nothing of the alerts it brings, and drops the open window', () => {

@@ -2,10 +2,11 @@
 // notifications. Alertmanager and the packs tell neither, so the simulator and the phase-2
 // adapters share this. Time is the time of the snapshot, so it is the same demo every time.
 import { jobTitle } from './actionNames';
+import { createLasting, type AlertReads } from './lasting';
 import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
-import { alertKey, alertTransitions } from './transitions';
+import { alertKey, alertTransitions, identified } from './transitions';
 
 /** Alertmanager `group_wait`: 30 s in the real configuration, shortened so a demo shows grouping. */
 export const GROUP_WAIT_MS = 4000;
@@ -43,10 +44,45 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
   };
 }
 
+/**
+ * The transitions between two reads, where `ended` has the time each alert left (lasting.ts). It can
+ * be known later than the answer of `at`: what has fired since then, the same alert or another of its
+ * key, is new, though the one that left was still counted. Not one that `toldAt`, by key, says was
+ * told of since it started.
+ */
+function transitionsOf(
+  prev: Alert[],
+  next: Alert[],
+  ended: ReadonlyMap<string, number>,
+  toldAt: ReadonlyMap<string, number>,
+  at: number
+): { fired: Alert[]; resolved: Alert[] } {
+  const back = new Set(next.map((a) => a.fp));
+  const hasLeft = ({ fp }: Alert) => ended.has(fp) && (ended.get(fp)! < at || back.has(fp));
+  const left = prev.filter(hasLeft);
+  if (left.length === 0) return alertTransitions(prev, next);
+  const leftAt = new Map<string, number>();
+  for (const a of left) {
+    const key = alertKey(a);
+    leftAt.set(key, Math.max(ended.get(a.fp)!, leftAt.get(key) ?? 0));
+  }
+  const stayed = prev.filter((a) => {
+    const key = alertKey(a);
+    const isKnown = a.since < (leftAt.get(key) ?? Infinity) || a.since <= (toldAt.get(key) ?? 0);
+    return !hasLeft(a) && isKnown;
+  });
+  const { fired } = alertTransitions(stayed, next);
+  const isNew = identified(fired);
+  const { resolved } = alertTransitions(
+    [...left, ...stayed],
+    next.filter((a) => !isNew(a))
+  );
+  return { fired, resolved };
+}
+
 /** The part of a snapshot the feed reads. */
-type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'> & {
-  reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'>;
-};
+type Observed = Pick<Snapshot, 'now' | 'actions'> &
+  AlertReads & { reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'> };
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
@@ -54,11 +90,14 @@ type Observed = Pick<Snapshot, 'now' | 'alerts' | 'actions'> & {
  * takes one that nobody will see, of which only the part the feed reads is made.
  */
 export function createFeed(caps: { events: number; notifications: number }) {
-  // The alerts of the last read, null until their first answer.
+  const lasting = createLasting();
+  // The alerts of the last read, with those that still fire, null until their first answer.
   let prev: Alert[] | null = null;
   const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
   const groups = new Map<string, Group>();
+  /** By key, the time of the Firing event of an alert, until it resolves. */
+  const toldAt = new Map<string, number>();
   // By pack, from its first answer: the jobs that have ended and were notified, or were over then.
   const ended = new Map<PackId, Set<string>>();
   let next = 1;
@@ -68,18 +107,25 @@ export function createFeed(caps: { events: number; notifications: number }) {
     if (list.length > cap) list.length = cap;
   };
 
-  function resolve(resolved: Alert[], now: number) {
-    const byName = new Map<string, string[]>();
+  /** One event for the alerts of a name that left at the same time, `ended`, and dated so. */
+  function resolve(resolved: Alert[], ended: ReadonlyMap<string, number>, now: number) {
+    const together = new Map<string, { name: string; ts: number; alerts: Alert[] }>();
     for (const a of resolved) {
-      byName.set(a.name, [...(byName.get(a.name) ?? []), a.host ?? '']);
+      // Known later than it happened: a Firing event can have come in between.
+      const ts = Math.max(ended.get(a.fp) ?? now, toldAt.get(alertKey(a)) ?? 0);
+      toldAt.delete(alertKey(a));
+      const key = `${ts}|${a.name}`;
+      const one = together.get(key) ?? { name: a.name, ts, alerts: [] };
+      one.alerts.push(a);
+      together.set(key, one);
     }
-    for (const [name, list] of byName) {
-      const hosts = list.filter((h) => h !== '');
+    for (const { name, ts, alerts } of together.values()) {
+      const hosts = hostsOf(alerts);
       push(
         alertEvents,
         {
           id: `alertmanager/${next++}`,
-          ts: now,
+          ts,
           host: hosts.length === 1 ? hosts[0] : null,
           src: 'alertmanager',
           kind: 'Resolved',
@@ -100,6 +146,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const [a] = firing;
     const hosts = hostsOf(firing);
     const many = firing.length > 1;
+    for (const one of firing) toldAt.set(alertKey(one), now);
     push(
       alertEvents,
       {
@@ -133,11 +180,18 @@ export function createFeed(caps: { events: number; notifications: number }) {
     );
   }
 
-  function noteAlerts(alerts: Alert[], now: number) {
+  function noteAlerts(read: AlertReads, now: number) {
+    const { alerts, ended } = lasting(read);
     // The alerts of the first answer fired before it: no event, no notification.
     if (prev !== null) {
-      const { fired, resolved } = alertTransitions(prev, alerts);
-      resolve(resolved, now);
+      const { fired, resolved } = transitionsOf(
+        prev,
+        alerts,
+        ended,
+        toldAt,
+        read.reads.alerts.asOf!
+      );
+      resolve(resolved, ended, now);
       for (const a of fired) {
         const group = groups.get(a.name) ?? { since: now, keys: new Set(), fps: new Set() };
         group.keys.add(alertKey(a));
@@ -173,8 +227,9 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   // Each starts with its own first answer: an empty list before it says nothing.
-  function note({ now, reads, alerts, actions }: Observed): void {
-    if (reads.alerts.asOf !== null) noteAlerts(alerts, now);
+  function note(read: Observed): void {
+    const { now, reads, actions } = read;
+    if (reads.alerts.asOf !== null) noteAlerts(read, now);
     const answered: PackId[] = [
       // It has no list of jobs on a real site: only the demo's are here, from the first snapshot.
       'supervision',
