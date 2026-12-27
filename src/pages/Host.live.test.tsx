@@ -26,6 +26,7 @@ import {
   SUMMARIES,
   SUPERVISION_HOSTS,
   summaryNow,
+  supervisionList,
   type Answer,
 } from '../live/fixtures/site';
 import { forbidden, openLive, OUTAGE_TIMEOUT, PACKS_DOWN, pass, SECOND } from './fixtures/livePage';
@@ -360,6 +361,25 @@ describe.each([
           expect(said()).toBe('In production');
           await pass(200);
         }
+      },
+      OUTAGE_TIMEOUT
+    );
+
+    it(
+      'keeps saying that Operation has not read a power state, on that return',
+      async () => {
+        const UNREAD = 'Operation has not read its power state yet';
+        const unread = summaryNow('operation', {
+          c018: { state: 'unknown', text: 'power state not read yet' },
+        });
+        const { answers, hide } = await open('c018', { [SUMMARIES.operation]: () => json(unread) });
+        expect(tile('Power')).toHaveTextContent(UNREAD);
+        act(() => hide(true));
+        for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+        answers[SUMMARIES.operation] = hang;
+        act(() => hide(false));
+        await pass(200);
+        expect(tile('Power')).toHaveTextContent(UNREAD);
       },
       OUTAGE_TIMEOUT
     );
@@ -854,6 +874,42 @@ describe('the way back of a host whose error the list of Supervision does not gi
       OUTAGE_TIMEOUT
     );
   });
+});
+
+describe('a latched error, which the list and the host itself both give', () => {
+  const inMaintenance = {
+    [SUMMARIES.supervision]: () =>
+      json(summaryNow('supervision', { c017: { state: 'maintenance', text: 'why' } })),
+    [routesOf('c017').detail]: () => json(hostDetail('c017', 'jdoe')),
+  };
+
+  it(
+    'is over once the list says so, whatever the host said before its route failed',
+    async () => {
+      const { answers } = await openLive('/hosts/c017', inMaintenance);
+      expect(card('Back to production')).not.toHaveTextContent('No latched error');
+      expect(said()).toBe('Out of production: 3 to fix');
+      answers[routesOf('c017').detail] = down;
+      answers[SUPERVISION_HOSTS] = () => json(supervisionList({ c017: { latched: false } }));
+      for (let i = 0; i < 18; i++) await pass(10 * SECOND);
+      expect(card('Back to production')).toHaveTextContent('No latched error');
+      expect(said()).toBe('Out of production: 2 to fix');
+      expect(tile('Supervision')).not.toHaveTextContent('Error under maintenance');
+    },
+    OUTAGE_TIMEOUT
+  );
+
+  it(
+    'is counted and shown when the host alone gives it, the list being down',
+    async () => {
+      await openLive('/hosts/c017', { ...inMaintenance, [SUPERVISION_HOSTS]: down });
+      for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+      expect(card('Back to production')).not.toHaveTextContent('No latched error');
+      expect(said()).toBe('Out of production: 3 to fix');
+      expect(tile('Supervision')).toHaveTextContent('Error under maintenance');
+    },
+    OUTAGE_TIMEOUT
+  );
 });
 
 describe('the charts of a host on a live site', () => {
