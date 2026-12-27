@@ -5,10 +5,10 @@ import type { SlurmJob } from './model';
 import {
   dataAt,
   isStale,
-  noFreshData,
   productionOf,
   slurmReasonParts,
   SLURM_UP,
+  staleText,
   toHandle,
   type HostInput,
 } from './production';
@@ -112,7 +112,11 @@ export function verdictOf(
       why:
         production.pack === null
           ? 'No pack says whether it is in production'
-          : noFreshData(production.pack, dataAt(input, production.pack), when),
+          : staleText(
+              input.detail,
+              { pack: production.pack, since: dataAt(input, production.pack) },
+              when
+            ),
     };
   }
   const n = toHandle(input);

@@ -14,6 +14,7 @@ import {
   productionOf,
   slurmReasonParts,
   SLURM_UP,
+  staleText,
   type HostInput,
   type LastData,
 } from './production';
@@ -106,7 +107,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     mark: listed,
   });
   if (listed === 'unknown') {
-    return say('neutral', 'Unknown', noFreshData('supervision', said, when));
+    return say('neutral', 'Unknown', staleText(detail, { pack: 'supervision', since: said }, when));
   }
   if (listed === 'maintenance') {
     const record = supervision?.maintenance ?? { since: null, by: '', reason: '' };
