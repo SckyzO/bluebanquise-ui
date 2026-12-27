@@ -36,7 +36,7 @@ const orderOf = ({ cause, hostDown }: Pick<Signal, 'cause' | 'hostDown'>) =>
   ORDER.findIndex((prefix) => (hostDown ? HOST_DOWN : cause).startsWith(prefix));
 
 // A signal before its time is settled: `at` is null when it has none of its own.
-type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback'> & { at: number | null };
+type Raw = Omit<Signal, 'host' | 'at' | 'atIsFallback' | 'since'> & { at: number | null };
 // A maintenance signal carries who and why, for its item.
 type Found = Raw & { maintenance?: Item['maintenance'] };
 
@@ -192,31 +192,12 @@ const LATCHED = `${CHECK}latched`;
 const failedAt = (check: string, errors: readonly SupervisionError[]) =>
   errors.find((e) => e.checks.includes(check))?.ts;
 
-/** When the check of a check signal failed, by the errors read; undefined for any other signal. */
-function readTimeOf({ cause }: Raw, errors: readonly SupervisionError[]): number | undefined {
-  if (!cause.startsWith(CHECK)) return undefined;
-  return cause === LATCHED ? errors.at(0)?.ts : failedAt(cause.slice(CHECK.length), errors);
-}
-
 /**
- * The times of the signals of a host, those that have one. A host has one check signal, for the
- * first that fails: the others count here, so that one more failure does not make it younger.
+ * When a check failed, for an age: by the newest Error event, the one that latched the error. An
+ * older event that names it is of a failure settled since. Undefined when it does not name it.
  */
-function timesOf(
-  h: Host,
-  signals: readonly Raw[],
-  errors: readonly SupervisionError[],
-  timeOf: (s: Raw) => number | undefined
-): number[] {
-  return signals
-    .flatMap((s) => {
-      // Before a first-seen time, which can be of an earlier failure of the check.
-      const own = readTimeOf(s, errors) ?? timeOf(s);
-      if (!s.cause.startsWith(CHECK)) return [own];
-      return [own, ...h.failed.slice(1).map((other) => failedAt(other, errors))];
-    })
-    .filter((at) => at !== undefined);
-}
+const latchedOn = (check: string, errors: readonly SupervisionError[]) =>
+  failedAt(check, errors.slice(0, 1));
 
 /** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
 function checkTitle(id: string): string {
@@ -320,8 +301,6 @@ interface Node {
   signal: Signal;
   /** The time of its oldest signal, over those that have one; null with none. */
   oldest: number | null;
-  /** The time of `signal`, null with none; that of a failure read since, when it is later. */
-  named: number | null;
   others: Raw[];
   maintenance: Item['maintenance'];
 }
@@ -403,7 +382,10 @@ function heldTitle(
 function issueStart(nodes: readonly Node[]): number | null {
   const oldest = nodes.map((n) => n.oldest).filter((at) => at !== null);
   if (oldest.length === 0) return null;
-  const named = nodes.map((n) => n.named).filter((at) => at !== null);
+  // Its own time groups it. A first-seen one can be of an earlier failure: `since` is then later.
+  const named = nodes.flatMap(({ signal: { at, atIsFallback, since } }) =>
+    atIsFallback || since === null ? [] : [Math.max(at, since)]
+  );
   return Math.min(Math.max(...oldest), ...named);
 }
 
@@ -453,10 +435,10 @@ function itemOf(
 }
 
 /**
- * The items of the snapshot. `details` are the host details of the nodes in maintenance or in error, whose events
- * count for the ages alone; the
- * board gives the first-seen times of the signals with no time of their own, the snapshot's time
- * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest;
+ * The items of the snapshot. `details` are the host details of the nodes in maintenance, and of those
+ * in error, whose events count for the ages alone. The board gives the first-seen times of the
+ * signals with no time of their own, the snapshot's time standing in for one not seen yet (a
+ * viewer's board has none). Ordered by rank, then the oldest;
  * a tie keeps the order the causes are met in the inventory, as the rows sort again anyway.
  * `hostDown`: the matchers of the alert that says a host is down.
  */
@@ -475,10 +457,22 @@ export function itemsOf(
     const [first, ...others] = signalsOf(host, r);
     if (first === undefined) return;
     const { maintenance = null, ...raw } = first;
-    const timeOf = (s: Raw) => s.at ?? board.firstSeen.get(`${host.name}|${s.cause}`);
-    const known = timeOf(raw);
+    const firstSeen = (s: Raw) => board.firstSeen.get(`${host.name}|${s.cause}`);
+    const known = raw.at ?? firstSeen(raw);
     const errors = r.readErrors.get(host.name) ?? [];
-    const times = timesOf(host, [raw, ...others], errors, timeOf);
+    const sinceOf = (s: Raw) => {
+      if (!s.cause.startsWith(CHECK)) return s.at ?? firstSeen(s);
+      const id = s.cause.slice(CHECK.length);
+      return (s.cause === LATCHED ? errors.at(0)?.ts : latchedOn(id, errors)) ?? firstSeen(s);
+    };
+    const signals = [raw, ...others];
+    // A host has one check signal, for the first that fails: the others count too, so that one more
+    // failure does not make it younger.
+    const checks = signals.some((s) => s.cause.startsWith(CHECK)) ? host.failed.slice(1) : [];
+    const times = [
+      ...signals.map(sinceOf),
+      ...checks.map((check) => latchedOn(check, errors)),
+    ].filter((at) => at !== undefined);
     const node: Node = {
       host,
       index,
@@ -487,9 +481,9 @@ export function itemsOf(
         host: host.name,
         at: known ?? snapshot.now,
         atIsFallback: known === undefined,
+        since: sinceOf(raw) ?? null,
       },
       oldest: times.length === 0 ? null : Math.min(...times),
-      named: known === undefined ? null : Math.max(known, readTimeOf(raw, errors) ?? known),
       others,
       maintenance,
     };

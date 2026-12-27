@@ -498,12 +498,14 @@ describe('signals', () => {
     expect(timesOf({ hosts: [c145], events, board: seen })).toEqual([
       [NOW - 2 * MINUTE, NOW - 41 * MINUTE],
     ]);
-    // An older event that names it times it.
+    // An older event that names it times it, not its age: the error has latched since.
     const named = [
       ...events,
       errorEvent('c145', NOW - 5 * HOUR, ['check_bmc', 'ssh_check_dmesg_errors']),
     ];
-    expect(timesOf({ hosts: [c145], events: named })).toEqual([[NOW - 5 * HOUR, NOW - 5 * HOUR]]);
+    expect(timesOf({ hosts: [c145], events: named })).toEqual([
+      [NOW - 5 * HOUR, NOW - 41 * MINUTE],
+    ]);
   });
 
   it('[supervision] ssh_check_dmesg_errors and [jdoe] ssh_check_dmesg_errors are one cause', () => {
@@ -687,6 +689,27 @@ describe('the age of a node', () => {
         ['SSH reachable (ssh)', 1, fell, false],
       ]);
     });
+  });
+
+  it('is never that of an earlier failure, settled since', () => {
+    const DAY = 24 * HOUR;
+    const events = [
+      errorEvent('c017', NOW - 5 * DAY, ['ssh_check_services']),
+      errorEvent('c017', NOW - HOUR, ['check_bmc']),
+    ];
+    const failing = (...failed: string[]) => [makeHost('c017', { latched: true, failed })];
+    // services fails again after bmc latched the error: no event says when.
+    expect(ages({ hosts: failing('check_bmc', 'ssh_check_services'), events })).toEqual([
+      ['BMC answers (bmc)', NOW - HOUR, false],
+    ]);
+    // The other way round: the check of the title is the one that failed 5 days ago.
+    const swapped = [
+      errorEvent('c017', NOW - 5 * DAY, ['check_bmc']),
+      errorEvent('c017', NOW - HOUR, ['ssh_check_services']),
+    ];
+    expect(ages({ hosts: failing('check_bmc', 'ssh_check_services'), events: swapped })).toEqual([
+      ['BMC answers (bmc)', NOW - HOUR, false],
+    ]);
   });
 
   it('of one in maintenance is that of the maintenance', () => {

@@ -29,6 +29,11 @@ export interface Signal {
   at: number;
   /** `at` is the snapshot's time, standing in for one: none from the packs, none seen yet. */
   atIsFallback: boolean;
+  /**
+   * When it began, by all that was read, the events of the host among it, null when nobody knows:
+   * what an age reads, where `at` groups the nodes.
+   */
+  since: number | null;
   /** A silenced alert: when the last silence on it ends. */
   silencedUntil: number | null;
   /** An alert's summary, as Alertmanager gives it: "CPU temperature 92 °C"; null for the others. */
@@ -56,8 +61,9 @@ export interface Item {
   racks: string[];
   outside: number;
   /**
-   * Of an issue: the earliest time of the signals that name it, or before, when each node with a
-   * time had an older signal. Of a maintenance: its own.
+   * Of an issue: the earliest `at` of the signals that name it, or before, when each node with a
+   * time had an older signal: from when the last of them did. With no `at` of its own, as a failed
+   * check on a live site, from when its last node failed. Of a maintenance: its own.
    */
   start: number;
   /**
