@@ -123,6 +123,16 @@ describe.each([
     }
   });
 
+  it('says that a drained node still runs jobs, with no count while nothing lists them', async () => {
+    const text = 'draining: [supervision] ssh_check_dmesg_errors';
+    await open('c017', {
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: { state: 'maintenance', text } })),
+    });
+    expect(tile('Slurm')).toHaveTextContent('Draining');
+    expect(tile('Slurm')).toHaveTextContent('Jobs still run on it');
+    expect(main()).toHaveTextContent('; draining, by supervision');
+  });
+
   it('lists the way back, five steps with no button', async () => {
     const { router } = await open('c017');
     const back = card('Back to production')!;

@@ -38,12 +38,13 @@ function takesJobs(input: HostInput): boolean {
 
 function outIntent(
   input: HostInput,
+  running: SlurmJob[] | null,
   color: VerdictColor,
   when: (t: number) => string
 ): VerdictIntent {
   if (color === 'amber') return 'warning';
   if (color === 'worst') {
-    return Object.values(systemStates(input, when)).some((s) => s.intent === 'danger')
+    return Object.values(systemStates(input, running, when)).some((s) => s.intent === 'danger')
       ? 'danger'
       : 'warning';
   }
@@ -54,7 +55,7 @@ function outIntent(
   return takesJobs(input) || unattended ? 'danger' : 'warning';
 }
 
-function outWhy(input: HostInput, when: (t: number) => string): string {
+function outWhy(input: HostInput, running: SlurmJob[] | null, when: (t: number) => string): string {
   const { host, supervision } = input.detail;
   const parts: string[] = [];
   if (!isStale(input, 'supervision')) {
@@ -65,13 +66,14 @@ function outWhy(input: HostInput, when: (t: number) => string): string {
       const time = age && (who === '' ? ` for ${age}` : ` ${age} ago`);
       parts.push(`in maintenance${who}${time}`);
     } else if (host.packs.supervision === 'error' || host.latched) {
-      parts.push(systemStates(input, when).supervision.reason);
+      parts.push(systemStates(input, running, when).supervision.reason);
     }
   }
   if (!isStale(input, 'slurm')) {
     if (host.slurm === 'drain') {
       const { by } = slurmReasonParts(host.slurmReason);
-      parts.push(by === null ? 'drained' : `drained by ${by}`);
+      if (host.draining) parts.push(by === null ? 'draining' : `draining, by ${by}`);
+      else parts.push(by === null ? 'drained' : `drained by ${by}`);
     } else if (host.slurm === 'down') {
       parts.push('down');
     } else if (takesJobs(input)) {
@@ -123,7 +125,7 @@ export function verdictOf(
   return {
     state: 'out',
     text: n === 0 ? 'Out of production' : `Out of production: ${n} to fix`,
-    intent: outIntent(input, color, when),
-    why: outWhy(input, when),
+    intent: outIntent(input, running, color, when),
+    why: outWhy(input, running, when),
   };
 }

@@ -426,12 +426,12 @@ describe('the GPU scenario', () => {
       };
       // Step 4 drains the node, step 5 starts its maintenance.
       step(4);
-      expect(host('g042').slurm).toBe('drain');
+      expect(host('g042')).toMatchObject({ slurm: 'drain', draining: true });
       expect(job()).toEqual({ running: 'g042', pending: false });
       step();
       expect(job()).toEqual({ running: 'g042', pending: false });
       step();
-      expect(host('g042').slurm).toBe('drain');
+      expect(host('g042')).toMatchObject({ slurm: 'drain', draining: false });
       expect(job()).toEqual({ running: undefined, pending: false });
       unsubscribe();
     },

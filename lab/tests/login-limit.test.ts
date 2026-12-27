@@ -35,12 +35,14 @@ describe('ten failed logins of one client', () => {
   });
 
   it('do not count for the user logout', async () => {
-    const res = await call(`${HTTP}${PATH}`, {
-      user: 'logout',
-      password: 'logout',
-      headers: { 'X-BlueBanquise-Logout': '1' },
-    });
-    expect(res.status).toBe(401);
-    expect(res.headers.get('www-authenticate')).toBe('Basic realm="BlueBanquise"');
+    const logout = { user: 'logout', password: 'logout' };
+    const kept = await call(`${HTTP}${PATH}`, logout);
+    expect(kept.status).toBe(401);
+    expect(kept.headers.get('www-authenticate')).toBe('Basic realm="BlueBanquise"');
+    // The Log out button, whose header Apache passes on.
+    const button = { ...logout, headers: { 'X-BlueBanquise-Logout': '1' } };
+    const res = await call(`${HTTP}${PATH}`, button);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ message: 'Logged out' });
   });
 });
