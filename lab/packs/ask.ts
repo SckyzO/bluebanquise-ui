@@ -1,5 +1,6 @@
 // Sends every case of every pack to the real packs and to the lab, and writes what each gave to
-// dist-lab/packs/. Run by lab/packs/packs.sh in the runner's container; report.ts compares.
+// dist-lab/packs/, which is the repository's own folder there. Run by lab/packs/packs.sh in the
+// runner's container; report.ts compares.
 import { writeFileSync } from 'node:fs';
 import { askAll } from './cases/situation.ts';
 import { packsFrom } from './registry.ts';

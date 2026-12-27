@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PackCases } from './cases/situation.ts';
+import { USER_INTERFACE } from './exceptions.ts';
 import { PACKS, packsFrom } from './registry.ts';
 import { report } from './report.ts';
 import type { Pack, Run } from './seen.ts';
@@ -159,6 +160,14 @@ describe.each(packsFrom('user_interface'))('$pack of user_interface', (pack) => 
   it('holds: each difference has its exception, each exception its difference', () => {
     const { text, ok } = reportOf(pack, add);
     expect(ok, text).toBe(true);
+  });
+
+  it('fails when an exception is taken away', () => {
+    for (const gone of USER_INTERFACE[pack.pack]) {
+      const exceptions = pack.exceptions.filter((exception) => exception !== gone);
+      const { ok } = reportOf({ ...pack, exceptions }, add);
+      expect(ok, gone.path).toBe(false);
+    }
   });
 });
 

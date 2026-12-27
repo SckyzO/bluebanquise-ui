@@ -14,7 +14,7 @@ import { Client, EXPORTER, WEBUI } from './client.ts';
 import { FEDERATOR, OPERATION, SLURM, SUPERVISION, USER_INTERFACE } from './exceptions.ts';
 import { SupervisionClient } from './supervision.ts';
 
-/** The packs of bluebanquise/bluebanquise, which the sites install: the lab plays these. */
+/** The packs of bluebanquise/bluebanquise, which the sites install. */
 export const PACKS: readonly PackCases[] = [
   {
     pack: 'cluster',
@@ -65,8 +65,8 @@ function slurm(situations: Situation<Client>[]): Pick<PackCases, 'ask' | 'expect
   };
 }
 
-/** The same, from bluebanquise/user_interface, where they are developed. */
-const NEXT_PACKS = PACKS.map((one) => ({
+/** Those of bluebanquise/user_interface, where they are developed. */
+const USER_INTERFACE_PACKS = PACKS.map((one) => ({
   ...one,
   ...(one.pack === 'slurm' && slurm([...SLURM_SITUATIONS, LOGIN])),
   exceptions: [...one.exceptions, ...USER_INTERFACE[one.pack]],
@@ -75,6 +75,6 @@ const NEXT_PACKS = PACKS.map((one) => ({
 /** The packs of a repository, as packs.sh names it in LAB_PACKS_FROM. */
 export function packsFrom(repository: string | undefined): readonly PackCases[] {
   if (repository === 'bluebanquise') return PACKS;
-  if (repository === 'user_interface') return NEXT_PACKS;
+  if (repository === 'user_interface') return USER_INTERFACE_PACKS;
   throw new Error(`LAB_PACKS_FROM must be bluebanquise or user_interface: ${repository}`);
 }
