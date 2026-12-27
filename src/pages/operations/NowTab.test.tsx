@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import type { ReadState } from '../../data/model';
 import type { Can, DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
@@ -576,6 +577,30 @@ describe('NowTab', () => {
       (role) => {
         renderWith(CAN_STORE, role);
         // Taking over is the store's: it stays on the node someone else holds.
+  it('says of a maintenance that its record is old once the store no longer answers', () => {
+    const maintenance = { since: NOW - 2 * HOUR, by: 'alice', reason: 'PSU swap' };
+    const { host, detail } = maintenanceNode('c301', maintenance, { record: NOW - HOUR });
+    const failure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: NOW - MINUTE,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const seen = (store: ReadState) => {
+      const read = { ...detail, reads: { ...detail.reads, store } };
+      const { source } = fakeSource(makeSnapshot({ hosts: [host] }), () => read);
+      renderNow('/operations', { source });
+      const text = rowOf('c301').textContent;
+      cleanup();
+      return text;
+    };
+    expect(seen({ asOf: NOW, failure })).toContain('Could not refresh: BBUI does not answer.');
+    // Never read, nothing of it is on screen to be old.
+    expect(seen({ asOf: null, failure })).not.toContain('Could not refresh');
+    expect(seen({ asOf: NOW, failure: null })).not.toContain('Could not refresh');
+  });
+
         expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Take over… c302'], []]);
         // The row with nothing to offer ends as any other with no action.
         const last = (nodes: string) => rowOf(nodes).lastElementChild!.outerHTML;
