@@ -24,6 +24,7 @@ import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
+import { endsWith } from './endsWith';
 import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
@@ -628,13 +629,20 @@ export function createLiveSource({
   let blocked = false;
   /** Aborted when the login is refused, or is a viewer's from now on. */
   let operator = new AbortController();
-  /** Asks for `what`, which a viewer may not read: with no request for one. */
-  async function asOperator<T>(what: string, ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  /**
+   * Asks for `what`, which a viewer may not read: with no request for one. `left` is the reader's own
+   * signal, who may go before the answer.
+   */
+  async function asOperator<T>(
+    what: string,
+    ask: (signal: AbortSignal) => Promise<T>,
+    left?: AbortSignal
+  ): Promise<T> {
     over.signal.throwIfAborted();
     if (!operates) throw notForViewers(what);
     const { signal } = operator;
     try {
-      return await ask(signal);
+      return await (left === undefined ? ask(signal) : endsWith([signal, left], ask));
     } catch (error) {
       throw signal.aborted && !over.signal.aborted ? notForViewers(what) : error;
     }
@@ -771,9 +779,10 @@ export function createLiveSource({
       get: alertRules.part,
       refresh: alertRules.refresh,
     },
-    queryJournal: (q) => asOperator(STORE_NAME, (signal) => store.journal(q, signal)),
-    queryThread: (names, since) =>
-      asOperator(STORE_NAME, (signal) => store.thread(names, since, signal)),
+    queryJournal: ({ signal: left, ...q }) =>
+      asOperator(STORE_NAME, (signal) => store.journal(q, signal), left),
+    queryThread: (names, since, left) =>
+      asOperator(STORE_NAME, (signal) => store.thread(names, since, signal), left),
     queryProbeGroups: () =>
       asOperator("the groups' probes", async (signal) => {
         const { failure } = given.supervision;

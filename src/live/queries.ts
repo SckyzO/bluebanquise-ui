@@ -17,6 +17,7 @@ import {
 } from '../data/wire';
 import { readable, resultOf } from './checks';
 import type { Clock } from './clock';
+import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
 import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
@@ -59,27 +60,14 @@ export function createQueries({
   const api = `${basePath}relay/prometheus/api/v1/`;
 
   /** One question, until its answer, the refusal of the login, or `signal`: nobody waits for it. */
-  async function ask<T>(
+  function ask<T>(
     url: string,
     check: (body: unknown) => body is T,
     signal?: AbortSignal
   ): Promise<T> {
-    const ends = signal === undefined ? [over] : [over, signal];
-    for (const end of ends) end.throwIfAborted();
-    const question = new AbortController();
-    // By hand: AbortSignal.any came to the last browsers in 2024 only.
-    const stops = ends.map((end) => {
-      const stop = () => question.abort(end.reason);
-      end.addEventListener('abort', stop);
-      return () => end.removeEventListener('abort', stop);
-    });
-    try {
-      return await gate(question.signal, () =>
-        http.json('Prometheus', `${api}${url}`, check, question.signal)
-      );
-    } finally {
-      for (const stop of stops) stop();
-    }
+    return endsWith(signal === undefined ? [over] : [over, signal], (ends) =>
+      gate(ends, () => http.json('Prometheus', `${api}${url}`, check, ends))
+    );
   }
 
   function known(host: string): string {

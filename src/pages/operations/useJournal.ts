@@ -15,7 +15,8 @@ const NOTHING: Answer = {
   error: null,
 };
 
-const askJournal = (source: DataSource, q: JournalQuery) => source.queryJournal(q);
+const askJournal = (source: DataSource, q: JournalQuery, signal: AbortSignal) =>
+  source.queryJournal({ ...q, signal });
 
 /**
  * The journal for `q`; `null` is a query that can match nothing (a group and a node with no host

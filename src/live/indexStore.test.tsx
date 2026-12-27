@@ -453,7 +453,10 @@ describe('a write', () => {
 });
 
 describe('the journal and the threads', () => {
-  const ask = ({ source }: Site) => [source.queryJournal(QUERY), source.queryThread(['c017'], 0)];
+  const ask = ({ source }: Site, signal?: AbortSignal) => [
+    source.queryJournal({ ...QUERY, signal }),
+    source.queryThread(['c017'], 0, signal),
+  ];
 
   it('are what the store answers an operator', async () => {
     const store = standInStore();
@@ -480,7 +483,8 @@ describe('the journal and the threads', () => {
     ],
   ])('end when %s meanwhile', async (_, happens, error) => {
     const site = await openedBy('operator', { [JOURNAL]: hang });
-    const ended = ask(site).map((asked) => expect(asked).rejects.toMatchObject(error));
+    const { signal } = new AbortController();
+    const ended = ask(site, signal).map((asked) => expect(asked).rejects.toMatchObject(error));
     await pass(0);
     happens(site);
     await Promise.all(ended);
@@ -492,6 +496,45 @@ describe('the journal and the threads', () => {
     site.asked.length = 0;
     for (const asked of ask(site)) await expect(asked).rejects.toThrow(LoginRefused);
     expect(site.asked).toEqual([]);
+  });
+
+  it('end when their reader leaves: the one sent is cut, the one that waits is not sent', async () => {
+    const site = await openedBy('operator', { [JOURNAL]: hang });
+    const reader = new AbortController();
+    const left = new Error('left');
+    const ended = ask(site, reader.signal).map((asked) => expect(asked).rejects.toBe(left));
+    await pass(0);
+    reader.abort(left);
+    await Promise.all(ended);
+    await pass(SECOND);
+    expect([times(site, JOURNAL), times(site, THREAD)]).toEqual([1, 0]);
+    // The queue is free again, and one given up before it is asked sends nothing.
+    await expect(site.source.queryThread(['c017'], 0)).resolves.toMatchObject({ entries: [] });
+    for (const asked of ask(site, reader.signal)) await expect(asked).rejects.toBe(left);
+    expect([times(site, JOURNAL), times(site, THREAD)]).toEqual([1, 1]);
+  });
+
+  it('answer the last key typed in the search without waiting for the ones before', async () => {
+    const store = standInStore();
+    store.as(ALICE).addNote(['c017'], 'Fan');
+    store.as(ALICE).addNote(['c017'], 'Disk');
+    // The first search is a slow one.
+    const site = await openedBy('operator', { [JOURNAL]: hang }, store);
+    const { result, rerender } = renderHook(({ text }) => useJournal({ ...QUERY, text }), {
+      wrapper: pageOf(site, 'operator'),
+      initialProps: { text: 'f' },
+    });
+    await play(0);
+    delete site.answers[JOURNAL];
+    for (const text of ['fa', 'fan']) rerender({ text });
+    await play(0);
+    expect(result.current).toMatchObject({
+      page: { entries: [{ text: 'Fan' }] },
+      loading: false,
+      error: null,
+    });
+    // The first, and the last: the one between never left the queue.
+    expect(times(site, JOURNAL)).toBe(2);
   });
 
   it('are on the page 30 s after a failure, though nobody writes anything', async () => {

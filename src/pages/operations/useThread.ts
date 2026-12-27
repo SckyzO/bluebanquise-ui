@@ -15,7 +15,8 @@ export interface ThreadAnswer extends JournalThread {
 const NO_THREAD: JournalThread = { entries: [], more: false };
 
 type Asked = { hosts: string[]; since: number };
-const askThread = (source: DataSource, { hosts, since }: Asked) => source.queryThread(hosts, since);
+const askThread = (source: DataSource, { hosts, since }: Asked, signal: AbortSignal) =>
+  source.queryThread(hosts, since, signal);
 
 /**
  * The thread of the nodes of `since`, oldest first. The map has the time of each, from when what was

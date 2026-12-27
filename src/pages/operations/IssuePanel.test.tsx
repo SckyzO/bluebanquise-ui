@@ -765,7 +765,7 @@ describe('IssuePanel', () => {
     const dialog = screen.getByRole('dialog');
     // No age to say, and no lower bound to the thread.
     expect(dialog).toHaveTextContent('1 node, nobody on it');
-    expect(queryThread).toHaveBeenCalledWith(['c305'], 0);
+    expect(queryThread).toHaveBeenCalledWith(['c305'], 0, expect.any(AbortSignal));
     const thread = await within(dialog).findByRole('list', { name: 'Thread' });
     expect(thread).toHaveTextContent('DIMM A1 reseated');
   });

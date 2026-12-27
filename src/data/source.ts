@@ -247,12 +247,12 @@ export interface DataSource {
    * `POST /api/v1/journal/search`: a page of what was done through BBUI, newest first. Rejects for a
    * viewer, who reads no free text (phase 2: 403).
    */
-  queryJournal(q: JournalQuery): Promise<JournalPage>;
+  queryJournal(q: JournalQuery & Abandonable): Promise<JournalPage>;
   /**
    * `POST /api/v1/thread/search`: the entries on those nodes since then, the 200 newest, oldest
    * first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
    */
-  queryThread(hosts: string[], since: number): Promise<JournalThread>;
+  queryThread(hosts: string[], since: number, signal?: AbortSignal): Promise<JournalThread>;
   /**
    * `GET /webui/supervision/api/groups`: what each inventory group sets, in the order written.
    * Rejects for a viewer, as the route needs the operator level (phase 2: 403).

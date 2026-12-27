@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../../app/session';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_STORE } from '../../data/fixtures/can';
-import type { JournalEntry, Snapshot } from '../../data/model';
+import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { ReadError } from '../../data/readError';
-import { DataSourceProvider, type DataSource } from '../../data/source';
+import { DataSourceProvider, type Abandonable, type DataSource } from '../../data/source';
 import { StoreError } from '../../store/errors';
 import { useJournal } from './useJournal';
 import { useThread } from './useThread';
@@ -31,9 +31,14 @@ const silent = () => new ReadError('down', 'BBUI does not answer.');
 
 /** What the screen has: the entries by their id, and why there is none. */
 type Seen = { ids: string[] | null; error: string | null };
-type Ask = () => Promise<string[]>;
+type Ask = (signal?: AbortSignal) => Promise<string[]>;
 /** What a test does to the page: another question, or a write in the store. */
-type Page = { seen(): Seen; question(question: number): Promise<void>; write(): Promise<void> };
+type Page = {
+  seen(): Seen;
+  question(question: number): Promise<void>;
+  write(): Promise<void>;
+  unmount(): void;
+};
 
 function useThreadSeen(question: number): Seen {
   const thread = useThread(new Map([['c017', question]]));
@@ -58,15 +63,17 @@ const HOOKS = [
     name: 'a thread',
     useSeen: useThreadSeen,
     reads: (ask: Ask) => ({
-      queryThread: async () => ({ entries: (await ask()).map(entry), more: false }),
+      async queryThread(_hosts: string[], _since: number, signal?: AbortSignal) {
+        return { entries: (await ask(signal)).map(entry), more: false };
+      },
     }),
   },
   {
     name: 'the journal',
     useSeen: useJournalSeen,
     reads: (ask: Ask) => ({
-      async queryJournal() {
-        const entries = (await ask()).map(entry);
+      async queryJournal({ signal }: JournalQuery & Abandonable) {
+        const entries = (await ask(signal)).map(entry);
         return { entries, total: entries.length, authors: [] };
       },
     }),
@@ -215,6 +222,27 @@ describe.each(HOOKS)('$name', ({ useSeen, reads }) => {
       await pass(30 * SECOND);
       expect(ask).toHaveBeenCalledTimes(3);
     });
+  });
+
+  it.each([
+    ['another question takes its place', (page: Page) => page.question(2)],
+    ['the store has something new', (page: Page) => page.write()],
+    ['its page goes', (page: Page) => page.unmount()],
+  ])('gives up its request when %s, which is no error', async (_, leave) => {
+    const signals: AbortSignal[] = [];
+    const ask: Ask = (signal) =>
+      new Promise((_resolve, reject) => {
+        signals.push(signal!);
+        signal!.addEventListener('abort', () => reject(signal!.reason as Error));
+      });
+    const page = await open(ask);
+    expect(signals.map((signal) => signal.aborted)).toEqual([false]);
+    await leave(page);
+    expect(signals[0]!.aborted).toBe(true);
+    // The one that took its place goes on.
+    expect(signals.slice(1).every((signal) => !signal.aborted)).toBe(true);
+    expect(page.seen().error).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   describe('in a hidden tab', () => {

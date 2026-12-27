@@ -27,9 +27,10 @@ const isRefusal = (e: unknown) =>
  * What the store answers to `asked`: the last answer or failure, of an earlier question until this
  * one has its own (`question` says which), null before the first. It asks when `asked` changes and
  * when the board's revision moves, since what was written may be in the answer, and again 30 s after
- * a failure, until the store answers or refuses. The answer to an earlier request is dropped. A hidden
- * tab asks nothing: it gives up the request in flight, and what has no answer yet is asked once when
- * the tab shows again.
+ * a failure, until the store answers or refuses. A request that another one replaces is given up,
+ * through the `signal` of `ask`, as is that of a component that goes away. A hidden tab asks nothing:
+ * it gives up the request in flight, and what has no answer yet is asked once when the tab shows
+ * again.
  *
  * `question` names what the reader asked, where `asked` may move by itself: a failure keeps the
  * value the same question had, unless it is a refusal. `ask` must be the same function at each
@@ -38,7 +39,7 @@ const isRefusal = (e: unknown) =>
 export function useStoreRead<Q, T>(
   question: string,
   asked: Q | null,
-  ask: (source: DataSource, asked: Q) => Promise<T>
+  ask: (source: DataSource, asked: Q, signal: AbortSignal) => Promise<T>
 ): StoreAnswer<T> | null {
   const source = useSource();
   const revision = useSnapshot(selectRevision);
@@ -56,7 +57,7 @@ export function useStoreRead<Q, T>(
       if (isOver || hiddenTab.now()) return;
       const mine = new AbortController();
       asking = mine;
-      ask(source, JSON.parse(key) as Q).then(
+      ask(source, JSON.parse(key) as Q, mine.signal).then(
         (value) => {
           if (mine.signal.aborted) return;
           isOver = true;
