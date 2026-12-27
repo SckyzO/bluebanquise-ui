@@ -23,11 +23,16 @@ export type Login = keyof typeof PASSWORDS;
 export function packServer(pack: Pack, routes: readonly Route[]) {
   let server: Server;
   const afterWrite = vi.fn<() => void>();
-  const state = { world: undefined as unknown as World, log: [] as string[] };
+  const state = {
+    world: undefined as unknown as World,
+    log: [] as string[],
+    printed: [] as string[],
+  };
 
   beforeEach(async () => {
     state.world = createWorld(NOW);
     state.log = [];
+    state.printed = [];
     afterWrite.mockClear();
     server = createServer(
       createPackHandler({
@@ -36,6 +41,7 @@ export function packServer(pack: Pack, routes: readonly Route[]) {
         world: () => state.world,
         users,
         log: (line) => state.log.push(line),
+        print: (line) => state.printed.push(line),
         afterWrite,
       })
     );
@@ -51,10 +57,17 @@ export function packServer(pack: Pack, routes: readonly Route[]) {
   async function call(
     method: string,
     path: string,
-    opts: { as?: Login; json?: unknown; body?: string; type?: string } = {}
+    opts: {
+      as?: Login;
+      json?: unknown;
+      body?: string;
+      type?: string;
+      headers?: Record<string, string>;
+    } = {}
   ) {
     const login = opts.as ?? 'jdoe';
     const headers: Record<string, string> = {
+      ...opts.headers,
       Authorization: `Basic ${Buffer.from(`${login}:${PASSWORDS[login]}`).toString('base64')}`,
     };
     const body = opts.json !== undefined ? JSON.stringify(opts.json) : opts.body;
@@ -70,6 +83,9 @@ export function packServer(pack: Pack, routes: readonly Route[]) {
     },
     get log() {
       return state.log;
+    },
+    get printed() {
+      return state.printed;
     },
     call,
     afterWrite,

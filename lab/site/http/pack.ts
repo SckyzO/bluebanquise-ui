@@ -1,4 +1,5 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import { auditLine } from '../../../server/auth/audit';
 import {
   checkRequest,
   WRITE_METHODS,
@@ -30,6 +31,8 @@ export type PackDeps = {
   world(): World;
   users(): ReadonlyMap<string, StoredUser>;
   log(line: string): void;
+  /** Prints a line of the packs' journal as it is, on stdout. */
+  print(line: string): void;
   /** Called once a write or an audited refusal may have changed the world. */
   afterWrite(): void;
 };
@@ -63,8 +66,9 @@ export function createPackHandler(deps: PackDeps): RequestListener {
   };
 
   /**
-   * Records a refused write: an AUDIT line of the journal, or for the federator, which the world's
-   * journal does not know, one line in the site's log.
+   * Records a refused write as an AUDIT line: in the world's journal, or printed at once for the
+   * federator, which that journal does not know. The federator's does not go to Loki: BBUI reads the
+   * audit lines of the units `bluebanquise-*-api`, and the federator's is `bluebanquise-federator`.
    */
   function recordRefusal(
     { user, action, message }: NonNullable<Refusal['audit']>,
@@ -72,7 +76,8 @@ export function createPackHandler(deps: PackDeps): RequestListener {
     job: string
   ): void {
     if (deps.pack === 'cluster') {
-      deps.log(`${action} refused to ${user}: ${message}`);
+      const { pack } = deps;
+      deps.print(auditLine({ user, pack, action, hosts: '', result: 'refused', job, message }));
       return;
     }
     audit(world, { user, pack: deps.pack, action, hosts: [], result: 'refused', job, message });

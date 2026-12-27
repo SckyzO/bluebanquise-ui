@@ -41,10 +41,12 @@ const proposed = createProposed(true);
 let running: Site | undefined;
 let afterWrite: ReturnType<typeof vi.fn<() => void>>;
 let logged: string[];
+let printed: string[];
 
 async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
   afterWrite = vi.fn();
   logged = [];
+  printed = [];
   made.length = 0;
   proposed.set(true);
   const w = createWorld(NOW);
@@ -57,6 +59,7 @@ async function start(ports: SitePorts = ANY_PORTS): Promise<Site> {
     host: HOST,
     ports,
     log: (line) => logged.push(line),
+    print: (line) => printed.push(line),
     afterWrite,
   });
   return running;
@@ -114,6 +117,20 @@ describe('the site', () => {
       expect((await list.text()).includes('"groups"')).toBe(on);
       expect((await fetch(groups, { headers })).status).toBe(on ? 200 : 404);
     }
+  });
+
+  it("prints the federator's AUDIT line of a refused write, and does not log it", async () => {
+    const { ports } = await start();
+    const res = await fetch(`http://${HOST}:${ports.federator}/webui/cluster/api/hosts`, {
+      method: 'POST',
+      headers: { Authorization: basic('jdoe', 'jdoe-pw'), 'Content-Type': 'text/plain' },
+      body: 'a=b',
+    });
+    expect(res.status).toBe(415);
+    expect(printed).toEqual([
+      expect.stringMatching(/^AUDIT user="jdoe" pack="cluster" action="POST \/api\/hosts" /),
+    ]);
+    expect(logged).toEqual([]);
   });
 
   it('serves slurmrestd to its login', async () => {
@@ -232,6 +249,7 @@ describe('the site', () => {
       host: '192.0.2.1',
       ports: ANY_PORTS,
       log: () => {},
+      print: () => {},
       afterWrite: () => {},
     }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SiteError);

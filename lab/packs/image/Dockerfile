@@ -21,7 +21,7 @@ RUN curl -sSf -o /etc/yum.repos.d/bluebanquise.repo https://bluebanquise.com/rep
 RUN python3.12 -m venv /opt/ansible \
  && /opt/ansible/bin/pip install --no-cache-dir --quiet ansible-core==2.21.7
 
-# The two public collections are those the four roles use: infrastructure's others are left out.
+# The two public collections are those the roles use: infrastructure's others are left out.
 COPY --from=collections infrastructure /src/infrastructure
 COPY --from=collections management /src/management
 RUN /opt/ansible/bin/ansible-galaxy collection install ansible.posix:==2.2.2 community.general:==14.1.0 \

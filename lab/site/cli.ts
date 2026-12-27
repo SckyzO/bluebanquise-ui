@@ -5,7 +5,7 @@ import { LAB_AUTOPLAY_MS } from './director';
 
 export type CliDeps = { fetch: typeof fetch; print(line: string): void };
 
-/** The commands' `print`: the line on stdout, as it is. */
+/** The line on stdout, as it is: the commands' answers and the packs' journal. */
 export function printLine(line: string): void {
   process.stdout.write(`${line}\n`);
 }

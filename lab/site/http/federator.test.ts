@@ -96,15 +96,26 @@ it('never names a BMC', async () => {
 });
 
 describe('a write', () => {
-  it('is one line in the log when it is refused, and none in the journal', async () => {
+  const refused = (job: string) =>
+    `AUDIT user="jdoe" pack="cluster" action="POST /api/hosts" hosts="" result="refused" job="${job}" message="POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"`;
+  const form = { body: 'a=b', type: 'text/plain' };
+
+  it('prints one AUDIT line when it is refused, and leaves the journal and the log alone', async () => {
     const before = cluster.lines();
-    const res = await cluster.call('POST', 'api/hosts', { body: 'a=b', type: 'text/plain' });
+    const res = await cluster.call('POST', 'api/hosts', form);
     expect(res.status).toBe(415);
-    expect(cluster.log).toEqual([
-      'POST /api/hosts refused to jdoe: POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)',
-    ]);
+    expect(cluster.printed).toEqual([refused('')]);
+    expect(cluster.log).toEqual([]);
     expect(cluster.lines()).toEqual(before);
     expect(cluster.afterWrite).not.toHaveBeenCalled();
+  });
+
+  it('keeps that line whole when the job holds a quote', async () => {
+    await cluster.call('POST', 'api/hosts', {
+      ...form,
+      headers: { 'X-BlueBanquise-Job': 'a"b' },
+    });
+    expect(cluster.printed).toEqual([refused('a\\"b')]);
   });
 
   it('has no route', async () => {

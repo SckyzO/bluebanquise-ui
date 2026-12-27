@@ -37,6 +37,7 @@ async function listen(over: Partial<PackDeps> = {}): Promise<Server> {
       world: () => w,
       users,
       log: (line) => log.push(line),
+      print: () => {},
       afterWrite,
       ...over,
     })

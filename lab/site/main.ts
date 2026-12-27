@@ -81,7 +81,7 @@ async function serve(): Promise<number> {
   const users = createUsersReader(USERS_DIR, log);
   const syslog = createSyslogSender({ ...syslogAddress, log });
   const printJournal = createJournalPrinter(world, (entry) => {
-    process.stdout.write(`${entry.line}\n`);
+    printLine(entry.line);
     syslog.send(auditMessage(entry));
   });
   const followLogs = createLogFollower(world);
@@ -126,6 +126,7 @@ async function serve(): Promise<number> {
     host: '0.0.0.0',
     ports: SITE_PORTS,
     log,
+    print: printLine,
     afterWrite,
   });
   const clock = startClock(world, publish, log);
