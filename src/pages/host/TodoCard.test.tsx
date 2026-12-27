@@ -11,7 +11,12 @@ import type { Can } from '../../data/source';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { checkShort } from '../../data/checks';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
+import {
+  hostFixture,
+  storeUnread,
+  type FixtureName,
+  type WholeInput,
+} from '../../data/fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
 import { TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
@@ -171,6 +176,20 @@ describe('TodoCard', () => {
     expect(row(5)).toHaveTextContent('Once Supervision is clear.');
     for (const li of rows()) expect(li.children).toHaveLength(2);
     expect(doneLine()).toHaveTextContent('Not in maintenance');
+  });
+
+  it('says that the store has not answered for the record, and still takes one', () => {
+    const { onOpen } = show('c017', { input: storeUnread(hostFixture('c017')) });
+    expect(row(2)).toHaveTextContent(/^2Step 2, unknown: /);
+    expect(row(2)).toHaveTextContent("No answer yet from BBUI's store.");
+    const card = screen.getByRole('region', { name: 'Back to production' });
+    expect(card).not.toHaveTextContent('Write down what was done first');
+    expect(card).toHaveTextContent("BBUI's store has no fresh data: the steps cannot be checked.");
+    expect(screen.getByRole('button', { name: 'Run the remaining steps' })).toBeDisabled();
+    // Writing does not wait for what was written.
+    fireEvent.click(within(row(2)).getByRole('button', { name: /note/i }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('note', expect.anything());
+    expect(within(row(2)).getByRole('button', { name: 'Logbook entry…' })).toBeEnabled();
   });
 
   it('draws no lock for a step that is blocked with no reason', () => {

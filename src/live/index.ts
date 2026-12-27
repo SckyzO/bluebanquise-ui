@@ -632,6 +632,8 @@ export function createLiveSource({
         ...reads,
         supervision: whyNothing(reads.supervision),
         events: whyNothing(reads.events),
+        // Never asked: a live site has no store yet.
+        store: { asOf: null, failure: null },
       },
     };
   }

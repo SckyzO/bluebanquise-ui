@@ -1,6 +1,7 @@
 // What a screen says of a source that has given it nothing.
-import type { FailureKind, ReadState, Snapshot } from './model';
+import type { FailureKind, HostDetail, ReadState, Snapshot } from './model';
 import { holds } from './normalize/parts';
+import type { Can } from './source';
 
 /** What a source that refuses a read, or the question in it, says; null for any other failure. */
 export function refusalText(
@@ -35,6 +36,28 @@ export function reasonOf(summary: ReadState, list: ReadState): ReadState {
 
 /** How a sentence names the store: a source as the packs are, but part of BBUI. */
 export const STORE_NAME = "BBUI's store";
+
+/**
+ * The store, while its board has never answered: nobody can say yet who is on what. Null on a source
+ * that has no store, whose board nothing asks for. Once it has answered, its failures are the
+ * banner's to say (`outagesOf`), over the board it gave.
+ */
+export function waitingForStore(
+  { store }: Pick<Can, 'store'>,
+  { board }: Pick<Snapshot['reads'], 'board'>
+): Unanswered | null {
+  return store && board.asOf === null ? { read: board, source: STORE_NAME } : null;
+}
+
+/** The same of what the store keeps of one host: its notes and its logbook. */
+export function waitingForRecord({
+  store,
+  reads,
+}: Pick<HostDetail, 'store' | 'reads'>): Unanswered | null {
+  return store !== null && reads.store.asOf === null
+    ? { read: reads.store, source: STORE_NAME }
+    : null;
+}
 
 /** How a sentence names the host list, as what a read asks. */
 export const HOST_LIST = 'the host list';

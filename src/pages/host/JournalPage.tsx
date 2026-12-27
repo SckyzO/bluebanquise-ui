@@ -14,7 +14,7 @@ import {
   type JournalFilter,
 } from '../../data/hostJournal';
 import type { ActionJob, Snapshot } from '../../data/model';
-import { reasonOf } from '../../data/noData';
+import { noDataText, reasonOf, STORE_NAME, waitingForRecord } from '../../data/noData';
 import { isInstalled } from '../../data/packs';
 import type { HostInput } from '../../data/production';
 import { heldError, readRefreshError } from '../../data/refreshError';
@@ -76,7 +76,8 @@ function Actions({ input, actions }: { input: HostInput; actions: ActionJob[] })
 
 /**
  * The host's Journal: the add field, every line under a filter, then the actions the packs ran.
- * Without a store, the events of the packs alone, with nothing to filter.
+ * Without a store, the events of the packs alone, with nothing to filter. While the store has not
+ * answered, every filter but Events says so.
  */
 export function JournalPage({
   input,
@@ -95,6 +96,10 @@ export function JournalPage({
   const lines = filterLines(journalOf(input), shown);
   // The notes and the logbook wait for no pack.
   const silence = shown === 'all' || shown === 'events' ? eventsSilence(input) : null;
+  // The events wait for no store.
+  const kept = shown !== 'events';
+  const unread = kept ? waitingForRecord(input.detail) : null;
+  const unreadText = unread && noDataText(unread);
   const events = (
     <Panel
       title={title}
@@ -116,12 +121,21 @@ export function JournalPage({
             onChange={setFilter}
           />
         )}
+        {kept && <RefreshError error={heldError(reads.store, STORE_NAME)} />}
         {silence === null && <RefreshError error={heldError(reads.events, 'Supervision')} />}
+        {unreadText !== null && lines.length > 0 && (
+          <p className="text-sm text-(--color-text-secondary)">{unreadText}</p>
+        )}
         {lines.length === 0 ? (
           <EmptyState
             compact
             icon={History}
-            title={silence ?? (store === null ? 'Supervision has no event of it.' : EMPTY[shown])}
+            title={
+              unreadText ??
+              silence ??
+              (store === null ? 'Supervision has no event of it.' : EMPTY[shown])
+            }
+            description={unreadText === null ? undefined : (silence ?? undefined)}
           />
         ) : (
           <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />

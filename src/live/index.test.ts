@@ -1805,7 +1805,14 @@ describe('what the source cannot do yet', () => {
       supervision: null,
       events: [],
       store: null,
-      reads: { supervision: unread, events: unread, config: unread, inventory: unread },
+      // It has no store: nothing asks for what one would keep.
+      reads: {
+        supervision: unread,
+        events: unread,
+        config: unread,
+        inventory: unread,
+        store: unread,
+      },
     });
     expect(source.hostDetail('zz9')).toBeNull();
     leave();

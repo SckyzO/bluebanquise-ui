@@ -182,7 +182,7 @@ export function maintenanceDetail(host: Host, maintenance: Maintenance): WholeDe
     },
     events: [],
     store: { notes: [], claim: null, logbook: [] },
-    reads: { supervision: read, events: read, config: read, inventory: read },
+    reads: { supervision: read, events: read, config: read, inventory: read, store: read },
   };
 }
 
