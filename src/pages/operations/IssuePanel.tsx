@@ -78,8 +78,8 @@ const PANEL_WIDTH = 'w-[45rem]';
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
  * holds; with someone on it, "mlefevre is on 3 of 4 nodes since 09:10", from the first claim. A
- * start that is the snapshot's time is no age to say. Without a store, or before it has answered,
- * the line does not say that nobody is.
+ * start that is the snapshot's time is no age to say. Without a store, before it has answered, or
+ * on a maintenance whose detail is not read, the line does not say that nobody is.
  */
 function itemLine(
   item: Item,

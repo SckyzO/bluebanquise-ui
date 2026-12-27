@@ -106,8 +106,8 @@ function alsoOf(item: Item): Fact[] {
 /**
  * Who is on an item, by the rule of its Who column (`whoOf`): "mlefevre is on it", "alice and you
  * are on it", "alice, bob and 2 more are on it". Held by nobody: "started by jdoe" for a
- * maintenance whose detail is read, else "nobody on it", or null without a store, which alone says
- * who is, and before it has answered.
+ * maintenance, null while its detail is not read; for an issue "nobody on it", or null without a
+ * store, which alone says who is, and before it has answered.
  */
 export function whoIsOn(
   item: Item,
@@ -123,7 +123,7 @@ export function whoIsOn(
   );
   if (holders.length === 0) {
     if (startedBy !== null) return `started by ${startedBy}`;
-    return can.store && !unknown ? 'nobody on it' : null;
+    return can.store && !unknown && item.kind === 'issue' ? 'nobody on it' : null;
   }
   const one = holders.length === 1 && !holders[0].mine;
   return `${holderNames(holders)} ${one ? 'is' : 'are'} on it`;
