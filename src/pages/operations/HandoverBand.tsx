@@ -1,12 +1,17 @@
-import { Button, Link, toast } from '@sckyzo/cosmos-react';
+import { Button, Link } from '@sckyzo/cosmos-react';
 import { useRef, type ReactNode } from 'react';
 import { useRole } from '../../app/role';
 import { useTimeZone } from '../../app/time';
+import { sayFailure } from '../../components/useStoreWrite';
 import { useSnapshot, useSource } from '../../data/source';
 import type { Snapshot } from '../../data/model';
+import { STORE_NAME, waitingForStore } from '../../data/noData';
+import { holds } from '../../data/normalize/parts';
 import { handoverText, type Handover, type HandoverCount } from './handover';
+import type { Missing } from './missing';
 
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
 
 /**
  * The news since the last "Mark as read", or of the last 24 hours with none, in the band's words
@@ -15,22 +20,34 @@ const selectNow = (s: Snapshot) => s.now;
  * the Overview's line has the mockup's three. When those are 0 but another count is not, it shows
  * the band's counts: "Nothing new" only when the band has nothing either. A count of 0 is left out;
  * the number of each count is in bold, in its link, or plain text where it leads nowhere (a
- * viewer's notes and maintenances).
+ * viewer's notes and maintenances). `missing` is what leaves Now without its issues (`waiting`):
+ * with no count, it takes the place of "Nothing new". So does a store that no longer gives its
+ * board, silent or refusing the read: the last one may be without the news. Here alone, as Now's
+ * rows keep that board. Nothing before the board has answered, which has the last visit.
  */
 export function HandoverLine({
   handover,
   canRead,
+  missing,
   only,
   children,
 }: {
   handover: Handover;
   canRead: boolean;
+  missing: Missing | null;
   only?: readonly HandoverCount['key'][];
   children: ReactNode;
 }) {
+  const { can } = useSource();
   const now = useSnapshot(selectNow);
+  const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
-  const text = handoverText(handover, canRead, now, timeZone);
+  if (waitingForStore(can, reads) !== null) return null;
+  const { board } = reads;
+  const oldBoard: Missing | null = holds(board.failure)
+    ? { read: board, source: STORE_NAME, since: board.asOf }
+    : null;
+  const text = handoverText(handover, canRead, now, timeZone, can, missing ?? oldBoard);
   const { name, since, nothing } = text;
   const picked = only === undefined ? text.counts : text.counts.filter((c) => only.includes(c.key));
   const counts = picked.length > 0 ? picked : text.counts;
@@ -77,7 +94,15 @@ export function HandoverLine({
  * viewer may use it and it does not go through `useStoreWrite`: it sends one mark at a time, and a
  * toast says why one failed. The store keeps the visit: without one, no button.
  */
-export function HandoverBand({ handover, canRead }: { handover: Handover; canRead: boolean }) {
+export function HandoverBand({
+  handover,
+  canRead,
+  missing,
+}: {
+  handover: Handover;
+  canRead: boolean;
+  missing: Missing | null;
+}) {
   const { store, can } = useSource();
   const { user } = useRole();
   const underWay = useRef(false);
@@ -88,13 +113,13 @@ export function HandoverBand({ handover, canRead }: { handover: Handover; canRea
       await store.markRead(user);
     } catch (e) {
       if (!(e instanceof Error)) throw e;
-      toast.error('Not marked as read', { description: e.message });
+      sayFailure(e, 'Not marked as read');
     } finally {
       underWay.current = false;
     }
   };
   return (
-    <HandoverLine handover={handover} canRead={canRead}>
+    <HandoverLine handover={handover} canRead={canRead} missing={missing}>
       <Link href="/operations?since=visit">
         See what changed <span aria-hidden="true">→</span>
       </Link>

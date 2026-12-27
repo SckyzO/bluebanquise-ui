@@ -5,6 +5,7 @@
 import { formatWhen } from '../../app/time';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Silence, Snapshot } from '../../data/model';
+import { waitingForStore } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import { hostsOf, silencesOn } from '../../data/silences';
 import type { Can } from '../../data/source';
@@ -106,13 +107,23 @@ function alsoOf(item: Item): Fact[] {
  * Who is on an item, by the rule of its Who column (`whoOf`): "mlefevre is on it", "alice and you
  * are on it", "alice, bob and 2 more are on it". Held by nobody: "started by jdoe" for a
  * maintenance whose detail is read, else "nobody on it", or null without a store, which alone says
- * who is.
+ * who is, and before it has answered.
  */
-export function whoIsOn(item: Item, board: Board, { store }: Pick<Can, 'store'>): string | null {
-  const { holders, startedBy } = whoOf(item, item.hosts, board);
+export function whoIsOn(
+  item: Item,
+  board: Board,
+  can: Pick<Can, 'store'>,
+  reads: Snapshot['reads']
+): string | null {
+  const { holders, startedBy, unknown } = whoOf(
+    item,
+    item.hosts,
+    board,
+    waitingForStore(can, reads) !== null
+  );
   if (holders.length === 0) {
     if (startedBy !== null) return `started by ${startedBy}`;
-    return store ? 'nobody on it' : null;
+    return can.store && !unknown ? 'nobody on it' : null;
   }
   const one = holders.length === 1 && !holders[0].mine;
   return `${holderNames(holders)} ${one ? 'is' : 'are'} on it`;
@@ -125,7 +136,7 @@ export function whoIsOn(item: Item, board: Board, { store }: Pick<Can, 'store'>)
 function elsewhereOf(
   item: Item,
   items: readonly Item[],
-  now: number,
+  { now, reads }: Snapshot,
   board: Board,
   canRead: boolean,
   can: Pick<Can, 'store'>
@@ -148,7 +159,7 @@ function elsewhereOf(
     const label = canRead ? signal.label : signal.publicLabel;
     // No time of its own yet: no age to say, as on its row.
     const age = other.startIsFallback ? '' : `, for ${formatDuration(now - other.start)}`;
-    const on = whoIsOn(other, board, can);
+    const on = whoIsOn(other, board, can, reads);
     const who = on === null ? '' : `, ${on}`;
     return { kind: 'elsewhere', text: `${label} also on ${fold(other.hosts)}${age}${who}` };
   });
@@ -200,7 +211,7 @@ export function factsOf(
     ...whenOf(item),
     ...slurmOf(nodes, item.hosts, snapshot),
     ...alsoOf(item),
-    ...elsewhereOf(item, items, snapshot.now, board, canRead, can),
+    ...elsewhereOf(item, items, snapshot, board, canRead, can),
     ...silencesOf(item, snapshot, canRead, timeZone),
   ];
 }

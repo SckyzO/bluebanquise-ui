@@ -74,7 +74,7 @@ describe('createLiveSource', () => {
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
     const reads = Object.values(snapshot.reads);
-    expect(reads).toHaveLength(12);
+    expect(reads).toHaveLength(13);
     for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
     await pass(HOUR);
     expect(asked).toEqual([]);
@@ -1827,7 +1827,14 @@ describe('what the source cannot do yet', () => {
       supervision: null,
       events: [],
       store: null,
-      reads: { supervision: unread, events: unread, config: unread, inventory: unread },
+      // It has no store: nothing asks for what one would keep.
+      reads: {
+        supervision: unread,
+        events: unread,
+        config: unread,
+        inventory: unread,
+        store: unread,
+      },
     });
     expect(source.hostDetail('zz9')).toBeNull();
     leave();
@@ -1856,7 +1863,13 @@ describe('what the source cannot do yet', () => {
 
   it('refuses every action in the call, and rejects every write', async () => {
     const { act, store, can } = liveSite().source;
-    expect(can).toEqual({ actions: false, silences: false, store: false, routing: false });
+    expect(can).toEqual({
+      actions: false,
+      silences: false,
+      store: false,
+      plans: false,
+      routing: false,
+    });
     const actions = Object.values(act) as (() => unknown)[];
     expect(actions).toHaveLength(9);
     for (const call of actions) expect(call).toThrow('BBUI only reads this site');

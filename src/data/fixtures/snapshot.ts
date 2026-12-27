@@ -25,6 +25,7 @@ export function readsAt(asOf: number | null): Snapshot['reads'] {
     slurmHosts: read,
     operationJobs: read,
     slurmJobs: read,
+    board: read,
   };
 }
 

@@ -632,6 +632,8 @@ export function createLiveSource({
         ...reads,
         supervision: whyNothing(reads.supervision),
         events: whyNothing(reads.events),
+        // Never asked: a live site has no store yet.
+        store: { asOf: null, failure: null },
       },
     };
   }
@@ -642,7 +644,7 @@ export function createLiveSource({
   let details = { of: snapshot, byName: new Map<string, { own: OwnParts; read: HostRead }>() };
 
   return {
-    can: { actions: false, silences: false, store: false, routing: false },
+    can: { actions: false, silences: false, store: false, plans: false, routing: false },
     subscribe(listener) {
       listeners.add(listener);
       start();

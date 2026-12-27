@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import { CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import { readsAt } from '../../data/fixtures/snapshot';
 import { parseMatchers, type AlertMatcher } from '../../data/matchers';
 import type {
@@ -417,6 +417,21 @@ describe('factsOf', () => {
     expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual(['DiskFull also on c002, for 1 h']);
     expect(ofKind(factsOn('c003', c), 'elsewhere')).toEqual([
       'DIMM B2 swap also on c004, for 1 h, started by jdoe',
+    ]);
+  });
+
+  it('does not say that nobody is on a node before the store has answered', () => {
+    const c: Case = {
+      hosts: bend(makeHosts('c[016-017]'), 'c[016-017]', KERNEL),
+      events: [
+        errorEvent('c016', NOW - 3 * HOUR, ['ssh_check_dmesg_errors']),
+        errorEvent('c017', NOW - HOUR, ['ssh_check_dmesg_errors']),
+      ],
+      reads: { ...readsAt(NOW), board: { asOf: null, failure: null } },
+      can: CAN_STORE,
+    };
+    expect(ofKind(factsOn('c016', c), 'elsewhere')).toEqual([
+      'Kernel errors (dmesg) also on c017, for 1 h',
     ]);
   });
 

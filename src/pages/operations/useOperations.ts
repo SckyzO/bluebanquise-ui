@@ -10,16 +10,17 @@ import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import { startOfDay } from '../../data/day';
 import type { Board, Host, HostDetail, PackId, ReadState, Snapshot } from '../../data/model';
-import { noDataText, waitingForHosts } from '../../data/noData';
+import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
 import { inMaintenance, MAINTENANCE_MAX } from '../../data/production';
 import { isStale } from '../../data/rules';
-import { useSnapshot, useSource } from '../../data/source';
+import { useSnapshot, useSource, type Can } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
 import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
 import type { Missing } from './missing';
+import { hasBack } from './params';
 import { stagesOf, type Stages, type StagesInput } from './stages';
 import type { Item, Stage } from './types';
 
@@ -150,9 +151,16 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
 
 /**
  * What leaves a stage without what it counts. The notices' own list, so that no notice stands above
- * a zero: Now drops what a source said once it is old, which is not that all is well.
+ * a zero: Now drops what a source said once it is old, which is not that all is well. Detected and
+ * Taken wait for the store too, which tells them apart, until its board has answered once: a board
+ * that is old keeps its claims. The banner over the page names a store that has gone silent
+ * (`isQuiet`), not one that refuses the read.
  */
-function waitingOf({ reads }: Snapshot, stale: readonly StalePack[]): Waiting {
+function waitingOf(
+  { reads }: Snapshot,
+  stale: readonly StalePack[],
+  can: Pick<Can, 'store'>
+): Waiting {
   const missing = (pack: StalePack['pack'], read: ReadState): Missing | null => {
     const one = stale.find((s) => s.pack === pack);
     return one === undefined ? null : { read, source: NOW_SOURCE_NAMES[pack], since: one.since };
@@ -165,7 +173,9 @@ function waitingOf({ reads }: Snapshot, stale: readonly StalePack[]): Waiting {
     missing('alertmanager', reads.alerts) ??
     supervision ??
     missing('slurm', reads.slurmSummary);
-  return { detected: issues, taken: issues, maintenance: hosts ?? supervision };
+  const store = waitingForStore(can, reads);
+  const byStage = issues ?? (store && { ...store, since: null });
+  return { detected: byStage, taken: byStage, maintenance: hosts ?? supervision };
 }
 
 /** The hosts in maintenance, when there are more than a live site reads. */
@@ -186,6 +196,7 @@ export function useOperations(
   groupby: StagesInput['groupby'],
   watching = WATCH
 ): NowData {
+  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const details = useMaintenanceDetails(watching);
   const inError = useErrorDetails(watching);
@@ -201,7 +212,8 @@ export function useOperations(
     const read = new Map([...details, ...inError]);
     const items = itemsOf(snapshot, board, read, config, hostDown);
     const from = kind === 'visit' ? sinceOf(board, now) : startOfDay(now, timeZone);
-    const back = backRowsOf(board, snapshot, hostsInItems(items), from);
+    // Where Back cannot be said, no row is of a stage that Now does not list.
+    const back = hasBack(can) ? backRowsOf(board, snapshot, hostsInItems(items), from) : [];
     const stages = stagesOf({
       items,
       back,
@@ -211,6 +223,7 @@ export function useOperations(
       config,
       window: { kind, from },
       canRead,
+      can,
       groupby,
     });
     const stale = staleOf(snapshot);
@@ -221,9 +234,9 @@ export function useOperations(
       details,
       hostless: snapshot.reads.inventory.asOf === null ? 0 : hostlessFiring(snapshot),
       stale,
-      waiting: waitingOf(snapshot, stale),
+      waiting: waitingOf(snapshot, stale, can),
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };
-  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby]);
+  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby, can]);
 }

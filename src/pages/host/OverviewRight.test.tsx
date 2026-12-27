@@ -17,7 +17,12 @@ import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
+import {
+  hostFixture,
+  storeUnread,
+  type FixtureName,
+  type WholeInput,
+} from '../../data/fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { JournalCard } from './JournalCard';
 
@@ -328,6 +333,43 @@ describe('JournalCard', () => {
     const { region } = card(old, noStore);
     expect(region.getByText('Nothing happened in 24 h')).toBeInTheDocument();
     expect(region.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('says that the store has not answered, with events or without, never that nothing happened', () => {
+    const { region } = card(lines(1), storeUnread);
+    expect(region.getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
+    expect(region.getAllByRole('listitem')).toHaveLength(1);
+    expect(region.getByRole('textbox', { name: 'Add a note for the team' })).toBeInTheDocument();
+    cleanup();
+    const empty = card([], storeUnread).region;
+    expect(empty.getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
+    expect(empty.queryByText(/Nothing happened/)).toBeNull();
+  });
+
+  it('says both silences, of the store and of Supervision', () => {
+    const { region } = card([], (i) => {
+      const unread = storeUnread(i);
+      const reads = { ...unread.detail.reads, events: { asOf: null, failure: null } };
+      return { ...unread, detail: { ...unread.detail, reads } };
+    });
+    expect(region.getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
+    expect(region.getByText('No data yet from Supervision')).toBeInTheDocument();
+  });
+
+  it('says that what it lists is old once the store no longer answers', () => {
+    const failure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: 1,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const { region } = card(lines(1), (i) => ({
+      ...i,
+      detail: { ...i.detail, reads: { ...i.detail.reads, store: { asOf: 1, failure } } },
+    }));
+    expect(region.getByText('Could not refresh: BBUI does not answer.')).toBeInTheDocument();
+    expect(region.queryByText(/No answer yet/)).toBeNull();
   });
 
   describe('without a store', () => {
