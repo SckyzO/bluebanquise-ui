@@ -41,7 +41,7 @@ const BY_VALUE = new Set([
   'reset',
   'slurm_state',
   'drained',
-  // Of the federator, from the inventory. `sorted` is added by its cases.
+  // From the inventory. `sorted` is what the federator's cases add to its list.
   'group',
   'groups',
   'interface',
