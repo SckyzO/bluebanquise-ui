@@ -2,7 +2,7 @@ import { Badge, DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-rea
 import { CircleCheck, CircleX, Scale } from 'lucide-react';
 import type { Host, HostDetail, ReadState } from '../../data/model';
 import { Panel } from '../../components/Panel';
-import { driftOf, driftSkipped, findingsOf } from './findings';
+import { driftOf, findingsOf, notComparedText } from './findings';
 import { NoHostData } from './NoHostData';
 
 const COLUMNS: ColumnDef<string>[] = [
@@ -41,9 +41,14 @@ export function Drift({
     );
   }
   const drift = driftOf(supervision);
-  const skipped = drift?.ok === false && driftSkipped(supervision);
+  const nothing = drift?.notCompared ? notComparedText(drift.output) : null;
   return (
-    <Panel title="Drift" sub="Host against inventory" flush={drift?.ok === false && !skipped} fill>
+    <Panel
+      title="Drift"
+      sub="Host against inventory"
+      flush={drift?.ok === false && nothing === null}
+      fill
+    >
       {drift === undefined ? (
         <EmptyState
           compact
@@ -66,12 +71,12 @@ export function Drift({
           </Badge>
           Drift check passed: the host matches the inventory.
         </p>
-      ) : skipped ? (
+      ) : nothing !== null ? (
         <EmptyState
           compact
           icon={Scale}
-          title="Drift check did not run"
-          description="The SSH connection to the host failed: nothing was compared."
+          title={`Drift check ${nothing.what}`}
+          description={nothing.why}
         />
       ) : (
         <DataTable

@@ -229,16 +229,6 @@ export const SUPERVISION: Exception[] = [
     ),
     on('answer', ['no-ssh/host'], 'body.probes.probes.*.exit_code', 'null', '1'),
   ]),
-  ...because('Why the drift check was skipped is read in both places', [
-    on(
-      'answer',
-      ['no-ssh/host'],
-      'body.probes.drift.findings.0',
-      'missing',
-      '"Skipped: SSH connection to the host failed"'
-    ),
-    on('answer', ['no-ssh/host'], 'body.probes.drift.stderr', 'string', 'empty string'),
-  ]),
   ...because('Which job asked for a pass is not read', [
     on('answer', ['*/host'], 'body.probes.request_id', 'string', 'null'),
   ]),
