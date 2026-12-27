@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionJob, Host, LogbookEntry } from '../../data/model';
-import { hostFixture, type WholeInput } from '../../data/fixtures/hosts';
+import { hostFixture, storeUnread, type WholeInput } from '../../data/fixtures/hosts';
 import {
   nextRunMove,
   RUN_JOB_LIMIT_MS,
@@ -112,6 +112,13 @@ describe('runBlockedReason', () => {
     );
     expect(runBlockedReason(stale, false)).toBe(
       'Slurm has no fresh data: the steps cannot be checked.'
+    );
+  });
+
+  it('names the store when it has not said whether a record was written', () => {
+    const steps = productionSteps(storeUnread(hostFixture('c017-mockup')));
+    expect(runBlockedReason(steps, false)).toBe(
+      "BBUI's store has no fresh data: the steps cannot be checked."
     );
   });
 

@@ -118,6 +118,8 @@ export const TAKE_OUT_ASK = {
 export const SILENCE_ASK = {
   name: SILENCE,
   description: 'Mutes an alert, or every alert, for a while or until the maintenance ends.',
+  /** Where the source ends nothing with a maintenance (`can.plans`). */
+  descriptionWithoutPlans: 'Mutes an alert, or every alert, for a while.',
   max: STORE_TEXT_MAX,
   confirm: 'Create silence',
 } as const;

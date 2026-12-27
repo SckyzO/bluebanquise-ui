@@ -3,8 +3,10 @@
 // Overview's handover line (spec §10) say it in the same words, from `handoverText`.
 import { formatWhen } from '../../app/time';
 import type { Board, Snapshot } from '../../data/model';
+import type { Can } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
-import type { JournalPeriod } from './params';
+import { hasBack, type JournalPeriod } from './params';
+import { missingTitle, type Missing } from './missing';
 import type { Item } from './types';
 
 const DAY = 86_400_000;
@@ -29,13 +31,16 @@ export function sinceOf(board: Board, now: number): number {
 }
 
 /**
- * An issue that started after `since`, as the band counts it and Now marks it "New". A visit at T
- * has read what started at T. A start that is the snapshot's time, for want of one, does not say
- * when the issue started: a viewer's board has no first-seen time to settle it, so its untimed
- * issues would be new at every visit. A maintenance is planned work, not news.
+ * An issue that started after `since`, as the band counts it and Now marks it "New": by the
+ * signals that name it, not by its age, as a node drained for weeks that goes down is news. A visit
+ * at T has read what started at T. A time that is the snapshot's, for want of one, does not say when
+ * the issue started: a viewer's board has no first-seen time to settle it, so its untimed issues
+ * would be new at every visit. A maintenance is planned work, not news.
  */
 export function isNewSince(item: Item, since: number): boolean {
-  return item.kind === 'issue' && !item.startIsFallback && item.start > since;
+  if (item.kind !== 'issue') return false;
+  const times = [...item.signals.values()].filter((s) => !s.atIsFallback).map((s) => s.at);
+  return times.length > 0 && Math.min(...times) > since;
 }
 
 export function handoverOf(
@@ -65,6 +70,9 @@ export interface HandoverCount {
   href: string | null;
 }
 
+/** The counts of what was done by actions sent through BBUI: said only where it sends them (`hasBack`). */
+const FROM_ACTIONS: ReadonlySet<HandoverCount['key']> = new Set(['returned', 'maintenances']);
+
 /** What the band says, and the Overview's handover line with it. */
 export interface HandoverText {
   /** Its window, which names the region: "Since your visit", "In the last 24 hours". */
@@ -73,7 +81,11 @@ export interface HandoverText {
   since: string;
   /** The counts above 0, in the band's order. */
   counts: HandoverCount[];
-  /** What it says with no count: "Nothing new since your visit". */
+  /**
+   * What it says with no count: "Nothing new since your visit", or, where the returns cannot be
+   * said, "No new issue or note since your visit"; while a source of Now has no fresh data, its name
+   * and since when.
+   */
   nothing: string;
 }
 
@@ -83,14 +95,20 @@ export interface HandoverText {
  * Notes and maintenances open the Journal from the visit + 1 ms (the board counts entries strictly
  * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
  * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.
+ * Where the source sends no action (`hasBack`), returns and maintenances started are left out, and
+ * no news is said of the issues and the notes alone. `missing` is a source of the news with no
+ * fresh data: what came is still news, but no news is not said.
  */
 export function handoverText(
   handover: Handover,
   canRead: boolean,
   now: number,
-  timeZone: string | undefined
+  timeZone: string | undefined,
+  can: Pick<Can, 'store' | 'actions'>,
+  missing: Missing | null
 ): HandoverText {
   const { since, fromVisit } = handover;
+  const back = hasBack(can);
   const journal = (kind: 'notes' | 'maintenances') =>
     canRead
       ? `/operations?${new URLSearchParams({
@@ -133,7 +151,10 @@ export function handoverText(
       ? `Since your visit, ${formatWhen(since, now, timeZone)}`
       : 'In the last 24 hours',
     // A count of 0 is left out.
-    counts: all.filter((c) => c.count > 0),
-    nothing: fromVisit ? 'Nothing new since your visit' : 'Nothing new in the last 24 hours',
+    counts: all.filter((c) => c.count > 0 && (back || !FROM_ACTIONS.has(c.key))),
+    nothing:
+      missing !== null
+        ? missingTitle(missing, now, timeZone)
+        : `${back ? 'Nothing new' : 'No new issue or note'} ${fromVisit ? 'since your visit' : 'in the last 24 hours'}`,
   };
 }

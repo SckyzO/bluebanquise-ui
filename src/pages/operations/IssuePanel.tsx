@@ -41,7 +41,7 @@ import { useStoreQueue } from '../../components/useStoreWrite';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
-import { noDataText } from '../../data/noData';
+import { noDataText, waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
 import { useSnapshot, useSource, type Can } from '../../data/source';
@@ -55,7 +55,7 @@ import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
-import { nextStep, stepsOfHosts, whoOf } from './stages';
+import { boundOf, nextStep, stepsOfHosts, whoOf } from './stages';
 import { TakeOverDialog } from './TakeOverDialog';
 import { Thread } from './Thread';
 import type { BackRow, Item } from './types';
@@ -78,22 +78,23 @@ const PANEL_WIDTH = 'w-[45rem]';
 /**
  * "4 nodes, since 11:08 (12 min), nobody on it", "started by alice" for a maintenance nobody
  * holds; with someone on it, "mlefevre is on 3 of 4 nodes since 09:10", from the first claim. A
- * start that is the snapshot's time is no age to say, and without a store nobody is on it.
+ * start that is the snapshot's time is no age to say. Without a store, or before it has answered,
+ * the line does not say that nobody is.
  */
 function itemLine(
   item: Item,
   board: Board,
-  now: number,
+  { now, reads }: Snapshot,
   timeZone: string | undefined,
   can: Can
 ): string {
-  const { holders } = whoOf(item, item.hosts, board);
+  const { holders } = whoOf(item, item.hosts, board, waitingForStore(can, reads) !== null);
   const total = item.hosts.length;
   if (holders.length === 0) {
     const since = item.startIsFallback
       ? []
       : [`since ${formatWhen(item.start, now, timeZone)} (${formatDuration(now - item.start)})`];
-    const who = whoIsOn(item, board, can);
+    const who = whoIsOn(item, board, can, reads);
     return [nodeCount(total), ...since, ...(who === null ? [] : [who])].join(', ');
   }
   const held = holders.flatMap((h) => h.hosts);
@@ -195,6 +196,7 @@ function IssueNodes({
   const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const { now } = snapshot;
+  const awaited = waitingForStore(can, snapshot.reads) !== null;
   // Per snapshot, not per check: the steps are Now's, read from its details; the jobs every
   // running job.
   const steps = useMemo(
@@ -292,6 +294,7 @@ function IssueNodes({
               width: '7.5rem',
               render: (h: Host) => {
                 const by = board.claimByHost.get(h.name)?.by;
+                if (by === undefined && awaited) return <Nothing word="unknown" />;
                 if (by === undefined) return <span className={MUTED}>nobody</span>;
                 const name = by === board.me.user ? 'you' : by;
                 // A long name holds on its line: hovered, it reads whole.
@@ -308,7 +311,7 @@ function IssueNodes({
           ]
         : []),
     ],
-    [canRead, can.store, item, steps, now, jobs, snapshot, board]
+    [canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
   );
   // In inventory order, as the item lists them.
   const held = new Set(hosts);
@@ -415,6 +418,8 @@ export function IssuePanel({
   const claim = useClaim(queue);
   const { board } = ops;
   const { now } = snapshot;
+  // Before the store has said who is on the nodes, there is nothing to take from anyone.
+  const awaited = waitingForStore(can, snapshot.reads) !== null;
 
   // The whole item, whatever part of it the row was; else the return of the window (D11). Its
   // nodes as a set too, once per snapshot: the checks below run over every host of the cluster.
@@ -614,7 +619,7 @@ export function IssuePanel({
                     {item !== null && <ChipBadge chip={item.chip} />}
                     <span>
                       {item !== null
-                        ? itemLine(item, board, now, timeZone, can)
+                        ? itemLine(item, board, snapshot, timeZone, can)
                         : backLine(back!, now, timeZone)}
                     </span>
                   </p>
@@ -622,7 +627,7 @@ export function IssuePanel({
                   {controls && (
                     <>
                       <div className="flex flex-wrap items-center gap-2">
-                        {item !== null && (
+                        {item !== null && !awaited && (
                           <span ref={claimBox} className="contents">
                             {mine.length > 0 && (
                               <OperatorButton
@@ -677,12 +682,14 @@ export function IssuePanel({
                     key={node}
                     queue={queue}
                     hosts={hosts}
+                    // A return has one time for all its nodes.
                     since={
-                      item !== null
-                        ? item.startIsFallback
-                          ? 0
-                          : item.start
-                        : (back!.outSince ?? 0)
+                      new Map(
+                        hosts.map((name) => [
+                          name,
+                          item !== null ? boundOf(item, name) : (back!.outSince ?? 0),
+                        ])
+                      )
                     }
                   />
                 )}

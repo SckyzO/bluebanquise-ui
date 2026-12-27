@@ -38,11 +38,11 @@ import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { menuLabel } from '../../components/actionAsks';
 import { checkShort } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
+import { staleText } from '../../data/production';
 import { useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
 import {
   nextStep,
-  noFreshData,
   runBlockedReason,
   slurmReasonParts,
   stepsDone,
@@ -304,9 +304,7 @@ export function TodoCard({
           </>
         );
       case 'unknown':
-        return step.stale === undefined
-          ? null
-          : noFreshData(step.stale.pack, step.stale.since, when);
+        return step.stale === undefined ? null : staleText(input.detail, step.stale, when);
       case 'failed': {
         const failing = step.failing ?? [];
         const checks = failing.map((p, i) => (
@@ -382,8 +380,12 @@ export function TodoCard({
         <Checklist
           steps={steps.map((step, i) => {
             const inFlight = going && view?.step === step.id;
-            // The step in flight keeps its button, disabled and described by what it does.
-            const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
+            // The step in flight keeps its button, disabled and described by what it does. A record
+            // can be written while the store has not said whether there is one.
+            const disabled =
+              inFlight ||
+              step.state === 'blocked' ||
+              (step.state === 'unknown' && step.id !== 'record');
             const isNext = step === next;
             const urgent = step.id === 'drain' && step.state === 'todo';
             const line = inFlight && step.id !== 'record' ? WHILE_RUNNING[step.id] : reasonOf(step);

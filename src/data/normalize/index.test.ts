@@ -416,6 +416,7 @@ describe('fromWire', () => {
           slurmHosts: never,
           operationJobs: never,
           slurmJobs: never,
+          board: never,
         },
         alerts: [],
         ruleAlerts: [],
@@ -491,7 +492,7 @@ describe('fromWire', () => {
 
     /** The part of each read of `Snapshot.reads`, and the parts with another in its place. */
     const READS: Record<
-      keyof Snapshot['reads'],
+      Exclude<keyof Snapshot['reads'], 'board'>,
       [(p: WireParts) => Part<unknown>, (part: Part<never>) => Partial<WireParts>]
     > = {
       inventory: [(p) => p.inventory, (inventory) => ({ inventory })],
@@ -535,6 +536,11 @@ describe('fromWire', () => {
         expect(never.reads).toEqual({ ...all, [key]: { asOf: null, failure } });
       }
     );
+
+    it('says of the board what its source does, which reads it apart', () => {
+      const board = { asOf: LATE, failure: once };
+      expect(snap({ board }).reads).toEqual({ ...snap({}).reads, board });
+    });
 
     it.each(['alerts', 'silences'] as const)(
       'Alertmanager is as old as its %s when they are the older read',

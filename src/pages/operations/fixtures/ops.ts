@@ -182,7 +182,7 @@ export function maintenanceDetail(host: Host, maintenance: Maintenance): WholeDe
     },
     events: [],
     store: { notes: [], claim: null, logbook: [] },
-    reads: { supervision: read, events: read, config: read, inventory: read },
+    reads: { supervision: read, events: read, config: read, inventory: read, store: read },
   };
 }
 
@@ -281,6 +281,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     rank: 1,
     at: start,
     atIsFallback: startIsFallback,
+    since: startIsFallback ? null : start,
     silencedUntil: null,
     summary: null,
     hostDown: false,

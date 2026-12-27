@@ -420,7 +420,7 @@ export interface BbuiNote {
   id: string;
   /** The node set it was written on: a note on several nodes is one note. */
   hosts: string;
-  /** Null for a viewer. */
+  /** Null for a viewer. A later BBUI also gives null for a text that was removed. */
   text: string | null;
   author: string;
   created_at: string;
@@ -434,7 +434,7 @@ export interface BbuiClaim {
 
 /**
  * A node logbook entry: a repair, with the part, serial and ticket when there are any. For a viewer
- * the four are null.
+ * the four are null. A later BBUI also gives a null `text` when it was removed.
  */
 export interface BbuiLogbookEntry {
   id: string;
@@ -461,7 +461,9 @@ export interface BbuiLogbookPost {
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
  * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state, 413 for a
  * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
- * viewer, on every write but the last visit, and on the journal and the thread, which are free text):
+ * viewer, on every write but the last visit, and on the journal, the thread and the records, which
+ * are free text; when the database did not confirm a write, which may then be saved, the 503 has
+ * `"unconfirmed": true` beside `error`, and no other answer has that field):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -513,8 +515,11 @@ export interface BbuiBoard {
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
-  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
-  last_updates: Record<string, BbuiBoardEntry>;
+  /**
+   * The newest entry on each node in the last 7 days, newest first. `hosts` has the nodes it is the
+   * newest on, so a node is in one entry only.
+   */
+  last_updates: BbuiBoardEntry[];
   /**
    * The End maintenance and Resume entries, whatever their kind, since the earlier of `today` and
    * the last visit (with none, the last 24 hours), 7 days at most. `title` is the newest logbook
@@ -555,8 +560,7 @@ export interface BbuiPlan {
 export interface BbuiBoardEntry {
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim` or `plan` today. v1 only grows, so a client keeps a kind it
-   * does not know.
+   * `note`, `logbook`, `action`, `claim` or `plan` today. A client keeps a kind it does not know.
    */
   kind: string;
   /** A node set. */
@@ -593,7 +597,10 @@ export interface BbuiJournalEntry {
    * a claim. Null for a note or a logbook entry.
    */
   action: string | null;
-  /** The note, the logbook text, or the reason; empty for an action that asked none. */
+  /**
+   * The note, the logbook text, or the reason; empty for an action that asked none. A later BBUI
+   * gives null for a text that was removed.
+   */
   text: string;
   part: string | null;
   serial: string | null;
@@ -607,12 +614,17 @@ export interface BbuiJournalEntry {
 }
 
 /**
- * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=`, newest first. `q` looks in
+ * `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, which
+ * writes nothing: the node set may be longer than an address holds. Newest first. `q` looks in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
  * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
- * A parameter left out filters nothing; `offset` is then 0, and `limit` 50, 200 at most.
+ * A field left out, null or an empty text filters nothing; `offset` and `limit` are numbers, 0 and
+ * 50 when left out or null, and `limit` is 200 at most.
+ *
+ * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=` answers the same, for
+ * scripts, with at most 2048 characters of node set.
  */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
@@ -623,13 +635,35 @@ export interface BbuiJournalPage {
 }
 
 /**
- * `GET /api/v1/thread?hosts=<set>&since=<ISO>`: the entries on those nodes since then (an entry
- * matches when its set holds one of them), the 200 newest, oldest first. `more` is true when older
- * ones were left out. 403 for a viewer, as for the journal.
+ * `POST /api/v1/thread/search` with `{ hosts, since }`, which writes nothing: the entries on those
+ * nodes since then (an entry matches when its set holds one of them), the 200 newest, oldest first.
+ * `more` is true when older ones were left out. Both fields are needed, and an empty `hosts` is no
+ * node: an empty thread. 403 for a viewer, as for the journal.
  */
 export interface BbuiThread {
   entries: BbuiJournalEntry[];
   more: boolean;
+}
+
+/**
+ * `POST /api/v1/records/search` with `{ hosts }`, which writes nothing: the newest note or logbook
+ * entry of each of those nodes, newest first. A record's `hosts` holds the nodes asked for that it
+ * is the newest of, so a node is in one record at most, and in none when it has no record. A note
+ * wins over a logbook entry of the same millisecond. `hosts` is needed and may be empty. The
+ * inventory is not asked: a node it does not have is no error, and is in no record unless one was
+ * written while it had it. 403 for a viewer, as for the journal.
+ */
+export interface BbuiRecords {
+  records: {
+    id: string;
+    kind: 'note' | 'logbook';
+    /** A node set. */
+    hosts: string;
+    /** A later BBUI gives null for a text that was removed. */
+    text: string;
+    author: string;
+    created_at: string;
+  }[];
 }
 
 // ─── One read of every source ────────────────────────────────────────────────────

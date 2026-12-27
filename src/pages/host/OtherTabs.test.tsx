@@ -5,12 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import type { ActionJob, LogLine, ReadState, SlurmJob } from '../../data/model';
+import type { ActionJob, LogLine, ReadFailure, ReadState, SlurmJob } from '../../data/model';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
-import { hostFixture } from '../../data/fixtures/hosts';
+import { hostFixture, storeUnread } from '../../data/fixtures/hosts';
 import { HostLogs } from './HostLogs';
 import { InventoryTab } from './InventoryTab';
 import { JobsTab } from './JobsTab';
@@ -162,9 +162,20 @@ describe('HostLogs', () => {
 describe('JournalPage', () => {
   /**
    * c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false,
-   * the note and the logbook entry when `withStore` is false.
+   * the note and the logbook entry when `withStore` is false. `store` is how the read of these two
+   * went, when it is not well, and `eventsRead` how that of the events went.
    */
-  function renderPage({ withEvent = true, withStore = true } = {}) {
+  function renderPage({
+    withEvent = true,
+    withStore = true,
+    store,
+    eventsRead,
+  }: {
+    withEvent?: boolean;
+    withStore?: boolean;
+    store?: ReadState;
+    eventsRead?: ReadState;
+  } = {}) {
     const base = hostFixture('c017');
     const note = { id: 'n1', hosts: ['c017'], text: 'fan is loud', by: 'jdoe', at: NOW - 3000 };
     const entry = {
@@ -176,10 +187,15 @@ describe('JournalPage', () => {
       by: 'jdoe',
       at: NOW - 2000,
     };
-    const input = {
+    const whole = {
       ...base,
       detail: {
         ...base.detail,
+        reads: {
+          ...base.detail.reads,
+          ...(store && { store }),
+          ...(eventsRead && { events: eventsRead }),
+        },
         store: {
           ...base.detail.store,
           notes: withStore ? [note] : [],
@@ -189,6 +205,7 @@ describe('JournalPage', () => {
       now: NOW,
       events: withEvent ? base.events.slice(0, 1).map((e) => ({ ...e, ts: NOW - 1000 })) : [],
     };
+    const input = store?.asOf === null ? storeUnread(whole, store.failure) : whole;
     render(
       <WithSource>
         <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
@@ -246,6 +263,63 @@ describe('JournalPage', () => {
     const panel = screen.getByRole('region', { name: 'Journal' });
     expect(within(panel).getByText('Nothing in this journal yet.')).toBeInTheDocument();
     expect(within(panel).queryByRole('list', { name: 'Journal of c017' })).toBeNull();
+  });
+
+  describe('while the store has not answered', () => {
+    const UNREAD = "No answer yet from BBUI's store.";
+    const never: ReadState = { asOf: null, failure: null };
+
+    it('says so over the events, and under every filter that has what it keeps', () => {
+      renderPage({ store: never });
+      const panel = within(screen.getByRole('region', { name: 'Journal' }));
+      expect(panel.getByText(UNREAD)).toBeInTheDocument();
+      expect(panel.getAllByRole('listitem')).toHaveLength(1);
+      for (const filter of ['Notes', 'Logbook']) {
+        show(filter);
+        expect(panel.getByText(UNREAD)).toBeInTheDocument();
+        expect(panel.queryByText(/^No (note|logbook entry) yet/)).toBeNull();
+      }
+      // The packs' events wait for no store.
+      show('Events');
+      expect(panel.queryByText(UNREAD)).toBeNull();
+      expect(panel.getAllByRole('listitem')).toHaveLength(1);
+    });
+
+    it('is not an empty journal', () => {
+      renderPage({ withEvent: false, store: never });
+      const panel = within(screen.getByRole('region', { name: 'Journal' }));
+      expect(panel.getByText(UNREAD)).toBeInTheDocument();
+      expect(panel.queryByText('Nothing in this journal yet.')).toBeNull();
+      show('Events');
+      expect(panel.getByText('No event yet.')).toBeInTheDocument();
+    });
+
+    it('names Supervision under the store when it has not answered either', () => {
+      renderPage({ withEvent: false, store: never, eventsRead: never });
+      const panel = within(screen.getByRole('region', { name: 'Journal' }));
+      const title = panel.getByText(UNREAD);
+      const description = panel.getByText(/Supervision/);
+      expect(description).toHaveTextContent('No data yet from Supervision');
+      expect(
+        title.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    });
+  });
+
+  it('says that its notes are old once the store no longer answers, but not of the events', () => {
+    const failure: ReadFailure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: 1,
+      count: 2,
+      refusedLogin: false,
+    };
+    renderPage({ store: { asOf: 1, failure } });
+    const panel = within(screen.getByRole('region', { name: 'Journal' }));
+    expect(panel.getByText('fan is loud')).toBeInTheDocument();
+    expect(panel.getByText('Could not refresh: BBUI does not answer.')).toBeInTheDocument();
+    show('Events');
+    expect(panel.queryByText(/Could not refresh/)).toBeNull();
   });
 
   it('shows the Actions panel after the Journal', () => {

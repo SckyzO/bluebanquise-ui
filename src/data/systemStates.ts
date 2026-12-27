@@ -14,6 +14,7 @@ import {
   productionOf,
   slurmReasonParts,
   SLURM_UP,
+  staleText,
   type HostInput,
   type LastData,
 } from './production';
@@ -50,7 +51,13 @@ const NOT_INSTALLED: SystemState = {
 const timeOf = (data: LastData): number | null => (typeof data === 'number' ? data : null);
 
 /** Alert severities, the worst first. */
-export const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
+const SEVERITY_RANK = { critical: 0, warning: 1, info: 2 } as const;
+
+/** The most severe first, then the newest. */
+export const worstFirst = (alerts: readonly Alert[]): Alert[] =>
+  [...alerts].sort(
+    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since
+  );
 
 /** What each system says of the host, in the words of the spec's tiles table. `when` formats a clock time. */
 export function systemStates(
@@ -66,14 +73,17 @@ export function systemStates(
   };
 }
 
+/** " and 1 more", after the first of a list; empty when it is alone. */
+const andMore = (list: readonly unknown[]) =>
+  list.length > 1 ? ` and ${list.length - 1} more` : '';
+
 /**
  * The first of the failed checks and how many more, "Kernel errors (dmesg) failed 3 h ago and 1
  * more". The summary names them before the host's details come, with no time.
  */
 function failedText(failed: { id: string; label: string }[], since: string): string {
   const [first] = failed;
-  const more = failed.length > 1 ? ` and ${failed.length - 1} more` : '';
-  return `${first!.label} (${checkShort(first!.id)}) failed${since}${more}`;
+  return `${first!.label} (${checkShort(first!.id)}) failed${since}${andMore(failed)}`;
 }
 
 function supervisionState(input: HostInput, when: (t: number) => string): SystemState {
@@ -97,7 +107,7 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
     mark: listed,
   });
   if (listed === 'unknown') {
-    return say('neutral', 'Unknown', noFreshData('supervision', said, when));
+    return say('neutral', 'Unknown', staleText(detail, { pack: 'supervision', since: said }, when));
   }
   if (listed === 'maintenance') {
     const record = supervision?.maintenance ?? { since: null, by: '', reason: '' };
@@ -252,10 +262,10 @@ function alertsState({ alerts, reads, now }: HostInput): SystemState {
     at,
     mark,
   });
+  const named = (list: Alert[]) => `${worstFirst(list)[0]!.name}${andMore(list)}`;
   if (firing.length > 0) {
-    const worst = [...firing].sort(
-      (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since
-    )[0]!;
+    const worst = worstFirst(firing)[0]!;
+    const more = firing.length > 1 ? `,${andMore(firing)}` : '';
     const intent: SystemIntent = firing.some((a) => a.severity === 'critical')
       ? 'danger'
       : firing.some((a) => a.severity === 'warning')
@@ -264,18 +274,18 @@ function alertsState({ alerts, reads, now }: HostInput): SystemState {
     return say(
       intent,
       `${firing.length} firing`,
-      `${worst.name}, ${worst.severity}, for ${durationText(worst.since, now)}`,
+      `${worst.name}, ${worst.severity}, for ${durationText(worst.since, now)}${more}`,
       `${pending.length} pending · ${silenced.length} silenced`
     );
   }
   if (silenced.length > 0) {
-    return say('neutral', `${silenced.length} silenced`, `Silenced: ${silenced[0]!.name}`);
+    return say('neutral', `${silenced.length} silenced`, `Silenced: ${named(silenced)}`);
   }
   if (inhibited.length > 0) {
-    return say('neutral', `${inhibited.length} inhibited`, `Inhibited: ${inhibited[0]!.name}`);
+    return say('neutral', `${inhibited.length} inhibited`, `Inhibited: ${named(inhibited)}`);
   }
   if (pending.length > 0) {
-    return say('neutral', `${pending.length} pending`, `Pending: ${pending[0]!.name}`);
+    return say('neutral', `${pending.length} pending`, `Pending: ${named(pending)}`);
   }
   return say('success', 'None firing', 'Nothing pending or silenced either');
 }

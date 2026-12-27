@@ -1,6 +1,6 @@
 // Test helpers: the snapshot the screens get from a simulated world's wire formats, all of them read
 // at `now`, and what a snapshot made by hand says of its reads.
-import type { ReadState, Snapshot } from '../model';
+import type { Alert, RuleAlert, ReadState, Snapshot } from '../model';
 import { fromWire } from '../normalize';
 import { partsOf } from '../normalize/parts';
 import type { WireBundle } from '../wire';
@@ -25,5 +25,18 @@ export function readsAt(asOf: number | null): Snapshot['reads'] {
     slurmHosts: read,
     operationJobs: read,
     slurmJobs: read,
+    board: read,
   };
 }
+
+/** A firing alert of Alertmanager, as Prometheus gives it. */
+export const asRuleAlert = ({ name, severity, host, labels, since }: Alert): RuleAlert => ({
+  name,
+  severity,
+  host,
+  labels,
+  state: 'firing',
+  activeAt: since,
+  keepFiringSince: null,
+  ignored: false,
+});

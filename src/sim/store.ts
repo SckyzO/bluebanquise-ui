@@ -2,7 +2,7 @@
 // src/store/operations.ts, answered at once. The DataSource reaches the store through it.
 import type { Identity } from '../data/source';
 import type { PlanOperations, StoreOperations } from '../store/operations';
-import { journalPage, threadOf } from '../store/reads';
+import { journalPage, newestRecords, threadOf } from '../store/reads';
 import { needReader, needWriter } from '../store/roles';
 import {
   addLogbookEntry,
@@ -34,6 +34,10 @@ export function simStore(w: World, who: Identity) {
     thread(hosts, since) {
       needReader(who);
       return threadOf(w.bbui.entries, hosts, since);
+    },
+    records(hosts) {
+      needReader(who);
+      return newestRecords(w.bbui.entries, hosts);
     },
     addNote(hosts, text) {
       needWriter(who);

@@ -82,15 +82,17 @@ export function Operations() {
         actions={
           can.store && (
             <>
-              <OperatorButton
-                needs="store"
-                ref={planButton}
-                variant="secondary"
-                icon={Wrench}
-                onClick={() => setPlanning(true)}
-              >
-                Plan a maintenance
-              </OperatorButton>
+              {can.plans && (
+                <OperatorButton
+                  needs="store"
+                  ref={planButton}
+                  variant="secondary"
+                  icon={Wrench}
+                  onClick={() => setPlanning(true)}
+                >
+                  Plan a maintenance
+                </OperatorButton>
+              )}
               <OperatorButton
                 needs="store"
                 variant="primary"
@@ -105,16 +107,22 @@ export function Operations() {
       />
       {can.store ? (
         <>
-          <HandoverBand handover={handover} canRead={canRead} />
-          <Tabs value={tab} onChange={(next) => setTab(tabOf(next))}>
+          <HandoverBand
+            handover={handover}
+            canRead={canRead}
+            missing={ops.waiting.detected ?? null}
+          />
+          <Tabs value={tab} onChange={(next) => setTab(tabOf(next, can))}>
             <Tabs.List>
               <Tabs.Trigger value="now" badge={badge}>
                 Now
               </Tabs.Trigger>
               <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
-              <Tabs.Trigger value="planned" badge={planned}>
-                Planned
-              </Tabs.Trigger>
+              {can.plans && (
+                <Tabs.Trigger value="planned" badge={planned}>
+                  Planned
+                </Tabs.Trigger>
+              )}
             </Tabs.List>
             <Tabs.Panel value="now">
               <NowTab ops={ops} />
@@ -122,9 +130,11 @@ export function Operations() {
             <Tabs.Panel value="journal">
               <JournalTab />
             </Tabs.Panel>
-            <Tabs.Panel value="planned">
-              <PlannedTab />
-            </Tabs.Panel>
+            {can.plans && (
+              <Tabs.Panel value="planned">
+                <PlannedTab />
+              </Tabs.Panel>
+            )}
           </Tabs>
         </>
       ) : (

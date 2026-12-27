@@ -63,9 +63,10 @@ const LEADS = DRAIN_LEADS_H.map((h) => ({
 
 /**
  * The dialog that plans a maintenance, opened at `at` (a slot of the calendar), or with nothing
- * (the header's button) tomorrow at 08:00. It closes once the store has the plan, the button
- * disabled until then; a plan the store refuses leaves it open. `returnFocus` is where the focus
- * goes back as it closes.
+ * (the header's button) tomorrow at 08:00. It closes once the store has the plan; until then the
+ * button is disabled and the fields hold, as what is changed then would be lost: the text fields are
+ * read only, the pickers and selects disabled. A plan the store refuses leaves it open.
+ * `returnFocus` is where the focus goes back as it closes.
  */
 export function PlanDialog({
   at,
@@ -201,6 +202,7 @@ export function PlanDialog({
             options={KINDS}
             value={kind}
             description={KIND_STEPS[kind]}
+            disabled={sending}
             onChange={(e) => setKind(e.target.value as PlanKind)}
           />
           <Input
@@ -211,6 +213,7 @@ export function PlanDialog({
             autoComplete="off"
             spellCheck={false}
             ref={first}
+            readOnly={sending}
             description={
               set === null || onSet === null
                 ? undefined
@@ -227,6 +230,7 @@ export function PlanDialog({
               </span>
             }
             value={reason}
+            readOnly={sending}
             autoComplete="off"
             // An empty field is not an error yet: the button is disabled, and the label says what
             // is expected.
@@ -243,6 +247,7 @@ export function PlanDialog({
                 format={formatPickerDay}
                 weekStartsOn={1}
                 fromDate={today}
+                disabled={sending}
                 // A click on the day picked clears it: the day stays.
                 onChange={(d) => d && moveStart(pickedDay(d), when.startClock)}
               />
@@ -251,6 +256,7 @@ export function PlanDialog({
                 labelSpace
                 fullWidth
                 hourCycle="h23"
+                disabled={sending}
                 value={when.startClock}
                 aria-invalid={timesError !== null || undefined}
                 aria-describedby={timesDescribed}
@@ -263,6 +269,7 @@ export function PlanDialog({
                 format={formatPickerDay}
                 weekStartsOn={1}
                 fromDate={today}
+                disabled={sending}
                 error={tooLong ? PLAN_TOO_LONG : undefined}
                 onChange={(d) => d && setWhen((w) => ({ ...w, endDay: pickedDay(d) }))}
               />
@@ -271,6 +278,7 @@ export function PlanDialog({
                 labelSpace
                 fullWidth
                 hourCycle="h23"
+                disabled={sending}
                 value={when.endClock}
                 aria-invalid={timesError !== null || undefined}
                 aria-describedby={timesDescribed}
@@ -292,11 +300,13 @@ export function PlanDialog({
             options={LEADS}
             value={String(lead)}
             description={drainSays}
+            disabled={sending}
             onChange={(e) => setLead(Number(e.target.value))}
           />
           <Input
             label="Who intervenes"
             value={assignee}
+            readOnly={sending}
             autoComplete="off"
             spellCheck={false}
             error={whoError ?? undefined}

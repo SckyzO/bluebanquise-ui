@@ -3,6 +3,7 @@ import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { auditLine, MAX_AUDIT_LINE } from '../../server/auth/audit';
+import { freePort } from '../../server/testing/port';
 import {
   auditMessage,
   createSyslogSender,
@@ -109,15 +110,6 @@ function standIn(onConnection?: (peer: Peer, index: number) => void) {
         server.listen(port, '127.0.0.1', () => resolve((server.address() as AddressInfo).port))
       ),
   };
-}
-
-/** A port nothing listens on: a server opened, then closed. */
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return port;
 }
 
 /** The messages of the `<n> <n bytes>` frames received so far, counted in bytes. */

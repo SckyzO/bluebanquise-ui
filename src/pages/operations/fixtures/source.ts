@@ -6,10 +6,11 @@ import { vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../../app/preferences';
 import { PreferencesContext } from '../../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../../app/role';
-import { CAN_ALL } from '../../../data/fixtures/can';
-import type { Snapshot } from '../../../data/model';
-import { DataSourceProvider, type DataSource } from '../../../data/source';
+import { CAN_ALL, CAN_STORE } from '../../../data/fixtures/can';
+import type { ReadState, Snapshot } from '../../../data/model';
+import { DataSourceProvider, type Can, type DataSource } from '../../../data/source';
 import { DEFAULT_APPEARANCE } from '../../../app/appearance';
+import { makeBoard } from './ops';
 
 /**
  * A source that holds one snapshot until the test publishes the next, and spies on what the Now
@@ -45,6 +46,27 @@ export function fakeSource(first: Snapshot, details: DataSource['hostDetail'] = 
       for (const listener of listeners) listener();
     },
   };
+}
+
+/** The board of a store that has never answered. */
+export const BOARD_UNREAD: ReadState = { asOf: null, failure: null };
+
+/**
+ * `real` as a source with a store alone, held at its snapshot, whose board's read went as `board`
+ * says: with no answer ever, the board is empty.
+ */
+export function storeSource(
+  real: DataSource,
+  board: ReadState = BOARD_UNREAD,
+  can: Can = CAN_STORE
+): DataSource {
+  const first = real.getSnapshot();
+  const snapshot: Snapshot = {
+    ...first,
+    reads: { ...first.reads, board },
+    board: board.asOf === null ? makeBoard() : first.board,
+  };
+  return { ...real, can, getSnapshot: () => snapshot };
 }
 
 const UTC = {

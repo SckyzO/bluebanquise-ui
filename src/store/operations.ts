@@ -10,6 +10,7 @@ import type {
   BbuiHostRecord,
   BbuiJournalPage,
   BbuiLogbookPost,
+  BbuiRecords,
   BbuiThread,
 } from '../data/wire';
 
@@ -27,10 +28,15 @@ export interface StoreOperations {
   host(name: string): Awaitable<BbuiHostRecord>;
   /** `GET /api/v1/board?today=`: the user's board, `today` being midnight in their zone. */
   board(today: number): Awaitable<BbuiBoard>;
-  /** `GET /api/v1/journal`: a page of the journal. Refused to a viewer. */
+  /** `POST /api/v1/journal/search`: a page of the journal. Refused to a viewer. */
   journal(q: JournalQuery): Awaitable<BbuiJournalPage>;
-  /** `GET /api/v1/thread`: the entries on those nodes since then. Refused to a viewer. */
+  /** `POST /api/v1/thread/search`: the entries on those nodes since then. Refused to a viewer. */
   thread(hosts: string[], since: number): Awaitable<BbuiThread>;
+  /**
+   * `POST /api/v1/records/search`: the newest note or logbook entry of each of the nodes. Refused to
+   * a viewer.
+   */
+  records(hosts: string[]): Awaitable<BbuiRecords>;
   /** `POST /api/v1/notes`: one note on the nodes; gives the note's id. */
   addNote(hosts: string[], text: string): Awaitable<string>;
   /** `POST /api/v1/hosts/<host>/logbook`: gives the entry's id. */

@@ -13,7 +13,7 @@ import type {
   ReadState,
   Snapshot,
 } from './model';
-import { refusalText } from './noData';
+import { noDataText, refusalText, STORE_NAME, waitingForRecord } from './noData';
 import { holds } from './normalize/parts';
 import { isInstalled } from './packs';
 
@@ -104,7 +104,10 @@ export function maintenanceTail(
   return `${since === null ? '' : ` since ${when(since)}`}${by === '' ? '' : ` by ${by}`}`;
 }
 
-/** How many hosts in maintenance a live site reads, the first by name: each takes two requests. */
+/**
+ * How many hosts a live site reads for Now: those in maintenance, the first by name, two requests
+ * each, then in the places left those in error, one each.
+ */
 export const MAINTENANCE_MAX = 100;
 
 /**
@@ -196,6 +199,12 @@ export function noHostDataText(host: Listed, read: ReadState): string {
   return refusalText(failure, PACK_NAMES.supervision) ?? failure.message;
 }
 
+/** What says nothing of the host for want of fresh data: a pack, or BBUI's store. */
+export type StaleSource = PackId | 'store';
+
+export const staleName = (source: StaleSource): string =>
+  source === 'store' ? STORE_NAME : PACK_NAMES[source];
+
 /**
  * What a stale pack leaves of the host, in the words the verdict's why line and the host tiles share:
  * "Never probed", "No data yet from Slurm", "No fresh data from Slurm since 10:02 UTC", "No fresh
@@ -203,18 +212,34 @@ export function noHostDataText(host: Listed, read: ReadState): string {
  * "Supervision: never probed", "Slurm: no data yet", "Slurm: no fresh data since 10:02 UTC".
  */
 export function noFreshData(
-  pack: PackId,
+  pack: StaleSource,
   since: LastData,
   when: (t: number) => string,
   form: 'sentence' | 'title' = 'sentence'
 ): string {
-  const name = PACK_NAMES[pack];
+  const name = staleName(pack);
   const title = form === 'title';
   if (since === null) return title ? `${name}: no data yet` : noDataFrom(name);
   if (since === 'neverProbed') return title ? `${name}: never probed` : 'Never probed';
   if (since === 'notWatched') return title ? `${name}: does not watch this host` : NOT_WATCHED;
   const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
+}
+
+/**
+ * Why a pack with no fresh data says nothing of the host. With nothing of what Supervision says of
+ * it, the read that gave nothing says why: "Your account cannot read Supervision." So does the
+ * store's.
+ */
+export function staleText(
+  { host, supervision, reads }: HostDetail,
+  { pack, since }: { pack: StaleSource; since: LastData },
+  when: (t: number) => string
+): string {
+  if (pack === 'store') return noDataText({ read: reads.store, source: STORE_NAME });
+  return pack === 'supervision' && supervision === null
+    ? noHostDataText(host, reads.supervision)
+    : noFreshData(pack, since, when);
 }
 
 export type StepId = 'drain' | 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';
@@ -232,8 +257,8 @@ export interface ProductionStep {
   state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
   /** Why a blocked step cannot be done yet. */
   blockedBy?: string;
-  /** The pack that says nothing of the host for an unknown step, and the time of its last data. */
-  stale?: { pack: 'supervision' | 'slurm'; since: LastData };
+  /** What says nothing of the host for an unknown step, and the time of its last data. */
+  stale?: { pack: Exclude<StaleSource, 'operation'>; since: LastData };
   /** The record step once done: the record that did it. */
   record?: ProductionRecord;
   /** The probe step failed: the checks the last pass found failing. */
@@ -317,13 +342,16 @@ export function productionSteps(input: HostInput): ProductionStep[] {
   // No record on a source without a store: nothing could write it.
   if (input.detail.store !== null) {
     steps.push(
-      record !== null
-        ? { id: 'record', state: 'done', record }
-        : {
-            id: 'record',
-            state: 'todo',
-            ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
-          }
+      // Nothing read is not nothing written.
+      waitingForRecord(input.detail) !== null
+        ? { id: 'record', state: 'unknown', stale: { pack: 'store', since: null } }
+        : record !== null
+          ? { id: 'record', state: 'done', record }
+          : {
+              id: 'record',
+              state: 'todo',
+              ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
+            }
     );
   }
 

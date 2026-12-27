@@ -125,7 +125,7 @@ describe('createSimulatorSource', () => {
       inventory: { group: 'fn_compute', rack: 'r11', bmcIp: '10.30.5.80' },
       supervision: { probes: expect.any(Array), config: expect.any(Object) },
       store: { claim: null },
-      reads: { supervision: read, events: read, config: read, inventory: read },
+      reads: { supervision: read, events: read, config: read, inventory: read, store: read },
     });
     expect(source.hostDetail('zz9')).toBeNull();
   });

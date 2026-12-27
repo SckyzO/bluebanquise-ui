@@ -232,8 +232,9 @@ function Starter({ row }: { row: Row }) {
 }
 
 function Who({ row }: { row: Row }) {
-  const { holders, total, startedBy } = row.who;
+  const { holders, total, startedBy, unknown } = row.who;
   if (holders.length === 0) {
+    if (startedBy === null && unknown) return <Nothing word="unknown" />;
     if (startedBy === null) return <span className="text-(--color-text-muted)">nobody</span>;
     return (
       <span className="inline-flex items-center gap-2">
@@ -293,6 +294,8 @@ function LastUpdateCell({ row, now, store }: { row: Row; now: number; store: boo
           {update.ready} of {update.total} ready to finish
         </>
       );
+    case 'unknown':
+      return <Nothing word="unknown" />;
     case 'out':
       return (
         <span className={MUTED}>

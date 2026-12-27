@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { boxes } from './helpers';
 
 // The new host page at /hosts/:name. What the unit tests cannot say: a reload, real widths, and
 // where the focus lands in a real browser.
@@ -198,20 +199,21 @@ test('the probe sources are 34 rem wide beside the list, and as wide as the list
 }) => {
   const list = page.getByRole('region', { name: 'Probes', exact: true });
   const card = page.getByRole('region', { name: 'Where the probes come from' });
-  const boxes = async () => {
+  const places = async () => {
     await expect(card).toBeVisible();
-    return { list: (await list.boundingBox())!, card: (await card.boundingBox())! };
+    const [l, c] = await boxes(page, list, card);
+    return { list: l, card: c };
   };
 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/hosts/g042/probes');
-  const wide = await boxes();
+  const wide = await places();
   expect(wide.card.y).toBe(wide.list.y);
   expect(wide.card.width).toBe(34 * 16);
 
   await page.setViewportSize({ width: 1280, height: 1080 });
   await page.reload();
-  const narrow = await boxes();
+  const narrow = await places();
   expect(narrow.card.y).toBeGreaterThan(narrow.list.y + narrow.list.height);
   expect(narrow.card.x).toBe(narrow.list.x);
   expect(narrow.card.width).toBe(narrow.list.width);
@@ -386,13 +388,14 @@ test.describe('at 390 px', () => {
   }) => {
     await page.goto('/hosts/c330');
     await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
-    const four = await Promise.all(
-      TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
+    const [todo, nav, ...four] = await boxes(
+      page,
+      page.getByRole('region', { name: 'Back to production', exact: true }),
+      page.getByRole('navigation', { name: 'Host sections' }),
+      ...tileCards(page)
     );
     expect(new Set(four.map((b) => Math.round(b.y))).size, 'four rows').toBe(4);
     expect(new Set(four.map((b) => Math.round(b.x))).size, 'one column').toBe(1);
-    const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
-    const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
     expect(todo.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
@@ -412,21 +415,24 @@ test.describe('at 390 px', () => {
  * px screen the meta is too long for one line: Open in alone goes to the next one, at its end.
  */
 async function expectColumns(page: Page, oneLine: boolean) {
-  const box = async (l: Locator) => (await l.boundingBox())!;
   const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
-  const name = await box(page.getByRole('heading', { name: 'c017', level: 1 }));
-  const inventory = await box(page.getByText(/^fn_compute · .* · rack r01 · /));
-  // The badge itself, around its text: its icon comes first.
-  const badge = await box(
-    page.getByText('Out of production: 2 to fix', { exact: true }).locator('xpath=..')
+  const controls = header(page, 'c017');
+  const [name, inventory, badge, probe, actions, why, claim, openIn] = await boxes(
+    page,
+    page.getByRole('heading', { name: 'c017', level: 1 }),
+    page.getByText(/^fn_compute · .* · rack r01 · /),
+    // The badge itself, around its text: its icon comes first.
+    page.getByText('Out of production: 2 to fix', { exact: true }).locator('xpath=..'),
+    controls.getByRole('button', { name: /^(Probe now|Probing…)$/ }),
+    controls.getByRole('button', { name: /^Actions/ }),
+    page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/),
+    page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ }),
+    page.getByRole('button', { name: 'Open in Alertmanager' })
   );
   expect(Math.abs(inventory.x - name.x), 'the inventory at the name').toBeLessThan(2);
   expect(inventory.y, 'the inventory under the name').toBeGreaterThanOrEqual(
     name.y + name.height - 1
   );
-  const controls = header(page, 'c017');
-  const probe = await box(controls.getByRole('button', { name: /^(Probe now|Probing…)$/ }));
-  const actions = await box(controls.getByRole('button', { name: /^Actions/ }));
   expect(probe.y, 'the controls on the first line').toBeLessThan(name.y + name.height);
   expect(Math.abs(badge.x - name.x), 'the badge at the name').toBeLessThan(2);
   expect(badge.y, 'the meta under the inventory').toBeGreaterThanOrEqual(
@@ -435,19 +441,13 @@ async function expectColumns(page: Page, oneLine: boolean) {
   expect(badge.y, 'the meta under the controls').toBeGreaterThanOrEqual(
     actions.y + actions.height - 1
   );
-  for (const [what, l] of [
-    ['why', page.getByText(/^Kernel errors \(dmesg\) failed .*; drained by supervision$/)],
-    ['claim', page.getByRole('button', { name: /^(I'm on it|I'm done|Take over)$/ })],
-    ...(oneLine
-      ? ([['Open in', page.getByRole('button', { name: 'Open in Alertmanager' })]] as const)
-      : []),
+  for (const [what, b] of [
+    ['why', why],
+    ['claim', claim],
+    ...(oneLine ? ([['Open in', openIn]] as const) : []),
   ] as const) {
-    expect(
-      Math.abs(middle(await box(l)) - middle(badge)),
-      `${what} on the meta's line`
-    ).toBeLessThan(6);
+    expect(Math.abs(middle(b) - middle(badge)), `${what} on the meta's line`).toBeLessThan(6);
   }
-  const openIn = await box(page.getByRole('button', { name: 'Open in Alertmanager' }));
   if (!oneLine) {
     expect(openIn.y, 'Open in on the next line').toBeGreaterThanOrEqual(badge.y + badge.height - 1);
     expect(openIn.y, 'Open in one line down, no more').toBeLessThan(badge.y + 2 * badge.height + 8);
@@ -470,10 +470,7 @@ test("at 390 px, a section picked from the Overview keeps its link in the row's 
     name: /^Inventory/,
   });
   await expect(link).toBeFocused();
-  const [l, n] = [
-    await box(link),
-    await box(page.getByRole('navigation', { name: 'Host sections' })),
-  ];
+  const [l, n] = await boxes(page, link, page.getByRole('navigation', { name: 'Host sections' }));
   expect(l.x, 'the link starts inside the row').toBeGreaterThanOrEqual(n.x - 1);
   expect(l.x + l.width, 'the link ends inside the row').toBeLessThanOrEqual(n.x + n.width + 1);
 });
@@ -487,7 +484,7 @@ test('at 390 px, Back and Forward bring the link of the section into the row', a
     await expect(link).toHaveAttribute('aria-current', 'page');
     await expect
       .poll(async () => {
-        const [l, n] = [await box(link), await box(nav)];
+        const [l, n] = await boxes(page, link, nav);
         return l.x >= n.x - 1 && l.x + l.width <= n.x + n.width + 1;
       })
       .toBe(true);
@@ -534,8 +531,11 @@ test.describe('at 1920 px', () => {
     expect(await box(h1)).toEqual(there);
     await expect(page.getByRole('button', { name: 'Open in Grafana' })).toBeVisible();
     await expect(page.getByText(/^fn_compute · .* · rack r01 · /)).toBeVisible();
-    const next = await box(page.locator('[data-next-line]'));
-    const links = await box(page.getByRole('navigation', { name: 'Host sections' }));
+    const [next, links] = await boxes(
+      page,
+      page.locator('[data-next-line]'),
+      page.getByRole('navigation', { name: 'Host sections' })
+    );
     expect(next.y, 'the next line under the links').toBeGreaterThanOrEqual(
       links.y + links.height - 1
     );
@@ -575,12 +575,9 @@ for (const width of [1920, 2560]) {
           links: page.getByRole('navigation', { name: 'Host sections' }),
         };
         const where = async () => {
-          const at: Record<string, number[]> = {};
-          for (const [part, l] of Object.entries(top)) {
-            const b = await box(l);
-            at[part] = [b.x, b.y, b.width].map(Math.round);
-          }
-          return at;
+          const places = await boxes(page, top.header, top.tiles, top.links);
+          const [header, tiles, links] = places.map((b) => [b.x, b.y, b.width].map(Math.round));
+          return { header, tiles, links };
         };
         // The scrollbar's room in <main>, and whether the section is long enough to scroll.
         const scroll = () =>
@@ -649,18 +646,13 @@ for (const width of [1280, 1440]) {
       await expect(cards.first()).toBeVisible();
       const n = await cards.count();
       expect(n).toBeGreaterThan(6);
-      const boxes = [];
-      for (let i = 0; i < n; i++) {
-        const b = await cards.nth(i).boundingBox();
-        expect(b, `card ${i}`).not.toBeNull();
-        boxes.push(b!);
-      }
+      const places = await boxes(page, ...(await cards.all()));
       // Two columns: the cards start at two distinct left edges.
-      const lefts = [...new Set(boxes.map((b) => Math.round(b.x)))];
+      const lefts = [...new Set(places.map((b) => Math.round(b.x)))];
       expect(lefts.length, `left edges ${lefts.join(', ')}`).toBeGreaterThanOrEqual(2);
       // No card over another.
-      for (const [i, a] of boxes.entries()) {
-        for (const [j, b] of boxes.slice(i + 1).entries()) {
+      for (const [i, a] of places.entries()) {
+        for (const [j, b] of places.slice(i + 1).entries()) {
           const apart =
             a.y + a.height <= b.y + 1 ||
             b.y + b.height <= a.y + 1 ||
@@ -671,11 +663,11 @@ for (const width of [1280, 1440]) {
       }
       // The right column's cards: the ones at the rightmost left edge, 18rem (288 px) at least.
       const rightEdge = Math.max(...lefts);
-      const right = boxes.filter((b) => Math.round(b.x) === rightEdge);
+      const right = places.filter((b) => Math.round(b.x) === rightEdge);
       expect(right.length).toBeGreaterThan(1);
       for (const b of right) expect(b.width).toBeGreaterThanOrEqual(288);
       // Nothing clipped: no card reaches past the screen, and none holds a child wider than itself.
-      for (const b of boxes) expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
+      for (const b of places) expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
       const clipped = await cards.evaluateAll((els) =>
         els
           .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -693,29 +685,17 @@ for (const width of [1280, 1440]) {
       for (const name of ['Supervision', 'Slurm', 'Power', 'Alerts']) {
         await expect(tiles.getByText(name, { exact: true })).toBeVisible();
       }
-      const box = await tiles.boundingBox();
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
-      // The tiles are one row at both widths, and end above the first column's first card.
-      const tops = await Promise.all(
-        ['Supervision', 'Slurm', 'Power', 'Alerts'].map(async (name) => {
-          // The group is the tile's cell: its first child is the card.
-          const tile = await tiles
-            .getByRole('group', { name })
-            .locator('xpath=./*')
-            .first()
-            .boundingBox();
-          return tile!.y;
-        })
-      );
-      expect(new Set(tops).size).toBe(1);
-      const firstCard = await page
+      const firstCard = page
         .locator('[data-host-section="overview"]')
         .locator(
           'xpath=.//*[contains(concat(" ", @class, " "), " rounded-2xl ")][not(ancestor::*[contains(concat(" ", @class, " "), " rounded-2xl ")])][not(ancestor::section[@aria-labelledby="system-tiles-title"])]'
         )
-        .first()
-        .boundingBox();
-      expect(box!.y + box!.height).toBeLessThanOrEqual(firstCard!.y + 0.5);
+        .first();
+      const [row, first, ...four] = await boxes(page, tiles, firstCard, ...tileCards(page));
+      expect(row.x + row.width).toBeLessThanOrEqual(width + 0.5);
+      // The tiles are one row at both widths, and end above the first column's first card.
+      expect(new Set(four.map((b) => b.y)).size).toBe(1);
+      expect(row.y + row.height).toBeLessThanOrEqual(first.y + 0.5);
       // The visually hidden h2 is a 1 px box by design: it is not what clips.
       const clipped = await tiles.evaluate((el) =>
         [...el.querySelectorAll('*:not(.sr-only)')]
@@ -730,9 +710,14 @@ for (const width of [1280, 1440]) {
     }) => {
       await page.goto('/hosts/c017');
       await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
-      const tiles = await box(page.getByRole('region', { name: 'Systems' }));
-      const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
-      const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
+      const [tiles, todo, nav, left, right] = await boxes(
+        page,
+        page.getByRole('region', { name: 'Systems' }),
+        page.getByRole('region', { name: 'Back to production', exact: true }),
+        page.getByRole('navigation', { name: 'Host sections' }),
+        page.getByRole('region', { name: 'Probes', exact: true }),
+        page.getByRole('region', { name: 'Journal', exact: true })
+      );
       expect(nav.y, 'the links row under the tiles').toBeGreaterThanOrEqual(
         tiles.y + tiles.height - 1
       );
@@ -742,8 +727,6 @@ for (const width of [1280, 1440]) {
         Math.abs(todo.width - tiles.width),
         'the card as wide as the tiles'
       ).toBeLessThanOrEqual(1);
-      const left = await box(page.getByRole('region', { name: 'Probes', exact: true }));
-      const right = await box(page.getByRole('region', { name: 'Journal', exact: true }));
       expect(todo.y + todo.height, 'the cards under the card').toBeLessThanOrEqual(left.y + 1);
       expect(Math.abs(left.width / right.width - 1.72)).toBeLessThanOrEqual(0.06);
       expect(right.width).toBeGreaterThanOrEqual(288);
@@ -778,6 +761,9 @@ const brokenLabels = (page: Page) =>
 const TILE_NAMES = ['Supervision', 'Slurm', 'Power', 'Alerts'];
 const tileOf = (page: Page, name: string) =>
   page.getByRole('region', { name: 'Systems' }).getByRole('group', { name });
+// The group is the tile's cell: its first child is the card.
+const tileCards = (page: Page) =>
+  TILE_NAMES.map((n) => tileOf(page, n).locator('xpath=./*').first());
 
 /** Whether the Jobs table of a host scrolls sideways: its Runtime column is cut off. */
 const jobsScrollsSideways = (page: Page, host: string) =>
@@ -838,30 +824,32 @@ test.describe('at 2560 px', () => {
     await page.goto('/hosts/c017');
     const probes = page.getByRole('region', { name: 'Probes', exact: true });
     await expect(probes).toBeVisible();
-    const tiles = await box(page.getByRole('region', { name: 'Systems' }));
-    const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
-    const four = await Promise.all(
-      TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
+    const [tiles, todo, nav, ...rest] = await boxes(
+      page,
+      page.getByRole('region', { name: 'Systems' }),
+      page.getByRole('region', { name: 'Back to production', exact: true }),
+      page.getByRole('navigation', { name: 'Host sections' }),
+      ...tileCards(page),
+      ...['Probes', 'Metrics', 'Journal', 'Jobs', 'Logs', 'Identity'].map((name) =>
+        page.getByRole('region', { name, exact: true })
+      )
     );
+    const four = rest.slice(0, TILE_NAMES.length);
+    const [pr, me, jo, jobs, logs, id] = rest.slice(TILE_NAMES.length);
     expect(new Set(four.map((b) => Math.round(b.y))).size, 'one row').toBe(1);
-    const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
     expect(nav.y).toBeGreaterThanOrEqual(tiles.y + tiles.height - 1);
     expect(todo.y, 'the card under the links row').toBeGreaterThanOrEqual(nav.y + nav.height - 1);
     expect(Math.abs(todo.x - tiles.x), 'the card at the tiles x').toBeLessThanOrEqual(1);
     expect(Math.abs(todo.width - tiles.width), 'the card at full width').toBeLessThanOrEqual(1);
 
-    const by = async (name: string) => box(page.getByRole('region', { name, exact: true }));
-    const [pr, me, jo, jobs, logs, id] = await Promise.all(
-      ['Probes', 'Metrics', 'Journal', 'Jobs', 'Logs', 'Identity'].map(by)
-    );
-    expect(pr!.x).toBeLessThan(me!.x);
-    expect(me!.x).toBeLessThan(jo!.x);
-    expect(Math.abs(pr!.width - me!.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(me!.width - jo!.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(jobs!.x - pr!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(logs!.x - me!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(id!.x - jo!.x)).toBeLessThanOrEqual(1);
-    expect(jobs!.y).toBeGreaterThanOrEqual(pr!.y + pr!.height - 1);
+    expect(pr.x).toBeLessThan(me.x);
+    expect(me.x).toBeLessThan(jo.x);
+    expect(Math.abs(pr.width - me.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(me.width - jo.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(jobs.x - pr.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(logs.x - me.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(id.x - jo.x)).toBeLessThanOrEqual(1);
+    expect(jobs.y).toBeGreaterThanOrEqual(pr.y + pr.height - 1);
 
     // The Logs card is as tall as its lines and cuts the long ones: its viewer scrolls neither way.
     const scroller = page.getByRole('region', { name: 'Logs', exact: true }).getByRole('log');
@@ -891,26 +879,31 @@ test.describe('at 2560 px', () => {
   }) => {
     await page.goto('/hosts/c004');
     await expect(page.getByRole('region', { name: 'Probes', exact: true })).toBeVisible();
-    const four = await Promise.all(
-      TILE_NAMES.map(async (n) => box(tileOf(page, n).locator('xpath=./*').first()))
+    const [nav, pr, me, jo, ...four] = await boxes(
+      page,
+      page.getByRole('navigation', { name: 'Host sections' }),
+      page.getByRole('region', { name: 'Probes', exact: true }),
+      page.getByRole('region', { name: 'Metrics', exact: true }),
+      page.getByRole('region', { name: 'Journal', exact: true }),
+      ...tileCards(page)
     );
     expect(new Set(four.map((b) => Math.round(b.y))).size, 'one row').toBe(1);
-    const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
     expect(nav.y).toBeGreaterThanOrEqual(Math.max(...four.map((b) => b.y + b.height)) - 1);
-    const by = async (name: string) => box(page.getByRole('region', { name, exact: true }));
-    const [pr, me, jo] = await Promise.all(['Probes', 'Metrics', 'Journal'].map(by));
-    expect(pr!.x).toBeLessThan(me!.x);
-    expect(me!.x).toBeLessThan(jo!.x);
-    expect(Math.abs(pr!.width - me!.width)).toBeLessThanOrEqual(2);
-    expect(Math.abs(me!.width - jo!.width)).toBeLessThanOrEqual(2);
+    expect(pr.x).toBeLessThan(me.x);
+    expect(me.x).toBeLessThan(jo.x);
+    expect(Math.abs(pr.width - me.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(me.width - jo.width)).toBeLessThanOrEqual(2);
   });
 
   for (const host of ['c330', 'c098']) {
     test(`${host}: the card is under the links row, at full width`, async ({ page }) => {
       await page.goto(`/hosts/${host}`);
-      const tiles = await box(page.getByRole('region', { name: 'Systems' }));
-      const nav = await box(page.getByRole('navigation', { name: 'Host sections' }));
-      const todo = await box(page.getByRole('region', { name: 'Back to production', exact: true }));
+      const [tiles, nav, todo] = await boxes(
+        page,
+        page.getByRole('region', { name: 'Systems' }),
+        page.getByRole('navigation', { name: 'Host sections' }),
+        page.getByRole('region', { name: 'Back to production', exact: true })
+      );
       expect(todo.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1);
       expect(Math.abs(todo.width - tiles.width)).toBeLessThanOrEqual(1);
     });
@@ -931,9 +924,7 @@ test.describe('at 1120 px', () => {
     const { width } = await box(overview);
     expect(width).toBeGreaterThanOrEqual(768);
     expect(width).toBeLessThanOrEqual(1879);
-    const tops = await Promise.all(
-      TILE_NAMES.map(async (n) => (await box(tileOf(page, n).locator('xpath=./*').first())).y)
-    );
+    const tops = (await boxes(page, ...tileCards(page))).map((b) => b.y);
     expect(new Set(tops).size).toBe(1);
     for (const n of TILE_NAMES) expect(await clippedIn(tileOf(page, n)), n).toEqual([]);
   });
@@ -959,8 +950,7 @@ test('at 1920 px the age of a tile is at the end of its row, beside the icon', a
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto('/hosts/c017');
   const tile = tileOf(page, 'Supervision');
-  const age = await box(tile.getByText(/ ago$/).first());
-  const icon = await box(tile.locator('.size-10'));
+  const [age, icon] = await boxes(page, tile.getByText(/ ago$/).first(), tile.locator('.size-10'));
   expect(icon.x - (age.x + age.width), 'the gap between the age and the icon').toBeLessThan(16);
   expect(Math.abs(age.y + age.height / 2 - (icon.y + icon.height / 2))).toBeLessThan(4);
 });
@@ -1164,20 +1154,26 @@ test.describe('the to-do card at 390 px', () => {
   }) => {
     await page.goto('/hosts/c330');
     await expect(card(page)).toBeVisible();
-    const list = await box(stepsOf(page));
     const rows = stepsOf(page).getByRole('listitem');
     const n = await rows.count();
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('bdi').first());
-      const button = await box(row.getByRole('button').first());
+      const [title, button] = await boxes(
+        page,
+        row.locator('bdi').first(),
+        row.getByRole('button').first()
+      );
       expect(button.y, `row ${i}: the button under the title`).toBeGreaterThanOrEqual(
         title.y + title.height - 1
       );
     }
-    const facts = await box(cardDone(page));
-    const optional = await box(card(page).getByText('optional', { exact: true }));
+    const [list, facts, optional] = await boxes(
+      page,
+      stepsOf(page),
+      cardDone(page),
+      card(page).getByText('optional', { exact: true })
+    );
     expect(optional.y, 'optional under the facts').toBeGreaterThanOrEqual(
       facts.y + facts.height - 1
     );
@@ -1201,16 +1197,22 @@ test.describe('the to-do card at 1920 px', () => {
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('bdi').first());
-      const line = await box(row.locator('span[id]').first());
+      const [title, line] = await boxes(
+        page,
+        row.locator('bdi').first(),
+        row.locator('span[id]').first()
+      );
       expect(
         line.y + line.height / 2,
         `row ${i}: the sub-line's middle in the title's box`
       ).toBeGreaterThanOrEqual(title.y);
       expect(line.y + line.height / 2).toBeLessThanOrEqual(title.y + title.height);
     }
-    const reason = await box(card(page).getByText('Write down what was done first (step 2).'));
-    const run = await box(card(page).getByRole('button', { name: 'Run the remaining steps' }));
+    const [reason, run] = await boxes(
+      page,
+      card(page).getByText('Write down what was done first (step 2).'),
+      card(page).getByRole('button', { name: 'Run the remaining steps' })
+    );
     expect(reason.x + reason.width, 'the reason ends left of Run').toBeLessThanOrEqual(run.x + 1);
     expect(
       Math.abs(reason.y + reason.height / 2 - (run.y + run.height / 2)),
@@ -1230,25 +1232,31 @@ test.describe('the to-do card at 1280 px', () => {
     const n = await rows.count();
     for (let i = 0; i < n; i++) {
       const row = rows.nth(i);
-      const title = await box(row.locator('bdi').first());
-      const line = await box(row.locator('span[id]').first());
+      const [title, line] = await boxes(
+        page,
+        row.locator('bdi').first(),
+        row.locator('span[id]').first()
+      );
       expect(line.y, `row ${i}`).toBeGreaterThanOrEqual(title.y + title.height - 1);
     }
   });
 });
 
-// The first baseline of an element: a zero-size inline-block sits on it, and its top is the line.
-const baselineOf = (l: Locator) =>
-  l.evaluate((el) => {
-    const probe = document.createElement('span');
-    probe.style.display = 'inline-block';
-    probe.style.width = '0';
-    probe.style.height = '0';
-    el.prepend(probe);
-    const top = probe.getBoundingClientRect().top;
-    probe.remove();
-    return top;
-  });
+// The first baseline of the source label of a Journal line, and of its text, read in one frame: a
+// zero-size inline-block sits on the baseline, and its top is the line.
+const baselines = (line: Locator) =>
+  line.evaluate((el) =>
+    [':scope > span', 'p'].map((selector) => {
+      const probe = document.createElement('span');
+      probe.style.display = 'inline-block';
+      probe.style.width = '0';
+      probe.style.height = '0';
+      el.querySelector(selector)!.prepend(probe);
+      const top = probe.getBoundingClientRect().top;
+      probe.remove();
+      return top;
+    })
+  );
 
 test.describe('the Journal line at 1920 px', () => {
   test.use({ viewport: { width: 1920, height: 1000 } });
@@ -1261,8 +1269,7 @@ test.describe('the Journal line at 1920 px', () => {
         .getByRole('listitem')
         .first();
       await expect(line).toBeVisible();
-      const label = await baselineOf(line.locator('> span').first());
-      const text = await baselineOf(line.locator('p').first());
+      const [label, text] = await baselines(line);
       expect(Math.abs(label - text), 'label vs text baseline').toBeLessThanOrEqual(1);
     });
   }

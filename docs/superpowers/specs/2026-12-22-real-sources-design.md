@@ -274,7 +274,8 @@ max(
 
 - Detected and In maintenance. Taken and Back today are absent, since both come from the store. So are the handover band, the claim buttons, "Add a note", "Plan a maintenance", the Journal and Planned tabs, the All, Mine and Unclaimed filter, and "Group by person". The Action column is absent until the actions come. With one tab left there is no tab bar. A link to `?tab=journal` opens Now.
 - Who: the person who started the maintenance. Last update: the steps back to production, without "Write down what was done", which the store holds.
-- An issue whose cause has no time of its own shows no age, as Now already does when it has none.
+- An issue with no known time shows no age, as Now already does when it has none.
+- **The hosts in error** need their events, which say when a check failed (#333). `watchHosts` reads them with one request per host, at the pace of the hosts in maintenance, in the places those leave among the 100, the first by name. These times count for the age alone, never for the grouping, so a group does not split while its hosts are read. A viewer may not read them: the age stays "unknown".
 - **The hosts in maintenance** need their detail and events: who, why, which step. `watchHosts` reads them one at a time (section 3), and again only when their summary changes or after 5 minutes. A viewer may not read them: the state shows without the person. Past 100 hosts, the rest show the state without the person, and the table says so.
 
 **The event feed** has the audit lines, so every action made through a pack, by anyone. It does not have Supervision's own "Error" events: the pack gives those host by host. A failing host still shows through its state and its alerts. The host page has both.
