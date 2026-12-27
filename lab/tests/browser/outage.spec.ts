@@ -25,6 +25,23 @@ async function notified(page: Page): Promise<string[]> {
   return names;
 }
 
+/** From the Overview and back: under the banner, the page of Hosts still ends with its table. */
+async function expectHostsInTheirFrame(page: Page) {
+  const size = page.viewportSize()!;
+  // From 1024 px wide, and high enough for the least frame.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const nav = (name: string) =>
+    page.locator('aside').getByRole('link', { name, exact: true }).click();
+  await nav('Hosts');
+  await expect(page.getByRole('region', { name: 'Hosts', exact: true })).toBeVisible();
+  const hidden = await page
+    .getByRole('main')
+    .evaluate((main) => main.scrollHeight - main.clientHeight);
+  expect(hidden).toBe(0);
+  await nav('Overview');
+  await page.setViewportSize(size);
+}
+
 // A viewer: the Overview lists every firing alert, where it gives an operator the first few.
 test.use({ httpCredentials: AKIM });
 
@@ -59,6 +76,8 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await expect(cpu).toContainText(/\d+\.\d %/);
   // Not of what fired before the page opened.
   expect(await told()).toEqual([DURING]);
+  await expectHostsInTheirFrame(page);
+  await expect(banner).toBeVisible();
   say('seen');
 
   await expect(banner).toHaveCount(0, { timeout: 60_000 });

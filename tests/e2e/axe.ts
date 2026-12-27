@@ -6,11 +6,15 @@ import axe from 'axe-core';
 // hidden `Tooltip`. It is left out for its rule on its element only.
 const KNOWN = [{ rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' }];
 
-/** How many px of the page are below the fold. The app scrolls in `main` or in a box around it. */
+/**
+ * How many px of the page are below the fold. The app scrolls in `main`, in a box around it, or in
+ * the frame of a table that fills the page.
+ */
 const belowFold = (page: Page) =>
   page.evaluate(() => {
     let hidden = 0;
-    for (let el = document.querySelector('main'); el; el = el.parentElement) {
+    const framed = document.querySelector('[data-fills-page] table');
+    for (let el = framed ?? document.querySelector('main'); el; el = el.parentElement) {
       hidden = Math.max(hidden, el.scrollHeight - el.clientHeight);
     }
     return hidden;

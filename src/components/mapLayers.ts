@@ -145,6 +145,12 @@ export function powerCellState(host: Host): Host['power'] {
   return (host.packs.operation ?? 'unknown') === 'unknown' ? 'unknown' : host.power;
 }
 
+/** The same, as a state of the power layer. */
+export function powerLayerState(host: Host): StateKey {
+  const power = powerCellState(host);
+  return power === 'bmc' ? 'error' : power === 'on' ? 'ok' : power;
+}
+
 /**
  * The state a layer draws every host in while its source has never answered, when the legend's word
  * for it would state something: "Never probed", "No alert". Null otherwise.
@@ -162,10 +168,8 @@ export function cellState(host: Host, layer: Layer, snapshot: Snapshot): StateKe
       return host.fed;
     case 'sup':
       return host.packs.supervision ?? 'unknown';
-    case 'power': {
-      const power = powerCellState(host);
-      return power === 'bmc' ? 'error' : power === 'on' ? 'ok' : power;
-    }
+    case 'power':
+      return powerLayerState(host);
     case 'slurm':
       return shownSlurmState(host, snapshot.reads.slurmSummary.asOf !== null);
     case 'alerts':

@@ -1,5 +1,4 @@
 import {
-  DataTable,
   ErrorState,
   Link,
   Tooltip,
@@ -9,6 +8,7 @@ import {
 import { ArrowRight, Info } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { KIND_LABELS, KIND_SWATCHES } from '../../components/groupKinds';
+import { AppTable } from '../../components/table/AppTable';
 import { ToggleChip } from '../../components/ToggleChip';
 import type { GroupKind, ProbeGroup } from '../../data/model';
 import { drainsNode, runsOverSsh } from '../../data/rules';
@@ -262,10 +262,11 @@ export function GroupsTab({
         className="focus-visible:focus-indicator rounded-xl"
       >
         {error !== null ? (
-          // Not the table's own error state: it centers it on the table's width, off a phone's screen.
+          // Not the table's own error state: it centers it on the table's width, which can pass the window's.
           <ErrorState title="Could not read the groups" description={error} onRetry={retry} />
         ) : (
-          <DataTable
+          <AppTable
+            place="page"
             aria-label="Groups"
             data-shortcut-filter=""
             rows={shown}
@@ -280,7 +281,6 @@ export function GroupsTab({
             onFiltersChange={() => setPicked(null)}
             labels={{ searchPlaceholder: 'Search groups and probes…' }}
             pagination={false}
-            mobileLayout="cards"
             loading={groups === null}
             emptyTitle={
               groups?.length === 0 ? 'No group sets a probe' : 'No group matches these filters'

@@ -4,11 +4,15 @@ import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
 import { SavedFilters } from '../components/SavedFilters';
+import { useWindow } from '../components/table/widths';
+import { knownFacts } from '../data/inventoryFacts';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
-import { waitingForStates } from '../data/packs';
+import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
 import { useSnapshot } from '../data/source';
+import { HANDS_ON } from './hosts/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
+import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { HostsTab } from './hosts/HostsTab';
 import { useProbeGroups } from './hosts/useProbeGroups';
@@ -23,7 +27,7 @@ const panelOf = (name: string) => ({
   role: 'tabpanel',
   'aria-labelledby': name,
   tabIndex: 0,
-  className: 'focus-visible:focus-indicator focus-visible:ring-inset pt-5',
+  className: `focus-visible:focus-indicator focus-visible:ring-inset pt-5 ${HANDS_ON}`,
 });
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -96,6 +100,29 @@ export function Hosts() {
     if (followed) setColumnFilters({});
   }
 
+  // The width of the window, a pack or the racks may take a column away, and its sort and its filter
+  // with it, which nothing on the page would show any more. It comes back with none.
+  const supervision = useSnapshot(hasSupervision);
+  const operation = useSnapshot(hasOperation);
+  const slurm = useSnapshot(hasSlurm);
+  const rack = useMemo(() => knownFacts(hosts).has('rack'), [hosts]);
+  const { wide, roomy } = useWindow();
+  const columnKeys = useMemo(
+    () => hostColumnKeys({ supervision, operation, slurm, rack, wide, roomy }),
+    [supervision, operation, slurm, rack, wide, roomy]
+  );
+  const isGone = (key: string) => !columnKeys.some((there) => there === key);
+  const sortGone = sort !== null && isGone(sort.key);
+  const filterGone = Object.keys(columnFilters).some(isGone);
+  if (sortGone) setSort(null);
+  if (filterGone) {
+    // From the filters as they are by now: the link followed above may just have cleared them.
+    setColumnFilters((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => !isGone(key)))
+    );
+  }
+  if (sortGone || filterGone) setPage(1);
+
   // Hosts, the first tab, has no parameter. A tab change replaces the entry, as on Operations.
   const setTab = (next: string) =>
     setParams(
@@ -140,8 +167,10 @@ export function Hosts() {
       states={states}
       group={group}
       nodes={nodes}
+      narrowing={narrowing}
       reads={reads}
       waiting={waiting}
+      columnKeys={columnKeys}
       sort={sort}
       onSortChange={setSort}
       page={page}
@@ -157,8 +186,14 @@ export function Hosts() {
     />
   );
 
+  // The groups are as high as they are, and the page scrolls.
+  const filled = tab === 'hosts';
+
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className={`flex flex-col gap-6 ${filled ? HANDS_ON : ''}`}
+      data-fills-page={filled || undefined}
+    >
       <PageHeader
         as="h1"
         title="Hosts"
@@ -167,7 +202,7 @@ export function Hosts() {
       />
       {/* The list stays at one place in the tree, tabs or none: they go once the site turns out to
           have no probe groups, and must leave the table as the reader has it. */}
-      <Tabs value={tab} onChange={setTab}>
+      <Tabs value={tab} onChange={setTab} className={filled ? HANDS_ON : undefined}>
         {tabbed && (
           <Tabs.List>
             <Tabs.Trigger value="hosts" badge={listRead ? total : undefined}>
@@ -180,7 +215,9 @@ export function Hosts() {
         )}
         {tab === 'hosts' && (
           // As Tabs.Panel draws it, which cannot stay without its tabs.
-          <div {...(tabbed && panelOf(tabName))}>{hostsTab}</div>
+          <div className={HANDS_ON} {...(tabbed && panelOf(tabName))}>
+            {hostsTab}
+          </div>
         )}
         {tabbed && (
           <Tabs.Panel value="groups">
