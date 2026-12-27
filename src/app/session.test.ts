@@ -362,14 +362,20 @@ describe('too many failed logins', () => {
       status: 429,
       headers: { 'Retry-After': `${seconds}` },
     });
+  /** A block told now, to end in `seconds`. */
+  const block = (seconds: number) => ({
+    reason: 'Too many failed logins from 192.0.2.10',
+    until: Date.now() + seconds * 1000,
+  });
   const open = (fetch: typeof globalThis.fetch, hidden = SHOWN, onFailure = vi.fn()) =>
     openSession({ basePath: '/', fetch, onFailure, hidden });
 
   it('are told as BBUI says them before the first answer', async () => {
     const onFailure = vi.fn();
+    const [first, second] = [block(8), block(5 + 3)];
     const opening = open(server(limited(8), limited(3), bad, akim), SHOWN, onFailure);
     await pass(15_000);
-    expect(onFailure.mock.calls).toEqual([[sentence(8)], [sentence(3)], []]);
+    expect(onFailure.mock.calls).toEqual([[first], [second], []]);
     expect((await opening).blocked()).toBeNull();
   });
 
@@ -379,24 +385,40 @@ describe('too many failed logins', () => {
     const heard = vi.fn();
     session.subscribe(heard);
     await pass(SESSION_PERIOD_MS);
-    expect(session.blocked()).toBe(sentence(90));
+    const told = session.blocked();
+    expect(told).toEqual(block(90));
     expect(session.refused()).toBe(false);
     expect(session.get()).toEqual({ user: 'akim', role: 'viewer' });
-    // A minute at most, for the sentence to give the time that is left.
+    // A minute at most, in case it ends before. The same end: nobody is told anything.
     await pass(60_000);
-    expect(session.blocked()).toBe(sentence(30));
+    expect(session.blocked()).toBe(told);
     await pass(29_999);
     expect(fetch).toHaveBeenCalledTimes(3);
     await pass(1);
     expect(session.blocked()).toBeNull();
-    expect(heard).toHaveBeenCalledTimes(3);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it('move their end when BBUI gives another one, but not for the second it rounds up', async () => {
+    const session = await open(server(akim));
+    const heard = vi.fn();
+    session.block(sentence(40), 40);
+    session.subscribe(heard);
+    const told = session.blocked();
+    await pass(10_500);
+    session.block(sentence(30), 30);
+    expect(session.blocked()).toBe(told);
+    expect(heard).not.toHaveBeenCalled();
+    session.block(sentence(300), 300);
+    expect(session.blocked()).toEqual(block(300));
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it('may come from another read, whose time is waited for', async () => {
     const fetch = server(akim);
     const session = await open(fetch);
     session.block(sentence(20), 20);
-    expect(session.blocked()).toBe(sentence(20));
+    expect(session.blocked()).toEqual(block(20));
     await pass(19_999);
     expect(fetch).toHaveBeenCalledTimes(1);
     await pass(1);

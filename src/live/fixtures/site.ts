@@ -2,6 +2,7 @@
 // The answers were taken from the lab once, but the rules, which are the demo's, and what
 // Supervision says of one host, which is the real pack's (lab/packs/recorded/supervision.real.json).
 import { vi } from 'vitest';
+import { blockageOf, type Blockage } from '../../app/blockage';
 import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
 import type { PackId, Snapshot } from '../../data/model';
@@ -229,7 +230,7 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
 
   let me: Me = { user: 'akim', role: 'viewer' };
   let refused = false;
-  let blocked: string | null = null;
+  let blocked: Blockage | null = null;
   const sessionListeners = new Set<() => void>();
   let login: () => Promise<LoginState> = () => Promise.resolve('accepted');
   const session: Session = {
@@ -244,8 +245,8 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
       for (const listener of sessionListeners) listener();
     },
     blocked: () => blocked,
-    block(sentence) {
-      blocked = sentence;
+    block(sentence, seconds) {
+      blocked = blockageOf(sentence, seconds);
       for (const listener of sessionListeners) listener();
     },
     check: () => login(),

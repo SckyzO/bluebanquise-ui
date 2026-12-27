@@ -5,22 +5,25 @@ import { loadConfig, type Config } from '../config';
 import { DataSourceProvider } from '../data/source';
 import { App } from './App';
 import { routerBasename } from './basePath';
+import { blockageText, type Blockage } from './blockage';
 import { DirectorProvider } from './directorContext';
 import type { Mode } from './mode';
+import { loadPreferences } from './preferences';
 import { routes } from './routes';
 import { LOGIN_REFUSED, LoginRefused } from './session';
 import { MissingContext, ToolsContext } from './site';
 import type { Started } from './started';
 import { StartScreen } from './StartScreen';
+import { timeZoneOf } from './time';
 
 /**
  * Loads and starts one mode. `config` gives the configuration the page will have: a starter that
  * reads it calls it once nothing can fail any more. `onFailure` is called at each try that fails
- * before it has started, with what the page says instead of "BBUI does not answer" when it did.
+ * before it has started, with the block when too many logins have failed.
  */
 export type Starter = (
   config: () => Promise<Config>,
-  onFailure: (blocked?: string) => void
+  onFailure: (blocked?: Blockage) => void
 ) => Promise<Started>;
 
 /** Draws the app in `root` once the mode's module has started, and says so when it cannot. */
@@ -44,7 +47,12 @@ export async function start(
   try {
     started = await starters[mode](config, (blocked) => {
       failed = true;
-      root.render(<StartScreen title={blocked} hint="Trying again every 5 seconds." />);
+      // The providers of the page are not there yet.
+      const zone = () => timeZoneOf(loadPreferences().times);
+      const text = blocked
+        ? blockageText(blocked, zone())
+        : { hint: 'Trying again every 5 seconds.' };
+      root.render(<StartScreen {...text} />);
     });
   } catch (error) {
     if (error instanceof LoginRefused) {

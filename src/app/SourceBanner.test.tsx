@@ -176,10 +176,12 @@ describe('the banner of the sources', () => {
     asked.length = 0;
     await pass(60 * SECOND);
     expect(asked).toEqual([]);
-    expect(banner()).toHaveTextContent(`${SENTENCE}. BBUI tries again by itself.`);
+    expect(banner()).toHaveTextContent(
+      /^Too many failed logins from 192\.0\.2\.10\. BBUI tries again by itself at \d\d:\d\d\.$/
+    );
     expect(banner().childElementCount).toBe(1);
     for (const name of ['Alertmanager', 'Prometheus', 'Slurm']) {
-      expect(tile(name)).toHaveTextContent(`${SENTENCE}.`);
+      expect(tile(name)).toHaveTextContent('Too many failed logins.');
       expect(tile(name)).not.toHaveTextContent(/No answer|not answer/);
     }
     // It ends: everything is read at once, before anyone is told that a source gave nothing.
@@ -187,7 +189,7 @@ describe('the banner of the sources', () => {
     act(unblock);
     await pass(SECOND);
     expect(banner()).toBeEmptyDOMElement();
-    expect(tile('Slurm')).not.toHaveTextContent(SENTENCE);
+    expect(tile('Slurm')).not.toHaveTextContent('Too many failed logins');
   });
 
   it('is absent for a wrong expression, whose sentence is on its own chart', async () => {

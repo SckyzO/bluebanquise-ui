@@ -85,7 +85,8 @@ export function createHttp({
   login: {
     refused(): boolean;
     refuse(): void;
-    blocked(): string | null;
+    /** What is known of the block, or null when there is none. */
+    blocked(): object | null;
     block(sentence: string, seconds: number): void;
     check(): Promise<LoginState>;
   };
@@ -93,7 +94,8 @@ export function createHttp({
   // Not the base path alone: served at the root, BBUI has the packs' /webui/ under its own.
   const own = [`${basePath}api/`, `${basePath}relay/`];
   const refusal = () => new LoginRefused('BBUI refused the login');
-  const blockage = (sentence: string) => new ReadError('unreadable', `${sentence}.`);
+  // The banner says until when.
+  const blockage = () => new ReadError('unreadable', 'Too many failed logins.');
   /** The last answer of `/me`, and when it came; null before the first. */
   let checked: { state: LoginState; at: number } | null = null;
 
@@ -156,8 +158,7 @@ export function createHttp({
       // Asked again, BBUI would answer 401 again, and the browser open its login window.
       if (login.refused()) throw refusal();
       // Not a try that BBUI would count, but it would be answered the same.
-      const blocked = login.blocked();
-      if (blocked !== null) throw blockage(blocked);
+      if (login.blocked() !== null) throw blockage();
       const ofBbui = own.some((path) => url.startsWith(path));
       if (!ofBbui) {
         // Before the request, not after its 401: a reader who closes the login window makes the
@@ -188,7 +189,7 @@ export function createHttp({
         const said = errorOf(body);
         if (ofBbui && status === 429 && said !== null && retry !== null) {
           login.block(said, retry);
-          throw blockage(said);
+          throw blockage();
         }
         const message = said ?? `${name} answered HTTP ${status}.`;
         throw new ReadError(KINDS[status] ?? 'down', message);

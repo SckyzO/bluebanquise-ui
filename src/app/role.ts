@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect } from 'react';
+import type { Blockage } from './blockage';
 import type { Can, Need, StoreRole } from '../data/source';
 import type { Me } from './session';
 
@@ -51,8 +52,8 @@ export function useRole(): RoleValue {
 /** Whether a live site no longer accepts the login; never in the demo, which has none. */
 export const LoginRefusedContext = createContext(false);
 
-/** What BBUI says while it checks no login from this address (`Session.blocked`), or null. */
-export const LoginBlockedContext = createContext<string | null>(null);
+/** Set while BBUI checks no login from this address (`Session.blocked`). */
+export const LoginBlockedContext = createContext<Blockage | null>(null);
 
 type RoleGuardValue = {
   setDirty: (dirty: boolean) => void;

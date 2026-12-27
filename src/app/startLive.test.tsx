@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, type Config } from '../config';
 import { NOT_READ } from '../pages/fixtures/livePage';
+import type { Blockage } from './blockage';
 import { start } from './start';
 import { startLive } from './startLive';
 import type { Started } from './started';
@@ -20,7 +21,7 @@ let answers: Record<string, () => Response>;
 const never = () => Promise.reject(new Error('the demo has no place on a live site'));
 type Load = (
   config: () => Promise<Config>,
-  onFailure: (blocked?: string) => void
+  onFailure: (blocked?: Blockage) => void
 ) => Promise<Started>;
 const config = () => Promise.resolve(LIVE_DEFAULTS);
 const live = (load: Load = (config, onFailure) => startLive('/', config, onFailure)) =>
@@ -60,22 +61,31 @@ afterEach(() => {
 const sidebar = () => screen.findByRole('navigation', { name: 'Main navigation' });
 
 describe('a live site that starts', () => {
-  it('says that too many logins failed, as BBUI does, then starts by itself', async () => {
-    const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 7 seconds';
-    const { '/api/v1/me': accepted } = answers;
-    answers['/api/v1/me'] = () =>
-      new Response(JSON.stringify({ error: SENTENCE }), {
-        status: 429,
-        headers: { 'Retry-After': '7' },
-      });
-    live();
-    expect(await screen.findByRole('heading', { name: SENTENCE })).toBeInTheDocument();
-    expect(screen.getByText('Trying again every 5 seconds.')).toBeInTheDocument();
-    expect(screen.queryByText('BBUI does not answer')).not.toBeInTheDocument();
-    answers['/api/v1/me'] = accepted!;
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(await sidebar()).toBeInTheDocument();
-  });
+  it.each([
+    ['local', /^BBUI tries again by itself at \d\d:\d\d\.$/],
+    ['utc', /^BBUI tries again by itself at \d\d:\d\d UTC\.$/],
+  ])(
+    'says that too many logins failed, with the time in the zone kept (%s), then starts by itself',
+    async (times, hint) => {
+      localStorage.setItem('bbui.preferences', JSON.stringify({ times }));
+      const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 7 seconds';
+      const { '/api/v1/me': accepted } = answers;
+      answers['/api/v1/me'] = () =>
+        new Response(JSON.stringify({ error: SENTENCE }), {
+          status: 429,
+          headers: { 'Retry-After': '7' },
+        });
+      live();
+      expect(
+        await screen.findByRole('heading', { name: 'Too many failed logins from 192.0.2.10.' })
+      ).toBeInTheDocument();
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      expect(screen.queryByText('BBUI does not answer')).not.toBeInTheDocument();
+      answers['/api/v1/me'] = accepted!;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await sidebar()).toBeInTheDocument();
+    }
+  );
 
   it('shows the shell once the server has said who is logged in', async () => {
     live();

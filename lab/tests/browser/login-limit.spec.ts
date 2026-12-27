@@ -10,6 +10,8 @@ const DIRECT = 'http://bbui:8099';
 const SENTENCE = (client: string) =>
   new RegExp(`Too many failed logins from ${client}, try again in \\d+ seconds`);
 
+const HINT = /BBUI tries again by itself at \d\d:\d\d\./;
+
 const READS = '**/webui/bbui/{api,relay}/**';
 /**
  * Sends what the page asks BBUI from `client`: its reads alone, since a page that comes from another
@@ -46,9 +48,9 @@ test.describe('ten failed logins from the address of an operator', () => {
     await page.goto('');
     await expect(page.getByText('Cluster overview')).toBeVisible();
     await failTen(client);
-    const banner = page.getByText('BBUI tries again by itself.');
+    const banner = page.getByText(HINT);
     await expect(banner).toBeVisible({ timeout: 30_000 });
-    await expect(banner).toHaveText(SENTENCE(client));
+    await expect(banner).toContainText(`Too many failed logins from ${client}.`);
     await expect(page.getByRole('button', { name: 'jdoe' })).toBeVisible();
     await expect(page.getByText(/Your login is no longer accepted/)).toHaveCount(0);
   });
@@ -58,8 +60,10 @@ test.describe('ten failed logins from the address of an operator', () => {
     await failTen(client);
     await from(page, client);
     await page.goto('');
-    await expect(page.getByRole('heading', { name: SENTENCE(client) })).toBeVisible();
-    await expect(page.getByText('Trying again every 5 seconds.')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: `Too many failed logins from ${client}.` })
+    ).toBeVisible();
+    await expect(page.getByText(HINT)).toBeVisible();
     await from(page, client, '**/webui/bbui/');
     expect((await page.goto(''))?.status()).toBe(429);
     await expect(page.getByText(SENTENCE(client))).toBeVisible();

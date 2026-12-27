@@ -59,18 +59,18 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
     if (login === 'refused') over = true;
     return Promise.resolve(login);
   });
-  let blocked: string | null = null;
-  const block = vi.fn((sentence: string) => void (blocked = sentence));
+  let blocked = false;
+  const block = vi.fn(() => void (blocked = true));
   const http = createHttp({
     fetch: fetch as typeof fetch & typeof globalThis.fetch,
     clock: browserClock,
     basePath,
     heard,
-    login: { refused: () => over, refuse, blocked: () => blocked, block, check },
+    login: { refused: () => over, refuse, blocked: () => (blocked ? {} : null), block, check },
   });
   const read = (url: string, signal = new AbortController().signal) =>
     http.json('Prometheus', url, isList, signal);
-  const unblock = () => void (blocked = null);
+  const unblock = () => void (blocked = false);
   return { read, fetch, signals, heard, refuse, check, block, unblock };
 }
 
@@ -386,10 +386,10 @@ describe('too many failed logins', () => {
   const limited = (headers: Record<string, string> = { 'Retry-After': '240' }) =>
     new Response(JSON.stringify({ error: SENTENCE }), { status: 429, headers });
 
-  it('are told to the session, with their sentence, and keep every read from leaving', async () => {
+  it('are told to the session, with their sentence and its seconds, and keep every read from leaving', async () => {
     let answer = () => limited();
     const { read, fetch, block, unblock, check } = setup(() => answer());
-    const failure = { name: 'ReadError', kind: 'unreadable', message: `${SENTENCE}.` };
+    const failure = { name: 'ReadError', kind: 'unreadable', message: 'Too many failed logins.' };
     expect(await outcome(read('/webui/bbui/relay/prometheus/api/v1/alerts'))).toMatchObject(
       failure
     );

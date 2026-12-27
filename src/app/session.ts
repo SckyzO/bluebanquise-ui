@@ -1,4 +1,5 @@
 import type { LoginState } from '../live/http';
+import { blockageOf, type Blockage } from './blockage';
 import type { Hidden } from './hidden';
 import type { Role } from './role';
 
@@ -15,11 +16,11 @@ export type Session = {
   /** A read of BBUI's own got a 401: that is the last word. */
   refuse(): void;
   /**
-   * What BBUI says while it checks no login from this address, after too many that failed; null
-   * most of the time. Nothing is worth asking until then: `/me` says when it is over.
+   * Set while BBUI checks no login from this address, and null most of the time: the same object as
+   * long as its end stays the same. Nothing is worth asking until then: `/me` says when it is over.
    */
-  blocked(): string | null;
-  /** A read of BBUI's own was told so, and to come back in `seconds`. */
+  blocked(): Blockage | null;
+  /** A read of BBUI's own was told so, in BBUI's sentence, and to come back in `seconds`. */
   block(sentence: string, seconds: number): void;
   /**
    * Asks `/me` now, once for all who ask together, and takes its answer as the minute's. 'unknown'
@@ -34,6 +35,8 @@ const RETRY_MS = 5_000;
 // request stays pending while it is open: to abort it may close the window under the reader's hands.
 const FIRST_TIMEOUT_MS = 10_000;
 const TIMEOUT_MS = 60_000;
+// BBUI rounds the seconds of a block up, and its answer takes time: the same end moves a little.
+const SAME_END_MS = 2_000;
 
 /** What the page says once the server refuses the login. */
 export const LOGIN_REFUSED = {
@@ -99,10 +102,9 @@ async function ask(url: string, fetch: typeof globalThis.fetch, timeoutMs: numbe
 
 /**
  * Asks `/api/v1/me`, then again a minute after each answer, or sooner when BBUI says so while it
- * checks no login. Resolves with the first one, and
- * rejects with `LoginRefused` when that is a refusal. A refusal, first or later, is the last
- * request. Once open, a hidden tab waits, unless it is blocked: it asks when it shows
- * again, if its minute has passed.
+ * checks no login. Resolves with the first one, and rejects with `LoginRefused` when that is a
+ * refusal. A refusal, first or later, is the last request. Once open, a hidden tab waits, unless it
+ * is blocked: it asks when it shows again, if its minute has passed.
  */
 export async function openSession({
   basePath,
@@ -112,8 +114,8 @@ export async function openSession({
 }: {
   basePath: string;
   fetch: typeof globalThis.fetch;
-  /** Called at each try that fails before the first answer, with BBUI's sentence for a block. */
-  onFailure(blocked?: string): void;
+  /** Called at each try that fails before the first answer, with the block when it is one. */
+  onFailure(blocked?: Blockage): void;
   hidden: Hidden;
 }): Promise<Session> {
   const url = `${basePath}api/v1/me`;
@@ -138,14 +140,14 @@ export async function openSession({
   while (answer === null || answer instanceof Error) {
     if (answer instanceof LoginRefused) throw answer;
     if (answer === null) onFailure();
-    else onFailure(answer.message);
+    else onFailure(blockageOf(answer.message, answer.seconds));
     await sleep(RETRY_MS);
     answer = await read(FIRST_TIMEOUT_MS);
   }
 
   let me = answer;
   let refused = false;
-  let blocked: string | null = null;
+  let blocked: Blockage | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of listeners) listener();
@@ -162,14 +164,16 @@ export async function openSession({
       else void askNow();
     }, ms);
   };
-  const setBlocked = (sentence: string | null) => {
-    if (sentence === blocked) return;
-    blocked = sentence;
+  const setBlocked = (next: Blockage | null) => {
+    if (next === blocked) return;
+    const moved = next && blocked ? Math.abs(next.until - blocked.until) : Infinity;
+    if (moved <= SAME_END_MS && next?.reason === blocked?.reason) return;
+    blocked = next;
     tell();
   };
   const block = (sentence: string, seconds: number) => {
     if (refused) return;
-    setBlocked(sentence);
+    setBlocked(blockageOf(sentence, seconds));
     // A request under way waits by itself once it is answered.
     if (asking !== null) return;
     clearTimeout(minute);

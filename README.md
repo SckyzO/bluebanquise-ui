@@ -402,7 +402,7 @@ An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody 
 
 ### Failed logins
 
-BBUI limits the failed logins of each client address, as the packs of `user_interface` do. After 10 failures within 300 seconds, that address gets a 429 with `Retry-After` until enough of them are more than 300 seconds old, even with a good login. BBUI's answer says so: `Too many failed logins from 192.0.2.10, try again in 240 seconds`. A page that is open shows this sentence, keeps what it read last, and goes on by itself. Someone who opens BBUI gets the sentence alone, and reloads the page after the wait. BBUI logs one line for each address it refuses. It never locks a user name, since anyone could then lock an administrator out.
+BBUI limits the failed logins of each client address, as the packs of `user_interface` do. After 10 failures within 300 seconds, that address gets a 429 with `Retry-After` until enough of them are more than 300 seconds old, even with a good login. BBUI's answer says so: `Too many failed logins from 192.0.2.10, try again in 240 seconds`. A page that is open says until when instead, `BBUI tries again by itself at 09:21`, in the time zone of your profile. It keeps what it read last, and goes on by itself. Someone who opens BBUI gets the sentence alone, and reloads the page after the wait. BBUI logs one line for each address it refuses. It never locks a user name, since anyone could then lock an administrator out.
 
 The packs' own settings change both numbers, in `users.yml` and not in `users.d`:
 

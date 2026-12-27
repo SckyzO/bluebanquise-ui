@@ -3,8 +3,10 @@ import { useContext } from 'react';
 import type { Snapshot } from '../data/model';
 import { outagesOf, outageText } from '../data/outages';
 import { useSnapshot } from '../data/source';
+import { blockageText } from './blockage';
 import { LoginBlockedContext, LoginRefusedContext } from './role';
 import { LOGIN_REFUSED } from './session';
+import { useTimeZone } from './time';
 
 function selectOutage(s: Snapshot) {
   const outage = outagesOf(s);
@@ -18,6 +20,7 @@ function selectOutage(s: Snapshot) {
 export function SourceBanner() {
   const refused = useContext(LoginRefusedContext);
   const blocked = useContext(LoginBlockedContext);
+  const timeZone = useTimeZone();
   const outage = useSnapshot(selectOutage);
   // First: the reads have stopped, so an outage would only grow older.
   if (refused) {
@@ -29,9 +32,10 @@ export function SourceBanner() {
   }
   // Every source is quiet then, and none is at fault.
   if (blocked !== null) {
+    const { title, hint } = blockageText(blocked, timeZone);
     return (
       <AlertBanner intent="warning" className="mb-4">
-        {blocked}. BBUI tries again by itself.
+        {title} {hint}
       </AlertBanner>
     );
   }

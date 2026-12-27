@@ -1,3 +1,4 @@
+import type { Blockage } from './blockage';
 import type { Config } from '../config';
 import { createLiveSource } from '../live';
 import { browserClock, createServerClock } from '../live/clock';
@@ -19,7 +20,7 @@ const MISSING: readonly SitePart[] = ['loki', 'slurmrestd'];
 export async function startLive(
   basePath: string,
   config: () => Promise<Config>,
-  onFailure: (blocked?: string) => void
+  onFailure: (blocked?: Blockage) => void
 ): Promise<Started> {
   const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);
