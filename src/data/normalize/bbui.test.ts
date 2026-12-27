@@ -299,7 +299,7 @@ const board = (change: Partial<BbuiBoard>): BbuiBoard => ({
   claims: [],
   plans: [],
   me: { user: 'jdoe', last_visit: null },
-  last_updates: {},
+  last_updates: [],
   back: [],
   since_last_visit: { notes: 0, maintenances: 0 },
   first_seen: {},
@@ -377,7 +377,7 @@ describe('fromBbuiBoard', () => {
       board({
         claims: [c211, c017],
         me: { user: 'jdoe', last_visit: '2026-12-10T17:00:00Z' },
-        last_updates: { io11: note, c211: take, c212: { ...take } },
+        last_updates: [note, take],
         back: [
           { ...boardEntry({ id: 'j-12', created_at: '2026-12-11T05:45:00Z' }), title: 'DIMM' },
           { ...boardEntry({ id: 'j-20', out_since: null }), title: null },
@@ -436,6 +436,23 @@ describe('fromBbuiBoard', () => {
     );
   });
 
+  it("gives each node the entry that lists it, and leaves out one whose nodes don't read", () => {
+    const model = fromBbuiBoard(
+      board({
+        last_updates: [
+          boardEntry({ id: 'n-2', hosts: 'b' }),
+          boardEntry({ id: 'n-3', hosts: 'c[001-' }),
+          boardEntry({ id: 'n-1', hosts: 'a,c' }),
+        ],
+      })
+    );
+    expect([...model.lastUpdates].map(([name, e]) => [name, e.id])).toEqual([
+      ['b', 'n-2'],
+      ['a', 'n-1'],
+      ['c', 'n-1'],
+    ]);
+  });
+
   it('drops a bad entry', () => {
     const model = fromBbuiBoard(
       board({
@@ -445,11 +462,11 @@ describe('fromBbuiBoard', () => {
           { id: 'c-3', hosts: 'c003', user: 'jdoe', since: '2026-12-11T09:00:00Z' },
         ],
         me: { user: 'jdoe', last_visit: 'yesterday' },
-        last_updates: {
-          c001: boardEntry({ id: 'j-1', created_at: 'yesterday' }),
-          c002: boardEntry({ id: 'j-2', hosts: 'c[001-' }),
-          c003: boardEntry({ id: 'j-3', hosts: 'c003' }),
-        },
+        last_updates: [
+          boardEntry({ id: 'j-1', hosts: 'c001', created_at: 'yesterday' }),
+          boardEntry({ id: 'j-2', hosts: 'c[001-' }),
+          boardEntry({ id: 'j-3', hosts: 'c003' }),
+        ],
         back: [
           { ...boardEntry({ id: 'j-1', created_at: 'soon' }), title: 'a' },
           // A time out that does not parse is unknown: the return itself stands.
@@ -469,7 +486,7 @@ describe('fromBbuiBoard', () => {
   it('keeps an entry of a kind it does not know', () => {
     // v1 only grows: the store design adds watch-list entries.
     const watch = boardEntry({ id: 'w-1', kind: 'watch', hosts: 'c018', action: 'added' });
-    const model = fromBbuiBoard(board({ last_updates: { c018: watch } }));
+    const model = fromBbuiBoard(board({ last_updates: [watch] }));
     expect(model.lastUpdates.get('c018')).toMatchObject({
       id: 'w-1',
       kind: 'watch',

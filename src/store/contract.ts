@@ -5,10 +5,11 @@
 // own: every time comes from the harness.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { JournalQuery } from '../data/model';
-import { fold } from '../data/nodeset';
+import { expand, fold } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
 import type { Identity } from '../data/source';
+import type { BbuiBoard } from '../data/wire';
 import { NO_FIELDS } from './entries';
 import { StoreError, type RefusalKind } from './errors';
 import type { Awaitable, PlanOperations, StoreOperations } from './operations';
@@ -128,6 +129,10 @@ async function readBoard(h: StoreHarness, who: StoreOperations) {
   const now = h.now();
   return who.board(now - (now % DAY));
 }
+
+// The last update of a node on a board: the entry whose nodes hold it.
+const updateOf = (board: BbuiBoard, name: string) =>
+  board.last_updates.find((e) => expand(e.hosts).includes(name));
 
 // Runs a write, and gives what it gave with the store's clock around it.
 async function timed<T>(h: StoreHarness, write: () => Awaitable<T>): Promise<[T, Span]> {
@@ -505,6 +510,18 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await op.thread([], since)).toEqual({ entries: [], more: false });
     });
 
+    it("a board's last updates give each node once, under its newest entry", async () => {
+      const first = await op.addNote([a, b, c], 'Rack recabled');
+      const second = await op.addNote([b], 'Fan noisy');
+      const listed = async (who: StoreOperations) =>
+        (await boardOf(who)).last_updates.filter((e) => e.id === first || e.id === second);
+      expect((await listed(op)).map((e) => [e.id, e.hosts])).toEqual([
+        [second, b],
+        [first, fold([a, c])],
+      ]);
+      expect((await listed(viewer)).map((e) => e.text)).toEqual([null, null]);
+    });
+
     it("a viewer's board has no text, no title and no first-seen time", async () => {
       const now = h.now();
       const key = `${a}|slurm:drain:fan`;
@@ -520,7 +537,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       const shown = async (who: StoreOperations) => {
         const board = await boardOf(who);
         const ret = board.back.find((e) => e.id === back);
-        return { update: board.last_updates[a]?.text, back: [ret?.text, ret?.title] };
+        return { update: updateOf(board, a)?.text, back: [ret?.text, ret?.title] };
       };
       expect(await shown(viewer)).toEqual({ update: null, back: [null, null] });
       expect((await boardOf(viewer)).first_seen).toEqual({});
@@ -532,8 +549,8 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       await op.recordAction({ hosts: [a], action: 'IB cable swapped', text: '' });
       await op.recordAction({ hosts: [b], action: 'Power reset', text: '' });
       const names = async (who: StoreOperations) => {
-        const { last_updates } = await boardOf(who);
-        return [a, b].map((name) => last_updates[name]?.action);
+        const board = await boardOf(who);
+        return [a, b].map((name) => updateOf(board, name)?.action);
       };
       expect(await names(op)).toEqual(['IB cable swapped', 'Power reset']);
       expect(await names(viewer)).toEqual([null, 'Power reset']);
@@ -789,7 +806,7 @@ export function planContract(name: string, harness: () => Awaitable<PlanHarness>
         const board = await boardOf(who);
         const plan = board.plans.find((p) => p.id === id);
         return {
-          update: board.last_updates[a]?.text,
+          update: updateOf(board, a)?.text,
           reason: plan?.reason,
           assignee: plan?.assignee,
         };

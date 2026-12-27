@@ -226,7 +226,7 @@ describe('createServerStore on a SQLite file', () => {
         return repository.entriesSince(...window);
       },
     }).board(JDOE, TODAY);
-    expect(board.last_updates.c001?.text).toBe('second');
+    expect(board.last_updates.map((e) => [e.hosts, e.text])).toEqual([['c001', 'second']]);
     expect(board.revision).toBe(1);
     expect(await store.revision()).toBe(2);
   });
@@ -247,7 +247,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(board.back.map(({ title }) => title)).toEqual(['waiting for a PSU']);
     expect(board.since_last_visit.notes).toBe(1);
     // Last updates keep to the 7 days.
-    expect(Object.keys(board.last_updates)).toEqual(['c001']);
+    expect(board.last_updates.map((e) => e.hosts)).toEqual(['c001']);
   });
 
   it('ids are never used twice', async () => {
@@ -348,7 +348,7 @@ describe('createServerStore on a SQLite file', () => {
     expect(asked).toEqual([]);
     expect([await count('entries'), await count('claims')]).toEqual([1, 0]);
     expect((await store.journal(JDOE, everything)).total).toBe(1);
-    expect(Object.keys((await store.board(JDOE, TODAY)).last_updates)).toEqual(['c001']);
+    expect((await store.board(JDOE, TODAY)).last_updates.map((e) => e.hosts)).toEqual(['c001']);
   });
 
   it('a write that names no host asks the packs nothing', async () => {

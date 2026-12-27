@@ -513,8 +513,8 @@ export interface BbuiBoard {
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
-  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
-  last_updates: Record<string, BbuiBoardEntry>;
+  /** The newest entry on each node in the last 7 days. `hosts` has the nodes it is the newest on. */
+  last_updates: BbuiBoardEntry[];
   /**
    * The End maintenance and Resume entries, whatever their kind, since the earlier of `today` and
    * the last visit (with none, the last 24 hours), 7 days at most. `title` is the newest logbook
