@@ -10,6 +10,7 @@ const intents = vi.hoisted(() => new Map<string, string | undefined>());
 const surfaces = vi.hoisted(() => new Map<string, string | undefined>());
 const lines = vi.hoisted(() => new Map<string, unknown>());
 const tooltips = vi.hoisted(() => new Map<string, (v: number) => string>());
+const buckets = vi.hoisted(() => new Map<string, number | undefined>());
 const scales = vi.hoisted(() => new Map<string, { min?: number; max?: number }>());
 
 vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
@@ -20,6 +21,7 @@ vi.mock('@sckyzo/cosmos-charts', async (importOriginal) => {
       lines.set(props.label ?? '', props.referenceLines);
       tooltips.set(props.label ?? '', props.formatValue!);
       scales.set(props.label ?? '', { min: props.min, max: props.max });
+      buckets.set(props.label ?? '', props.buckets);
       return <actual.Sparkline {...props} />;
     },
   };
@@ -138,6 +140,12 @@ describe('MetricTiles threshold lines', () => {
     const rules = { data: hotter, at: 0, failure: null };
     await tiles({ rules: { ...simulator.rules, get: () => rules } });
     expect(scales.get('Temperature')).toEqual({ min: 20, max: 95 });
+  });
+
+  it('averages each line into 30 points, so that it reads as a trend', async () => {
+    await tiles();
+    expect(buckets.size).toBeGreaterThanOrEqual(4);
+    expect([...new Set(buckets.values())]).toEqual([30]);
   });
 
   it('has the curve alone, with no colour and no text, while the rules are unknown', async () => {

@@ -840,21 +840,17 @@ test.describe('at 2560 px', () => {
     expect(Math.abs(id!.x - jo!.x)).toBeLessThanOrEqual(1);
     expect(jobs!.y).toBeGreaterThanOrEqual(pr!.y + pr!.height - 1);
 
-    // The Logs card's viewer scrolls sideways, and a classic scrollbar takes 15 px of its height
-    // (headless Chromium draws none): the lines must still fit above it, with no vertical scroll.
+    // The Logs card is as tall as its lines and cuts the long ones: its viewer scrolls neither way.
     const scroller = page.getByRole('region', { name: 'Logs', exact: true }).getByRole('log');
     expect(
-      await scroller.evaluate((el) => {
-        // scrollHeight is never under clientHeight: the content is its children and the padding.
-        const style = getComputedStyle(el);
-        const lines = [...el.children]
-          .filter((c) => getComputedStyle(c).position !== 'absolute')
-          .reduce((h, c) => h + c.getBoundingClientRect().height, 0);
-        return (
-          el.clientHeight - lines - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-        );
-      })
-    ).toBeGreaterThanOrEqual(15);
+      await scroller.evaluate((el) => ({
+        sideways: el.scrollWidth - el.clientWidth,
+        down: el.scrollHeight - el.clientHeight,
+        cut: [...el.querySelectorAll<HTMLElement>('*')].some(
+          (c) => getComputedStyle(c).textOverflow === 'ellipsis' && c.scrollWidth > c.clientWidth
+        ),
+      }))
+    ).toEqual({ sideways: 0, down: 0, cut: true });
 
     const wide = await page.evaluate(() => {
       const out: string[] = [];
@@ -924,6 +920,26 @@ test.describe('at 1120 px', () => {
     await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
     expect(await brokenLabels(page)).toEqual([]);
   });
+});
+
+// Four tiles in a row are at their narrowest here: the age of the data goes under the label.
+for (const width of [1280, 1340, 1440]) {
+  test(`c017: no tile label breaks inside a word at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/hosts/c017');
+    await expect(page.getByRole('region', { name: 'Systems' })).toBeVisible();
+    expect(await brokenLabels(page)).toEqual([]);
+  });
+}
+
+test('at 1920 px the age of a tile is at the end of its row, beside the icon', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto('/hosts/c017');
+  const tile = tileOf(page, 'Supervision');
+  const age = await box(tile.getByText(/ ago$/).first());
+  const icon = await box(tile.locator('.size-10'));
+  expect(icon.x - (age.x + age.width), 'the gap between the age and the icon').toBeLessThan(16);
+  expect(Math.abs(age.y + age.height / 2 - (icon.y + icon.height / 2))).toBeLessThan(4);
 });
 
 test('Resume… from the card on c098 prefills the reason; once the card is gone, the h1 has the focus', async ({
