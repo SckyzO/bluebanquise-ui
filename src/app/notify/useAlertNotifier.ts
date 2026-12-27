@@ -148,7 +148,7 @@ export function useAlertNotifier(): void {
       return;
     }
     const known = seen.current;
-    const fresh = firing.filter((a) => !known.has(notifiedKey(a)));
+    const fresh = firing.filter((a) => !known.has(notifiedKey(a)) && !still.old.has(a.fp));
     if (fresh.length === 0) return;
     for (const a of fresh) known.add(notifiedKey(a));
     // Read only when something is new: a reload, or another tab, may have told of it already.
