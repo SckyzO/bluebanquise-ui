@@ -548,6 +548,71 @@ describe('PlanDialog', () => {
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: c[065-068]');
   });
 
+  it('holds its fields while it sends, and gives them back with their text on a refusal', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    const { plan } = renderDialog(null);
+    plan.mockReturnValueOnce(answer);
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    const typed = [
+      ['Nodes', 'c[065-068]'],
+      [/^Reason/, 'BIOS 2.4'],
+      ['Who intervenes', 'jdoe'],
+    ] as const;
+    // They have no read only state to take: disabled.
+    const picked = ['Kind', 'Start', 'Start time', 'End', 'End time', 'Drain from'];
+    act(() => field(/^Reason/).focus());
+    // Enter in the field.
+    fireEvent.submit(field(/^Reason/));
+    for (const [label, value] of typed) {
+      expect(field(label)).toHaveAttribute('readonly');
+      // Not disabled: a browser would take the focus from it.
+      expect(field(label)).toBeEnabled();
+      expect(field(label)).toHaveValue(value);
+    }
+    expect(field(/^Reason/)).toHaveFocus();
+    for (const label of picked) expect(field(label)).toBeDisabled();
+    await act(async () => reject(new Error('Unknown host c065.')));
+    for (const [label, value] of typed) {
+      expect(field(label)).not.toHaveAttribute('readonly');
+      expect(field(label)).toHaveValue(value);
+    }
+    expect(field(/^Reason/)).toHaveFocus();
+    for (const label of picked) expect(field(label)).toBeEnabled();
+  });
+
+  it('gives the focus to its button when the field that had it was disabled', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    const { plan } = renderDialog(null);
+    plan.mockReturnValueOnce(answer);
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    const kind = field('Kind');
+    act(() => kind.focus());
+    fireEvent.submit(kind);
+    expect(kind).toBeDisabled();
+    // As a browser does with a disabled field; jsdom leaves it the focus.
+    act(() => kind.blur());
+    await act(async () => reject(new Error('Unknown host c065.')));
+    expect(submit()).toHaveFocus();
+  });
+
+  it('Cancel closes it at once while the store has not answered, and the toast still comes', async () => {
+    const { answer, resolve } = heldAnswer<string>();
+    const { plan, onClose, unmount } = renderDialog(null);
+    plan.mockReturnValueOnce(answer);
+    type('Nodes', 'c[065-068]');
+    type(/^Reason/, 'BIOS 2.4');
+    fireEvent.click(submit());
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // As its opener does on onClose.
+    unmount();
+    await act(async () => resolve('p-99'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Planned: c[065-068]');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('a refused write keeps the dialog open and says why', async () => {
     const { answer, reject } = heldAnswer<string>();
     const { plan, onClose } = renderDialog(null);
