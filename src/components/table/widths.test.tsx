@@ -60,14 +60,25 @@ describe('useWindow', () => {
     [1920, { phone: false, roomy: true, wide: true }],
     [1440, { phone: false, roomy: true, wide: false }],
     [390, { phone: true, roomy: true, wide: true }],
-  ])('keeps its answer through a print, at %i px', (px, expected) => {
+  ])('keeps the columns through a print, and no card on the paper, at %i px', (px, expected) => {
     setWindowWidth(px);
     render(<Probe />);
     expect(seen()).toEqual(expected);
     act(() => setWindowWidth(PAPER, 'print'));
-    expect(seen()).toEqual(expected);
+    expect(seen()).toEqual({ ...expected, phone: false });
     act(() => setWindowWidth(px));
     expect(seen()).toEqual(expected);
+  });
+
+  it('keeps every column of a phone through a print in the boxed container too', () => {
+    setWindowWidth(390);
+    render(
+      <PreferencesContext value={boxed}>
+        <Probe />
+      </PreferencesContext>
+    );
+    act(() => setWindowWidth(PAPER, 'print'));
+    expect(seen()).toEqual({ phone: false, roomy: true, wide: true });
   });
 
   it('keeps its answer when it draws again on paper', () => {

@@ -311,6 +311,42 @@ test.describe('on a phone', () => {
     await page.evaluate(async () => void (await document.fonts.ready));
   }
 
+  test('a print has the names of the hosts, and keeps the filter', async ({ page }) => {
+    await openCards(page);
+    await list(page)
+      .getByRole('button', { name: /^Filters/ })
+      .click();
+    const sheet = page.getByRole('dialog');
+    const states = sheet.getByRole('group', { name: 'Supervision' });
+    // Its label: the box that Cosmos draws lies over the input.
+    await states.getByText('Error', { exact: true }).click();
+    await expect(states.getByRole('checkbox', { name: 'Error', exact: true })).toBeChecked();
+    await sheet.getByRole('button', { name: /^Show \d+ row/ }).click();
+    await expect(sheet).toHaveCount(0);
+    const hosts = () =>
+      cards(page).evaluateAll((all) => all.map((li) => li.getAttribute('data-row-key')!));
+    const before = await hosts();
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.length).toBeLessThan(50);
+
+    // The page as a print lays it out on A4, held for the time to read it.
+    await page.emulateMedia({ media: 'print' });
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await expect(list(page).locator('tbody tr')).toHaveCount(before.length);
+    for (const host of before) {
+      await expect(list(page).getByRole('cell', { name: host, exact: true })).toBeVisible();
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ media: null });
+    await expect(cards(page)).toHaveCount(before.length);
+    expect(await hosts()).toEqual(before);
+
+    // And a real one.
+    await page.pdf({ format: 'A4' });
+    await expect(cards(page)).toHaveCount(before.length);
+    expect(await hosts()).toEqual(before);
+  });
+
   test('five whole hosts are on the first screen, and no box scrolls sideways', async ({
     page,
   }) => {
