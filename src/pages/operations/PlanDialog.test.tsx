@@ -43,17 +43,6 @@ beforeEach(() => {
   process.env.TZ = 'Europe/Paris';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
-  // jsdom has no matchMedia: a desktop, where the calendar draws its whole week.
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    media: query,
-    matches: query === '(min-width: 40rem)' || query === '(min-width: 640px)',
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  }));
 });
 afterEach(() => {
   vi.useRealTimers();

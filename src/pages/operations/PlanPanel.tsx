@@ -18,13 +18,13 @@ import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
+import { formatDuration } from '../../data/age';
 import type { Host, JournalQuery, Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { HOUR, STORE_TEXT_MAX } from '../../data/validate';
 import { JournalTable } from './JournalTab';
 import { PLAN_KIND_LABELS, PLAN_STATE_LABELS, nodeCount, planName } from './planned';
-import { formatDuration } from './age';
 import { useJournal } from './useJournal';
 
 const selectPlans = (s: Snapshot) => s.board.plans;

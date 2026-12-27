@@ -3,7 +3,7 @@ import { Briefcase } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { JobId } from '../../components/JobId';
-import { formatDuration } from '../operations/age';
+import { formatDuration } from '../../data/age';
 import type { SlurmJob } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';

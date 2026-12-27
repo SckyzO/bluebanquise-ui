@@ -38,6 +38,7 @@ import {
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
 import { useStoreQueue } from '../../components/useStoreWrite';
+import { formatDuration } from '../../data/age';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
@@ -45,7 +46,6 @@ import { noDataText, waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
 import { useSnapshot, useSource, type Can } from '../../data/source';
-import { formatDuration } from './age';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
 import { alertOf, itemOfHost } from './issues';

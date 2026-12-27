@@ -1,4 +1,8 @@
 // How long ago something happened: short for the rows and tiles, in whole words for a sentence.
+import { HOUR } from './validate';
+
+const MINUTE = 60_000;
+const DAY = 24 * HOUR;
 
 /** How long since a time: "12 min", "3 h", then "2 d" from 48 hours on. */
 export function durationText(since: number, now: number): string {
@@ -17,4 +21,19 @@ export function durationWords(since: number, now: number): string {
   if (minutes < 60) return words(minutes, 'minute');
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? words(hours, 'hour') : words(Math.floor(hours / 24), 'day');
+}
+
+/** "<1 min", "41 min", "3 h", "2 h 06", "1 d 3 h": rounded down, as an age is. */
+export function formatDuration(ms: number): string {
+  // Below a minute, a clock a little ahead of the signal's source included.
+  if (ms < MINUTE) return '<1 min';
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;
+  if (ms < DAY) {
+    const h = Math.floor(ms / HOUR);
+    const min = Math.floor((ms % HOUR) / MINUTE);
+    return min === 0 ? `${h} h` : `${h} h ${String(min).padStart(2, '0')}`;
+  }
+  const d = Math.floor(ms / DAY);
+  const h = Math.floor((ms % DAY) / HOUR);
+  return h === 0 ? `${d} d` : `${d} d ${h} h`;
 }
