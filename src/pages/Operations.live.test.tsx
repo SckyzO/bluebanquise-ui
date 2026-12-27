@@ -49,6 +49,8 @@ afterEach(() => {
 });
 
 const MINUTE = 60 * SECOND;
+/** No connection: `down` is a proxy that answers for the store. */
+const noAnswer: Answer = () => Promise.reject(new TypeError('Failed to fetch'));
 const BOTH = ['operator', 'viewer'] as const;
 type Reader = (typeof BOTH)[number];
 
@@ -611,17 +613,32 @@ describe.each([
       expect(asked).toContain(JOURNAL);
     });
 
-    it('keeps its rows when the store fails after a write, and has the new one once it answers', async () => {
+    it('keeps its rows when the store fails after a write, says why, and has the new one once it answers', async () => {
       const site = await openJournal('operator');
-      site.answers[JOURNAL] = down;
+      expect(journal()).not.toHaveTextContent('Could not refresh');
+      site.answers[JOURNAL] = noAnswer;
       site.store.as({ user: 'alice', role: 'operator' }).addNote(['c212'], 'Disk to swap');
       await pass(12 * SECOND);
       expect(journal()).toHaveTextContent('Fan to swap');
       expect(journal()).not.toHaveTextContent('Disk to swap');
+      // Above the rows, and once: the table does not say it too.
+      expect(within(journal()).getByText(/does not answer/)).toHaveTextContent(
+        /^Could not refresh: BBUI does not answer\.$/
+      );
       delete site.answers[JOURNAL];
       await pass(30 * SECOND);
       expect(journal()).toHaveTextContent('Disk to swap');
       expect(journal()).toHaveTextContent('Fan to swap');
+      expect(journal()).not.toHaveTextContent('Could not refresh');
+    });
+
+    it('has the error in the place of its rows when the store never gave any', async () => {
+      const site = await open('/operations', { [JOURNAL]: noAnswer });
+      await act(() => site.router.navigate('/operations?tab=journal'));
+      await pass(SECOND);
+      expect(within(journal()).getByText(/does not answer/)).toHaveTextContent(
+        /^BBUI does not answer\.$/
+      );
     });
 
     it('is not read in a hidden tab, though its window slides, and once on the return', async () => {
@@ -856,6 +873,28 @@ describe.each([
       await pass(30 * SECOND);
       expect(panel()).not.toHaveTextContent('The thread could not be read.');
       expect(panel()).toHaveTextContent('Nothing on these nodes yet.');
+    });
+
+    it('keeps its thread when a refresh fails, and says why above it', async () => {
+      const site = await open('/operations?issue=c017');
+      const alice = site.store.as({ user: 'alice', role: 'operator' });
+      alice.addNote(['c017'], 'Fan to swap');
+      await pass(12 * SECOND);
+      expect(panel()).toHaveTextContent('Fan to swap');
+      expect(panel()).not.toHaveTextContent('Could not refresh');
+      site.answers[THREAD] = noAnswer;
+      alice.addNote(['c017'], 'Fan swapped');
+      await pass(12 * SECOND);
+      const said = within(panel()).getByText(/does not answer/);
+      expect(said).toHaveTextContent(/^Could not refresh: BBUI does not answer\.$/);
+      const thread = within(panel()).getByRole('list', { name: 'Thread' });
+      expect(thread).toHaveTextContent('Fan to swap');
+      expect(said.compareDocumentPosition(thread)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(panel()).not.toHaveTextContent('The thread could not be read.');
+      delete site.answers[THREAD];
+      await pass(30 * SECOND);
+      expect(panel()).toHaveTextContent('Fan swapped');
+      expect(panel()).not.toHaveTextContent('Could not refresh');
     });
 
     it('is taken from its button, for all to see on its row', async () => {

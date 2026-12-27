@@ -18,6 +18,7 @@ import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
+import { RefreshError } from '../../components/RefreshError';
 import { badgeOf, eventLabel, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { NodesetError, expand, fold } from '../../data/nodeset';
@@ -288,10 +289,13 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
 
 /**
  * The Journal's table, in the Times zone: the tab's, and with `compact` a plan's entries in the
- * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's.
+ * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's. An
+ * `error` beside rows is a refresh that failed: it is said above them, where the table would put it
+ * in their place.
  */
 export function JournalTable({
   compact = false,
+  error = null,
   ...props
 }: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & { compact?: boolean }) {
   const timeZone = useTimeZone();
@@ -299,13 +303,18 @@ export function JournalTable({
     () => (compact ? COMPACT_COLUMNS : journalColumns(timeZone)),
     [compact, timeZone]
   );
+  const hasRows = props.rows.length > 0;
   return (
-    <DataTable
-      mobileLayout={compact ? 'cards' : undefined}
-      {...props}
-      columns={columns}
-      rowKey={(e) => e.id}
-    />
+    <>
+      <RefreshError error={hasRows ? error : null} />
+      <DataTable
+        mobileLayout={compact ? 'cards' : undefined}
+        {...props}
+        error={hasRows ? null : error}
+        columns={columns}
+        rowKey={(e) => e.id}
+      />
+    </>
   );
 }
 

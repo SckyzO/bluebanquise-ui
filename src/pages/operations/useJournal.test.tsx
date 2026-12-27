@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import type { JournalPage, JournalQuery } from '../../data/model';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JournalEntry, JournalPage, JournalQuery } from '../../data/model';
+import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { useJournal } from './useJournal';
@@ -138,6 +139,39 @@ describe('useJournal', () => {
     // The visit goes: back to the period.
     rerender({ q: { ...Q, since: 70_000 }, chosen: '7d' });
     expect(result.current.loading).toBe(true);
+  });
+
+  describe('while the source fails', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const pass = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    it('keeps the rows as the clock slides the window, and asks again for the new one', async () => {
+      const rows = { ...pageOf(1), entries: [{ id: 'fan' } as JournalEntry] };
+      const queryJournal = vi.fn((_q: JournalQuery) => Promise.resolve(rows));
+      const source = { ...createSimulatorSource(), queryJournal } as DataSource;
+      const { result, rerender } = renderHook(({ since }) => useJournal({ ...Q, since }, '7d'), {
+        wrapper: withSource(source),
+        initialProps: { since: 1_000 },
+      });
+      await pass(0);
+      expect(result.current).toEqual({ page: rows, loading: false, error: null });
+      queryJournal.mockRejectedValue(new ReadError('down', 'BBUI does not answer.'));
+      rerender({ since: 61_000 });
+      await pass(0);
+      const kept = { page: rows, loading: false, error: 'BBUI does not answer.' };
+      expect(result.current).toEqual(kept);
+      await pass(30_000);
+      expect(result.current).toEqual(kept);
+      expect(queryJournal.mock.calls.map(([q]) => q.since)).toEqual([1_000, 61_000, 61_000]);
+    });
   });
 
   it('still loads on a filter change when a window is chosen', async () => {
