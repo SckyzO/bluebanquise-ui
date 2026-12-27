@@ -9,6 +9,7 @@ import { expand, fold } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
 import type { ActionRecord } from '../data/runAction';
 import type { Identity } from '../data/source';
+import { NOTE_LINE_END } from '../data/validate';
 import type { BbuiBoard } from '../data/wire';
 import { NO_FIELDS } from './entries';
 import { StoreError, type RefusalKind } from './errors';
@@ -193,7 +194,15 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       }
     });
 
-    it('refuses a note on no node, an unknown node, a blank text, two lines or 1001 characters, and writes nothing', async () => {
+    it('keeps the lines of a note, in the host and in the journal', async () => {
+      const text = 'Fan 3 noisy\n\nto watch until Monday';
+      const [id, span] = await during(() => op.addNote([a], ` ${text}\n`));
+      expect((await op.host(a)).notes[0]).toMatchObject({ id, text });
+      const { entries } = await op.journal(query(span.from, { hosts: [a] }));
+      expect(entries.map((e) => e.text)).toEqual([text]);
+    });
+
+    it('refuses a note on no node, an unknown node, a blank text, a carriage return, a tab or 1001 characters, and writes nothing', async () => {
       const before = await revision();
       const { notes } = await op.host(a);
       expect(await refusal(() => op.addNote([], 'Fan noisy'))).toEqual(
@@ -203,8 +212,9 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
         unknown(`${h.unknown} is not in the inventory`)
       );
       expect(await refusal(() => op.addNote([a], '   '))).toEqual(invalid('A note is required.'));
-      expect(await refusal(() => op.addNote([a], 'Fan\nnoisy'))).toEqual(
-        invalid('One line only: the note holds a line break.')
+      expect(await refusal(() => op.addNote([a], 'Fan\r\nnoisy'))).toEqual(invalid(NOTE_LINE_END));
+      expect(await refusal(() => op.addNote([a], 'Fan\tnoisy'))).toEqual(
+        invalid('No control character (tab, escape…) in a note.')
       );
       expect(await refusal(() => op.addNote([a], 'x'.repeat(1001)))).toEqual(
         invalid('At most 1000 characters: this note has 1001.')

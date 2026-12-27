@@ -205,7 +205,8 @@ export function HostActionDialogs({
         max={drains ? Math.min(RUN_REASON_MAX, drainReasonMax(user)) : RUN_REASON_MAX}
         noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
-        initialValue={record?.text}
+        // A reason is one line, where a note may have several.
+        initialValue={record?.text.replaceAll(/\n+/g, ' ')}
         hint={
           record === null ? undefined : (
             <>

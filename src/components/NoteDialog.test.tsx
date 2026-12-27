@@ -157,11 +157,45 @@ describe('NoteDialog', () => {
     expect(addNote).not.toHaveBeenCalled();
   });
 
-  it('refuses a second line and 1001 characters', () => {
-    const { addNote } = renderDialog();
+  it('Enter sends the note and its lines, Shift+Enter adds a line', async () => {
+    const { addNote, onClose } = renderDialog();
     type('c001', 'one\ntwo');
-    expect(screen.getByText(/One line only/)).toBeInTheDocument();
+    // Not prevented: the browser adds the line.
+    expect(fireEvent.keyDown(note(), { key: 'Enter', shiftKey: true })).toBe(true);
+    // The Enter that ends an input method's word, as Chromium and as Safari send it.
+    expect(fireEvent.keyDown(note(), { key: 'Enter', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(note(), { key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(addNote).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(note(), { key: 'Enter' })).toBe(false);
+    expect(addNote).toHaveBeenCalledExactlyOnceWith(['c001'], 'one\ntwo', 'jdoe');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('on a touch screen, Enter adds a line, and the button or Ctrl+Enter sends', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const { addNote, onClose } = renderDialog();
+      type('c001', 'one');
+      expect(fireEvent.keyDown(note(), { key: 'Enter' })).toBe(true);
+      expect(addNote).not.toHaveBeenCalled();
+      fireEvent.keyDown(note(), { key: 'Enter', ctrlKey: true });
+      expect(addNote).toHaveBeenCalledOnce();
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('refuses a tab and 1001 characters, and Enter sends neither', () => {
+    const { addNote } = renderDialog();
+    type('c001', 'one\ttwo');
+    expect(screen.getByText('No control character (tab, escape…) in a note.')).toBeInTheDocument();
     expect(confirm()).toBeDisabled();
+    fireEvent.keyDown(note(), { key: 'Enter' });
     type('c001', 'x'.repeat(1001));
     expect(screen.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
     expect(confirm()).toBeDisabled();

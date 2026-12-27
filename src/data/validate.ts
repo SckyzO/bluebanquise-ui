@@ -138,9 +138,17 @@ export function assigneeError(name: string): string | null {
   return null;
 }
 
-/** The error message for a note, or null when it is valid: a reason's checks, naming it a note. */
+/** What a note is told when a line of it ends with anything but a line feed, which a script may send. */
+export const NOTE_LINE_END = 'In a note, a line ends with a line feed (\\n) alone.';
+
+/**
+ * The error message for a note, or null when it is valid: a reason's checks, naming it a note, but
+ * for its lines. A note may hold several, each ended by a line feed, which counts as a character.
+ */
 export function validateNote(text: string): string | null {
-  return validateReason(text, STORE_TEXT_MAX, { noun: 'note' });
+  const oneLine = text.trim().replaceAll('\n', ' ');
+  if (LINE_BREAK.test(oneLine)) return NOTE_LINE_END;
+  return validateReason(oneLine, STORE_TEXT_MAX, { noun: 'note' });
 }
 
 /**

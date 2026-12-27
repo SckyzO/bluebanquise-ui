@@ -610,7 +610,8 @@ The limits:
 | A node set             | 10,000 nodes, 200,000 characters for the names of one element once written out, and 2048 characters in the address of `GET /journal` |
 | A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out                                                |
 | A page of the journal  | 200 entries with `limit`, 50 without it                                                                                              |
-| A note or a repair     | 1000 characters, on one line                                                                                                         |
+| A note                 | 1000 characters, on one line or several. A line ends with a line feed (`\n`) alone                                                   |
+| A repair               | 1000 characters, on one line                                                                                                         |
 | A part, serial, ticket | 100 characters each, on one line                                                                                                     |
 
 BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML. After a 500, a 502 or a 504, or with no answer at all, you cannot tell whether a write was saved: read the journal before you send it again.
