@@ -15,6 +15,8 @@ interface Firing {
   goneAt: number | null;
   /** Prometheus gave it too. It cannot tell of the others: they come from elsewhere. */
   paired: boolean;
+  /** The answer of Prometheus it was last looked for in, while it is not paired. */
+  lookedAt?: number | null;
 }
 
 /** The part of a snapshot this reads. */
@@ -57,8 +59,6 @@ function firedIn(ruleAlerts: Snapshot['ruleAlerts'], list: Alert[]): Set<string>
 export function createLasting() {
   let firing = new Map<string, Firing>();
   let last: Alert[] = [];
-  /** What `firedIn` said, for the answers of both tools at these times. */
-  let said = { at: 0, promAt: null as number | null, fired: new Set<string>() };
 
   return ({
     alerts: given,
@@ -79,20 +79,24 @@ export function createLasting() {
       if (was !== undefined && !isSame && was.goneAt !== null) ended.set(a.fp, was.goneAt);
       const alert = isSame && was.alert.since < a.since ? { ...a, since: was.alert.since } : a;
       const paired = ruleAlerts === undefined || was?.paired === true;
-      firing.set(a.fp, { alert, seenAt: at, goneAt: null, paired });
+      firing.set(a.fp, { alert, seenAt: at, goneAt: null, paired, lookedAt: was?.lookedAt });
       return alert;
     });
 
     const listed = new Set(given.map((a) => a.fp));
     const gone = [...before.values()].filter(({ alert }) => !listed.has(alert.fp));
     // Looked for only when it is of use: it reads the two lists whole.
-    const isUseful = gone.length > 0 || [...firing.values()].some(({ paired }) => !paired);
-    if (ruleAlerts !== undefined && isUseful && (said.at !== at || said.promAt !== promAt)) {
-      const list = [...given, ...last.filter((a) => !listed.has(a.fp))];
-      said = { at, promAt, fired: firedIn(ruleAlerts, list) };
+    const isUseful =
+      gone.length > 0 ||
+      [...firing.values()].some(({ paired, lookedAt }) => !paired && lookedAt !== promAt);
+    const fired =
+      ruleAlerts !== undefined && isUseful
+        ? firedIn(ruleAlerts, [...given, ...last.filter((a) => !listed.has(a.fp))])
+        : new Set<string>();
+    for (const [fp, one] of firing) {
+      one.paired ||= fired.has(fp);
+      one.lookedAt = promAt;
     }
-    const { fired } = said;
-    for (const [fp, one] of firing) one.paired ||= fired.has(fp);
 
     for (const one of gone) {
       const { fp } = one.alert;

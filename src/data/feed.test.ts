@@ -559,6 +559,27 @@ describe('createFeed when an alert resolves on a live site', () => {
     ]);
   });
 
+  it('keeps the time it left when another host of the name was told of since', () => {
+    const feed = createFeed(CAPS);
+    const other = { ...alert('NodeDown', 'c050'), since: T0 + 9_000 };
+    feed.observe(site(0, [a], [a]));
+    feed.observe(site(10, [other], [a], 5));
+    feed.observe(site(15, [other], [a], 5));
+    const out = feed.observe(site(20, [other], [other]));
+    expect(out.events.map((e) => [e.text, e.ts])).toEqual([
+      ['NodeDown: c050 is not answering', T0 + 15_000],
+      ['NodeDown resolved on c001', T0 + 10_000],
+    ]);
+  });
+
+  it('reads Prometheus again when both answers change at the same time', () => {
+    // The demo: a step of the Director changes the world without its clock.
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [], []));
+    feed.observe(site(10, [a], [a]));
+    expect(kinds(feed.observe(site(10, [], [])))).toEqual(['Resolved']);
+  });
+
   it('says once that several resolved, whenever each was known to', () => {
     const feed = createFeed(CAPS);
     const three = downs(3);
@@ -647,6 +668,35 @@ describe('createFeed, for two sensors of one host', () => {
       expect(out.notifications).toEqual([]);
     }
   );
+
+  it('tells of a second one that fires after the first resolved', () => {
+    const feed = createFeed(CAPS);
+    const second = { ...two, since: T0 + 18_000 };
+    feed.observe(site(0, [one], [one]));
+    feed.observe(site(10, [], [one], 5));
+    feed.observe(site(20, [second], [second]));
+    const out = feed.observe(site(30, [second], [second]));
+    expect(out.events.map((e) => [e.kind, e.ts])).toEqual([
+      ['Firing', T0 + 30_000],
+      ['Resolved', T0 + 10_000],
+    ]);
+    expect(out.notifications).toHaveLength(1);
+  });
+
+  it('tells of it too when the first is only known later to have resolved', () => {
+    const feed = createFeed(CAPS);
+    const second = { ...two, since: T0 + 18_000 };
+    feed.observe(site(0, [one], [one]));
+    feed.observe(site(10, [], [one], 5));
+    expect(feed.observe(site(20, [second], [one], 5)).events).toEqual([]);
+    feed.observe(site(35, [second], [second]));
+    const out = feed.observe(site(45, [second], [second]));
+    expect(out.events.map((e) => [e.kind, e.ts])).toEqual([
+      ['Firing', T0 + 45_000],
+      ['Resolved', T0 + 10_000],
+    ]);
+    expect(feed.observe(site(60, [second], [second])).notifications).toHaveLength(1);
+  });
 
   it('says nothing of a second one that fires as the first resolves', () => {
     const feed = createFeed(CAPS);

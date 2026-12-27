@@ -6,7 +6,7 @@ import { createLasting, type AlertReads } from './lasting';
 import type { ActionJob, Alert, ClusterEvent, Notification, PackId, Snapshot } from './model';
 import { fold } from './nodeset';
 import { byNewest } from './normalize/supervision';
-import { alertKey, alertTransitions } from './transitions';
+import { alertKey, alertTransitions, identified } from './transitions';
 
 /** Alertmanager `group_wait`: 30 s in the real configuration, shortened so a demo shows grouping. */
 export const GROUP_WAIT_MS = 4000;
@@ -44,6 +44,36 @@ function jobNotification(id: string, now: number, job: ActionJob): Notification 
   };
 }
 
+/**
+ * The transitions between two reads, where `ended` has the time each alert left (lasting.ts). It can
+ * be known later than the answer of `at`: what has fired since then, the same alert or another of its
+ * key, is new, though the one that left was still counted.
+ */
+function transitionsOf(
+  prev: Alert[],
+  next: Alert[],
+  ended: ReadonlyMap<string, number>,
+  at: number
+): { fired: Alert[]; resolved: Alert[] } {
+  const back = new Set(next.map((a) => a.fp));
+  const hasLeft = ({ fp }: Alert) => ended.has(fp) && (ended.get(fp)! < at || back.has(fp));
+  const left = prev.filter(hasLeft);
+  if (left.length === 0) return alertTransitions(prev, next);
+  const leftAt = new Map<string, number>();
+  for (const a of left) {
+    const key = alertKey(a);
+    leftAt.set(key, Math.max(ended.get(a.fp)!, leftAt.get(key) ?? 0));
+  }
+  const stayed = prev.filter((a) => !hasLeft(a) && a.since < (leftAt.get(alertKey(a)) ?? Infinity));
+  const { fired } = alertTransitions(stayed, next);
+  const isNew = identified(fired);
+  const { resolved } = alertTransitions(
+    [...left, ...stayed],
+    next.filter((a) => !isNew(a))
+  );
+  return { fired, resolved };
+}
+
 /** The part of a snapshot the feed reads. */
 type Observed = Pick<Snapshot, 'now' | 'actions'> &
   AlertReads & { reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'> };
@@ -60,7 +90,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
   const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
   const groups = new Map<string, Group>();
-  /** By name, the time of the last Firing event. */
+  /** By key, the time of the Firing event of an alert, until it resolves. */
   const toldAt = new Map<string, number>();
   // By pack, from its first answer: the jobs that have ended and were notified, or were over then.
   const ended = new Map<PackId, Set<string>>();
@@ -76,7 +106,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const together = new Map<string, { name: string; ts: number; alerts: Alert[] }>();
     for (const a of resolved) {
       // Known later than it happened: a Firing event can have come in between.
-      const ts = Math.max(ended.get(a.fp) ?? now, toldAt.get(a.name) ?? 0);
+      const ts = Math.max(ended.get(a.fp) ?? now, toldAt.get(alertKey(a)) ?? 0);
+      toldAt.delete(alertKey(a));
       const key = `${ts}|${a.name}`;
       const one = together.get(key) ?? { name: a.name, ts, alerts: [] };
       one.alerts.push(a);
@@ -109,7 +140,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const [a] = firing;
     const hosts = hostsOf(firing);
     const many = firing.length > 1;
-    toldAt.set(name, now);
+    for (const one of firing) toldAt.set(alertKey(one), now);
     push(
       alertEvents,
       {
@@ -147,16 +178,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const { alerts, ended } = lasting(read);
     // The alerts of the first answer fired before it: no event, no notification.
     if (prev !== null) {
-      // One that resolved and fired again since it was last seen is in both.
-      const again = new Set(alerts.filter((a) => ended.has(a.fp)).map((a) => a.fp));
-      const { resolved } = alertTransitions(
-        prev,
-        alerts.filter((a) => !again.has(a.fp))
-      );
-      const { fired } = alertTransitions(
-        prev.filter((a) => !again.has(a.fp)),
-        alerts
-      );
+      const { fired, resolved } = transitionsOf(prev, alerts, ended, read.reads.alerts.asOf!);
       resolve(resolved, ended, now);
       for (const a of fired) {
         const group = groups.get(a.name) ?? { since: now, keys: new Set(), fps: new Set() };
