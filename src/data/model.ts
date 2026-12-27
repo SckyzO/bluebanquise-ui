@@ -248,6 +248,8 @@ export interface ProbeResult {
   ok: boolean | null;
   /** What the probe printed when it failed; empty otherwise. */
   output: string;
+  /** The drift check only: it failed before it compared anything, and `output` says why. */
+  notCompared?: true;
 }
 
 /** A note on hosts, kept by BBUI's own store. */

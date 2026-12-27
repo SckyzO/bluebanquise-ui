@@ -47,22 +47,22 @@ describe('Drift', () => {
     expect(screen.getAllByText('Differs')).toHaveLength(2);
   });
 
-  it('says that the check did not run, and why, when SSH is down', () => {
-    const skipped = supervision({ ok: false, output: 'Skipped: no SSH' });
-    const gate = { id: 'ssh', label: 'SSH answers', args: '', ok: false, output: '' };
-    const probes = [gate, ...skipped.probes];
-    render(<Drift host={HOST} read={READ} supervision={{ ...skipped, probes }} />);
-    expect(screen.getByRole('region', { name: 'Drift' })).toHaveTextContent(
-      'Drift check did not runThe SSH connection to the host failed: nothing was compared.'
-    );
+  it.each([
+    [
+      'Skipped: SSH connection to the host failed',
+      'Drift check did not runSSH connection to the host failed',
+    ],
+    [
+      'Could not parse gathered data: incomplete',
+      'Drift check could not compareCould not parse gathered data: incomplete',
+    ],
+    ['', 'Drift check could not compareIt failed and printed nothing.'],
+  ])('says that nothing was compared, and why: "%s"', (output, text) => {
+    const drift = supervision({ ok: false, output, notCompared: true });
+    render(<Drift host={HOST} read={READ} supervision={drift} />);
+    expect(screen.getByRole('region', { name: 'Drift' })).toHaveTextContent(text);
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByText('Differs')).toBeNull();
-  });
-
-  it('does not draw a blank row for a failed check with no output', () => {
-    render(<Drift host={HOST} read={READ} supervision={supervision({ ok: false, output: '' })} />);
-    expect(screen.getByText('The drift check failed and printed nothing.')).toBeInTheDocument();
-    expect(screen.getAllByText('Differs')).toHaveLength(1);
   });
 
   it('does not say that the check is off when nothing gives the checks of a host never probed', () => {
