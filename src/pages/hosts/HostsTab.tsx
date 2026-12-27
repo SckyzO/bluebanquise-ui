@@ -92,6 +92,8 @@ export function HostsTab({
   onSortChange,
   page,
   onPageChange,
+  showAll,
+  onShowAllChange,
   columnFilters,
   onColumnFiltersChange,
   error,
@@ -107,11 +109,13 @@ export function HostsTab({
   nodes: string[] | null;
   reads: Snapshot['reads'];
   waiting: ReturnType<typeof waitingForStates>;
-  /** The table's sort, page and column filters, which the page keeps while the table is away. */
+  /** The table's sort, page, "Show all" and column filters, which the page keeps while the table is away. */
   sort: DataTableSort;
   onSortChange: (sort: DataTableSort) => void;
   page: number;
   onPageChange: (page: number) => void;
+  showAll: boolean;
+  onShowAllChange: (showAll: boolean) => void;
   columnFilters: Record<string, Set<string>>;
   onColumnFiltersChange: (filters: Record<string, Set<string>>) => void;
   /** Why the members of the group could not be read. */
@@ -354,6 +358,8 @@ export function HostsTab({
             onSortChange={onSortChange}
             page={page}
             onPageChange={onPageChange}
+            showAll={showAll}
+            onShowAllChange={onShowAllChange}
             filters={columnFilters}
             onFiltersChange={onColumnFiltersChange}
             pageSize={50}

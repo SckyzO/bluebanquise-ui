@@ -708,7 +708,7 @@ The Director also opens at load with `http://localhost:8080/?director=1`. The sh
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it. The sort, the page and the column filters of the hosts table, and the kind, the search and the sort of the Groups tab, are not in the URL: they last while the Hosts page is open, from one tab to the other.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it. The sort, the page, "Show all" and the column filters of the hosts table, and the kind, the search and the sort of the Groups tab, are not in the URL: they last while the Hosts page is open, from one tab to the other.
 
 Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. On Alerts, a filter saved on the Rules tab opens that tab. The saved filters are also in the command palette (Ctrl + K) and in Profile, Saved filters, with Open, Rename and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Profile still lists it, so it can be deleted.
 
@@ -1014,7 +1014,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - Operations reads a host regex silence only as a list of names or a prefix followed by `.*`. Alerts still lists every silence.
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
 - The lists of log lines do not repeat the zone on every line: in UTC, the Logs status line, the host Logs section and the Logs card of the host Overview each say "Times in UTC." once. The detail of a line writes the zone after its time.
-- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.19.0 closed.
+- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.21.0 closed.
 
 ## Documentation
 

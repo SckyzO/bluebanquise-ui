@@ -194,9 +194,7 @@ export function PlanDialog({
     <Modal open onClose={onClose} size="md" initialFocus={first} returnFocus={returnFocus}>
       <Modal.Header title="Plan a maintenance" onClose={onClose} />
       <form onSubmit={send} noValidate>
-        {/* `relative`: the text for screen readers alone is placed against the body, which clips it,
-            and not against the panel, which would scroll too (docs/cosmos-ports.md). */}
-        <Modal.Body className="relative space-y-4">
+        <Modal.Body className="space-y-4">
           <Select
             label="Kind"
             options={KINDS}

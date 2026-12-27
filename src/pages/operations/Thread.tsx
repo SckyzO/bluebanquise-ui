@@ -66,7 +66,8 @@ export function Thread({
   const { user, canWrite } = useRole();
   const set = fold(hosts);
 
-  // The composer keeps the text of a note that did not go through, and gives the field the focus.
+  // The composer keeps the text of a note that did not go through, and gives the field the focus,
+  // unless the user has gone to another control meanwhile.
   const add = async (note: string) => {
     const write = () => store.addNote(hosts, note, user);
     return (await queue(`note ${set}: ${note}`, `Note added to ${set}`, write)) !== false;
