@@ -185,6 +185,7 @@ src/live/index.ts       createLiveSource: the pollers, the snapshot, the queries
 | Loki, the names of the units | 10 min | operator |
 | slurmrestd jobs | 30 s | operator |
 | `/me` | 60 s | viewer |
+| The board of BBUI's store (added with S4d, #133) | 10 s | viewer |
 
 - **No general log lines in the snapshot.** `Snapshot.logs` goes: the host page's log card and section, and the Logs page, each run their own query (`queryLogs`), and the unit filter reads the names above. Loki's tile counts the pack events of the last 24 hours.
 - **By role.** The source starts after `/me` and never asks for what the role cannot read, so a 403 is a real surprise and not a normal answer.
@@ -307,7 +308,7 @@ max(
 
 - **After it, a page of its own** takes the place of the app, in the reader's theme: "You are logged out", and a "Log in" button that loads the page again where the reader was. The app already loaded draws it, so the server opens no path. The packs' own page, `/webui/logged-out`, exists only in `user_interface`.
 - **The request** is the packs': an `XMLHttpRequest` to the base path with the user `logout` and the header. Not `fetch`, whose header does not replace the login that the browser keeps.
-- **The page stops asking first.** The requests with no answer yet are stopped, and nothing new leaves: a read sent once the login is forgotten would open the browser's login window, and the late answer to an earlier one could have the browser keep the login. The icons of the custom links, which load once when the app opens, are not stopped.
+- **The page stops asking first.** The reads with no answer yet are stopped, and nothing new leaves: a read sent once the login is forgotten would open the browser's login window, and the late answer to an earlier one could have the browser keep the login. The icons of the custom links, which load once when the app opens, are not stopped. A write to BBUI's store that is under way has 5 seconds to end first, since one that is cut may be saved or not (added with S4d, #133). When the last change may not have been saved, the page of the logout says so.
 - **Without the 200 and its message within 10 seconds,** the browser has most often forgotten the login all the same (measured: always when the button's request gets an error, a cut connection or no answer; in Firefox and WebKit, not in Chromium, when BBUI was already down). So the app does not come back: the same page says "Log out was not confirmed", that the browser may still have the login, and to close it, with a "Back to BBUI" button that loads the page again.
 - **Measured** in Playwright 1.64.1's Chromium, Firefox and WebKit, with BBUI, a pack and Grafana on one address: BBUI and the pack then ask for the login, and Grafana, which has its own, gets nothing. Another tab of BBUI gets a 401 at its next read, and the browser opens its login window there. Not measured: Safari itself, and a Grafana that Apache protects with the packs' login.
 
@@ -336,7 +337,7 @@ max(
 | A pack's summary is a 404, twice in a row when it had answered before | "Not installed on this site": no banner, and its columns and pages are absent. The summary alone is still read, so a pack installed later appears. A summary that then gets no answer (a hang, a 502) changes nothing; a 401, a 403 or a 500 says that the pack is there |
 | A pack or the federator does not answer within 35 s | The banner at once, and the next try 2 minutes later: the request may be a login window left open, and each try can open another |
 | HTTP 500 | Something answered, with nothing BBUI can read: the banner says so, not "has not answered" |
-| 403 | "Your account cannot read <source>." Never an outage |
+| 403 | "Your account cannot read <source>." Never an outage, but for the board of BBUI's store: every role may read it, so a refusal is told as an answer that BBUI cannot read (S4d, #133) |
 | Alertmanager starts to answer 403, 404 or 400 | No banner. The alerts and the silences stay, under "Could not refresh: Alertmanager answered HTTP 404." |
 | Prometheus starts to answer one of these | No banner. The Alerts page says the same of Prometheus, under Pending, and under All when it has nothing to say of Alertmanager |
 | 401 from BBUI | The browser opens its own login window, because BBUI and the packs ask for Basic. If the reader cancels it: "Your login is no longer accepted. Reload the page to sign in again.", and the reads stop |
