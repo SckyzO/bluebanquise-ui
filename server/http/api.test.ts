@@ -105,6 +105,7 @@ const NOTE = { hosts: 'c[001-002]', text: 'Fan noisy' };
 const LOGBOOK = { text: 'PSU swapped', part: 'PSU', serial: null, ticket: null };
 const ACTION = { hosts: 'c[001-002]', action: 'Power reset', text: 'Hung' };
 const TAKE = { hosts: 'c[001-002]', take_over: false };
+const THREAD = { hosts: 'c[001-002]', since: AT };
 const FIRST_SEEN = { at: AT, keys: ['c001|down'] };
 
 const invalid = (error: string) => ({ status: 400, body: { error } });
@@ -118,7 +119,8 @@ describe('the routes', () => {
     ['GET /hosts/c001', null],
     ['GET /journal', 'operator'],
     ['HEAD /journal', 'operator'],
-    ['GET /thread', 'operator'],
+    ['POST /journal/search', 'operator'],
+    ['POST /thread/search', 'operator'],
     ['POST /notes', 'operator'],
     ['POST /hosts/c001/logbook', 'operator'],
     ['POST /journal', 'operator'],
@@ -131,11 +133,21 @@ describe('the routes', () => {
     expect(match(method, path)).toMatchObject({ level });
   });
 
+  it('says of the searches alone that they read, for a POST is a write', () => {
+    expect(match('POST', '/journal/search')).toMatchObject({ reads: true });
+    expect(match('POST', '/thread/search')).toMatchObject({ reads: true });
+    for (const path of ['/journal', '/notes', '/claims/release', '/hosts/c001/logbook']) {
+      expect(match('POST', path)).not.toMatchObject({ reads: true });
+    }
+  });
+
   it.each([
     ['POST /me', 'GET, HEAD'],
     ['DELETE /board', 'GET, HEAD'],
     ['PUT /hosts/c001', 'GET, HEAD'],
     ['PUT /journal', 'GET, HEAD, POST'],
+    ['GET /journal/search', 'POST'],
+    ['GET /thread/search', 'POST'],
     ['GET /notes', 'POST'],
     ['HEAD /claims', 'PUT'],
     ['GET /hosts/c001/logbook', 'POST'],
@@ -156,6 +168,8 @@ describe('the routes', () => {
     '/hosts/c001/notes',
     '/hosts/c001/claim',
     '/hosts/c001/logbook/1',
+    // The pages ask for a thread by POST, and no script did.
+    '/thread',
     '/plans',
     '/silence-links',
     '/hosts/a%2Fb',
@@ -199,7 +213,30 @@ describe('the reads', () => {
     });
   });
 
-  it('/journal filters nothing by default', async () => {
+  const NOTHING = { q: '', chip: '', hosts: '', by: '', plan: '', since: '' };
+  it.each<[string, Asked]>([
+    ['GET /journal', {}],
+    ['GET /journal', { query: 'q=&chip=&hosts=&by=&plan=&since=&offset=&limit=' }],
+    ['POST /journal/search', { body: {} }],
+    ['POST /journal/search', { body: NOTHING }],
+    [
+      'POST /journal/search',
+      {
+        body: {
+          q: null,
+          chip: null,
+          hosts: null,
+          by: null,
+          plan: null,
+          since: null,
+          offset: null,
+          limit: null,
+        },
+      },
+    ],
+  ])('%s %j filters nothing', async (route, asked) => {
+    const body = { entries: [], total: 0, authors: [] };
+    expect(await call(route, asked)).toEqual({ status: 200, body });
     const all = {
       text: '',
       chip: null,
@@ -210,20 +247,36 @@ describe('the reads', () => {
       offset: 0,
       limit: 50,
     };
-    const body = { entries: [], total: 0, authors: [] };
-    expect(await call('GET /journal')).toEqual({ status: 200, body });
-    await call('GET /journal', { query: 'q=&chip=&hosts=&by=&plan=&since=&offset=&limit=' });
-    expect(store.journal.mock.calls).toEqual([
-      [JDOE, all],
-      [JDOE, all],
-    ]);
+    expect(store.journal.mock.calls).toEqual([[JDOE, all]]);
   });
 
-  it('/journal reads each filter', async () => {
-    const query =
-      'q=fan+noisy%26&chip=notes&hosts=c[001-002]&by=akim&plan=p-3' +
-      `&since=${AT}&offset=25&limit=200&other=1`;
-    await call('GET /journal', { query });
+  it.each<[string, Asked]>([
+    [
+      'GET /journal',
+      {
+        query:
+          'q=fan+noisy%26&chip=notes&hosts=c[001-002]&by=akim&plan=p-3' +
+          `&since=${AT}&offset=25&limit=200&other=1`,
+      },
+    ],
+    [
+      'POST /journal/search',
+      {
+        body: {
+          q: 'fan noisy&',
+          chip: 'notes',
+          hosts: 'c[001-002]',
+          by: 'akim',
+          plan: 'p-3',
+          since: AT,
+          offset: 25,
+          limit: 200,
+          other: 1,
+        },
+      },
+    ],
+  ])('%s reads each filter', async (route, asked) => {
+    await call(route, asked);
     expect(store.journal.mock.calls[0]![1]).toEqual({
       text: 'fan noisy&',
       chip: 'notes',
@@ -250,29 +303,46 @@ describe('the reads', () => {
     expect(store.journal).not.toHaveBeenCalled();
   });
 
-  it('/thread needs its nodes and its start', async () => {
-    const answer = await call('GET /thread', { query: `hosts=c[001-002]&since=${AT}` });
-    expect(answer).toEqual({ status: 200, body: { entries: [], more: false } });
-    expect(store.thread.mock.calls).toEqual([[JDOE, ['c001', 'c002'], NOW]]);
-    expect(await call('GET /thread', { query: `since=${AT}` })).toEqual(
-      invalid('"hosts" is missing.')
+  it.each<[string, unknown, string]>([
+    ['chip', 'nope', 'The chip is one of notes, maintenances, logbook, actions.'],
+    ['limit', 0, '"limit" is a whole number from 1 to 200.'],
+    ['limit', 201, '"limit" is a whole number from 1 to 200.'],
+    ['limit', 1.5, '"limit" is a whole number from 1 to 200.'],
+    ['offset', -1, '"offset" is a whole number, 0 or more.'],
+    ['offset', 1e20, '"offset" is a whole number, 0 or more.'],
+    ['hosts', 'c[1', '"[" not closed in "c[1"'],
+    ['q', 3, '"q" must be a string or null.'],
+    ['chip', ['notes'], '"chip" must be a string or null.'],
+    ['hosts', ['c001'], '"hosts" must be a string or null.'],
+    ['by', false, '"by" must be a string or null.'],
+    ['plan', {}, '"plan" must be a string or null.'],
+    ['since', NOW, '"since" must be a string or null.'],
+    ['offset', '25', '"offset" must be a number.'],
+    ['limit', '', '"limit" must be a number.'],
+  ])('/journal/search refuses "%s" as %j', async (field, value, error) => {
+    expect(await call('POST /journal/search', { body: { [field]: value } })).toEqual(
+      invalid(error)
     );
-    expect(await call('GET /thread', { query: 'hosts=c001' })).toEqual(
-      invalid('"since" is missing.')
-    );
+    expect(store.journal).not.toHaveBeenCalled();
   });
 
-  it('/thread takes an empty set, which is no node', async () => {
-    for (const hosts of ['', '%20']) {
-      const { status } = await call('GET /thread', { query: `hosts=${hosts}&since=${AT}` });
+  it('/thread/search gives the thread of its nodes since its start', async () => {
+    const answer = await call('POST /thread/search', { body: { ...THREAD, other: 1 } });
+    expect(answer).toEqual({ status: 200, body: { entries: [], more: false } });
+    expect(store.thread.mock.calls).toEqual([[JDOE, ['c001', 'c002'], NOW]]);
+  });
+
+  it('/thread/search takes an empty set, which is no node', async () => {
+    for (const hosts of ['', ' ']) {
+      const { status } = await call('POST /thread/search', { body: { ...THREAD, hosts } });
       expect(status).toBe(200);
     }
     expect(store.thread.mock.calls.map(([, hosts]) => hosts)).toEqual([[], []]);
   });
 
   // PostgreSQL takes no null character: the read would be a 500.
-  it('/thread refuses a node with a null character', async () => {
-    expect(await call('GET /thread', { query: `hosts=c%00&since=${AT}` })).toEqual(
+  it('/thread/search refuses a node with a null character', async () => {
+    expect(await call('POST /thread/search', { body: { ...THREAD, hosts: 'c\0' } })).toEqual(
       invalid('A node name cannot hold a control character.')
     );
   });
@@ -294,13 +364,16 @@ describe('a time', () => {
     '2026-04-31T09:30:12.345Z',
     '2026-01-00T00:00:00Z',
   ])('is refused as %s', async (since) => {
-    const query = `hosts=c001&since=${encodeURIComponent(since)}`;
     const refused = (name: string) =>
       invalid(`"${name}" is not a time in ISO 8601, as 2026-12-24T09:30:00Z.`);
-    expect(await call('GET /thread', { query })).toEqual(refused('since'));
+    expect(await call('POST /thread/search', { body: { ...THREAD, since } })).toEqual(
+      refused('since')
+    );
     // The filters of the journal may be empty.
     if (since !== '') {
+      const query = `since=${encodeURIComponent(since)}`;
       expect(await call('GET /journal', { query })).toEqual(refused('since'));
+      expect(await call('POST /journal/search', { body: { since } })).toEqual(refused('since'));
     }
     expect(await call('GET /board', { query: `today=${encodeURIComponent(since)}` })).toEqual(
       refused('today')
@@ -328,13 +401,13 @@ describe('a time', () => {
     '2026-01-01T00:30:00+01:00',
     '2026-12-31T23:59:59.999Z',
   ])('is taken as %s, on a day that exists', async (since) => {
-    await call('GET /thread', { query: `hosts=c001&since=${encodeURIComponent(since)}` });
+    await call('POST /thread/search', { body: { ...THREAD, since } });
     expect(store.thread.mock.calls[0]![2]).toBe(Date.parse(since));
   });
 
   it('may have a zone, and digits beyond the millisecond', async () => {
-    const since = encodeURIComponent('2026-12-24T10:30:12.345678+01:00');
-    await call('GET /thread', { query: `hosts=c001&since=${since}` });
+    const since = '2026-12-24T10:30:12.345678+01:00';
+    await call('POST /thread/search', { body: { ...THREAD, since } });
     expect(store.thread.mock.calls[0]![2]).toBe(NOW);
   });
 });
@@ -515,6 +588,8 @@ describe('a body', () => {
     ['PUT /claims', TAKE, 'hosts', null, 'a string'],
     ['PUT /claims', TAKE, 'take_over', 'yes', 'true or false'],
     ['POST /claims/release', { hosts: 'c001' }, 'hosts', 1, 'a string'],
+    ['POST /thread/search', THREAD, 'hosts', null, 'a string'],
+    ['POST /thread/search', THREAD, 'since', NOW, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'at', null, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'keys', 'c001', 'a list of strings'],
   ])('%s %j names %s when it is missing or %j', async (route, whole, field, wrong, kind) => {
@@ -541,6 +616,8 @@ describe('a body', () => {
     ['POST /journal', ACTION],
     ['PUT /claims', TAKE],
     ['POST /claims/release', {}],
+    ['POST /journal/search', {}],
+    ['POST /thread/search', THREAD],
   ])('%s takes a node set that can be read, and no more', async (route, whole) => {
     const refused = async (hosts: string) => call(route, { body: { ...whole, hosts } });
     expect(await refused('c[1-9999999]')).toEqual(
@@ -576,9 +653,15 @@ describe('a body', () => {
     expect(hosts.length).toBeGreaterThan(2048);
     await call('POST /journal', { body: { ...ACTION, hosts } });
     expect(store.recordAction.mock.calls[0]![1].hosts).toEqual(nodes);
-    const refused = invalid('A node set is at most 2048 characters');
-    expect(await call('GET /journal', { query: `hosts=${hosts}` })).toEqual(refused);
-    expect(await call('GET /thread', { query: `hosts=${hosts}&since=${AT}` })).toEqual(refused);
+    expect((await call('POST /journal/search', { body: { hosts } })).status).toBe(200);
+    expect(store.journal.mock.calls[0]![1].hosts).toEqual(nodes);
+    expect((await call('POST /thread/search', { body: { ...THREAD, hosts } })).status).toBe(200);
+    expect(store.thread.mock.calls[0]![1]).toEqual(nodes);
+
+    const inAddress = (length: number) =>
+      call('GET /journal', { query: `hosts=${'c001'.padEnd(length)}` });
+    expect((await inAddress(2048)).status).toBe(200);
+    expect(await inAddress(2049)).toEqual(invalid('A node set is at most 2048 characters'));
   });
 
   it('counts the brackets of each element of a body', async () => {
@@ -745,14 +828,15 @@ describe('a refusal of the store', () => {
     expect((await call('PUT /first-seen', { body: FIRST_SEEN })).body).toEqual({ error: UNSURE });
   });
 
-  it.each<[string, keyof ServerStore, string]>([
-    ['GET /board', 'board', `today=${TODAY}`],
-    ['GET /hosts/c001', 'host', ''],
-    ['GET /journal', 'journal', ''],
-    ['GET /thread', 'thread', `hosts=c001&since=${AT}`],
-  ])('%s is a 503 without the database', async (route, operation, query) => {
+  it.each<[string, keyof ServerStore, Asked]>([
+    ['GET /board', 'board', { query: `today=${TODAY}` }],
+    ['GET /hosts/c001', 'host', {}],
+    ['GET /journal', 'journal', {}],
+    ['POST /journal/search', 'journal', { body: {} }],
+    ['POST /thread/search', 'thread', { body: THREAD }],
+  ])('%s is a 503 without the database, and has no line', async (route, operation, asked) => {
     store[operation].mockRejectedValue(new Outage('gone'));
-    expect(await call(route, { query })).toEqual({ status: 503, body: { error: DOWN } });
+    expect(await call(route, asked)).toEqual({ status: 503, body: { error: DOWN } });
   });
 
   it('any other error is a bug: it goes through', async () => {

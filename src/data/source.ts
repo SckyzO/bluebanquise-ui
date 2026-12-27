@@ -238,13 +238,13 @@ export interface DataSource {
     q: { host: string; lines: RuleLine[]; rangeMs: number; end: number } & Abandonable
   ): Promise<ReadonlySet<string>>;
   /**
-   * `GET /api/v1/journal`: a page of what was done through BBUI, newest first. Rejects for a viewer,
-   * who reads no free text (phase 2: 403).
+   * `POST /api/v1/journal/search`: a page of what was done through BBUI, newest first. Rejects for a
+   * viewer, who reads no free text (phase 2: 403).
    */
   queryJournal(q: JournalQuery): Promise<JournalPage>;
   /**
-   * `GET /api/v1/thread?hosts=<set>&since=<ISO>`: the entries on those nodes since then, the 200
-   * newest, oldest first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
+   * `POST /api/v1/thread/search`: the entries on those nodes since then, the 200 newest, oldest
+   * first; `more` when older ones were left out. Rejects for a viewer (phase 2: 403).
    */
   queryThread(hosts: string[], since: number): Promise<JournalThread>;
   /**

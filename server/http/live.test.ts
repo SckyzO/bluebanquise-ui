@@ -543,6 +543,40 @@ describe('under /webui/bbui/', () => {
       );
     });
 
+    // A search is a POST that writes nothing: refused, it must not look like a refused write.
+    it.each([
+      ['journal/search', '{}'],
+      ['thread/search', '{"hosts":"c017","since":"2026-12-24T09:00:00Z"}'],
+    ])('a refused %s has no audit line, a refused note has one', async (path, body) => {
+      await serve();
+      const search = (user: string, headers: Record<string, string>) =>
+        as(user, `/webui/bbui/api/v1/${path}`, { method: 'POST', headers, body });
+      const refused = await search('akim', JSON_TYPE);
+      expect(refused.status).toBe(403);
+      expect(textOf(refused)).toBe('{"error":"operator level needed, akim is viewer"}');
+      for (const user of ['akim', 'jdoe']) {
+        const res = await search(user, FORM_TYPE);
+        expect(res.status).toBe(415);
+        expect(textOf(res)).toBe(JSON.stringify({ error: NOT_JSON }));
+      }
+      expect(audits).toEqual([]);
+      expect(logs).toEqual([
+        `POST /api/v1/${path} refused to akim: operator level needed, user is viewer`,
+      ]);
+      expect((await write('akim')).status).toBe(403);
+      expect(audits).toEqual([expect.stringContaining('action="POST /api/v1/notes"')]);
+    });
+
+    it('answers a search, with no audit line', async () => {
+      const page = { entries: [], total: 0, authors: ['jdoe'] };
+      await serve({ journal: async () => page });
+      const path = '/webui/bbui/api/v1/journal/search';
+      const res = await as('jdoe', path, { method: 'POST', headers: JSON_TYPE, body: '{}' });
+      expect(res.status).toBe(200);
+      expect(JSON.parse(textOf(res))).toEqual(page);
+      expect([audits, logs]).toEqual([[], []]);
+    });
+
     it('answers a refused login before the body comes', async () => {
       await serve();
       const socket = await raw(

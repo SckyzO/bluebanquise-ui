@@ -504,6 +504,34 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       });
     });
 
+    // Half of a large cluster, where nothing folds. A read does not check that a node is known.
+    it('the journal and the thread of 1000 scattered nodes', async () => {
+      const since = h.now();
+      await op.addNote([a], 'Fan noisy');
+      await op.addNote([b], 'elsewhere');
+      const scattered = Array.from({ length: 999 }, (_, index) => `x${1000 + 2 * index}`);
+      const hosts = [...scattered.slice(0, 500), a, ...scattered.slice(500)];
+      const page = await op.journal(query(since, { hosts }));
+      expect({ texts: page.entries.map((e) => e.text), total: page.total }).toEqual({
+        texts: ['Fan noisy'],
+        total: 1,
+      });
+      const thread = await op.thread(hosts, since);
+      expect({ texts: thread.entries.map((e) => e.text), more: thread.more }).toEqual({
+        texts: ['Fan noisy'],
+        more: false,
+      });
+    });
+
+    it('a search of the journal and a thread leave the revision where it was', async () => {
+      const since = h.now();
+      await op.addNote([a], 'Fan noisy');
+      const before = await revision();
+      await op.journal(query(since, { hosts: [a] }));
+      await op.thread([a], since);
+      expect(await revision()).toBe(before);
+    });
+
     it('the thread of no node is empty', async () => {
       const since = h.now();
       await op.addNote([a], 'Fan noisy');

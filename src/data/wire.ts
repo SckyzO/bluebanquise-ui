@@ -607,12 +607,17 @@ export interface BbuiJournalEntry {
 }
 
 /**
- * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=`, newest first. `q` looks in
+ * `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, which
+ * writes nothing: the node set may be longer than an address holds. Newest first. `q` looks in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
  * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
  * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
- * A parameter left out filters nothing; `offset` is then 0, and `limit` 50, 200 at most.
+ * A field left out, null or an empty text filters nothing; `offset` and `limit` are numbers, 0 and
+ * 50 when left out or null, and `limit` is 200 at most.
+ *
+ * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=` answers the same, for
+ * scripts, with at most 2048 characters of node set.
  */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
@@ -623,9 +628,9 @@ export interface BbuiJournalPage {
 }
 
 /**
- * `GET /api/v1/thread?hosts=<set>&since=<ISO>`: the entries on those nodes since then (an entry
- * matches when its set holds one of them), the 200 newest, oldest first. `more` is true when older
- * ones were left out. 403 for a viewer, as for the journal.
+ * `POST /api/v1/thread/search` with `{ hosts, since }`, which writes nothing: the entries on those
+ * nodes since then (an entry matches when its set holds one of them), the 200 newest, oldest first.
+ * `more` is true when older ones were left out. 403 for a viewer, as for the journal.
  */
 export interface BbuiThread {
   entries: BbuiJournalEntry[];

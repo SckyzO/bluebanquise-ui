@@ -182,12 +182,7 @@ describe('what is sent', () => {
     await store.release(HOSTS);
     await store.thread(HOSTS, TODAY);
     await store.journal(query({ hosts: HOSTS }));
-    expect(sent.slice(0, 3).map((s) => (bodyOf(s) as { hosts: string }).hosts)).toEqual([
-      SET,
-      SET,
-      SET,
-    ]);
-    expect(sent.slice(3).map((s) => paramsOf(s).hosts)).toEqual([SET, SET]);
+    expect(sent.map((s) => (bodyOf(s) as { hosts: string }).hosts)).toEqual(Array(5).fill(SET));
   });
 
   it('sends a JSON type with every write, a visit too', async () => {
@@ -202,20 +197,38 @@ describe('what is sent', () => {
     expect(sent[0]?.path).toBe('hosts/a%20b%3F');
   });
 
-  it('writes the query of the journal', async () => {
+  it('searches the journal with the filters that are set, all in the body', async () => {
     const { store, sent } = over({ status: 200, body: {} }, { status: 200, body: {} });
     await store.journal(query({}));
-    await store.journal(query({ text: 'a&b', chip: 'notes', by: 'jdoe', plan: 'p-1', offset: 25 }));
-    const all = { since: '2026-12-24T00:00:00.000Z', offset: '0', limit: '25' };
-    expect(paramsOf(sent[0])).toEqual({ q: '', ...all });
-    expect(paramsOf(sent[1])).toEqual({
+    await store.journal(
+      query({ text: 'a&b', chip: 'notes', hosts: HOSTS, by: 'jdoe', plan: 'p-1', offset: 25 })
+    );
+    expect(sent.map(({ path, method, headers }) => ({ path, method, headers }))).toEqual(
+      Array(2).fill({ path: 'journal/search', method: 'POST', headers: JSON_TYPE })
+    );
+    const all = { since: '2026-12-24T00:00:00.000Z', offset: 0, limit: 25 };
+    expect(bodyOf(sent[0])).toEqual(all);
+    expect(bodyOf(sent[1])).toEqual({
       ...all,
       q: 'a&b',
       chip: 'notes',
+      hosts: SET,
       by: 'jdoe',
       plan: 'p-1',
-      offset: '25',
+      offset: 25,
     });
+  });
+
+  it('asks for a thread with its nodes and its start in the body', async () => {
+    const { store, sent } = over({ status: 200, body: {} }, { status: 200, body: {} });
+    await store.thread(HOSTS, TODAY);
+    await store.thread([], TODAY);
+    const since = '2026-12-24T00:00:00.000Z';
+    expect(sent[0]).toMatchObject({ path: 'thread/search', method: 'POST', headers: JSON_TYPE });
+    expect(sent.map(bodyOf)).toEqual([
+      { hosts: SET, since },
+      { hosts: '', since },
+    ]);
   });
 
   it('writes the times in ISO 8601', async () => {

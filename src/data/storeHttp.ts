@@ -85,7 +85,7 @@ export function createStoreHttp(send: Send): StoreOperations {
   const get = (path: string, headers: Record<string, string> = {}) =>
     send(path, { method: 'GET', headers });
 
-  const write = (method: 'POST' | 'PUT', path: string, body?: unknown) =>
+  const sendJson = (method: 'POST' | 'PUT', path: string, body?: unknown) =>
     send(path, {
       method,
       headers: { 'Content-Type': 'application/json' },
@@ -96,15 +96,20 @@ export function createStoreHttp(send: Send): StoreOperations {
     return bodyOf<T>(await get(path));
   }
 
+  /** A read that sends what it looks for: a node set may be longer than an address. */
+  async function search<T>(path: string, body: unknown): Promise<T> {
+    return bodyOf<T>(await sendJson('POST', path, body));
+  }
+
   /** A write that writes an entry: gives its id. */
   async function add(path: string, body: unknown): Promise<string> {
-    const answer = await write('POST', path, body);
+    const answer = await sendJson('POST', path, body);
     return (await bodyOf<BbuiNote | BbuiLogbookEntry | BbuiJournalEntry>(answer)).id;
   }
 
   /** A write that is answered nothing. */
   async function done(method: 'POST' | 'PUT', path: string, body: unknown): Promise<void> {
-    const answer = await write(method, path, body);
+    const answer = await sendJson(method, path, body);
     if (answer.status !== 204) throw await failureOf(answer);
   }
 
@@ -124,22 +129,21 @@ export function createStoreHttp(send: Send): StoreOperations {
       return board;
     },
 
-    journal(q) {
-      const params = new URLSearchParams({
-        q: q.text,
+    journal: (q) =>
+      // Left out when undefined: a filter that is null or empty filters nothing.
+      search<BbuiJournalPage>('journal/search', {
+        q: q.text || undefined,
+        chip: q.chip || undefined,
+        hosts: fold(q.hosts) || undefined,
+        by: q.by || undefined,
+        plan: q.plan || undefined,
         since: time(q.since),
-        offset: String(q.offset),
-        limit: String(q.limit),
-      });
-      if (q.chip !== null) params.set('chip', q.chip);
-      if (q.hosts.length > 0) params.set('hosts', fold(q.hosts));
-      if (q.by !== null) params.set('by', q.by);
-      if (q.plan !== null) params.set('plan', q.plan);
-      return read<BbuiJournalPage>(`journal?${params}`);
-    },
+        offset: q.offset,
+        limit: q.limit,
+      }),
 
     thread: (hosts, since) =>
-      read<BbuiThread>(`thread?${new URLSearchParams({ hosts: fold(hosts), since: time(since) })}`),
+      search<BbuiThread>('thread/search', { hosts: fold(hosts), since: time(since) }),
 
     addNote: (hosts, text) => add('notes', { hosts: fold(hosts), text }),
 
@@ -158,7 +162,7 @@ export function createStoreHttp(send: Send): StoreOperations {
     },
 
     async claim(hosts, takeOver) {
-      const answer = await write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver });
+      const answer = await sendJson('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver });
       const taken = await bodyOf<BbuiBoard['claims'][number] | null>(answer);
       return taken === null ? [] : expand(taken.hosts);
     },
@@ -166,7 +170,7 @@ export function createStoreHttp(send: Send): StoreOperations {
     release: (hosts) => done('POST', 'claims/release', { hosts: fold(hosts) }),
 
     async markRead() {
-      const answer = await write('PUT', 'me/last-visit');
+      const answer = await sendJson('PUT', 'me/last-visit');
       const visit = (await bodyOf<{ last_visit?: unknown } | null>(answer))?.last_visit;
       const at = typeof visit === 'string' ? Date.parse(visit) : NaN;
       if (Number.isNaN(at)) throw new Error(`BBUI answered ${answer.status}`);
