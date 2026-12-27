@@ -1,4 +1,5 @@
 import { Button, Input, Select } from '@sckyzo/cosmos-react';
+import { MessageSquare, NotebookPen, type LucideIcon } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
@@ -9,9 +10,9 @@ import type { OpenLogbook } from './HostActionDialogs';
 
 type Kind = 'note' | 'logbook';
 
-const KINDS: { value: Kind; label: string }[] = [
-  { value: 'note', label: 'Note' },
-  { value: 'logbook', label: 'Logbook entry' },
+const KINDS: { value: Kind; label: string; icon: LucideIcon }[] = [
+  { value: 'note', label: 'Note', icon: MessageSquare },
+  { value: 'logbook', label: 'Logbook entry', icon: NotebookPen },
 ];
 
 const FIELD: Record<Kind, { name: string; placeholder: string }> = {
