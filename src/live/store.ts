@@ -218,12 +218,7 @@ export function createLiveStore({
     });
   }
 
-  async function write<T>(send: () => Awaitable<T>): Promise<T> {
-    // With no clear answer, it may be there: the screens say.
-    const given = await http.writes.run(send, shown);
-    await shown();
-    return given;
-  }
+  const write = <T>(send: () => Awaitable<T>): Promise<T> => http.writes.run(send, shown);
 
   return {
     board,

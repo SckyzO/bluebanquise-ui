@@ -1,13 +1,16 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useStoreQueue } from '../components/useStoreWrite';
 import { LIVE_DEFAULTS, type Config } from '../config';
+import { CAN_ALL } from '../data/fixtures/can';
 import { createLiveSource } from '../live';
 import { browserClock } from '../live/clock';
 import { createLiveStore } from '../live/store';
 import { LOG_OUT_WAIT_MS, type HttpWithWrites } from '../live/writes';
 import { NOT_READ } from '../pages/fixtures/livePage';
 import type { Blockage } from './blockage';
+import { RoleContext, roleValue } from './role';
 import { start } from './start';
 import { startLive } from './startLive';
 import type { Started } from './started';
@@ -430,6 +433,41 @@ describe('Log out, with the store', () => {
     expect(log).toEqual(['notes cut', 'log out']);
   });
 
+  it('cuts a write whose answer never ends', async () => {
+    answers['/api/v1/notes'] = (init) => {
+      const body = new ReadableStream({
+        start(out) {
+          init!.signal!.addEventListener('abort', () => {
+            log.push('notes cut');
+            out.error(init!.signal!.reason);
+          });
+        },
+      });
+      return new Response(body, { status: 201 });
+    };
+    const { store, logOut } = await opened();
+    const settled = addNote(store);
+    logOut();
+    await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
+    expect(log).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(log).toEqual(['notes cut', 'log out']);
+    expect(settled).not.toHaveBeenCalled();
+    expect(await pageAfter()).toContain(LINE);
+  });
+
+  it('cuts two writes together, then sends one request', async () => {
+    hold('claims');
+    hold('notes');
+    const { store, logOut } = await opened();
+    void store.actions.claim(['c001'], USER, false);
+    addNote(store);
+    logOut();
+    await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS);
+    expect(log).toEqual(['claims cut', 'notes cut', 'log out']);
+    expect(await pageAfter()).toContain(LINE);
+  });
+
   it('says it of a write with no clear answer that the reader has not heard of yet', async () => {
     const answer = hold('notes');
     const { store, logOut } = await opened();
@@ -442,7 +480,46 @@ describe('Log out, with the store', () => {
     expect(settled).not.toHaveBeenCalled();
     logOut();
     expect(logOuts).toHaveLength(1);
+    // Nor does the page that is about to go, once it has waited for the board.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
     expect(await pageAfter()).toContain(LINE);
+  });
+
+  /** Two notes through the queue of the pages: the second waits for the first. */
+  function queueTwo({ actions }: ReturnType<typeof createLiveStore>) {
+    const role = roleValue({ user: USER, role: 'operator' }, CAN_ALL, () => {});
+    const { result } = renderHook(() => useStoreQueue(), {
+      wrapper: ({ children }) => <RoleContext value={role}>{children}</RoleContext>,
+    });
+    for (const text of ['Fan', 'Disk']) {
+      void result.current(
+        text,
+        () => null,
+        () => actions.addNote(['c001'], text, USER)
+      );
+    }
+  }
+
+  it.each([
+    ['is answered after the click', false],
+    ['waits for the board at the click', true],
+  ])('says it of a write queued behind one that %s, and never sends it', async (_, isAnswered) => {
+    const answer = hold('notes');
+    hold('board');
+    const { store, logOut } = await opened();
+    store.board.start();
+    await vi.advanceTimersByTimeAsync(0);
+    queueTwo(store);
+    await vi.advanceTimersByTimeAsync(0);
+    const save = () => answer(json({ id: 'n-1' }, 201));
+    if (isAnswered) await save();
+    logOut();
+    if (!isAnswered) await save();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logOuts).toHaveLength(1);
+    expect(await pageAfter()).toContain(LINE);
+    expect(asked('notes')).toHaveLength(1);
   });
 
   it('waits for nothing when no write is under way', async () => {
