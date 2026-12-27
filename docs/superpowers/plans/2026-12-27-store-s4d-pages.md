@@ -80,7 +80,7 @@ One would touch about 60 files, on the server, in the pages and in the live sour
 
 ## Decisions
 
-The first four are to settle before this plan merges. The others are choices of detail made while writing it.
+I settled the first four on 2026-12-27, and approved the plan with them. The others are choices of detail made while writing it.
 
 1. **Three pull requests**, as above, one subagent per task and a review after each.
 2. **"Back" stays hidden until #264, and the band says what it knows.** Now's Back counter, the Overview's "Back in production today" and the band's returns come from End maintenance and Resume sent through BBUI. Its "maintenances started" come from there too. On a live site nobody can send them from BBUI yet, so all would say 0 on a day when twenty nodes came back. They need `can.store && can.actions`. Without `can.actions`, the band with no news reads **"No new issue or note since your visit"** ("in the last 24 hours" with no visit), not "Nothing new".
