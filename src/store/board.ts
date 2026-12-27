@@ -4,6 +4,7 @@ import { isOwnActionName } from '../data/actionNames';
 import { isReturn, isStart } from '../data/journalKinds';
 import { fold } from '../data/nodeset';
 import type { Identity } from '../data/source';
+import { onOneLine } from '../data/validate';
 import type { BbuiBoard, BbuiBoardEntry, BbuiPlan } from '../data/wire';
 import type { StoreClaim } from './claims';
 import type { StoreEntry } from './entries';
@@ -71,7 +72,8 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
     entries.find(
       (e) => e.kind === kind && outSince <= e.at && e.at <= back.at && meets(e.hosts, hosts)
     );
-  return (meanwhile('logbook') ?? meanwhile('note') ?? back).text;
+  // A title is one line, and prefills the reason of an action, which is one too.
+  return onOneLine((meanwhile('logbook') ?? meanwhile('note') ?? back).text);
 }
 
 // A plan as the board gives it. The worker's own state (the steps it ran, the nodes it drained)

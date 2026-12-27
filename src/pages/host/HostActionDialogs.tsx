@@ -13,7 +13,7 @@ import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot, useSource, type Need } from '../../data/source';
 import { joinNames } from '../../data/joinNames';
-import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
+import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax, onOneLine } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
   stepName,
@@ -206,7 +206,7 @@ export function HostActionDialogs({
         noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         // A reason is one line, where a note may have several.
-        initialValue={record?.text.replaceAll(/\n+/g, ' ')}
+        initialValue={record === null ? undefined : onOneLine(record.text)}
         hint={
           record === null ? undefined : (
             <>

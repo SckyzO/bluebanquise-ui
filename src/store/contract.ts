@@ -200,6 +200,9 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect((await op.host(a)).notes[0]).toMatchObject({ id, text });
       const { entries } = await op.journal(query(span.from, { hosts: [a] }));
       expect(entries.map((e) => e.text)).toEqual([text]);
+      // The search field has one line: a line break is found as a space.
+      const found = await op.journal(query(span.from, { hosts: [a], text: 'noisy to watch' }));
+      expect(found.entries.map((e) => e.text)).toEqual([text]);
     });
 
     it('refuses a note on no node, an unknown node, a blank text, a carriage return, a tab or 1001 characters, and writes nothing', async () => {
@@ -340,6 +343,14 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
         text: 'PSU fixed',
         title: 'PSU swapped',
       });
+    });
+
+    it('a return titled by a note of several lines has a title of one line', async () => {
+      const outSince = h.now() - HOUR;
+      await op.addNote([a], 'fan swapped\n\nto watch');
+      const id = await op.recordAction({ hosts: [a], action: 'Resume', text: 'ok', outSince });
+      const back = (await boardOf(op)).back.find((e) => e.id === id);
+      expect(back?.title).toBe('fan swapped to watch');
     });
 
     it('an action whose time out has not come is kept, its time unknown', async () => {

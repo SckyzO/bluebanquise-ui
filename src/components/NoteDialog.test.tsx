@@ -71,6 +71,7 @@ describe('NoteDialog', () => {
     expect(confirm()).toBeDisabled();
     // Enter in a field sends no second note.
     fireEvent.submit(note());
+    fireEvent.keyDown(note(), { key: 'Enter' });
     expect(addNote).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
@@ -200,6 +201,10 @@ describe('NoteDialog', () => {
     expect(screen.getByText('At most 1000 characters: this note has 1001.')).toBeInTheDocument();
     expect(confirm()).toBeDisabled();
     fireEvent.click(confirm());
+    fireEvent.keyDown(note(), { key: 'Enter' });
+    // A set that is no node set, with a note that is fine.
+    type('zz999', 'fan swapped');
+    fireEvent.keyDown(note(), { key: 'Enter' });
     expect(addNote).not.toHaveBeenCalled();
   });
 
