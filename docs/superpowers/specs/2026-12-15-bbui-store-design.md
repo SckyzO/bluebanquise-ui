@@ -285,7 +285,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | Table | Holds |
 |---|---|
 | `schema_migrations` | `version`, `name`, `applied_at`, `app_version` |
-| `entries` | `id`, `kind` (`note`, `logbook`, `action`, `claim`, `plan`, `watch`), `hosts` (node set), `action`, `text`, `part`, `serial`, `ticket`, `out_since`, `batches`, `plan_id`, `alert_fingerprint`, `alert_name`, `author`, `created_at`, `redacted_by`, `redacted_at`, `redacted_reason` |
+| `entries` | `id`, `kind` (`note`, `logbook`, `action`, `claim`, `plan`, `watch`, `removal`), `hosts` (node set), `action`, `text`, `part`, `serial`, `ticket`, `out_since`, `batches`, `plan_id`, `alert_fingerprint`, `alert_name`, `author`, `created_at`, `redacted_by`, `redacted_at`, `redacted_reason` |
 | `entry_hosts` | `entry_id`, `host`: the expanded node set, indexed by host, for "entries on c017" |
 | `claims`, `claim_hosts` | The claims held now, and the claim of each host, with the host as the key: one claim at most. A claim that ends is deleted, and its history is in the journal |
 | `plans`, `plan_hosts` | #52's plan, plus `state` with `waiting` (section 7), the steps done and when each ran. Per node: what the plan did to it (drained, put in maintenance, or nothing), the step that failed on it, and whether it came back |
@@ -344,7 +344,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `GET /alert-history?alertname=&hosts=&since=&until=&offset=&limit=` | | Occurrences, newest first, and the `gaps` in the window | Operator |
 | `GET /alert-stats?since=&until=&by=alertname\|host\|rack\|group` | | Counts, total and mean firing time, flapping counts, the gaps | Everyone, no text |
 | `GET /hosts/<host>/history?since=&until=` | | Its transitions and alert occurrences, and the gaps | Operator |
-| `POST /entries/<id>/redact` | `{ reason }` | 200: the note (`n-`) or logbook entry (`l-`) with `text` null and `redacted`; the entry stays. 400 for another kind | Admin |
+| `POST /entries/<id>/redact` | `{ reason }` | 200: the note (`n-`) or logbook entry (`l-`) with `text` null and `redacted`; the entry stays. 400 for another kind, 409 when already removed | Admin |
 | `POST /plans/<id>/start` | none | 200: a waiting plan runs its late steps now; 409 unless waiting | Operator |
 
 - `POST /notes` also accepts `alert: { fingerprint, alertname }` (section 9).
@@ -481,10 +481,10 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 - **"Last time".** When the same fingerprint fires again, the panel shows the comments of its earlier occurrences.
 - **An alert with no host** carries the note with an empty node set and its alert name. Such a note shows only in that alert's panel and in the journal.
 
-**Redacting a note or a logbook entry** (my call). It is for a secret pasted by mistake.
-- **In the UI,** an admin uses "Remove text…" on the entry (the host page's Notes card and Logbook, the Operations thread) and gives a reason.
-- **What changes.** The text becomes "Removed by an admin". The entry, its author and its time stay, and the redaction is itself a journal entry.
-- **How far it reaches.** The text never went into an audit line (section 3). The daily backups keep it until they rotate (seven days), and the copies made before a migration until three newer ones replace them. The README says so.
+**Redacting a note or a logbook entry** (my call). It is for a secret pasted by mistake. Its design is `2026-12-27-store-s4e-remove-text-design.md`.
+- **In the UI,** an admin uses "Remove text…" on the entry (a host's Journal, the Journal tab and the thread of Operations) and gives a reason.
+- **What changes.** The line says who removed the text, when and why, in place of the text. The entry, its author and its time stay, and the redaction is itself a journal entry.
+- **How far it reaches.** The text never went into an audit line (section 3). The daily backups keep it until they rotate (seven days), and the copies made before a migration until three newer ones replace them. PostgreSQL's own files keep it for a time too. The README says so.
 
 ### 10. Retention and purge
 
@@ -585,7 +585,7 @@ All additive:
 
 1. `BbuiPlan.state` gains `waiting`, and the writes gain `POST /plans/<id>/start`. Cancel is accepted while `waiting` as well as `scheduled`. Every way a plan finishes brings back the nodes it took out, a cancelled plan included (section 7). This replaces #52's "A cancelled plan's timers do nothing when they fire" for a plan that already drained.
 2. `BbuiNote` gains `alert: { fingerprint, alertname } | null`. `BbuiNote` and `BbuiLogbookEntry` gain `redacted: { by, at, reason } | null`, and their `text` is null when redacted (sections 6 and 9).
-3. Journal kinds gain `watch` (section 9).
+3. Journal kinds gain `watch` and `removal` (section 9).
 4. The board's `me` gains `role`, `follows` and `followed_changes` (sections 3 and 9).
 5. The `/api/v1/…` paths of #51 and #52 sit under the base path, at `/webui/bbui/api/v1/…` on a site.
 6. The "Demo" badges show in demo mode only.
