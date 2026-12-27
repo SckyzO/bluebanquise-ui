@@ -950,7 +950,7 @@ The federator's page works out the general state of a host in the browser: the m
 
 ### Moving a pinned commit
 
-The commits are `PACKS_COMMIT` (`bluebanquise`) and `USER_INTERFACE_COMMIT` in `lab/packs/packs.sh`, and nowhere else. Change one, run `make lab-packs`, and settle what the new version changes. The versions of the packages are fixed too, in the two Dockerfiles of `lab/packs/`. A package that has left its repository fails the build with its name. When `bluebanquise` takes in what `user_interface` had first, the run shows it as new differences on that side: move their exceptions from `USER_INTERFACE` to the pack's list, or have the lab answer the same.
+The commits are `PACKS_COMMIT` (`bluebanquise`) and `USER_INTERFACE_COMMIT` in `lab/packs/packs.sh`, and nowhere else. Change one, run `make lab-packs`, and settle what the new version changes. The same file has the commits of the two public Ansible collections that the roles use, `ansible.posix` and `community.general`: they come from GitHub too, so the build does not need Ansible Galaxy. The versions of the packages are fixed too, in the two Dockerfiles of `lab/packs/`. A package that has left its repository fails the build with its name. When `bluebanquise` takes in what `user_interface` had first, the run shows it as new differences on that side: move their exceptions from `USER_INTERFACE` to the pack's list, or have the lab answer the same.
 
 ### Trying a changed probe
 
