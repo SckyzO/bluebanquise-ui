@@ -178,6 +178,7 @@ packs_up() {
   # The probe daemon latches an error on a node that does not answer SSH yet. The BMCs answer: up waited.
   # shellcheck disable=SC2016 # The variables are the container's.
   "${up[@]}" exec -T packs bash -c 'for host in c001 c002 g001; do until (exec 3<> "/dev/tcp/$host/22" && read -r -t 2 line <&3 && [[ $line == SSH-* ]]) 2> /dev/null; do [ "$SECONDS" -lt 30 ] || { echo "lab-packs-up: $host does not answer on SSH" >&2; exit 1; }; sleep 0.2; done; done; touch /faults/start-probes /faults/start-worker /faults/start-slurm'
+  echo "Federator: http://127.0.0.1:18180/webui/cluster/"
   echo "Supervision: http://127.0.0.1:18180/webui/supervision/"
   echo "Operation: http://127.0.0.1:18180/webui/operation/"
   echo "Slurm: http://127.0.0.1:18180/webui/slurm/"

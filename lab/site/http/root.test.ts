@@ -38,6 +38,7 @@ describe.each(PACKS)('the root of $pack', ({ pack, name, routes, reads }) => {
         world: () => world,
         users,
         log: () => {},
+        print: () => {},
         afterWrite: () => {},
       })
     );

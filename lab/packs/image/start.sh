@@ -1,8 +1,9 @@
 #!/bin/bash
 # Each daemon as the user its systemd unit names. The probe daemon and the workers of Operation and of
 # Slurm each wait for the runner's word: the first latches an error on a node that is not up yet, the
-# others read every power state and every Slurm node as soon as they start. Apache waits for the three
-# APIs: a request before that makes it answer 503 for a while. A daemon that ends stops the container.
+# others read every power state and every Slurm node as soon as they start. Apache waits for the federator
+# and the three APIs: a request before that makes it answer 503 for a while. A daemon that ends stops the
+# container.
 set -euo pipefail
 supervision=bluebanquise-supervision
 operation=conman
@@ -28,13 +29,14 @@ start_after() { # <file> <user> <program>
 }
 listens() { (exec 3<> "/dev/tcp/127.0.0.1/$1") 2> /dev/null; }
 
+runuser -u bluebanquise-federator -- /usr/sbin/bluebanquise-federator &
 for daemon in api exporter; do runuser -u "$supervision" -- "/usr/sbin/bluebanquise-supervision-$daemon" & done
 runuser -u "$operation" -- /usr/sbin/bluebanquise-operation-api &
 runuser -u bluebanquise-slurm-api -- /usr/sbin/bluebanquise-slurm-api &
 start_after /faults/start-probes "$supervision" /usr/sbin/bluebanquise-supervision-probe &
 start_after /faults/start-worker "$operation" /usr/sbin/bluebanquise-operation-worker &
 start_after /faults/start-slurm bluebanquise-slurm /usr/sbin/bluebanquise-slurm-worker &
-{ until listens 8091 && listens 8092 && listens 8095; do sleep 0.1; done; exec httpd -C 'ServerName mg1' -DFOREGROUND; } &
+{ until listens 8090 && listens 8091 && listens 8092 && listens 8095; do sleep 0.1; done; exec httpd -C 'ServerName mg1' -DFOREGROUND; } &
 status=0
 wait -n || status=$?
 echo "packs: a daemon ended with status $status" >&2

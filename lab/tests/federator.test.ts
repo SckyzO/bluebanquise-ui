@@ -31,6 +31,18 @@ describe('the federator behind Apache', () => {
     expect(list.filter(({ groups }) => groups === undefined)).toEqual([]);
   });
 
+  it('is where /webui and /webui/ lead, and BBUI keeps its own address', async () => {
+    for (const path of ['/webui', '/webui/']) {
+      const res = await fetch(`${HTTP}${path}`, { redirect: 'manual' });
+      expect(res.status, path).toBe(302);
+      const location = res.headers.get('location') ?? '';
+      expect(new URL(location, HTTP).pathname, path).toBe('/webui/cluster/');
+    }
+    const bbui = await call(`${HTTP}/webui/bbui/`, akim);
+    expect(bbui.status).toBe(200);
+    expect(await bbui.text()).toContain('<title>BlueBanquise');
+  });
+
   it('answers as today with the proposals off: no groups, no probe configuration', async () => {
     expect((await call(CONFIG, jdoe)).status).toBe(200);
     await propose(false);

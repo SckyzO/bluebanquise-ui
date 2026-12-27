@@ -2,6 +2,9 @@
 # (GROUP_CHECKS in src/sim/checks.ts), function and hardware groups together. The arguments keep the
 # type an administrator would write. Their BMCs, with the login they ask for, are played by
 # lab/packs/node/bmc.py.
+# mg1, c001 and g001 have the groups and the addresses of the lab's hosts of the same name: the
+# federator's answers about them are compared by value. `skip: true` keeps Supervision's drift check off
+# the interfaces, which the containers do not have. The federator lists them all the same.
 all:
   vars:
     # Longer than any run: only the probes a case asks for run.
@@ -13,6 +16,12 @@ all:
     bluebanquise_slurm_refresh_interval: 3
     # The accounts are those of lab/users/, mounted over what the role writes.
     bluebanquise_webui_users: []
+    # The packs that the federator's page asks, in the order of its tabs.
+    bluebanquise_webui_packs:
+      - { name: cluster, label: Cluster overview }
+      - { name: supervision, label: Supervision }
+      - { name: operation, label: Operation }
+      - { name: slurm, label: Slurm }
     # What on_fail runs as root. Slurm's stand-in plays it.
     bluebanquise_supervision_sudoers_commands: [/usr/bin/scontrol]
     bluebanquise_supervision_checks:
@@ -50,13 +59,23 @@ all:
     fn_management:
       hosts:
         mg1:
+          network_interfaces:
+            - { interface: eno1, ip4: 10.10.0.1, network: net-admin, skip: true }
     fn_compute:
       hosts:
-        c001: { bmc: { name: c001-bmc } }
+        c001:
+          bmc: { name: c001-bmc }
+          network_interfaces:
+            - { interface: eno1, ip4: 10.10.4.1, network: net-admin, skip: true }
+            - { interface: ib0, ip4: 10.20.4.1, network: net-ib, skip: true }
         c002: { bmc: { name: c002-bmc } }
     fn_gpu:
       hosts:
-        g001: { bmc: { name: g001-bmc } }
+        g001:
+          bmc: { name: g001-bmc }
+          network_interfaces:
+            - { interface: eno1, ip4: 10.10.8.1, network: net-admin, skip: true }
+            - { interface: ib0, ip4: 10.20.8.1, network: net-ib, skip: true }
     hw_supermicro_as2125:
       hosts:
         c001:
@@ -77,3 +96,22 @@ all:
             - NVIDIA H100 80GB HBM3
             - NVIDIA H100 80GB HBM3
             - NVIDIA H100 80GB HBM3
+    hw_dell_r660:
+      hosts:
+        mg1:
+    os_rocky9:
+      hosts:
+        mg1:
+        c001:
+        c002:
+        g001:
+    rack_r00:
+      hosts:
+        mg1:
+    rack_r01:
+      hosts:
+        c001:
+        c002:
+    rack_g01:
+      hosts:
+        g001:

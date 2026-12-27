@@ -6,16 +6,16 @@
 # for mg1: it asks for packs, apache and site.
 #
 # mem_limit of each service: twice its highest memory.peak, rounded up to 64 MiB, as in
-# lab/compose.yml. Measured on 2026-12-26 (docker exec <container> cat /sys/fs/cgroup/memory.peak
-# every second) over two runs of make lab-packs, the three packs: the packs 211 MiB, the BMCs 21 MiB,
-# a node 20 MiB, the site 163 MiB, Apache 29 MiB, the runner 67 MiB. A node had reached 35 MiB on
+# lab/compose.yml. Measured on 2026-12-27 (docker exec <container> cat /sys/fs/cgroup/memory.peak
+# every second) over three runs of make lab-packs, the four packs: the packs 234 MiB, the BMCs 26 MiB,
+# a node 23 MiB, the site 172 MiB, Apache 23 MiB, the runner 70 MiB. A node had reached 35 MiB on
 # 2026-12-23, and the runner 71 MiB on 2026-12-24: they keep the limits of those days. The packs' limit
-# is set by a login burst instead: 307 MiB after 200 logins to Slurm, 8 at a time, on make
-# lab-packs-up, and no more after 200 others. Past 4 at a time on one pack, logins wait their turn:
-# waitress serves each API with its default of 4 threads, and a password check holds 32 MiB (scrypt
-# 32768:8:1, lab/users/users.yml). So the checks of one pack hold 128 MiB at most, and those of the
-# three packs at once three times that. Two such bursts on the three together, which no run does,
-# reached 527 MiB: under the limit, but more than half of it. memory.peak also counts the page cache.
+# is set by login bursts instead, on make lab-packs-up: 200 logins to one pack, 8 at a time, take them
+# to 321 MiB, to three packs at once 551 MiB, and to the four at once 707 MiB, with nothing killed. No
+# run does the last two. Past 4 at a time on one pack, logins wait their turn: waitress serves each API
+# with its default of 4 threads, and a password check holds 32 MiB (scrypt 32768:8:1,
+# lab/users/users.yml). So the checks of one pack hold 128 MiB at most, those of the four 512 MiB, and
+# the daemons use about 180 MiB between two bursts. memory.peak also counts the page cache.
 # The site's limit is the one of lab/compose.yml, set by a login burst too.
 services:
   # The packs' daemons and their Apache, as on a management host.
@@ -25,18 +25,18 @@ services:
     pull_policy: never
     hostname: mg1
     init: true
-    mem_limit: 640m
+    mem_limit: 768m
     networks: [real]
     volumes:
       - faults:/faults
       - ../users:/etc/bluebanquise/webui:ro
-    # Healthy when the three APIs answer through Apache, with a login asked for, and the exporter
-    # answers.
+    # Healthy when the federator and the three APIs answer through Apache, with a login asked for, and
+    # the exporter answers. The federator has no api/summary.
     healthcheck:
       test:
         [
           'CMD-SHELL',
-          'for pack in supervision operation slurm; do [ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/$$pack/api/summary)" = 401 ] || exit 1; done; curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
+          'for path in cluster/api/hosts supervision/api/summary operation/api/summary slurm/api/summary; do [ "$$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1/webui/$$path)" = 401 ] || exit 1; done; curl -sf -o /dev/null http://127.0.0.1:9810/metrics',
         ]
       interval: 30s
       start_period: 30s

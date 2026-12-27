@@ -167,7 +167,7 @@ up_calls() { # <what> <compose files>
 }
 packs 0 up
 up_calls "up" "$up_files"
-for line in "http://127.0.0.1:18180/webui/supervision/" "http://127.0.0.1:18180/webui/operation/" "http://127.0.0.1:18180/webui/slurm/" "lab/users/users.yml" \
+for line in "Federator: http://127.0.0.1:18180/webui/cluster/" "http://127.0.0.1:18180/webui/supervision/" "http://127.0.0.1:18180/webui/operation/" "http://127.0.0.1:18180/webui/slurm/" "lab/users/users.yml" \
   "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo job > /faults/c001/slurm'" \
   "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo \"crit|EXT4-fs error\" > /faults/c001/dmesg'" \
   "docker compose -p $project exec packs sh -c 'mkdir -p /faults/c001 && echo dead > /faults/c001/bmc'" \

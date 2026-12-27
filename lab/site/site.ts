@@ -58,6 +58,8 @@ type SiteDeps = {
   host: string;
   ports: SitePorts;
   log(line: string): void;
+  /** Prints a line of the packs' journal as it is, on stdout. */
+  print(line: string): void;
   /** Called once a write or an audited refusal may have changed the world. */
   afterWrite(): void;
 };
@@ -96,8 +98,8 @@ async function listen(
  * rejects with a SiteError.
  */
 export async function startSite(deps: SiteDeps): Promise<Site> {
-  const { world, users, proposed, log, afterWrite } = deps;
-  const pack = { world, users, log, afterWrite };
+  const { world, users, proposed, log, print, afterWrite } = deps;
+  const pack = { world, users, log, print, afterWrite };
   const federatorRoutes = FEDERATOR_ROUTES(proposed);
   const handlers: Record<keyof SitePorts, RequestListener> = {
     federator: createPackHandler({ ...pack, pack: 'cluster', routes: () => federatorRoutes }),

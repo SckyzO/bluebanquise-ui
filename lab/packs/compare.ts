@@ -41,6 +41,13 @@ const BY_VALUE = new Set([
   'reset',
   'slurm_state',
   'drained',
+  // From the inventory. `sorted` is what the federator's cases add to its list.
+  'group',
+  'groups',
+  'interface',
+  'ip4',
+  'network',
+  'sorted',
 ]);
 /** The fields with an entry per host, in a list or a map: only that of the case's host is compared. */
 const PER_HOST = new Set(['hosts', 'results']);

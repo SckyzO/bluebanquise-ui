@@ -93,3 +93,20 @@ it('fails when the Slurm worker had read the nodes before the first situation', 
   expect(ok).toBe(false);
   expect(text).toContain('an exception matches nothing any more, remove it: never/hosts');
 });
+
+it("fails when a line of the federator's rule changes, or when neither side has read it", () => {
+  const federator = packOf('cluster');
+  const changed = reportOf(federator, (real) => {
+    const { state } = real.seen.find((seen) => seen.case === 'page/rule')!.body as {
+      state: string[];
+    };
+    state[state.indexOf('error + ok: error')] = 'error + ok: ok';
+  });
+  expect(changed.ok).toBe(false);
+  expect(changed.text).toContain('real: "error + ok: ok"');
+  const unread = reportOf(federator, (...sides) => {
+    for (const side of sides) side.seen = side.seen.filter((seen) => seen.case !== 'page/rule');
+  });
+  expect(unread.ok).toBe(false);
+  expect(unread.text).toContain('never ran: page/rule');
+});
