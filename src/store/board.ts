@@ -134,15 +134,16 @@ export function buildBoard(
     text: canRead ? e.text : null,
   });
 
-  // The entries are newest first: the first one on a host is its last update. One wire entry
-  // however many hosts it is the last update of: a note on a group holds 400.
-  const lastUpdates = new Map<string, BbuiBoardEntry>();
+  // The entries are newest first: the first one on a host is its last update. An entry is listed
+  // with those hosts alone, so a host is given once however many entries cover it.
+  const updated = new Set<string>();
+  const lastUpdates: BbuiBoardEntry[] = [];
   for (const e of entries) {
     if (e.at < now - WEEK) break;
-    const fresh = e.hosts.filter((name) => !lastUpdates.has(name));
+    const fresh = e.hosts.filter((name) => !updated.has(name));
     if (fresh.length === 0) continue;
-    const wire = toEntry(e);
-    for (const name of fresh) lastUpdates.set(name, wire);
+    for (const name of fresh) updated.add(name);
+    lastUpdates.push(toEntry({ ...e, hosts: fresh }));
   }
 
   const back = returnsOf(entries, visit, today, now).map((e) => ({
@@ -173,7 +174,7 @@ export function buildBoard(
       )
       .map((p) => planToWire(p, canRead)),
     me: { user: who.user, last_visit: visit === null ? null : iso(visit) },
-    last_updates: Object.fromEntries(lastUpdates),
+    last_updates: lastUpdates,
     back,
     since_last_visit: {
       notes: news.filter((e) => e.kind === 'note').length,
