@@ -436,6 +436,13 @@ describe('what is sent', () => {
     expect(bodyOf(sent[0])).toMatchObject({ batches: 'NaN' });
   });
 
+  // JSON writes them null, which the server reads as its defaults.
+  it.each([NaN, Infinity])('sends a page of the journal that is %f as it is', async (n) => {
+    const { store, sent } = over({ status: 200, body: {} });
+    await store.journal(query({ offset: n, limit: n }));
+    expect(bodyOf(sent[0])).toMatchObject({ offset: String(n), limit: String(n) });
+  });
+
   // The server refuses the whole report for one of them.
   it('leaves out the keys the server does not take', async () => {
     const { store, sent } = over({ status: 204 });

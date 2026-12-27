@@ -321,8 +321,8 @@ describe('the reads', () => {
     ['by', false, '"by" must be a string or null.'],
     ['plan', {}, '"plan" must be a string or null.'],
     ['since', NOW, '"since" must be a string or null.'],
-    ['offset', '25', '"offset" must be a number.'],
-    ['limit', '', '"limit" must be a number.'],
+    ['offset', '25', '"offset" must be a number or null.'],
+    ['limit', '', '"limit" must be a number or null.'],
   ])('/journal/search refuses "%s" as %j', async (field, value, error) => {
     expect(await call('POST /journal/search', { body: { [field]: value } })).toEqual(
       invalid(error)
@@ -630,7 +630,7 @@ describe('a body', () => {
     ['POST /hosts/c001/logbook', LOGBOOK, 'part', 'a string or null'],
     ['POST /hosts/c001/logbook', LOGBOOK, 'serial', 'a string or null'],
     ['POST /hosts/c001/logbook', LOGBOOK, 'ticket', 'a string or null'],
-    ['POST /journal', ACTION, 'batches', 'a number'],
+    ['POST /journal', ACTION, 'batches', 'a number or null'],
   ])('%s %j names %s when it is mistyped', async (route, whole, field, kind) => {
     expect(await call(route, { body: { ...whole, [field]: {} } })).toEqual(
       invalid(`"${field}" must be ${kind}.`)
@@ -866,6 +866,7 @@ describe('a refusal of the store', () => {
     ['GET /journal', 'journal', {}],
     ['POST /journal/search', 'journal', { body: {} }],
     ['POST /thread/search', 'thread', { body: THREAD }],
+    ['POST /records/search', 'records', { body: { hosts: 'c001' } }],
   ])('%s is a 503 without the database, and has no line', async (route, operation, asked) => {
     store[operation].mockRejectedValue(new Outage('gone'));
     expect(await call(route, asked)).toEqual({ status: 503, body: { error: DOWN } });

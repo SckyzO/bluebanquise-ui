@@ -515,7 +515,10 @@ export interface BbuiBoard {
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
-  /** The newest entry on each node in the last 7 days. `hosts` has the nodes it is the newest on. */
+  /**
+   * The newest entry on each node in the last 7 days, newest first. `hosts` has the nodes it is the
+   * newest on, so a node is in one entry only.
+   */
   last_updates: BbuiBoardEntry[];
   /**
    * The End maintenance and Resume entries, whatever their kind, since the earlier of `today` and
@@ -632,7 +635,8 @@ export interface BbuiJournalPage {
 /**
  * `POST /api/v1/thread/search` with `{ hosts, since }`, which writes nothing: the entries on those
  * nodes since then (an entry matches when its set holds one of them), the 200 newest, oldest first.
- * `more` is true when older ones were left out. 403 for a viewer, as for the journal.
+ * `more` is true when older ones were left out. Both fields are needed, and an empty `hosts` is no
+ * node: an empty thread. 403 for a viewer, as for the journal.
  */
 export interface BbuiThread {
   entries: BbuiJournalEntry[];
@@ -643,7 +647,9 @@ export interface BbuiThread {
  * `POST /api/v1/records/search` with `{ hosts }`, which writes nothing: the newest note or logbook
  * entry of each of those nodes, newest first. A record's `hosts` holds the nodes asked for that it
  * is the newest of, so a node is in one record at most, and in none when it has no record. A note
- * wins over a logbook entry of the same millisecond. 403 for a viewer, as for the journal.
+ * wins over a logbook entry of the same millisecond. `hosts` is needed and may be empty. The
+ * inventory is not asked: a node it does not have is no error, and is in no record unless one was
+ * written while it had it. 403 for a viewer, as for the journal.
  */
 export interface BbuiRecords {
   records: {

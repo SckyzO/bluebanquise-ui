@@ -143,7 +143,7 @@ export function buildBoard(
     const fresh = e.hosts.filter((name) => !updated.has(name));
     if (fresh.length === 0) continue;
     for (const name of fresh) updated.add(name);
-    lastUpdates.push({ ...toEntry(e), hosts: fold(fresh) });
+    lastUpdates.push(toEntry({ ...e, hosts: fresh }));
   }
 
   const back = returnsOf(entries, visit, today, now).map((e) => ({

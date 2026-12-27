@@ -44,6 +44,10 @@ function time(at: number): string {
   return Number.isNaN(date.getTime()) ? String(at) : date.toISOString();
 }
 
+// JSON writes null for a number that is none, which says it was left out: it goes as a text, which
+// the server refuses.
+const number = (value: number) => (Number.isFinite(value) ? value : String(value));
+
 const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 function keysToSend(keys: string[]): string[] {
@@ -187,8 +191,8 @@ export function createStoreHttp(send: Send): StoreHttp {
         by: q.by || undefined,
         plan: q.plan || undefined,
         since: time(q.since),
-        offset: q.offset,
-        limit: q.limit,
+        offset: number(q.offset),
+        limit: number(q.limit),
       };
       return search<BbuiJournalPage>('journal/search', body, signal);
     },
@@ -210,8 +214,7 @@ export function createStoreHttp(send: Send): StoreHttp {
         text,
         // Left out when undefined.
         out_since: typeof outSince === 'number' ? time(outSince) : outSince,
-        // JSON writes null for what is no number, which says there are no batches.
-        batches: batches === undefined || Number.isFinite(batches) ? batches : String(batches),
+        batches: batches === undefined ? undefined : number(batches),
       });
     },
 

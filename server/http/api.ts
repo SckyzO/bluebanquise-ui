@@ -219,7 +219,9 @@ function optionalText(fields: Fields, name: string): string | null {
 /** A number that may be null, or left out. */
 function optionalNumber(fields: Fields, name: string): number | null {
   const value = fields[name] ?? null;
-  if (value !== null && typeof value !== 'number') throw invalid(`"${name}" must be a number.`);
+  if (value !== null && typeof value !== 'number') {
+    throw invalid(`"${name}" must be a number or null.`);
+  }
   return value;
 }
 
