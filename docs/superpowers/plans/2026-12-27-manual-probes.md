@@ -14,7 +14,7 @@
 
 | PR | Title | Waits on | Tasks |
 |---|---|---|---|
-| M1 | `feat(hosts): prepare a probe for the inventory` | T1 of `2026-12-27-tables.md` (`Hosts.tsx`); #352 (`drainsNode`) | 1 to 4 |
+| M1 | `feat(hosts): prepare a probe for the inventory` | T1 of `2026-12-27-tables.md` (`Hosts.tsx`) | 1 to 4 |
 | M2 | `feat(probes): show a probe that was not checked` | M1 for the order | 5 to 7 |
 | M3 | `feat(hosts): try a Prometheus query before it becomes a probe` | M1, M2 | 8 to 11 |
 | M4 | `feat(host): test one probe on a host` | M3, and my go-ahead | 12 to 14 |
@@ -29,9 +29,9 @@
 
 ## Decisions
 
-I settled the four of the spec's first table. The others came with writing the spec, which says why.
+I settled those of the spec's first table, the first two here among them. The others came with writing the spec, which says why.
 
-1. **Copy gives the marked lines only.** The whole block pasted in the file would be a second `bluebanquise_supervision_checks`, and YAML keeps the last.
+1. **Two copies: the marked lines, and the whole block.** The block pasted in a file that has `bluebanquise_supervision_checks` would set it twice, and YAML keeps the last: the footer says when it is right.
 2. **A not-checked probe does not block the way back to production,** unless it is in the host's last error. A pass with one passed probe at least, and none failed, counts.
 3. **`ok` keeps its three values,** and `ProbeResult` gains `notChecked: boolean`, true with `ok: null` only. A dozen files read `ok === false` or `=== true`, and stay right.
 4. **The trial is two questions,** `queryTrial` and `queryTrialPast`: the verdict does not wait for seven days of samples.
@@ -88,12 +88,14 @@ export type InventoryPiece = {
   code: string;
   /** The lines to add, counted from 1, both ends in. */
   marked: [first: number, last: number];
-  /** What Copy gives: the marked lines, with their indentation and a last line break. */
+  /** What `Copy the lines` gives: the marked lines, with their indentation and a last line break. */
   copy: string;
   note: string | null;
 };
 /** `block` is what the group sets today, 'none' when it has no block, null when BBUI cannot know. */
 export function probePiece(entry: ProbeEntry, group: string, block: ProbeGroup | 'none' | null): InventoryPiece;
+/** What `Copy the whole block` gives: one `bluebanquise_supervision_checks`, with each piece's group. */
+export function wholeBlock(pieces: readonly { entry: ProbeEntry; group: string }[]): string;
 /** The group made for some hosts, in `cluster/groups/<name>`. */
 export function groupPiece(name: string, hosts: string[]): InventoryPiece;
 export function ansibleRanges(hosts: string[]): string[];
@@ -108,6 +110,7 @@ export function templateError(text: string): string | null;
 - [ ] **Step 1: Write the failing tests.**
   - The five rows of the spec's table "What the group has": `code`, `marked`, `copy`, `note`. For `fn_gpu` with probes, `copy` is `"      ssh_check_fs_mount: \"/scratch 10.20.5.1@o2ib:/scratch\"\n"`.
   - **Pasted in place, nothing is lost.** Build a file with three groups by `yaml`'s `stringify`, insert `copy` at the end of the group's `probes`, parse with `{ uniqueKeys: true }`: the other groups are the same, the new probe is there.
+  - `wholeBlock` of two groups parses to one variable with both groups, and has no comment line.
   - No arguments gives `ssh_check_ib_errors:` and reads back as `null`.
   - The arguments `85`, `true`, `a: b`, `#x`, `it's`, `"q"`, `a\b` read back as the same strings.
   - A folded query with single quotes, double quotes, `#`, `\d` and 300 characters reads back as `<quoteArg(query)> above 95` on one line, and split into arguments as the pack does it is `[query, 'above', '95']`.
@@ -184,8 +187,8 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
 ```
 
 - [ ] **Step 1: Write the failing tests.** Each names what the page shows, by role:
-  - `ssh_check_fs_mount` on `fn_compute`: the usage under Arguments, both sentences of step 2, then the block, with the marked line, and `Copy the lines` puts `copy` on the clipboard.
-  - Two groups: two blocks with a copy button each, and no `Copy the lines` in the footer.
+  - `ssh_check_fs_mount` on `fn_compute`: the usage under Arguments, both sentences of step 2, then the block, with the marked line, `Copy the lines` puts `copy` on the clipboard and `Copy the whole block` the block, with the footer's sentence. Both are disabled before the form is right and before the number is typed.
+  - Two groups: two blocks with a `Copy` button each, no `Copy the lines` in the footer, and `Copy the whole block` gives both groups.
   - Some hosts, `io[07-08]`: the new group's name follows the probe until it is edited; the two blocks; the group's name `fn-x`, `1x` and `fn_storage` are refused.
   - `c[001-` and `c999`: the error under the field, tied with `aria-describedby`, and no lines.
   - A template in the arguments, then a quote in those of an `ssh_` probe: the spec's texts, and no lines.
@@ -194,7 +197,7 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
   - `queryProbeGroups` rejecting with `absent`: the group list from the inventory, "BBUI cannot see…", and the note of the last row of the table.
   - Escape and Close close it, and the focus goes back.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/components/probes`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `Drawer` with `width="w-[80rem]"`, as `IssuePanel` passes its own, and its backdrop. The two columns are a container query at 1100 px, so the panel's own width decides. `CodeBlock` with `showCopy={false}`, `highlightLines`, `wrap={false}`, and Cosmos's `Clipboard`, `variant="button"`, over its header's end. The groups are a `TagInput` with `suggestions`. `TypedCount` leaves `src/components/actions/ActionDialog.tsx` for `src/components/TypedCount.tsx`, with its two texts as props; `ActionDialog` and `SilenceDialog` keep theirs word for word. `StepTitle({ n, title, note })` draws the number and an `h3`. The form's state lives in the panel. Step 3 shows the paragraph for a Supervision that cannot test.
+- [ ] **Step 3: Implement.** `Drawer` with `width="w-[80rem]"`, as `IssuePanel` passes its own, and its backdrop. The two columns are a container query at 1100 px, so the panel's own width decides. `CodeBlock` with `showCopy={false}`, `highlightLines`, `wrap={false}`, and, on the blocks that need a `Copy` of their own, Cosmos's `Clipboard`, `variant="button"`, over the header's end. The groups are a `TagInput` with `suggestions`. `TypedCount` leaves `src/components/actions/ActionDialog.tsx` for `src/components/TypedCount.tsx`, with its two texts as props; `ActionDialog` and `SilenceDialog` keep theirs word for word. `StepTitle({ n, title, note })` draws the number and an `h3`. The form's state lives in the panel. Step 3 shows the paragraph for a Supervision that cannot test.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(probes): prepare a probe in a panel`.
 
@@ -207,7 +210,7 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
 - [ ] **Step 3: Implement** with `useRole().canRead`, not `OperatorButton`: it needs nothing of the source. The panel is loaded with `lazy()`, so the Hosts page does not carry it; `make test-build` checks the chunks.
 - [ ] **Step 4: The browser.** Copy the lines for `fn_compute` and read the clipboard; the same from `io07`; axe on the panel, dark and light, at 1440 and 390 px; a viewer has no button.
 - [ ] **Step 5: Docs.** README: Groups and Host page entries, the live-site list. CLAUDE.md: the two files of `src/data/`.
-- [ ] **Step 6: Run** the four checks. Compare with `button-2560`, `button-390`, `hosts-2560` and `hosts-390`. Steps 3 and the segmented control come later.
+- [ ] **Step 6: Run** the four checks. Compare with `button-2560`, `button-390`, `hosts-2560`, `hosts-390`, and `foot-2560`, `foot-off-2560`, `foot-390-end` for the footer. Steps 3 and the segmented control come later.
 - [ ] **Step 7: Commit** `feat(hosts): open the panel from Hosts and from a host`, then open the pull request.
 
 ---

@@ -14,6 +14,10 @@ The mockup is in `.superpowers/sdd/2026-12-27-manual-probes/shots/` of the batch
 | Prometheus knows nothing | The probe says "Not checked": no error, no drain |
 | A script of the site | Installed on the management host by the site. BBUI helps to write it and never receives it |
 | Order | The panel, then the one-off test, then the help for a script |
+| What Copy gives | Both: the lines to add, and the whole block |
+| The unit of a query | None: the number alone |
+| A probe not checked, and the way back to production | It holds a node back only if it is the one that stopped it |
+| The number to type above 16 hosts | Asked too when nothing could be tried |
 
 Decided before, and kept: BBUI shows the lines and the site applies them, #138 will write them; the probe on a Prometheus query is a probe of the pack, proposed to BlueBanquise, which stops a host like any other; a high load and a full memory are normal on nodes that run jobs.
 
@@ -115,7 +119,7 @@ It is tried by itself, 600 ms after the last change, and at once on Enter. An an
 - When the query names a load, CPU or memory-use series and every failing host runs a job: "They are busy, not broken: a high load or a full memory is normal while jobs run." When some do: "312 of them run jobs: a high load or a full memory is normal there."
 - A host is named by the site's host labels, and by `instance` without its port, as the probe does it. A series that names a BMC is no host's: the probe would not find it either.
 - A node runs jobs when Slurm says it is allocated or mixed.
-- `NaN` is no value, as for the probe. The numbers carry no unit: BBUI does not know it. The mockup shows °C (my call).
+- `NaN` is no value, as for the probe. The numbers carry no unit: BBUI does not know it.
 - Hosts in maintenance count. The probe would stop nothing there today, and would once they are back.
 
 A query is refused, with the reason:
@@ -165,7 +169,12 @@ bluebanquise_supervision_checks:
         'max by (host) (DCGM_FI_DEV_MEMORY_TEMP_CELSIUS)' above 95
 ```
 
-**The copy button gives the marked lines only,** with their indentation. This differs from the mockup, whose block has the ordinary copy button of Cosmos, which takes everything. Pasted whole at the end of the file, the block would be a second `bluebanquise_supervision_checks`, and YAML keeps the last one: every other probe of the site would go.
+**Two buttons in the footer.**
+
+- `Copy the lines`, the primary one, gives the marked lines only, with their indentation.
+- `Copy the whole block` gives everything. Pasted in a file that already sets `bluebanquise_supervision_checks`, it would set it a second time, and YAML keeps the last one: every other probe of the site would go. So the footer says, beside the buttons: "The whole block is only for a site that does not set bluebanquise_supervision_checks yet. Where it is set, it would replace every other probe."
+
+Both are disabled while there are no lines, or while they ask for a number. On a phone the sentence is above the buttons, and `Close` leaves the footer: the header has the cross. The block itself has no copy button.
 
 | What the group has | Marked lines |
 |---|---|
@@ -175,13 +184,13 @@ bluebanquise_supervision_checks:
 | This probe already | The probe, and "This replaces the line fn_gpu has: / 90." Two lines with one key would lose one of them |
 | Not known (a site that does not give its groups) | The probe, and "If fn_gpu has this probe already, replace its line. If it has no block yet, add the lines above it too." |
 
-- Several groups give one block for each, with its own copy button. The footer's `Copy the lines` is there when there is one block.
-- For some hosts, first the group, in `cluster/groups/<name>`: `[probes_scratch_servers]`, then one Ansible range for each run of numbers, `io[07:08]`, with its zeros. Then its block, after "# … after every other group".
+- Several groups give one block for each, with a `Copy` button that gives its marked lines. `Copy the lines` is then not in the footer, and `Copy the whole block` gives one block with every group.
+- For some hosts, first the group, in `cluster/groups/<name>`: `[probes_scratch_servers]`, then one Ansible range for each run of numbers, `io[07:08]`, with its zeros. It has a `Copy` button of its own. Then the block of the group, after "# … after every other group", for the two buttons of the footer.
 - The query stays one argument, and the value is written for YAML. A test reads both back.
 
 Then: "Then apply the `bluebanquise_supervision` role on the management host. Its probe daemon restarts, and a pass of every host starts at once." and "To take it back: remove these lines and apply the role again. The hosts it stopped keep their error and their drain, until you acknowledge and resume them." When the lines replace one: "To take it back: put / 90 back and apply the role again." For some hosts: "Remove the group from cluster/groups too."
 
-**The typed count.** When the trial says that more than 16 hosts would be stopped, the lines are hidden: "Type 317 to see the lines", "Asked when more than 16 hosts would be stopped, as for every action." The same when nothing was tried on more than 16 hosts, because Prometheus is silent or Supervision cannot test: "Type 384 to see the lines", "Asked because nothing was tried on these 384 hosts." (my call: that is when a mistake costs the most). A change in the form empties the field.
+**The typed count.** When the trial says that more than 16 hosts would be stopped, the lines are hidden: "Type 317 to see the lines", "Asked when more than 16 hosts would be stopped, as for every action." The same when nothing was tried on more than 16 hosts, because Prometheus is silent or Supervision cannot test: "Type 384 to see the lines", "Asked because nothing was tried on these 384 hosts." That is when a mistake costs the most. A change in the form empties the field.
 
 **No lines yet** while the form has an error, or the trial of a query is still out. If Prometheus does not answer, the lines are there, with "BBUI could not try this query: Prometheus does not answer."
 
@@ -200,7 +209,7 @@ A third result, beside passed and failed. `check_prometheus` gives it when Prome
 | The Groups tab | On the probe's chip, "Not checked on 64 hosts" |
 
 - A pass with a probe not checked and none failed is no error. A host that has nothing but probes not checked stays `unknown`. An error that is already there stays, since nothing said it is over.
-- **Back to production** (my call): a pass with one probe passed at least and none failed ends the "probe" step, as the pack itself finds nothing wrong. The step then says "Node temperature was not checked". Blocking it would keep nodes out of production for as long as Prometheus is down. One exception: a probe that is in the host's last error has to be checked again. A GPU node that has just started has no temperature yet, and the fault that stopped it would go unseen. The step then waits, with "Node temperature stopped this host, and has not been checked since."
+- **Back to production:** a pass with one probe passed at least and none failed ends the "probe" step, as the pack itself finds nothing wrong. The step then says "Node temperature was not checked". Blocking it would keep nodes out of production for as long as Prometheus is down. One exception: a probe that is in the host's last error has to be checked again. A GPU node that has just started has no temperature yet, and the fault that stopped it would go unseen. The step then waits, with "Node temperature stopped this host, and has not been checked since."
 - A probe that has never run stays `Unknown`, "not run yet". The two are not the same.
 - With today's pack an exit code 3 is a failure, and BBUI shows it as one: it reads `error`, and looks at the code only when `error` is false.
 
@@ -278,7 +287,7 @@ Each is said where it applies, and none changes the layout.
 
 | Picture | Here |
 |---|---|
-| Copy takes the whole block | The marked lines only |
+| `Copy` on the block, and `Copy the lines` | `Copy the lines` and `Copy the whole block`, in the footer (`foot-2560`, `foot-390-end`) |
 | "The hottest now is g002, at 57 °C" | "The highest now is g002, at 57" |
 | No example under Query | Two, in a line of links |
 | 384 hosts of which 4 were tried, no reserve | "The other 380 were not tried" |
