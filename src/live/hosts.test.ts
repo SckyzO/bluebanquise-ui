@@ -249,6 +249,101 @@ describe('a host that a page shows', () => {
   });
 });
 
+describe('the hosts in error', () => {
+  it('have their events read at once, then after 5 minutes, and nothing else', async () => {
+    const site = openedBy('operator');
+    site.source.watchHosts(['c017'], 'error');
+    await pass(11 * MINUTE);
+    const { events } = routesOf('c017');
+    expect(timesOf(site, events)).toEqual([0, 300, 600]);
+    expect(new Set(askedOfHosts(site))).toEqual(new Set([events]));
+    expect(detailOf(site, 'c017').events.length).toBeGreaterThan(0);
+  });
+
+  it('take the places that those in maintenance leave among the 100, the first by name', async () => {
+    const { names, answers } = inMaintenance(130, 0);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names.slice(0, 40).reverse(), 'error');
+    site.source.watchHosts(names.slice(40, 110), 'maintenance');
+    await pass(MINUTE);
+    const asked = new Set(askedOfHosts(site));
+    const eventsOf = (list: string[]) => list.map((name) => routesOf(name).events);
+    expect(asked.size).toBe(70 * 2 + 30);
+    for (const path of eventsOf([...names.slice(0, 30), ...names.slice(40, 110)])) {
+      expect(asked).toContain(path);
+    }
+    for (const path of eventsOf(names.slice(30, 40))) expect(asked).not.toContain(path);
+  });
+
+  it('are read again when another check fails', async () => {
+    let failed = ['ssh_check_services'];
+    const site = openedBy('operator', {
+      [SUPERVISION_HOSTS]: () => json(supervisionList({ c017: { failed } })),
+    });
+    site.source.watchHosts(['c017'], 'error');
+    await pass(10 * SECOND);
+    const { events } = routesOf('c017');
+    expect(askedOfHosts(site)).toEqual([events]);
+    failed = ['check_bmc', 'ssh_check_services'];
+    // Before its own 5 minutes: with the list that says it, read every 2.
+    await pass(3 * MINUTE);
+    expect(askedOfHosts(site)).toEqual([events, events]);
+  });
+
+  it('have their turn, though those in maintenance take longer than their period', async () => {
+    const { names, answers } = inMaintenance(100, 2 * SECOND);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names.slice(0, 99), 'maintenance');
+    site.source.watchHosts(['n100'], 'error');
+    await pass(7 * MINUTE);
+    expect(timesOf(site, routesOf('n100').events)).toHaveLength(1);
+  });
+
+  it('are brought forward once in 5 minutes by a summary that fails and answers in turn', async () => {
+    let asked = 0;
+    const { events } = routesOf('c017');
+    const site = openedBy('operator', {
+      [SUMMARIES.supervision]: (...question) =>
+        asked++ % 2 === 0 ? json(summaryNow('supervision')) : down(...question),
+      [events]: down,
+    });
+    site.source.watchHosts(['c017'], 'error');
+    await pass(5 * MINUTE);
+    expect(timesOf(site, events)).toEqual([0, 30, 60]);
+  });
+
+  it('say who and why once in maintenance, and have their events alone read after it', async () => {
+    const { states, answers } = inMaintenance(1, 0);
+    states.n001 = 'error';
+    const { detail, events } = routesOf('n001');
+    const site = openedBy('operator', answers);
+    const leaveError = site.source.watchHosts(['n001'], 'error');
+    await pass(10 * SECOND);
+    states.n001 = 'maintenance';
+    await pass(30 * SECOND);
+    leaveError();
+    const leave = site.source.watchHosts(['n001'], 'maintenance');
+    await pass(SECOND);
+    expect(detailOf(site, 'n001').supervision?.maintenance?.by).toBe('jdoe');
+    states.n001 = 'error';
+    await pass(30 * SECOND);
+    leave();
+    site.source.watchHosts(['n001'], 'error');
+    await pass(SECOND);
+    const before = timesOf(site, detail).length;
+    await pass(6 * MINUTE);
+    expect(timesOf(site, detail)).toHaveLength(before);
+    expect(timesOf(site, events).at(-1)).toBeGreaterThan(300);
+  });
+
+  it('are not read for a viewer', async () => {
+    const site = openedBy('viewer');
+    site.source.watchHosts(['c017'], 'error');
+    await pass(MINUTE);
+    expect(askedOfHosts(site)).toEqual([]);
+  });
+});
+
 describe('the hosts in maintenance', () => {
   it('are read at once, then after 5 minutes, without what never changes', async () => {
     const site = openedBy('operator');

@@ -281,6 +281,7 @@ export function makeItem(over: Partial<Item> = {}): Item {
     rank: 1,
     at: start,
     atIsFallback: startIsFallback,
+    since: startIsFallback ? null : start,
     silencedUntil: null,
     summary: null,
     hostDown: false,
