@@ -27,7 +27,8 @@ for (const { url, card, rows } of [
   test(`the tooltip of a chart of ${url} lists its thresholds`, async ({ page }) => {
     await page.goto(url);
     const chart = page.locator(card);
-    await expect(chart.locator('.recharts-reference-line').first()).toBeVisible();
+    // Drawn, not visible: a horizontal line has no height, so Playwright counts it as hidden.
+    await expect(chart.locator('.recharts-reference-line')).not.toHaveCount(0);
     await chart.locator('.recharts-surface').first().hover();
     await expect(
       chart.locator('.recharts-tooltip-wrapper [role="status"]').getByRole('listitem')
