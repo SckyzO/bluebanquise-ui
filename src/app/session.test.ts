@@ -376,6 +376,8 @@ describe('too many failed logins', () => {
     const opening = open(server(limited(8), limited(3), bad, akim), SHOWN, onFailure);
     await pass(15_000);
     expect(onFailure.mock.calls).toEqual([[first], [second], []]);
+    // The same one, for the page to say the same time.
+    expect(onFailure.mock.calls[1]![0]).toBe(onFailure.mock.calls[0]![0]);
     expect((await opening).blocked()).toBeNull();
   });
 

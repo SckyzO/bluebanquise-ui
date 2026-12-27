@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { blockageOf, blockageText } from './blockage';
+import { blockageOf, blockageText, steady } from './blockage';
 
 const at = (time: string) => Date.parse(`2026-12-23T${time}Z`);
 const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 240 seconds';
@@ -17,6 +17,26 @@ describe('a block', () => {
 
   it('keeps another sentence whole', () => {
     expect(blockageOf('Wait a little', 5).reason).toBe('Wait a little');
+  });
+});
+
+describe('a block told again', () => {
+  const before = { reason: 'Why', until: at('09:21:00') };
+
+  it('is the same object as long as it is the same, to the second that BBUI rounds up', () => {
+    expect(steady(before, { reason: 'Why', until: at('09:21:01') })).toBe(before);
+    expect(steady(before, { reason: 'Why', until: at('09:20:59') })).toBe(before);
+  });
+
+  it('is another one with another end, or for another reason', () => {
+    for (const next of [
+      { reason: 'Why', until: at('09:22:00') },
+      { reason: 'Why', until: at('09:20:00') },
+      { reason: 'Other', until: before.until },
+    ]) {
+      expect(steady(before, next)).toBe(next);
+      expect(steady(null, next)).toBe(next);
+    }
   });
 });
 

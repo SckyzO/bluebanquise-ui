@@ -1,5 +1,5 @@
 import type { LoginState } from '../live/http';
-import { blockageOf, type Blockage } from './blockage';
+import { blockageOf, steady, type Blockage } from './blockage';
 import type { Hidden } from './hidden';
 import type { Role } from './role';
 
@@ -35,8 +35,6 @@ const RETRY_MS = 5_000;
 // request stays pending while it is open: to abort it may close the window under the reader's hands.
 const FIRST_TIMEOUT_MS = 10_000;
 const TIMEOUT_MS = 60_000;
-// BBUI rounds the seconds of a block up, and its answer takes time: the same end moves a little.
-const SAME_END_MS = 2_000;
 
 /** What the page says once the server refuses the login. */
 export const LOGIN_REFUSED = {
@@ -136,18 +134,20 @@ export async function openSession({
     }
   };
 
+  let blocked: Blockage | null = null;
   let answer = await read(FIRST_TIMEOUT_MS);
   while (answer === null || answer instanceof Error) {
     if (answer instanceof LoginRefused) throw answer;
-    if (answer === null) onFailure();
-    else onFailure(blockageOf(answer.message, answer.seconds));
+    blocked = answer && steady(blocked, blockageOf(answer.message, answer.seconds));
+    if (blocked === null) onFailure();
+    else onFailure(blocked);
     await sleep(RETRY_MS);
     answer = await read(FIRST_TIMEOUT_MS);
   }
 
   let me = answer;
   let refused = false;
-  let blocked: Blockage | null = null;
+  blocked = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of listeners) listener();
@@ -166,14 +166,12 @@ export async function openSession({
   };
   const setBlocked = (next: Blockage | null) => {
     if (next === blocked) return;
-    const moved = next && blocked ? Math.abs(next.until - blocked.until) : Infinity;
-    if (moved <= SAME_END_MS && next?.reason === blocked?.reason) return;
     blocked = next;
     tell();
   };
   const block = (sentence: string, seconds: number) => {
     if (refused) return;
-    setBlocked(blockageOf(sentence, seconds));
+    setBlocked(steady(blocked, blockageOf(sentence, seconds)));
     // A request under way waits by itself once it is answered.
     if (asking !== null) return;
     clearTimeout(minute);

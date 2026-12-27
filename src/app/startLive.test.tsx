@@ -31,7 +31,7 @@ const reactEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeEach(() => {
   reactEnv.IS_REACT_ACT_ENVIRONMENT = false;
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-23T10:00:00Z') });
   const container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

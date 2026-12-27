@@ -10,7 +10,7 @@ const DIRECT = 'http://bbui:8099';
 const SENTENCE = (client: string) =>
   new RegExp(`Too many failed logins from ${client}, try again in \\d+ seconds`);
 
-const HINT = /BBUI tries again by itself at \d\d:\d\d\./;
+const HINT = /BBUI tries again by itself at (\d+ \w+ )?\d\d:\d\d\./;
 
 const READS = '**/webui/bbui/{api,relay}/**';
 /**

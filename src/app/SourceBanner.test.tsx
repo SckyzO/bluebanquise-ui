@@ -20,6 +20,7 @@ import { PowerChart } from '../pages/overview/PowerChart';
 import { SourceTiles } from '../pages/overview/SourceTiles';
 import { useTile } from '../pages/overview/useTile';
 import { createSimulatorSource } from '../sim';
+import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
 import type { Session } from './session';
 import { SourceBanner } from './SourceBanner';
@@ -35,6 +36,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
 });
 
 function Power() {
@@ -43,17 +45,19 @@ function Power() {
 
 function mount(source: DataSource, session: Session | null) {
   render(
-    <DataSourceProvider source={source}>
-      <RoleProvider session={session}>
-        <MemoryRouter>
-          <div data-testid="banner">
-            <SourceBanner />
-          </div>
-          <SourceTiles />
-          <Power />
-        </MemoryRouter>
-      </RoleProvider>
-    </DataSourceProvider>
+    <PreferencesProvider>
+      <DataSourceProvider source={source}>
+        <RoleProvider session={session}>
+          <MemoryRouter>
+            <div data-testid="banner">
+              <SourceBanner />
+            </div>
+            <SourceTiles />
+            <Power />
+          </MemoryRouter>
+        </RoleProvider>
+      </DataSourceProvider>
+    </PreferencesProvider>
   );
 }
 
@@ -190,6 +194,15 @@ describe('the banner of the sources', () => {
     await pass(SECOND);
     expect(banner()).toBeEmptyDOMElement();
     expect(tile('Slurm')).not.toHaveTextContent('Too many failed logins');
+  });
+
+  it('says when a block ends in the time zone of the profile', async () => {
+    localStorage.setItem('bbui.preferences', JSON.stringify({ times: 'utc' }));
+    const { session } = await opened();
+    act(() =>
+      session.block('Too many failed logins from 192.0.2.10, try again in 240 seconds', 240)
+    );
+    expect(banner()).toHaveTextContent('BBUI tries again by itself at 10:05 UTC.');
   });
 
   it('is absent for a wrong expression, whose sentence is on its own chart', async () => {
