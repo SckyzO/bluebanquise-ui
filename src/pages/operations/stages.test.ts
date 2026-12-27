@@ -433,6 +433,49 @@ describe('ready to finish', () => {
     expect(rowOn(unread.slice(0, 1))).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
   });
 
+  it('counts a node whose record was read with no entry as not ready, which is known', () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+    const probed = since + 2 * MINUTE;
+    const written = maintenanceNode('c220', maintenance, { record: since + MINUTE, probed });
+    const [none, neither] = ['c221', 'c222'].map((n) =>
+      maintenanceNode(n, maintenance, { probed })
+    );
+    const rowOn = (...of: (typeof written)[]) =>
+      stagesOf(
+        stagesInput({
+          items: [
+            makeItem({ hosts: of.map((n) => n.host.name), kind: 'maintenance', maintenance }),
+          ],
+          snapshot: makeSnapshot({ hosts: of.map((n) => n.host) }),
+          details: new Map<string, HostDetail>(of.map((n) => [n.host.name, n.detail])),
+          can: CAN_STORE,
+        })
+      ).rows[0]!;
+    expect(rowOn(written, none!).lastUpdate).toEqual({ kind: 'ready', ready: 1, total: 2 });
+    expect(rowOn(none!, neither!).lastUpdate).toEqual({ kind: 'ready', ready: 0, total: 2 });
+  });
+
+  it('is not known of nodes past the hundred that a live site reads, with no detail and no record', () => {
+    // The board has answered, and says nothing of either.
+    const past = ['c220', 'c221'].map((name) => {
+      const { host, detail } = maintenanceNode(name, { since: NOW, by: '', reason: '' });
+      const store = { asOf: null, failure: null };
+      return { host, detail: { ...detail, supervision: null, reads: { ...detail.reads, store } } };
+    });
+    const rowOf = (hosts: string[]) =>
+      stagesOf(
+        stagesInput({
+          items: [makeItem({ hosts, kind: 'maintenance', startIsFallback: true })],
+          snapshot: makeSnapshot({ hosts: past.map((n) => n.host) }),
+          details: new Map<string, HostDetail>(past.map((n) => [n.host.name, n.detail])),
+          can: CAN_STORE,
+        })
+      ).rows[0]!;
+    expect(rowOf(['c220'])).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+    expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+  });
+
   it('is not known of nodes that Supervision gave no detail of', () => {
     const unread = ['c220', 'c221'].map((name) =>
       maintenanceNode(name, { since: NOW - HOUR, by: 'mlefevre', reason: 'disk swap' })

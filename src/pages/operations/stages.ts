@@ -15,7 +15,7 @@ import type {
   HostDetail,
   Snapshot,
 } from '../../data/model';
-import { waitingForStore } from '../../data/noData';
+import { waitingForRecord, waitingForStore } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import {
   isStale,
@@ -361,8 +361,13 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
   const steps = hosts.map((name) => stepsOf(name, input.details, r));
   const ready = steps.filter(isReady).length;
   const unseen = steps.every((s) => s === null);
-  // Unread, a record would make fewer nodes ready than are.
-  const unread = unseen ? who.unknown : steps.some((s) => s?.some(isUnread));
+  // Unread, a record would make fewer nodes ready than are. A node with no steps may lack it too.
+  const unread =
+    (unseen && who.unknown) ||
+    hosts.some((name) => {
+      const detail = input.details.get(name);
+      return detail !== undefined && waitingForRecord(detail) !== null;
+    });
   const first = hosts.length === 1 && steps[0] !== null ? nextStep(steps[0]) : null;
   let lastUpdate: LastUpdate | null = null;
   if (first !== null) {

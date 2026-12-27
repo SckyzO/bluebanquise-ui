@@ -10,7 +10,7 @@ import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import { startOfDay } from '../../data/day';
 import type { Board, Host, HostDetail, PackId, ReadState, Snapshot } from '../../data/model';
-import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
+import { noDataText, waitingForHosts, waitingForRecord, waitingForStore } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
 import { inMaintenance, MAINTENANCE_MAX } from '../../data/production';
@@ -178,11 +178,19 @@ function waitingOf(
   return { detected: byStage, taken: byStage, maintenance: hosts ?? supervision };
 }
 
-/** The hosts in maintenance, when there are more than a live site reads. */
+/**
+ * The hosts in maintenance, when there are more than a live site reads: one past them lacks its
+ * detail or its record. The page of a host may have read one and not the other.
+ */
 function tooManyOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>): number | null {
   const names = snapshot.hosts.filter(inMaintenance).map((h) => h.name);
   const past = names.sort().slice(MAINTENANCE_MAX);
-  return past.some((name) => details.get(name)?.supervision === null) ? names.length : null;
+  const isLacking = (name: string) => {
+    const detail = details.get(name);
+    if (detail === undefined) return false;
+    return detail.supervision === null || waitingForRecord(detail) !== null;
+  };
+  return past.some(isLacking) ? names.length : null;
 }
 
 /**
