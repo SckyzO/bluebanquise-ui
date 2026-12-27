@@ -128,17 +128,25 @@ const NO_LINE = {
 };
 
 /**
+ * Whether the only events read of the packs are Supervision's: they come host by host, the rest is
+ * in the audit.
+ */
+export const onlySupervisionEvents = (
+  { sources }: Pick<HostInput, 'sources'>,
+  audit: PartState
+): boolean => audit !== 'read' && isInstalled(sources.supervision);
+
+/**
  * What a journal with a store says with no line to show. While BBUI does not read the audit of the
  * packs, which Loki has, it names what it does read: an action of Slurm or Operation may have
  * happened. Supervision's events come without the audit.
  */
 export function noLineText(
-  { sources }: Pick<HostInput, 'sources'>,
+  input: Pick<HostInput, 'sources'>,
   audit: PartState,
   where: keyof typeof NO_LINE
 ): string {
-  const partial = isInstalled(sources.supervision) ? 'supervision' : audit;
-  return NO_LINE[where][audit === 'read' ? 'read' : partial];
+  return NO_LINE[where][onlySupervisionEvents(input, audit) ? 'supervision' : audit];
 }
 
 /** The lines of the last 24 h, all of them: the count of the links row. */

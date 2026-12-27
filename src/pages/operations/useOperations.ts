@@ -10,7 +10,7 @@ import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import { startOfDay } from '../../data/day';
 import type { Board, Host, HostDetail, PackId, ReadState, Snapshot } from '../../data/model';
-import { noDataText, waitingForHosts, waitingForRecord, waitingForStore } from '../../data/noData';
+import { noDataText, waitingForHosts, waitingForStore } from '../../data/noData';
 import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
 import { inMaintenance, MAINTENANCE_MAX } from '../../data/production';
@@ -21,7 +21,7 @@ import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
 import type { Missing } from './missing';
 import { hasBack } from './params';
-import { stagesOf, type Stages, type StagesInput } from './stages';
+import { isNotRead, stagesOf, type Stages, type StagesInput } from './stages';
 import type { Item, Stage } from './types';
 
 const selectSnapshot = (s: Snapshot) => s;
@@ -187,8 +187,7 @@ function tooManyOf(snapshot: Snapshot, details: ReadonlyMap<string, HostDetail>)
   const past = names.sort().slice(MAINTENANCE_MAX);
   const isLacking = (name: string) => {
     const detail = details.get(name);
-    if (detail === undefined) return false;
-    return detail.supervision === null || waitingForRecord(detail) !== null;
+    return detail !== undefined && isNotRead(detail);
   };
   return past.some(isLacking) ? names.length : null;
 }

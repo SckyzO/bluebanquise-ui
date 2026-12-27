@@ -13,6 +13,7 @@ import {
   journalOf,
   needsAudit,
   noLineText,
+  onlySupervisionEvents,
   type JournalFilter,
 } from '../../data/hostJournal';
 import type { ActionJob, Snapshot } from '../../data/model';
@@ -104,8 +105,8 @@ export function JournalPage({
   const unreadText = unread && noDataText(unread);
   const audit = usePartState('loki');
   const watched = isInstalled(input.sources.supervision);
-  // Without the audit of the packs, the events are Supervision's alone.
-  const ofSupervision = store === null || (audit !== 'read' && watched);
+  // Without a store, or without the audit of the packs, the events are Supervision's alone.
+  const ofSupervision = store === null || onlySupervisionEvents(input, audit);
   const noLine =
     shown === 'all'
       ? noLineText(input, audit, 'page')

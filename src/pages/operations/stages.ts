@@ -355,6 +355,10 @@ function entryUpdate(
 /** The board has never answered. Not on a source without a store, which never asks for it. */
 const isAwaited = ({ can, snapshot }: StagesInput) => waitingForStore(can, snapshot.reads) !== null;
 
+/** Supervision's detail of a node, or the store's record of it, is not read. */
+export const isNotRead = (detail: HostDetail) =>
+  detail.supervision === null || waitingForRecord(detail) !== null;
+
 /**
  * With a store, Supervision's detail of one of `hosts`, or the store's record of it, is not read:
  * it may well be ready to finish.
@@ -362,8 +366,7 @@ const isAwaited = ({ can, snapshot }: StagesInput) => waitingForStore(can, snaps
 const lacksDetail = (hosts: readonly string[], details: StagesInput['details']) =>
   hosts.some((name) => {
     const detail = details.get(name);
-    if (detail === undefined || detail.store === null) return false;
-    return detail.supervision === null || waitingForRecord(detail) !== null;
+    return detail !== undefined && detail.store !== null && isNotRead(detail);
   });
 
 /** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */
