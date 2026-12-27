@@ -96,7 +96,7 @@ export interface HandoverText {
  * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
  * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.
  * Where the source sends no action (`hasBack`), returns and maintenances started are left out, and
- * no news is said of the issues and the notes alone. `missing` is a source of the issues with no
+ * no news is said of the issues and the notes alone. `missing` is a source of the news with no
  * fresh data: what came is still news, but no news is not said.
  */
 export function handoverText(

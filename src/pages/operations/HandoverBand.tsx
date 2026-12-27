@@ -5,7 +5,8 @@ import { useTimeZone } from '../../app/time';
 import { sayFailure } from '../../components/useStoreWrite';
 import { useSnapshot, useSource } from '../../data/source';
 import type { Snapshot } from '../../data/model';
-import { waitingForStore } from '../../data/noData';
+import { STORE_NAME, waitingForStore } from '../../data/noData';
+import { isQuiet } from '../../data/outages';
 import { handoverText, type Handover, type HandoverCount } from './handover';
 import type { Missing } from './missing';
 
@@ -20,8 +21,9 @@ const selectReads = (s: Snapshot) => s.reads;
  * the band's counts: "Nothing new" only when the band has nothing either. A count of 0 is left out;
  * the number of each count is in bold, in its link, or plain text where it leads nowhere (a
  * viewer's notes and maintenances). `missing` is what leaves Now without its issues (`waiting`):
- * with no count, it takes the place of "Nothing new". Nothing before the store's board has
- * answered, which has the last visit.
+ * with no count, it takes the place of "Nothing new". So does a store that has gone silent, whose
+ * last board may be without the news: here alone, as Now's rows keep that board. Nothing before the
+ * board has answered, which has the last visit.
  */
 export function HandoverLine({
   handover,
@@ -41,7 +43,12 @@ export function HandoverLine({
   const reads = useSnapshot(selectReads);
   const timeZone = useTimeZone();
   if (waitingForStore(can, reads) !== null) return null;
-  const text = handoverText(handover, canRead, now, timeZone, can, missing);
+  const { board } = reads;
+  const silent: Missing | null =
+    board.failure !== null && isQuiet(board.failure)
+      ? { read: board, source: STORE_NAME, since: board.asOf }
+      : null;
+  const text = handoverText(handover, canRead, now, timeZone, can, missing ?? silent);
   const { name, since, nothing } = text;
   const picked = only === undefined ? text.counts : text.counts.filter((c) => only.includes(c.key));
   const counts = picked.length > 0 ? picked : text.counts;

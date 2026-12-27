@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import type { ReadFailure } from '../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { Unconfirmed } from '../../store/errors';
@@ -24,11 +25,15 @@ function renderBand(
   handover: Handover,
   canRead = true,
   can: Can = CAN_ALL,
-  { answered = true, missing = null }: { answered?: boolean; missing?: Missing | null } = {}
+  {
+    answered = true,
+    failure = null,
+    missing = null,
+  }: { answered?: boolean; failure?: ReadFailure | null; missing?: Missing | null } = {}
 ) {
   const simulator = createSimulatorSource();
   const { now } = simulator.getSnapshot();
-  const real = storeSource(simulator, { asOf: answered ? now : null, failure: null }, can);
+  const real = storeSource(simulator, { asOf: answered ? now : null, failure }, can);
   const markRead = vi.fn(() => Promise.resolve(0));
   const source = { ...real, can, store: { ...real.store, markRead } } as DataSource;
   render(
@@ -165,6 +170,38 @@ describe('HandoverBand', () => {
     renderBand({ ...none, newIssues: 4 }, true, can, { missing });
     expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
     expect(screen.queryByText('No data yet from Slurm')).toBeNull();
+  });
+
+  describe('over a store that answered, then failed', () => {
+    const none = { ...base, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
+    const down = (over: Partial<ReadFailure> = {}): ReadFailure => ({
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: 1,
+      count: 2,
+      refusedLogin: false,
+      ...over,
+    });
+
+    it.each([CAN_ALL, CAN_STORE])('does not say that nothing is new once it is silent', (can) => {
+      renderBand(none, true, can, { failure: down() });
+      const band = screen.getByRole('region', { name: 'Since your visit' });
+      expect(band).toHaveTextContent(/^BBUI's store has no fresh data since /);
+      cleanup();
+      // Its last counts are still news.
+      renderBand({ ...none, notes: 3 }, true, can, { failure: down() });
+      expect(screen.getByRole('link', { name: '3 notes' })).toBeInTheDocument();
+      expect(screen.queryByText(/no fresh data/)).toBeNull();
+    });
+
+    it('names what the issues miss first, and does not count one failure', () => {
+      const missing = { read: { asOf: null, failure: null }, source: 'Slurm', since: null };
+      renderBand(none, true, CAN_STORE, { failure: down(), missing });
+      expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();
+      cleanup();
+      renderBand(none, true, CAN_STORE, { failure: down({ count: 1 }) });
+      expect(screen.getByText('No new issue or note since your visit')).toBeInTheDocument();
+    });
   });
 
   it('a viewer gets plain text for notes and maintenances, and can mark as read', () => {

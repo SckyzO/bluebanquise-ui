@@ -168,6 +168,21 @@ describe('OperationsTiles', () => {
     expectTile('Issues, nobody on it', 'No data yet', "No answer yet from BBUI's store.");
   });
 
+  it('the line names the store once it is silent instead of saying no news', () => {
+    const failure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: NOW - MINUTE,
+      count: 3,
+      refusedLogin: false,
+    } as const;
+    const { source } = fakeSource(makeSnapshot());
+    renderTiles('operator', storeSource(source, { asOf: NOW - HOUR, failure }));
+    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toHaveTextContent(
+      /^BBUI's store has no fresh data since 08:00 UTC/
+    );
+  });
+
   it('waits for no store on a source that has none', () => {
     const source = storeSource(seededSource(), BOARD_UNREAD, CAN_NOTHING);
     const { container } = renderTiles('operator', source);

@@ -125,10 +125,15 @@ export function NowTab({ ops }: { ops: NowData }) {
   // An empty table says that there is nothing only while all it reads has fresh data: what an issue
   // waits for is all that Now reads, a maintenance included.
   const all = ops.waiting.detected ?? null;
+  // Who is on the rows of the stage, a maintenance included, is the store's to say. A pick of who
+  // leaves them all out for want of it alone; a search, which reads people too, may want a pack.
+  const ofStage = stages.rows.some((r) => filters.stage === null || r.stage === filters.stage);
+  const people = store !== null && ofStage ? { ...store, since: null } : null;
   const waiting =
+    (filters.who === 'all' ? null : people) ??
     (filters.stage === null ? all : ops.waiting[filters.stage]) ??
-    // Who is on a maintenance is the store's to say too.
-    (nothing || (store !== null && filters.who !== 'all') ? all : null);
+    people ??
+    (nothing ? all : null);
   const [emptyTitle, emptyDescription] =
     waiting !== null
       ? [
@@ -142,7 +147,8 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {filters.sinceVisit && (
+      {/* Before the store has said when the last visit was, nothing is marked since it. */}
+      {filters.sinceVisit && store === null && (
         <div>
           <Tag onRemove={() => change({ since: null })}>
             {lastVisit === null

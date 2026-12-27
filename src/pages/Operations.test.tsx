@@ -89,6 +89,16 @@ describe('Operations', () => {
     expect(note).toHaveClass(primary, { exact: true });
   });
 
+  it('names an old Slurm in the band instead of saying that nothing is new', () => {
+    const snapshot = makeSnapshot();
+    const slurm = { ...snapshot.sources.slurm, asOf: NOW - 60 * MINUTE };
+    const { source } = fakeSource({ ...snapshot, sources: { ...snapshot.sources, slurm } });
+    render(<Operations />, { wrapper: nowWrapper(source) });
+    expect(screen.getByRole('region', { name: 'In the last 24 hours' })).toHaveTextContent(
+      /^Slurm has no fresh data since 08:00 UTC/
+    );
+  });
+
   it('opens the plan dialog for an operator, and gives the focus back to its button', async () => {
     renderPage('operator');
     const button = screen.getByRole('button', { name: 'Plan a maintenance' });

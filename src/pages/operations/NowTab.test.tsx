@@ -505,6 +505,46 @@ describe('NowTab', () => {
       );
     });
 
+    it('with ?since=visit, counts nothing as new since a visit that it has not said', () => {
+      // The seeded issues are younger than a day, but for c098: with no visit, news of 24 hours.
+      renderNow('/operations?since=visit', { source: storeSource(seededSource()) });
+      expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
+        /^Detected88 nodes, oldest /
+      );
+      expect(document.body).not.toHaveTextContent(/since your visit|in the last 24 hours/i);
+      expect(within(table()).queryByText('New')).toBeNull();
+      cleanup();
+      renderNow('/operations?since=visit', { source: { ...seededSource(), can: CAN_STORE } });
+      expect(screen.getByText('Since your visit, 10 Dec 17:00 UTC')).toBeInTheDocument();
+    });
+
+    describe('with an old Slurm too, before its board has answered', () => {
+      const emptyOf = (query: string) => {
+        const source = seededSource();
+        const snapshot = source.getSnapshot();
+        const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
+        const old = { ...snapshot, sources: { ...snapshot.sources, slurm } };
+        renderNow(`/operations?${query}`, {
+          source: storeSource({ ...source, getSnapshot: () => old }),
+        });
+        expect(shown()).toEqual([]);
+        return within(table());
+      };
+
+      it.each(['stage=maintenance&who=unclaimed', 'stage=maintenance&q=alice', 'who=mine'])(
+        'names the store that alone leaves "%s" empty',
+        (query) => {
+          const empty = emptyOf(query);
+          expect(empty.getByText("No data yet from BBUI's store")).toBeInTheDocument();
+        }
+      );
+
+      it('names Slurm where it may have had a row', () => {
+        const empty = emptyOf('stage=taken&who=mine');
+        expect(empty.getByText('Slurm has no fresh data since 08:00 UTC')).toBeInTheDocument();
+      });
+    });
+
     it('once it has answered, keeps the holders while its reads fail', () => {
       const failure = {
         kind: 'down',
@@ -535,6 +575,30 @@ describe('NowTab', () => {
       renderNow('/operations', { source: empty });
       expect(document.body.textContent).toBe(never);
     });
+  });
+
+  it('says of a maintenance that its record is old once the store no longer answers', () => {
+    const maintenance = { since: NOW - 2 * HOUR, by: 'alice', reason: 'PSU swap' };
+    const { host, detail } = maintenanceNode('c301', maintenance, { record: NOW - HOUR });
+    const failure = {
+      kind: 'down',
+      message: 'BBUI does not answer.',
+      since: NOW - MINUTE,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    const seen = (store: ReadState) => {
+      const read = { ...detail, reads: { ...detail.reads, store } };
+      const { source } = fakeSource(makeSnapshot({ hosts: [host] }), () => read);
+      renderNow('/operations', { source });
+      const text = rowOf('c301').textContent;
+      cleanup();
+      return text;
+    };
+    expect(seen({ asOf: NOW, failure })).toContain('Could not refresh: BBUI does not answer.');
+    // Never read, nothing of it is on screen to be old.
+    expect(seen({ asOf: null, failure })).not.toContain('Could not refresh');
+    expect(seen({ asOf: NOW, failure: null })).not.toContain('Could not refresh');
   });
 
   describe('with one-node maintenances ready to finish', () => {
@@ -577,30 +641,6 @@ describe('NowTab', () => {
       (role) => {
         renderWith(CAN_STORE, role);
         // Taking over is the store's: it stays on the node someone else holds.
-  it('says of a maintenance that its record is old once the store no longer answers', () => {
-    const maintenance = { since: NOW - 2 * HOUR, by: 'alice', reason: 'PSU swap' };
-    const { host, detail } = maintenanceNode('c301', maintenance, { record: NOW - HOUR });
-    const failure = {
-      kind: 'down',
-      message: 'BBUI does not answer.',
-      since: NOW - MINUTE,
-      count: 2,
-      refusedLogin: false,
-    } as const;
-    const seen = (store: ReadState) => {
-      const read = { ...detail, reads: { ...detail.reads, store } };
-      const { source } = fakeSource(makeSnapshot({ hosts: [host] }), () => read);
-      renderNow('/operations', { source });
-      const text = rowOf('c301').textContent;
-      cleanup();
-      return text;
-    };
-    expect(seen({ asOf: NOW, failure })).toContain('Could not refresh: BBUI does not answer.');
-    // Never read, nothing of it is on screen to be old.
-    expect(seen({ asOf: null, failure })).not.toContain('Could not refresh');
-    expect(seen({ asOf: NOW, failure: null })).not.toContain('Could not refresh');
-  });
-
         expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Take over… c302'], []]);
         // The row with nothing to offer ends as any other with no action.
         const last = (nodes: string) => rowOf(nodes).lastElementChild!.outerHTML;

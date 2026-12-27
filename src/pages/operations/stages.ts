@@ -98,7 +98,7 @@ export interface Row {
   noUpdateFor: number | null;
   /** In maintenance: its nodes ready to finish, record and probes of the way back done. */
   ready: number;
-  /** With ?since=visit: an issue started after the visit. */
+  /** With ?since=visit: an issue started after the visit, once the store has said when it was. */
   isNew: boolean;
   action: 'take' | 'takeOver' | 'finish' | null;
 }
@@ -411,7 +411,7 @@ function issueRow(item: Item, hosts: string[], stage: Stage, input: StagesInput,
         ? noUpdateFor(item, entry?.at ?? null, snapshot.now, config)
         : null,
     ready: 0,
-    isNew: window.kind === 'visit' && isNewSince(item, window.from),
+    isNew: window.kind === 'visit' && !who.unknown && isNewSince(item, window.from),
     action: actionOf(stage, who, false),
   };
 }
@@ -475,11 +475,12 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
   const of = (stage: Stage) => rows.filter((r) => r.stage === stage);
   // With ?since=visit, an issue counter says how many of its rows are new, as the band counts
   // them; its number stays its rows, so a pick never shows more than it says. Its words are the
-  // window's, as Back's label: with no visit, the last 24 hours.
+  // window's, as Back's label: with no visit, the last 24 hours. Before the store has said when the
+  // last visit was, nothing is new since it.
   const windowWords =
     input.board.me.lastVisit === null ? 'in the last 24 hours' : 'since your visit';
   const news =
-    input.window.kind === 'visit'
+    input.window.kind === 'visit' && !isAwaited(input)
       ? (list: readonly Row[]) => `${list.filter((r) => r.isNew).length} new ${windowWords}`
       : null;
 
