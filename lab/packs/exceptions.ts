@@ -1,7 +1,7 @@
 // The differences between the real packs and the lab that stay, each with its reason. A new one fails
 // make lab-packs, and so does an exception that matches nothing any more.
 import type { Difference } from './compare.ts';
-import type { Part } from './seen.ts';
+import type { Pack, Part } from './seen.ts';
 
 export interface Exception {
   /** `*` stands for one segment: `healthy/*`, `*\/events`. Each one must match something. */
@@ -700,6 +700,63 @@ export const SLURM: Exception[] = [
     on('answer', NO_SLURM_ROUTE, 'body', 'HTML', 'object'),
   ]),
 ];
+
+// What the packs of user_interface add to those of bluebanquise. These come on top of the lists above,
+// in the comparison with user_interface only.
+const ADDED = 'The lab plays the packs of bluebanquise, which do not have this yet';
+/** Supervision's situations where the nodes answer SSH, and Slurm's where the controller answers. */
+const SSH_ANSWERS = [
+  ...['healthy', 'healthy-gpu', 'maintenance', 'klog', 'over', 'bmc'],
+  ...['gpu-hot', 'gpu-xid', 'gpu-lost'],
+];
+const SLURM_READ = ['never', 'healthy', 'drain', 'resumed', 'draining', 'down', 'lost', 'on-fail'];
+/** Three fields of every summary. `bluebanquise` is null: the image has no controller to read it from. */
+const addedToSummaries = (cases: string[]): Covered[] => [
+  on('answer', cases, 'body.bluebanquise', 'null', 'missing'),
+  on('answer', cases, 'body.collection', 'string', 'missing'),
+  on('answer', cases, 'body.cluster.facts', 'list', 'missing'),
+];
+export const USER_INTERFACE: Record<Pack, Exception[]> = {
+  cluster: [],
+  supervision: because(ADDED, [
+    ...addedToSummaries(['*/summary']),
+    on('answer', ['no-ssh/host'], 'body.probes.ssh_error', 'string', 'missing'),
+    on(
+      'answer',
+      SSH_ANSWERS.map((name) => `${name}/host`),
+      'body.probes.ssh_error',
+      'null',
+      'missing'
+    ),
+  ]),
+  operation: because(ADDED, addedToSummaries(['*/summary'])),
+  slurm: because(ADDED, [
+    ...addedToSummaries(SLURM_READ.map((name) => `${name}/summary`)),
+    ...addedToSummaries(['ctld/summary']).slice(0, 2),
+    // Slurm is not read: there is nothing to count.
+    on('answer', ['ctld/summary'], 'body.cluster.facts', 'empty list', 'missing'),
+    on('answer', ['login/logout-button'], 'status', '200', '401'),
+    on('answer', ['login/logout-button'], 'headers.content-type', JSON_TYPE, HTML_TYPE),
+    on(
+      'answer',
+      ['login/logout-button'],
+      'headers.www-authenticate',
+      'missing',
+      JSON.stringify('Basic realm="BlueBanquise"')
+    ),
+    on('answer', ['login/logout-button'], 'body', 'object', 'HTML'),
+    // Every client has the address of Apache: the packs' server, waitress, drops X-Forwarded-For. When
+    // upstream reads the client's own, this matches nothing any more.
+    on('answer', ['login/throttled'], 'status', '429', '404'),
+    on(
+      'answer',
+      ['login/throttled'],
+      'body.error',
+      '"Too many failed logins from 127.0.0.1, try again in <n> seconds"',
+      NOT_FOUND
+    ),
+  ]),
+};
 
 /** Whether `name` is `pattern`, where a `*` stands for one whole segment between separators. */
 function matches(pattern: string, name: string, separator: string): boolean {

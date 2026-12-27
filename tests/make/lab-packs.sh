@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# `make lab-packs-up` and its companions run lab/packs/packs.sh: the images it builds, from the pinned
-# commit or from a clone (PACKS_DIR), one worktree at a time on the published port, and nothing left
-# behind. Checked with a stand-in docker first in PATH, as tests/make/lab.sh does. No docker is needed.
+# `make lab-packs-up` and its companions run lab/packs/packs.sh: the images it builds, from a pinned
+# commit of either repository (PACKS_FROM) or from a clone (PACKS_DIR), one worktree at a time on the
+# published port, and nothing left behind. Checked with a stand-in docker first in PATH, as tests/make/lab.sh does. No docker is needed.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 . tests/make/wait-for.sh
-# The Makefile exports it: a run under make check must not read the caller's.
-unset PACKS_DIR
+# The Makefile exports them: a run under make check must not read the caller's.
+unset PACKS_DIR PACKS_FROM
 
 here=$(pwd -P)
 hash=$(printf '%s' "$here" | git hash-object --stdin | cut -c1-8)
 commit=dfaa2f15db1d652fd3c0d881b120425c1ef31113
-packs_tag="bluebanquise-ui-lab-packs:$hash"
+ui_commit=31b159c62f0e053acbf1383b2d41ad924aa8eb82
+ansible=https://github.com/ansible-collections
+public="--build-context ansible-posix=$ansible/ansible.posix.git#e98d9a0756458be1ac710988498000973889075c --build-context community-general=$ansible/community.general.git#cc761228a823927e5e9e85a6d8b0683aa0269ddd"
+packs_tag="bluebanquise-ui-lab-packs:$hash-bluebanquise"
+ui_packs_tag="bluebanquise-ui-lab-packs:$hash-user_interface"
 node_tag="bluebanquise-ui-lab-packs-node:$hash"
 site_tag="bluebanquise-ui-lab-site:$hash"
 
@@ -31,11 +35,13 @@ mkdir "$dir/bin"
 cat > "$dir/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 # The stand-in docker. `ps` answers FAKE_PS, the worktrees whose packs are published, and is not
-# logged. Every other call is logged, with PACKS_PROBES and the images' tags beside it. `up` answers
+# logged. Every other call is logged, with PACKS_PROBES, the images' tags and LAB_PACKS_FROM beside it. `up` answers
 # FAKE_UP_STATUS, the runner FAKE_ASK_STATUS and FAKE_REPORT_STATUS, by the program it runs, and `down`
 # FAKE_DOWN_STATUS (0 by default); `ps --status` of compose names FAKE_RUNNING, `packs` and `bmc` by
 # default. The log of a service is a line that names it, that of `packs` FAKE_PACKS_LOG and that of
 # `bmc` FAKE_BMC_LOG when they are set.
+# FAKE_FAILS names a repository whose report fails.
+# FAKE_LAST_DOWN_STATUS is the status of a `down` that comes after a blocked command.
 # FAKE_BLOCK names `up` or `run`: that command blocks until the file FAKE_RELEASE exists, which a
 # `down` that comes after it creates, then logs "<command> returned". A blocked command also ends with the check's files.
 if [ "${1:-}" = ps ]; then
@@ -43,10 +49,10 @@ if [ "${1:-}" = ps ]; then
   exit 0
 fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
-if [ -n "${LAB_PACKS_RESULTS:-}" ] && [[ " $* " == *" run "* ]] && [ ! -d "$LAB_PACKS_RESULTS" ]; then
+if [[ " $* " == *" run "* ]] && [ ! -d "${LAB_PACKS_FOLDER:-}" ]; then
   echo "no results folder when the runner starts" >> "$FAKE_LOG"
 fi
-printf '%s %s %s %s\n' "${LAB_PACKS_IMAGE-unset}" "${LAB_PACKS_NODE_IMAGE-unset}" "${LAB_SITE_IMAGE-unset}" "${PACKS_PROBES-unset}" >> "$FAKE_ENV"
+printf '%s %s %s %s %s\n' "${LAB_PACKS_IMAGE-unset}" "${LAB_PACKS_NODE_IMAGE-unset}" "${LAB_SITE_IMAGE-unset}" "${PACKS_PROBES-unset}" "${LAB_PACKS_FROM-unset} ${LAB_PACKS_SOURCE-unset}" >> "$FAKE_ENV"
 for arg in "$@"; do
   case "$arg" in
     build | exec | rm) exit 0 ;;
@@ -57,6 +63,7 @@ for arg in "$@"; do
         echo "$arg returned" >> "$FAKE_LOG"
       fi
       [ "$arg" = up ] && exit "${FAKE_UP_STATUS:-0}"
+      [[ "$*" == *report.ts* ]] && [ "${FAKE_FAILS:-}" = "$LAB_PACKS_FROM" ] && exit 1
       [[ "$*" == *report.ts* ]] && exit "${FAKE_REPORT_STATUS:-0}"
       exit "${FAKE_ASK_STATUS:-0}"
       ;;
@@ -81,6 +88,7 @@ for arg in "$@"; do
         echo "down waits" >> "$FAKE_LOG"
         until [ -e "$FAKE_HOLD_DOWN" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
       fi
+      if [ -n "${FAKE_RELEASE:-}" ] && [ -e "$FAKE_RELEASE.wanted" ]; then exit "${FAKE_LAST_DOWN_STATUS:-0}"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
       ;;
   esac
@@ -115,17 +123,41 @@ packs() {
 expect_calls() { # <what> <line...>
   [ "$(cat "$FAKE_LOG")" = "$(printf '%s\n' "${@:2}")" ] || fail "$1"
 }
+from_is() { [ "$(cut -d' ' -f5 "$FAKE_ENV" | sort -u)" = "$1" ] || fail "$2: the runner is not told $1"; }
+source_is() { [ "$(cut -d' ' -f6- "$FAKE_ENV" | sort -u)" = "$1" ] || fail "$2: the report's first line does not say: $1"; }
 no_docker() { [ ! -s "$FAKE_LOG" ] || fail "$1: docker was called"; }
 
-build_packs() { echo "build -t $packs_tag --build-context collections=$1 lab/packs/image"; }
-pinned=$(build_packs "https://github.com/bluebanquise/bluebanquise.git#$commit:collections")
+build_packs() { # <infrastructure> <management> [tag]
+  echo "build -t ${3:-$packs_tag} $public --build-context infrastructure=$1 --build-context management=$2 lab/packs/image"
+}
+bluebanquise="https://github.com/bluebanquise/bluebanquise.git#$commit:collections"
+pinned=$(build_packs "$bluebanquise/infrastructure" "$bluebanquise/management")
+ui_pinned=$(build_packs "$bluebanquise/infrastructure" "https://github.com/bluebanquise/user_interface.git#$ui_commit:collections/management" "$ui_packs_tag")
 build_node="build -t $node_tag lab/packs/node"
 
-# 1. The images: the packs' from the pinned commit, the nodes', and the site's when it is asked for.
+# 1. The images: the packs' from the pinned commits, the nodes', and the site's when it is asked for,
+#    for the comparison. That one takes both repositories, the packs of `up` come from one.
+build_site="build -t $site_tag -f lab/site/Dockerfile ."
 packs 0 image
 expect_calls "image: two builds" "$pinned" "$build_node"
+from_is bluebanquise "image"
+# A site that is down must not stop the build: every collection comes from a commit on GitHub.
+grep 'ansible-galaxy collection install' lab/packs/image/Dockerfile | grep -qvE 'install --no-deps( /src/[a-z.-]+)+$' && fail "the Dockerfile: ansible-galaxy installs something else than the folders of /src"
 packs 0 image site
-expect_calls "image site: three builds" "$pinned" "$build_node" "build -t $site_tag -f lab/site/Dockerfile ."
+expect_calls "image site: the packs of both repositories, the nodes and the site" "$pinned" "$ui_pinned" "$build_node" "$build_site"
+# PACKS_FROM: one repository. The infrastructure is in bluebanquise only.
+PACKS_FROM=user_interface packs 0 image
+expect_calls "PACKS_FROM=user_interface" "$ui_pinned" "$build_node"
+from_is user_interface "PACKS_FROM=user_interface"
+PACKS_FROM=user_interface packs 0 image site
+expect_calls "PACKS_FROM=user_interface, image site" "$ui_pinned" "$build_node" "$build_site"
+PACKS_FROM=bluebanquise packs 0 image site
+expect_calls "PACKS_FROM=bluebanquise, image site" "$pinned" "$build_node" "$build_site"
+for cmd in image up test; do
+  PACKS_FROM=elsewhere packs 1 "$cmd"
+  grep -qxF "lab-packs: PACKS_FROM must be bluebanquise or user_interface: elsewhere" "$dir/out" || fail "PACKS_FROM=elsewhere, $cmd: no message"
+  no_docker "PACKS_FROM=elsewhere, $cmd"
+done
 
 # 2. PACKS_DIR: a clone, by an absolute or a relative path.
 clone="$dir/clone"
@@ -136,23 +168,23 @@ done
 clone=$(cd "$clone" && pwd -P)
 for path in "$clone" "$(realpath --relative-to=. "$clone")"; do
   PACKS_DIR="$path" packs 0 image
-  expect_calls "PACKS_DIR=$path: the clone's collections are built" "$(build_packs "$clone/collections")" "$build_node"
+  expect_calls "PACKS_DIR=$path: the clone's collections are built" "$(build_packs "$clone/collections/infrastructure" "$clone/collections/management")" "$build_node"
+done
+# A clone of user_interface, which has no infrastructure: the pinned one, whatever PACKS_FROM says.
+ui_clone="$(dirname "$clone")/ui-clone"
+mkdir -p "$ui_clone/collections"
+cp -R "$clone/collections/management" "$ui_clone/collections/"
+PACKS_FROM=user_interface PACKS_DIR="$clone" packs 0 image
+from_is bluebanquise "a clone of bluebanquise, PACKS_FROM=user_interface"
+for from in '' bluebanquise; do
+  PACKS_FROM="$from" PACKS_DIR="$ui_clone" packs 0 image
+  expect_calls "a clone of user_interface, PACKS_FROM=$from" "$(build_packs "$bluebanquise/infrastructure" "$ui_clone/collections/management" "$ui_packs_tag")" "$build_node"
+  from_is user_interface "a clone of user_interface, PACKS_FROM=$from"
 done
 
-# 3. A PACKS_DIR that is no clone, or that lacks one of the two collections, stops before any docker
-#    call and names the file it misses.
-for missing in management infrastructure; do
-  partial="$dir/without-$missing"
-  cp -R "$clone" "$partial"
-  rm "$partial/collections/$missing/galaxy.yml"
-  for cmd in image up; do
-    PACKS_DIR="$partial" packs 1 "$cmd"
-    grep -qxF "lab-packs: $partial/collections/$missing/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" "$dir/out" || fail "a clone without $missing, $cmd: no message"
-    no_docker "a clone without $missing, $cmd"
-  done
-done
+# 3. A PACKS_DIR that is no clone stops before any docker call and names the file it misses.
 PACKS_DIR=/nowhere packs 1 image
-grep -qF "lab-packs: /nowhere/collections/management/galaxy.yml not found" "$dir/out" || fail "PACKS_DIR=/nowhere: no message"
+grep -qxF "lab-packs: /nowhere/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise or of user_interface" "$dir/out" || fail "PACKS_DIR=/nowhere: no message"
 no_docker "PACKS_DIR=/nowhere"
 
 # 4. up: the packs, their nodes and the BMCs only, then the probe daemon and the workers of Operation
@@ -177,6 +209,8 @@ done
 FAKE_PS="$here" packs 0 up
 up_calls "up, this worktree's packs running" "$up_files"
 # With a clone, its probe scripts are mounted, read-only.
+PACKS_DIR="$clone" packs 0 image site
+expect_calls "image site with PACKS_DIR: the clone alone" "$(build_packs "$clone/collections/infrastructure" "$clone/collections/management")" "$build_node" "$build_site"
 PACKS_DIR="$clone" packs 0 up
 up_calls "up with PACKS_DIR" "$up_files -f lab/packs/compose.clone.yml"
 [ "$(cut -d' ' -f4 "$FAKE_ENV" | sort -u)" = "$clone/collections/management/roles/bluebanquise_supervision/files/probes" ] || fail "up with PACKS_DIR: the probes are not the clone's"
@@ -187,18 +221,22 @@ FAKE_PS=/elsewhere/bbui-ui packs 1 up
 grep -qxF "lab-packs-up: the real packs of /elsewhere/bbui-ui are running: run make lab-packs-down there first" "$dir/out" || fail "another worktree's packs run: no message naming it"
 no_docker "another worktree's packs run"
 
-# 6. down: nothing of the project is left, a runner included, even when PACKS_DIR is wrong.
-PACKS_DIR=/nowhere packs 0 down
+# 6. down: nothing of the project is left, a runner included, even when PACKS_DIR or PACKS_FROM is wrong.
+#    compose.yml asks for the runner's variables all the same.
+PACKS_FROM=elsewhere PACKS_DIR=/nowhere packs 0 down
+from_is bluebanquise "down"
 expect_calls "down" "compose -p $project $up_files --profile runner down --volumes --remove-orphans"
 
 # 7. clean-image leaves the site's image, which lab-image owns.
 packs 0 clean-image
-expect_calls "clean-image" "image rm $packs_tag $node_tag"
+expect_calls "clean-image" "image rm $packs_tag $ui_packs_tag $node_tag"
 grep -q '^	-lab/packs/packs\.sh clean-image$' Makefile || fail "make clean-lab-packs fails when an image does not exist"
 
-# 8. One place holds the pinned commit.
-named=$(git grep --untracked -l dfaa2f15db1d -- lab Makefile || true)
-[ "$named" = lab/packs/packs.sh ] || fail "the pinned commit is in: $named"
+# 8. One place holds the pinned commits.
+for pinned_commit in dfaa2f15db1d 31b159c62f0e e98d9a075645 cc761228a823; do
+  named=$(git grep --untracked -l "$pinned_commit" -- lab Makefile || true)
+  [ "$named" = lab/packs/packs.sh ] || fail "the pinned commit $pinned_commit is in: $named"
+done
 
 # 9. The published port is the up project's only, on 127.0.0.1.
 grep -q '^ *ports:' lab/packs/compose.yml && fail "compose.yml publishes a port"
@@ -206,7 +244,10 @@ grep -q '^ *ports:' lab/packs/compose.yml && fail "compose.yml publishes a port"
 
 # 10. test: a clean start, since a run killed outright leaves its containers and its faults; both sides
 #     up; the requests; the logs of both sides and of the BMCs; the report; then down, whatever happened.
-project="bbui-lab-packs-$hash"
+#     One repository here: section 14 has the two at once.
+export PACKS_FROM=bluebanquise
+folder="$results/bluebanquise"
+project="bbui-lab-packs-$hash-bluebanquise"
 compose="compose -p $project -f lab/packs/compose.yml"
 down="$compose --profile runner down --volumes --remove-orphans"
 up="$compose up -d --wait --wait-timeout 60"
@@ -217,12 +258,12 @@ logs_bmc="$compose logs --no-color --no-log-prefix bmc"
 logs_site="$compose logs --no-color --no-log-prefix site"
 report="$compose run --rm runner node lab/packs/report.ts dist-lab/packs"
 whole=("$down" "$up" "$ask" "$running" "$logs_packs" "$logs_bmc" "$logs_site" "$report" "$down")
-mkdir -p "$results"
-: > "$results/old.json"
+mkdir -p "$folder"
+: > "$folder/old.json"
 packs 0 test
 expect_calls "test: the whole run" "${whole[@]}"
-[ ! -e "$results/old.json" ] || fail "test: the results of the last run are still there"
-[ "$(cat "$results"/{packs,bmc,site}.log)" = "$(printf 'the log of %s\n' packs bmc site)" ] || fail "test: the logs are not kept"
+[ ! -e "$folder/old.json" ] || fail "test: the results of the last run are still there"
+[ "$(cat "$folder"/{packs,bmc,site}.log)" = "$(printf 'the log of %s\n' packs bmc site)" ] || fail "test: the logs are not kept"
 FAKE_REPORT_STATUS=1 packs 1 test
 expect_calls "test, the report fails: down all the same" "${whole[@]}"
 FAKE_ASK_STATUS=1 packs 1 test
@@ -261,6 +302,9 @@ FAKE_DOWN_STATUS=1 packs 1 test
 grep -qF "could not tear down $project" "$dir/out" || fail "test, down fails: no message naming $project"
 PACKS_DIR="$clone" packs 0 test
 grep -qF "$compose -f lab/packs/compose.clone.yml up -d --wait" "$FAKE_LOG" || fail "test with PACKS_DIR: the clone's probes are not mounted"
+source_is "the clone at $clone, read as bluebanquise, not a pinned commit" "test with PACKS_DIR"
+PACKS_DIR="$ui_clone" packs 0 test
+source_is "the clone at $ui_clone, read as user_interface, not a pinned commit" "test with PACKS_DIR, a clone of user_interface"
 PACKS_DIR=/nowhere packs 1 test
 no_docker "PACKS_DIR=/nowhere test"
 
@@ -305,10 +349,66 @@ kill -TERM -- "-$run"
 wait_for "packs.sh to end after a second TERM" ended || exit 1
 [ "$(grep -cxF "$down" "$FAKE_LOG")" -eq 3 ] && [ "$(tail -n 1 "$FAKE_LOG")" = "$down" ] || fail "a second TERM during the teardown cuts it short"
 
-# 14. An up that fails says how to remove what it left.
+# 14. test, both repositories at once: the whole run of each, their reports one after the other, and
+#     the failure of one kept.
+unset PACKS_FROM
+both_projects() { # <what>: each project has made the calls of a whole run, in order
+  local from
+  for from in bluebanquise user_interface; do
+    [ "$(grep -F "compose -p bbui-lab-packs-$hash-$from " "$FAKE_LOG")" = "$(printf '%s\n' "${whole[@]//-bluebanquise /-$from }")" ] || fail "$1: not the whole run of $from"
+  done
+  [ "$(wc -l < "$FAKE_LOG")" -eq $((2 * ${#whole[@]})) ] || fail "$1: other docker calls"
+}
+packs 0 test
+both_projects "test, both"
+[ "$(cut -d' ' -f1,5 "$FAKE_ENV" | sort -u)" = "$(printf '%s\n' "$packs_tag bluebanquise" "$ui_packs_tag user_interface")" ] || fail "test, both: an image or what the runner is told is not its repository's"
+for from in bluebanquise user_interface; do
+  [ "$(cat "$results/$from/packs.log")" = "the log of packs" ] || fail "test, both: the results of $from are not in their folder"
+done
+FAKE_REPORT_STATUS=3 packs 3 test
+both_projects "test, both, the reports fail"
+FAKE_FAILS=user_interface packs 1 test
+both_projects "test, both, user_interface fails"
+FAKE_FAILS=bluebanquise packs 1 test
+both_projects "test, both, bluebanquise fails"
+LAB_PACKS_RESULTS=lab packs 1 test
+no_docker "test, both, LAB_PACKS_RESULTS=lab"
+# TERM: both are stopped, and take their containers down before the script ends.
+: > "$FAKE_LOG"
+FAKE_BLOCK=run FAKE_RELEASE="$dir/both" lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
+run=$!
+pids+=("$run")
+both_ask() { [ "$(grep -c 'node lab/packs/ask.ts$' "$FAKE_LOG")" -eq 2 ]; }
+wait_for "both runners to start" both_ask || exit 1
+kill -TERM "$run"
+wait_for "packs.sh to end after TERM, both repositories running" ended || exit 1
+code=0
+wait "$run" || code=$?
+[ "$code" -eq 143 ] || fail "TERM, both: exits $code"
+for from in bluebanquise user_interface; do
+  [ "$(grep -F "compose -p bbui-lab-packs-$hash-$from " "$FAKE_LOG" | tail -n 1)" = "${down//-bluebanquise /-$from }" ] || fail "TERM, both: $from is not down"
+done
+grep -qF report.ts "$FAKE_LOG" && fail "TERM, both: a report runs"
+[ ! -s "$dir/err" ] || fail "TERM, both: something on stderr: $(cat "$dir/err")"
+# The same, and what they started cannot be removed: the terminal says it, not the logs alone.
+: > "$FAKE_LOG"
+FAKE_BLOCK=run FAKE_RELEASE="$dir/both-left" FAKE_LAST_DOWN_STATUS=1 lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
+run=$!
+pids+=("$run")
+wait_for "both runners to start" both_ask || exit 1
+kill -TERM "$run"
+wait_for "packs.sh to end after TERM, its teardowns failing" ended || exit 1
+code=0
+wait "$run" || code=$?
+[ "$code" -eq 143 ] || fail "TERM, both, down fails: exits $code"
+for from in bluebanquise user_interface; do
+  grep -qF "lab-packs: could not tear down bbui-lab-packs-$hash-$from " "$dir/err" || fail "TERM, both, down fails: no message naming the project of $from"
+done
+
+# 15. An up that fails says how to remove what it left.
 : > "$FAKE_LOG"
 if FAKE_UP_STATUS=1 lab/packs/packs.sh up > "$dir/out" 2>&1; then fail "a failed up exits 0"; fi
 grep -q "make lab-packs-down removes" "$dir/out" || fail "a failed up does not name make lab-packs-down"
 
-[ "$status" -eq 0 ] && echo "ok: lab/packs/packs.sh builds the pinned commit or a clone, keeps one worktree on the port, and tears a comparison down on every exit"
+[ "$status" -eq 0 ] && echo "ok: lab/packs/packs.sh builds the pinned commits or a clone, compares with both repositories at once, keeps one worktree on the port, and tears a comparison down on every exit"
 exit "$status"

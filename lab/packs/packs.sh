@@ -5,8 +5,9 @@
 #   test  The comparison (make lab-packs): the real packs, their nodes and the lab's site under a
 #         project of this worktree's own, the same requests to both sides (ask.ts), the logs of both
 #         and of the BMCs, the report (report.ts), then everything down, whatever happened. What each
-#         side gave stays in dist-lab/packs/, or in LAB_PACKS_RESULTS, another folder under dist-lab/.
-#         It also fails when the packs or the BMCs have stopped, even with every answer in.
+#         side gave stays in dist-lab/packs/<repository>/, or in that folder of LAB_PACKS_RESULTS,
+#         another one under dist-lab/. It also fails when the packs or the BMCs have stopped, even with
+#         every answer in.
 #   up    The real packs, their three nodes and the BMCs, without the lab's side (make lab-packs-up),
 #         on 127.0.0.1:18180, one per machine. The probe daemon and the workers of Operation and of
 #         Slurm start once the nodes answer.
@@ -14,15 +15,24 @@
 #   clean-image The packs' and the nodes' images removed (make clean-lab-packs). The site's is
 #         lab-image's.
 #
-# PACKS_DIR=<clone of bluebanquise> builds from that clone instead of the pinned commit, and mounts
-# its probe scripts.
+# The packs come from two repositories, which count the same: bluebanquise/bluebanquise, which the sites
+# install, and bluebanquise/user_interface, where they are developed. The comparison takes both, side by
+# side. PACKS_FROM=bluebanquise or PACKS_FROM=user_interface takes one, and PACKS_DIR=<clone of either>
+# that clone instead of a pinned commit, with its probe scripts mounted. `up` has one port, so one
+# repository: bluebanquise unless they say otherwise.
 #
 # The host needs docker and git.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-# The one place that names the commit of bluebanquise/bluebanquise. Moving it: README, "The real packs".
+# The one place that names the commits, of the two repositories and of the collections below. Moving
+# them: README, "The real packs".
 PACKS_COMMIT=dfaa2f15db1d652fd3c0d881b120425c1ef31113
+USER_INTERFACE_COMMIT=31b159c62f0e053acbf1383b2d41ad924aa8eb82
+# The public collections that the roles use, at the commit of a release: ansible.posix 2.2.2 and
+# community.general 14.1.0. From GitHub as the packs, not from Ansible Galaxy, which can be down for days.
+ANSIBLE_POSIX_COMMIT=e98d9a0756458be1ac710988498000973889075c
+COMMUNITY_GENERAL_COMMIT=cc761228a823927e5e9e85a6d8b0683aa0269ddd
 
 # The containers carry this path (org.bluebanquise-ui.lab.worktree).
 LAB_WORKTREE=$(pwd -P)
@@ -30,42 +40,65 @@ LAB_UID=$(id -u)
 LAB_GID=$(id -g)
 # One tag per worktree for each image, as in lab/lab.sh, which names the site's.
 worktree_hash=$(printf '%s' "$LAB_WORKTREE" | git hash-object --stdin | cut -c1-8)
-LAB_PACKS_IMAGE=${LAB_PACKS_IMAGE:-bluebanquise-ui-lab-packs:$worktree_hash}
 LAB_PACKS_NODE_IMAGE=${LAB_PACKS_NODE_IMAGE:-bluebanquise-ui-lab-packs-node:$worktree_hash}
 LAB_SITE_IMAGE=${LAB_SITE_IMAGE:-bluebanquise-ui-lab-site:$worktree_hash}
 LAB_PACKS_RESULTS=${LAB_PACKS_RESULTS:-dist-lab/packs}
-# The first line of the report.
-LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
-export LAB_PACKS_RESULTS LAB_PACKS_SOURCE
-export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_IMAGE LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE
+export LAB_WORKTREE LAB_UID LAB_GID LAB_PACKS_NODE_IMAGE LAB_SITE_IMAGE LAB_PACKS_RESULTS
 
-# The folder of the two collections the image installs, and the compose file that a clone adds.
-collections=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections
+repositories=(bluebanquise user_interface)
 clone_file=()
-# Reads PACKS_DIR, for the commands that build or start the packs. Empty is unset: make exports it.
-use_clone() {
-  [ -n "${PACKS_DIR:-}" ] || return 0
-  local collection
-  for collection in management infrastructure; do
-    if [ ! -f "$PACKS_DIR/collections/$collection/galaxy.yml" ]; then
-      echo "lab-packs: $PACKS_DIR/collections/$collection/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise" >&2
+# Sets what depends on the repository: the two collections the image installs, `infrastructure` being in
+# bluebanquise only, and what compose.yml reads. LAB_PACKS_FROM is what the runner expects of the packs,
+# LAB_PACKS_SOURCE the first line of the report. Reads PACKS_DIR: empty is unset, as make exports it.
+use_source() { # <repository>
+  LAB_PACKS_FROM=$1
+  local bluebanquise=https://github.com/bluebanquise/bluebanquise.git#$PACKS_COMMIT:collections
+  infrastructure=$bluebanquise/infrastructure
+  case "$1" in
+    bluebanquise)
+      management=$bluebanquise/management
+      LAB_PACKS_SOURCE="bluebanquise ${PACKS_COMMIT:0:8}"
+      ;;
+    user_interface)
+      management=https://github.com/bluebanquise/user_interface.git#$USER_INTERFACE_COMMIT:collections/management
+      LAB_PACKS_SOURCE="user_interface ${USER_INTERFACE_COMMIT:0:8}"
+      ;;
+    *)
+      echo "lab-packs: PACKS_FROM must be bluebanquise or user_interface: $1" >&2
       exit 1
-    fi
-  done
-  collections=$(cd "$PACKS_DIR/collections" && pwd -P)
-  PACKS_PROBES=$collections/management/roles/bluebanquise_supervision/files/probes
-  LAB_PACKS_SOURCE="the clone at $(cd "$PACKS_DIR" && pwd -P), not the pinned commit"
+      ;;
+  esac
+  [ -z "${PACKS_DIR:-}" ] || use_clone
+  LAB_PACKS_IMAGE=bluebanquise-ui-lab-packs:$worktree_hash-$LAB_PACKS_FROM
+  LAB_PACKS_FOLDER=$LAB_PACKS_RESULTS/$LAB_PACKS_FROM
+  export LAB_PACKS_FROM LAB_PACKS_SOURCE LAB_PACKS_IMAGE LAB_PACKS_FOLDER
+}
+# Whether nothing names one repository: the comparison then takes both.
+both() { [ -z "${PACKS_FROM:-}${PACKS_DIR:-}" ]; }
+# The clone says which of the two it is: user_interface has no collections/infrastructure, and the
+# pinned one is used.
+use_clone() {
+  if [ ! -f "$PACKS_DIR/collections/management/galaxy.yml" ]; then
+    echo "lab-packs: $PACKS_DIR/collections/management/galaxy.yml not found: PACKS_DIR must be a clone of bluebanquise or of user_interface" >&2
+    exit 1
+  fi
+  local clone
+  clone=$(cd "$PACKS_DIR" && pwd -P)
+  management=$clone/collections/management
+  if [ -d "$clone/collections/infrastructure" ]; then
+    infrastructure=$clone/collections/infrastructure
+    LAB_PACKS_FROM=bluebanquise
+  else
+    LAB_PACKS_FROM=user_interface
+  fi
+  PACKS_PROBES=$management/roles/bluebanquise_supervision/files/probes
+  LAB_PACKS_SOURCE="the clone at $clone, read as $LAB_PACKS_FROM, not a pinned commit"
   export PACKS_PROBES
   clone_file=(-f lab/packs/compose.clone.yml)
 }
 
 up_project="bbui-lab-packs-$worktree_hash-up"
 up=(docker compose -p "$up_project" -f lab/packs/compose.yml -f lab/packs/compose.up.yml)
-
-project="bbui-lab-packs-$worktree_hash"
-compose=(docker compose -p "$project" -f lab/packs/compose.yml)
-# With the runner's profile, so that a runner a signal left behind goes too.
-compose_down=("${compose[@]}" --profile runner down --volumes --remove-orphans)
 
 # The compose client still running, if a signal cut its wait short, and spawn: as in lab/lab.sh.
 child=
@@ -78,15 +111,55 @@ spawn() {
   return "$status"
 }
 
-packs_test() {
-  # Emptied below: nothing but a folder right under dist-lab/ may be.
-  if [[ ! "$LAB_PACKS_RESULTS" =~ ^dist-lab/[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
-    echo "lab-packs: LAB_PACKS_RESULTS must be a folder under dist-lab/, as dist-lab/packs: $LAB_PACKS_RESULTS" >&2
-    exit 1
-  fi
-  rm -rf "$LAB_PACKS_RESULTS"
-  # docker would create it as root, and the runner could not write there.
+# Before anything is emptied: nothing but a folder right under dist-lab/ may be.
+check_results() {
+  [[ ! "$LAB_PACKS_RESULTS" =~ ^dist-lab/[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || return 0
+  echo "lab-packs: LAB_PACKS_RESULTS must be a folder under dist-lab/, as dist-lab/packs: $LAB_PACKS_RESULTS" >&2
+  exit 1
+}
+
+# The comparison with each repository, both at once: each is a run of this script, with a project, an
+# image and a folder of its own. What they say comes once they have ended, one after the other.
+runs=()
+packs_test_both() {
+  check_results
   mkdir -p "$LAB_PACKS_RESULTS"
+  trap 'stop_runs 130' INT
+  trap 'stop_runs 143' TERM
+  echo "lab-packs: comparing with ${repositories[*]} at once, the reports come at the end"
+  local repository i code status=0
+  for repository in "${repositories[@]}"; do
+    PACKS_FROM=$repository lab/packs/packs.sh test > "$LAB_PACKS_RESULTS/$repository.log" 2>&1 &
+    runs+=("$!")
+  done
+  for i in "${!runs[@]}"; do
+    code=0
+    wait "${runs[i]}" || code=$?
+    cat "$LAB_PACKS_RESULTS/${repositories[i]}.log"
+    [ "$code" -eq 0 ] || status=$code
+  done
+  exit "$status"
+}
+# A signal stops both, and waits: each takes its containers down. TERM, since a command in the
+# background ignores Ctrl-C.
+stop_runs() {
+  trap '' INT TERM
+  kill -TERM "${runs[@]}" 2> /dev/null || true
+  wait || true
+  # What may be left on the machine: a report would have shown their logs, and none runs.
+  grep -hF 'lab-packs: could not tear down' "$LAB_PACKS_RESULTS"/{bluebanquise,user_interface}.log >&2 || true
+  exit "$1"
+}
+
+packs_test() {
+  check_results
+  rm -rf "$LAB_PACKS_FOLDER"
+  # docker would create it as root, and the runner could not write there.
+  mkdir -p "$LAB_PACKS_FOLDER"
+  project="bbui-lab-packs-$worktree_hash-$LAB_PACKS_FROM"
+  compose=(docker compose -p "$project" -f lab/packs/compose.yml)
+  # With the runner's profile, so that a runner a signal left behind goes too.
+  compose_down=("${compose[@]}" --profile runner down --volumes --remove-orphans)
   compose+=("${clone_file[@]}")
   trap test_down EXIT
   trap 'exit 130' INT
@@ -105,19 +178,19 @@ packs_test() {
   fi
   spawn "${compose[@]}" run --rm runner node lab/packs/ask.ts || status=$?
   still_running || stopped=1
-  "${compose[@]}" logs --no-color --no-log-prefix packs > "$LAB_PACKS_RESULTS/packs.log"
-  "${compose[@]}" logs --no-color --no-log-prefix bmc > "$LAB_PACKS_RESULTS/bmc.log"
-  "${compose[@]}" logs --no-color --no-log-prefix site > "$LAB_PACKS_RESULTS/site.log"
+  "${compose[@]}" logs --no-color --no-log-prefix packs > "$LAB_PACKS_FOLDER/packs.log"
+  "${compose[@]}" logs --no-color --no-log-prefix bmc > "$LAB_PACKS_FOLDER/bmc.log"
+  "${compose[@]}" logs --no-color --no-log-prefix site > "$LAB_PACKS_FOLDER/site.log"
   # After a side that stopped too: the report says what is missing.
   spawn "${compose[@]}" run --rm runner node lab/packs/report.ts dist-lab/packs || status=$?
   # Last, or the report would hide it. It fails nothing: a refused call that changes an answer is in
   # the report.
-  if [ -s "$LAB_PACKS_RESULTS/bmc.log" ]; then
+  if [ -s "$LAB_PACKS_FOLDER/bmc.log" ]; then
     echo "lab-packs: the log of the BMCs is not empty. They write the calls that they refuse (upstream may ask for something new) and their own errors:" >&2
-    cat "$LAB_PACKS_RESULTS/bmc.log" >&2
+    cat "$LAB_PACKS_FOLDER/bmc.log" >&2
   fi
   local refused
-  refused=$(grep -F 'lab-slurm: refused' "$LAB_PACKS_RESULTS/packs.log" || true)
+  refused=$(grep -F 'lab-slurm: refused' "$LAB_PACKS_FOLDER/packs.log" || true)
   if [ -n "$refused" ]; then
     echo "lab-packs: Slurm's stand-in commands have refused command lines (upstream may ask for something new):" >&2
     echo "$refused" >&2
@@ -193,25 +266,46 @@ packs_up() {
   echo "  docker compose -p $up_project exec packs sh -c 'mkdir -p /faults/c001 && echo job > /faults/c001/slurm'"
 }
 
+build_packs() { # <repository>
+  use_source "$1"
+  local ansible=https://github.com/ansible-collections
+  docker build -t "$LAB_PACKS_IMAGE" \
+    --build-context "ansible-posix=$ansible/ansible.posix.git#$ANSIBLE_POSIX_COMMIT" \
+    --build-context "community-general=$ansible/community.general.git#$COMMUNITY_GENERAL_COMMIT" \
+    --build-context "infrastructure=$infrastructure" \
+    --build-context "management=$management" \
+    lab/packs/image
+}
+one=${PACKS_FROM:-bluebanquise}
 case "${1:-}" in
   image)
-    use_clone
-    docker build -t "$LAB_PACKS_IMAGE" --build-context "collections=$collections" lab/packs/image
+    if [ "${2:-}" = site ] && both; then
+      for repository in "${repositories[@]}"; do build_packs "$repository"; done
+    else
+      build_packs "$one"
+    fi
     docker build -t "$LAB_PACKS_NODE_IMAGE" lab/packs/node
     if [ "${2:-}" = site ]; then docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .; fi
     ;;
   test)
-    use_clone
+    if both; then packs_test_both; fi
+    use_source "$one"
     packs_test
     ;;
   up)
-    use_clone
+    use_source "$one"
     packs_up
     ;;
-  # With the runner's profile: a runner that a signal left would keep both networks.
-  down) "${up[@]}" --profile runner down --volumes --remove-orphans ;;
-  # docker removes the one that exists and exits 1 when the other does not.
-  clean-image) docker image rm "$LAB_PACKS_IMAGE" "$LAB_PACKS_NODE_IMAGE" ;;
+  # Whatever is up: compose.yml wants its variables all the same. With the runner's profile: a runner
+  # that a signal left would keep both networks.
+  down)
+    PACKS_DIR='' use_source bluebanquise
+    "${up[@]}" --profile runner down --volumes --remove-orphans
+    ;;
+  # docker removes those that exist and exits 1 when one does not.
+  clean-image)
+    docker image rm "${repositories[@]/#/bluebanquise-ui-lab-packs:$worktree_hash-}" "$LAB_PACKS_NODE_IMAGE"
+    ;;
   *)
     echo "usage: lab/packs/packs.sh image [site] | test | up | down | clean-image" >&2
     exit 2

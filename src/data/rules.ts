@@ -54,5 +54,10 @@ export function hasHiddenError(
 /** Whether the pack runs a probe over SSH, on the host itself, and not on the management host. */
 export const runsOverSsh = (probe: string) => probe.startsWith('ssh_');
 
-/** Whether an on-fail command drains the host's Slurm node. */
-export const drainsNode = (command: string) => /\bscontrol\b.*\bstate=["']?drain/i.test(command);
+/**
+ * Whether an on-fail command drains the host's Slurm node: with scontrol, or with the command of the
+ * Slurm pack, which Supervision's README gives since the packs of `user_interface`.
+ */
+export const drainsNode = (command: string) =>
+  /\bscontrol\b.*\bstate=["']?drain/i.test(command) ||
+  /\bbluebanquise-slurm-node["']?\s+drain\s/.test(command);
