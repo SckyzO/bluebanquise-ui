@@ -1,0 +1,75 @@
+{
+  "host": "c017",
+  "groups": [
+    {
+      "name": "fn_compute",
+      "hosts": 4
+    },
+    {
+      "name": "hw_supermicro_as2125",
+      "hosts": 4
+    },
+    {
+      "name": "os_rocky9",
+      "hosts": 6
+    }
+  ],
+  "probes": {
+    "check_bmc": {
+      "value": null,
+      "group": "hw_supermicro_as2125",
+      "overrides": []
+    },
+    "ssh_check_disk_smart": {
+      "value": null,
+      "group": "os_rocky9",
+      "overrides": []
+    },
+    "ssh_check_dmesg_errors": {
+      "value": "crit",
+      "group": "os_rocky9",
+      "overrides": []
+    },
+    "ssh_check_fs_usage": {
+      "value": "/ 90",
+      "group": "fn_compute",
+      "overrides": [
+        {
+          "group": "os_rocky9",
+          "value": "/ 95"
+        }
+      ]
+    },
+    "ssh_check_ib_errors": {
+      "value": null,
+      "group": "fn_compute",
+      "overrides": []
+    },
+    "ssh_check_mce_errors": {
+      "value": null,
+      "group": "os_rocky9",
+      "overrides": []
+    },
+    "ssh_check_ram_ecc_errors": {
+      "value": null,
+      "group": "os_rocky9",
+      "overrides": []
+    },
+    "ssh_check_services": {
+      "value": "sshd,slurmd",
+      "group": "fn_compute",
+      "overrides": []
+    }
+  },
+  "drift_check": {
+    "value": true,
+    "group": "os_rocky9",
+    "overrides": []
+  },
+  "actions": {},
+  "ssh_username": {
+    "value": "root",
+    "group": "os_rocky9",
+    "overrides": []
+  }
+}

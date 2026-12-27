@@ -5,7 +5,7 @@ import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type { Board, InventoryHost, PackId, Snapshot } from '../data/model';
+import type { Board, HostRead, InventoryHost, PackId, Snapshot } from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -14,14 +14,18 @@ import {
   fromWire,
   type Refresh,
 } from '../data/normalize';
-import { NO_PARTS, type Part } from '../data/normalize/parts';
+import { addressesOf } from '../data/normalize/federator';
+import { isSilence, NO_PARTS, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
+import { isSilent } from '../data/packs';
 import { ReadError } from '../data/readError';
 import type { Actions, DataSource, StoreActions } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
+import { createConsoles } from './console';
 import { createGate } from './gate';
-import type { Http } from './http';
+import { createHosts, type OwnParts } from './hosts';
+import { READ_TIMEOUT_MS, type Http } from './http';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
@@ -101,7 +105,7 @@ const FEED_CAPS = { events: 400, notifications: 40 };
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
-/** Ticks further apart than this: the machine slept, or the browser held the page still. */
+/** A page that ran nothing for longer: the machine slept, or the browser held the page still. */
 const ASLEEP_MS = 30_000;
 /**
  * How many requests to Prometheus are out at once: the questions of the pages and every read of it
@@ -116,6 +120,17 @@ const PACKS = ['supervision', 'operation', 'slurm'] as const satisfies readonly 
 const jobsOf = (part: Part<JobList>): Part<PackJob[]> =>
   part.data === null ? part : { ...part, data: part.data.jobs };
 
+/** What `compute` makes of the last answer of a read, once per answer; null before the first. */
+function ofAnswer<T, R>(poller: Poller<T>, compute: (data: T) => R): () => R | null {
+  let last: { data: T; made: R } | null = null;
+  return () => {
+    const { data } = poller.part();
+    if (data === null) return null;
+    if (last?.data !== data) last = { data, made: compute(data) };
+    return last.made;
+  };
+}
+
 /** On a copy: a listener that leaves and comes back meanwhile would be called without end. */
 function tell(listeners: ReadonlySet<() => void>) {
   for (const listener of [...listeners]) if (listeners.has(listener)) listener();
@@ -125,7 +140,8 @@ function tell(listeners: ReadonlySet<() => void>) {
  * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
  * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
  * are read for them alone. The lists of a pack are read once its summary has answered, and only for
- * a role that may read them. A refused login ends everything, until the page loads anew.
+ * a role that may read them, and so are the routes of a host and its console, while a page watches
+ * them. A refused login ends everything, until the page loads anew.
  */
 export function createLiveSource({
   basePath,
@@ -184,11 +200,19 @@ export function createLiveSource({
   const prometheusAlerts = poll(reads.prometheusAlerts, fromPrometheus);
   const gpus = poll(reads.gpus, fromPrometheus);
 
-  const pollSummary = (pack: PackId) =>
-    poll(reads.summaries[pack], packs(pack, { first: true }), {
-      confirmAbsent: true,
-      changed: () => summaryRead(pack),
-    });
+  /** How many times the summary of each pack was asked: which question an answer is to. */
+  const questions: Record<PackId, number> = { supervision: 0, operation: 0, slurm: 0 };
+  function pollSummary(pack: PackId) {
+    const from = packs(pack, { first: true });
+    const counted: Http = {
+      json(name, url, check, signal) {
+        questions[pack] += 1;
+        return from.json(name, url, check, signal);
+      },
+    };
+    const changed = () => summaryRead(pack);
+    return poll(reads.summaries[pack], counted, { confirmAbsent: true, changed });
+  }
   const pollList = <T>(pack: PackId, read: Read<T>) =>
     poll(read, packs(pack), { confirmAbsent: true });
   const summaries: Record<PackId, Poller<SummaryV1>> = {
@@ -225,12 +249,53 @@ export function createLiveSource({
   });
   const pollers: Poller<unknown>[] = [...always, ...whileShown, ...allLists, alertRules];
 
+  /** The watchers of hosts and the readers of consoles: the source runs for them too. */
+  const followers = new Set<object>();
+  const knownHosts = ofAnswer(hosts, (list) => new Set(list.hosts.map(({ host }) => host)));
+  const hasHost = (name: string) => knownHosts()?.has(name) ?? true;
+  const probed = ofAnswer(supervisionHosts, (list) => new Map(list.hosts.map((h) => [h.host, h])));
+  const hostReads = createHosts({
+    routes: reads.hostRoutes,
+    packs,
+    clock,
+    now,
+    changed: answered,
+    ready: (server, host) => (server === 'cluster' || isThere(server)) && hasHost(host),
+    said(host) {
+      const state = given.supervision.data?.hosts[host]?.state;
+      const listed = probed()?.get(host);
+      return {
+        ...(state && { state }),
+        ...(listed && { checks: JSON.stringify([listed.latched, listed.failed]) }),
+      };
+    },
+  });
+  const consoles = createConsoles({
+    route: reads.console,
+    http: packs('operation'),
+    // Not before the list has answered: the reader of an unknown host must hear nothing.
+    isKnown: (host) => knownHosts()?.has(host) ?? false,
+    clock,
+    now,
+  });
+
   /**
    * The summary of each pack, as the snapshot reads it. Once a 404 has said that a pack is not
    * installed, it stays so while nothing answers in its place: a proxy that hiccups does not make a
    * pack.
    */
   const given: Record<PackId, Part<SummaryV1>> = { ...NO_PARTS.summaries };
+
+  /**
+   * `at` is the site's time when a hidden tab or a machine that slept stopped the reads, for the
+   * packs that answered until then: their hosts are judged at that time, not at `now`, until the
+   * summary answers or is silent. Else they would all be gray on return, for the second the packs
+   * take, or until the network of a laptop is back. `question` is the last one asked before the
+   * last pause: its answer or its silence says nothing of the time since. `shownMs` is how long the
+   * tab has been shown since, in all: a look too short for an answer or a failure must not keep the
+   * states for ever.
+   */
+  const keptStates = new Map<PackId, { at: number; question: number; shownMs: number }>();
 
   /** Stops these reads, and drops what they gave: it must not come back as fresh. */
   function drop(gone: Poller<unknown>[]) {
@@ -242,18 +307,35 @@ export function createLiveSource({
 
   /** After each answer and each failure of a summary. */
   function summaryRead(pack: PackId) {
+    // First: after a sleep it asks the next question.
+    const question = questions[pack];
+    awake();
     const before = given[pack];
     const part = summaries[pack].part();
     const { data, failure } = part;
+    const kept = keptStates.get(pack);
+    if (kept) {
+      const since = question - kept.question;
+      // A failure keeps the data it had, and so does a lone 404: other data is an answer.
+      const isAnswer = data !== before.data;
+      const isRefusal = failure !== null && (!isSilence(failure.kind) || failure.refusedLogin);
+      const isOver = isAnswer ? since > 0 : isSilent(part) && (since > 1 || isRefusal);
+      if (isOver) keptStates.delete(pack);
+      else if (isAnswer) summaries[pack].refresh();
+    }
     if (isAbsent(before) && failure?.kind === 'down' && !failure.refusedLogin) return;
     given[pack] = part;
     if (isAbsent(part)) {
       drop(lists[pack]);
+      hostReads.drop(pack);
+      if (pack === 'operation') consoles.drop();
       // It goes on: a pack installed later appears by itself.
       summaries[pack].forget();
     } else {
       // The lists of a pack that has just answered. The others run.
       for (const poller of wanted()) poller.start();
+      // One failure of the summary is enough: a host may have met two in the same outage.
+      if (failure === null && before.failure !== null) hostReads.retry(pack);
       // Its list, read less often, would contradict it until then. It is not read here while it
       // waits for its turn: the pack answers one read at a time, so it leaves after this one.
       if (pack === 'supervision' && before.data && data && hostsChanged(before.data, data)) {
@@ -299,7 +381,8 @@ export function createLiveSource({
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
-    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone);
+    const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
+    const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
     return feed.observe({ ...read, ruleAlerts, unreached, board: NO_BOARD });
   }
 
@@ -317,12 +400,17 @@ export function createLiveSource({
   const sincePublished = () => Math.abs(clock.now() - published);
 
   function answered() {
+    // The first answer after a sleep can come before the tick.
+    awake();
+    // A pack that has just answered, or that says something else of a host.
+    runHostReads();
     changed = true;
     // Too soon after the last one, it is left to the tick.
     if (listeners.size > 0 && sincePublished() >= TICK_MS) publish();
   }
 
-  let lastTick = 0;
+  /** When the page last ran, on the browser's clock and in the site's time. */
+  let lastRun = { at: 0, siteAt: 0 };
   /** Stops the ticks and the watch of the tab; null while nothing runs. */
   let halt: (() => void) | null = null;
 
@@ -330,13 +418,28 @@ export function createLiveSource({
     halt?.();
     halt = null;
     for (const poller of pollers) poller.stop();
+    hostReads.stop();
+    consoles.stop();
+  }
+
+  /** Whether a pack is installed, and has answered. */
+  const isThere = (pack: PackId) => given[pack].data !== null && !isAbsent(given[pack]);
+
+  /** Runs or stops the reads of the hosts watched, as the tab, the role and the packs are now. */
+  function runHostReads() {
+    if (over.signal.aborted || !operates || hidden.now()) {
+      hostReads.stop();
+      consoles.stop();
+      return;
+    }
+    hostReads.start();
+    if (isThere('operation')) consoles.start();
   }
 
   /** The lists of the packs that have answered, for a role that may read them. */
   function listsToRead(): Poller<unknown>[] {
     if (!operates) return [];
-    const there = PACKS.filter((pack) => given[pack].data !== null && !isAbsent(given[pack]));
-    return there.flatMap((pack) => lists[pack]);
+    return PACKS.filter(isThere).flatMap((pack) => lists[pack]);
   }
 
   /** The reads that someone waits for, as the tab and the role are now. */
@@ -346,6 +449,9 @@ export function createLiveSource({
       ...(listeners.size > 0 ? always : []),
       ...(listeners.size > 0 && shown ? [...whileShown, ...listsToRead()] : []),
       ...(rulesListeners.size > 0 && shown ? [alertRules] : []),
+      // They say which hosts the site has, and whether the pack has routes to ask, though nobody
+      // listens to the snapshot.
+      ...(followers.size > 0 && shown ? [hosts, summaries.supervision, summaries.operation] : []),
     ];
   }
 
@@ -354,18 +460,62 @@ export function createLiveSource({
     for (const poller of pollers) if (!kept.includes(poller)) poller.stop();
   }
 
+  /** For the packs whose summary was being asked when the page last ran. */
+  function keepStates() {
+    if (listeners.size === 0) return;
+    for (const pack of PACKS) {
+      const question = questions[pack];
+      const kept = keptStates.get(pack);
+      // One kept already keeps its first time, and one known to be silent turns gray with its age.
+      if (kept) kept.question = question;
+      else if (!isSilent(given[pack])) {
+        keptStates.set(pack, { at: lastRun.siteAt, question, shownMs: 0 });
+      }
+    }
+  }
+
+  function runsNow() {
+    lastRun = { at: clock.now(), siteAt: now() };
+  }
+
+  const sinceRun = () => Math.abs(clock.now() - lastRun.at);
+  const hasSlept = () => sinceRun() > ASLEEP_MS;
+
+  /**
+   * In a tab shown since the page last ran: the states are kept for the time of one read, no more.
+   */
+  function countShown() {
+    if (hasSlept()) return;
+    for (const [pack, one] of keptStates) {
+      one.shownMs += sinceRun();
+      if (one.shownMs < READ_TIMEOUT_MS) continue;
+      keptStates.delete(pack);
+      changed = true;
+    }
+  }
+
+  /** Notes that the page runs, and reads everything after a sleep. */
+  function awake() {
+    if (!hidden.now()) countShown();
+    const slept = hasSlept();
+    // Before the time moves on.
+    if (slept) keepStates();
+    runsNow();
+    if (!slept) return;
+    for (const poller of pollers) poller.refresh();
+    hostReads.refresh();
+    consoles.refresh();
+  }
+
   function tick() {
     // Here and not when the last listener leaves: React lets go of a source and takes it again at
     // once, and the reads would start twice.
-    if (listeners.size + rulesListeners.size === 0) {
+    if (listeners.size + rulesListeners.size + followers.size === 0) {
       stop();
       return;
     }
     stopUnwanted();
-    const at = clock.now();
-    const slept = Math.abs(at - lastTick) > ASLEEP_MS;
-    lastTick = at;
-    if (slept) for (const poller of pollers) poller.refresh();
+    awake();
     if (listeners.size === 0) return;
     const since = sincePublished();
     // The next tick would be too late.
@@ -375,9 +525,14 @@ export function createLiveSource({
 
   function tabChanged() {
     stopUnwanted();
-    if (hidden.now()) return;
+    runHostReads();
+    if (hidden.now()) {
+      countShown();
+      keepStates();
+      return;
+    }
     // Everything is read now: the next tick has no sleep to make up for.
-    lastTick = clock.now();
+    runsNow();
     for (const poller of wanted()) poller.start();
     for (const poller of always) poller.refresh();
     // The charts are asked now too, up to the time of the snapshot, which can be of a minute ago,
@@ -389,7 +544,7 @@ export function createLiveSource({
   function start() {
     if (over.signal.aborted) return;
     if (halt === null) {
-      lastTick = clock.now();
+      runsNow();
       const stopTicks = clock.every(TICK_MS, tick);
       const unwatch = hidden.subscribe(tabChanged);
       halt = () => {
@@ -398,6 +553,18 @@ export function createLiveSource({
       };
     }
     for (const poller of wanted()) poller.start();
+    runHostReads();
+  }
+
+  /** For a new watcher; `leave` ends it. */
+  function follow(leave: () => void): () => void {
+    const follower = {};
+    followers.add(follower);
+    start();
+    return () => {
+      followers.delete(follower);
+      leave();
+    };
   }
 
   const mayOperate = () => session.get().role !== 'viewer';
@@ -421,6 +588,9 @@ export function createLiveSource({
     } else {
       operator.abort(notForViewers());
       drop(allLists);
+      for (const pack of PACKS) hostReads.drop(pack);
+      hostReads.drop('cluster');
+      consoles.drop();
     }
     answered();
   }
@@ -433,10 +603,27 @@ export function createLiveSource({
     read: reads.probeGroups,
   });
 
-  const hasHost = (name: string) => {
-    const { data } = hosts.part();
-    return data === null || data.hosts.some(({ host }) => host === name);
-  };
+  function readHost(name: string, own: OwnParts): HostRead {
+    if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
+    const host = snapshot.hosts.find((h) => h.name === name);
+    const inventory = snapshot.inventory.find((h) => h.name === name);
+    if (host === undefined || inventory === undefined) return null;
+    const { interfaces, supervision, events, reads } = own;
+    return {
+      status: 'ready',
+      host,
+      inventory: interfaces === null ? inventory : { ...inventory, ...addressesOf(interfaces) },
+      supervision,
+      events,
+      store: null,
+      reads,
+    };
+  }
+  /**
+   * What was read of each host asked for in `of`: the same object until the next snapshot, or until
+   * a route of the host answers or fails.
+   */
+  let details = { of: snapshot, byName: new Map<string, { own: OwnParts; read: HostRead }>() };
 
   return {
     can: { actions: false, silences: false, store: false, routing: false },
@@ -446,7 +633,18 @@ export function createLiveSource({
       return () => listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
-    hostDetail: () => null,
+    hostDetail(name) {
+      if (details.of !== snapshot) details = { of: snapshot, byName: new Map() };
+      const own = hostReads.detail(name);
+      let last = details.byName.get(name);
+      if (last?.own !== own) {
+        last = { own, read: readHost(name, own) };
+        details.byName.set(name, last);
+      }
+      return last.read;
+    },
+    watchHosts: (names, depth) => follow(hostReads.watch(names, depth)),
+    tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
     queryLogs: notConnected,
     tailLogs: () => () => {},
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),

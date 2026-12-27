@@ -5,11 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { checkShort } from '../../data/checks';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
-import type { LogLine } from '../../data/model';
+import type { LogLine, ReadState } from '../../data/model';
 import type { HostInput } from '../../data/production';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
-import { hostFixture } from '../../data/fixtures/hosts';
+import { hostFixture, wholeDetail } from '../../data/fixtures/hosts';
 import type { GpuPresence } from './gpus';
 import { JobsCard } from './JobsCard';
 import { LatestLogs } from './LatestLogs';
@@ -17,28 +17,35 @@ import { MetricTiles } from './MetricTiles';
 import { OverviewTab } from './OverviewTab';
 import { ProbesSummary } from './ProbesSummary';
 import { createJobsOn } from './jobsOn';
+import type { HostSection } from './sections';
 import { formatDuration } from '../operations/age';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_ALL } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 
 const NOW = Date.UTC(2026, 11, 14, 9, 0, 0);
 
 /** The cards link to a section with the page's parameters: they render under the host's route. */
-const render = (ui: ReactElement) =>
+const render = (ui: ReactElement, can = CAN_ALL) =>
   rtlRender(ui, {
     wrapper: ({ children }) => (
-      <MemoryRouter initialEntries={['/hosts/c017']}>{children}</MemoryRouter>
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
+        <MemoryRouter initialEntries={['/hosts/c017']}>{children}</MemoryRouter>
+      </RoleContext>
     ),
   });
+
+/** A read that answered. */
+const READ: ReadState = { asOf: 1, failure: null };
+const HOST = hostFixture('c017').detail.host;
 
 describe('ProbesSummary', () => {
   const show = (name: Parameters<typeof hostFixture>[0]) => {
     const { detail } = hostFixture(name);
     const now = (detail.supervision.lastProbe ?? NOW) + 120_000;
-    render(<ProbesSummary supervision={detail.supervision} now={now} />);
+    render(<ProbesSummary host={HOST} read={READ} supervision={detail.supervision} now={now} />);
     return { supervision: detail.supervision };
   };
 
@@ -75,7 +82,14 @@ describe('ProbesSummary', () => {
     const probes = base.probes.map((p) =>
       p.ok === true && p !== keep ? { ...p, ok: false, output: 'bad' } : p
     );
-    render(<ProbesSummary supervision={{ ...base, probes }} now={base.lastProbe!} />);
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe!}
+      />
+    );
     expect(screen.getByText(`1 other passes: ${keep.label}`)).toBeInTheDocument();
   });
 
@@ -86,7 +100,14 @@ describe('ProbesSummary', () => {
       { ...base.probes[0]!, ok: null, output: '', id: 'zzz', label: 'Never run' },
       ...base.probes.slice(1),
     ];
-    render(<ProbesSummary supervision={{ ...base, probes }} now={base.lastProbe!} />);
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...base, probes }}
+        now={base.lastProbe!}
+      />
+    );
     const items = screen.getAllByRole('listitem');
     const text = items.map((i) => i.textContent ?? '');
     const unknown = text.findIndex((t) => t.includes('Never run'));
@@ -110,7 +131,7 @@ describe('ProbesSummary', () => {
       lastProbe: NOW,
       probes: detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' })),
     };
-    render(<ProbesSummary supervision={supervision} now={NOW} />);
+    render(<ProbesSummary host={HOST} read={READ} supervision={supervision} now={NOW} />);
     expect(screen.getByText('10 of 10 passed')).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Checks' });
     expect(
@@ -129,6 +150,60 @@ describe('ProbesSummary', () => {
       screen.getByText('The loop has not reached this host yet. Probe now runs its checks.')
     ).toBeInTheDocument();
     expect(screen.queryByText(/ of \d+ (passed|failed)$/)).toBeNull();
+  });
+
+  it('names no Probe now where BBUI cannot start one', () => {
+    const { supervision } = hostFixture('never-probed').detail;
+    render(
+      <ProbesSummary host={HOST} read={READ} supervision={supervision} now={NOW} />,
+      CAN_NOTHING
+    );
+    expect(screen.getByText('The loop has not reached this host yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/Probe now/)).toBeNull();
+  });
+
+  it('says that a host "Never probed" could not be read again', () => {
+    const { supervision } = hostFixture('never-probed').detail;
+    const failure = {
+      kind: 'down',
+      message: 'Supervision does not answer.',
+      since: 2,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    render(
+      <ProbesSummary host={HOST} read={{ asOf: 1, failure }} supervision={supervision} now={NOW} />
+    );
+    expect(screen.getByText('Never probed')).toBeInTheDocument();
+    expect(screen.getByText('Could not refresh: Supervision does not answer.')).toBeVisible();
+  });
+
+  it('gives no success to a pass that ran no check', () => {
+    const { supervision } = hostFixture('c001').detail;
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={READ}
+        supervision={{ ...supervision, probes: [] }}
+        now={NOW}
+      />
+    );
+    const badge = screen.getByText('0 of 0 passed').parentElement!;
+    expect(badge.outerHTML).not.toMatch(/green|success/);
+  });
+
+  it('says why Supervision gives nothing of the host, and counts nothing', () => {
+    render(
+      <ProbesSummary
+        host={HOST}
+        read={{ asOf: null, failure: null }}
+        supervision={null}
+        now={NOW}
+      />
+    );
+    expect(screen.getByText('No data yet from Supervision')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All' })).toHaveAttribute('href', '/hosts/c017/probes');
+    expect(screen.queryByText('Never probed')).toBeNull();
   });
 });
 
@@ -193,7 +268,7 @@ describe('JobsCard', () => {
   const snap = source.getSnapshot();
   const jobsOn = createJobsOn();
   const now = snap.now;
-  const g042 = { detail: source.hostDetail('g042')!, sources: snap.sources };
+  const g042 = { detail: wholeDetail(source.hostDetail('g042')), sources: snap.sources };
 
   it("draws g042's jobs in a table: Job, Name, User, Partition, Cores and Runtime, at most three rows", () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
@@ -353,7 +428,7 @@ describe('the 2 x 2 block of the Overview', () => {
   const source = { ...simulator, queryGpus } as DataSource;
   const snap = simulator.getSnapshot();
   const inputOf = (name: string): HostInput => ({
-    detail: simulator.hostDetail(name)!,
+    detail: wholeDetail(simulator.hostDetail(name)),
     alerts: snap.alerts.filter((a) => a.host === name),
     events: snap.events.filter((e) => e.host === name),
     sources: snap.sources,
@@ -362,7 +437,7 @@ describe('the 2 x 2 block of the Overview', () => {
   });
 
   /** The Overview of `name`, with the GPUs the page found on it. */
-  async function overview(name: string, gpus: GpuPresence | null) {
+  async function overview(name: string, gpus: GpuPresence | null, absent: HostSection[] = []) {
     queryGpus.mockClear();
     rtlRender(
       <DataSourceProvider source={source}>
@@ -376,6 +451,7 @@ describe('the 2 x 2 block of the Overview', () => {
               paused={false}
               onLogbook={() => {}}
               gpus={gpus}
+              absent={new Set(absent)}
             />
           </MemoryRouter>
         </RoleContext>
@@ -423,5 +499,21 @@ describe('the 2 x 2 block of the Overview', () => {
     const block = card('Probes').parentElement!;
     expect([...block.children]).toEqual(['Probes', 'Metrics', 'Jobs', 'Logs'].map(card));
     expect(queryGpus).not.toHaveBeenCalled();
+  });
+
+  it('leaves no hole for the cards of a pack that the site does not have', async () => {
+    await overview('c017', null, ['probes']);
+    expect(titles()).toEqual(['Metrics', 'Jobs', 'Logs', 'Journal', 'Identity']);
+    const block = card('Metrics').parentElement!;
+    expect([...block.children]).toEqual(['Metrics', 'Jobs', 'Logs'].map(card));
+    // Three cards in two columns: the last takes both.
+    expect(block).toHaveClass(`${AT_WIDE}[&>:last-child]:col-span-2`);
+  });
+
+  it('gives no place to the cards left on a host with GPUs: they fill the block in order', async () => {
+    await overview('g042', { inTrouble: 0, total: 4 }, ['jobs']);
+    const block = card('Probes').parentElement!;
+    expect([...block.children]).toEqual(['Probes', 'Metrics', 'GPUs', 'Logs'].map(card));
+    expect(block.className).not.toMatch(/last-child/);
   });
 });

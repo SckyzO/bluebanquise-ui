@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../../data/source';
@@ -67,7 +68,7 @@ describe('LogbookDialog', () => {
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledWith('Logbook entry added to c017');
-    expect(source.hostDetail('c017')!.store.logbook[0]).toMatchObject({
+    expect(wholeDetail(source.hostDetail('c017')).store.logbook[0]).toMatchObject({
       text: 'DIMM B2 replaced',
       part: '32 GB DDR5 RDIMM',
       serial: 'S2B2C211',
@@ -179,7 +180,7 @@ describe('LogbookDialog', () => {
   it('calls onAdded once the store has the entry, then onClose', async () => {
     const onAdded = vi.fn();
     // Called only once the dialog is rendered, when `source` below is set.
-    const newest = () => source.hostDetail('c017')!.store.logbook[0]?.text;
+    const newest = () => wholeDetail(source.hostDetail('c017')).store.logbook[0]?.text;
     const { source, onClose, add } = renderDialog(undefined, {
       initialText: 'PSU swapped',
       onAdded: () => onAdded(newest()),

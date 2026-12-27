@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
+import { RoleContext, roleValue } from '../../app/role';
 import { menuItems } from '../../components/actions/menuItems';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { Host, SlurmState } from '../../data/model';
@@ -18,6 +19,7 @@ import { productionOf, productionSteps, type HostInput } from './production';
 import { TodoCard } from './TodoCard';
 
 const MIN = 60_000;
+const OPERATOR = roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null);
 
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
   const source = {
@@ -25,16 +27,18 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
     getSnapshot: () => ({ now }),
   } as unknown as DataSource;
   return (
-    <PreferencesContext
-      value={{
-        preferences: { ...DEFAULT_PREFERENCES, times: 'utc' },
-        setPreference: () => {},
-        appearance: DEFAULT_APPEARANCE,
-        setAppearance: () => {},
-      }}
-    >
-      <DataSourceProvider source={source}>{children}</DataSourceProvider>
-    </PreferencesContext>
+    <RoleContext value={OPERATOR}>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times: 'utc' },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <DataSourceProvider source={source}>{children}</DataSourceProvider>
+      </PreferencesContext>
+    </RoleContext>
   );
 }
 
@@ -95,6 +99,7 @@ function bent({ latched, supervision, slurm, repaired }: Bend): HostInput {
       },
       supervision: {
         ...detail.supervision,
+        latched,
         lastProbe: repaired ? T + MIN : detail.supervision.lastProbe,
         probes: repaired
           ? detail.supervision.probes.map((p) => ({ ...p, ok: true, output: '' }))

@@ -2,28 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { expand } from '../../../src/data/nodeset';
 import { slurmOf } from '../../../src/data/normalize/summaries';
 import type { FederatorHosts, SlurmHosts, SupervisionHosts } from '../../../src/data/wire';
-import { call, control, HTTP, PASSWORDS } from '../lab';
-import { AKIM, JDOE } from './helpers';
+import { AKIM, JDOE, propose, read, send } from './helpers';
 
 // What a live site shows of the packs and the federator, against what the lab's answer.
-
-const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
-
-async function read<T>(path: string): Promise<T> {
-  const res = await call(`${HTTP}/webui/${path}`, jdoe);
-  if (res.status !== 200) throw new Error(`${path}: ${res.status} ${await res.text()}`);
-  return (await res.json()) as T;
-}
-
-async function send(path: string, json: unknown): Promise<void> {
-  const res = await call(`${HTTP}/webui/${path}`, { ...jdoe, method: 'POST', json });
-  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
-}
-
-async function propose(on: boolean): Promise<void> {
-  const res = await control('proposed', { on });
-  if (res.status !== 200) throw new Error(`proposed: ${res.status} ${await res.text()}`);
-}
 
 const hostNames = async () =>
   (await read<FederatorHosts>('cluster/api/hosts')).hosts.map(({ host }) => host).sort();

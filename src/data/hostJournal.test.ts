@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hostFixture } from './fixtures/hosts';
-import type { ClusterEvent, HostNote, LogbookEntry } from './model';
-import type { HostInput } from './production';
+import { hostFixture, type WholeInput } from './fixtures/hosts';
+import type { ClusterEvent, HostNote, LogbookEntry, ReadFailure } from './model';
 import {
   JOURNAL_CARD_MAX,
   JOURNAL_DAY_MS,
   JOURNAL_LABELS,
   cardLines,
+  eventsSilence,
   lastDay,
   filterLines,
   journalOf,
@@ -52,7 +52,7 @@ function event(
 /** A host's input with literal notes, logbook entries and events. */
 function inputWith(
   parts: { notes?: HostNote[]; logbook?: LogbookEntry[]; events?: ClusterEvent[] },
-  base: HostInput = hostFixture('c017')
+  base: WholeInput = hostFixture('c017')
 ) {
   return {
     detail: {
@@ -169,6 +169,36 @@ describe('journalOf', () => {
 function line(at: number, over: Partial<JournalLine> = {}): JournalLine {
   return { id: `note:${at}`, source: 'note', text: 't', by: 'jdoe', at, set: null, ...over };
 }
+
+describe('journalOf, without a store', () => {
+  it('has the events alone', () => {
+    const { detail } = hostFixture('c017');
+    const lines = journalOf({ detail: { ...detail, store: null }, events: [event('e', T)] });
+    expect(lines.map((l) => l.id)).toEqual(['event:e']);
+  });
+});
+
+describe('eventsSilence', () => {
+  /** The events of c017 answered once, and are a 404 now. */
+  const gone = (listed: boolean) => {
+    const input = hostFixture('c017');
+    const failure: ReadFailure = {
+      kind: 'absent',
+      message: 'no',
+      since: T,
+      count: 2,
+      refusedLogin: false,
+    };
+    const reads = { ...input.detail.reads, events: { asOf: T, failure } };
+    const host = listed ? input.detail.host : { ...input.detail.host, packs: {} };
+    return eventsSilence({ ...input, detail: { ...input.detail, host, reads } });
+  };
+
+  it('does not read an answer that is gone as no event', () => {
+    expect(gone(false)).toBe('Supervision does not watch this host');
+    expect(gone(true)).toBe('No data yet from Supervision');
+  });
+});
 
 describe('cardLines', () => {
   it('keeps 24 h and at most 8', () => {

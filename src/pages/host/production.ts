@@ -3,15 +3,16 @@
 import { PACK_NAMES, actionName } from '../../data/actionNames';
 import { checkShort } from '../../data/checks';
 import type { ActionJob } from '../../data/model';
-import { joinNames, noFreshData, type ProductionStep, type StepId } from '../../data/production';
+import { joinNames } from '../../data/joinNames';
+import { noFreshData, type ProductionStep, type StepId } from '../../data/production';
 
 // The rules live in `src/data/production.ts`; the host page's importers keep reading them here.
 export {
   dataAt,
   inMaintenance,
   isStale,
-  joinNames,
   latchedAt,
+  maintenanceTail,
   leftProductionAt,
   noFreshData,
   productionOf,
@@ -22,6 +23,7 @@ export {
   toHandle,
   type HostDetailInput as PackInput,
   type HostInput,
+  type LastData,
   type Production,
   type ProductionRecord,
   type ProductionStep,
@@ -50,8 +52,8 @@ export function stillRunning(kind: 'back' | 'takeOut'): string {
 /** Why "Run the remaining steps" is disabled, in the spec's order; null when it is not. */
 export function runBlockedReason(steps: ProductionStep[], takingOut: boolean): string | null {
   const record = steps.find((s) => s.id === 'record');
-  if (record?.state !== 'done') {
-    return `Write down what was done first (step ${steps.indexOf(record!) + 1}).`;
+  if (record !== undefined && record.state !== 'done') {
+    return `Write down what was done first (step ${steps.indexOf(record) + 1}).`;
   }
   const stale = steps.find((s) => s.state === 'unknown')?.stale;
   if (stale !== undefined) {

@@ -26,6 +26,8 @@ function fakeSource(first: Snapshot) {
     },
     getSnapshot: () => snapshot,
     hostDetail: () => null,
+    watchHosts: () => () => {},
+    tailConsole: () => () => {},
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
     queryRange: () => Promise.resolve({ name: '', points: [] }),

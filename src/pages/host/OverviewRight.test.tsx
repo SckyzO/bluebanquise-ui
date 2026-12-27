@@ -1,18 +1,23 @@
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import type { ClusterEvent, HostDetail, InventoryHost } from '../../data/model';
+import type {
+  ClusterEvent,
+  HostDetail,
+  InventoryHost,
+  ProbeResult,
+  ReadState,
+} from '../../data/model';
 import type { InventoryFact } from '../../data/inventoryFacts';
-import type { HostInput } from '../../data/production';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { createSimulatorSource } from '../../sim';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
+import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
 import { IdentityCard } from './IdentityCard';
 import { JournalCard } from './JournalCard';
 
@@ -53,13 +58,17 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
   );
 }
 
-const detailOf = (name: FixtureName): HostDetail => hostFixture(name).detail;
+const detailOf = (name: FixtureName) => hostFixture(name).detail;
 
-function supervisionWith(probes: HostDetail['supervision']['probes']): HostDetail['supervision'] {
+function supervisionWith(probes: ProbeResult[]): HostDetail['supervision'] {
   return { ...detailOf('c098').supervision, probes };
 }
 
 const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, output: '' } as const;
+
+/** A read that answered. */
+const READ: ReadState = { asOf: 1, failure: null };
+const HOST = hostFixture('c017').detail.host;
 
 const PARTITIONS = ['gpu', 'debug'];
 const ALL_FACTS: ReadonlySet<InventoryFact> = new Set(['rack', 'hw', 'os']);
@@ -70,9 +79,11 @@ const identity = (
   known: ReadonlySet<InventoryFact> = ALL_FACTS
 ) => (
   <IdentityCard
+    host={HOST}
     inventory={inventory}
     known={known}
     supervision={supervision}
+    read={READ}
     partitions={partitions}
   />
 );
@@ -171,6 +182,27 @@ describe('IdentityCard', () => {
     });
   });
 
+  it('says why there is no drift to say, and leaves the row out without Supervision', () => {
+    const { inventory } = detailOf('c017');
+    const card = (read: ReadState | null) => (
+      <IdentityCard
+        host={HOST}
+        inventory={inventory}
+        known={ALL_FACTS}
+        supervision={null}
+        read={read}
+        partitions={[]}
+      />
+    );
+    const { rerender } = render(card({ asOf: null, failure: null }));
+    open();
+    const drift = screen.getByText('Drift');
+    expect(drift.nextElementSibling).toHaveTextContent('No data yet from Supervision');
+    rerender(card(null));
+    expect(screen.queryByText('Drift')).toBeNull();
+    expect(screen.getByText('groups, addresses, BMC, rack')).toBeInTheDocument();
+  });
+
   it('drops the Partitions row when the node has none', () => {
     const { inventory, supervision } = detailOf('c017');
     render(identity(inventory, supervision, []));
@@ -190,8 +222,7 @@ describe('IdentityCard', () => {
 
   it('says the drift in its four ways, and "Differs: 2 findings" links to the Inventory section', () => {
     const { inventory } = detailOf('c017');
-    const show = (probes: HostDetail['supervision']['probes']) =>
-      identity(inventory, supervisionWith(probes));
+    const show = (probes: ProbeResult[]) => identity(inventory, supervisionWith(probes));
     const { rerender } = render(show([DRIFT]));
     open();
     expect(screen.getByText('Matches the inventory').closest('span')!.className).toMatch(/green/);
@@ -219,7 +250,7 @@ describe('JournalCard', () => {
       user: 'supervision',
       text: `event number ${i + 1}`,
     }));
-  const card = (events: ClusterEvent[], over: (i: HostInput) => HostInput = (i) => i) => {
+  const card = (events: ClusterEvent[], over: (i: WholeInput) => WholeInput = (i) => i) => {
     const input = over({ ...hostFixture('c017'), events, now: NOW });
     render(
       <InUtc now={NOW}>
@@ -228,7 +259,7 @@ describe('JournalCard', () => {
     );
     return { region: within(screen.getByRole('region', { name: 'Journal' })) };
   };
-  const noStore = (i: HostInput): HostInput => ({
+  const noStore = (i: WholeInput): WholeInput => ({
     ...i,
     detail: { ...i.detail, store: { ...i.detail.store, notes: [], logbook: [] } },
   });
@@ -294,6 +325,43 @@ describe('JournalCard', () => {
     expect(region.queryAllByRole('listitem')).toHaveLength(0);
   });
 
+  describe('without a store', () => {
+    const events = (reads: HostDetail['reads']['events'], list = lines(1)) => {
+      const base = hostFixture('c017');
+      const detail = {
+        ...base.detail,
+        store: null,
+        reads: { ...base.detail.reads, events: reads },
+      };
+      const input = { ...base, detail, events: list, now: NOW };
+      render(
+        <InUtc now={NOW}>
+          <JournalCard input={input} onLogbook={() => {}} />
+        </InUtc>
+      );
+      return screen.getByRole('region', { name: 'Events' });
+    };
+
+    it('is named Events, from the packs, with no badge', () => {
+      const region = within(events(READ));
+      expect(region.getByText('from the packs · 24 h')).toBeInTheDocument();
+      expect(region.queryByText('Demo')).toBeNull();
+      expect(region.getByRole('list', { name: 'Events of c017' })).toBeInTheDocument();
+      expect(region.getByRole('link', { name: 'All events' })).toHaveAttribute(
+        'href',
+        '/hosts/c017/journal'
+      );
+    });
+
+    it('says that nothing happened only once Supervision has answered', () => {
+      expect(events({ asOf: null, failure: null }, [])).toHaveTextContent(
+        'No data yet from Supervision'
+      );
+      cleanup();
+      expect(events(READ, [])).toHaveTextContent('Supervision has no event of it in 24 h');
+    });
+  });
+
   it('All journal lines links to the Journal section', () => {
     const { region } = card(lines(1), noStore);
     const link = region.getByRole('link', { name: 'All journal lines' });
@@ -308,9 +376,11 @@ describe('the right column', () => {
     render(
       <InUtc now={Date.now()}>
         <IdentityCard
+          host={HOST}
           inventory={detail.inventory}
           known={ALL_FACTS}
           supervision={detail.supervision}
+          read={READ}
           partitions={detail.host.partitions}
         />
         <JournalCard input={hostFixture('c098')} onLogbook={() => {}} />

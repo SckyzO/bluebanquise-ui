@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../data/fixtures/hosts';
 import { expand, fold } from '../data/nodeset';
 import { actionName } from '../data/actionNames';
 import { runAction, type ActionRecord } from '../data/runAction';
@@ -427,9 +428,9 @@ describe('the GPU scenario', () => {
     () => {
       const { source, step, unsubscribe } = demo('gpu');
       step(5);
-      expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+      expect(wholeDetail(source.hostDetail('g042')).store.logbook).toEqual([]);
       step(1);
-      expect(source.hostDetail('g042')!.store.logbook).toEqual([
+      expect(wholeDetail(source.hostDetail('g042')).store.logbook).toEqual([
         expect.objectContaining({
           text: 'GPU 2 swapped',
           part: 'NVIDIA H100 SXM',
@@ -448,10 +449,10 @@ describe('the GPU scenario', () => {
     () => {
       const { source, step, unsubscribe } = demo('gpu');
       step(6);
-      expect(source.hostDetail('g042')!.store.logbook).toHaveLength(1);
+      expect(wholeDetail(source.hostDetail('g042')).store.logbook).toHaveLength(1);
       source.director.reset();
       // The seeded world has no logbook entry.
-      expect(source.hostDetail('g042')!.store.logbook).toEqual([]);
+      expect(wholeDetail(source.hostDetail('g042')).store.logbook).toEqual([]);
       unsubscribe();
     },
     RACK_PLAY_TIMEOUT

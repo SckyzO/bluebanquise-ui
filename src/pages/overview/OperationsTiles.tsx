@@ -1,19 +1,21 @@
 import { KpiCard, KpiGrid, Link } from '@sckyzo/cosmos-react';
-import { Bell, CirclePlay, Layers, Wrench } from 'lucide-react';
+import { Bell, CirclePlay, Layers, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useRole } from '../../app/role';
 import { formatWhen, formatWithinWeek, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { handoverOf, type HandoverCount } from '../operations/handover';
 import { HandoverLine } from '../operations/HandoverBand';
+import { missingLine, type Missing } from '../operations/missing';
 import { nodeCount, upcomingPlans } from '../operations/planned';
 import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import type { Stage } from '../operations/types';
-import { useOperations } from '../operations/useOperations';
+import { useOperations, type NowData } from '../operations/useOperations';
 
 const selectSnapshot = (s: Snapshot) => s;
+const selectNow = (s: Snapshot) => s.now;
 
 /** The band's counts the Overview's line shows, as the mockup has them: no maintenances started. */
 const LINE_COUNTS: readonly HandoverCount['key'][] = ['issues', 'returned', 'notes'];
@@ -41,16 +43,109 @@ function nextPlan(
 }
 
 /**
- * What Operations adds to the Overview, under the KPI row (spec §10): the band's news in one line,
- * then four tiles, each a link to Operations on what it counts. The values are Now's stage
- * counters in the default view (Back today from midnight in the Times zone), so a click lands on
- * as many rows as the tile says, and Planned counts the plans its tab's badge counts.
+ * A tile that counts rows of Now. While a source of the count has no fresh data, none is no zero,
+ * and any other number is without what the source would add: the line says so.
  */
-export function OperationsTiles() {
+function StageTile({
+  stage,
+  count,
+  missing = null,
+  value = count,
+  intent = 'neutral',
+  sub,
+  ...rest
+}: {
+  stage: Stage;
+  label: string;
+  icon: LucideIcon;
+  count: number;
+  missing: Missing | null | undefined;
+  value?: string | number;
+  intent?: 'neutral' | 'warning';
+  sub: string | undefined;
+}) {
+  const isNone = missing !== null && count === 0;
+  // Amber is for a source that answered and went quiet, as on the Power state tile.
+  const isOld = isNone && missing.since !== null;
+  return (
+    <KpiCard
+      {...rest}
+      href={stageHref(stage)}
+      value={isOld ? 'Stale' : isNone ? 'No data yet' : value}
+      intent={isOld ? 'warning' : isNone ? 'neutral' : intent}
+      sub={
+        missing === null ? (
+          sub
+        ) : (
+          <>
+            {!isNone && sub}
+            <span className="block">{missingLine(missing)}</span>
+          </>
+        )
+      }
+    />
+  );
+}
+
+/**
+ * The maintenances: "3 nodes, oldest since 06:29 (g013)" under how many they are. Without a store
+ * the nodes are the value: who started each maintenance is known only once Now has read its hosts,
+ * so their number would change with where the reader has been. The oldest is known once every node
+ * of them has a start.
+ */
+function MaintenanceTile({ ops }: { ops: NowData }) {
+  const { can } = useSource();
+  const now = useSnapshot(selectNow);
+  const timeZone = useTimeZone();
+  const maintenance = ops.stages.rows.filter((r) => r.stage === 'maintenance');
+  const timed = maintenance.every(({ item }) =>
+    [...item!.signals.values()].every((signal) => !signal.atIsFallback)
+  );
+  const oldest = timed ? oldestOf(maintenance) : null;
+  const since =
+    oldest === null
+      ? undefined
+      : `oldest since ${formatWhen(oldest.at, now, timeZone)} (${fold(oldest.hosts)})`;
+  const nodes = nodesOf(maintenance);
+  return (
+    <StageTile
+      stage="maintenance"
+      label="In maintenance"
+      icon={Wrench}
+      count={ops.stages.counters.maintenance.count}
+      missing={ops.waiting.maintenance}
+      value={can.store ? undefined : nodes}
+      sub={can.store ? [nodes, since].filter(Boolean).join(', ') : since}
+    />
+  );
+}
+
+/** With no store, nobody is on an issue and nothing is news: what is open, and in maintenance. */
+function OpenTiles() {
+  const ops = useOperations('today', 'cause', { watch: false });
+  const { count, line } = ops.stages.counters.detected;
+  return (
+    <KpiGrid>
+      <StageTile
+        stage="detected"
+        label="Issues"
+        icon={Bell}
+        count={count}
+        missing={ops.waiting.detected}
+        intent={count > 0 ? 'warning' : 'neutral'}
+        sub={count === 0 ? 'no issue' : line}
+      />
+      <MaintenanceTile ops={ops} />
+    </KpiGrid>
+  );
+}
+
+/** What the store adds: the band's news in one line, who is on the issues, the returns, the plans. */
+function TeamTiles() {
   const { canRead } = useRole();
   const snapshot = useSnapshot(selectSnapshot);
   const timeZone = useTimeZone();
-  const ops = useOperations('today', 'cause');
+  const ops = useOperations('today', 'cause', { watch: false });
   const handover = useMemo(
     () => handoverOf(ops.items, ops.board, snapshot),
     [ops.items, ops.board, snapshot]
@@ -61,8 +156,6 @@ export function OperationsTiles() {
   // Every issue is Detected or Taken: the Now tab's badge.
   const issues = counters.detected.count + counters.taken.count;
   const detected = rows.filter((r) => r.stage === 'detected');
-  const maintenance = rows.filter((r) => r.stage === 'maintenance');
-  const oldestMaintenance = oldestOf(maintenance);
   const plans = upcomingPlans(ops.board.plans, now);
   const planned = nextPlan(plans, canRead, now, timeZone);
 
@@ -74,11 +167,12 @@ export function OperationsTiles() {
         </Link>
       </HandoverLine>
       <KpiGrid>
-        <KpiCard
+        <StageTile
+          stage="detected"
           label="Issues, nobody on it"
           icon={Bell}
-          href={stageHref('detected')}
-          value={counters.detected.count}
+          count={counters.detected.count}
+          missing={ops.waiting.detected}
           intent={counters.detected.count > 0 ? 'warning' : 'neutral'}
           sub={
             issues === 0
@@ -86,18 +180,7 @@ export function OperationsTiles() {
               : `of ${issues} ${issues === 1 ? 'issue' : 'issues'}${oldestAge(detected, now)}`
           }
         />
-        <KpiCard
-          label="In maintenance"
-          icon={Wrench}
-          href={stageHref('maintenance')}
-          value={counters.maintenance.count}
-          sub={
-            nodesOf(maintenance) +
-            (oldestMaintenance === null
-              ? ''
-              : `, oldest since ${formatWhen(oldestMaintenance.at, now, timeZone)} (${fold(oldestMaintenance.hosts)})`)
-          }
-        />
+        <MaintenanceTile ops={ops} />
         <KpiCard
           label="Back in production today"
           icon={CirclePlay}
@@ -122,4 +205,17 @@ export function OperationsTiles() {
       </KpiGrid>
     </div>
   );
+}
+
+/**
+ * What Operations adds to the Overview, under the KPI row (spec §10): tiles, each a link to
+ * Operations on what it counts, two of them, or four under the band's news with a store. The values
+ * are Now's stage counters in the default view (Back today from midnight in the Times zone), so a
+ * click lands on as many rows as the tile says, and Planned counts the plans its tab's badge counts.
+ * Without a store, In maintenance counts nodes. They read no host in maintenance: two counters are
+ * not worth two requests for each.
+ */
+export function OperationsTiles() {
+  const { can } = useSource();
+  return can.store ? <TeamTiles /> : <OpenTiles />;
 }

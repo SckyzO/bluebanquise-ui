@@ -1,7 +1,8 @@
 import { kindLabel } from './eventKinds';
 import type { ClusterEvent, Host, SourceId } from './model';
 import { fold } from './nodeset';
-import type { HostInput } from './production';
+import { isInstalled } from './packs';
+import { noHostDataText, type HostInput } from './production';
 
 export type JournalSource = 'note' | 'logbook' | SourceId;
 
@@ -57,7 +58,7 @@ function eventText(
 /** A host's notes, logbook entries and events as one list, newest first. */
 export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events'>): JournalLine[] {
   const lines: JournalLine[] = [
-    ...detail.store.notes.map((n): JournalLine => ({
+    ...(detail.store?.notes ?? []).map((n): JournalLine => ({
       id: `note:${n.id}`,
       source: 'note',
       text: n.text,
@@ -65,7 +66,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
       at: n.at,
       set: n.hosts.length > 1 ? fold(n.hosts) : null,
     })),
-    ...detail.store.logbook.map((l): JournalLine => ({
+    ...(detail.store?.logbook ?? []).map((l): JournalLine => ({
       id: `logbook:${l.id}`,
       source: 'logbook',
       text: l.text,
@@ -86,6 +87,28 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
   // Stable: at an equal time the notes stay before the logbook, which stays before the events.
   return lines.sort((a, b) => b.at - a.at);
 }
+
+/**
+ * Why a host shows no event, while Supervision has given none of it; null when no event means that
+ * it has none. A site without Supervision waits for nothing.
+ */
+export function eventsSilence({
+  detail,
+  sources,
+}: Pick<HostInput, 'detail' | 'sources'>): string | null {
+  const { events: read } = detail.reads;
+  if (!isInstalled(sources.supervision)) return null;
+  return read.asOf === null || read.failure?.kind === 'absent'
+    ? noHostDataText(detail.host, read)
+    : null;
+}
+
+/**
+ * Whether the events wait for Loki, which has the audit of the packs: without Supervision, whose
+ * events come host by host, nothing else gives one.
+ */
+export const needsAudit = ({ detail, sources }: Pick<HostInput, 'detail' | 'sources'>): boolean =>
+  detail.store === null && !isInstalled(sources.supervision);
 
 /** The lines of the last 24 h, all of them: the count of the links row. */
 export function lastDay(lines: JournalLine[], now: number): JournalLine[] {

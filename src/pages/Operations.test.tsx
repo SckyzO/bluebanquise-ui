@@ -1,5 +1,5 @@
 import { Button } from '@sckyzo/cosmos-react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,8 +10,8 @@ import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { createWorld } from '../sim/world';
 import { Operations } from './Operations';
-import { NOW } from './operations/fixtures/ops';
-import { nowWrapper } from './operations/fixtures/source';
+import { makeSnapshot, MINUTE, NOW } from './operations/fixtures/ops';
+import { fakeSource, nowWrapper } from './operations/fixtures/source';
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 Element.prototype.scrollIntoView = () => {};
@@ -220,6 +220,17 @@ describe('Operations, Now and the band', () => {
   it('the Now badge counts every issue, whatever the window the counters count', () => {
     renderAt('/operations?since=visit', 'operator');
     expect(screen.getByRole('tab', { name: /^Now\s?8$/ })).toBeInTheDocument();
+  });
+
+  it('the Now badge gives no zero while a source of the issues has no fresh data', () => {
+    const snapshot = makeSnapshot();
+    const slurm = { ...snapshot.sources.slurm, asOf: NOW - 10 * MINUTE };
+    const old = { ...snapshot, sources: { ...snapshot.sources, slurm } };
+    const { source, publish } = fakeSource(snapshot);
+    render(<Operations />, { wrapper: nowWrapper(source) });
+    expect(screen.getByRole('tab', { name: /^Now\s?0$/ })).toBeInTheDocument();
+    act(() => publish(old));
+    expect(screen.getByRole('tab', { name: /^Now$/ })).toBeInTheDocument();
   });
 
   it('Add a note is the primary action, with its icon', () => {

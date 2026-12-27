@@ -2,11 +2,9 @@
 // `bluebanquise-power --json --parallel 16` through its worker), and the conman console of each
 // host.
 import { required } from '../data/inventoryFacts';
-import { fromConsole } from '../data/normalize/console';
-import { POWER_ACTIONS, type ConsoleLine, type PowerAction } from '../data/model';
+import { POWER_ACTIONS, type PowerAction } from '../data/model';
 import { audit, refuseIfBusy, startJob } from './jobs';
 import { killJobs, loseNode, restoreNode } from './slurm';
-import { consoleWire } from './serialize/console';
 import { after, host, type SimHost, type World } from './world';
 
 // bluebanquise-power runs 16 hosts at a time (--parallel 16); the demo gives a batch 1.3 s.
@@ -58,11 +56,6 @@ export function consolePush(w: World, h: SimHost, text: string, at = w.now): voi
   for (const line of h.console.splice(0, Math.max(0, h.console.length - w.caps.console))) {
     h.consoleDropped += new TextEncoder().encode(line).length + 1;
   }
-}
-
-/** The console of a host, read through the console JSON of the pack: the oldest line first. */
-export function consoleOf(w: World, name: string): ConsoleLine[] {
-  return fromConsole(consoleWire(host(w, name)));
 }
 
 function bootLines(h: SimHost): string[] {

@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_NOTHING } from '../../data/fixtures/can';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
@@ -17,7 +18,7 @@ function opened(can: Can): string[] {
   const real = createSimulatorSource();
   real.store.claim(['c017'], 'mlefevre', true);
   const source: DataSource = { ...real, can };
-  const detail = source.hostDetail('c017')!;
+  const detail = wholeDetail(source.hostDetail('c017'));
   const role = roleValue({ user: 'jdoe', role: 'operator' }, can, null);
   return (['run', 'logbook', 'takeOver'] as const).filter((kind) => {
     const onClose = vi.fn();

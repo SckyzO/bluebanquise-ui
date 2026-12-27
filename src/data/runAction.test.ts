@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from './fixtures/hosts';
 import { actionName } from './actionNames';
 import { createSimulatorSource } from '../sim';
 import { createWorld, host } from '../sim/world';
@@ -198,7 +199,10 @@ describe('runEnvOf', () => {
     const source = createSimulatorSource(createWorld(Date.UTC(2026, 11, 11, 10)));
     const snap = source.getSnapshot();
     const input = (name: string) => ({
-      detail: { ...source.hostDetail(name)!, host: snap.hosts.find((h) => h.name === name)! },
+      detail: {
+        ...wholeDetail(source.hostDetail(name)),
+        host: snap.hosts.find((h) => h.name === name)!,
+      },
       alerts: snap.alerts.filter((a) => a.host === name),
       events: snap.events.filter((e) => e.host === name),
       sources: snap.sources,

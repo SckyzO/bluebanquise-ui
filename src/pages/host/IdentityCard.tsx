@@ -2,13 +2,18 @@ import { DescriptionList, SectionCard } from '@sckyzo/cosmos-react';
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { factText, groupTexts, type InventoryFact } from '../../data/inventoryFacts';
-import type { HostDetail, InventoryHost } from '../../data/model';
-import { findingsOf } from './findings';
+import type { Host, HostDetail, InventoryHost, ReadState } from '../../data/model';
+import { noHostDataText } from '../../data/production';
+import { driftOf, findingsOf } from './findings';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
 
-function Drift({ supervision }: { supervision: HostDetail['supervision'] }): ReactNode {
-  const drift = supervision.probes.find((p) => p.id === 'drift');
+function Drift({
+  supervision,
+}: {
+  supervision: NonNullable<HostDetail['supervision']>;
+}): ReactNode {
+  const drift = driftOf(supervision);
   if (drift === undefined) return 'No drift check';
   if (drift.ok === null) return 'Not run yet';
   if (drift.ok)
@@ -26,15 +31,20 @@ function Drift({ supervision }: { supervision: HostDetail['supervision'] }): Rea
 
 /** What the inventory says of the host, and whether the last drift check agrees. Folded to start with. */
 export function IdentityCard({
+  host,
   inventory,
   known,
   supervision,
+  read,
   partitions,
 }: {
+  host: Host;
   inventory: InventoryHost;
   /** The facts some host has: this one's are "Unknown" where it lacks them. */
   known: ReadonlySet<InventoryFact>;
   supervision: HostDetail['supervision'];
+  /** The read that gives `supervision`: null on a site without it, which has no drift to say. */
+  read: ReadState | null;
   /** The Slurm partitions of the node; empty when it is not a Slurm node. */
   partitions: string[];
 }) {
@@ -46,7 +56,7 @@ export function IdentityCard({
     (ip !== null || ibIp !== null) && 'addresses',
     bmcIp !== null && 'BMC',
     rack !== null && 'rack',
-    'drift',
+    read !== null && 'drift',
   ]
     .filter((part) => part !== false)
     .join(', ');
@@ -87,9 +97,15 @@ export function IdentityCard({
         {partitions.length > 0 && (
           <DescriptionList.Item label="Partitions">{partitions.join(', ')}</DescriptionList.Item>
         )}
-        <DescriptionList.Item label="Drift">
-          <Drift supervision={supervision} />
-        </DescriptionList.Item>
+        {read !== null && (
+          <DescriptionList.Item label="Drift">
+            {supervision === null ? (
+              noHostDataText(host, read)
+            ) : (
+              <Drift supervision={supervision} />
+            )}
+          </DescriptionList.Item>
+        )}
       </DescriptionList>
     </SectionCard>
   );

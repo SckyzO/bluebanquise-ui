@@ -14,6 +14,8 @@ function show(over: Partial<Parameters<typeof SectionLinks>[0]> = {}) {
         running={3}
         journal={0}
         gpus={null}
+        absent={new Set(['gpus'])}
+        store
         {...over}
       />
     </MemoryRouter>
@@ -51,12 +53,34 @@ describe('SectionLinks', () => {
     expect(within(link).getByText('1/9')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  it('says how many fail, and not of how many, while nothing says how many there are', () => {
+    const link = show({ failed: 2, total: null }).getByRole('link', { name: 'Probes: 2 failed' });
+    expect(within(link).getByText('2')).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('names Probes alone while every check passes', () => {
     expect(show().getByRole('link', { name: 'Probes' })).toBeInTheDocument();
   });
 
   it('says the running jobs, even at 0', () => {
     expect(show({ running: 0 }).getByRole('link', { name: 'Jobs: 0 running' })).toBeInTheDocument();
+    cleanup();
+    // Nothing has given them: no count rather than 0.
+    expect(show({ running: null }).getByRole('link', { name: 'Jobs' })).toBeInTheDocument();
+  });
+
+  it('names the Journal Events on a site with no store, at the same address', () => {
+    const link = show({ store: false, journal: 2 }).getByRole('link', {
+      name: 'Events: 2 in 24 h',
+    });
+    expect(link).toHaveAttribute('href', '/hosts/c017/journal');
+  });
+
+  it('has no link to a section that is not there', () => {
+    const nav = show({ absent: new Set(['gpus', 'probes', 'console']) });
+    expect(nav.getAllByRole('link').map((l) => l.textContent)).not.toContain('Probes');
+    expect(nav.queryByRole('link', { name: 'Console' })).toBeNull();
+    expect(nav.getAllByRole('link')).toHaveLength(ORDER.length - 2);
   });
 
   it("counts the Journal's lines of the last 24 h, and names it alone without", () => {
@@ -65,18 +89,18 @@ describe('SectionLinks', () => {
     expect(show({ journal: 0 }).getByRole('link', { name: 'Journal' })).toBeVisible();
   });
 
-  it('hides the GPUs link for null', () => {
-    expect(show({ gpus: null }).queryByRole('link', { name: /^GPUs/ })).toBeNull();
+  it('hides the GPUs link on a host with none', () => {
+    expect(show().queryByRole('link', { name: /^GPUs/ })).toBeNull();
     cleanup();
     // A host with GPUs, none in trouble: the link comes after Metrics, with no count.
-    const nav = show({ gpus: { inTrouble: 0, total: 4 } });
+    const nav = show({ gpus: { inTrouble: 0, total: 4 }, absent: new Set() });
     const names = nav.getAllByRole('link').map((l) => l.textContent);
     expect(names.slice(2, 4)).toEqual(['Metrics', 'GPUs']);
     expect(nav.getByRole('link', { name: 'GPUs' })).toHaveAttribute('href', '/hosts/c017/gpus');
   });
 
   it('puts a danger count on GPUs: 1 of 4 in trouble', () => {
-    const nav = show({ gpus: { inTrouble: 1, total: 4 }, failed: 1 });
+    const nav = show({ gpus: { inTrouble: 1, total: 4 }, absent: new Set(), failed: 1 });
     const link = nav.getByRole('link', { name: 'GPUs: 1 of 4 in trouble' });
     const pill = within(link).getByText('1');
     expect(pill).toHaveAttribute('aria-hidden', 'true');

@@ -1,0 +1,17 @@
+{
+  "host": "c017",
+  "group": "fn_compute",
+  "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"],
+  "network_interfaces": [
+    {
+      "interface": "eno1",
+      "ip4": "10.10.0.17",
+      "network": "net-admin"
+    },
+    {
+      "interface": "ib0",
+      "ip4": "10.20.0.17",
+      "network": "net-ib"
+    }
+  ]
+}

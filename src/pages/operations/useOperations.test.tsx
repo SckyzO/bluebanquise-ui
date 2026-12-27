@@ -167,6 +167,46 @@ describe('useMaintenanceDetails', () => {
     act(() => publish({ ...snapshot, now: NOW + 1000 }));
     expect(hostDetail).toHaveBeenCalledTimes(2);
   });
+
+  const inMaintenance = (name: string) =>
+    makeHost(name, { packs: { supervision: 'maintenance', operation: 'ok', slurm: 'ok' } });
+
+  it('has them read while it is open, and again when another node joins them', () => {
+    const snapshot = makeSnapshot({ hosts: [makeHost('c001'), inMaintenance('c020')] });
+    const { source, watchHosts, unwatch, publish } = fakeSource(snapshot);
+    const { unmount } = renderHook(() => useMaintenanceDetails(), {
+      wrapper: nowWrapper(source),
+    });
+    expect(watchHosts.mock.calls).toEqual([[['c020'], 'maintenance']]);
+    // The same nodes: nothing to ask again.
+    act(() => publish({ ...snapshot, now: NOW + 1000 }));
+    expect(watchHosts).toHaveBeenCalledTimes(1);
+    act(() => publish({ ...snapshot, hosts: [...snapshot.hosts, inMaintenance('c021')] }));
+    expect(watchHosts).toHaveBeenLastCalledWith(['c020', 'c021'], 'maintenance');
+    expect(unwatch).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(unwatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('has nothing read with no node in maintenance, nor for who only counts them', () => {
+    const quiet = fakeSource(makeSnapshot({ hosts: [makeHost('c001')] }));
+    renderHook(() => useMaintenanceDetails(), { wrapper: nowWrapper(quiet.source) });
+    expect(quiet.watchHosts).not.toHaveBeenCalled();
+    const counted = fakeSource(makeSnapshot({ hosts: [inMaintenance('c020')] }));
+    renderHook(() => useMaintenanceDetails({ watch: false }), {
+      wrapper: nowWrapper(counted.source),
+    });
+    expect(counted.hostDetail).toHaveBeenCalledWith('c020');
+    expect(counted.watchHosts).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a node whose detail is loading', () => {
+    const { source } = fakeSource(makeSnapshot({ hosts: [inMaintenance('c020')] }), () => ({
+      status: 'loading',
+    }));
+    const { result } = renderHook(() => useMaintenanceDetails(), { wrapper: nowWrapper(source) });
+    expect([...result.current]).toEqual([]);
+  });
 });
 
 describe('useOperations', () => {

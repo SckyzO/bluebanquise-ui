@@ -52,9 +52,10 @@ const somethingToHandle = (input: HostInput) =>
 /**
  * The header of the host page: Cosmos's `PageHeader`, as every other page has it, and the same on
  * every section. The title is the host's name, the description its inventory line, and the meta
- * says the verdict as a badge, why, who is on it, and Open in at the end of its row. The actions
- * are the time range and the node menus on the host (Probe now, Power and Actions). A menu item
- * goes to `onAction`, Take over to `onOpen`: the dialogs are the page's (`HostActionDialogs`).
+ * says the verdict as a badge, why, who is on it, and Open in at the end of its row, on a site that
+ * has set one of its links. The actions are the time range and the node menus on the host (Probe
+ * now, Power and Actions). A menu item goes to `onAction`, Take over to `onOpen`: the dialogs are
+ * the page's (`HostActionDialogs`).
  * `running`, the kind of the page's run while one goes, disables Take out of production.
  * `verdict` is what the page worked out of the host (`verdictOf`). `input.alerts` are the host's
  * own, whatever their state.
@@ -76,8 +77,14 @@ export function HostPageHeader({
   onAction: (item: MenuItem, returnFocus: RefObject<HTMLElement | null>) => void;
   running?: 'back' | 'takeOut' | null;
 }) {
-  const { host, inventory: h } = input.detail;
+  const { host, inventory: h, store } = input.detail;
+  const claim = store?.claim ?? null;
   const { links, hosts: rules } = useConfig();
+  const grafana = grafanaUrl(links, host.name);
+  const loki = exploreUrl(links, toLogQL({ host: host.name }));
+  const prometheus = prometheusUrl(links, host.name, rules);
+  const alertmanager = alertmanagerHostUrl(links, host.name, input.alerts, rules);
+  const opens = [grafana, loki, prometheus, alertmanager].some((url) => url !== null);
   return (
     <PageHeader
       as="h1"
@@ -91,43 +98,45 @@ export function HostPageHeader({
           <Badge intent={verdict.intent} size="lg" icon={VERDICT_ICONS[iconKey(verdict)]}>
             {verdict.text}
           </Badge>
-          <span>{verdict.why}</span>
+          {verdict.why !== '' && <span>{verdict.why}</span>}
           <ClaimLine
             host={host.name}
-            claim={input.detail.store.claim}
+            claim={claim}
             // A claim the store holds shows whatever the packs say: stale data makes the state
             // unknown, it does not say that nobody is on it. The store ends a claim on its own.
-            active={input.detail.store.claim !== null || somethingToHandle(input)}
+            active={claim !== null || somethingToHandle(input)}
             onTakeOver={() => onOpen('takeOver')}
           />
-          <div className="ms-auto flex items-center gap-2">
-            <span className="text-xs">Open in</span>
-            <ExternalLinkButton
-              icon={ChartLine}
-              label="Grafana"
-              aria-label="Open in Grafana"
-              url={grafanaUrl(links, host.name)}
-            />
-            <ExternalLinkButton
-              icon={FileText}
-              label="Loki"
-              aria-label="Open in Loki"
-              tooltip="Opens the host's logs in Grafana Explore."
-              url={exploreUrl(links, toLogQL({ host: host.name }))}
-            />
-            <ExternalLinkButton
-              icon={Flame}
-              label="Prometheus"
-              aria-label="Open in Prometheus"
-              url={prometheusUrl(links, host.name, rules)}
-            />
-            <ExternalLinkButton
-              icon={BellRing}
-              label="Alertmanager"
-              aria-label="Open in Alertmanager"
-              url={alertmanagerHostUrl(links, host.name, input.alerts, rules)}
-            />
-          </div>
+          {opens && (
+            <div className="ms-auto flex items-center gap-2">
+              <span className="text-xs">Open in</span>
+              <ExternalLinkButton
+                icon={ChartLine}
+                label="Grafana"
+                aria-label="Open in Grafana"
+                url={grafana}
+              />
+              <ExternalLinkButton
+                icon={FileText}
+                label="Loki"
+                aria-label="Open in Loki"
+                tooltip="Opens the host's logs in Grafana Explore."
+                url={loki}
+              />
+              <ExternalLinkButton
+                icon={Flame}
+                label="Prometheus"
+                aria-label="Open in Prometheus"
+                url={prometheus}
+              />
+              <ExternalLinkButton
+                icon={BellRing}
+                label="Alertmanager"
+                aria-label="Open in Alertmanager"
+                url={alertmanager}
+              />
+            </div>
+          )}
         </>
       }
       actions={

@@ -75,6 +75,11 @@ export type SourceTile = {
   refresh: number | null;
   /** The failure that makes the tile unknown, null when there is none. */
   failure: ReadFailure | null;
+  /**
+   * The time that the states of a pack's hosts are judged at, when it is not the snapshot's: what
+   * leaves them out, or says that they are old, goes by it. Not the age that a screen shows.
+   */
+  judgedAt?: number;
 };
 
 export type SourceId =
@@ -123,6 +128,11 @@ export interface InventoryHost {
   /** null for a host without InfiniBand. */
   ibIp: string | null;
   bmcIp: string | null;
+  /**
+   * The network interfaces by name, in the inventory's order, `ip` empty for one with no address:
+   * absent when nothing names them.
+   */
+  interfaces?: { name: string; ip: string }[];
   /**
    * The GPU names of `hw_specs.gpu`, or on a live site the model of each GPU that Prometheus saw
    * in 7 days: `[]` for none, absent when the inventory does not say.
@@ -207,9 +217,19 @@ export type PowerAction = (typeof POWER_ACTIONS)[number];
 
 /** A line of a conman console log. `tone` is what the line looks like: null for a plain one. */
 export interface ConsoleLine {
+  /** The same for the same line from one read to the next: never used again for another. */
+  id: number;
   text: string;
   tone: 'dim' | 'ok' | 'err' | null;
 }
+
+/** What a reader has of a console log, the oldest line first. */
+export type ConsoleRead = {
+  lines: ConsoleLine[];
+  /** The time of the last answer, one that brought no text included. null until the first. */
+  asOf: number | null;
+  failure: ReadFailure | null;
+};
 
 /** A time series: `t` in ms since 1970, oldest point first. */
 export interface Series {
@@ -397,24 +417,39 @@ export interface JournalQuery {
   limit: number;
 }
 
-/** What the host page reads beyond the snapshot. */
+/** A maintenance, as Supervision tells it: `since` is null, `by` or `reason` empty, when it does not. */
+export type Maintenance = { since: number | null; by: string; reason: string };
+
+/** What the host page reads beyond the snapshot, in parts that can each be missing. */
 export interface HostDetail {
+  status: 'ready';
   host: Host;
   inventory: InventoryHost;
+  /** null until the pack has answered, and for a host it does not watch. */
   supervision: {
     /** End of the last probe pass, null when the host was never probed. */
     lastProbe: number | null;
-    /** The checks of `config`, SSH gate first, drift check last when the host has it. */
+    /** An error waits for an acknowledge, as this answer says: the snapshot's list may not be read. */
+    latched: boolean;
+    /**
+     * The checks of `config`, SSH gate first, drift check last when the host has it. Those of the
+     * last pass, in that order, without it.
+     */
     probes: ProbeResult[];
-    config: ProbeConfig;
+    /** null when the site does not give it. */
+    config: ProbeConfig | null;
     /** null when the host is not in maintenance. */
-    maintenance: { since: number; by: string; reason: string } | null;
-  };
-  /** The conman console log of the host, the oldest line first. */
-  console: ConsoleLine[];
-  /** What BBUI's own store keeps about the host. */
-  store: HostStore;
+    maintenance: Maintenance | null;
+  } | null;
+  /** What the packs' own routes say of this host, newest first. */
+  events: ClusterEvent[];
+  /** What BBUI's own store keeps about the host; null on a site that has no store. */
+  store: HostStore | null;
+  reads: Record<'supervision' | 'events' | 'config' | 'inventory', ReadState>;
 }
+
+/** `loading` until the host list answers; null for a host it does not have. */
+export type HostRead = HostDetail | { status: 'loading' } | null;
 
 export interface Alert {
   /** Alertmanager fingerprint. */
@@ -545,7 +580,11 @@ export interface ClusterEvent {
   user: string;
 }
 
-/** An action run by a pack on hosts: per-host progress and result, as the pack jobs give them. */
+/**
+ * An action run by a pack on hosts. A pack gives the results when the job ends, all at once:
+ * Operation and Slurm one per host, while a probe job of Supervision is one host, whose state and
+ * message are the result.
+ */
 export interface ActionJob {
   id: string;
   pack: Extract<SourceId, 'supervision' | 'operation' | 'slurm'>;
@@ -556,7 +595,7 @@ export interface ActionJob {
   state: 'running' | 'success' | 'failed';
   started: number;
   ended: number | null;
-  /** Hosts done so far. */
+  /** Hosts with a result: 0 until the job ends, for a job of a real pack. */
   done: number;
   results: Record<string, { ok: boolean; detail: string }>;
 }

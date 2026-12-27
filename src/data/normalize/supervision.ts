@@ -99,27 +99,55 @@ export function fromSupervisionGroups(wire: SupervisionGroups): ProbeGroup[] {
   }));
 }
 
+type Check = { id: string; args: string };
+
+/** The SSH gate, the probes, then the drift check. */
+const inOrder = (gate: boolean, probes: Check[], drift: boolean): Check[] => [
+  ...(gate ? [{ id: 'ssh', args: '' }] : []),
+  ...probes,
+  ...(drift ? [{ id: 'drift', args: '' }] : []),
+];
+
+const checksOfConfig = ({ gate, probes, driftCheck }: ProbeConfig): Check[] =>
+  inOrder(
+    gate,
+    probes.map(({ id, args }) => ({ id, args: args.value })),
+    driftCheck.value
+  );
+
+/** What the pass ran: a host whose probes need no SSH has a null `ssh`. */
+const checksOfPass = (pass: NonNullable<SupervisionHostDetail['probes']>): Check[] =>
+  inOrder(
+    pass.ssh !== null,
+    Object.entries(pass.probes).map(([id, { args }]) => ({ id, args: String(args ?? '') })),
+    pass.drift !== undefined
+  );
+
+/** A time that the pack may not give, or not as a time. */
+function timeOf(text: string | null): number | null {
+  const time = Date.parse(text ?? '');
+  return Number.isNaN(time) ? null : time;
+}
+
 /**
  * The Supervision part of a host page, from `GET /webui/supervision/api/hosts/<host>`. `config`
  * fixes the checks, their order and their arguments; the pack answers the last pass of each. The
  * SSH gate and the drift check have a field of their own, and the gate's is a boolean, with no
  * output: a failed one takes the words the pack writes on the probes it then skips. A check the last
- * pass did not run has not answered: its result is unknown.
+ * pass did not run has not answered: its result is unknown. With no `config`, the checks are those
+ * the last pass ran, and there is none for a host never probed.
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,
-  config: ProbeConfig
-): HostDetail['supervision'] {
+  config: ProbeConfig | null
+): NonNullable<HostDetail['supervision']> {
   const pass = detail.probes;
   const { maintenance } = detail;
-  const checks = [
-    ...(config.gate ? [{ id: 'ssh', args: '' }] : []),
-    ...config.probes.map(({ id, args }) => ({ id, args: args.value })),
-    ...(config.driftCheck.value ? [{ id: 'drift', args: '' }] : []),
-  ];
+  const checks = config !== null ? checksOfConfig(config) : pass !== null ? checksOfPass(pass) : [];
   return {
     config,
     lastProbe: detail.summary.last_probe === null ? null : Date.parse(detail.summary.last_probe),
+    latched: detail.summary.latched,
     probes: checks.map(({ id, args }) => {
       const label = checkLabel(id);
       if (pass === null) return { id, label, args, ok: null, output: '' };
@@ -141,7 +169,7 @@ export function fromSupervisionHost(
     }),
     maintenance: maintenance.active
       ? {
-          since: Date.parse(maintenance.since ?? ''),
+          since: timeOf(maintenance.since),
           by: maintenance.by ?? '',
           reason: maintenance.reason ?? '',
         }

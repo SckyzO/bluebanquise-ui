@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromFederator } from './federator';
+import { addressesOf, fromFederator } from './federator';
 
 describe('fromFederator', () => {
   it('reads the rack, the hardware and the OS of a host in its groups', () => {
@@ -36,5 +36,42 @@ describe('fromFederator', () => {
       [null, null, null],
     ]);
     expect(hosts.map((h) => h.group)).toEqual(['fn_compute', 'none']);
+  });
+});
+
+describe('addressesOf', () => {
+  const at = (name: string, ip4?: string | null) => ({ interface: name, ip4, network: 'net' });
+
+  it('takes the first interface with an address, and the first of InfiniBand with one', () => {
+    const [eno1, eno2] = [at('eno1', ''), at('eno2', '10.10.0.17')];
+    const [ib0, ib1] = [at('ib0', ''), at('ib1', '10.20.0.17')];
+    expect(addressesOf([eno1, eno2, ib0, ib1])).toMatchObject({
+      ip: '10.10.0.17',
+      ibIp: '10.20.0.17',
+    });
+  });
+
+  it('gives none that the host does not have', () => {
+    expect(addressesOf([at('eno1', '10.10.0.17')])).toMatchObject({
+      ip: '10.10.0.17',
+      ibIp: null,
+    });
+    for (const none of ['', null, undefined]) {
+      expect(addressesOf([at('eno1', none)])).toEqual({
+        ip: null,
+        ibIp: null,
+        interfaces: [{ name: 'eno1', ip: '' }],
+      });
+      const second = [at('eno1', none), at('eno2', '10.10.0.17')];
+      expect(addressesOf(second).ip).toBe('10.10.0.17');
+    }
+    expect(addressesOf([])).toEqual({ ip: null, ibIp: null, interfaces: [] });
+  });
+
+  it('gives every interface under its own name, in the order of the inventory', () => {
+    expect(addressesOf([at('eno2', '10.10.0.17'), at('ib1', '10.20.0.17')]).interfaces).toEqual([
+      { name: 'eno2', ip: '10.10.0.17' },
+      { name: 'ib1', ip: '10.20.0.17' },
+    ]);
   });
 });

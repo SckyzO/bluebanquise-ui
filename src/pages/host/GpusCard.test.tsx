@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import type { HostGpu } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -23,7 +24,7 @@ afterEach(() => vi.useRealTimers());
 
 /** The card of `name` under its host's route, as the Overview mounts it; `pause` presses Pause. */
 function mount(source: DataSource, name = 'g042') {
-  const { inventory, supervision } = source.hostDetail(name)!;
+  const { inventory, supervision } = wholeDetail(source.hostDetail(name));
   const card = (paused: boolean) => (
     <DataSourceProvider source={source}>
       <MemoryRouter initialEntries={[`/hosts/${name}?range=6h`]}>
