@@ -623,90 +623,73 @@ describe('IssuePanel', () => {
     await waitFor(() => expect(said()).toHaveLength(3));
     expect(said()[2]).toMatch(/jdoe11:20 UTCc\[301-304\] cooling back at 11:25$/);
 
-    // Past 1000 characters the store refuses: the text comes back, and the toast says why.
-    const long = 'x'.repeat(1001);
-    fireEvent.change(field, { target: { value: long } });
-    await click(within(dialog).getByRole('button', { name: 'Comment' }));
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
-      description: 'At most 1000 characters: this note has 1001.',
-    });
-    expect(field).toHaveValue(long);
+    // The field stops at 1000 characters, as the store does. A longer text does not go.
+    expect(field).toHaveAttribute('maxlength', '1000');
+    fireEvent.change(field, { target: { value: 'x'.repeat(1001) } });
+    expect(within(dialog).getByRole('button', { name: 'Comment' })).toBeDisabled();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(added).toHaveBeenCalledOnce();
   });
 
-  /** A comment sent from the panel to a store that has not answered: the field is empty. */
+  const commentButton = () => within(panel()).getByRole('button', { name: /Comment/ });
+  /** A comment sent from the panel to a store that has not answered. */
   const commentHeld = (text: string) => {
     const { answer, resolve, reject } = heldAnswer<string>();
     const source = renderAt('/operations?issue=c301');
     const addNote = vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
     const field = within(panel()).getByRole('textbox', { name: 'Add a comment' });
     fireEvent.change(field, { target: { value: text } });
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Comment' }));
-    expect(field).toHaveValue('');
+    fireEvent.click(commentButton());
     return { field, addNote, resolve, reject };
   };
 
-  it('a comment the store refuses comes back to the field as it was typed', async () => {
-    const { field, reject } = commentHeld('cooling back\nat 11:25 ');
+  it('a comment on its way holds the field, so it goes once', async () => {
+    const { field, addNote, resolve } = commentHeld('cooling back');
+    expect(field).toHaveValue('cooling back');
+    expect(field).toHaveAttribute('readonly');
+    fireEvent.click(commentButton());
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(addNote).toHaveBeenCalledOnce();
+    await act(async () => resolve('n-1'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
+    expect(field).toHaveValue('');
+    expect(field).not.toHaveAttribute('readonly');
+  });
+
+  it('a comment the store refuses stays in the field, which takes the focus', async () => {
+    const { field, reject } = commentHeld('cooling back at 11:25');
     await act(async () => reject(new Error('The store does not answer')));
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
       description: 'The store does not answer',
     });
-    expect(field).toHaveValue('cooling back\nat 11:25 ');
-  });
-
-  it('a comment that comes back takes the focus its button lost, not one the user moved', async () => {
-    const { field, reject } = commentHeld('cooling back');
-    // Cosmos disables the button of an empty field, and a browser takes the focus from it.
-    expect(within(panel()).getByRole('button', { name: 'Comment' })).toBeDisabled();
-    act(() => (document.activeElement as HTMLElement).blur());
-    expect(document.body).toHaveFocus();
-    await act(async () => reject(new Error('The store does not answer')));
-    expect(field).toHaveValue('cooling back');
+    expect(field).toHaveValue('cooling back at 11:25');
+    expect(field).not.toHaveAttribute('readonly');
     expect(field).toHaveFocus();
-    cleanup();
-
-    const other = commentHeld('cooling back');
-    const search = screen.getByLabelText('Filter nodes, causes, people');
-    act(() => search.focus());
-    await act(async () => other.reject(new Error('The store does not answer')));
-    expect(other.field).toHaveValue('cooling back');
-    expect(search).toHaveFocus();
   });
 
-  it('a refused comment leaves what was typed since', async () => {
-    const { field, reject } = commentHeld('cooling back');
-    fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
-    await act(async () => reject(new Error('The store does not answer')));
-    expect(field).toHaveValue('CRAC unit 2 is on');
-  });
-
-  it('a second comment goes once the first has answered, and does not come back', async () => {
-    const { field, resolve } = commentHeld('cooling back');
-    const comment = within(panel()).getByRole('button', { name: 'Comment' });
-    fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
-    await click(comment);
-    expect(field).toHaveValue('');
-    await act(async () => resolve('n-1'));
-    expect(toast.success).toHaveBeenCalledTimes(2);
-    expect(field).toHaveValue('');
-    const thread = within(panel()).getByRole('list', { name: 'Thread' });
-    expect(thread).toHaveTextContent('CRAC unit 2 is on');
-  });
+  /** A comment that waits for a claim the store has not answered. */
+  const commentWaits = (source: DataSource) => {
+    const { answer, resolve } = heldAnswer<string[]>();
+    vi.spyOn(source.store, 'claim').mockReturnValueOnce(answer);
+    const addNote = vi.spyOn(source.store, 'addNote');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Take it' }));
+    fireEvent.change(within(panel()).getByRole('textbox', { name: 'Add a comment' }), {
+      target: { value: 'CRAC unit 2 is on' },
+    });
+    fireEvent.click(commentButton());
+    expect(addNote).not.toHaveBeenCalled();
+    return { addNote, resolve };
+  };
 
   it('a comment that waits goes even once the panel shows another item', async () => {
-    const { field, addNote, resolve } = commentHeld('cooling back');
-    fireEvent.change(field, { target: { value: 'CRAC unit 2 is on' } });
-    await click(within(panel()).getByRole('button', { name: 'Comment' }));
+    const { addNote, resolve } = commentWaits(renderAt('/operations?issue=c301'));
     fireEvent.click(rowOf('c145'));
-    await act(async () => resolve('n-1'));
-    expect(addNote).toHaveBeenCalledTimes(2);
-    expect(addNote).toHaveBeenLastCalledWith(RACK, 'CRAC unit 2 is on', 'jdoe');
+    await act(async () => resolve([...RACK]));
+    expect(addNote).toHaveBeenCalledExactlyOnceWith(RACK, 'CRAC unit 2 is on', 'jdoe');
   });
 
   it('a comment that waits is not sent once the role is lost', async () => {
-    const { answer, resolve } = heldAnswer<string>();
     const source = createSimulatorSource(rackWorld());
-    const addNote = vi.spyOn(source.store, 'addNote').mockReturnValueOnce(answer);
     vi.setSystemTime(AT);
     function Page() {
       const [role, setRole] = useState<Role>('operator');
@@ -720,22 +703,10 @@ describe('IssuePanel', () => {
       );
     }
     render(<Page />, { wrapper: nowWrapper(source, 'operator', '/operations?issue=c301') });
-    for (const text of ['cooling back', 'CRAC unit 2 is on']) {
-      fireEvent.change(within(panel()).getByRole('textbox', { name: 'Add a comment' }), {
-        target: { value: text },
-      });
-      await click(within(panel()).getByRole('button', { name: 'Comment' }));
-    }
+    const { addNote, resolve } = commentWaits(source);
     fireEvent.click(screen.getByText('Become viewer'));
-    await act(async () => resolve('n-1'));
-    expect(addNote).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back', 'jdoe');
-  });
-
-  it('a comment the store takes does not come back', async () => {
-    const { field, resolve } = commentHeld('cooling back');
-    await act(async () => resolve('n-1'));
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
-    expect(field).toHaveValue('');
+    await act(async () => resolve([...RACK]));
+    expect(addNote).not.toHaveBeenCalled();
   });
 
   it('a comment being typed stays with its item: moved to another row, the panel posts nothing there', async () => {

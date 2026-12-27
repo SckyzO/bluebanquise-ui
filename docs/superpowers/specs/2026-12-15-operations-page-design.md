@@ -273,7 +273,7 @@ A stage comes from the state, never from a click. "Take it" changes a claim, whi
 
 ### 5. The Now tab
 
-**Stage counters.** A Cosmos `PipelineStages`, `showConversion={false}`, selectable. A pick filters the table on that stage, in the URL as `?stage=detected` and so on. While a stage is picked, a "Show all stages" button sits after the strip: `PipelineStages` keeps one stage picked once one is.
+**Stage counters.** A Cosmos `PipelineStages`, `showConversion={false}`, selectable. A pick filters the table on that stage, in the URL as `?stage=detected` and so on. A second pick of the same stage clears it (`clearable`, since Cosmos 0.18.0), and while a stage is picked a "Show all stages" button after the strip does the same.
 
 | Stage | Dot | Count | Line under it |
 |---|---|---|---|

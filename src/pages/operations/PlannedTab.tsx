@@ -23,7 +23,6 @@ import { plannedParams } from './params';
 import { PlanDialog } from './PlanDialog';
 import { atDefaultHour } from './planForm';
 import {
-  PLAN_KIND_BADGES,
   PLAN_KIND_INTENTS,
   PLAN_KIND_LABELS,
   PLAN_STATE_LABELS,
@@ -209,7 +208,7 @@ function NextDays({
               <Card padding="sm">
                 <div className="flex flex-col items-start gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge intent={PLAN_KIND_BADGES[p.kind]}>{PLAN_KIND_LABELS[p.kind]}</Badge>
+                    <Badge intent={PLAN_KIND_INTENTS[p.kind]}>{PLAN_KIND_LABELS[p.kind]}</Badge>
                     {p.state === 'running' && (
                       <Badge intent="info">{PLAN_STATE_LABELS.running}</Badge>
                     )}

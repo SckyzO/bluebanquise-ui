@@ -15,8 +15,9 @@ const countText = (count: number) => (Number.isNaN(count) ? '—' : String(count
 
 /**
  * The four counters above Now's table (spec §5), or those of `stages`. A pick filters the table on
- * its stage. Once a stage is picked `PipelineStages` keeps one picked, so "Show all stages" follows
- * the strip. A stage that counts none while a source has no fresh data (`waiting`) says which.
+ * its stage, and a second pick of the same stage clears it. "Show all stages" follows the strip while
+ * one is picked, as nothing on a stage says that. A stage that counts none while a source has no
+ * fresh data (`waiting`) says which.
  */
 export function StageCounters({
   counters,
@@ -54,8 +55,8 @@ export function StageCounters({
           amount: lineOf(id),
           intent: STAGE_INTENT[id],
         }))}
-        // An empty id, not undefined, keeps it controlled with no stage picked.
-        selectedId={stage ?? ''}
+        clearable
+        selectedId={stage}
         onSelectedChange={(id) => onStage(stages.find((s) => s === id) ?? null)}
       />
       {stage !== null && (

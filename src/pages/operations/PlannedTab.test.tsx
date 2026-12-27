@@ -334,10 +334,10 @@ describe('PlannedTab', () => {
     expect(cards[1]).toHaveTextContent('13 Dec 12:00 to 16:00 UTC: c[353-368], 16 nodes, alice');
     expect(cards[2]).toHaveTextContent('Slurm 24.05.5 on partition gpu');
     expect(cards[2]).toHaveTextContent('14 Dec 08:00 to 14:00 UTC: g[001-032], 32 nodes, jdoe');
-    // The kind's color where Badge has it: Update stays neutral, as Badge has no violet.
+    // The kind's color, as in the calendar.
     expect(within(cards[0]).getByText('Maintenance').closest('.bg-brand-50')).not.toBeNull();
     expect(within(cards[1]).getByText('Drain only').closest('.bg-amber-100')).not.toBeNull();
-    expect(within(cards[2]).getByText('Update').closest('.bg-gray-100')).not.toBeNull();
+    expect(within(cards[2]).getByText('Update').closest('.bg-violet-100')).not.toBeNull();
     // The Update is in the list, though the calendar shows this week only.
     fireEvent.click(within(cards[2]).getByRole('button', { name: /Slurm 24\.05\.5/ }));
     expect(where()).toBe(`?tab=planned&plan=${seeded('Slurm 24.05.5 on partition gpu')}`);
