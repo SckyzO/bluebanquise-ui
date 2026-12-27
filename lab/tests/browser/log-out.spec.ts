@@ -1,24 +1,34 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { axeViolations } from '../../../tests/e2e/axe';
 import { HTTP } from '../lab';
 import { JDOE } from './helpers';
 
 // Log out, with the login that the browser keeps by itself: `httpCredentials` would give it again at
 // each 401.
 
-const SLURM = `${HTTP}/webui/slurm/api/summary`;
-
-test('Log out has the browser forget the login, for BBUI and for the packs', async ({ page }) => {
+/** Opens a page of BBUI with a login that the browser then keeps. */
+async function logIn(page: Page, path: string) {
   const { username, password } = JDOE;
   await page.goto(`${HTTP.replace('://', `://${username}:${password}@`)}/webui/bbui/`);
   // Without the login in the address: from there on, the browser gives the one it keeps.
-  await page.goto(`${HTTP}/webui/bbui/hosts`);
+  await page.goto(`${HTTP}/webui/bbui/${path}`);
+}
+
+async function logOut(page: Page) {
+  await page.getByRole('button', { name: 'jdoe' }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
+}
+
+const SLURM = `${HTTP}/webui/slurm/api/summary`;
+
+test('Log out has the browser forget the login, for BBUI and for the packs', async ({ page }) => {
+  await logIn(page, 'hosts');
   await expect(page.getByText(/^488 hosts, /)).toBeVisible();
   expect((await page.goto(SLURM))?.status()).toBe(200);
   await page.goto(`${HTTP}/webui/bbui/hosts`);
   await expect(page.getByText(/^488 hosts, /)).toBeVisible();
 
-  await page.getByRole('button', { name: 'jdoe' }).click();
-  await page.getByRole('menuitem', { name: 'Log out' }).click();
+  await logOut(page);
   await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeFocused();
   await expect(page).toHaveTitle('Logged out');
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -28,4 +38,37 @@ test('Log out has the browser forget the login, for BBUI and for the packs', asy
   await page.getByRole('button', { name: 'Log in' }).click();
   expect((await asked).status()).toBe(401);
   expect((await page.goto(SLURM))?.status()).toBe(401);
+});
+
+test.describe('Log out while a note has no answer', () => {
+  // As in the scan of the demo's pages: a color in the middle of a transition is no color.
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  for (const theme of ['deep-blue', 'light']) {
+    test(`waits, then says so on a page axe finds nothing on, in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.addInitScript((theme) => {
+        localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+      }, theme);
+      // Never answered, and never sent to BBUI.
+      await page.route('**/webui/bbui/api/v1/notes', () => {});
+      await logIn(page, 'hosts/c106/journal');
+      await page.getByRole('textbox', { name: 'Add a note for the team' }).fill('Not kept');
+      const sent = page.waitForRequest('**/webui/bbui/api/v1/notes');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await sent;
+
+      await logOut(page);
+      // The note has 5 s to be answered.
+      await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeFocused({
+        timeout: 15_000,
+      });
+      await expect(
+        page.getByText('Your last change may not have been saved. Check it after you log in again.')
+      ).toBeVisible();
+      await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+      expect(await axeViolations(page)).toEqual([]);
+    });
+  }
 });

@@ -6,9 +6,11 @@ import { AKIM, JDOE } from './helpers';
 
 /**
  * What BBUI gives up when its page is left: the curves of the Overview, and what Operations reads of
- * each host in maintenance. Its own time limit ends a read the same way: on any other, it counts.
+ * the hosts in maintenance, in Supervision and in BBUI's store. Its own time limit ends a read the
+ * same way: on any other, it counts.
  */
-const LEFT_WITH_PAGE = /\/(query_range|supervision\/api\/hosts\/[^/]+(\/events)?)$/;
+const LEFT_WITH_PAGE =
+  /\/(query_range|supervision\/api\/hosts\/[^/]+(\/events)?|bbui\/api\/v1\/records\/search)$/;
 
 /** What the page asks and what goes wrong in it, from before its first request. */
 function follow(page: Page) {
@@ -46,12 +48,13 @@ test.describe('an operator', () => {
       { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
       { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
       { name: 'Logs', shows: 'Not connected yet' },
-      { name: 'Overview', shows: /^\d+ nodes?, oldest .+ \(.+\)$/ },
+      { name: 'Overview', shows: /^of \d+ issues?, oldest .+ \(.+\)$/ },
     ]) {
       await sidebar.getByRole('link', { name, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();
       await expect(page.getByText(shows).first()).toBeVisible();
       await expect(page.getByText('Simulated cluster')).toHaveCount(0);
+      await expect(page.getByText('Demo', { exact: true })).toHaveCount(0);
     }
     await page.waitForLoadState('networkidle');
 
