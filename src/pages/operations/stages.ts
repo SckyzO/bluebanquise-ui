@@ -24,6 +24,7 @@ import {
   type ProductionStep,
   type StepId,
 } from '../../data/production';
+import type { Can } from '../../data/source';
 import { formatDuration, noUpdateFor } from './age';
 import { medianOut } from './backToday';
 import { isNewSince } from './handover';
@@ -134,6 +135,8 @@ export interface StagesInput {
   window: { kind: 'today' | 'visit'; from: number };
   /** An operator or an admin: a viewer reads no free text. */
   canRead: boolean;
+  /** Whether the source sends actions to the packs: finishing a maintenance takes them. */
+  can: Pick<Can, 'actions'>;
   /**
    * Group by. Person and Rack split a row whose nodes two people, or two racks, hold: one row per
    * person or rack, the nodes nobody holds last. `DataTable` has no grouped rows, and a row stays
@@ -351,8 +354,8 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
     noUpdateFor: null,
     ready,
     isNew: false,
-    // A row on one node ready to finish, the item's or a part's.
-    action: actionOf('maintenance', who, hosts.length === 1 && ready === 1),
+    // A row on one node ready to finish, the item's or a part's, where the source can finish it.
+    action: actionOf('maintenance', who, input.can.actions && hosts.length === 1 && ready === 1),
   };
 }
 

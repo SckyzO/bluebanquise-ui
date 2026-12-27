@@ -214,6 +214,7 @@ export function useOperations(
       config,
       window: { kind, from },
       canRead,
+      can,
       groupby,
     });
     const stale = staleOf(snapshot);

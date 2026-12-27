@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
-import type { DataSource } from '../../data/source';
+import type { Can, DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
@@ -22,7 +22,7 @@ import {
   makeSnapshot,
 } from './fixtures/ops';
 import { fakeSource, nowWrapper } from './fixtures/source';
-import { makeClaim } from './fixtures/stages';
+import { maintenanceNode, makeClaim } from './fixtures/stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -462,6 +462,61 @@ describe('NowTab', () => {
       expect(within(table()).queryByText('Back today')).toBeNull();
     }
   );
+
+  describe('with one-node maintenances ready to finish', () => {
+    // c301 and c302 are ready, alice on c302; c303 has nothing written yet.
+    const since = NOW - 2 * HOUR;
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const nodes = [
+      maintenanceNode('c301', { since, by: 'alice', reason: 'PSU swap' }, done),
+      maintenanceNode('c302', { since, by: 'alice', reason: 'DIMM swap' }, done),
+      maintenanceNode('c303', { since, by: 'alice', reason: 'Fan swap' }),
+    ];
+    const snapshot = makeSnapshot({
+      hosts: nodes.map((n) => n.host),
+      board: makeBoard({ claims: [makeClaim('c-1', ['c302'], 'alice')] }),
+    });
+    const renderWith = (can: Can, role: Role = 'operator') => {
+      const { source } = fakeSource(
+        snapshot,
+        (name) => nodes.find((n) => n.host.name === name)?.detail ?? null
+      );
+      renderNow('/operations', { role, source: { ...source, can } });
+    };
+    /** What a row offers: its buttons and links by name, but its host. */
+    const offered = (nodes: string) => {
+      const row = within(rowOf(nodes));
+      return [...row.queryAllByRole('button'), ...row.queryAllByRole('link')].map((el) =>
+        el.getAttribute('aria-label')
+      );
+    };
+    const readyLine = () => screen.getByRole('button', { name: /^In maintenance/ });
+
+    it('offers Finish on each where the source can act', () => {
+      renderWith(CAN_ALL);
+      expect(['c301', 'c302', 'c303'].map(offered)).toEqual([['Finish c301'], ['Finish c302'], []]);
+      expect(readyLine()).toHaveTextContent('3 nodes, 2 ready to finish');
+    });
+
+    it.each<Role>(['operator', 'viewer'])(
+      'offers no Finish to a role of %s on a source with a store alone, and still says they are ready',
+      (role) => {
+        renderWith(CAN_STORE, role);
+        // Taking over is the store's: it stays on the node someone else holds.
+        expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], ['Take over… c302'], []]);
+        // The row with nothing to offer ends as any other with no action.
+        const last = (nodes: string) => rowOf(nodes).lastElementChild!.outerHTML;
+        expect(last('c301')).toBe(last('c303'));
+        expect(readyLine()).toHaveTextContent('3 nodes, 2 ready to finish');
+      }
+    );
+
+    it('has no Action column on a source that only reads', () => {
+      renderWith(CAN_NOTHING);
+      expect(['c301', 'c302', 'c303'].map(offered)).toEqual([[], [], []]);
+      expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
+    });
+  });
 
   it('a stale Slurm shows its notice, and no drain row', () => {
     // The Slurm worker stuck 10 minutes ago: the packs' data says so, through the normalizer.

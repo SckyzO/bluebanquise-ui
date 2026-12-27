@@ -42,9 +42,9 @@ export function byDefaultOrder(a: Row, b: Row): number {
 }
 
 /**
- * Detected, or the part of a Taken item nobody holds (Group by): Take it, on those nodes. A
- * one-node maintenance ready to finish: Finish. Every node someone else's: Take over. Nothing
- * otherwise.
+ * Detected, or the part of a Taken item nobody holds (Group by): Take it, on those nodes. `finish`,
+ * a one-node maintenance ready to finish on a source that can act: Finish. Every node someone
+ * else's: Take over. Nothing otherwise.
  */
 export function actionOf(stage: Stage, who: Who, finish: boolean): Row['action'] {
   // A whole Taken item has a holder: a Taken row with none is a part of one.

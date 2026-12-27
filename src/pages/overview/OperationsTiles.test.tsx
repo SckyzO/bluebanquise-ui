@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
-import { CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -109,6 +109,7 @@ describe('OperationsTiles', () => {
       config: DEFAULT_OPERATIONS,
       window: { kind: 'today', from },
       canRead: true,
+      can: CAN_ALL,
       groupby: 'cause',
     });
     expect([counters.detected.count, counters.maintenance.count, counters.back.count]).toEqual([
