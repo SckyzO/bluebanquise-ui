@@ -118,14 +118,16 @@ const visits: Visit[] = [
   },
 ];
 
-// The app scrolls inside its shell, not the document: the viewport grows by what the shell's
-// boxes hold below their fold, so that the picture shows the whole page. The web fonts come first:
-// the lines of the fallback font have another height.
+// The app scrolls inside its shell, not the document, or in the frame of a table that fills the
+// page: the viewport grows by what these boxes hold below their fold, so that the picture shows the
+// whole page and every row of the table. The web fonts come first: the lines of the fallback font
+// have another height.
 async function growToContent(page: Page) {
   await page.evaluate(async () => void (await document.fonts.ready));
   const extra = await page.evaluate(() => {
     let most = 0;
-    for (let el = document.querySelector('main'); el; el = el.parentElement) {
+    const framed = document.querySelector('[data-fills-page] table');
+    for (let el = framed ?? document.querySelector('main'); el; el = el.parentElement) {
       most = Math.max(most, el.scrollHeight - el.clientHeight);
     }
     return most;

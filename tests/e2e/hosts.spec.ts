@@ -259,10 +259,13 @@ test.describe('at 1440x900', () => {
   });
 
   test('only the Hosts tab has the frame', async ({ page }) => {
+    const filled = page.locator('[data-fills-page]');
     await open(page);
+    await expect(filled).toHaveCount(1);
     await expectPageStill(page);
     await page.getByRole('tab', { name: /^Groups/ }).click();
     await expect(page.getByRole('table', { name: 'Groups' }).getByText('rack_g03')).toBeVisible();
+    await expect(filled).toHaveCount(0);
     // The page scrolls to the last group.
     expect((await scrollOf(page.getByRole('main'))).most).toBeGreaterThan(0);
   });
