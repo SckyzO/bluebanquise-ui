@@ -745,12 +745,14 @@ export const USER_INTERFACE: Record<Pack, Exception[]> = {
       JSON.stringify('Basic realm="BlueBanquise"')
     ),
     on('answer', ['login/logout-button'], 'body', 'object', 'HTML'),
+    // Every client has the address of Apache: the packs' server, waitress, drops X-Forwarded-For. When
+    // upstream reads the client's own, this matches nothing any more.
     on('answer', ['login/throttled'], 'status', '429', '404'),
     on(
       'answer',
       ['login/throttled'],
       'body.error',
-      '"Too many failed logins from <address>, try again in <n> seconds"',
+      '"Too many failed logins from 127.0.0.1, try again in <n> seconds"',
       NOT_FOUND
     ),
   ]),

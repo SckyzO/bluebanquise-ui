@@ -143,7 +143,7 @@ describe.each(packsFrom('user_interface'))('$pack of user_interface', (pack) => 
       }
     }
     if (pack.pack !== 'slurm') return;
-    const error = 'Too many failed logins from <address>, try again in <n> seconds';
+    const error = 'Too many failed logins from 127.0.0.1, try again in <n> seconds';
     real.seen.push(
       login('logout-button', 200, { message: 'Logged out' }),
       refused('logout'),

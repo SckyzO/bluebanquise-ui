@@ -16,12 +16,9 @@ async function failLogins(c: Client): Promise<void> {
   }
 }
 
-/** The address and the seconds change from one run to the next. */
-const withoutAddress = (body: unknown): unknown => ({
-  error: (body as { error: string }).error.replace(
-    /from \S+, try again in \d+ seconds/,
-    'from <address>, try again in <n> seconds'
-  ),
+/** The seconds change from one run to the next. */
+const withoutSeconds = (body: unknown): unknown => ({
+  error: (body as { error: string }).error.replace(/in \d+ seconds/, 'in <n> seconds'),
 });
 
 const logout = (status: number, more: Partial<Step> = {}): Step =>
@@ -40,7 +37,7 @@ export const LOGIN: Situation<Client> = {
       name: 'throttled',
       before: { real: failLogins, lab: failLogins },
       // A good login. On the lab, which has no limit, an unknown path is the shortest answer.
-      step: get('/api/nope', 429, { keep: withoutAddress }),
+      step: get('/api/nope', 429, { keep: withoutSeconds }),
     },
   ],
 };
