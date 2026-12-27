@@ -38,6 +38,7 @@ import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { menuLabel } from '../../components/actionAsks';
 import { checkShort } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
+import { noHostDataText } from '../../data/production';
 import { useSnapshot } from '../../data/source';
 import type { HostDialog } from './HostActionDialogs';
 import {
@@ -304,8 +305,10 @@ export function TodoCard({
           </>
         );
       case 'unknown':
-        return step.stale === undefined
-          ? null
+        if (step.stale === undefined) return null;
+        // Nothing of the host yet: the read of it says why, as on the other cards.
+        return step.stale.pack === 'supervision' && supervision === null
+          ? noHostDataText(host, input.detail.reads.supervision)
           : noFreshData(step.stale.pack, step.stale.since, when);
       case 'failed': {
         const failing = step.failing ?? [];
