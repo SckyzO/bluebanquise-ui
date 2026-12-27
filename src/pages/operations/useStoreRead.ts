@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { LoginRefused } from '../../app/session';
+import type { Snapshot } from '../../data/model';
+import { ReadError } from '../../data/readError';
+import { useSnapshot, useSource, type DataSource } from '../../data/source';
+import { StoreError } from '../../store/errors';
+
+const selectRevision = (s: Snapshot) => s.board.revision;
+
+/** How long after a failure the store is asked again. */
+const RETRY_MS = 30_000;
+
+/** What the store said to `question`. An `error` beside a `value` is a refresh that failed. */
+export type StoreAnswer<T> = { question: string; value: T | null; error: string | null };
+
+/**
+ * A no that would be the same again: the role may not read it, or the login is over. A `StoreError`
+ * is the demo's store, in the page: a live site gives a `ReadError`.
+ */
+const isRefusal = (e: unknown) =>
+  e instanceof LoginRefused ||
+  e instanceof StoreError ||
+  (e instanceof ReadError && e.kind === 'refused');
+
+/**
+ * What the store answers to `asked`: the last answer or failure, of an earlier question until this
+ * one has its own (`question` says which), null before the first. It asks when `asked` changes and
+ * when the board's revision moves, since what was written may be in the answer, and again 30 s after
+ * a failure, until the store answers or refuses. The answer to an earlier request is dropped.
+ *
+ * `question` names what the reader asked, where `asked` may move by itself: a failure keeps the
+ * value the same question had, unless it is a refusal. `ask` must be the same function at each
+ * render. `asked` null asks nothing.
+ */
+export function useStoreRead<Q, T>(
+  question: string,
+  asked: Q | null,
+  ask: (source: DataSource, asked: Q) => Promise<T>
+): StoreAnswer<T> | null {
+  const source = useSource();
+  const revision = useSnapshot(selectRevision);
+  // The effect depends on what is asked, not on the identity of an object built per render.
+  const key = asked === null ? null : JSON.stringify(asked);
+  const [answer, setAnswer] = useState<StoreAnswer<T> | null>(null);
+  useEffect(() => {
+    if (key === null) return;
+    let current = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      ask(source, JSON.parse(key) as Q).then(
+        (value) => {
+          if (current) setAnswer({ question, value, error: null });
+        },
+        (e: unknown) => {
+          if (!current) return;
+          const refused = isRefusal(e);
+          if (!refused) retry = setTimeout(run, RETRY_MS);
+          const error = e instanceof Error ? e.message : String(e);
+          setAnswer((last) => {
+            const kept = !refused && last?.question === question ? last.value : null;
+            return { question, value: kept, error };
+          });
+        }
+      );
+    };
+    run();
+    return () => {
+      current = false;
+      clearTimeout(retry);
+    };
+    // `revision` is not read: it says the store may have changed.
+  }, [source, ask, question, key, revision]);
+  return answer;
+}

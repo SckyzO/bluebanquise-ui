@@ -23,7 +23,7 @@ import {
   type Answer,
 } from '../live/fixtures/site';
 import slurmHosts from '../live/fixtures/slurm-hosts.json';
-import { API, BOARD, JOURNAL } from '../live/fixtures/store';
+import { API, BOARD, JOURNAL, THREAD } from '../live/fixtures/store';
 import {
   ALERTMANAGER_DOWN,
   forbidden,
@@ -611,6 +611,19 @@ describe.each([
       expect(asked).toContain(JOURNAL);
     });
 
+    it('keeps its rows when the store fails after a write, and has the new one once it answers', async () => {
+      const site = await openJournal('operator');
+      site.answers[JOURNAL] = down;
+      site.store.as({ user: 'alice', role: 'operator' }).addNote(['c212'], 'Disk to swap');
+      await pass(12 * SECOND);
+      expect(journal()).toHaveTextContent('Fan to swap');
+      expect(journal()).not.toHaveTextContent('Disk to swap');
+      delete site.answers[JOURNAL];
+      await pass(30 * SECOND);
+      expect(journal()).toHaveTextContent('Disk to swap');
+      expect(journal()).toHaveTextContent('Fan to swap');
+    });
+
     it('is locked for a viewer, with no request', async () => {
       const { asked } = await openJournal('viewer');
       expect(journal()).toHaveTextContent('The journal is locked');
@@ -806,6 +819,20 @@ describe.each([
       await pass(SECOND);
       expect(panel()).toHaveTextContent('Looking at the DIMM');
       expect(panel()).not.toHaveTextContent('Nothing on these nodes yet.');
+    });
+
+    it('reads its thread again by itself after a failure', async () => {
+      const site = await open('/operations');
+      // The first-seen times are in the store by then: nothing moves its revision any more.
+      await pass(25 * SECOND);
+      site.answers[THREAD] = down;
+      await act(() => site.router.navigate('/operations?issue=c017'));
+      await pass(SECOND);
+      expect(panel()).toHaveTextContent('The thread could not be read.');
+      delete site.answers[THREAD];
+      await pass(30 * SECOND);
+      expect(panel()).not.toHaveTextContent('The thread could not be read.');
+      expect(panel()).toHaveTextContent('Nothing on these nodes yet.');
     });
 
     it('is taken from its button, for all to see on its row', async () => {

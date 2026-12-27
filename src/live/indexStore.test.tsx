@@ -1,6 +1,7 @@
 // The live source with BBUI's own store: the board, the hosts' records and the writes, from the
 // requests to the snapshot. What each piece does alone is in store.test.ts and records.test.ts.
 import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { LoginRefused } from '../app/session';
@@ -8,7 +9,9 @@ import { LIVE_DEFAULTS } from '../config';
 import type { HostDetail, JournalQuery } from '../data/model';
 import { outagesOf } from '../data/outages';
 import { DataSourceProvider } from '../data/source';
+import { useJournal } from '../pages/operations/useJournal';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
+import { useThread } from '../pages/operations/useThread';
 import { Unconfirmed } from '../store/errors';
 import { browserClock } from './clock';
 import {
@@ -50,6 +53,7 @@ const QUERY: JournalQuery = {
   limit: 25,
 };
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const play = (ms: number) => act(async () => void (await pass(ms)));
 
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
@@ -74,6 +78,16 @@ async function openedBy(
   await pass(SECOND);
   return page;
 }
+/** Around a hook that a page of this site calls. */
+const pageOf =
+  ({ source }: Site, role: Role) =>
+  ({ children }: { children: ReactNode }) => (
+    <DataSourceProvider source={source}>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, null)}>
+        {children}
+      </RoleContext>
+    </DataSourceProvider>
+  );
 const times = ({ asked }: Pick<Site, 'asked'>, path: string) =>
   asked.filter((one) => one === path).length;
 /** What the source says of a host its list has. */
@@ -479,6 +493,28 @@ describe('the journal and the threads', () => {
     for (const asked of ask(site)) await expect(asked).rejects.toThrow(LoginRefused);
     expect(site.asked).toEqual([]);
   });
+
+  it('are on the page 30 s after a failure, though nobody writes anything', async () => {
+    const store = standInStore();
+    store.as(ALICE).addNote(['c017'], 'Fan');
+    const site = await openedBy('operator', { [THREAD]: down, [JOURNAL]: down }, store);
+    const { result } = renderHook(
+      () => ({ thread: useThread(new Map([['c017', 0]])), journal: useJournal(QUERY) }),
+      { wrapper: pageOf(site, 'operator') }
+    );
+    await play(0);
+    expect(result.current.thread).toMatchObject({ entries: [], error: expect.any(String) });
+    expect(result.current.journal).toMatchObject({ page: null, error: expect.any(String) });
+    delete site.answers[THREAD];
+    delete site.answers[JOURNAL];
+    await play(30 * SECOND);
+    const entries = [{ text: 'Fan' }];
+    expect(result.current.thread).toMatchObject({ entries, error: null });
+    expect(result.current.journal).toMatchObject({ page: { entries }, error: null });
+    // The journal waited behind the thread, and failed with it: its own first request is the second.
+    await play(5 * MINUTE);
+    expect([times(site, THREAD), times(site, JOURNAL)]).toEqual([2, 1]);
+  });
 });
 
 describe('a role that changes', () => {
@@ -545,16 +581,7 @@ describe('a role that changes', () => {
 describe('the first-seen report', () => {
   /** What the Shell does on this site. */
   const report = (site: Site, role: Role) =>
-    renderHook(() => useReportFirstSeen(), {
-      wrapper: ({ children }) => (
-        <DataSourceProvider source={site.source}>
-          <RoleContext value={roleValue({ user: 'jdoe', role }, site.source.can, null)}>
-            {children}
-          </RoleContext>
-        </DataSourceProvider>
-      ),
-    });
-  const play = (ms: number) => act(async () => void (await pass(ms)));
+    renderHook(() => useReportFirstSeen(), { wrapper: pageOf(site, role) });
 
   it('of two pages moves the revision once, and they do not answer each other', async () => {
     const store = standInStore();
