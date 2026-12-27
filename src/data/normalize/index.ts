@@ -246,6 +246,7 @@ export function fromWire(
       slurmHosts: stateOf(parts.slurmHosts),
       operationJobs: stateOf(packJobs.operation),
       slurmJobs: stateOf(packJobs.slurm),
+      board: parts.board,
     },
     alerts: [...am, ...pending],
     ruleAlerts: read(parts.pending, (r) => fromRuleAlerts(r, rules, known), []),

@@ -43,7 +43,10 @@ export type ReadFailure = {
   unasked?: boolean;
 };
 
-/** The reads whose silence a screen or the feed has to tell from an empty answer. */
+/**
+ * The reads whose silence a screen or the feed has to tell from an empty answer. `board` is the
+ * team's board in BBUI's store: never asked on a source that has no store.
+ */
 export type ReadId =
   | 'inventory'
   | 'alerts'
@@ -56,7 +59,8 @@ export type ReadId =
   | 'supervisionHosts'
   | 'slurmHosts'
   | 'operationJobs'
-  | 'slurmJobs';
+  | 'slurmJobs'
+  | 'board';
 
 /**
  * `asOf` is the time of the last answer, null until the first. `failure` is there from the first

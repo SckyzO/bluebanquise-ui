@@ -33,6 +33,9 @@ export function reasonOf(summary: ReadState, list: ReadState): ReadState {
   return !holds(list.failure) && summary.asOf === null ? summary : list;
 }
 
+/** How a sentence names the store: a source as the packs are, but part of BBUI. */
+export const STORE_NAME = "BBUI's store";
+
 /** How a sentence names the host list, as what a read asks. */
 export const HOST_LIST = 'the host list';
 
