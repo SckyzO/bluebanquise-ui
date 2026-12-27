@@ -20,6 +20,7 @@ import { backRowsOf, hostsInItems } from './backToday';
 import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
 import type { Missing } from './missing';
+import { hasBack } from './params';
 import { stagesOf, type Stages, type StagesInput } from './stages';
 import type { Item, Stage } from './types';
 
@@ -186,6 +187,7 @@ export function useOperations(
   groupby: StagesInput['groupby'],
   watching = WATCH
 ): NowData {
+  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const details = useMaintenanceDetails(watching);
   const inError = useErrorDetails(watching);
@@ -201,7 +203,8 @@ export function useOperations(
     const read = new Map([...details, ...inError]);
     const items = itemsOf(snapshot, board, read, config, hostDown);
     const from = kind === 'visit' ? sinceOf(board, now) : startOfDay(now, timeZone);
-    const back = backRowsOf(board, snapshot, hostsInItems(items), from);
+    // Where Back cannot be said, no row is of a stage that Now does not list.
+    const back = hasBack(can) ? backRowsOf(board, snapshot, hostsInItems(items), from) : [];
     const stages = stagesOf({
       items,
       back,
@@ -225,5 +228,5 @@ export function useOperations(
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };
-  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby]);
+  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby, can]);
 }

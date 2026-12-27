@@ -7,7 +7,7 @@ import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
-import { CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { silence } from '../../sim/alerts';
@@ -863,6 +863,21 @@ describe('IssuePanel', () => {
       expect.stringMatching(/^Silence…/),
       expect.stringMatching(/^Expire silence…/),
     ]);
+  });
+
+  it('on a source with a store alone, the panel takes the issue and writes notes, and sends no action', async () => {
+    renderAt('/operations?issue=c301', { wrap: (real) => ({ ...real, can: CAN_STORE }) });
+    const dialog = panel();
+    expect(within(dialog).getByRole('button', { name: 'Take it' })).toBeEnabled();
+    expect(await within(dialog).findByRole('heading', { name: 'Thread' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toBeEnabled();
+    for (const name of ['Probe now', 'Power']) {
+      expect(within(dialog).queryByRole('button', { name })).toBeNull();
+    }
+    const names = openActions(dialog)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    expect(names).toEqual([expect.stringMatching(/^Add note…/)]);
   });
 
   it("a Back today row's header", async () => {

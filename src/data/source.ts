@@ -157,14 +157,16 @@ export interface Can {
   actions: boolean;
   /** Alertmanager's silences. */
   silences: boolean;
-  /** BBUI's own store: claims, notes, plans. */
+  /** BBUI's own store: claims, notes, the journal. */
   store: boolean;
+  /** Planned maintenances, and what a maintenance ends by itself. */
+  plans: boolean;
   /** Says how Alertmanager routes: its groups, its waits, its receivers. */
   routing: boolean;
 }
 
 /** What an action can need of a source. */
-export type Need = Exclude<keyof Can, 'routing'>;
+export type Need = Exclude<keyof Can, 'plans' | 'routing'>;
 
 /** A question that its asker can give up: it then rejects. The simulator answers at once. */
 export type Abandonable = { signal?: AbortSignal };

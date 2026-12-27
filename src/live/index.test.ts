@@ -1834,7 +1834,13 @@ describe('what the source cannot do yet', () => {
 
   it('refuses every action in the call, and rejects every write', async () => {
     const { act, store, can } = liveSite().source;
-    expect(can).toEqual({ actions: false, silences: false, store: false, routing: false });
+    expect(can).toEqual({
+      actions: false,
+      silences: false,
+      store: false,
+      plans: false,
+      routing: false,
+    });
     const actions = Object.values(act) as (() => unknown)[];
     expect(actions).toHaveLength(9);
     for (const call of actions) expect(call).toThrow('BBUI only reads this site');

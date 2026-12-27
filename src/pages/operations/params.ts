@@ -2,18 +2,29 @@ import { JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { Can } from '../../data/source';
 import type { Stage } from './types';
 
-/** Whether there is a store: without one, what needs it is absent, and a link to it opens Now. */
-type HasStore = Pick<Can, 'store'>;
-const WITH_STORE: HasStore = { store: true };
+/** What the page reads of `Can`: what the source cannot serve is absent, and a link to it opens Now. */
+type PageCan = Pick<Can, 'store' | 'actions' | 'plans'>;
+const EVERYTHING: PageCan = { store: true, actions: true, plans: true };
+
+/**
+ * Whether the returns to production, and the maintenances started, can be said: the store knows them
+ * from the actions sent through BBUI. Where BBUI sends none, it would say 0 on a day when twenty
+ * nodes came back.
+ */
+export const hasBack = ({ store, actions }: Pick<Can, 'store' | 'actions'>): boolean =>
+  store && actions;
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
 export const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
 
 export type OperationsTab = (typeof OPERATIONS_TABS)[number];
 
-/** The tab a `tab` parameter, or a tab change, names: anything unknown, or none, is the first. */
-export function tabOf(tab: string | null, { store } = WITH_STORE): OperationsTab {
-  if (!store) return OPERATIONS_TABS[0];
+/**
+ * The tab a `tab` parameter, or a tab change, names: anything unknown, none, or one the source
+ * cannot serve is the first.
+ */
+export function tabOf(tab: string | null, { store, plans } = EVERYTHING): OperationsTab {
+  if (!store || (tab === 'planned' && !plans)) return OPERATIONS_TABS[0];
   return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
@@ -110,12 +121,12 @@ const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const satisfi
 const NOW_WHO = ['all', 'mine', 'unclaimed'] as const;
 const NOW_GROUPS = ['cause', 'person', 'rack'] as const;
 
-/** The stages of Now, in order: Taken and Back today are what the store says. */
-export const nowStages = ({ store }: HasStore): readonly Stage[] =>
-  store ? NOW_STAGES : NOW_STAGES.filter((s) => s !== 'taken' && s !== 'back');
+/** The stages of Now, in order: Taken is what the store says, Back today what `hasBack` says. */
+export const nowStages = (can: Pick<Can, 'store' | 'actions'>): readonly Stage[] =>
+  NOW_STAGES.filter((s) => (s !== 'taken' || can.store) && (s !== 'back' || hasBack(can)));
 
 /** What Now can group its rows by: a person holds a node by a claim, which the store keeps. */
-export const nowGroups = ({ store }: HasStore): readonly NowFilters['groupby'][] =>
+export const nowGroups = ({ store }: Pick<Can, 'store'>): readonly NowFilters['groupby'][] =>
   store ? NOW_GROUPS : NOW_GROUPS.filter((g) => g !== 'person');
 
 export interface NowFilters {
@@ -134,7 +145,7 @@ export interface NowFilters {
 }
 
 /** The Now tab's filters: a value this does not read is the filter's default, never an error. */
-export function nowParams(params: URLSearchParams, can = WITH_STORE): NowFilters {
+export function nowParams(params: URLSearchParams, can = EVERYTHING): NowFilters {
   const stage = params.get('stage');
   const who = params.get('who');
   const groupby = params.get('groupby');

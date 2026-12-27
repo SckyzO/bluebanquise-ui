@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
-import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../data/fixtures/can';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
@@ -176,9 +176,9 @@ describe('Operations, Now and the band', () => {
     vi.unstubAllGlobals();
   });
 
-  const renderAt = (url: string, role: Role) =>
+  const renderAt = (url: string, role: Role, can: Can = CAN_ALL) =>
     render(<Operations />, {
-      wrapper: nowWrapper(createSimulatorSource(createWorld(NOW)), role, url),
+      wrapper: nowWrapper({ ...createSimulatorSource(createWorld(NOW)), can }, role, url),
     });
   const band = (name = 'Since your visit') => screen.getByRole('region', { name });
 
@@ -220,6 +220,24 @@ describe('Operations, Now and the band', () => {
     expect(screen.getByRole('list', { name: 'Next 7 days' })).toBeInTheDocument();
     expect(band()).toBeInTheDocument();
   });
+
+  it.each<Role>(['viewer', 'operator'])(
+    'has Now and the Journal, and no plan, for a role of %s on a source with a store alone',
+    (role) => {
+      renderAt('/operations?tab=planned', role, CAN_STORE);
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        expect.stringMatching(/^Now/),
+        'Journal',
+      ]);
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('table', { name: 'Items' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add a note' })).toBeInTheDocument();
+      expect(band()).toHaveTextContent(/7 new issues, 1 note/);
+      expect(band()).not.toHaveTextContent(/returned|maintenance/);
+    }
+  );
 
   it('the Now badge counts every issue, whatever the window the counters count', () => {
     renderAt('/operations?since=visit', 'operator');

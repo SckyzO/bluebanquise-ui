@@ -5,7 +5,7 @@ import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
-import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
@@ -444,6 +444,24 @@ describe('NowTab', () => {
     expect(within(table()).queryByRole('columnheader', { name: 'Action' })).toBeNull();
     expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
   });
+
+  it.each(['', '?stage=back'])(
+    'on a source with a store alone, "%s" shows three stages and no return',
+    (query) => {
+      renderNow(`/operations${query}`, { source: { ...seededSource(), can: CAN_STORE } });
+      const stages = within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
+      expect(stages.map((stage) => stage.textContent)).toEqual([
+        expect.stringMatching(/^Detected5/),
+        expect.stringMatching(/^Taken3/),
+        expect.stringMatching(/^In maintenance2/),
+      ]);
+      // No stage is picked, and no row is of a stage that has no counter.
+      expect(screen.queryByRole('button', { name: 'Show all stages' })).toBeNull();
+      expect(who('All', 10)).toBeChecked();
+      expect(shown()).toHaveLength(10);
+      expect(within(table()).queryByText('Back today')).toBeNull();
+    }
+  );
 
   it('a stale Slurm shows its notice, and no drain row', () => {
     // The Slurm worker stuck 10 minutes ago: the packs' data says so, through the normalizer.

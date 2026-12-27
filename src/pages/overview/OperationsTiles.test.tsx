@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
 import { startOfDay } from '../../data/day';
+import { CAN_STORE } from '../../data/fixtures/can';
 import type { Plan } from '../../data/model';
 import type { DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -136,6 +137,31 @@ describe('OperationsTiles', () => {
       '/operations?stage=back',
       '/operations?tab=planned',
     ]);
+  });
+
+  it('on a source with a store alone, has the two tiles it can count, under the news', () => {
+    renderTiles('operator', { ...seededSource(), can: CAN_STORE });
+    expectTile('Issues, nobody on it', '5', 'of 8 issues, oldest 3 h (svc4)');
+    expectTile('In maintenance', '2', '3 nodes, oldest since 04:00 UTC (g013)');
+    for (const label of ['Back in production today', 'Planned, next 7 days']) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    const line = screen.getByRole('region', { name: 'Since your visit' });
+    expect(line).toHaveTextContent(/7 new issues, 1 note/);
+    expect(line).not.toHaveTextContent(/returned/);
+  });
+
+  it('on a source with a store alone and no news, the line does not say "Nothing new"', () => {
+    // The board's maintenances come from actions such a source cannot send: not a fallback either.
+    const board = makeBoard({
+      me: { user: 'jdoe', lastVisit: NOW - 16 * HOUR },
+      sinceLastVisit: { notes: 0, maintenances: 2 },
+    });
+    const { source } = fakeSource(makeSnapshot({ board }));
+    renderTiles('operator', { ...source, can: CAN_STORE });
+    expect(screen.getByRole('region', { name: 'Since your visit' })).toHaveTextContent(
+      /^No new issue or note since your visit/
+    );
   });
 
   it("the handover line keeps the band's words", () => {

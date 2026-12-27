@@ -3,8 +3,9 @@
 // Overview's handover line (spec §10) say it in the same words, from `handoverText`.
 import { formatWhen } from '../../app/time';
 import type { Board, Snapshot } from '../../data/model';
+import type { Can } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
-import type { JournalPeriod } from './params';
+import { hasBack, type JournalPeriod } from './params';
 import type { Item } from './types';
 
 const DAY = 86_400_000;
@@ -68,6 +69,9 @@ export interface HandoverCount {
   href: string | null;
 }
 
+/** The counts of what was done by actions sent through BBUI: said only where it sends them (`hasBack`). */
+const FROM_ACTIONS: ReadonlySet<HandoverCount['key']> = new Set(['returned', 'maintenances']);
+
 /** What the band says, and the Overview's handover line with it. */
 export interface HandoverText {
   /** Its window, which names the region: "Since your visit", "In the last 24 hours". */
@@ -76,7 +80,10 @@ export interface HandoverText {
   since: string;
   /** The counts above 0, in the band's order. */
   counts: HandoverCount[];
-  /** What it says with no count: "Nothing new since your visit". */
+  /**
+   * What it says with no count: "Nothing new since your visit", or, where the returns cannot be
+   * said, "No new issue or note since your visit".
+   */
   nothing: string;
 }
 
@@ -86,14 +93,18 @@ export interface HandoverText {
  * Notes and maintenances open the Journal from the visit + 1 ms (the board counts entries strictly
  * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
  * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.
+ * Where the source sends no action (`hasBack`), returns and maintenances started are left out, and
+ * no news is said of the issues and the notes alone.
  */
 export function handoverText(
   handover: Handover,
   canRead: boolean,
   now: number,
-  timeZone: string | undefined
+  timeZone: string | undefined,
+  can: Pick<Can, 'store' | 'actions'>
 ): HandoverText {
   const { since, fromVisit } = handover;
+  const back = hasBack(can);
   const journal = (kind: 'notes' | 'maintenances') =>
     canRead
       ? `/operations?${new URLSearchParams({
@@ -136,7 +147,7 @@ export function handoverText(
       ? `Since your visit, ${formatWhen(since, now, timeZone)}`
       : 'In the last 24 hours',
     // A count of 0 is left out.
-    counts: all.filter((c) => c.count > 0),
-    nothing: fromVisit ? 'Nothing new since your visit' : 'Nothing new in the last 24 hours',
+    counts: all.filter((c) => c.count > 0 && (back || !FROM_ACTIONS.has(c.key))),
+    nothing: `${back ? 'Nothing new' : 'No new issue or note'} ${fromVisit ? 'since your visit' : 'in the last 24 hours'}`,
   };
 }

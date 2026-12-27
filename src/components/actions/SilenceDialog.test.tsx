@@ -1,7 +1,9 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { SILENCE_UNTIL_MAINTENANCE_MS } from '../../data/silences';
+import type { Can } from '../../data/source';
 import { heldAnswer } from '../../test-answer';
 import { dialogSource, itemOf, names, SENT_AT } from './fixtures/dialog';
 import type { MenuItem } from './menuItems';
@@ -36,9 +38,13 @@ const HOUR = 3600e3;
 /** The silence dialog on `hosts` of the seeded cluster at 11:21 UTC, its packs stubbed. */
 function mount(
   hosts: string[],
-  { alertname = null, prefill = PREFILL }: { alertname?: string | null; prefill?: string } = {}
+  {
+    alertname = null,
+    prefill = PREFILL,
+    can = CAN_ALL,
+  }: { alertname?: string | null; prefill?: string; can?: Can } = {}
 ) {
-  const harness = dialogSource();
+  const harness = dialogSource(undefined, can);
   vi.mocked(harness.packs.silence).mockReturnValue(ID);
   const onClose = vi.fn();
   render(
@@ -164,6 +170,14 @@ describe('SilenceDialog', () => {
     mount(['c211', 'c212']);
     expect(until()).toBeChecked();
     expect(until()).toBeEnabled();
+  });
+
+  it('without plans, no "Until the maintenance ends", and 4 h even when every host is in maintenance', () => {
+    // c211 and c212 are in maintenance.
+    mount(['c211', 'c212'], { can: { ...CAN_ALL, plans: false } });
+    expectChoices('For', ['1 h', '4 h', '12 h', '24 h', '48 h', 'Custom']);
+    expect(radio('4 h')).toBeChecked();
+    expect(confirm()).toBeEnabled();
   });
 
   it('that chip is disabled with "c301 is not in maintenance."', () => {

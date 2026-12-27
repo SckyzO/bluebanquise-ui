@@ -9,6 +9,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { handoverOf, type HandoverCount } from '../operations/handover';
 import { HandoverLine } from '../operations/HandoverBand';
 import { missingLine, type Missing } from '../operations/missing';
+import { hasBack } from '../operations/params';
 import { nodeCount, upcomingPlans } from '../operations/planned';
 import { nodesOf, oldestAge, oldestOf } from '../operations/stages';
 import type { Stage } from '../operations/types';
@@ -140,9 +141,13 @@ function OpenTiles() {
   );
 }
 
-/** What the store adds: the band's news in one line, who is on the issues, the returns, the plans. */
+/**
+ * What the store adds: the band's news in one line and who is on the issues, then the returns and
+ * the plans, each where the source has them.
+ */
 function TeamTiles() {
   const { canRead } = useRole();
+  const { can } = useSource();
   const snapshot = useSnapshot(selectSnapshot);
   const timeZone = useTimeZone();
   const ops = useOperations('today', 'cause', { watch: false });
@@ -181,27 +186,31 @@ function TeamTiles() {
           }
         />
         <MaintenanceTile ops={ops} />
-        <KpiCard
-          label="Back in production today"
-          icon={CirclePlay}
-          href={stageHref('back')}
-          value={counters.back.count}
-          intent={counters.back.count > 0 ? 'success' : 'neutral'}
-          sub={counters.back.line}
-        />
-        <KpiCard
-          label="Planned, next 7 days"
-          icon={Layers}
-          href="/operations?tab=planned"
-          value={plans.length}
-          sub={
-            // One line, ended by an ellipsis: a plan's reason is free text up to 173 characters, and
-            // the tiles of a row share a height. The title keeps the whole line.
-            <span className="block truncate" title={planned}>
-              {planned}
-            </span>
-          }
-        />
+        {hasBack(can) && (
+          <KpiCard
+            label="Back in production today"
+            icon={CirclePlay}
+            href={stageHref('back')}
+            value={counters.back.count}
+            intent={counters.back.count > 0 ? 'success' : 'neutral'}
+            sub={counters.back.line}
+          />
+        )}
+        {can.plans && (
+          <KpiCard
+            label="Planned, next 7 days"
+            icon={Layers}
+            href="/operations?tab=planned"
+            value={plans.length}
+            sub={
+              // One line, ended by an ellipsis: a plan's reason is free text up to 173 characters,
+              // and the tiles of a row share a height. The title keeps the whole line.
+              <span className="block truncate" title={planned}>
+                {planned}
+              </span>
+            }
+          />
+        )}
       </KpiGrid>
     </div>
   );
@@ -209,11 +218,11 @@ function TeamTiles() {
 
 /**
  * What Operations adds to the Overview, under the KPI row (spec §10): tiles, each a link to
- * Operations on what it counts, two of them, or four under the band's news with a store. The values
- * are Now's stage counters in the default view (Back today from midnight in the Times zone), so a
- * click lands on as many rows as the tile says, and Planned counts the plans its tab's badge counts.
- * Without a store, In maintenance counts nodes. They read no host in maintenance: two counters are
- * not worth two requests for each.
+ * Operations on what it counts, two of them, under the band's news with a store, and one more each
+ * for the returns and the plans where the source has them. The values are Now's stage counters in the
+ * default view (Back today from midnight in the Times zone), so a click lands on as many rows as the
+ * tile says, and Planned counts the plans its tab's badge counts. Without a store, In maintenance
+ * counts nodes. They read no host in maintenance: two counters are not worth two requests for each.
  */
 export function OperationsTiles() {
   const { can } = useSource();

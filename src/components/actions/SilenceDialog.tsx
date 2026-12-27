@@ -215,9 +215,10 @@ function SilenceResult({ made, onClose }: { made: Made; onClose(): void }) {
  * or every alert, the matchers they make, what it mutes now, how long, a required comment, and the
  * count typed above 16 nodes. "Until the maintenance ends" is offered when every node is in
  * maintenance, and is then the default: Alertmanager gets a 7-day end and the store a link that
- * expires it once the maintenance ends. Confirm sends it through `useNodeAction`, under its role
- * gate, and the dialog turns into the silence made, once the store has answered for the link.
- * `NodeActionDialogs` opens it, so a role change closes it.
+ * expires it once the maintenance ends. It is absent where the source ends nothing with a
+ * maintenance (`can.plans`). Confirm sends it through `useNodeAction`, under its role gate, and the
+ * dialog turns into the silence made, once the store has answered for the link. `NodeActionDialogs`
+ * opens it, so a role change closes it.
  */
 export function SilenceDialog({
   item,
@@ -277,7 +278,7 @@ export function SilenceDialog({
   });
   const [scope, setScope] = useState(names[0] ?? EVERY);
   const [choice, setChoice] = useState(() =>
-    outOf(item.hosts).length === 0 ? UNTIL : String(DEFAULT_HOURS)
+    source.can.plans && outOf(item.hosts).length === 0 ? UNTIL : String(DEFAULT_HOURS)
   );
   const [custom, setCustom] = useState({ day: new Date(NaN), clock: '' });
   const [comment, setComment] = useState(prefill);
@@ -372,12 +373,16 @@ export function SilenceDialog({
 
   const forOptions = [
     ...HOURS.map((h) => ({ value: String(h), label: `${h} h` })),
-    {
-      value: UNTIL,
-      label: 'Until the maintenance ends',
-      disabled: untilRefused !== null,
-      description: untilRefused ?? undefined,
-    },
+    ...(source.can.plans
+      ? [
+          {
+            value: UNTIL,
+            label: 'Until the maintenance ends',
+            disabled: untilRefused !== null,
+            description: untilRefused ?? undefined,
+          },
+        ]
+      : []),
     { value: CUSTOM, label: 'Custom' },
   ];
 

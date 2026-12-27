@@ -627,7 +627,7 @@ export function createLiveSource({
   let details = { of: snapshot, byName: new Map<string, { own: OwnParts; read: HostRead }>() };
 
   return {
-    can: { actions: false, silences: false, store: false, routing: false },
+    can: { actions: false, silences: false, store: false, plans: false, routing: false },
     subscribe(listener) {
       listeners.add(listener);
       start();

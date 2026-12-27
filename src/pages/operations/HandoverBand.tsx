@@ -29,9 +29,10 @@ export function HandoverLine({
   only?: readonly HandoverCount['key'][];
   children: ReactNode;
 }) {
+  const { can } = useSource();
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const text = handoverText(handover, canRead, now, timeZone);
+  const text = handoverText(handover, canRead, now, timeZone, can);
   const { name, since, nothing } = text;
   const picked = only === undefined ? text.counts : text.counts.filter((c) => only.includes(c.key));
   const counts = picked.length > 0 ? picked : text.counts;
