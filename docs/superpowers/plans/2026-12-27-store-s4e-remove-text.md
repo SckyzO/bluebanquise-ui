@@ -88,15 +88,16 @@ forgetOverwritten(): Promise<void>;
   - `after random writes and removals, no removed text is left`: from a fixed seed, 300 notes, then 400 rounds that each add a note one time in three, remove the text of a random one, add the removal's entry, and call `forgetOverwritten()`. Texts of 8 to 240 bytes, node sets of 4 to 60, reasons of 10 to 80, a marker of its own in each text. No removed marker is in the files at any round. **Choose the seed first:** with `secure_delete = ON` and the checkpoint alone in place of `forgetOverwritten()`, about one seed in 17 leaves a text. Take the first that does, and say so in a comment.
   - `a backup made after it does not hold the text`, with `backupSqlite`.
   - `a reader in the way does not hold up the server`: a second connection in a read transaction. `forgetOverwritten()` resolves, one line is logged, a write passes meanwhile. After three retries (fake timers), the WAL is not larger than after the first try. After the reader's `COMMIT` and one retry, the marker is gone, the WAL is empty and a second line is logged.
-  - `a second removal while the first is held back` leaves one timer and one line, runs no `VACUUM` until the checkpoint has passed, and then both markers are gone.
+  - `a second removal while the first is held back` leaves one timer and one line, and does not make the WAL larger by a copy of the database; once the reader has gone, one retry clears both markers.
+  - `a VACUUM that fails gives its room back`: with `PRAGMA max_page_count` or a small volume (`SMALL_VOLUME`), whichever makes `VACUUM` fail once the WAL has grown, the WAL is empty after the try, a note can still be written, and the line has the cause.
   - `an error is said as such`: the line has its cause, and does not speak of another program.
   - `closing`: with a retry waiting, or with a call still in the queue behind `close()`, `close()` resolves, nothing is logged and no timer is left.
   - In `postgres.pg.ts`: `forgetOverwritten()` resolves.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run server/db/sqlite.test.ts`. Expected: FAIL, `forgetOverwritten is not a function`.
-- [ ] **Step 3: Implement.** Two steps, `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, in the queue of `serve` (`inTurn`), never inside a transaction, where SQLite refuses them.
+- [ ] **Step 3: Implement.** `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, in the queue of `serve` (`inTurn`), never inside a transaction, where SQLite refuses them.
   - `PRAGMA busy_timeout = 0` and `PRAGMA temp_store = MEMORY` before, both back to what they were after, in a `finally`. `temp_store` is not optional: `VACUUM` would write its copy in `/tmp`, and with a read-only root and no `/tmp` it fails with `disk I/O error` (measured).
   - The checkpoint has passed when its row has `busy` 0. A `busy` of 1 and an error of either step both mean "try again".
-  - Two facts to keep: a `VACUUM` is due, a checkpoint is due. A try does the checkpoint first when one was held back, and stops there if it still is; then the `VACUUM` if one is due, then its checkpoint. So the WAL never holds more than one copy of the database.
+  - Each try, in this order: the checkpoint, and nothing more if it does not pass; `VACUUM`; the checkpoint, even if `VACUUM` failed. It is done when all three have passed, else the whole is tried again. One fact to keep: it is due.
   - The retry is one `setTimeout`, with `unref()`. `close` clears it, and a call that comes after `close` does nothing.
   - The lines, with the file's own name: `a removed text may still be in bbui.db or bbui.db-wal: another program reads the database. BBUI tries again every minute`; for an error, the same with its cause, on one line, in place of `another program reads the database`; then `the removed texts have left bbui.db and bbui.db-wal`.
 - [ ] **Step 4: Run** the same, then `./devctl run pnpm vitest run server/db/repository.test.ts` and `./devctl run pnpm typecheck`. Expected: PASS.
@@ -189,14 +190,14 @@ removeText(who: Caller, id: string, reason: string): Promise<StoreEntry>;
   - `api.test.ts`: 200 with the note or the logbook entry; the audit line of the spec; the line of a write the database lost has the id, no node and no reason; `GET` on the path is a 405 with `Allow: POST`; a missing `reason` is a 400.
   - `live.test.ts`: an operator gets a 403 and an `AUDIT` line with `result="refused"`.
   - `storeHttp.test.ts`: `removeText` sends `POST entries/n-12/redact` with the reason; a 200 with another id is `Unconfirmed`; a 409 is a `StoreError` of kind `conflict`.
-  - `main.test.ts`: a start on a database with a removed text whose bytes are still in the files (written with `node:sqlite`, no `forgetOverwritten`) clears them; a start on one with no removed text does not rewrite the file.
+  - `main.test.ts`: a start on a database with a removed text whose bytes are still in the files (written with `node:sqlite`, no `forgetOverwritten`) clears them; a start on one with no removed text does not rewrite the file; a `hasRemovedText()` that fails does not stop the start.
   - `repository.test.ts` and `repository.pg.ts`: an entry read back after `removeText`; a database at schema 2 with a note migrates to 3 and keeps it.
 - [ ] **Step 3: Run** `./devctl run pnpm vitest run src/sim/store.test.ts`, then the same with `server/http/store.test.ts`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
   - The migration: three `ALTER TABLE entries ADD COLUMN`, `redacted_by TEXT`, `redacted_at INTEGER` (`BIGINT` for PostgreSQL), `redacted_reason TEXT`, under a comment that says what they hold and that `text` is then empty.
   - `entry(id)` takes at most 15 digits, so that no number is rounded and PostgreSQL gets none out of range, and compares the id it built from the row with the one asked.
   - `ServerStore.removeText`: `needAdmin`, then one `repository.write` (read, `checkRemoval`, `removeText`, the event through `add`), then `repository.forgetOverwritten()`, which `Repository` passes on from the database. It does not go through `writeOn`, which asks the packs.
-  - `server/main.ts`: once the repository is made, `forgetOverwritten()` when `hasRemovedText()`.
+  - `server/main.ts`: once the repository is made, `forgetOverwritten()` when `hasRemovedText()`. If that read fails, one log line, and BBUI serves all the same.
   - `api.ts`: a second pattern beside `HOST_PATH`, for `/entries/<id>/redact`; `level: 'admin'`; `audited` takes what to name in the message of a lost write.
   - In the simulator, the entry is replaced in the list, not changed in place: a snapshot may hold it.
 - [ ] **Step 5: Run** `./devctl run pnpm vitest run src/sim/store.test.ts`, then, under the machine's lock, `./devctl run pnpm vitest run server src/store src/data`, then `make test-pg`. Expected: PASS.
@@ -312,7 +313,7 @@ export function RemovedText(props: { removed: Removed; when: ReactNode }): React
 - [ ] **Step 4: Docs.**
   - README, a section "Removing a text" after "Backups": who, from where, what stays; the table "How far it reaches" of the spec, in sentences; how to delete the copies (`bbui.db.schema-*`, `aside.*`) once the new version is trusted; that a backup restored brings the text back; what to run on PostgreSQL, with the command of the spec.
   - README, the same section: look for the note by its node or its author, since a search for the text itself puts it in the address.
-  - README, the same section: what a removal costs on SQLite, and the log line that says it is held back.
+  - README, the same section: what a removal costs on SQLite (a pause, and the size of the database in free disk and in memory), and the log line that says it is held back.
   - README, "Upgrades": schema 3 adds who removed a text. Going back to an earlier version restores a copy that holds every text removed since: they are on the pages again, and have to be removed again after the next upgrade. The copy made by this upgrade holds every text written before it.
   - README, the roles: an admin may remove a text. The API: null is now what an operator reads too, for a text that was removed; the `removal` kind; the `entry.redact` line.
   - `src/data/wire.ts`: the route in the table of the writes, and the comments that say "A later BBUI".

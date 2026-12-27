@@ -146,15 +146,15 @@ An `UPDATE` leaves the old bytes in the pages it frees and in the WAL. I looked 
 - **`VACUUM`** writes the whole database again, from the rows that are there. It keeps its working copy in memory (`temp_store = MEMORY`): in a file, it would put the texts in `/tmp`, and fail where `/tmp` cannot be written (measured).
 - **`PRAGMA wal_checkpoint(TRUNCATE)`** moves the WAL into the database and empties it. A plain checkpoint does not do: it leaves the WAL's bytes in place.
 
-**What it costs.** `node:sqlite` is synchronous, so the server answers nobody meanwhile: 35 ms for a database of 17 MB, 156 ms for 90 MB, 594 ms for 360 MB, in memory, and more on a real disk. The WAL takes the size of the database for that time. A site writes a few thousand entries a year and removes a text now and then: that is acceptable.
+**What it costs.** `node:sqlite` is synchronous, so the server answers nobody meanwhile: 35 ms for a database of 17 MB, 156 ms for 90 MB, 594 ms for 360 MB, in memory, and more on a real disk. The WAL takes the size of the database on the disk for that time, and the process about as much more memory: from 47 to 85 MB for a database of 35 MB, to 233 MB for 180 MB. With too low a memory limit, BBUI would be killed at the removal, then at each start; that takes a database far larger than a site has. A site writes a few thousand entries a year and removes a text now and then: that is acceptable.
 
 **It can be held back:** by a full disk, or by a reader (`bbui backup`, or a `sqlite3` left open in a transaction), which the checkpoint has to wait for. So BBUI does not wait:
 
 - the removal is answered 200 in any case: it is saved, and no page shows the text;
-- both steps run with a busy timeout of 0, not the connection's 1 s, which would block the server;
-- what failed is tried again every minute, with one log line when that begins, with its cause, and one when it has passed;
-- **once `VACUUM` has passed, only the checkpoint is tried again.** With a reader in the way, each `VACUUM` adds the size of the database to the WAL: 11, 22, then 33 MB in three tries on a database of 11 MB;
-- a start does both steps when an entry has had its text removed: BBUI may have been killed between the commit and them, and opening the database clears nothing (measured). A site that never removed a text never pays for it.
+- all of it runs with a busy timeout of 0, not the connection's 1 s, which would block the server;
+- what did not pass is tried again whole every minute, with one log line when that begins, with its cause, and one when it has passed;
+- **each try does three things, in this order:** the checkpoint, and it stops there if that does not pass; `VACUUM`; the checkpoint again, even if `VACUUM` failed. So a `VACUUM` only ever starts on an empty WAL, which holds one copy of the database at most: with a reader in the way, three `VACUUM` in a row made it 11, 22, then 33 MB for a database of 11 MB. And a `VACUUM` that runs out of room gives it back: without the last checkpoint, its WAL kept the disk full (measured);
+- a start does the same when an entry has had its text removed: BBUI may have been killed between the commit and them, and opening the database clears nothing (measured). A site that never removed a text never pays for it.
 
 ### PostgreSQL
 
