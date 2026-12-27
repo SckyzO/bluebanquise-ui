@@ -115,8 +115,10 @@ export function Hosts() {
   const filterGone = Object.keys(columnFilters).some(isGone);
   if (sortGone) setSort(null);
   if (filterGone) {
-    const kept = Object.entries(columnFilters).filter(([key]) => !isGone(key));
-    setColumnFilters(Object.fromEntries(kept));
+    // From the filters as they are by now: the link followed above may just have cleared them.
+    setColumnFilters((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => !isGone(key)))
+    );
   }
   if (sortGone || filterGone) setPage(1);
 

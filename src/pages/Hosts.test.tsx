@@ -34,12 +34,14 @@ function Navigation() {
 function renderHosts(
   path = '/hosts',
   role: Role = 'operator',
-  source: DataSource = createSimulatorSource()
+  source: DataSource = createSimulatorSource(),
+  /** False draws a navigation at once, with what else changes then, and not in a render of its own. */
+  useTransitions?: false
 ) {
   return render(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user: 'jdoe', role }, source.can, () => {})}>
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[path]} useTransitions={useTransitions}>
           <LinkProvider component={AppLink}>
             <Routes>
               <Route path="/hosts" element={<Hosts />} />
@@ -464,13 +466,13 @@ describe('the table across the tabs, the filters and an error', () => {
   const location = () => screen.getByRole('status', { name: 'Location' });
 
   /** The page with its groups read, or refused as many times as `failures` says first. */
-  async function open(path: string, failures = 0) {
+  async function open(path: string, failures = 0, useTransitions?: false) {
     const real = createSimulatorSource();
     let left = failures;
     const queryProbeGroups = () =>
       left-- > 0 ? Promise.reject(new Error('The groups are away.')) : real.queryProbeGroups();
     await act(async () => {
-      renderHosts(path, 'operator', { ...real, queryProbeGroups });
+      renderHosts(path, 'operator', { ...real, queryProbeGroups }, useTransitions);
     });
   }
 
@@ -563,6 +565,20 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(page(3)).toHaveAttribute('aria-current', 'page');
     fireEvent.click(control());
     expect(page(1)).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('opens a group without any column filter when a column goes in the same render', async () => {
+    await open('/hosts', 0, false);
+    pickSlurm('Not a Slurm node');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Supervision' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'OK' }));
+    fireEvent.click(tab(/^Groups/));
+    act(() => {
+      fireEvent.click(screen.getAllByRole('link', { name: 'rack_g03' })[0]!);
+      setWindowWidth(1440);
+    });
+    expect(headers()).not.toContain('Supervision');
+    expect(names()).toHaveLength(16);
   });
 
   it('opens on its first page when its sort left with a column under the Groups tab', async () => {
@@ -1032,6 +1048,16 @@ describe('a host on a phone', () => {
     expect(within(card('c017')).getByTitle('3 h · Kernel errors (dmesg)')).toBeInTheDocument();
     expect(card('c301')).toHaveTextContent(/^c301\s*Unknown\s*Never probed$/);
     expect(card('c098')).toHaveTextContent('IB link flapping');
+  });
+
+  it('has the dash, read as unknown, when nobody knows why it is not OK', () => {
+    const source = withHosts((hosts) =>
+      hosts.map((h) =>
+        h.name === 'c001' ? { ...h, fed: 'error', packs: { ...h.packs, slurm: 'error' } } : h
+      )
+    );
+    renderHosts('/hosts?nodes=c001', 'operator', source);
+    expect(card('c001')).toHaveTextContent(/^c001\s*Error\s*—unknown$/);
   });
 
   it('gives a viewer no text that someone typed', () => {

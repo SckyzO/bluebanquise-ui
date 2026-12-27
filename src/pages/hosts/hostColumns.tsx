@@ -240,7 +240,8 @@ export function hostColumns({
 
 /**
  * The two lines of a host on a phone: its name and its state, then for how long it has not been OK
- * and why, or, on a host that is, its Slurm state and its rack.
+ * and why, or, on a host that is, its Slurm state and its rack. The second line of a host that is
+ * not OK is a dash when nothing says why.
  */
 export function hostLines({
   keys,
@@ -258,7 +259,8 @@ export function hostLines({
   const second = (h: Host) => {
     if (hasState && h.fed !== 'ok') {
       const { text, since } = reasons.get(h.name) ?? { text: null, since: null };
-      return text === null ? null : <ForAndReason since={since} text={text} />;
+      if (text === null) return <Nothing word="unknown" />;
+      return <ForAndReason since={since} text={text} />;
     }
     return facts(h).join(' · ') || null;
   };
