@@ -91,7 +91,8 @@ const FEED_CAPS = { events: 400, notifications: 40 };
 /**
  * A snapshot comes out with an answer or a failure, or on a tick: at most once a second, and at
  * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
- * hidden for long. One more comes out at once at the end of a write.
+ * hidden for long. Two do not wait for that second: at the end of a write, and when a page opens on
+ * a host whose newest entry alone was read.
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
@@ -101,8 +102,9 @@ const ASLEEP_MS = 30_000;
  * How many requests to Prometheus are out at once: the questions of the pages and every read of it
  * that is repeated. Over HTTP/1.1 a browser keeps six connections to a site. The packs and the
  * federator have two (packs.ts), and one is left: the alerts and the silences of Alertmanager,
- * which leave together, BBUI's own `/me` and its store, one read at a time (store.ts), take turns
- * on it.
+ * which leave together, BBUI's own `/me` and the reads of its store, one at a time (store.ts), take
+ * turns on it. The writes, the reads that follow one and the first-seen reports go around that queue
+ * of the store: they are few, and short.
  */
 const AT_ONCE = 3;
 
@@ -661,7 +663,8 @@ export function createLiveSource({
       hostReads.drop('cluster');
       consoles.drop();
     }
-    // Either way: an operator has the texts, a viewer none, at the same revision.
+    // Either way: an operator has the texts, a viewer none, at the same revision. The read still sends
+    // the tag of the last board, which has the role in it: no 304 brings the old texts back.
     records.drop();
     store.board.forget();
     void store.board.reread();

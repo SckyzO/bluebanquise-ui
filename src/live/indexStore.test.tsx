@@ -497,7 +497,7 @@ describe('a role that changes', () => {
     return site;
   }
 
-  it('from operator to viewer drops every text at once, and reads what a viewer may', async () => {
+  it('from operator to viewer has no text left a second later, and reads what a viewer may', async () => {
     const site = await withNote('operator');
     expect(texts(site)).toEqual(['Fan', 'Fan']);
     const board = hold(site, BOARD);

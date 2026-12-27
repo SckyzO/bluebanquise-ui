@@ -24,6 +24,7 @@ import {
   SUPERVISION_HOSTS,
   type Answer,
 } from '../live/fixtures/site';
+import { BOARD } from '../live/fixtures/store';
 import {
   ALERTMANAGER_DOWN,
   ALL_DOWN,
@@ -1001,6 +1002,18 @@ describe('the tiles of Operations', () => {
         /^Issues, nobody on it3of 3 issues, oldest .+ \(c018\)No answer yet from Slurm\.$/
       );
     });
+  });
+
+  it("do not say that nobody is on an issue before BBUI's store has answered", async () => {
+    const { answers } = await openLive('/', { [BOARD]: hang });
+    expect(card(ISSUES)).toHaveTextContent(
+      /^Issues, nobody on itNo data yet3 issues, oldest 3 h 55 \(c018\)/
+    );
+    // Nor what is new since the last visit, which is not known.
+    expect(screen.queryByRole('region', { name: /visit|24 hours/ })).toBeNull();
+    delete answers[BOARD];
+    await pass(60 * SECOND);
+    expect(card(ISSUES)).toHaveTextContent(/^Issues, nobody on it3of 3 issues/);
   });
 
   it('say that there is no issue once all have answered', async () => {

@@ -23,7 +23,7 @@ import {
   type Answer,
 } from '../live/fixtures/site';
 import slurmHosts from '../live/fixtures/slurm-hosts.json';
-import { API, BOARD } from '../live/fixtures/store';
+import { API, BOARD, JOURNAL } from '../live/fixtures/store';
 import {
   ALERTMANAGER_DOWN,
   forbidden,
@@ -588,6 +588,34 @@ describe.each([
       expect(notices()).toEqual([
         'Your account cannot read Alertmanager: alerts are left out until it answers.',
       ]);
+    });
+  });
+
+  describe('the journal', () => {
+    const journal = () => screen.getByRole('tabpanel', { name: 'Journal' });
+    const openJournal = async (role: Reader) => {
+      const site = await open('/operations', {}, role);
+      site.store.as({ user: 'alice', role: 'operator' }).addNote(['c017'], 'Fan to swap');
+      await act(() => site.router.navigate('/operations?tab=journal'));
+      await pass(SECOND);
+      return site;
+    };
+
+    it('has what the store kept, for an operator', async () => {
+      const { asked } = await openJournal('operator');
+      const entry = within(journal())
+        .getAllByRole('row')
+        .find((row) => row.textContent.includes('Fan to swap'));
+      expect(entry).toHaveTextContent('c017');
+      expect(entry).toHaveTextContent('alice');
+      expect(asked).toContain(JOURNAL);
+    });
+
+    it('is locked for a viewer, with no request', async () => {
+      const { asked } = await openJournal('viewer');
+      expect(journal()).toHaveTextContent('The journal is locked');
+      expect(journal()).not.toHaveTextContent('Fan to swap');
+      expect(asked).not.toContain(JOURNAL);
     });
   });
 
