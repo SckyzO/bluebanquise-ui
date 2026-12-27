@@ -430,8 +430,8 @@ export interface HostDetail {
     /** End of the last probe pass, null when the host was never probed. */
     lastProbe: number | null;
     /**
-     * An error waits for an acknowledge, as this answer says. The pages read `host.latched`, which
-     * a live site takes from the newer of this and its lists (live/latched.ts).
+     * An error waits for an acknowledge, as this answer says. The pages read the `latched` of the
+     * `host` above, which a live site settles between this and its lists (live/latched.ts).
      */
     latched: boolean;
     /**

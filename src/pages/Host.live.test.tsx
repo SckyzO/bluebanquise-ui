@@ -218,12 +218,7 @@ describe.each([
     ] as const)(
       'are of a host it watches when the summary lists it and its %s are a 404',
       async (_, route, name) => {
-        const detail = hostDetail('c018');
-        const summary = { ...detail.summary, state: 'ok' as const, latched: false };
-        const { router } = await open('c018', {
-          [routesOf('c018').detail]: () => json({ ...detail, summary }),
-          [routesOf('c018')[route]]: absent,
-        });
+        const { router } = await open('c018', { [routesOf('c018')[route]]: absent });
         // Three 404 in a row, 30 s apart.
         await pass(62 * SECOND);
         expect(card(name)).toHaveTextContent('No data yet from Supervision');

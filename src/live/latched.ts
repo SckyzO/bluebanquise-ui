@@ -5,27 +5,28 @@ import { isLeftOut } from '../data/packs';
 import { hasHiddenError } from '../data/rules';
 
 /**
- * When the lists said what `host.latched` holds; null when none did. The summary says it of a host
- * that is OK, or whose error is all that is left. Its text names the checks that fail and says no
- * more, nor does it under a maintenance: the list does.
+ * Whether the summary's state says it by itself: of a host that is OK, or whose error is all that
+ * is left. Its text names the checks that fail and says no more, nor does it under a maintenance:
+ * only the list does.
  */
-function listedAt({ packs, failed }: Host, reads: Snapshot['reads']): number | null {
-  const { supervision: state } = packs;
-  const bySummary = state === 'ok' || (state === 'error' && failed.length === 0);
-  return (bySummary ? reads.supervisionSummary : reads.supervisionHosts).asOf;
-}
+const saidByState = ({ packs, failed }: Host): boolean =>
+  packs.supervision === 'ok' || (packs.supervision === 'error' && failed.length === 0);
 
 /**
- * The host as its page and Now read it: of the lists and the answer on the host, the newer says
- * whether an error is latched, the second of two of the same time.
+ * The host as its page and Now read it. Where only the list of Supervision says whether an error
+ * is latched, the newer of the list and the answer on the host does, the second of two of the same
+ * time. Where the state says it, the state stays: with half of it replaced, the page would
+ * contradict itself until the next summary.
  */
 export function withLatched(
   host: Host,
   { supervision, reads: own }: Pick<HostDetail, 'supervision' | 'reads'>,
   reads: Snapshot['reads']
 ): Host {
-  if (supervision === null || supervision.latched === host.latched) return host;
-  if ((listedAt(host, reads) ?? -Infinity) > (own.supervision.asOf ?? -Infinity)) return host;
+  if (supervision === null || supervision.latched === host.latched || saidByState(host)) {
+    return host;
+  }
+  if ((reads.supervisionHosts.asOf ?? -Infinity) > (own.supervision.asOf ?? -Infinity)) return host;
   const { latched } = supervision;
   const counted = Object.entries(host.packs)
     .filter(([pack]) => !isLeftOut(pack as PackId, reads[`${pack as PackId}Summary`]))

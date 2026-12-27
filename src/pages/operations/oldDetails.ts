@@ -4,7 +4,7 @@ import { heldError } from '../../data/refreshError';
 
 /**
  * Why who, why and the step of these nodes in maintenance are old, null while they are not: each
- * node has a read of its own, whose silence no notice says. The nodes it is about come first when
+ * node has a read of its own, which can fail while the lists answer. The nodes it is about come first when
  * they are a part of `hosts`; of several failures, the one of the first of them.
  */
 export function oldDetails(
