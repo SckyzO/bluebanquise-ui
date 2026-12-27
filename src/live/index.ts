@@ -26,6 +26,7 @@ import { createConsoles } from './console';
 import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type Http } from './http';
+import { withLatched } from './latched';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
@@ -611,7 +612,7 @@ export function createLiveSource({
     const { interfaces, supervision, events, reads } = own;
     return {
       status: 'ready',
-      host,
+      host: withLatched(host, own, snapshot.reads),
       inventory: interfaces === null ? inventory : { ...inventory, ...addressesOf(interfaces) },
       supervision,
       events,

@@ -798,19 +798,11 @@ describe('without a store', () => {
 describe('the acknowledge', () => {
   const c017 = hostFixture('c017');
 
-  it('is not done while the answer on the host says latched, whatever the list says', () => {
-    const host = { ...c017.detail.host, latched: false };
-    const unread = { ...c017, detail: { ...c017.detail, host } };
-    expect(c017.detail.supervision.latched).toBe(true);
-    expect(stepOf(unread, 'ack')?.state).not.toBe('done');
-  });
-
-  it('is not done while the list says latched, before the answer on the host does', () => {
-    const behind = {
-      ...c017,
-      detail: { ...c017.detail, supervision: { ...c017.detail.supervision, latched: false } },
-    };
-    expect(stepOf(behind, 'ack')?.state).not.toBe('done');
+  it.each([true, false])('goes by the host, as the verdict and the menu do: %s', (latched) => {
+    const host = { ...c017.detail.host, latched };
+    const supervision = { ...c017.detail.supervision, latched: !latched };
+    const input = { ...c017, detail: { ...c017.detail, host, supervision } };
+    expect(stepOf(input, 'ack')?.state === 'done').toBe(!latched);
   });
 });
 
