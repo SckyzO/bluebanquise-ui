@@ -54,6 +54,8 @@ function live(
       return () => listeners.delete(listener);
     },
     refuse: () => {},
+    blocked: () => null,
+    block: () => {},
     check: () => Promise.resolve('accepted'),
   };
   const opened = router(path);
@@ -142,6 +144,8 @@ describe('the Shell and the store', () => {
       refused: () => false,
       subscribe: () => () => {},
       refuse: () => {},
+      blocked: () => null,
+      block: () => {},
       check: () => Promise.resolve('accepted'),
     };
     render(

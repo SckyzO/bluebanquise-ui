@@ -18,7 +18,10 @@ let root: Root;
 let answers: Record<string, () => Response>;
 
 const never = () => Promise.reject(new Error('the demo has no place on a live site'));
-type Load = (config: () => Promise<Config>, onFailure: () => void) => Promise<Started>;
+type Load = (
+  config: () => Promise<Config>,
+  onFailure: (blocked?: string) => void
+) => Promise<Started>;
 const config = () => Promise.resolve(LIVE_DEFAULTS);
 const live = (load: Load = (config, onFailure) => startLive('/', config, onFailure)) =>
   void start(root, '/', 'live', { demo: never, live: load });
@@ -57,6 +60,23 @@ afterEach(() => {
 const sidebar = () => screen.findByRole('navigation', { name: 'Main navigation' });
 
 describe('a live site that starts', () => {
+  it('says that too many logins failed, as BBUI does, then starts by itself', async () => {
+    const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 7 seconds';
+    const { '/api/v1/me': accepted } = answers;
+    answers['/api/v1/me'] = () =>
+      new Response(JSON.stringify({ error: SENTENCE }), {
+        status: 429,
+        headers: { 'Retry-After': '7' },
+      });
+    live();
+    expect(await screen.findByRole('heading', { name: SENTENCE })).toBeInTheDocument();
+    expect(screen.getByText('Trying again every 5 seconds.')).toBeInTheDocument();
+    expect(screen.queryByText('BBUI does not answer')).not.toBeInTheDocument();
+    answers['/api/v1/me'] = accepted!;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await sidebar()).toBeInTheDocument();
+  });
+
   it('shows the shell once the server has said who is logged in', async () => {
     live();
     expect(within(await sidebar()).getByText('zephyr')).toBeInTheDocument();

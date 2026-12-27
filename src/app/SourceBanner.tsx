@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import type { Snapshot } from '../data/model';
 import { outagesOf, outageText } from '../data/outages';
 import { useSnapshot } from '../data/source';
-import { LoginRefusedContext } from './role';
+import { LoginBlockedContext, LoginRefusedContext } from './role';
 import { LOGIN_REFUSED } from './session';
 
 function selectOutage(s: Snapshot) {
@@ -13,16 +13,25 @@ function selectOutage(s: Snapshot) {
 
 /**
  * On a live site, what the page no longer gets: its sources that have gone quiet, or all of them
- * once the login is no longer accepted. The page stays, with what it read last.
+ * once the login is no longer accepted, or checked. The page stays, with what it read last.
  */
 export function SourceBanner() {
   const refused = useContext(LoginRefusedContext);
+  const blocked = useContext(LoginBlockedContext);
   const outage = useSnapshot(selectOutage);
   // First: the reads have stopped, so an outage would only grow older.
   if (refused) {
     return (
       <AlertBanner intent="warning" className="mb-4">
         {LOGIN_REFUSED.title} {LOGIN_REFUSED.hint}
+      </AlertBanner>
+    );
+  }
+  // Every source is quiet then, and none is at fault.
+  if (blocked !== null) {
+    return (
+      <AlertBanner intent="warning" className="mb-4">
+        {blocked}. BBUI tries again by itself.
       </AlertBanner>
     );
   }

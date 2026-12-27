@@ -162,6 +162,27 @@ describe('the banner of the sources', () => {
     expect(banner().childElementCount).toBe(1);
   });
 
+  it('says that there were too many failed logins, and no source is called silent', async () => {
+    const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 240 seconds';
+    const limited: Answer = () =>
+      new Response(JSON.stringify({ error: SENTENCE }), {
+        status: 429,
+        headers: { 'Retry-After': '240' },
+      });
+    const { answers, asked } = await opened();
+    Object.assign(answers, { [ALERTS]: limited, [SILENCES]: limited, [PENDING]: limited });
+    await pass(20 * SECOND);
+    asked.length = 0;
+    await pass(60 * SECOND);
+    expect(asked).toEqual([]);
+    expect(banner()).toHaveTextContent(`${SENTENCE}. BBUI tries again by itself.`);
+    expect(banner().childElementCount).toBe(1);
+    for (const name of ['Alertmanager', 'Prometheus', 'Slurm']) {
+      expect(tile(name)).toHaveTextContent(`${SENTENCE}.`);
+      expect(tile(name)).not.toHaveTextContent(/No answer|not answer/);
+    }
+  });
+
   it('is absent for a wrong expression, whose sentence is on its own chart', async () => {
     await opened();
     await pass(30 * SECOND);

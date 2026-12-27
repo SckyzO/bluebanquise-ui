@@ -229,6 +229,7 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
 
   let me: Me = { user: 'akim', role: 'viewer' };
   let refused = false;
+  let blocked: string | null = null;
   const sessionListeners = new Set<() => void>();
   let login: () => Promise<LoginState> = () => Promise.resolve('accepted');
   const session: Session = {
@@ -240,6 +241,11 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     },
     refuse() {
       refused = true;
+      for (const listener of sessionListeners) listener();
+    },
+    blocked: () => blocked,
+    block(sentence) {
+      blocked = sentence;
       for (const listener of sessionListeners) listener();
     },
     check: () => login(),

@@ -19,7 +19,7 @@ const MISSING: readonly SitePart[] = ['loki', 'slurmrestd'];
 export async function startLive(
   basePath: string,
   config: () => Promise<Config>,
-  onFailure: () => void
+  onFailure: (blocked?: string) => void
 ): Promise<Started> {
   const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);

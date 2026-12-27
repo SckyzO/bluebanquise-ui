@@ -16,9 +16,12 @@ import { StartScreen } from './StartScreen';
 /**
  * Loads and starts one mode. `config` gives the configuration the page will have: a starter that
  * reads it calls it once nothing can fail any more. `onFailure` is called at each try that fails
- * before it has started.
+ * before it has started, with what the page says instead of "BBUI does not answer" when it did.
  */
-export type Starter = (config: () => Promise<Config>, onFailure: () => void) => Promise<Started>;
+export type Starter = (
+  config: () => Promise<Config>,
+  onFailure: (blocked?: string) => void
+) => Promise<Started>;
 
 /** Draws the app in `root` once the mode's module has started, and says so when it cannot. */
 export async function start(
@@ -39,9 +42,9 @@ export async function start(
   const config = async () => (await loaded()).config;
   let started: Started;
   try {
-    started = await starters[mode](config, () => {
+    started = await starters[mode](config, (blocked) => {
       failed = true;
-      root.render(<StartScreen hint="Trying again every 5 seconds." />);
+      root.render(<StartScreen title={blocked} hint="Trying again every 5 seconds." />);
     });
   } catch (error) {
     if (error instanceof LoginRefused) {
