@@ -6,7 +6,7 @@ import { useNodeMapStyle } from '../../app/useNodeMapStyle';
 import type { Layer } from '../../components/mapLayers';
 import { markIcon } from '../../components/markIcon';
 import { lookOf } from '../../components/nodeMapStyle';
-import type { Snapshot } from '../../data/model';
+import type { SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { HostInput } from '../../data/production';
 import { systemStates, type SystemId } from '../../data/systemStates';
@@ -29,11 +29,20 @@ const SYSTEMS: readonly { id: SystemId; label: string; icon: ElementType; layer:
  * value takes the size its width allows: each step is the width where `Maintenance`, the longest
  * value, still fits on one line.
  */
-export function SystemTiles({ input, className }: { input: HostInput; className?: string }) {
+export function SystemTiles({
+  input,
+  running,
+  className,
+}: {
+  input: HostInput;
+  /** The host's running jobs, null while nothing has given them. */
+  running: SlurmJob[] | null;
+  className?: string;
+}) {
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { style } = useNodeMapStyle();
-  const states = systemStates(input, (t) => formatWhen(t, now, timeZone));
+  const states = systemStates(input, running, (t) => formatWhen(t, now, timeZone));
   return (
     <section aria-labelledby="system-tiles-title" className="h-full">
       <h2 id="system-tiles-title" className="sr-only">

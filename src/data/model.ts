@@ -112,6 +112,8 @@ export interface Host {
   power: PowerState;
   /** null when the host is not a Slurm node. */
   slurm: SlurmState | null;
+  /** Slurm still runs jobs on the node it drains: true with `slurm: 'drain'` only. */
+  draining: boolean;
   /** Why Slurm keeps the node out of production, as it stores it; empty when it is not. */
   slurmReason: string;
   /** When Slurm set that reason, null when it does not say. */

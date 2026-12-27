@@ -28,6 +28,7 @@ const host = (name: string, over: Partial<Host> = {}): Host => ({
   failed: [],
   power: 'on',
   slurm: null,
+  draining: false,
   slurmReason: '',
   slurmReasonAt: null,
   partitions: [],

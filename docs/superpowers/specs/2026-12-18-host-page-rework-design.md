@@ -155,7 +155,7 @@ So c017 gives 2 and c330 gives 1, as the mockups say.
 **The `why` line** (my call; the words come from the mockup):
 - **Out of production.** Up to three parts, joined by `; `, in this order:
   1. the Supervision cause: the latched error, as `<check name> (<check id>) failed <when>`, or `in maintenance by <who> <when>`;
-  2. the Slurm cause: `drained by <who>` or `down`, from `slurmReasonParts`;
+  2. the Slurm cause: `drained by <who>`, `draining, by <who>` while jobs still run, or `down`, from `slurmReasonParts`;
   3. `still takes jobs`, when the node does.
   - c017 gives `Kernel errors (dmesg) failed 3 h ago; drained by supervision`.
   - c330 gives `BMC answers (bmc) failed 2 h ago; still takes jobs`.
@@ -221,7 +221,7 @@ The four tiles reuse the look tables of today's State card: `slurmLooks`, `power
 | Tile        | Value                                                     | Intent                                                                                                                              | Reason                                                                                                                                                                                   |
 | ----------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Supervision | `OK`, `Error`, `Maintenance` or `Unknown`                 | success, danger, warning, neutral                                                                                                   | The failed check and when (`Kernel errors (dmesg) failed 3 h ago`), `Every probe passed (9 of 9)`, or the maintenance reason                                                             |
-| Slurm       | Slurm's state, as `NodeStateBadge` words it              | As today's badge, except `warning` when the node is out of production and still takes jobs                                         | `By <who> <when>: <reason>` for a drain; `Ready for jobs: it still takes jobs` in the c330 case; `Not a Slurm node` when `host.slurm` is null                                             |
+| Slurm       | Slurm's state, as `NodeStateBadge` words it              | As today's badge, except `warning` when the node is out of production and still takes jobs                                         | `By <who> <when>: <reason>` for a drain; `Not drained: new jobs can still start` in the c330 case (`2026-12-27-slurm-tile-design.md`, which also has the draining node); `Not a Slurm node` when `host.slurm` is null                                             |
 | Power       | `On`, `Off`, `BMC error` or `Unknown`                     | As `powerLooks`                                                                                                                     | `The BMC answers, the host is on`, or the BMC's error                                                                                                                                    |
 | Alerts      | `N firing`, else `N silenced`, else `N pending`, else `None firing` | `danger` with a critical alert firing, `warning` with a warning alert firing, `neutral` for silenced or pending only, `success` for none | The worst firing alert, as `<name>, <severity>, for <duration>`; `Silenced by <who>: <name>`; `Pending: <name>`; or `Nothing pending or silenced either`. When some fire, a second line reads `P pending · S silenced` |
 
@@ -482,7 +482,7 @@ Today's rules (§14 of the v2 spec) hold, card by card.
   - every `?tab=` value redirects with its parameters kept, `events` going to `journal`;
   - an unknown section goes to the index;
   - the title follows the section.
-- **The tiles:** svc4 shows `1 silenced`, c288 `1 pending`, c330 Slurm `warning` with `Ready for jobs: it still takes jobs`, and a node with no Slurm `Not a Slurm node`.
+- **The tiles:** svc4 shows `1 silenced`, c288 `1 pending`, c330 Slurm `warning` with `Not drained: new jobs can still start`, and a node with no Slurm `Not a Slurm node`.
 - **The to-do card**
   - the pre-step on c330;
   - the folded done line;
