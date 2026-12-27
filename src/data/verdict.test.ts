@@ -166,7 +166,7 @@ describe('verdictOf', () => {
     const c017 = hostFixture('c017');
     expect(verdictOf(c017, [], 'worst', when).intent).toBe('danger');
     const maint = hostFixture('c017-mockup');
-    const states = Object.values(systemStates(maint, when));
+    const states = Object.values(systemStates(maint, [], when));
     const expected = states.some((s) => s.intent === 'danger') ? 'danger' : 'warning';
     expect(verdictOf(maint, [], 'worst', when).intent).toBe(expected);
     const calm: HostInput = {
@@ -177,7 +177,9 @@ describe('verdictOf', () => {
         host: { ...maint.detail.host, hiddenError: false, latched: false },
       },
     };
-    expect(Object.values(systemStates(calm, when)).some((s) => s.intent === 'danger')).toBe(false);
+    expect(Object.values(systemStates(calm, [], when)).some((s) => s.intent === 'danger')).toBe(
+      false
+    );
     expect(verdictOf(calm, [], 'worst', when)).toMatchObject({ state: 'out', intent: 'warning' });
   });
 
@@ -209,6 +211,14 @@ describe('verdictOf', () => {
     const anon = withHost(maint, { slurmReason: 'disk swap' });
     expect(verdictOf(anon, [], 'risk', when).why).toBe(
       `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained`
+    );
+    const draining = withHost(maint, { draining: true });
+    expect(verdictOf(draining, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; draining, by mlefevre`
+    );
+    const anonDraining = withHost(anon, { draining: true });
+    expect(verdictOf(anonDraining, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; draining`
     );
     const down = withHost(maint, { slurm: 'down' });
     expect(verdictOf(down, [], 'risk', when).why).toBe(
@@ -254,7 +264,7 @@ describe('verdictOf', () => {
       sources: { ...input.sources, slurm: { ...input.sources.slurm, asOf: 0 } },
     });
     // The Supervision cause is the same either way: Supervision's data stays fresh.
-    const cause = (input: HostInput) => systemStates(input, when).supervision.reason;
+    const cause = (input: HostInput) => systemStates(input, [], when).supervision.reason;
     for (const slurm of ['drain', 'down', 'idle'] as const) {
       const fresh = withHost(hostFixture('c017'), {
         slurm,

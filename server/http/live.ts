@@ -1,6 +1,7 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { auditLine, type AuditFields } from '../auth/audit';
-import { checkRequest, type AuthDeps, type Refusal } from '../auth/check';
+import { checkRequest, isLogOut, type AuthDeps, type Refusal } from '../auth/check';
+import { Throttled } from '../auth/failures';
 import { TooManyLogins } from '../auth/login';
 import type { UsersSource } from '../auth/users';
 import type { Database } from '../db/database';
@@ -24,7 +25,9 @@ type Deps = {
   basePath: string;
   metrics: Metrics;
   users: UsersSource;
-  verify(hash: string, password: string, user: string): Promise<boolean>;
+  verify(hash: string, password: string, user: string, client: string | null): Promise<boolean>;
+  /** Whose failed logins a request counts for, or null when it is not known. */
+  clientOf(req: IncomingMessage): string | null;
   relay: ReturnType<typeof createRelay>;
   repository: Pick<Repository, 'lastVisit' | 'check'>;
   store: ServerStore;
@@ -68,11 +71,11 @@ export function createLiveHandler(deps: Deps): {
   const { site, config, basePath, metrics, users, repository, log } = deps;
   const front = createFront({ basePath, metrics });
   const pages = createPages({ site, config, metrics, assets: 'private' });
-  const auth: AuthDeps = {
+  const authOf = (client: string | null): AuthDeps => ({
     users: () => users.users(),
-    verify: (hash, password, user) => deps.verify(hash, password, user),
+    verify: (hash, password, user) => deps.verify(hash, password, user, client),
     log,
-  };
+  });
 
   const api = createApi({
     store: deps.store,
@@ -106,17 +109,18 @@ export function createLiveHandler(deps: Deps): {
     front.text(req, res, routeOf(rel), status, body, headers);
   }
 
-  /** The 503 of a login that BBUI could not check: it may well be a good one. */
+  /** The answer to a login that BBUI did not check: it may well be a good one. */
   function unchecked(
     req: IncomingMessage,
     res: ServerResponse,
     rel: string,
+    status: 429 | 503,
     why: string,
     extra?: Record<string, string>
   ): void {
     const route = routeOf(rel);
-    if (route === 'other') front.text(req, res, route, 503, `${why}\n`, extra);
-    else json(req, res, route, 503, { error: why }, extra);
+    if (route === 'other') front.text(req, res, route, status, `${why}\n`, extra);
+    else json(req, res, route, status, { error: why }, extra);
   }
 
   /** Sends an answer of the API. One with no body gives no length: on a 304, it would be the board's. */
@@ -172,6 +176,11 @@ export function createLiveHandler(deps: Deps): {
     const method = req.method ?? '';
     const tool = rel.startsWith(RELAY) ? relayRoute(rel.slice(RELAY.length)) : null;
     const { authorization, 'content-type': contentType } = req.headers;
+    // Whatever the path and the method, as the packs answer it: no login is checked.
+    if (isLogOut(authorization, req.headers['x-bluebanquise-logout'])) {
+      json(req, res, routeOf(rel), 200, { message: 'Logged out' });
+      return;
+    }
     // Before the check, which needs its level and whether it only reads.
     const route = api.match(method, rel);
     const { level: apiLevel = null, reads } = route !== null && 'level' in route ? route : {};
@@ -181,18 +190,22 @@ export function createLiveHandler(deps: Deps): {
     const readable = users.readable();
     let checked: Awaited<ReturnType<typeof checkRequest>>;
     try {
-      checked = await checkRequest(request, level, auth);
+      checked = await checkRequest(request, level, authOf(deps.clientOf(req)));
     } catch (error) {
-      if (!(error instanceof TooManyLogins)) throw error;
-      unchecked(req, res, rel, BUSY, { 'Retry-After': BUSY_RETRY });
+      if (error instanceof Throttled) {
+        unchecked(req, res, rel, 429, error.message, { 'Retry-After': `${error.seconds}` });
+      } else if (error instanceof TooManyLogins) {
+        unchecked(req, res, rel, 503, BUSY, { 'Retry-After': BUSY_RETRY });
+      } else throw error;
       return;
     }
     if ('refusal' in checked) {
       // users.yml is broken, so a good login may fail: an open page would take a 401 for the last
       // word and stop asking. The same answer to any login, known or not. Without one, the 401 is
       // still what makes a browser ask for it: the users of users.d can log in.
-      if (checked.refusal.status === 401 && authorization !== undefined && !readable) {
-        unchecked(req, res, rel, UNCHECKED);
+      const { status, final } = checked.refusal;
+      if (status === 401 && !final && authorization !== undefined && !readable) {
+        unchecked(req, res, rel, 503, UNCHECKED);
         return;
       }
       refuse(req, res, rel, checked.refusal);

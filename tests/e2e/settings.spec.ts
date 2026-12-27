@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectNoSidewaysScroll, openSettings, SETTINGS_TAB_LABELS, switchRole } from './helpers';
+import {
+  boxes,
+  expectNoSidewaysScroll,
+  openSettings,
+  SETTINGS_TAB_LABELS,
+  switchRole,
+} from './helpers';
 
 test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page }) => {
   await openSettings(page, 'general');
@@ -483,6 +489,10 @@ test.describe('on a phone', () => {
   test('the layer menu names the layer that has a warning', async ({ page }) => {
     const section = await openStyleSection(page);
     const menu = section.getByRole('combobox', { name: 'Layer' });
+    // As wide as the presets above it.
+    const presets = section.getByRole('radiogroup', { name: 'Preset' });
+    const [box, above] = await boxes(page, menu, presets);
+    expect(Math.abs(box.width - above.width)).toBeLessThanOrEqual(1);
     await expect(menu.getByRole('option', { name: /warning/ })).toHaveCount(0);
     await pickLook(section, 'Mixed', 'Fill', 'Solid');
     await page.keyboard.press('Escape');

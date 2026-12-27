@@ -64,9 +64,14 @@ export function powerOf(text: string | undefined): PowerState {
 const SLURM_ERROR = ['down', 'fail', 'failing', 'inval', 'invalid', 'error'];
 const SLURM_MAINTENANCE = ['drain', 'drained', 'draining'];
 
-export function slurmOf(text: string): SlurmState {
+/** The state a node's text starts with, as Slurm writes it, then without its flags. */
+function slurmWord(text: string): { state: string; base: string } {
   const state = text.split(/[:\s]/, 1)[0];
-  const base = state.replace(/[*~#%$@^!-]+$/, '').split('+')[0];
+  return { state, base: state.replace(/[*~#%$@^!-]+$/, '').split('+')[0] };
+}
+
+export function slurmOf(text: string): SlurmState {
+  const { state, base } = slurmWord(text);
   if (state.endsWith('*') || SLURM_ERROR.includes(base)) return 'down';
   if (SLURM_MAINTENANCE.includes(base)) return 'drain';
   if (base === 'mixed') return 'mix';
@@ -75,6 +80,10 @@ export function slurmOf(text: string): SlurmState {
   // of the host still says what Slurm said.
   return 'idle';
 }
+
+/** Whether jobs still run on a drained node: Slurm says "draining" until the last one ends. */
+export const isDraining = (text: string): boolean =>
+  slurmOf(text) === 'drain' && slurmWord(text).base === 'draining';
 
 /**
  * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that

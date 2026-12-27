@@ -181,12 +181,13 @@ export function NodeMapStyleEditor({
       />
 
       {/* Five layers do not fit a phone's width as a segmented control: a menu there, which shows
-          no badge, so the warning is in its words. */}
-      <div>
+          no badge, so the warning is in its words, and as wide as the section. */}
+      <div className="sm:w-fit">
         <SegmentedControl
           id={`${idPrefix}-layer`}
           aria-label="Layer"
           narrow="select"
+          fullWidth
           value={layer}
           onChange={setLayer}
           ref={layerControl}

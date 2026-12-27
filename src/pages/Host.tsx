@@ -256,6 +256,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
       <div className="@container/top">
         <SystemTiles
           input={input}
+          running={known}
           className="grid-cols-1 @min-[30rem]/top:grid-cols-2 @min-[48rem]/top:grid-cols-4"
         />
       </div>

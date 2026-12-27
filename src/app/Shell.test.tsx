@@ -54,6 +54,8 @@ function live(
       return () => listeners.delete(listener);
     },
     refuse: () => {},
+    blocked: () => null,
+    block: () => {},
     check: () => Promise.resolve('accepted'),
   };
   const opened = router(path);
@@ -142,6 +144,8 @@ describe('the Shell and the store', () => {
       refused: () => false,
       subscribe: () => () => {},
       refuse: () => {},
+      blocked: () => null,
+      block: () => {},
       check: () => Promise.resolve('accepted'),
     };
     render(
@@ -171,11 +175,11 @@ describe('the Shell and the store', () => {
 });
 
 describe('the Shell of a live site', () => {
-  it('says who is logged in and how to sign out, with no role to switch', () => {
+  it('says who is logged in and what Log out does, with no role to switch', () => {
     live(AKIM);
     const menu = openMenu('akim');
     expect(menu).toHaveTextContent(
-      /akimviewerSigned in as akim \(viewer\)To sign out, close the browser\.Profile$/
+      /akimviewerSigned in as akim \(viewer\)Log out also logs you out of the packs\.Profile$/
     );
     expect(within(menu).getByText('viewer')).toBeInTheDocument();
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
