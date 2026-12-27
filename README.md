@@ -283,7 +283,7 @@ There is no `BBUI_*` variable for them. Set them in your own template, mounted a
 
 With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It is part of [phase 2](#phase-2): the pages read the packs, Alertmanager, Prometheus and the federator, and not yet Loki or slurmrestd. What a site gets today:
 
-- **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change.
+- **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change. **Log out**, in the user menu, has the browser forget the login, for BBUI and for the packs, which share it on one address, then shows a page with a "Log in" button. The other tabs of BBUI ask for the login at their next read. When BBUI does not answer, the page says that Log out was not confirmed: close the browser to be sure. Grafana keeps its own login. Not tested: Safari, and a Grafana that Apache protects with the packs' login.
 - **A relay** to Alertmanager, Prometheus, Loki and slurmrestd, read only.
 - **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab lists [your alert rules](#the-rules-tab). BBUI notifies of an alert that fires while a page is open. A restart of Alertmanager, which empties its list for a moment, brings no notification again: an alert that is gone has resolved once Prometheus fires it no more, or after 2 minutes when Prometheus cannot say.
 - **Overview**: the cluster map, the hosts that are OK, the firing alerts, the CPU allocated and GPU allocated tiles, the Power state tile (Cluster power without the Operation pack), the Cluster power chart, a tile for each pack, Alertmanager and Prometheus, and for an operator the recent actions of the Operation and Slurm packs.
@@ -432,7 +432,7 @@ What the limit does not do:
 - **People who share an address share the limit,** and BBUI takes them for one client: behind a NAT, or a load balancer in front of Apache. If the address in the 429 is the one of your proxy, `BBUI_TRUSTED_PROXY` is wrong: until you correct it, ten failures keep everyone out.
 - **An IPv6 address counts whole.** Someone who has a range of them can try from each.
 
-`logout` is a reserved user name, as in the packs of `user_interface`: BBUI ignores an entry of that name in the users files, with a line in its log, and answers it with a 401 that never counts as a failure.
+`logout` is a reserved user name, as in the packs of `user_interface`: BBUI ignores an entry of that name in the users files, with a line in its log, and never counts it as a failure. It is what the Log out button sends: with the `X-BlueBanquise-Logout: 1` header, BBUI answers it 200 and gives it nothing, and the browser then keeps this login in place of the real one. Without the header, it gets the 401 that has the browser ask for a login.
 
 **After an upgrade from v0.2.0,** which had no limit: a site that follows the example has it at once, with nothing to set. A site where BBUI listens on another address works as before, with the new line at its start.
 

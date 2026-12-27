@@ -252,7 +252,7 @@ The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. 
 
 **In the UI, in live mode:**
 
-- The user menu says "Signed in as jdoe (operator)", and the role switcher is gone. Basic has no logout, so the menu says "To sign out, close the browser." (my call).
+- The user menu says "Signed in as jdoe (operator)", and the role switcher is gone. Basic has no logout of its own: Log out sends the request of the packs' button (maintainer, 2026-12-27, #349; the sources spec, section 7).
 - The role comes from `GET <base>/api/v1/me`. A role changed in the users file applies on the next request, and the UI reads `/me` again with every refresh of the board.
 - The "Demo" badges of the host spec and #52 do not show.
 

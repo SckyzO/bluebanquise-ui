@@ -256,7 +256,10 @@ describe('under /webui/bbui/', () => {
     // Chromium sends the first one before it sends the login of a Log out button.
     it.each([
       ['the header of the button, with no login', LOGOUT],
-      ['the login of the button', { ...login('logout', 'logout'), ...LOGOUT }],
+      [
+        'another value of the header',
+        { ...login('logout', 'logout'), 'X-BlueBanquise-Logout': '0' },
+      ],
       ['what the browser keeps after it', login('logout', '')],
     ])('gets the ordinary 401 with %s', async (_, headers) => {
       for (const path of ['', 'api/v1/me', 'relay/prometheus/api/v1/query']) {
@@ -266,6 +269,27 @@ describe('under /webui/bbui/', () => {
         expect(textOf(res)).toBe('Authentication required\n');
       }
       expect(logs).toEqual([]);
+    });
+
+    it('gets a 200 from the button, and nothing else, whatever it asks', async () => {
+      writeFileSync(usersFile, 'users: [');
+      const headers = { ...login('logout', 'logout'), ...LOGOUT };
+      for (const path of ['', 'config.json', 'api/v1/me', 'relay/prometheus/api/v1/query']) {
+        for (const method of ['GET', 'POST']) {
+          const res = await send(server, `/webui/bbui/${path}`, { headers, method });
+          expect(res.status).toBe(200);
+          expect(res.headers['cache-control']).toBe('no-store');
+          expect(JSON.parse(textOf(res))).toEqual({ message: 'Logged out' });
+        }
+      }
+    });
+
+    it('is not whoever sends the header with another login', async () => {
+      const good = { ...login('alice'), ...LOGOUT };
+      const res = await send(server, '/webui/bbui/api/v1/me', { headers: good });
+      expect(JSON.parse(textOf(res))).toMatchObject({ user: 'alice' });
+      const wrong = { ...login('alice', 'wrong'), ...LOGOUT };
+      expect((await send(server, '/webui/bbui/', { headers: wrong })).status).toBe(401);
     });
 
     it('gets it while users.yml cannot be read too, where a login that fails gets a 503', async () => {
@@ -320,6 +344,8 @@ describe('under /webui/bbui/', () => {
       expect((await through('192.0.2.20', login('alice'))).status).toBe(200);
       expect((await through(A, {})).status).toBe(401);
       expect((await through(A, login('logout', 'logout'))).status).toBe(401);
+      const button = { ...login('logout', 'logout'), 'X-BlueBanquise-Logout': '1' };
+      expect((await through(A, button)).status).toBe(200);
       expect((await send(server, '/healthz')).status).toBe(200);
     });
 

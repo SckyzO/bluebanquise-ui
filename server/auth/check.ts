@@ -38,6 +38,15 @@ const NOT_JSON =
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+/**
+ * Whether a request is the Log out button's, by its login and its `X-BlueBanquise-Logout` header.
+ * Answer it 200: a browser then keeps that login in place of the real one. The header alone is not
+ * enough: Chromium sends it first without the login, and sends that one only after a 401.
+ */
+export function isLogOut(authorization: string | undefined, header: unknown): boolean {
+  return header === '1' && credentials(authorization)?.name === LOGOUT_USER;
+}
+
 function unauthorized(): { refusal: Refusal } {
   return {
     refusal: {
