@@ -414,7 +414,7 @@ describe('useOperations', () => {
       expect(now.tooMany).toBe(101);
       const row = now.stages.rows.find((r) => r.hosts.includes(last))!;
       expect(row).toMatchObject({ hosts: [last], ready: 0, lastUpdate: { kind: 'unknown' } });
-      expect(now.stages.counters.maintenance.line).toBe('101 nodes, 100 ready to finish');
+      expect(now.stages.counters.maintenance.line).toBe('101 nodes');
     });
 
     it('counts them while its record alone is not read', () => {

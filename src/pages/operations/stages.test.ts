@@ -456,6 +456,40 @@ describe('ready to finish', () => {
     expect(rowOn(none!, neither!).lastUpdate).toEqual({ kind: 'ready', ready: 0, total: 2 });
   });
 
+  it('is not in the counter while the record of one node is not read, whatever its row says', () => {
+    const since = NOW - 2 * HOUR;
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const by = (user: string) => ({ since, by: user, reason: 'BIOS' });
+    const ready = maintenanceNode('c220', by('jdoe'), done);
+    const { host: drained, detail } = maintenanceNode('c221', by('alice'), done);
+    // Still taking jobs: its row says Drain, and nothing of the record.
+    const host = { ...drained, slurm: 'idle' as const, slurmReason: '', slurmReasonAt: null };
+    const unread = {
+      store: { claim: null, notes: [], logbook: [] },
+      reads: { ...detail.reads, store: { asOf: null, failure: null } },
+    };
+    const stagesWith = (over: Partial<HostDetail>) =>
+      stagesOf(
+        stagesInput({
+          items: [
+            makeItem({ hosts: ['c220'], kind: 'maintenance', maintenance: by('jdoe') }),
+            makeItem({ hosts: ['c221'], kind: 'maintenance', maintenance: by('alice') }),
+          ],
+          snapshot: makeSnapshot({ hosts: [ready.host, host] }),
+          details: new Map<string, HostDetail>([
+            ['c220', ready.detail],
+            ['c221', { ...detail, host, ...over }],
+          ]),
+          can: CAN_STORE,
+        })
+      );
+    const { counters, rows } = stagesWith(unread);
+    expect(counters.maintenance.line).toBe('2 nodes');
+    expect(rowOf(rows, 'c220').lastUpdate).toMatchObject({ text: 'End maintenance' });
+    expect(rowOf(rows, 'c221').lastUpdate).toMatchObject({ step: 1, text: 'Drain' });
+    expect(stagesWith({}).counters.maintenance.line).toBe('2 nodes, 2 ready to finish');
+  });
+
   it('is not known of nodes past the hundred that a live site reads, with no detail and no record', () => {
     // The board has answered, and says nothing of either.
     const past = ['c220', 'c221'].map((name) => {
