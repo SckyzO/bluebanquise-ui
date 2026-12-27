@@ -251,22 +251,8 @@ export function formatTick(t: number, rangeMs: number, timeZone: string | undefi
   return format.format(t);
 }
 
-/** The most points a sparkline of the Overview draws. */
-export const SPARK_POINTS = 30;
-
 /**
- * A series as a sparkline draws it: averaged into `buckets` consecutive groups of nearly the same
- * size, so a series sampled every 5 s reads as a trend and not as noise. A series of `buckets`
- * points or fewer is kept as it is. The view's alone: the value shown and the queries stay raw.
+ * The most points a sparkline of the Overview draws: a longer series is averaged into as many
+ * groups, so one sampled every 5 s reads as a trend and not as noise.
  */
-export function smooth(values: number[], buckets = SPARK_POINTS): number[] {
-  const n = values.length;
-  if (n <= buckets) return values;
-  return Array.from({ length: buckets }, (_, i) => {
-    const from = Math.floor((i * n) / buckets);
-    const to = Math.floor(((i + 1) * n) / buckets);
-    let sum = 0;
-    for (let j = from; j < to; j++) sum += values[j]!;
-    return sum / (to - from);
-  });
-}
+export const SPARK_POINTS = 30;

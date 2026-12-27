@@ -23,8 +23,9 @@ const SYSTEMS: readonly { id: SystemId; label: string; icon: ElementType; layer:
 /**
  * The four systems of the host as tiles: Supervision, Slurm, Power and Alerts, each with its
  * state's mark and word, the reason under it and the age of its data. The rules are
- * `systemStates`'; this only draws them. A grid of its own, not `KpiGrid`, whose cards are 14 rem at
- * least (docs/cosmos-ports.md): `className` sets its columns. Each tile is a container, and its
+ * `systemStates`'; this only draws them. A grid of its own, not `KpiGrid`, which
+ * cannot keep the four on one row at 48 rem and in one column on every phone
+ * (docs/cosmos-ports.md): `className` sets its columns. Each tile is a container, and its
  * value takes the size its width allows: each step is the width where `Maintenance`, the longest
  * value, still fits on one line.
  */
@@ -38,7 +39,7 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
       <h2 id="system-tiles-title" className="sr-only">
         Systems
       </h2>
-      <div className={`grid h-full auto-rows-fr gap-4 ${className ?? ''}`}>
+      <div className={`grid gap-4 ${className ?? ''}`}>
         {SYSTEMS.map(({ id, label, icon, layer }) => {
           const state = states[id];
           // A pack the site does not have has no state on its own layer: the dashed square of a host
@@ -49,7 +50,10 @@ export function SystemTiles({ input, className }: { input: HostInput; className?
           return (
             <div key={id} role="group" aria-label={label} className="@container/tile min-w-0">
               <KpiCard
-                className="h-full"
+                // The age goes to the end of the label's row, and under the label where the tile is too
+                // narrow for both: `labelTrailingPosition="end"` would break the label instead
+                // (docs/cosmos-ports.md).
+                className="h-full [&>span:first-child>span:first-child]:grow [&>span:first-child>span:first-child]:justify-between"
                 label={label}
                 icon={icon}
                 variant="tinted"

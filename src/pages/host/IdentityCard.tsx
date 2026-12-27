@@ -68,9 +68,10 @@ export function IdentityCard({
       icon={SECTION_ICONS.inventory}
       size="sm"
       collapsible
+      togglePosition="start"
       defaultOpen={false}
     >
-      <DescriptionList compact>
+      <DescriptionList layout="columns" labelWidth="110px" divided={false}>
         <DescriptionList.Item label="Groups">
           <ul aria-label="Groups" className="font-mono text-xs">
             {groupTexts(inventory, known).map((g) => (

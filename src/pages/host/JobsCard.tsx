@@ -63,7 +63,7 @@ function NoJobLine({ input, now }: { input: PackInput; now: number }) {
       : why === undefined
         ? `No job runs on ${name}.`
         : `No job runs on ${name}. ${why.endsWith('.') ? why : `${why}.`}`;
-  return <p className="text-sm text-(--color-text-secondary)">{text}</p>;
+  return <EmptyState inline title={text} />;
 }
 
 /** The running Slurm jobs of the node, the three newest, with the link to the Jobs section. */
