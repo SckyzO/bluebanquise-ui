@@ -77,3 +77,44 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
     timeout: 40_000,
   });
 });
+
+test('g042 is draining while its job runs, then drained once the power reset has ended it', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+  await page.goto('/hosts/g042?director=1');
+  const director = page.getByRole('region', { name: 'Director' });
+  await director.getByRole('button', { name: 'GPU failure on g042' }).click();
+  await director.getByLabel('Follow').click();
+  const next = director.getByRole('button', { name: /^(Start|Next step)$/ });
+  const play = async (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      await next.click();
+      // Past on_fail's delay and a power action's.
+      await page.clock.runFor(5_000);
+    }
+  };
+  const slurm = page.getByRole('region', { name: 'Systems' }).getByRole('group', { name: 'Slurm' });
+
+  // Step 4: Supervision drains the node, where job 48107 goes on.
+  await play(4);
+  await expect(slurm.getByText('Draining', { exact: true })).toBeVisible();
+  await expect(
+    slurm.getByText(/^By supervision .* ago: ssh_check_gpu_nvidia,drift$/)
+  ).toBeVisible();
+  await expect(slurm.getByText('1 job still runs', { exact: true })).toBeVisible();
+  await expect(page.getByText(/ failed .*; draining, by supervision$/)).toBeVisible();
+
+  // On a phone, the tile keeps its words inside.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(slurm.getByText('1 job still runs', { exact: true })).toBeVisible();
+  expect(await slurm.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Step 6 resets the power, which ends the job.
+  await play(2);
+  await expect(slurm.getByText('Drained', { exact: true })).toBeVisible();
+  await expect(slurm).not.toContainText('still run');
+  await expect(page.getByText(/; drained by supervision$/)).toBeVisible();
+});

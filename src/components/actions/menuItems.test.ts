@@ -45,6 +45,7 @@ function node(name: string, over: Partial<Host> = {}): Host {
     failed: [],
     power: 'on',
     slurm: 'idle',
+    draining: false,
     slurmReason: '',
     slurmReasonAt: null,
     partitions: ['batch'],

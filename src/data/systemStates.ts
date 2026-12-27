@@ -2,7 +2,7 @@
 // sentence of reason. Pure rules over what the page already holds; the tiles only draw them.
 import { durationText } from './age';
 import { allPassed, checkLabel, checkShort } from './checks';
-import type { Alert } from './model';
+import type { Alert, SlurmJob } from './model';
 import { isInstalled } from './packs';
 import { POWER_LOOKS } from './powerLooks';
 import {
@@ -59,15 +59,19 @@ export const worstFirst = (alerts: readonly Alert[]): Alert[] =>
     (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.since - a.since
   );
 
-/** What each system says of the host, in the words of the spec's tiles table. `when` formats a clock time. */
+/**
+ * What each system says of the host, in the words of the spec's tiles table. `running` is the host's
+ * running jobs, null while nothing has given them. `when` formats a clock time.
+ */
 export function systemStates(
   input: HostInput,
+  running: SlurmJob[] | null,
   when: (t: number) => string
 ): Record<SystemId, SystemState> {
   const { supervision, slurm, operation } = input.sources;
   return {
     supervision: isInstalled(supervision) ? supervisionState(input, when) : NOT_INSTALLED,
-    slurm: isInstalled(slurm) ? slurmState(input, when) : NOT_INSTALLED,
+    slurm: isInstalled(slurm) ? slurmState(input, running, when) : NOT_INSTALLED,
     power: isInstalled(operation) ? powerState(input, when) : NOT_INSTALLED,
     alerts: alertsState(input),
   };
@@ -150,16 +154,34 @@ function supervisionState(input: HostInput, when: (t: number) => string): System
   );
 }
 
-function slurmState(input: HostInput, when: (t: number) => string): SystemState {
+/**
+ * The jobs a draining node waits for. Slurm's word says there are some: with no list, or with one
+ * read after the last job ended, the line gives no count.
+ */
+function jobsLeft(running: SlurmJob[] | null): string {
+  if (running === null || running.length === 0) return 'Jobs still run on it';
+  return running.length === 1 ? '1 job still runs' : `${running.length} jobs still run`;
+}
+
+function slurmState(
+  input: HostInput,
+  running: SlurmJob[] | null,
+  when: (t: number) => string
+): SystemState {
   const { host } = input.detail;
   const said = dataAt(input, 'slurm');
   const ago = (t: number) => `${durationText(t, input.now)} ago`;
   const mark = isStale(input, 'slurm') ? 'unknown' : (host.slurm ?? 'none');
-  const say = (intent: SystemIntent, value: string, reason: string): SystemState => ({
+  const say = (
+    intent: SystemIntent,
+    value: string,
+    reason: string,
+    detail: string | null = null
+  ): SystemState => ({
     intent,
     value,
     reason,
-    detail: null,
+    detail,
     at: timeOf(said),
     mark,
   });
@@ -171,8 +193,10 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
   const because = reason === '' ? '' : `: ${reason}`;
   if (host.slurm === 'drain') {
     const tail = host.slurmReasonAt === null ? '' : ` ${ago(host.slurmReasonAt)}`;
-    const lead = by === null ? 'Drained' : `By ${by}`;
-    return say('warning', SLURM_LOOKS.drain.label, `${lead}${tail}${because}`);
+    const value = host.draining ? 'Draining' : SLURM_LOOKS.drain.label;
+    const lead = by === null ? value : `By ${by}`;
+    const left = host.draining ? jobsLeft(running) : null;
+    return say('warning', value, `${lead}${tail}${because}`, left);
   }
   if (host.slurm === 'down') {
     const since = host.slurmReasonAt === null ? '' : ` since ${when(host.slurmReasonAt)}`;
@@ -180,7 +204,7 @@ function slurmState(input: HostInput, when: (t: number) => string): SystemState 
   }
   const look = SLURM_LOOKS[host.slurm];
   if (SLURM_UP.includes(host.slurm) && productionOf(input).state === 'out') {
-    return say('warning', look.label, 'Ready for jobs: it still takes jobs');
+    return say('warning', look.label, 'Not drained: new jobs can still start');
   }
   return say('success', look.label, look.text);
 }
