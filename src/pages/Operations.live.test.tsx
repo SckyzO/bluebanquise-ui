@@ -241,6 +241,20 @@ describe.each([
     ]);
   });
 
+  it.each([
+    ['its summary', { [SUMMARIES.supervision]: forbidden }],
+    ['everything', { [SUMMARIES.supervision]: forbidden, [SUPERVISION_HOSTS]: forbidden }],
+  ])('asks nothing about a node while Supervision refuses %s', async (_, refusals) => {
+    const { answers, asked } = await open('/operations', refusals);
+    for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+    expect(asked).toContain(SUMMARIES.supervision);
+    expect(ofHosts(asked)).toEqual([]);
+    // Once it answers, the nodes in error are read.
+    answers[SUMMARIES.supervision] = () => json(summaryNow('supervision'));
+    for (let i = 0; i < 6; i++) await pass(10 * SECOND);
+    expect(ofHosts(asked)).toContain(routesOf('c330').events);
+  });
+
   it('leaves the age of a failed check unknown to a viewer, and asks nothing', async () => {
     const { asked } = await open('/operations', {}, 'viewer');
     expect(rowOf('c330')!.Age).toBe('unknown');
