@@ -1,5 +1,5 @@
 // One request of the live source: the login, the time limit, the kinds of failure, the JSON.
-import { LoginRefused } from '../app/session';
+import { LoginRefused, retryAfter } from '../app/session';
 import type { FailureKind } from '../data/model';
 import { ReadError } from '../data/readError';
 import type { Clock } from './clock';
@@ -82,11 +82,20 @@ export function createHttp({
   basePath: string;
   /** Takes the `Date` header of each answer of BBUI. */
   heard(date: string | null): void;
-  login: { refused(): boolean; refuse(): void; check(): Promise<LoginState> };
+  login: {
+    refused(): boolean;
+    refuse(): void;
+    /** What is known of the block, or null when there is none. */
+    blocked(): object | null;
+    block(sentence: string, seconds: number): void;
+    check(): Promise<LoginState>;
+  };
 }): Http {
   // Not the base path alone: served at the root, BBUI has the packs' /webui/ under its own.
   const own = [`${basePath}api/`, `${basePath}relay/`];
   const refusal = () => new LoginRefused('BBUI refused the login');
+  // The banner says until when.
+  const blockage = () => new ReadError('unreadable', 'Too many failed logins.');
   /** The last answer of `/me`, and when it came; null before the first. */
   let checked: { state: LoginState; at: number } | null = null;
 
@@ -133,7 +142,8 @@ export function createHttp({
       if (ofBbui) heard(response.headers.get('date'));
       const { ok, status } = response;
       // A 401 says all by itself: a body that breaks off must not hide it.
-      return { ok, status, text: status === 401 ? '' : await answered(response.text()) };
+      const retry = retryAfter(response.headers);
+      return { ok, status, retry, text: status === 401 ? '' : await answered(response.text()) };
     } finally {
       cancel();
       signal.removeEventListener('abort', leave);
@@ -147,6 +157,8 @@ export function createHttp({
       signal.throwIfAborted();
       // Asked again, BBUI would answer 401 again, and the browser open its login window.
       if (login.refused()) throw refusal();
+      // Not a try that BBUI would count, but it would be answered the same.
+      if (login.blocked() !== null) throw blockage();
       const ofBbui = own.some((path) => url.startsWith(path));
       if (!ofBbui) {
         // Before the request, not after its 401: a reader who closes the login window makes the
@@ -162,7 +174,7 @@ export function createHttp({
         }
       }
 
-      const { ok, status, text } = await ask(name, url, ofBbui, signal);
+      const { ok, status, retry, text } = await ask(name, url, ofBbui, signal);
       if (status === 401) {
         if (!ofBbui) {
           const message = `${name} refused a login that BBUI accepts.`;
@@ -173,7 +185,13 @@ export function createHttp({
       }
       const body = parse(text);
       if (!ok) {
-        const message = errorOf(body) ?? `${name} answered HTTP ${status}.`;
+        // The relay passes on a 429 of a tool without its headers: with a time, it is BBUI's.
+        const said = errorOf(body);
+        if (ofBbui && status === 429 && said !== null && retry !== null) {
+          login.block(said, retry);
+          throw blockage();
+        }
+        const message = said ?? `${name} answered HTTP ${status}.`;
         throw new ReadError(KINDS[status] ?? 'down', message);
       }
       if (body === undefined || !check(body)) {

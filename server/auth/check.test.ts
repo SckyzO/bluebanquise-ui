@@ -106,12 +106,32 @@ describe('401', () => {
     const real = vi.fn((hash: string, password: string) =>
       verifyPassword(hash, password, () => {})
     );
-    deps.verify = createLoginCache({ verify: real, now: () => 0, version: () => 1 }).verify;
+    const cache = createLoginCache({
+      verify: real,
+      now: () => 0,
+      version: () => 1,
+      readable: () => true,
+      failures: null,
+    });
+    deps.verify = (hash, password, user) => cache.verify(hash, password, user, null);
     const mallory = req({ authorization: basic('mallory', 'unknown user') });
     expect((await refusal(mallory, 'viewer')).status).toBe(401);
     expect((await refusal(mallory, 'viewer')).status).toBe(401);
     expect(real).toHaveBeenCalledTimes(2);
   });
+
+  it.each(['', 'logout', 'unknown user'])(
+    'answers the user logout at once, with no check, whatever its password: "%s"',
+    async (password) => {
+      const authorization = basic('logout', password);
+      const { final, ...r } = await refusal(req({ method: 'POST', authorization }), 'viewer');
+      const missing = await refusal(req({ authorization: undefined }), 'viewer');
+      expect(r).toEqual(missing);
+      expect(final).toBe(true);
+      expect(verify).not.toHaveBeenCalled();
+      expect(log).toEqual([]);
+    }
+  );
 
   it('logs a wrong password', async () => {
     const r = await refusal(req({ authorization: basic('jdoe', 'nope') }), 'viewer');

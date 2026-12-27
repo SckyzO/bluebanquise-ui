@@ -32,8 +32,9 @@ const KINDS: Partial<Record<number, RefusalKind>> = {
 };
 
 // With the kinds of the store, the statuses that count as BBUI's refusal of a write. BBUI has others,
-// 401 and 405, left out on purpose: a gateway may answer them, in JSON too.
-const OTHER_REFUSALS = [413, 415, 503];
+// 401 and 405, left out on purpose: a gateway may answer them, in JSON too. So may it answer 429, but
+// only in place of passing the write on.
+const OTHER_REFUSALS = [413, 415, 429, 503];
 
 // A body is 1 MiB at most: the keys of a first-seen report stop short of it.
 const MAX_KEYS_BYTES = 1_000_000;

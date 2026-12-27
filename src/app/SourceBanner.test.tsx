@@ -20,6 +20,7 @@ import { PowerChart } from '../pages/overview/PowerChart';
 import { SourceTiles } from '../pages/overview/SourceTiles';
 import { useTile } from '../pages/overview/useTile';
 import { createSimulatorSource } from '../sim';
+import { PreferencesProvider } from './PreferencesProvider';
 import { RoleProvider } from './RoleProvider';
 import type { Session } from './session';
 import { SourceBanner } from './SourceBanner';
@@ -35,6 +36,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
 });
 
 function Power() {
@@ -43,17 +45,19 @@ function Power() {
 
 function mount(source: DataSource, session: Session | null) {
   render(
-    <DataSourceProvider source={source}>
-      <RoleProvider session={session}>
-        <MemoryRouter>
-          <div data-testid="banner">
-            <SourceBanner />
-          </div>
-          <SourceTiles />
-          <Power />
-        </MemoryRouter>
-      </RoleProvider>
-    </DataSourceProvider>
+    <PreferencesProvider>
+      <DataSourceProvider source={source}>
+        <RoleProvider session={session}>
+          <MemoryRouter>
+            <div data-testid="banner">
+              <SourceBanner />
+            </div>
+            <SourceTiles />
+            <Power />
+          </MemoryRouter>
+        </RoleProvider>
+      </DataSourceProvider>
+    </PreferencesProvider>
   );
 }
 
@@ -160,6 +164,45 @@ describe('the banner of the sources', () => {
     expect(asked).toEqual([]);
     expect(banner()).toHaveTextContent(LOGIN);
     expect(banner().childElementCount).toBe(1);
+  });
+
+  it('says that there were too many failed logins, and no source is called silent', async () => {
+    const SENTENCE = 'Too many failed logins from 192.0.2.10, try again in 240 seconds';
+    const limited: Answer = () =>
+      new Response(JSON.stringify({ error: SENTENCE }), {
+        status: 429,
+        headers: { 'Retry-After': '240' },
+      });
+    const { answers, asked, unblock } = await opened();
+    const good = { ...answers };
+    Object.assign(answers, { [ALERTS]: limited, [SILENCES]: limited, [PENDING]: limited });
+    await pass(20 * SECOND);
+    asked.length = 0;
+    await pass(60 * SECOND);
+    expect(asked).toEqual([]);
+    expect(banner()).toHaveTextContent(
+      /^Too many failed logins from 192\.0\.2\.10\. BBUI tries again by itself at \d\d:\d\d\.$/
+    );
+    expect(banner().childElementCount).toBe(1);
+    for (const name of ['Alertmanager', 'Prometheus', 'Slurm']) {
+      expect(tile(name)).toHaveTextContent('Too many failed logins.');
+      expect(tile(name)).not.toHaveTextContent(/No answer|not answer/);
+    }
+    // It ends: everything is read at once, before anyone is told that a source gave nothing.
+    Object.assign(answers, good);
+    act(unblock);
+    await pass(SECOND);
+    expect(banner()).toBeEmptyDOMElement();
+    expect(tile('Slurm')).not.toHaveTextContent('Too many failed logins');
+  });
+
+  it('says when a block ends in the time zone of the profile', async () => {
+    localStorage.setItem('bbui.preferences', JSON.stringify({ times: 'utc' }));
+    const { session } = await opened();
+    act(() =>
+      session.block('Too many failed logins from 192.0.2.10, try again in 240 seconds', 240)
+    );
+    expect(banner()).toHaveTextContent('BBUI tries again by itself at 10:05 UTC.');
   });
 
   it('is absent for a wrong expression, whose sentence is on its own chart', async () => {

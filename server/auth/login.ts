@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Failures } from './failures';
 import { UNKNOWN_USER_HASH } from './hash';
 
 // A page load sends a dozen requests at once, and each check of a password takes about 80 ms and
@@ -30,12 +31,21 @@ type LoginCacheDeps = {
   now(): number;
   /** Changes when the users do: everything known until then is forgotten. */
   version(): number;
+  /** Whether `users.yml` can be read: if not, a good login may fail, and none counts as failed. */
+  readable(): boolean;
+  /** The failed logins of each client, or null to limit none. */
+  failures: Failures | null;
 };
 
-/** What a login is known by, so that no password stays in memory as it was typed. */
-function keyOf(hash: string, password: string, user: string): string {
+/**
+ * What a login is known by, so that no password stays in memory as it was typed. Each client has its
+ * own: a remembered login passes at once where a wrong one waits in the line, so shared, it would
+ * tell a client the password of somebody at work before one of its tries had failed. And a check
+ * that is refused in the line is refused to all who share it.
+ */
+function keyOf(hash: string, password: string, user: string, client: string | null): string {
   return createHash('sha256')
-    .update(JSON.stringify([user, password, hash]))
+    .update(JSON.stringify([user, password, hash, client]))
     .digest('hex');
 }
 
@@ -60,11 +70,13 @@ function createLine(): <T>(check: () => Promise<T>) => Promise<T> {
 
 /**
  * A `verify` that remembers the logins that pass, until they have not been used for `LOGIN_TTL_MS`.
- * Rejects with `TooManyLogins`.
+ * Rejects with `TooManyLogins`, and with `Throttled` for a client that has failed too many logins.
  */
 export function createLoginCache(deps: LoginCacheDeps): {
-  verify(hash: string, password: string, user: string): Promise<boolean>;
+  /** `client` is who asks, by address, or null when it is not known. */
+  verify(hash: string, password: string, user: string, client: string | null): Promise<boolean>;
 } {
+  const { failures } = deps;
   /** When each login that passed stops being remembered, unless it is used before. */
   const passed = new Map<string, number>();
   const running = new Map<string, Promise<boolean>>();
@@ -78,14 +90,16 @@ export function createLoginCache(deps: LoginCacheDeps): {
   }
 
   return {
-    async verify(hash, password, user) {
+    async verify(hash, password, user, client) {
+      // Before the logins remembered: they would tell a client that is refused a good password.
+      failures?.refuse(client);
       const began = deps.version();
       if (began !== version) {
         passed.clear();
         running.clear(); // those who wait still get their answer, nobody new joins them
         version = began;
       }
-      const key = keyOf(hash, password, user);
+      const key = keyOf(hash, password, user, client);
       const until = passed.get(key);
       if (until !== undefined && deps.now() < until) {
         // Whoever is at work stays out of the line, however long it stays full.
@@ -95,7 +109,15 @@ export function createLoginCache(deps: LoginCacheDeps): {
       const shared = running.get(key);
       if (shared) return shared;
 
-      const check = inLine(() => deps.verify(hash, password));
+      const readable = deps.readable();
+      const check = inLine(async () => {
+        // Again: a hundred passwords sent at once all came before the first one failed.
+        failures?.refuse(client);
+        const ok = await deps.verify(hash, password);
+        // Here, before the next one in line, and once for all who share this check.
+        if (readable && !(ok && hash !== UNKNOWN_USER_HASH)) failures?.record(client);
+        return ok;
+      });
       running.set(key, check);
       try {
         const ok = await check;
