@@ -47,7 +47,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331180,
+        "as_of": 1798332740,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -58,7 +58,7 @@
             "state": "unknown",
             "text": "never probed",
             "url": "hosts/c301",
-            "as_of": 1798332877
+            "as_of": 1798334437
           }
         }
       }
@@ -129,7 +129,7 @@
           "state": "ok",
           "latched": false,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:54:40.148Z",
+          "last_probe": "2026-12-27T01:20:40.057Z",
           "failed": []
         },
         "maintenance": {
@@ -140,8 +140,8 @@
         },
         "probes": {
           "host": "c001",
-          "started": "2026-12-27T00:54:40.148Z",
-          "finished": "2026-12-27T00:54:40.148Z",
+          "started": "2026-12-27T01:20:40.057Z",
+          "finished": "2026-12-27T01:20:40.057Z",
           "request_id": null,
           "ssh": true,
           "failed": [],
@@ -238,7 +238,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331180,
+        "as_of": 1798332740,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -249,7 +249,7 @@
             "state": "ok",
             "text": "ok",
             "url": "hosts/c001",
-            "as_of": 1798332880
+            "as_of": 1798334440
           }
         }
       }
@@ -270,7 +270,7 @@
             "state": "ok",
             "latched": false,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:54:40.148Z",
+            "last_probe": "2026-12-27T01:20:40.057Z",
             "failed": []
           }
         ],
@@ -321,7 +321,7 @@
           "state": "ok",
           "latched": false,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:54:42.749Z",
+          "last_probe": "2026-12-27T01:20:42.657Z",
           "failed": []
         },
         "maintenance": {
@@ -332,8 +332,8 @@
         },
         "probes": {
           "host": "g001",
-          "started": "2026-12-27T00:54:42.749Z",
-          "finished": "2026-12-27T00:54:42.749Z",
+          "started": "2026-12-27T01:20:42.657Z",
+          "finished": "2026-12-27T01:20:42.657Z",
           "request_id": null,
           "ssh": true,
           "failed": [],
@@ -430,7 +430,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331180,
+        "as_of": 1798332740,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -441,7 +441,7 @@
             "state": "ok",
             "text": "ok",
             "url": "hosts/g001",
-            "as_of": 1798332882
+            "as_of": 1798334442
           }
         }
       }
@@ -462,7 +462,7 @@
             "state": "ok",
             "latched": false,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:54:42.749Z",
+            "last_probe": "2026-12-27T01:20:42.657Z",
             "failed": []
           }
         ],
@@ -863,8 +863,8 @@
         "by": "jdoe",
         "state": "success",
         "message": "c001: every probe passed",
-        "started": 1798332884,
-        "ended": 1798332887
+        "started": 1798334444,
+        "ended": 1798334447
       }
     },
     {
@@ -988,19 +988,19 @@
           "state": "maintenance",
           "latched": false,
           "maintenance": true,
-          "last_probe": "2026-12-27T00:54:47.148Z",
+          "last_probe": "2026-12-27T01:20:47.057Z",
           "failed": []
         },
         "maintenance": {
           "active": true,
-          "since": "2026-12-27T00:54:47.148Z",
+          "since": "2026-12-27T01:20:47.058Z",
           "by": "jdoe",
           "reason": "why"
         },
         "probes": {
           "host": "c001",
-          "started": "2026-12-27T00:54:47.148Z",
-          "finished": "2026-12-27T00:54:47.148Z",
+          "started": "2026-12-27T01:20:47.057Z",
+          "finished": "2026-12-27T01:20:47.057Z",
           "request_id": null,
           "ssh": true,
           "failed": [],
@@ -1087,7 +1087,7 @@
         {
           "number": 9,
           "kind": "MaintenanceStart",
-          "time": "2026-12-27T00:54:47.148Z",
+          "time": "2026-12-27T01:20:47.058Z",
           "by": "jdoe",
           "message": "why"
         }
@@ -1105,7 +1105,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331180,
+        "as_of": 1798332740,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -1116,7 +1116,7 @@
             "state": "maintenance",
             "text": "maintenance",
             "url": "hosts/c001",
-            "as_of": 1798332887
+            "as_of": 1798334447
           }
         }
       }
@@ -1137,7 +1137,7 @@
             "state": "maintenance",
             "latched": false,
             "maintenance": true,
-            "last_probe": "2026-12-27T00:54:47.148Z",
+            "last_probe": "2026-12-27T01:20:47.057Z",
             "failed": []
           }
         ],
@@ -1182,7 +1182,7 @@
         "content-type": "application/json"
       },
       "body": {
-        "error": "c001 is already in maintenance (since 2026-12-27T00:54:47+00:00, by jdoe)"
+        "error": "c001 is already in maintenance (since 2026-12-27T01:20:47+00:00, by jdoe)"
       }
     },
     {
@@ -1212,7 +1212,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:54:50.963Z",
+          "last_probe": "2026-12-27T01:20:50.787Z",
           "failed": ["ssh_check_dmesg_errors"]
         },
         "maintenance": {
@@ -1223,8 +1223,8 @@
         },
         "probes": {
           "host": "c017",
-          "started": "2026-12-27T00:54:50.963Z",
-          "finished": "2026-12-27T00:54:50.963Z",
+          "started": "2026-12-27T01:20:50.787Z",
+          "finished": "2026-12-27T01:20:50.787Z",
           "request_id": null,
           "ssh": true,
           "failed": ["ssh_check_dmesg_errors"],
@@ -1311,13 +1311,13 @@
         {
           "number": 10,
           "kind": "Error",
-          "time": "2026-12-27T00:54:50.963Z",
+          "time": "2026-12-27T01:20:50.787Z",
           "message": "Failed: ssh_check_dmesg_errors"
         },
         {
           "number": 11,
           "kind": "Action",
-          "time": "2026-12-27T00:54:52.563Z",
+          "time": "2026-12-27T01:20:52.387Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -1334,7 +1334,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331191,
+        "as_of": 1798332751,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -1345,7 +1345,7 @@
             "state": "error",
             "text": "failed: ssh_check_dmesg_errors",
             "url": "hosts/c017",
-            "as_of": 1798332890
+            "as_of": 1798334450
           }
         }
       }
@@ -1366,7 +1366,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:54:50.963Z",
+            "last_probe": "2026-12-27T01:20:50.787Z",
             "failed": ["ssh_check_dmesg_errors"]
           }
         ],
@@ -1411,8 +1411,8 @@
         "content-type": "application/json"
       },
       "body": {
-        "job": "df94a7fd-b379-447e-a746-5d48b259652d",
-        "url": "api/jobs/df94a7fd-b379-447e-a746-5d48b259652d",
+        "job": "2ff1b8a5-da32-4cfc-8e6e-48b75025f3f4",
+        "url": "api/jobs/2ff1b8a5-da32-4cfc-8e6e-48b75025f3f4",
         "message": "Probe of c017 requested"
       }
     },
@@ -1421,14 +1421,14 @@
       "part": "job",
       "host": "c017",
       "body": {
-        "job": "df94a7fd-b379-447e-a746-5d48b259652d",
+        "job": "2ff1b8a5-da32-4cfc-8e6e-48b75025f3f4",
         "action": "probe",
         "host": "c017",
         "by": "jdoe",
         "state": "failed",
         "message": "c017: failed: ssh_check_dmesg_errors",
-        "started": 1798332892,
-        "ended": 1798332895
+        "started": 1798334453,
+        "ended": 1798334455
       }
     },
     {
@@ -1446,7 +1446,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:54:59.132Z",
+          "last_probe": "2026-12-27T01:20:59.739Z",
           "failed": [
             "ssh",
             "ssh_check_disk_smart",
@@ -1467,8 +1467,8 @@
         },
         "probes": {
           "host": "c002",
-          "started": "2026-12-27T00:54:59.132Z",
-          "finished": "2026-12-27T00:54:59.132Z",
+          "started": "2026-12-27T01:20:59.739Z",
+          "finished": "2026-12-27T01:20:59.739Z",
           "request_id": null,
           "ssh": false,
           "failed": [
@@ -1565,13 +1565,13 @@
         {
           "number": 9,
           "kind": "Error",
-          "time": "2026-12-27T00:54:59.132Z",
+          "time": "2026-12-27T01:20:59.739Z",
           "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift"
         },
         {
           "number": 10,
           "kind": "Action",
-          "time": "2026-12-27T00:55:00.732Z",
+          "time": "2026-12-27T01:21:01.339Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -1588,7 +1588,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331198,
+        "as_of": 1798332758,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -1599,7 +1599,7 @@
             "state": "error",
             "text": "failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
             "url": "hosts/c002",
-            "as_of": 1798332899
+            "as_of": 1798334459
           }
         }
       }
@@ -1620,7 +1620,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:54:59.132Z",
+            "last_probe": "2026-12-27T01:20:59.739Z",
             "failed": [
               "ssh",
               "ssh_check_disk_smart",
@@ -1691,8 +1691,8 @@
         "by": "jdoe",
         "state": "failed",
         "message": "c002: failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift",
-        "started": 1798332900,
-        "ended": 1798332903
+        "started": 1798334461,
+        "ended": 1798334463
       }
     },
     {
@@ -1710,7 +1710,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:55:12.834Z",
+          "last_probe": "2026-12-27T01:21:13.440Z",
           "failed": []
         },
         "maintenance": {
@@ -1721,8 +1721,8 @@
         },
         "probes": {
           "host": "c002",
-          "started": "2026-12-27T00:55:12.834Z",
-          "finished": "2026-12-27T00:55:12.834Z",
+          "started": "2026-12-27T01:21:13.440Z",
+          "finished": "2026-12-27T01:21:13.440Z",
           "request_id": null,
           "ssh": true,
           "failed": [],
@@ -1809,13 +1809,13 @@
         {
           "number": 9,
           "kind": "Error",
-          "time": "2026-12-27T00:54:59.132Z",
+          "time": "2026-12-27T01:20:59.739Z",
           "message": "Failed: ssh, ssh_check_disk_smart, ssh_check_dmesg_errors, ssh_check_fs_usage, ssh_check_ib_errors, ssh_check_mce_errors, ssh_check_ram_ecc_errors, ssh_check_services, drift"
         },
         {
           "number": 10,
           "kind": "Action",
-          "time": "2026-12-27T00:55:00.732Z",
+          "time": "2026-12-27T01:21:01.339Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -1832,7 +1832,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331198,
+        "as_of": 1798332758,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -1843,7 +1843,7 @@
             "state": "error",
             "text": "error not acknowledged",
             "url": "hosts/c002",
-            "as_of": 1798332912
+            "as_of": 1798334473
           }
         }
       }
@@ -1864,7 +1864,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:55:12.834Z",
+            "last_probe": "2026-12-27T01:21:13.440Z",
             "failed": []
           }
         ],
@@ -1927,7 +1927,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:55:15.865Z",
+          "last_probe": "2026-12-27T01:21:16.456Z",
           "failed": ["check_bmc"]
         },
         "maintenance": {
@@ -1938,8 +1938,8 @@
         },
         "probes": {
           "host": "c330",
-          "started": "2026-12-27T00:55:15.865Z",
-          "finished": "2026-12-27T00:55:15.865Z",
+          "started": "2026-12-27T01:21:16.456Z",
+          "finished": "2026-12-27T01:21:16.456Z",
           "request_id": null,
           "ssh": true,
           "failed": ["check_bmc"],
@@ -2026,13 +2026,13 @@
         {
           "number": 10,
           "kind": "Error",
-          "time": "2026-12-27T00:55:15.865Z",
+          "time": "2026-12-27T01:21:16.456Z",
           "message": "Failed: check_bmc"
         },
         {
           "number": 11,
           "kind": "Action",
-          "time": "2026-12-27T00:55:17.465Z",
+          "time": "2026-12-27T01:21:18.056Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -2049,7 +2049,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331216,
+        "as_of": 1798332776,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -2060,7 +2060,7 @@
             "state": "error",
             "text": "failed: check_bmc",
             "url": "hosts/c330",
-            "as_of": 1798332915
+            "as_of": 1798334476
           }
         }
       }
@@ -2081,7 +2081,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:55:15.865Z",
+            "last_probe": "2026-12-27T01:21:16.456Z",
             "failed": ["check_bmc"]
           }
         ],
@@ -2132,7 +2132,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:55:32.834Z",
+          "last_probe": "2026-12-27T01:21:33.429Z",
           "failed": ["ssh_check_gpu_nvidia"]
         },
         "maintenance": {
@@ -2143,8 +2143,8 @@
         },
         "probes": {
           "host": "g042",
-          "started": "2026-12-27T00:55:32.834Z",
-          "finished": "2026-12-27T00:55:32.834Z",
+          "started": "2026-12-27T01:21:33.429Z",
+          "finished": "2026-12-27T01:21:33.429Z",
           "request_id": null,
           "ssh": true,
           "failed": ["ssh_check_gpu_nvidia"],
@@ -2187,7 +2187,7 @@
               "error": true,
               "duration": 0,
               "stdout": "",
-              "stderr": "GPU temperature too high (GPU 2: 93C, threshold 85C)"
+              "stderr": "GPU temperature too high (GPU 2: 92C, threshold 85C)"
             },
             "ssh_check_ib_errors": {
               "args": "",
@@ -2231,13 +2231,13 @@
         {
           "number": 9,
           "kind": "Error",
-          "time": "2026-12-27T00:55:32.834Z",
+          "time": "2026-12-27T01:21:33.429Z",
           "message": "Failed: ssh_check_gpu_nvidia"
         },
         {
           "number": 10,
           "kind": "Action",
-          "time": "2026-12-27T00:55:34.434Z",
+          "time": "2026-12-27T01:21:35.029Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -2254,7 +2254,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331220,
+        "as_of": 1798332781,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -2265,7 +2265,7 @@
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia",
             "url": "hosts/g042",
-            "as_of": 1798332932
+            "as_of": 1798334493
           }
         }
       }
@@ -2286,7 +2286,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:55:32.834Z",
+            "last_probe": "2026-12-27T01:21:33.429Z",
             "failed": ["ssh_check_gpu_nvidia"]
           }
         ],
@@ -2337,7 +2337,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:55:37.034Z",
+          "last_probe": "2026-12-27T01:21:37.629Z",
           "failed": ["ssh_check_gpu_nvidia"]
         },
         "maintenance": {
@@ -2348,8 +2348,8 @@
         },
         "probes": {
           "host": "g042",
-          "started": "2026-12-27T00:55:37.034Z",
-          "finished": "2026-12-27T00:55:37.034Z",
+          "started": "2026-12-27T01:21:37.629Z",
+          "finished": "2026-12-27T01:21:37.629Z",
           "request_id": null,
           "ssh": true,
           "failed": ["ssh_check_gpu_nvidia"],
@@ -2436,13 +2436,13 @@
         {
           "number": 12,
           "kind": "Error",
-          "time": "2026-12-27T00:55:37.034Z",
+          "time": "2026-12-27T01:21:37.629Z",
           "message": "Failed: ssh_check_gpu_nvidia"
         },
         {
           "number": 13,
           "kind": "Action",
-          "time": "2026-12-27T00:55:38.634Z",
+          "time": "2026-12-27T01:21:39.229Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -2459,7 +2459,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331220,
+        "as_of": 1798332781,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -2470,7 +2470,7 @@
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia",
             "url": "hosts/g042",
-            "as_of": 1798332937
+            "as_of": 1798334497
           }
         }
       }
@@ -2491,7 +2491,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:55:37.034Z",
+            "last_probe": "2026-12-27T01:21:37.629Z",
             "failed": ["ssh_check_gpu_nvidia"]
           }
         ],
@@ -2542,7 +2542,7 @@
           "state": "error",
           "latched": true,
           "maintenance": false,
-          "last_probe": "2026-12-27T00:55:41.334Z",
+          "last_probe": "2026-12-27T01:21:41.929Z",
           "failed": ["ssh_check_gpu_nvidia", "drift"]
         },
         "maintenance": {
@@ -2553,8 +2553,8 @@
         },
         "probes": {
           "host": "g042",
-          "started": "2026-12-27T00:55:41.334Z",
-          "finished": "2026-12-27T00:55:41.334Z",
+          "started": "2026-12-27T01:21:41.929Z",
+          "finished": "2026-12-27T01:21:41.929Z",
           "request_id": null,
           "ssh": true,
           "failed": ["ssh_check_gpu_nvidia", "drift"],
@@ -2643,13 +2643,13 @@
         {
           "number": 15,
           "kind": "Error",
-          "time": "2026-12-27T00:55:38.734Z",
+          "time": "2026-12-27T01:21:39.329Z",
           "message": "Failed: ssh_check_gpu_nvidia, drift"
         },
         {
           "number": 16,
           "kind": "Action",
-          "time": "2026-12-27T00:55:40.334Z",
+          "time": "2026-12-27T01:21:40.929Z",
           "message": "on_fail exited with code 0"
         }
       ]
@@ -2666,7 +2666,7 @@
         "contract": 1,
         "pack": "supervision",
         "version": "1.1.0",
-        "as_of": 1798331220,
+        "as_of": 1798332781,
         "refresh": 1800,
         "cluster": {
           "state": "error",
@@ -2677,7 +2677,7 @@
             "state": "error",
             "text": "failed: ssh_check_gpu_nvidia, drift",
             "url": "hosts/g042",
-            "as_of": 1798332941
+            "as_of": 1798334501
           }
         }
       }
@@ -2698,7 +2698,7 @@
             "state": "error",
             "latched": true,
             "maintenance": false,
-            "last_probe": "2026-12-27T00:55:41.334Z",
+            "last_probe": "2026-12-27T01:21:41.929Z",
             "failed": ["ssh_check_gpu_nvidia", "drift"]
           }
         ],
@@ -2742,13 +2742,13 @@
         {
           "number": 1,
           "kind": "Error",
-          "time": "2026-12-26T21:55:41.624Z",
+          "time": "2026-12-26T22:21:42.178Z",
           "message": "Failed: ssh_check_dmesg_errors"
         },
         {
           "number": 2,
           "kind": "Action",
-          "time": "2026-12-26T21:55:43.624Z",
+          "time": "2026-12-26T22:21:44.178Z",
           "message": "on_fail exited with code 0"
         }
       ]

@@ -25,37 +25,38 @@ function isStale(asOf, refresh) {
 `;
 const ORDER = "'maintenance', 'error', 'unknown', 'ok'";
 
+const STATES: PackState[] = ['maintenance', 'error', 'unknown', 'ok'];
+
 describe("BBUI's answers", () => {
+  const answerTo = (asked: string): string => {
+    // The most important first: each state wins over those after it.
+    if (asked === 'the states') {
+      return [...STATES].sort((a, b) => (fedState([a, b]) === a ? -1 : 1)).join(', ');
+    }
+    const old = /^(\d+) s old, (?:read every (\d+) s|no period given)$/.exec(asked);
+    if (old !== null) {
+      const now = Date.UTC(2026, 11, 11);
+      // BBUI's type wants a period, but a pack may give none.
+      const refresh = (old[2] === undefined ? undefined : Number(old[2])) as number;
+      return isStale(now - Number(old[1]) * 1000, refresh, now) ? 'old' : 'fresh';
+    }
+    if (asked === 'none') return fedState([]);
+    const held = asked.split(' + ') as PackState[];
+    // Three packs say these states: in any order, some of them twice.
+    const lists = held.flatMap((a) => held.flatMap((b) => held.map((c) => [a, b, c])));
+    const whole = lists.filter((list) => held.every((state) => list.includes(state)));
+    return [...new Set([held, ...whole].map(fedState))].join(' or ');
+  };
+
   it('are those of its own rule', () => {
-    const lines = BBUI_ANSWERS.map((line) => {
-      const [asked] = line.split(': ');
-      const old = /^(\d+) s old, read every (\d+) s$/.exec(asked);
-      if (old !== null) {
-        const [age, refresh] = [Number(old[1]), Number(old[2])];
-        const now = Date.UTC(2026, 11, 11);
-        return `${asked}: ${isStale(now - age * 1000, refresh, now) ? 'old' : 'fresh'}`;
-      }
-      const states = asked === 'none' ? [] : (asked.split(' + ') as PackState[]);
-      return `${asked}: ${fedState(states)}`;
-    });
-    expect(lines).toEqual(BBUI_ANSWERS);
+    const asked = BBUI_ANSWERS.map((line) => line.slice(0, line.lastIndexOf(': ')));
+    expect(asked.map((one) => `${one}: ${answerTo(one)}`)).toEqual(BBUI_ANSWERS);
   });
 
-  it('cover every set of states, and the limit of old data', () => {
-    expect(new Set(BBUI_ANSWERS).size).toBe(19);
-    const sets = BBUI_ANSWERS.slice(0, 16).map((line) => line.split(': ')[0].split(' + '));
-    const known = ['error', 'maintenance', 'ok', 'unknown'];
-    expect([...new Set(sets.flat())].sort()).toEqual([
-      ...known.slice(0, 2),
-      'none',
-      ...known.slice(2),
-    ]);
-    expect(new Set(sets.map((set) => [...set].sort().join())).size).toBe(16);
-    expect(BBUI_ANSWERS.slice(16)).toEqual([
-      '0 s old, read every 30 s: fresh',
-      '90 s old, read every 30 s: fresh',
-      '91 s old, read every 30 s: old',
-    ]);
+  it('cover every set of states that three packs can give', () => {
+    const sets = BBUI_ANSWERS.slice(1, 16).map((line) => line.split(': ')[0].split(' + '));
+    expect(new Set(sets.map((set) => [...set].sort().join())).size).toBe(15);
+    expect([...new Set(sets.flat())].sort()).toEqual(['none', ...STATES].sort());
   });
 });
 
@@ -66,8 +67,37 @@ describe('answersOf', () => {
 
   it('takes the rule from the text', () => {
     const answers = answersOf(page("'ok', 'maintenance', 'error', 'unknown'"), script('2'));
+    expect(answers).toContain('the states: ok, maintenance, error, unknown');
     expect(answers).toContain('error + ok: ok');
     expect(answers).toContain('90 s old, read every 30 s: old');
+  });
+
+  // Each of these gives BBUI's answers to a question that is too simple.
+  it.each([
+    ['the first pack wins', page(ORDER, "return states[0] ?? 'unknown';"), script('3')],
+    [
+      'the state that most packs give wins',
+      page(
+        ORDER,
+        `const count = (one) => states.filter((state) => state === one).length;
+  return HOST_STATES.filter(count).sort((a, b) => count(b) - count(a))[0] ?? 'unknown';`
+      ),
+      script('3'),
+    ],
+    ['a new state', page(`'silenced', ${ORDER}`), script('3')],
+    ['a limit that is a time', page(ORDER), script('3').replace('3 * refresh', '90')],
+    [
+      'a limit that is a delay after the refresh',
+      page(ORDER),
+      script('3').replace('3 * refresh', 'refresh + 60'),
+    ],
+    [
+      'data that is old when its pack gives no period',
+      page(ORDER),
+      script('3').replace('3 * refresh', '3 * (refresh ?? 0)'),
+    ],
+  ])('sees that the rule has changed: %s', (_change, html, js) => {
+    expect(answersOf(html, js)).not.toEqual(BBUI_ANSWERS);
   });
 
   it('gives up on a rule that never ends', () => {

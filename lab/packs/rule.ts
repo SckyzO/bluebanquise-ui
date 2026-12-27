@@ -3,13 +3,26 @@
 import vm from 'node:vm';
 
 const STATES = ['maintenance', 'error', 'unknown', 'ok'];
-/** Every set of states that the packs can give a host, the empty one included. */
-const SETS = Array.from({ length: 2 ** STATES.length }, (_, bits) =>
-  STATES.filter((_state, i) => (bits & (1 << i)) !== 0)
-);
-/** In seconds: data is old past three refresh periods. */
-const AGES = [0, 90, 91];
-const REFRESH = 30;
+/**
+ * What the packs can say of a host, by the states it holds: every list of up to three, one per pack,
+ * in any order and with the same state twice. The rule must not depend on either.
+ */
+const LISTS = new Map<string, string[][]>([['none', [[]]]]);
+for (let lists: string[][] = [[]], packs = 1; packs <= 3; packs += 1) {
+  lists = lists.flatMap((list) => STATES.map((state) => [...list, state]));
+  for (const list of lists) {
+    const held = STATES.filter((state) => list.includes(state)).join(' + ');
+    LISTS.set(held, [...(LISTS.get(held) ?? []), list]);
+  }
+}
+/** An age and a refresh period, in seconds: data is old past three periods, whatever the period. */
+const AGES = [
+  [0, 30],
+  [90, 30],
+  [91, 30],
+  [180, 60],
+  [181, 60],
+];
 const LIMIT_MS = 1000;
 
 /** `const <name> = …;` or `function <name>(…) {…}`, from the start of its line to its end. */
@@ -23,10 +36,11 @@ function cut(text: string, name: string): string {
 }
 
 /**
- * What the rule of the federator's page answers: a line for each of the 16 sets of states, and one
- * for data 0, 90 and 91 s old at a refresh of 30 s. Throws with the name of what it does not find.
- * The page is trusted as the packs' other code is: node:vm confines nothing, the runner's container
- * does.
+ * What the rule of the federator's page answers: its states in order, a line for each set of up to
+ * three states, a line for each of AGES, and one for a pack that gives no period. A set whose lists
+ * do not all get the same answer has them all: `error or ok`. Throws with the name of what it does
+ * not find. The page is trusted as the packs' other code is: node:vm confines nothing, the runner's
+ * container does.
  */
 export function answersOf(page: string, script: string): string[] {
   // Any time does: the page's clock is fixed at it.
@@ -36,37 +50,45 @@ export function answersOf(page: string, script: string): string[] {
     ${cut(page, 'HOST_STATES')}
     ${cut(page, 'hostState')}
     ${cut(script, 'isStale')}
+    const age = (seconds, refresh) => (isStale(${now} - seconds, refresh) ? 'old' : 'fresh');
     JSON.stringify([
-      ...${JSON.stringify(SETS)}.map((set) => (set.join(' + ') || 'none') + ': ' + hostState(set)),
-      ...${JSON.stringify(AGES)}.map(
-        (age) =>
-          age + ' s old, read every ${REFRESH} s: ' +
-          (isStale(${now} - age, ${REFRESH}) ? 'old' : 'fresh')
+      'the states: ' + HOST_STATES.join(', '),
+      ...${JSON.stringify([...LISTS])}.map(
+        ([held, lists]) =>
+          held + ': ' + [...new Set(lists.map((list) => String(hostState(list))))].join(' or ')
       ),
+      ...${JSON.stringify(AGES)}.map(
+        ([seconds, refresh]) =>
+          seconds + ' s old, read every ' + refresh + ' s: ' + age(seconds, refresh)
+      ),
+      '1000 s old, no period given: ' + age(1000, undefined),
     ])`;
   const context = vm.createContext({ Date: { now: () => now * 1000 } });
   return JSON.parse(vm.runInContext(code, context, { timeout: LIMIT_MS }) as string) as string[];
 }
 
-/** The same 19 lines as BBUI has them: rule.test.ts holds them to src/data/rules.ts. */
+/** The same 22 lines as BBUI has them: rule.test.ts holds them to src/data/rules.ts. */
 export const BBUI_ANSWERS: readonly string[] = [
+  'the states: maintenance, error, unknown, ok',
   'none: unknown',
   'maintenance: maintenance',
   'error: error',
-  'maintenance + error: maintenance',
   'unknown: unknown',
-  'maintenance + unknown: maintenance',
-  'error + unknown: error',
-  'maintenance + error + unknown: maintenance',
   'ok: ok',
+  'maintenance + error: maintenance',
+  'maintenance + unknown: maintenance',
   'maintenance + ok: maintenance',
+  'error + unknown: error',
   'error + ok: error',
-  'maintenance + error + ok: maintenance',
   'unknown + ok: unknown',
+  'maintenance + error + unknown: maintenance',
+  'maintenance + error + ok: maintenance',
   'maintenance + unknown + ok: maintenance',
   'error + unknown + ok: error',
-  'maintenance + error + unknown + ok: maintenance',
   '0 s old, read every 30 s: fresh',
   '90 s old, read every 30 s: fresh',
   '91 s old, read every 30 s: old',
+  '180 s old, read every 60 s: fresh',
+  '181 s old, read every 60 s: old',
+  '1000 s old, no period given: fresh',
 ];

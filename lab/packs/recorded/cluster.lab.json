@@ -642,25 +642,28 @@
       "host": "c001",
       "body": {
         "state": [
+          "the states: maintenance, error, unknown, ok",
           "none: unknown",
           "maintenance: maintenance",
           "error: error",
-          "maintenance + error: maintenance",
           "unknown: unknown",
-          "maintenance + unknown: maintenance",
-          "error + unknown: error",
-          "maintenance + error + unknown: maintenance",
           "ok: ok",
+          "maintenance + error: maintenance",
+          "maintenance + unknown: maintenance",
           "maintenance + ok: maintenance",
+          "error + unknown: error",
           "error + ok: error",
-          "maintenance + error + ok: maintenance",
           "unknown + ok: unknown",
+          "maintenance + error + unknown: maintenance",
+          "maintenance + error + ok: maintenance",
           "maintenance + unknown + ok: maintenance",
           "error + unknown + ok: error",
-          "maintenance + error + unknown + ok: maintenance",
           "0 s old, read every 30 s: fresh",
           "90 s old, read every 30 s: fresh",
-          "91 s old, read every 30 s: old"
+          "91 s old, read every 30 s: old",
+          "180 s old, read every 60 s: fresh",
+          "181 s old, read every 60 s: old",
+          "1000 s old, no period given: fresh"
         ]
       }
     }
