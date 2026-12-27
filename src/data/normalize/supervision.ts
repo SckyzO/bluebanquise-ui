@@ -123,6 +123,8 @@ const checksOfPass = (pass: NonNullable<SupervisionHostDetail['probes']>): Check
     pass.drift !== undefined
   );
 
+const SSH_FAILED = 'SSH connection to the host failed';
+
 /** A time that the pack may not give, or not as a time. */
 function timeOf(text: string | null): number | null {
   const time = Date.parse(text ?? '');
@@ -132,10 +134,10 @@ function timeOf(text: string | null): number | null {
 /**
  * The Supervision part of a host page, from `GET /webui/supervision/api/hosts/<host>`. `config`
  * fixes the checks, their order and their arguments; the pack answers the last pass of each. The
- * SSH gate and the drift check have a field of their own, and the gate's is a boolean, with no
- * output: a failed one takes the words the pack writes on the probes it then skips. A check the last
- * pass did not run has not answered: its result is unknown. With no `config`, the checks are those
- * the last pass ran, and there is none for a host never probed.
+ * SSH gate and the drift check have fields of their own. A failed gate gives its reason in the packs
+ * of user_interface only: without one, it takes the words the pack writes on the probes it then
+ * skips. A check the last pass did not run has not answered: its result is unknown. With no `config`,
+ * the checks are those the last pass ran, and there is none for a host never probed.
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,
@@ -153,7 +155,7 @@ export function fromSupervisionHost(
       if (pass === null) return { id, label, args, ok: null, output: '' };
       const found =
         id === 'ssh'
-          ? pass.ssh !== null && { error: !pass.ssh, output: 'SSH connection to the host failed' }
+          ? pass.ssh !== null && { error: !pass.ssh, output: pass.ssh_error || SSH_FAILED }
           : id === 'drift'
             ? pass.drift && {
                 error: pass.drift.error,

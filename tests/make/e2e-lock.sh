@@ -216,8 +216,8 @@ expect lab-test-slow held 'compose .* run --rm runner pnpm vitest run --config l
 real_run lab-up
 expect lab-up held 'build ' "the site's build"
 expect lab-up free 'compose .* up -d --wait ' "the lab"
-# The Makefile exports PACKS_DIR: the caller's clone is not this test's.
-unset PACKS_DIR
+# The Makefile exports them: the caller's clone and repository are not this test's.
+unset PACKS_DIR PACKS_FROM
 real_run lab-packs-up
 expect lab-packs-up held 'build ' "the images' build"
 expect lab-packs-up free 'compose .* up -d --wait ' "the real packs"

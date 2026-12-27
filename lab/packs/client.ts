@@ -9,8 +9,8 @@ export interface Step {
    * the offset of a console.
    */
   path: (host: string, seen: readonly Seen[]) => string;
-  /** null: no login. jdoe by default. */
-  user?: 'alice' | 'jdoe' | 'akim' | null;
+  /** null: no login. jdoe by default. `logout` is the name that the packs' Log out button sends. */
+  user?: 'alice' | 'jdoe' | 'akim' | 'logout' | null;
   password?: string;
   /** Sent as it is when a string. */
   json?: unknown;
