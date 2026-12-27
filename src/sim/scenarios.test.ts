@@ -233,8 +233,8 @@ describe('the GPU scenario', () => {
           temps.push(gpu2());
         }
       }
-      // Step 4 drained g042 and requeued its job: the load says nothing heats GPU 2 any more.
-      expect(simHost(world, 'g042').slurm!.alloc).toBe(0);
+      // Step 4 drained g042, whose job goes on: its load heats the three other GPUs, not GPU 2.
+      expect(simHost(world, 'g042').slurm).toMatchObject({ drain: true, alloc: 96 });
       // DemoGPUThermalThrottling fires above 85 °C: it keeps a clear margin all along.
       expect(temps).not.toContain(null);
       const read = temps as number[];
@@ -413,15 +413,30 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
-  it('requeues the training job g042 ran, and the job stays off g042 until it is resumed', () => {
-    const { source, step, unsubscribe } = demo('gpu');
-    step(4);
-    const { running, pending } = source.getSnapshot().jobs;
-    const job = [...running, ...pending].find((j) => j.id === 48107);
-    expect(job).toBeDefined();
-    expect(job?.nodes).not.toBe('g042');
-    unsubscribe();
-  });
+  it(
+    'the training job runs on while g042 drains, until the power reset ends it',
+    () => {
+      const { source, host, step, unsubscribe } = demo('gpu');
+      const job = () => {
+        const { running, pending } = source.getSnapshot().jobs;
+        return {
+          running: running.find((j) => j.id === 48107)?.nodes,
+          pending: pending.some((j) => j.id === 48107),
+        };
+      };
+      // Step 4 drains the node, step 5 starts its maintenance.
+      step(4);
+      expect(host('g042').slurm).toBe('drain');
+      expect(job()).toEqual({ running: 'g042', pending: false });
+      step();
+      expect(job()).toEqual({ running: 'g042', pending: false });
+      step();
+      expect(host('g042').slurm).toBe('drain');
+      expect(job()).toEqual({ running: undefined, pending: false });
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
 
   it(
     'the GPU swap writes its logbook entry on g042',

@@ -14,13 +14,12 @@ const selectJobs = (s: Snapshot) => s.jobs;
 
 function JobsKpi() {
   const jobs = useSnapshot(selectJobs);
-  const requeued = jobs.pending.filter((j) => j.reason === 'Requeued').length;
   return (
     <KpiCard
       label="Jobs"
       icon={Activity}
       value={`${jobs.running.length} running`}
-      sub={`${jobs.pending.length} pending, ${requeued} requeued`}
+      sub={`${jobs.pending.length} pending`}
     />
   );
 }
