@@ -38,7 +38,6 @@ test.describe('an operator', () => {
     test.setTimeout(120_000);
     // Its own each time: the events of the runs before it stay.
     const reason = `memory swap of the lab test ${Date.now()}`;
-    await addNote(HOST, 'Read by the lab test of Now');
     const requests: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
     await page.goto(`operations?q=${HOST}`);
@@ -58,8 +57,12 @@ test.describe('an operator', () => {
     await expect(await cell(page, 'What')).toContainText(reason);
     // Not "you": jdoe started it, and nobody has said "I'm on it".
     await expect(await cell(page, 'Who')).toHaveText(/started by jdoe$/);
-    // Drained, and written down: what is left is a pass later than the note.
-    await expect(await cell(page, 'Last update')).toHaveText('step 3 of 6: Probe now');
+    // The host is drained from the start. Once written down, what is left is a pass later than the
+    // note, which comes with the next board, read every 10 s.
+    await addNote(HOST, 'Read by the lab test of Now');
+    await expect(await cell(page, 'Last update')).toHaveText('step 3 of 6: Probe now', {
+      timeout: 25_000,
+    });
     // What a viewer must not send.
     expect(requests.filter((path) => OF_HOSTS.test(path))).toContain(
       `/webui/supervision/api/hosts/${HOST}`

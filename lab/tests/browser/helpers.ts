@@ -104,7 +104,10 @@ export const rowsOfNow = (page: Page) =>
 /** The cell of those rows under a column. */
 export async function cellOfNow(page: Page, column: string) {
   const headers = page.getByRole('table', { name: 'Items' }).getByRole('columnheader');
-  const at = (await headers.allTextContents()).indexOf(column);
-  expect(at, column).toBeGreaterThanOrEqual(0);
+  let at = -1;
+  // The table may not be drawn yet, and reading the texts does not wait for it.
+  await expect
+    .poll(async () => (at = (await headers.allTextContents()).indexOf(column)), column)
+    .toBeGreaterThanOrEqual(0);
   return rowsOfNow(page).locator('th, td').nth(at);
 }
