@@ -61,7 +61,7 @@ type Question<T> = {
 
 /** Records over a store that answers when the test says so. */
 function setup({ operates = true } = {}) {
-  const role = { operates };
+  const role = { operates, gone: [] as string[] };
   function asked<T>(to: Question<T>[], of: string, signal: AbortSignal, soon = false) {
     return new Promise<T>((resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason as Error));
@@ -85,6 +85,7 @@ function setup({ operates = true } = {}) {
     clock: browserClock,
     now: () => Date.now(),
     mayOperate: () => role.operates,
+    hasHost: (host) => !role.gone.includes(host),
     changed,
   });
   /** `boardRead`, and whether it has resolved. */
@@ -222,6 +223,20 @@ describe('a host watched for its page', () => {
     await pass(0);
     expect(pages).toHaveLength(2);
     expect(records.detail('c001', 'page').notes).toHaveLength(1);
+  });
+
+  it('is not read while the site does not have it, alone nor in the list', async () => {
+    const { records, role, pages, lists, boardRead } = await running();
+    role.gone = ['c001'];
+    records.watch(['c001'], 'page');
+    records.watch(['c001', 'c002'], 'maintenance');
+    await pass(0);
+    expect(pages).toEqual([]);
+    expect(lists.map(({ of }) => of)).toEqual(['c002']);
+    role.gone = [];
+    await boardRead(2);
+    expect(pages.map(({ of }) => of)).toEqual(['c001']);
+    expect(lists.at(-1)!.of).toBe('c001 c002');
   });
 
   it('is forgotten 5 minutes after the page has gone', async () => {
@@ -783,6 +798,7 @@ it('has a write wait for the record of its host, behind no journal that hangs', 
     clock: browserClock,
     now: () => Date.now(),
     mayOperate: () => true,
+    hasHost: () => true,
     changed: () => {},
   });
   records.watch(['c001'], 'page');

@@ -4,10 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useStoreQueue } from '../components/useStoreWrite';
 import { LIVE_DEFAULTS, type Config } from '../config';
 import { CAN_ALL } from '../data/fixtures/can';
+import type { DataSource } from '../data/source';
 import { createLiveSource } from '../live';
-import { browserClock } from '../live/clock';
-import { createLiveStore } from '../live/store';
-import { LOG_OUT_WAIT_MS, type HttpWithWrites } from '../live/writes';
+import { LOG_OUT_WAIT_MS } from '../live/writes';
 import { NOT_READ } from '../pages/fixtures/livePage';
 import type { Blockage } from './blockage';
 import { RoleContext, roleValue } from './role';
@@ -346,22 +345,15 @@ describe('Log out, with the store', () => {
   const asked = (path: string) =>
     vi.mocked(fetch).mock.calls.filter(([url]) => (url as string).startsWith(`/api/v1/${path}`));
 
-  /** The page, a store on what its source sends with, and Log out, one click away. */
+  /** The page of an operator, its source, and Log out, one click away. */
   async function opened() {
+    answers['/api/v1/me'] = () => json({ user: USER, role: 'operator' });
     live();
     await sidebar();
-    const { http } = vi.mocked(createLiveSource).mock.lastCall![0];
-    const store = createLiveStore({
-      http: http as HttpWithWrites,
-      clock: browserClock,
-      now: () => Date.now(),
-      changed: () => {},
-      dependents: () => Promise.resolve(),
-      publish: () => {},
-    });
+    const source = vi.mocked(createLiveSource).mock.results.at(-1)!.value as DataSource;
     fireEvent.click(await screen.findByRole('button', { name: /akim/ }));
     const item = await screen.findByRole('menuitem', { name: 'Log out' });
-    return { store, logOut: () => fireEvent.click(item) };
+    return { source, logOut: () => fireEvent.click(item) };
   }
   /** Ends the request of Log out, and gives the text of the page that comes. */
   async function pageAfter() {
@@ -369,19 +361,17 @@ describe('Log out, with the store', () => {
     await screen.findByRole('heading', { level: 1, name: 'You are logged out' });
     return screen.getByRole('main').textContent;
   }
-  const addNote = (store: ReturnType<typeof createLiveStore>) => {
+  const addNote = ({ store }: DataSource) => {
     const settled = vi.fn();
-    store.actions.addNote(['c001'], 'Fan', USER).then(settled, settled);
+    store.addNote(['c001'], 'Fan', USER).then(settled, settled);
     return settled;
   };
 
   it('lets a write under way end first, and cuts the reads at once', async () => {
     const answer = hold('notes');
     hold('board');
-    const { store, logOut } = await opened();
-    store.board.start();
-    await vi.advanceTimersByTimeAsync(0);
-    addNote(store);
+    const { source, logOut } = await opened();
+    addNote(source);
     logOut();
     expect(log).toEqual(['board cut']);
     await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
@@ -395,8 +385,8 @@ describe('Log out, with the store', () => {
 
   it('says that a write refused meanwhile may not be saved', async () => {
     const answer = hold('notes');
-    const { store, logOut } = await opened();
-    addNote(store);
+    const { source, logOut } = await opened();
+    addNote(source);
     logOut();
     await answer(json({ error: 'No such node' }, 404));
     expect(log).toEqual(['notes answered', 'log out']);
@@ -405,9 +395,9 @@ describe('Log out, with the store', () => {
 
   it('waits for each of the writes under way, and says when one was not saved', async () => {
     const [refuse, save] = [hold('claims'), hold('notes')];
-    const { store, logOut } = await opened();
-    store.actions.claim(['c001'], USER, false).catch(() => {});
-    addNote(store);
+    const { source, logOut } = await opened();
+    source.store.claim(['c001'], USER, false).catch(() => {});
+    addNote(source);
     logOut();
     await refuse(json({ error: 'Taken' }, 409));
     expect(logOuts).toEqual([]);
@@ -418,8 +408,8 @@ describe('Log out, with the store', () => {
 
   it('cuts a write after 5 s, before the login is forgotten, and only the last page says so', async () => {
     hold('notes');
-    const { store, logOut } = await opened();
-    const settled = addNote(store);
+    const { source, logOut } = await opened();
+    const settled = addNote(source);
     logOut();
     logOut();
     await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
@@ -445,8 +435,8 @@ describe('Log out, with the store', () => {
       });
       return new Response(body, { status: 201 });
     };
-    const { store, logOut } = await opened();
-    const settled = addNote(store);
+    const { source, logOut } = await opened();
+    const settled = addNote(source);
     logOut();
     await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
     expect(log).toEqual([]);
@@ -459,9 +449,9 @@ describe('Log out, with the store', () => {
   it('cuts two writes together, then sends one request', async () => {
     hold('claims');
     hold('notes');
-    const { store, logOut } = await opened();
-    void store.actions.claim(['c001'], USER, false);
-    addNote(store);
+    const { source, logOut } = await opened();
+    void source.store.claim(['c001'], USER, false);
+    addNote(source);
     logOut();
     await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS);
     expect(log).toEqual(['claims cut', 'notes cut', 'log out']);
@@ -470,11 +460,9 @@ describe('Log out, with the store', () => {
 
   it('says it of a write with no clear answer that the reader has not heard of yet', async () => {
     const answer = hold('notes');
-    const { store, logOut } = await opened();
+    const { source, logOut } = await opened();
     hold('board');
-    store.board.start();
-    await vi.advanceTimersByTimeAsync(0);
-    const settled = addNote(store);
+    const settled = addNote(source);
     await answer(json({ error: 'Bad gateway' }, 502));
     // The page waits for the board to say it.
     expect(settled).not.toHaveBeenCalled();
@@ -487,7 +475,7 @@ describe('Log out, with the store', () => {
   });
 
   /** Two notes through the queue of the pages: the second waits for the first. */
-  function queueTwo({ actions }: ReturnType<typeof createLiveStore>) {
+  function queueTwo({ store }: DataSource) {
     const role = roleValue({ user: USER, role: 'operator' }, CAN_ALL, () => {});
     const { result } = renderHook(() => useStoreQueue(), {
       wrapper: ({ children }) => <RoleContext value={role}>{children}</RoleContext>,
@@ -496,7 +484,7 @@ describe('Log out, with the store', () => {
       void result.current(
         text,
         () => null,
-        () => actions.addNote(['c001'], text, USER)
+        () => store.addNote(['c001'], text, USER)
       );
     }
   }
@@ -507,10 +495,8 @@ describe('Log out, with the store', () => {
   ])('says it of a write queued behind one that %s, and never sends it', async (_, isAnswered) => {
     const answer = hold('notes');
     hold('board');
-    const { store, logOut } = await opened();
-    store.board.start();
-    await vi.advanceTimersByTimeAsync(0);
-    queueTwo(store);
+    const { source, logOut } = await opened();
+    queueTwo(source);
     await vi.advanceTimersByTimeAsync(0);
     const save = () => answer(json({ id: 'n-1' }, 201));
     if (isAnswered) await save();
@@ -524,8 +510,8 @@ describe('Log out, with the store', () => {
 
   it('waits for nothing when no write is under way', async () => {
     const answer = hold('notes');
-    const { store, logOut } = await opened();
-    addNote(store);
+    const { source, logOut } = await opened();
+    addNote(source);
     await answer(json({ error: 'No such node' }, 404));
     logOut();
     // In the turn of the click.
@@ -537,21 +523,21 @@ describe('Log out, with the store', () => {
   it('takes a first-seen report and a search for no write', async () => {
     hold('first-seen');
     hold('journal/search');
-    const { store, logOut } = await opened();
-    void store.actions.reportFirstSeen(Date.now(), ['c001|k']);
+    const { source, logOut } = await opened();
     const query = { text: 'fan', chip: null, hosts: [], by: null, plan: null };
     const page = { since: 0, offset: 0, limit: 25 };
-    void store.journal({ ...query, ...page }, new AbortController().signal);
+    source.queryJournal({ ...query, ...page }).catch(() => {});
     await vi.advanceTimersByTimeAsync(0);
     logOut();
-    expect(log).toEqual(['first-seen cut', 'journal/search cut', 'log out']);
+    // The page of an operator reports by itself, and more than once as it opens.
+    expect([...new Set(log)]).toEqual(['first-seen cut', 'journal/search cut', 'log out']);
     expect(await pageAfter()).not.toContain(LINE);
   });
 
   it('sends no write asked after the click, and says that it may not be saved', async () => {
-    const { store, logOut } = await opened();
+    const { source, logOut } = await opened();
     logOut();
-    const settled = addNote(store);
+    const settled = addNote(source);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(asked('notes')).toEqual([]);
     expect(settled).not.toHaveBeenCalled();

@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { DirectorProvider } from '../../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { MissingContext, ToolsContext } from '../../app/site';
@@ -57,9 +58,11 @@ function InUtc({ now, children }: { now: number; children: ReactNode }) {
       }}
     >
       <DataSourceProvider source={source}>
-        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
-          {children}
-        </RoleContext>
+        <DirectorProvider director={simulator.director}>
+          <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
+            {children}
+          </RoleContext>
+        </DirectorProvider>
       </DataSourceProvider>
     </PreferencesContext>
   );

@@ -75,9 +75,15 @@ export type LastUpdate =
     }
   /** One node in maintenance: its first step not done, by its name, which a viewer reads too. */
   | { kind: 'step'; step: number; total: number; text: string | null }
-  /** Several nodes in maintenance: "2 of 4 ready to finish". None when no detail of theirs is read. */
+  /**
+   * Several nodes in maintenance: "2 of 4 ready to finish". Only once the detail and the record of
+   * each are read; without a store, once a detail is.
+   */
   | { kind: 'ready'; ready: number; total: number }
-  /** The store, which would say what was written, has not answered: that is not nothing. */
+  /**
+   * The store, which would say what was written, has not answered, or the detail or the record of a
+   * node in maintenance is not read: that is not nothing.
+   */
   | { kind: 'unknown' }
   /** Back today: how long the nodes were out; null when the entry does not say. */
   | { kind: 'out'; ms: number | null };

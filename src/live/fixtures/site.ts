@@ -19,6 +19,7 @@ import { rulesAnswer } from '../../sim/rules';
 import { browserClock, createServerClock, type Clock } from '../clock';
 import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
+import { createWrites } from '../writes';
 import alerts from './alerts.json';
 import gpuInventory from './gpu-inventory.json';
 import hostConfig from './host-config.json';
@@ -34,6 +35,7 @@ import silences from './silences.json';
 import slurmHosts from './slurm-hosts.json';
 import slurmJobs from './slurm-jobs.json';
 import slurmSummary from './slurm-summary.json';
+import { API, standInStore } from './store';
 import probeGroups from './supervision-groups.json';
 import supervisionHosts from './supervision-hosts.json';
 import supervisionSummary from './supervision-summary.json';
@@ -79,7 +81,12 @@ export const json = (body: unknown, status = 200) =>
     headers: { Date: new Date(Date.now()).toUTCString() },
   });
 
-export type Answer = (query: URLSearchParams, signal: AbortSignal) => Response | Promise<Response>;
+export type Answer = (
+  query: URLSearchParams,
+  signal: AbortSignal,
+  /** What the site itself would answer; `liveSite` gives it. */
+  given?: () => Response
+) => Response | Promise<Response>;
 
 /** A request that never answers: only its signal ends it. */
 export const hang: Answer = (_, signal) =>
@@ -135,10 +142,10 @@ export function hostDetail(host: string, by?: string): SupervisionHostDetail {
   return { ...detail, maintenance: { active: true, since, by, reason: 'why' } };
 }
 
-/** The answer of a route of any host, undefined for another path. */
+/** The answer of a route of any host of the packs, undefined for another path. */
 function hostAnswer(path: string): Answer | undefined {
   const host = /\/hosts\/([^/]+)/.exec(path)?.[1];
-  if (host === undefined) return undefined;
+  if (host === undefined || path.startsWith(API)) return undefined;
   const { detail, events, config, federator, console } = routesOf(host);
   const bodies: Record<string, unknown> = {
     [detail]: hostDetail(host),
@@ -190,11 +197,15 @@ export const together = (a: PromAlertsResponse, b: PromAlertsResponse): PromAler
 
 /**
  * The site and its source, which reads nothing before someone listens. It answers for any host on
- * the routes of one (`routesOf`), unless `answers` says otherwise. `asked` is every request, in
- * order, without the parameters of a query, and `requests` the same with the time of each and all
- * that is out then. `clock` holds the waits and the ticks of the source.
+ * the routes of one (`routesOf`) and has BBUI's own `store`, unless `answers` says otherwise. `asked`
+ * is every request, in order, without the parameters of a query, and `requests` the same with the
+ * time of each and all that is out then. `clock` holds the waits and the ticks of the source.
  */
-export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
+export function liveSite(
+  config = LIVE_DEFAULTS,
+  clock: Clock = browserClock,
+  store = standInStore()
+) {
   const answers: Record<string, Answer> = {
     [HOSTS]: () => json(hosts),
     [ALERTS]: () => json(alerts),
@@ -212,16 +223,19 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     [PROBE_GROUPS]: () => json(probeGroups),
   };
   const asked: string[] = [];
-  const requests: { path: string; at: number; out: string[] }[] = [];
+  const requests: { path: string; method: string; at: number; out: string[] }[] = [];
   let out: string[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const [path, query] = url.split('?') as [string, string | undefined];
     asked.push(path);
     out = [...out, path];
-    requests.push({ path, at: Date.now(), out });
+    const { method = 'GET' } = init;
+    requests.push({ path, method, at: Date.now(), out });
+    const params = new URLSearchParams(query);
+    const given = () => store.answer(me, { method, path, query: params, init })!;
     try {
-      const answer = answers[path] ?? hostAnswer(path)!;
-      return await answer(new URLSearchParams(query), init.signal!);
+      const answer = answers[path] ?? hostAnswer(path) ?? given;
+      return await answer(params, init.signal!, given);
     } finally {
       const i = out.indexOf(path);
       out = out.filter((_, at) => at !== i);
@@ -264,23 +278,25 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
 
   const time = createServerClock(clock);
   const basePath = '/webui/bbui/';
+  const http = createHttp({
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    clock,
+    basePath,
+    heard: time.heard,
+    login: session,
+  });
   const source = createLiveSource({
     basePath,
     config,
     session,
-    http: createHttp({
-      fetch: fetch as unknown as typeof globalThis.fetch,
-      clock,
-      basePath,
-      heard: time.heard,
-      login: session,
-    }),
+    http: { ...http, writes: createWrites({ send: http.send, clock }) },
     clock,
     now: time.now,
     hidden,
   });
   return {
     source,
+    store,
     answers,
     asked,
     requests,

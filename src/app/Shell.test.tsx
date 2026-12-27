@@ -6,6 +6,8 @@ import { CAN_NOTHING } from '../data/fixtures/can';
 import { DataSourceProvider } from '../data/source';
 import { createLiveSource } from '../live';
 import { browserClock } from '../live/clock';
+import type { Http } from '../live/http';
+import { createWrites } from '../live/writes';
 import { createSimulatorSource } from '../sim';
 import { App } from './App';
 import { saveOverrides } from './configOverrides';
@@ -59,12 +61,14 @@ function live(
     check: () => Promise.resolve('accepted'),
   };
   const opened = router(path);
+  // No source has answered yet.
+  const json = () => new Promise<never>(() => {});
+  const send = vi.fn<Http['send']>(json);
   const source = createLiveSource({
     basePath: '/',
     config: LIVE_DEFAULTS,
     session,
-    // No source has answered yet.
-    http: { json: () => new Promise(() => {}) },
+    http: { json, send, writes: createWrites({ send, clock: browserClock }) },
     clock: browserClock,
     now: browserClock.now,
     hidden: { now: () => false, subscribe: () => () => {} },
@@ -82,6 +86,8 @@ function live(
   );
   return {
     path: () => opened.state.location.pathname,
+    /** What was sent to BBUI's store, but for its reads. */
+    written: () => send.mock.calls.filter(([, { method }]) => method !== 'GET').map(([to]) => to),
     login: (next: Me) =>
       act(() => {
         current = next;
@@ -163,13 +169,15 @@ describe('the Shell and the store', () => {
     expect(reportFirstSeen.mock.calls.length > 0).toBe(reported);
   });
 
-  // The live store throws at any write: an effect that did would take the page down.
+  // What Profile sets stays in the browser.
   it.each(['account', 'appearance', 'preferences', 'node-map', 'saved-filters', 'browser-data'])(
     'writes nothing on its own on a live site, on the %s tab of Profile',
     (tab) => {
-      live(JDOE, `/profile?tab=${tab}`);
+      const { written } = live(JDOE, `/profile?tab=${tab}`);
       expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
       expect(screen.getByRole('tabpanel')).not.toBeEmptyDOMElement();
+      // The report of what a page shows alone, which every page of an operator sends.
+      expect(new Set(written())).toEqual(new Set(['first-seen']));
     }
   );
 });

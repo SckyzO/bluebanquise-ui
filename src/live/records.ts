@@ -93,6 +93,7 @@ export function createRecords({
   clock,
   now,
   mayOperate,
+  hasHost,
   changed,
 }: {
   store: Pick<ReturnType<typeof createLiveStore>, 'host' | 'records'>;
@@ -102,6 +103,8 @@ export function createRecords({
   now(): number;
   /** Whether the login may ask for the list: a viewer reads the record of a page alone. */
   mayOperate(): boolean;
+  /** Whether the site has this host: the store refuses to say anything of another. */
+  hasHost(host: string): boolean;
   /** Called after each answer and each failure. */
   changed(): void;
 }): {
@@ -297,7 +300,9 @@ export function createRecords({
     const soon = wantsSoon;
     wantsSoon = false;
     const namesAt = (at: 'page' | 'maintenance') =>
-      new Set([...watches].flatMap(({ names, depth }) => (depth === at ? names : [])));
+      new Set(
+        [...watches].flatMap(({ names, depth }) => (depth === at ? names.filter(hasHost) : []))
+      );
     const pages = namesAt('page');
     const inMaintenance = mayOperate() ? [...namesAt('maintenance')].sort() : [];
     listed = new Set(inMaintenance.slice(0, MAINTENANCE_MAX));

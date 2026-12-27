@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../../app/directorContext';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import { readsAt } from '../../data/fixtures/snapshot';
@@ -48,9 +49,11 @@ function renderLine(
   const onTakeOver = vi.fn();
   render(
     <DataSourceProvider source={source}>
-      <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
-        <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
-      </RoleContext>
+      <DirectorProvider director={real.director}>
+        <RoleContext value={roleValue({ user, role: 'operator' }, can, () => {})}>
+          <ClaimLine host="c017" claim={held} active={active} onTakeOver={onTakeOver} />
+        </RoleContext>
+      </DirectorProvider>
     </DataSourceProvider>
   );
   const since = held === null ? '' : formatWhen(held.since, now, undefined);
