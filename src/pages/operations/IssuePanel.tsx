@@ -69,8 +69,7 @@ const NONE_CHECKED: ReadonlySet<string> = new Set();
 
 const MUTED = 'text-(--color-text-muted)';
 
-// O3's width (R-F1): Cosmos stops at `lg`, 28rem (docs/cosmos-ports.md). The class comes after the
-// size's in the stylesheet, and the drawer's `max-w-full` keeps it within the screen: at 390 px it
+// O3's width (R-F1), past the largest size of a drawer. The screen caps it: at 390 px the panel
 // takes the whole width. The end-to-end test measures it.
 const PANEL_WIDTH = 'w-[45rem]';
 
@@ -588,13 +587,11 @@ export function IssuePanel({
         open
         onClose={onClose}
         side="end"
-        size="lg"
-        className={PANEL_WIDTH}
+        width={PANEL_WIDTH}
         withBackdrop={false}
         returnFocus={backToRow}
       >
-        {/* The title holds on one line: hovered, it reads whole. */}
-        <Drawer.Header title={<span title={title}>{title}</span>} onClose={onClose} />
+        <Drawer.Header title={title} onClose={onClose} />
         <Drawer.Body>
           <div ref={body} className="flex flex-col gap-6">
             {hosts === null ? (

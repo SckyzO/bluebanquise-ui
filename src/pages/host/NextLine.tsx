@@ -11,8 +11,8 @@ import { SectionLink } from './SectionLink';
 import type { RunView } from './useStepRun';
 
 // The line's frame: the amber of the mockup while a step is next, the run's tone while it has a
-// view. Cosmos has no tinted card, and an AlertBanner cannot hold the run's live region
-// (docs/cosmos-ports.md).
+// view. Cosmos's tinted Card is lighter than the mockup's line in a dark theme (docs/cosmos-ports.md,
+// "Kept by choice").
 const FRAME = {
   next: 'border-amber-200 bg-amber-50 dark:border-amber-500/25 dark:bg-[#140f05]',
   going: 'border-blue-200 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10',

@@ -52,12 +52,8 @@ export function RunLine({
       : `min-h-ctrl-28 flex flex-wrap items-center gap-2 text-sm font-medium ${TONE_TEXT[view.going ? 'going' : view.done ? 'done' : 'stopped']}`;
   return (
     <div className={look}>
-      {going && (
-        // The line says it: the spinner's own status would say "Loading" a second time.
-        <div aria-hidden="true">
-          <Spinner size="xs" />
-        </div>
-      )}
+      {/* The line says it: the spinner's own status would say "Loading" a second time. */}
+      {going && <Spinner size="xs" decorative />}
       {view !== null && !view.going && view.done && (
         <CircleCheck aria-hidden className="size-3.5 text-green-600 dark:text-green-400" />
       )}
