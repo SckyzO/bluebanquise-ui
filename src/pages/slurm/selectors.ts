@@ -29,7 +29,7 @@ function nodesState({ reads, sources, now }: Snapshot) {
   }
   return {
     waiting,
-    stale: freshness(sources.slurm, now) === 'stale',
+    stale: freshness(sources.slurm, sources.slurm.judgedAt ?? now) === 'stale',
     notRead,
     refresh: sources.slurm.refresh,
   };

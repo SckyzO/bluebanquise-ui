@@ -187,7 +187,7 @@ describe('systemStates', () => {
     const quiet = { ...mixed, alerts: mixed.alerts.filter((a) => a.state !== 'firing') };
     expect(systemStates(quiet, when).alerts).toMatchObject({
       value: '2 silenced',
-      reason: 'Silenced: S1',
+      reason: 'Silenced: S1 and 1 more',
       detail: null,
     });
     const inhibited = {
@@ -199,6 +199,28 @@ describe('systemStates', () => {
       reason: 'Inhibited: I1',
     });
   });
+
+  it.each([
+    ['firing', 'Worst, critical, for 1 h, and 2 more', 'Alone, info, for 1 h'],
+    ['silenced', 'Silenced: Worst and 2 more', 'Silenced: Alone'],
+    ['inhibited', 'Inhibited: Worst and 2 more', 'Inhibited: Alone'],
+    ['pending', 'Pending: Worst and 2 more', 'Pending: Alone'],
+  ] as const)(
+    'names the most severe of the %s alerts, and counts the others',
+    (state, many, one) => {
+      const input = hostFixture('c001');
+      const since = input.now - 3_600_000;
+      const reasonOf = (alerts: Alert[]) =>
+        systemStates({ ...input, alerts }, whenOf(input)).alerts.reason;
+      const others = [
+        alert('Hint', state, 'info', since),
+        alert('Warm', state, 'warning', since),
+        alert('Worst', state, 'critical', since),
+      ];
+      expect(reasonOf(others)).toBe(many);
+      expect(reasonOf([alert('Alone', state, 'info', since)])).toBe(one);
+    }
+  );
 
   describe('hand-built inputs', () => {
     const base = () => hostFixture('c001');
@@ -357,7 +379,7 @@ describe('systemStates', () => {
           alert('Newer', 'firing', 'critical', input.now - 60_000),
         ],
       });
-      expect(out.alerts.reason).toBe('Newer, critical, for 1 min');
+      expect(out.alerts.reason).toBe('Newer, critical, for 1 min, and 1 more');
     });
 
     it('ok but never probed', () => {

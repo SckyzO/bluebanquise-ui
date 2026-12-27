@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS } from '../config';
 import type { SlurmHosts, SummaryV1 } from '../data/wire';
@@ -24,6 +24,7 @@ import {
   flat,
   forbidden,
   openLive,
+  OUTAGE_TIMEOUT,
   pass,
   PROMETHEUS_DOWN,
   SECOND,
@@ -128,6 +129,24 @@ describe.each([
       'Not configuredThis card needs slurmrestd, which is not configured on this site.'
     );
   });
+
+  it(
+    'does not call its data stale on the return to a hidden tab, until Slurm is asked',
+    async () => {
+      const { answers, hide } = await open();
+      act(() => hide(true));
+      // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+      for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+      answers[SUMMARIES.slurm] = hang;
+      act(() => hide(false));
+      await pass(200);
+      expect(tile('In production')).toHaveTextContent('In production3 / 5');
+      expect(main()).not.toHaveTextContent('Slurm data is stale');
+      await pass(40 * SECOND);
+      expect(main()).toHaveTextContent('Slurm data is stale');
+    },
+    OUTAGE_TIMEOUT
+  );
 
   it('draws the nodes, the figures and the last actions, and no job', async () => {
     const { asked } = await open();

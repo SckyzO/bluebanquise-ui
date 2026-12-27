@@ -29,6 +29,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { cellState, shownSlurmState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
+import { RefreshError } from '../../components/RefreshError';
 import { menuItems, type MenuItem } from '../../components/actions/menuItems';
 import {
   NodeActionDialogs,
@@ -50,6 +51,7 @@ import { factsOf, whoIsOn } from './facts';
 import { alertOf, itemOfHost } from './issues';
 import { ChipBadge, Nothing } from './ItemsTable';
 import { missingTitle } from './missing';
+import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';
 import { rowHolding } from './rowFocus';
 import { BACK_TITLE, holderNames } from './rows';
@@ -616,6 +618,7 @@ export function IssuePanel({
                         : backLine(back!, now, timeZone)}
                     </span>
                   </p>
+                  <RefreshError error={oldDetails(hosts, ops.details)} />
                   {controls && (
                     <>
                       <div className="flex flex-wrap items-center gap-2">

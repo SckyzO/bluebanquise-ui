@@ -204,6 +204,7 @@ export function NowTab({ ops }: { ops: NowData }) {
       </div>
       <ItemsTable
         rows={rows}
+        details={ops.details}
         canWrite={canWrite}
         canRead={canRead}
         onTake={(hosts) => take(hosts, false)}
