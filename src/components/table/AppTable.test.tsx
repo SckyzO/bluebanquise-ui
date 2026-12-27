@@ -102,11 +102,19 @@ describe('the place of a table', () => {
   it('refuses what the app sets for every table', () => {
     // Spread: JSX would let an extra property through here, were it only left out of the type.
     const density = { density: 'compact' } as const;
+    const defaultDensity = { defaultDensity: 'compact' } as const;
+    const defaultPageSize = { defaultPageSize: 25 } as const;
     const mobileLayout = { mobileLayout: 'scroll' } as const;
     const card = { card: false } as const;
-    const given = { place: 'page', rows: [], columns: COLUMNS, rowKey: keyOf } as const;
+    const given = { place: 'page' as const, rows: nodes(1), columns: COLUMNS, rowKey: keyOf };
+    // No error without them: each one below is the property's own.
+    void (<AppTable {...given} />);
     // @ts-expect-error A table follows Customize's density.
     void (<AppTable {...given} {...density} />);
+    // @ts-expect-error Nor does it start with one of its own.
+    void (<AppTable {...given} {...defaultDensity} />);
+    // @ts-expect-error The place sets the rows per page, or the page's `pageSize`.
+    void (<AppTable {...given} {...defaultPageSize} />);
     // @ts-expect-error The window sets the layout.
     void (<AppTable {...given} {...mobileLayout} />);
     // @ts-expect-error The place sets the frame.
@@ -133,6 +141,25 @@ describe('a row on a phone', () => {
     expect(cards()[0]).toHaveTextContent(/^c001$/);
     // Nothing else in the block that holds the lines.
     expect(line.parentElement?.parentElement?.children).toHaveLength(1);
+  });
+
+  it('has the whole text of each line as its title, and is still named once', () => {
+    setWindowWidth(390);
+    render(
+      table({
+        phone: (n) => ({ first: n.name, second: `41 min in ${n.rack}` }),
+        rowHref: (n) => `/hosts/${n.name}`,
+      })
+    );
+    const card = within(cards()[1]);
+    // An element of its own in the line: a bare text there would not be cut.
+    const first = card.getByTitle('c002');
+    expect(first).toHaveTextContent(/^c002$/);
+    expect(first).toHaveClass('truncate');
+    expect(first.parentElement).not.toHaveAttribute('title');
+    expect(card.getByTitle('41 min in r2')).toHaveTextContent(/^41 min in r2$/);
+    const link = card.getByRole('link', { name: /^c002 41 min in r2$/ });
+    expect(link).toHaveAccessibleDescription('');
   });
 
   it('is a link named by its two lines', () => {

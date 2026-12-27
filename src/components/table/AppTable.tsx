@@ -2,9 +2,14 @@
 // here, once for every page, and its density is Customize's.
 import { DataTable, type ColumnDef, type DataTableProps } from '@sckyzo/cosmos-react';
 import { useMemo, type ReactNode } from 'react';
+import { Cut } from './cells';
 import { useWindow } from './widths';
 
-/** What a row's card says on a phone. */
+/**
+ * What a row's card says on a phone. A string is cut where its line ends, with the whole text as
+ * its title. In a line that is not a string, the page puts its long text in `Cut`, which is a
+ * block: beside other text, it needs a flex row.
+ */
 type Lines = {
   /** Its first element is cut where the line ends; what follows it is whole, at the end. */
   first: ReactNode;
@@ -13,7 +18,7 @@ type Lines = {
 };
 
 /** What the wrapper sets. `never`, and not only left out, so that a spread cannot bring one in. */
-type SetHere = 'density' | 'mobileLayout' | 'card';
+type SetHere = 'density' | 'defaultDensity' | 'defaultPageSize' | 'mobileLayout' | 'card';
 
 export type AppTableProps<T> = Omit<DataTableProps<T>, SetHere> & {
   [K in SetHere]?: never;
@@ -30,16 +35,17 @@ export type AppTableProps<T> = Omit<DataTableProps<T>, SetHere> & {
 
 const PAGE_SIZE = { page: 50, card: 10 };
 
+const cutText = (line: ReactNode) => (typeof line === 'string' ? <Cut text={line} /> : line);
+
 // About 68 px with the card's padding, and 44 at least, for a finger: one line in Compact.
 function TwoLines({ first, second }: Lines) {
   return (
     <div className="flex min-h-6 min-w-0 flex-col justify-center gap-1">
       <div className="flex min-h-5.5 min-w-0 items-center justify-between gap-3 *:not-first:shrink-0 *:first:min-w-0 *:first:truncate">
-        {/* A text alone is no element, and would not be cut. */}
-        {typeof first === 'string' ? <span>{first}</span> : first}
+        {cutText(first)}
       </div>
       {second !== null && (
-        <div className="truncate text-xs text-(--color-text-secondary)">{second}</div>
+        <div className="truncate text-xs text-(--color-text-secondary)">{cutText(second)}</div>
       )}
     </div>
   );
