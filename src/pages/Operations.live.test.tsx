@@ -267,9 +267,13 @@ describe.each([
     expect(rowOf('c330')!.Age).toBe('5 min');
   });
 
-  it('leaves the age of a failed check unknown to a viewer, and asks nothing', async () => {
+  it('dates a failed check from the alerts of its host for a viewer, else not, and asks nothing', async () => {
     const { asked } = await open('/operations', {}, 'viewer');
     expect(rowOf('c330')!.Age).toBe('unknown');
+    expect(rowOf('c017')).toMatchObject({
+      What: expect.stringContaining('Kernel errors (dmesg)'),
+      Age: expect.stringMatching(/^\d/),
+    });
     expect(ofHosts(asked)).toEqual([]);
   });
 
