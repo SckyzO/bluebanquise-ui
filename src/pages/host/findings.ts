@@ -19,3 +19,10 @@ export function driftOf({
   if (drift === undefined && config === null && lastProbe === null) return { ok: null, output: '' };
   return drift;
 }
+
+/**
+ * Whether the pass skipped the drift check: it runs over SSH, and behind a failed gate the pack
+ * marks it as an error with nothing compared.
+ */
+export const driftSkipped = ({ probes }: NonNullable<HostDetail['supervision']>): boolean =>
+  probes.some((p) => p.id === 'ssh' && p.ok === false);

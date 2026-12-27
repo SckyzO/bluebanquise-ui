@@ -250,6 +250,17 @@ describe.each([
       );
     });
 
+    it.each([
+      ['refuses them', forbidden, 'Your account cannot read Supervision.', 1],
+      ['does not answer', down, 'The tool does not answer', 4],
+    ])('give the way back the same reason when Supervision %s', async (_, answer, why, tens) => {
+      await open('c017', { [routesOf('c017').detail]: answer });
+      for (let i = 0; i < tens; i++) await pass(10 * SECOND);
+      const back = card('Back to production')!;
+      expect(within(back).getAllByText(why)).toHaveLength(3);
+      expect(back).not.toHaveTextContent('No data yet');
+    });
+
     it('say why they never came, once the failure counts', async () => {
       await open('c017/probes', { [routesOf('c017').detail]: forbidden });
       expect(card('Probes')).toHaveTextContent('Your account cannot read Supervision.');
