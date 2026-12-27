@@ -37,18 +37,6 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
-  // jsdom has no matchMedia: a desktop, where the calendar draws its whole week from 40rem up and
-  // the tables are tables from 640px up.
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    media: query,
-    matches: query === '(min-width: 40rem)' || query === '(min-width: 640px)',
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  }));
 });
 afterEach(() => {
   vi.useRealTimers();

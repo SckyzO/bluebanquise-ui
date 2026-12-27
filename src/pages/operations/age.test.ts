@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OPERATIONS } from '../../config';
-import { ageTone, formatDuration, noUpdateFor, noUpdateText } from './age';
+import { ageTone, noUpdateFor, noUpdateText } from './age';
 import { HOUR, MINUTE, NOW, makeItem } from './fixtures/ops';
 
 const SECOND = 1000;
@@ -17,24 +17,6 @@ describe('ageTone', () => {
     expect(ageTone(10 * MINUTE - SECOND, config)).toBe('success');
     expect(ageTone(10 * MINUTE, config)).toBe('warning');
     expect(ageTone(45 * MINUTE, config)).toBe('danger');
-  });
-});
-
-describe('formatDuration', () => {
-  it('formatDuration writes each form', () => {
-    expect(formatDuration(0)).toBe('<1 min');
-    expect(formatDuration(MINUTE - SECOND)).toBe('<1 min');
-    // A clock a little ahead of the signal's source.
-    expect(formatDuration(-5 * SECOND)).toBe('<1 min');
-    expect(formatDuration(MINUTE)).toBe('1 min');
-    expect(formatDuration(41 * MINUTE + 30 * SECOND)).toBe('41 min');
-    expect(formatDuration(HOUR - SECOND)).toBe('59 min');
-    expect(formatDuration(3 * HOUR)).toBe('3 h');
-    expect(formatDuration(2 * HOUR + 6 * MINUTE)).toBe('2 h 06');
-    expect(formatDuration(2.2 * HOUR)).toBe('2 h 12');
-    expect(formatDuration(24 * HOUR - SECOND)).toBe('23 h 59');
-    expect(formatDuration(24 * HOUR)).toBe('1 d');
-    expect(formatDuration(27 * HOUR + 40 * MINUTE)).toBe('1 d 3 h');
   });
 });
 

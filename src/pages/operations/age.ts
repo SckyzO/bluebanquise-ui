@@ -1,26 +1,10 @@
 // How old an item is, in words and in color, and how long nobody wrote about it: Now's Age and
 // Last update columns, by the thresholds of Settings.
 import type { OperationsConfig } from '../../config';
-import { HOUR } from '../../data/validate';
+import { formatDuration } from '../../data/age';
 import type { Item } from './types';
 
 const MINUTE = 60_000;
-const DAY = 24 * HOUR;
-
-/** "<1 min", "41 min", "3 h", "2 h 06", "1 d 3 h": rounded down, as an age is. */
-export function formatDuration(ms: number): string {
-  // Below a minute, a clock a little ahead of the signal's source included.
-  if (ms < MINUTE) return '<1 min';
-  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;
-  if (ms < DAY) {
-    const h = Math.floor(ms / HOUR);
-    const min = Math.floor((ms % HOUR) / MINUTE);
-    return min === 0 ? `${h} h` : `${h} h ${String(min).padStart(2, '0')}`;
-  }
-  const d = Math.floor(ms / DAY);
-  const h = Math.floor((ms % DAY) / HOUR);
-  return h === 0 ? `${d} d` : `${d} d ${h} h`;
-}
 
 /** Green under `ageAmberMin`, amber under `ageRedMin`, red from it on. */
 export function ageTone(ms: number, config: OperationsConfig): 'success' | 'warning' | 'danger' {

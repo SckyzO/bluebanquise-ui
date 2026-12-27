@@ -8,8 +8,15 @@ const onPhone = (page: Page) => page.viewportSize()!.width === 390;
 
 const PAGES = [
   {
-    url: '/hosts?tab=groups',
+    url: '/hosts',
     // The table, and on a phone the cards in its place.
+    ready: (page: Page) =>
+      page
+        .getByRole(onPhone(page) ? 'list' : 'table', { name: 'Hosts' })
+        .getByText('c017', { exact: true }),
+  },
+  {
+    url: '/hosts?tab=groups',
     ready: (page: Page) =>
       page.getByRole(onPhone(page) ? 'list' : 'table', { name: 'Groups' }).getByText('rack_g03'),
   },

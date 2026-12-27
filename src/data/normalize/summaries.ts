@@ -50,6 +50,9 @@ export function failuresOf(text: string): { failed: string[]; latched: boolean }
   };
 }
 
+/** Whether Supervision's text says that no pass has reached the host yet. */
+export const isNeverProbed = (text: string | undefined): boolean => text === 'never probed';
+
 // Operation gives the power state as the text of a host: "on", "off", "BMC error: <why>", or
 // "power state not read yet" (bluebanquise_operation, lib/common.py host_power).
 export function powerOf(text: string | undefined): PowerState {

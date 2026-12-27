@@ -1,0 +1,46 @@
+// The widths that change what a table shows: the same three for every table.
+import { useSyncExternalStore } from 'react';
+import { usePreferences } from '../../app/preferencesContext';
+
+/**
+ * Whether the window is at least `px` wide. A browser prints by laying the page out at the width of
+ * the paper: `onScreen` stays the screen's answer meanwhile, or a print would take columns away, and
+ * the reader's filters with them. `now` is the paper's.
+ */
+function widerThan(px: number) {
+  const query = `(min-width: ${px}px)`;
+  const now = () => window.matchMedia(query).matches;
+  let last: boolean | undefined;
+  return {
+    subscribe: (listener: () => void) => {
+      // `print` too: a window resized under the print dialog can be, by its end, on the paper's side
+      // of the width, which then tells of no change.
+      const lists = [query, 'print'].map((q) => window.matchMedia(q));
+      for (const list of lists) list.addEventListener('change', listener);
+      return () => {
+        for (const list of lists) list.removeEventListener('change', listener);
+      };
+    },
+    now,
+    onScreen: () => {
+      if (last === undefined || !window.matchMedia('print').matches) last = now();
+      return last;
+    },
+  };
+}
+
+const PAST_PHONE = widerThan(640);
+const ROOMY = widerThan(1400);
+const WIDE = widerThan(1600);
+
+export function useWindow(): { phone: boolean; wide: boolean; roomy: boolean } {
+  // Of the paper too: a table is drawn there, and no cards.
+  const phone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.now);
+  const fromPhone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.onScreen);
+  const from1400 = useSyncExternalStore(ROOMY.subscribe, ROOMY.onScreen);
+  const from1600 = useSyncExternalStore(WIDE.subscribe, WIDE.onScreen);
+  // The boxed container of Customize caps the app at 1440 px, whatever the window.
+  const boxed = usePreferences().appearance.container === 'boxed';
+  // A phone's cards have no columns to drop: every one counts, and so does its filter.
+  return { phone, wide: fromPhone || (from1600 && !boxed), roomy: fromPhone || from1400 };
+}

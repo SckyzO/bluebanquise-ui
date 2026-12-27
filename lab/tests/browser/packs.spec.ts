@@ -24,6 +24,8 @@ const nav = (page: Page, name: string) =>
 /** The rows of a table, its header left out. */
 const rowsOf = (page: Page, name: string) => page.getByRole('table', { name }).locator('tbody tr');
 const column = (page: Page, name: string) => page.getByRole('columnheader', { name });
+/** Wide enough for the Supervision column of Hosts, which leaves below 1600 px. */
+const widen = (page: Page) => page.setViewportSize({ width: 1920, height: 1080 });
 
 test.describe('an operator', () => {
   test.use({ httpCredentials: JDOE });
@@ -33,6 +35,7 @@ test.describe('an operator', () => {
   }) => {
     // The filtered list may wait for the next summary of the pack, 30 s away.
     test.setTimeout(90_000);
+    await widen(page);
     const names = await hostNames();
     expect(names).toHaveLength(488);
     await page.goto('');
@@ -140,6 +143,7 @@ test.describe('an operator', () => {
     test.afterEach(() => propose(true));
 
     test('has no group tab and no rack, and no error', async ({ page }) => {
+      await widen(page);
       await propose(false);
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(String(error)));
@@ -171,6 +175,7 @@ test.describe('a viewer', () => {
 
   test('sees the map and the hosts, and asks no route of the operator level', async ({ page }) => {
     test.setTimeout(90_000);
+    await widen(page);
     const requests: string[] = [];
     const summaries: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));

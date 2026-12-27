@@ -10,6 +10,7 @@ import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { createWorld } from '../sim/world';
+import { setWindowWidth } from '../test-window';
 import { Operations } from './Operations';
 import { makeSnapshot, MINUTE, NOW } from './operations/fixtures/ops';
 import { fakeSource, nowWrapper } from './operations/fixtures/source';
@@ -219,13 +220,7 @@ describe('Operations, Now and the band', () => {
   });
 
   it('?tab=planned opens Planned, with the band above it', () => {
-    // jsdom has no matchMedia, which the calendar asks: a phone, here.
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      media: query,
-      matches: false,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+    setWindowWidth(390);
     renderAt('/operations?tab=planned', 'viewer');
     expect(screen.getByRole('tab', { name: /^Planned\s?3$/ })).toHaveAttribute(
       'aria-selected',

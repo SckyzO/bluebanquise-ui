@@ -1,0 +1,94 @@
+// The app's table over Cosmos's: its frame, its rows per page and its cards on a phone are set
+// here, once for every page, and its density is Customize's.
+import { DataTable, type ColumnDef, type DataTableProps } from '@sckyzo/cosmos-react';
+import { memo, useMemo, type ReactNode } from 'react';
+import { Cut } from './cells';
+import { useWindow } from './widths';
+
+/**
+ * What a row's card says on a phone. A string is cut where its line ends, with the whole text as
+ * its title. In a line that is not a string, the page puts its long text in `Cut`, which is a
+ * block: beside other text, it needs a flex row.
+ */
+type Lines = {
+  /** Its first element is cut where the line ends; what follows it is whole, at the end. */
+  first: ReactNode;
+  /** Null for a card of one line. */
+  second: ReactNode | null;
+};
+
+/** What the wrapper sets. `never`, and not only left out, so that a spread cannot bring one in. */
+type SetHere = 'density' | 'defaultDensity' | 'defaultPageSize' | 'mobileLayout' | 'card';
+
+export type AppTableProps<T> = Omit<DataTableProps<T>, SetHere> & {
+  [K in SetHere]?: never;
+} & {
+  /** Alone on a page, with its own frame, or in a card or a drawer, which has one. */
+  place: 'page' | 'card';
+  /**
+   * The two lines of a row on a phone, in place of its columns, whose search, sort and filters
+   * stay. Keep it the same from one render to the next, as the columns. Without it, a card lists
+   * the columns as Cosmos does.
+   */
+  phone?: (row: T) => Lines;
+};
+
+const PAGE_SIZE = { page: 50, card: 10 };
+
+const cutText = (line: ReactNode) => (typeof line === 'string' ? <Cut text={line} /> : line);
+
+// About 68 px with the card's padding, and 44 at least, for a finger: one line in Compact.
+function TwoLines({ first, second }: Lines) {
+  return (
+    <div className="flex min-h-6 min-w-0 flex-col justify-center gap-1">
+      <div className="flex min-h-5.5 min-w-0 items-center justify-between gap-3 *:not-first:shrink-0 *:first:min-w-0 *:first:truncate">
+        {cutText(first)}
+      </div>
+      {second !== null && (
+        <div className="truncate text-xs text-(--color-text-secondary)">{cutText(second)}</div>
+      )}
+    </div>
+  );
+}
+
+/** The columns as a phone draws them: the first holds the two lines, the others are hidden. */
+function phoneColumns<T>(columns: ColumnDef<T>[], phone: (row: T) => Lines): ColumnDef<T>[] {
+  return columns.map((column, i) =>
+    i === 0
+      ? { ...column, mobile: 'title', render: (row) => <TwoLines {...phone(row)} /> }
+      : { ...column, mobile: 'hidden' }
+  );
+}
+
+function Table<T>({
+  place,
+  phone,
+  columns,
+  pageSize = PAGE_SIZE[place],
+  pagination = 'auto',
+  ...props
+}: AppTableProps<T>) {
+  const { phone: onPhone } = useWindow();
+  // The table searches, filters and sorts its rows again when its columns change.
+  const shown = useMemo(
+    () => (onPhone && phone ? phoneColumns(columns, phone) : columns),
+    [onPhone, phone, columns]
+  );
+  return (
+    <DataTable
+      {...props}
+      columns={shown}
+      pageSize={pageSize}
+      pagination={pagination}
+      card={place === 'page'}
+      mobileLayout={onPhone ? 'cards' : 'scroll'}
+    />
+  );
+}
+
+/**
+ * Drawn again only when a prop changes, since Cosmos's table draws every row: a page that follows
+ * the snapshot renders at every tick. Keep each prop the same from one render to the next. The cast
+ * keeps the type of the rows, which `memo` loses.
+ */
+export const AppTable = memo(Table) as typeof Table;

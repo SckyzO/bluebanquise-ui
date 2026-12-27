@@ -3,6 +3,7 @@
 // and the silences on them. Computed from the snapshot and the items, never stored. A viewer reads
 // no free text: another item's cause by its public label, a silence without its comment.
 import { formatWhen } from '../../app/time';
+import { formatDuration } from '../../data/age';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Silence, Snapshot } from '../../data/model';
 import { waitingForStore } from '../../data/noData';
@@ -10,7 +11,6 @@ import { fold } from '../../data/nodeset';
 import { hostsOf, silencesOn } from '../../data/silences';
 import type { Can } from '../../data/source';
 import { HOUR } from '../../data/validate';
-import { formatDuration } from './age';
 import { holderNames } from './rows';
 import { whoOf } from './stages';
 import type { Item } from './types';

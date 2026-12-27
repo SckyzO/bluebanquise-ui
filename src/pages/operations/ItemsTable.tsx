@@ -18,11 +18,13 @@ import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
 import { SeverityBadge } from '../../components/SeverityBadge';
+import { Nothing } from '../../components/table/cells';
 import { useConfig, type OperationsConfig } from '../../config';
+import { formatDuration } from '../../data/age';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
-import { NO_UPDATE_TONE, ageTone, formatDuration, noUpdateText } from './age';
+import { NO_UPDATE_TONE, ageTone, noUpdateText } from './age';
 import { oldDetails } from './oldDetails';
 import { nodeCount } from './planned';
 import { rowKeyOf } from './rowFocus';
@@ -204,16 +206,6 @@ function Age({
     <Badge appearance="dot" intent={ageTone(ms, config)}>
       {formatDuration(ms)}
     </Badge>
-  );
-}
-
-/** A dash, which a screen reader reads as a word. */
-export function Nothing({ word }: { word: string }) {
-  return (
-    <span className="text-(--color-text-muted)">
-      <span aria-hidden="true">—</span>
-      <span className="sr-only">{word}</span>
-    </span>
   );
 }
 

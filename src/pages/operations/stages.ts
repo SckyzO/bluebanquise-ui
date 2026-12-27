@@ -4,6 +4,7 @@
 // A stage comes from the state, never a click.
 import type { OperationsConfig } from '../../config';
 import { actionName } from '../../data/actionNames';
+import { formatDuration } from '../../data/age';
 import { hostEvents } from '../../data/hostEvents';
 import { eventLabel } from '../../data/journalKinds';
 import type {
@@ -26,7 +27,7 @@ import {
   type StepId,
 } from '../../data/production';
 import type { Can } from '../../data/source';
-import { formatDuration, noUpdateFor } from './age';
+import { noUpdateFor } from './age';
 import { medianOut } from './backToday';
 import { isNewSince } from './handover';
 import type { NowFilters } from './params';

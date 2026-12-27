@@ -97,6 +97,11 @@ const ROLES: { role: Role; label: string; hint: string; icon: LucideIcon }[] = [
 // The Customizer's `layout` section stays out: the app has no top-navigation layout.
 const SECTIONS = CUSTOMIZER_SECTIONS.filter((section) => section !== 'layout');
 
+// From `lg` up, where `main` scrolls and not the window, a page that holds `data-fills-page` is as
+// high as `main`, its padding and the banners included, and higher only when it cannot be less.
+const FILLED =
+  'lg:has-[[data-fills-page]]:flex lg:has-[[data-fills-page]]:h-full lg:has-[[data-fills-page]]:min-h-min lg:has-[[data-fills-page]]:flex-col';
+
 const isActive = (to: string, pathname: string) =>
   to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`);
 
@@ -280,7 +285,7 @@ export function Shell() {
           </Sidebar>
         }
       >
-        <PageContainer width="full">
+        <PageContainer width="full" className={FILLED}>
           <ConfigBanner />
           <SourceBanner />
           <CustomizerContext value={customizer}>
