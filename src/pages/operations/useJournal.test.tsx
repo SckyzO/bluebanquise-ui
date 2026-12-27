@@ -172,6 +172,32 @@ describe('useJournal', () => {
       expect(result.current).toEqual(kept);
       expect(queryJournal.mock.calls.map(([q]) => q.since)).toEqual([1_000, 61_000, 61_000]);
     });
+
+    it.each([
+      ['no longer says why under other filters: the rows wait for theirs', 1, null],
+      ['still says why with no row, until the other filters have an answer', 0, 'No answer.'],
+    ])('%s', async (_, found, said) => {
+      const entries = Array.from({ length: found }, () => ({ id: 'fan' }) as JournalEntry);
+      const queryJournal = vi.fn(() => Promise.resolve({ ...pageOf(found), entries }));
+      const source = { ...createSimulatorSource(), queryJournal } as DataSource;
+      const { result, rerender } = renderHook(
+        (q: Partial<JournalQuery>) => useJournal({ ...Q, ...q }, '7d'),
+        {
+          wrapper: withSource(source),
+          initialProps: { since: 1_000 } as Partial<JournalQuery>,
+        }
+      );
+      await pass(0);
+      queryJournal.mockRejectedValue(new ReadError('down', 'No answer.'));
+      rerender({ since: 61_000 });
+      await pass(0);
+      expect(result.current).toMatchObject({ loading: false, error: 'No answer.' });
+      rerender({ since: 61_000, chip: 'notes' });
+      expect(result.current).toMatchObject({ page: { entries }, loading: true, error: said });
+      // They fail too: the rows were of the others.
+      await pass(0);
+      expect(result.current).toEqual({ page: null, loading: false, error: 'No answer.' });
+    });
   });
 
   it('still loads on a filter change when a window is chosen', async () => {

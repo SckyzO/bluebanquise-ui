@@ -26,7 +26,7 @@ const askJournal = (source: DataSource, q: JournalQuery, signal: AbortSignal) =>
  * last page stays on screen while the next one loads, and an answer to a query that is no longer the
  * current one is dropped. `loading` is true when the filters, the page or the kind change; a refresh,
  * from the clock sliding the window or from the revision, keeps the rows as they are, and so does
- * one that fails, whose `error` comes beside them.
+ * one that fails, whose `error` comes beside them until another question loads.
  *
  * `chosen` names the window the user chose, a period or the time of a visit: a new one loads too.
  * Without it, every change of `since` is the clock's.
@@ -37,9 +37,9 @@ export function useJournal(q: JournalQuery | null, chosen?: string | number): An
   const question = JSON.stringify({ ...q, since: chosen ?? 0 });
   const answer = useStoreRead(question, q, askJournal);
   if (q === null) return NOTHING;
-  return {
-    page: answer?.value ?? null,
-    loading: answer?.question !== question,
-    error: answer?.error ?? null,
-  };
+  const page = answer?.value ?? null;
+  const loading = answer?.question !== question;
+  // The rows of the question before, which nobody refreshes any more.
+  const isLeft = loading && page !== null && page.entries.length > 0;
+  return { page, loading, error: isLeft ? null : (answer?.error ?? null) };
 }

@@ -7,7 +7,7 @@ import { useStoreRead } from './useStoreRead';
 export interface ThreadAnswer extends JournalThread {
   /**
    * Why the last read failed; null when the store answered. The entries beside it are those of the
-   * last answer, none when there was none or when the store refused.
+   * last answer, none when there was none or when the reader may not read them any more.
    */
   error: string | null;
 }
