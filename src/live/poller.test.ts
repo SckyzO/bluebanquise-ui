@@ -541,6 +541,22 @@ describe('createPoller', () => {
     expect(read).toHaveBeenCalledTimes(4);
   });
 
+  it('resolves a read again asked for from `changed` with its own read', async () => {
+    const ends: ((answer: string) => void)[] = [];
+    const { poller, changed } = setup(() => new Promise((resolve) => ends.push(resolve)));
+    const settled = vi.fn();
+    changed.mockImplementationOnce(() => void poller.reread().then(settled));
+    poller.start();
+    ends[0]!('old');
+    await pass(0);
+    expect(ends).toHaveLength(2);
+    expect(settled).not.toHaveBeenCalled();
+    ends[1]!('new');
+    await pass(0);
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(poller.part().data).toBe('new');
+  });
+
   it('resolves a read again that fails, during a hold too', async () => {
     const { poller, read } = setup(() => down('no', REFUSED_WAIT_MS));
     poller.start();
