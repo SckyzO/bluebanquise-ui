@@ -594,7 +594,7 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 {"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
 ```
 
-curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
+curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. The `text` of a note may hold line breaks (`\n`), here and in `GET /hosts/<name>`: a script that writes one line per entry must replace them. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 

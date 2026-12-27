@@ -139,7 +139,12 @@ export function assigneeError(name: string): string | null {
 }
 
 /** A note's text on one line, for a title, a reason or a search: its line breaks as one space. */
-export const onOneLine = (text: string) => text.replaceAll(/\s*\n\s*/g, ' ');
+export const onOneLine = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ');
 
 /** What a note is told when a line of it ends with anything but a line feed, which a script may send. */
 export const NOTE_LINE_END = 'In a note, a line ends with a line feed (\\n) alone.';
