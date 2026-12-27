@@ -701,8 +701,8 @@ export const SLURM: Exception[] = [
   ]),
 ];
 
-// What the packs of user_interface add to those of bluebanquise, which the lab plays. These come on top
-// of the lists above, with PACKS_FROM=user_interface only.
+// What the packs of user_interface add to those of bluebanquise. These come on top of the lists above,
+// in the comparison with user_interface only.
 const ADDED = 'The lab plays the packs of bluebanquise, which do not have this yet';
 /** Supervision's situations where the nodes answer SSH, and Slurm's where the controller answers. */
 const SSH_ANSWERS = [
