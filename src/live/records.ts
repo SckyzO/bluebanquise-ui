@@ -367,7 +367,8 @@ export function createRecords({
       if (state === 'over') return;
       state = 'running';
       revision = at;
-      wantsSoon ||= soon;
+      // The last word holds: of one answer, the board speaks first, then the writes that waited for it.
+      wantsSoon = soon;
       await lookSoon();
       const out = [...entries.values()]
         .map(({ line }) => line)
