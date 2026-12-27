@@ -27,7 +27,7 @@ import {
 import { NO_UPDATE_TONE } from './age';
 import { backRowsOf, hostsInItems } from './backToday';
 import { itemsOf } from './issues';
-import { ItemsTable, MINE_EDGE_TONE } from './ItemsTable';
+import { ItemsTable } from './ItemsTable';
 import { stagesOf, type Row, type StagesInput } from './stages';
 
 function renderTable(
@@ -117,7 +117,7 @@ function dotLook(intent: BadgeProps['intent']) {
 
 describe('ItemsTable', () => {
   it('marks my rows "yours"', () => {
-    const { cellOf } = renderTable(
+    const { cellOf, rowOf } = renderTable(
       rowsOf({
         items: [makeItem({ hosts: ['c001'] }), makeItem({ hosts: ['c002'] })],
         board: makeBoard({
@@ -125,14 +125,11 @@ describe('ItemsTable', () => {
         }),
       })
     );
-    // The edge comes first in the cell, before the badge.
-    const edge = (cell: HTMLElement) => cell.querySelector('[aria-hidden="true"]');
-    const mine = cellOf('c001', 'Stage');
-    expect(mine).toHaveTextContent('Taken, yours');
-    expect(edge(mine)).toHaveClass(MINE_EDGE_TONE);
-    const theirs = cellOf('c002', 'Stage');
-    expect(theirs).toHaveTextContent(/^Taken$/);
-    expect(edge(theirs)).not.toHaveClass(MINE_EDGE_TONE);
+    // The band Cosmos draws at the start of a row, in the accent.
+    expect(cellOf('c001', 'Stage')).toHaveTextContent('Taken, yours');
+    expect(rowOf('c001').className).toContain('--color-brand');
+    expect(cellOf('c002', 'Stage')).toHaveTextContent(/^Taken$/);
+    expect(rowOf('c002').className).not.toContain('--color-brand');
   });
 
   it('the age dot follows the thresholds and the text carries the value', () => {

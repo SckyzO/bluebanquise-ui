@@ -127,16 +127,16 @@ describe('NowTab', () => {
     const news = shown().filter((nodes) => within(rowOf(nodes!)).queryByText('New') !== null);
     // c098 started before the visit, the maintenances and the returns are no issue.
     expect(news).toEqual(['c330', 'io07', 'c145', 'svc4', 'login3', 'c017', 'io11']);
-    expect(screen.getByRole('radio', { name: /^Returned since your visit/ })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: /^Returned since your visit/ })).toHaveTextContent(
       /^Returned since your visit2/
     );
     // A counter counts the rows it filters to; its line says how many are new. The band's 7 new
     // issues are Detected's 5 and Taken's 2: c098 was Taken before the visit.
     expect(screen.getByRole('link', { name: '7 new issues' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
       /^Detected55 new since your visit$/
     );
-    const taken = screen.getByRole('radio', { name: /^Taken/ });
+    const taken = screen.getByRole('button', { name: /^Taken/ });
     expect(taken).toHaveTextContent(/^Taken32 new since your visit$/);
     // Picking Taken shows as many rows as it says.
     fireEvent.click(taken);
@@ -148,7 +148,7 @@ describe('NowTab', () => {
       screen.getByRole('button', { name: 'Remove Since your visit, 10 Dec 17:00 UTC' })
     );
     expect(where()).toBe('');
-    expect(screen.getByRole('radio', { name: /^Back today/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Back today/ })).toBeInTheDocument();
     expect(within(table()).queryByText('New')).not.toBeInTheDocument();
   });
 
@@ -157,12 +157,12 @@ describe('NowTab', () => {
     world.bbui.lastVisit.delete('jdoe');
     renderNow('/operations?since=visit', { source: createSimulatorSource(world) });
     expect(screen.getByRole('button', { name: 'Remove In the last 24 hours' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^In the last 24 hours/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^In the last 24 hours/ })).toBeInTheDocument();
     // The issue counters name the same window: c098 started more than 24 hours ago.
-    expect(screen.getByRole('radio', { name: /^Detected/ })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: /^Detected/ })).toHaveTextContent(
       /^Detected55 new in the last 24 hours$/
     );
-    expect(screen.getByRole('radio', { name: /^Taken/ })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: /^Taken/ })).toHaveTextContent(
       /^Taken32 new in the last 24 hours$/
     );
   });
@@ -474,7 +474,7 @@ describe('NowTab', () => {
     expect(within(table()).getByText(title)).toBeInTheDocument();
     expect(screen.queryByText('Nothing to handle')).toBeNull();
     const counts = ['Detected', 'Taken', 'In maintenance', 'Back today'].map(
-      (name) => screen.getByRole('radio', { name: new RegExp(`^${name}`) }).textContent
+      (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) }).textContent
     );
     expect(counts).toEqual([
       'Detected—Slurm data is stale',

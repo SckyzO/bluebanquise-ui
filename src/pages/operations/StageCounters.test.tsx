@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_UPDATE_TONE } from './age';
 import { StageCounters } from './StageCounters';
@@ -16,10 +16,13 @@ const COUNTERS: Stages['counters'] = {
   back: { label: 'Back today', count: 2, line: 'median time out 2 h 06', overdue: false },
 };
 
+const stageButtons = () =>
+  within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
+
 describe('StageCounters', () => {
   it('four stages with their counts and lines', () => {
     render(<StageCounters counters={COUNTERS} stage={null} onStage={() => {}} />);
-    const stages = screen.getAllByRole('radio');
+    const stages = stageButtons();
     expect(stages.map((s) => s.textContent)).toEqual([
       'Detected55 nodes, oldest 3 h (svc4)',
       'Taken31 without news for 2 h',
@@ -27,7 +30,7 @@ describe('StageCounters', () => {
       'Back today2median time out 2 h 06',
     ]);
     // Nothing is picked, and nothing asks to show every stage.
-    expect(stages.every((s) => s.getAttribute('aria-checked') === 'false')).toBe(true);
+    expect(stages.every((s) => s.getAttribute('aria-pressed') === 'false')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Show all stages' })).not.toBeInTheDocument();
     // Each card has its dot, the stage's color: red, amber, blue, green.
     expect(
@@ -47,23 +50,25 @@ describe('StageCounters', () => {
     expect(line()).not.toHaveClass(NO_UPDATE_TONE);
   });
 
-  it('a pick calls onStage, and Show all stages clears it', () => {
+  it('a pick calls onStage; a second pick, or Show all stages, clears it', () => {
     const onStage = vi.fn();
     const { rerender } = render(
       <StageCounters counters={COUNTERS} stage={null} onStage={onStage} />
     );
-    fireEvent.click(screen.getByRole('radio', { name: /^Taken/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Taken/ }));
     expect(onStage).toHaveBeenLastCalledWith('taken');
 
     rerender(<StageCounters counters={COUNTERS} stage="taken" onStage={onStage} />);
-    expect(screen.getByRole('radio', { name: /^Taken/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: /^Taken/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /^Taken/ }));
+    expect(onStage).toHaveBeenLastCalledWith(null);
+
+    onStage.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Show all stages' }));
     expect(onStage).toHaveBeenLastCalledWith(null);
 
     rerender(<StageCounters counters={COUNTERS} stage={null} onStage={onStage} />);
-    expect(
-      screen.getAllByRole('radio').some((s) => s.getAttribute('aria-checked') === 'true')
-    ).toBe(false);
+    expect(stageButtons().some((s) => s.getAttribute('aria-pressed') === 'true')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Show all stages' })).not.toBeInTheDocument();
   });
 
@@ -76,7 +81,7 @@ describe('StageCounters', () => {
         onStage={() => {}}
       />
     );
-    expect(screen.getAllByRole('radio').map((s) => s.textContent)).toEqual([
+    expect(stageButtons().map((s) => s.textContent)).toEqual([
       'Detected55 nodes, oldest 3 h (svc4)',
       'In maintenance23 nodes, 2 ready to finish',
     ]);
@@ -101,7 +106,7 @@ describe('StageCounters', () => {
         onStage={() => {}}
       />
     );
-    expect(screen.getAllByRole('radio').map((s) => s.textContent)).toEqual([
+    expect(stageButtons().map((s) => s.textContent)).toEqual([
       'Detected55 nodes, oldest 3 h (svc4)',
       `In maintenance—${line}`,
     ]);

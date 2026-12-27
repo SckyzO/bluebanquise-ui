@@ -75,8 +75,7 @@ const rows = (): Row[] => {
 const rowOf = (host: string) => rows().find((row) => row.Nodes?.includes(host));
 /** The node set of each row, without the rack that may name it. */
 const nodes = () => rows().map((row) => row.Nodes.split(' ')[0]);
-const stages = () =>
-  within(screen.getByRole('radiogroup', { name: 'Stages' })).getAllByRole('radio');
+const stages = () => within(screen.getByRole('group', { name: 'Stages' })).getAllByRole('button');
 const stage = (name: string) => stages().find((s) => s.textContent.startsWith(name))!;
 const notices = () =>
   within(main())
@@ -174,8 +173,10 @@ describe.each([
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('region', { name: /Since your visit|In the last 24/ })).toBeNull();
     expect(
-      screen.queryByRole('radio', { name: /^(Taken|Back today|All|Mine|Unclaimed)/ })
-    ).toBeNull();
+      stages().filter((s) => /^(Taken|Back today)/.test(s.textContent)),
+      'the stages that take a store'
+    ).toEqual([]);
+    expect(screen.queryByRole('radio', { name: /^(All|Mine|Unclaimed)/ })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Who' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Group by person' })).toBeNull();
     for (const name of ['Plan a maintenance', 'Add a note', 'Mark as read', /^Take/]) {
@@ -214,7 +215,7 @@ describe.each([
     await open(`/operations?${query}`);
     expect(nodes()).toEqual(['c018', 'c017', 'c330', 'c212']);
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(stages().every((s) => s.getAttribute('aria-checked') === 'false')).toBe(true);
+    expect(stages().every((s) => s.getAttribute('aria-pressed') === 'false')).toBe(true);
     expect(screen.queryByRole('button', { name: 'Show all stages' })).toBeNull();
     expect(main()).not.toHaveTextContent(/In the last 24 hours|Since your visit|new since/);
   });
