@@ -399,16 +399,44 @@ describe('a write', () => {
     expect(error).toHaveBeenCalledWith(new Error('x'));
   });
 
-  it.each<[string, number, unknown, object]>([
-    ['the store', 409, { error: 'Taken.' }, { name: 'StoreError', kind: 'conflict' }],
-    ['a login that is blocked', 429, { error: 'Taken.' }, { name: 'Error' }],
-  ])('refused by %s reads nothing, and says why', async (_, status, body, error) => {
+  it.each<[number, object]>([
+    [400, { name: 'StoreError', kind: 'invalid' }],
+    [403, { name: 'StoreError', kind: 'forbidden' }],
+    [404, { name: 'StoreError', kind: 'unknown' }],
+    [429, { name: 'Error' }],
+  ])('refused with a %i reads nothing, and says why', async (status, error) => {
     const { store, log, last, write } = await running();
     const sent = store.actions.claim(['c001'], USER, false);
     write(sent);
-    await last('claims').answer(status, body);
-    expect(await outcome(sent)).toMatchObject({ ...error, message: 'Taken.' });
+    await last('claims').answer(status, { error: 'No.' });
+    expect(await outcome(sent)).toMatchObject({ ...error, message: 'No.' });
     expect(log).toEqual(['claims', 'failed']);
+  });
+
+  it('in conflict shows what is there, then says why: the screen was late', async () => {
+    const { store, log, last, write } = await running();
+    const sent = store.actions.release(['c001'], USER);
+    write(sent);
+    await last('claims/release').answer(409, { error: 'alice is on c001, not jdoe.' });
+    expect(log).toEqual(['claims/release', 'board']);
+    await last('board').answer(200, board(2));
+    expect(log).toEqual(['claims/release', 'board', 'dependents', 'publish', 'failed']);
+    expect(await outcome(sent)).toMatchObject({
+      name: 'StoreError',
+      kind: 'conflict',
+      message: 'alice is on c001, not jdoe.',
+    });
+    expect(store.board.part().data).toMatchObject({ revision: 2 });
+  });
+
+  it('in conflict waits 5 s for the board, no more, and asks for it once', async () => {
+    const { store, log, last, write } = await running();
+    write(store.actions.release(['c001'], USER));
+    await last('claims/release').answer(409, { error: 'alice is on c001, not jdoe.' });
+    await pass(REREAD_MS - 1);
+    expect(log).toEqual(['claims/release', 'board']);
+    await pass(1);
+    expect(log).toEqual(['claims/release', 'board', 'publish', 'failed']);
   });
 
   it('whose login is refused reads nothing', async () => {

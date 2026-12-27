@@ -26,6 +26,7 @@ import {
   type Answer,
 } from './fixtures/site';
 import {
+  API,
   BOARD,
   FIRST_SEEN,
   JOURNAL,
@@ -420,6 +421,31 @@ describe('a write', () => {
     await pass(0);
     expect(seen).toHaveBeenCalledExactlyOnceWith(true, ['Fan']);
     expect(site.asked).toEqual([NOTES, BOARD, recordOf('c017')]);
+  });
+
+  it('in conflict has the board read again, once, and says so once the screens have it', async () => {
+    const store = standInStore();
+    store.as({ user: 'jdoe', role: 'operator' }).claim(['c017'], false);
+    const site = await openedBy('operator', {}, store);
+    site.source.watchHosts(['c017'], 'page');
+    await pass(SECOND);
+    store.as(ALICE).claim(['c017'], true);
+    expect(holders(site)).toEqual([['c017', 'jdoe']]);
+    site.asked.length = 0;
+    const seen = vi.fn();
+    site.source.store.release(['c017'], 'jdoe').catch((error: Error) => {
+      seen(error.message, holders(site));
+    });
+    await pass(0);
+    expect(seen).toHaveBeenCalledExactlyOnceWith('alice is on c017, not jdoe.', [
+      ['c017', 'alice'],
+    ]);
+    const requests = () => site.asked.filter((path) => path.startsWith(API));
+    const asked = [`${API}claims/release`, BOARD, recordOf('c017')];
+    expect(requests()).toEqual(asked);
+    // The next board is the regular one.
+    await pass(9 * SECOND);
+    expect(requests()).toEqual(asked);
   });
 
   it('makes no snapshot once the login is refused', async () => {

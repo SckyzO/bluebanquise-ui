@@ -458,12 +458,15 @@ describe('Log out, with the store', () => {
     expect(await pageAfter()).toContain(LINE);
   });
 
-  it('says it of a write with no clear answer that the reader has not heard of yet', async () => {
+  it.each([
+    ['with no clear answer', 502],
+    ['in conflict', 409],
+  ])('says it of a write %s that the reader has not heard of yet', async (_, status) => {
     const answer = hold('notes');
     const { source, logOut } = await opened();
     hold('board');
     const settled = addNote(source);
-    await answer(json({ error: 'Bad gateway' }, 502));
+    await answer(json({ error: 'No' }, status));
     // The page waits for the board to say it.
     expect(settled).not.toHaveBeenCalled();
     logOut();

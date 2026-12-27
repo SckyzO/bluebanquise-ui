@@ -1,6 +1,6 @@
 // What the reader writes to BBUI's store, and how it ends when they log out: a write under way has
 // a little time to be answered, since one that is cut may be saved or not.
-import { Unconfirmed } from '../store/errors';
+import { StoreError, Unconfirmed } from '../store/errors';
 import type { Awaitable } from '../store/operations';
 import type { Clock } from './clock';
 import type { Http } from './http';
@@ -16,17 +16,25 @@ export type Writes = {
     limitMs: number
   ): ReturnType<Http['send']>;
   /**
-   * Runs a write of the reader: what it resolves with was saved. Saved, or with no clear answer, it
-   * ends once the screens show what is there, which `shown` waits for. After the click on Log out
-   * it does not wait for them: the pages may hold another write until this one ends. One that Log
-   * out cuts, that is asked after the click, or that has no clear answer by then, never settles:
-   * the page is about to go, and the next one says it.
+   * Runs a write of the reader: what it resolves with was saved. Saved, with no clear answer, or in
+   * conflict with what the store has, it ends once the screens show what is there, which `shown`
+   * waits for. After the click on Log out it does not wait for them: the pages may hold another write
+   * until this one ends. One that Log out cuts, that is asked after the click, or whose reader has not
+   * heard by then of a conflict or of no clear answer, never settles: the page is about to go, and
+   * the next one says it.
    */
   run<T>(write: () => Awaitable<T>, shown: () => Promise<void>): Promise<T>;
 };
 
 /** What the store needs: Log out cuts the reads of `send` at once, and lets `writes` end. */
 export type HttpWithWrites = Http & { writes: Writes };
+
+/**
+ * Whether the screens may be wrong after this failure: the write may be saved, or it met something
+ * they do not show yet, as a node that someone else took meanwhile.
+ */
+const isLate = (error: unknown) =>
+  error instanceof Unconfirmed || (error instanceof StoreError && error.kind === 'conflict');
 
 /** `send` goes on after Log out has ended the reads. */
 export function createWrites({ send, clock }: { send: Http['send']; clock: Clock }): Writes & {
@@ -36,8 +44,8 @@ export function createWrites({ send, clock }: { send: Http['send']; clock: Clock
    */
   end(): Promise<void> | null;
   /**
-   * Whether all that was under way at `end`, or asked since, was saved. A write that got no clear
-   * answer before `end`, and whose reader has not heard of it yet, was not.
+   * Whether all that was under way at `end`, or asked since, was saved. A write that failed before
+   * `end`, and whose reader has not heard of it yet, was not.
    */
   allSaved(): boolean;
 } {
@@ -84,7 +92,7 @@ export function createWrites({ send, clock }: { send: Http['send']; clock: Clock
         return given;
       } catch (error) {
         if (isEnding) allSaved = false;
-        if (error instanceof Unconfirmed) {
+        if (isLate(error)) {
           untold += 1;
           await seen(shown);
           untold -= 1;
