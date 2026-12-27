@@ -185,8 +185,11 @@ export function createFeed(caps: { events: number; notifications: number }) {
     // The alerts of the first answer fired before it: no event, no notification. Nor for the old
     // ones, which a restart of Alertmanager kept out of it.
     if (prev !== null) {
+      // One told of, then held as inhibited while its inhibitor is awaited: its end is told too.
+      const asTold = (a: Alert): Alert =>
+        ended.has(a.fp) && toldAt.has(alertKey(a)) ? { ...a, state: 'firing' } : a;
       const { fired, resolved } = transitionsOf(
-        [...prev, ...alerts.filter((a) => old.has(a.fp))],
+        [...prev.map(asTold), ...alerts.filter((a) => old.has(a.fp))],
         alerts,
         ended,
         toldAt,

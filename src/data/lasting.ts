@@ -6,6 +6,8 @@ import { pairedWith } from './thresholds';
 
 /** How long an alert may be gone when Prometheus cannot say whether it still fires. */
 export const GONE_MS = 120_000;
+/** How long an inhibited alert is held when nothing yet says Alertmanager restarted: two reads of Prometheus. */
+const UNSURE_MS = 30_000;
 
 /** An alert that Alertmanager gave, firing or held back. */
 interface Followed {
@@ -23,9 +25,15 @@ interface Followed {
   inhibitedBy: string[];
   /** The first answer that had it firing while it still counts as inhibited, else null. */
   heldSince: number | null;
+  /** It was gone, and came back firing: Alertmanager restarted. */
+  isBack: boolean;
   /** It fires since before the first answer, which did not have it. */
   isOld: boolean;
 }
+
+/** Alertmanager last gave it firing, though it can still count as inhibited. */
+const isGivenFiring = ({ alert, heldSince }: Followed) =>
+  alert.state === 'firing' || heldSince !== null;
 
 /** The part of a snapshot this reads. */
 export type AlertReads = Pick<Snapshot, 'alerts'> & {
@@ -64,17 +72,21 @@ function firedIn(ruleAlerts: Snapshot['ruleAlerts'], list: Alert[]): Set<string>
  * last seen: it is then in `alerts` and in `ended`. Its start time can still change, when Prometheus
  * restarted before Alertmanager did: it keeps the earliest.
  *
- * An inhibited alert can come back before the one that inhibits it. It stays inhibited in `alerts`
- * while that one is gone and not known to have resolved, for two minutes at most.
+ * An inhibited alert can come back from a restart before the one that inhibits it. It stays inhibited
+ * in `alerts` while that one is gone and not known to have resolved. An inhibition that ends looks the
+ * same until Prometheus answers. So it lasts two minutes at most when Prometheus still fires the
+ * inhibitor, or when the alert itself was gone too, and 30 s when neither says it is a restart.
  *
- * `old` has the `fp` of the alerts that fire since before the first answer, though it did not have
- * them: Alertmanager was restarting. Only Prometheus can tell, by its own first answer: until it has
- * answered, none is old.
+ * `old` has the `fp` of the alerts that fire since before the first answer, though Alertmanager had
+ * not given them yet, as when it restarts. Only Prometheus can tell, by its own first answer: until it
+ * has answered, none is old.
  */
 export function createLasting() {
   let followed = new Map<string, Followed>();
   let last: Alert[] = [];
   let firstAt: number | null = null;
+  /** The `fp` of those that started before the first answer and that Alertmanager has given. */
+  const givenOnce = new Set<string>();
   /** The first answer of Prometheus, null before it. */
   let firstFired: Snapshot['ruleAlerts'] | null = null;
 
@@ -94,7 +106,7 @@ export function createLasting() {
     if (promAt !== null) firstFired ??= ruleAlerts ?? null;
     // The first answer itself has none that is late: they all fired before it.
     const isLate = (a: Alert) =>
-      a.state === 'firing' && at !== firstAt && a.since < firstAt! && !before.has(a.fp);
+      a.state === 'firing' && at !== firstAt && a.since < firstAt! && !givenOnce.has(a.fp);
     const firedFirst =
       firstFired !== null && given.some(isLate) ? firedIn(firstFired, given) : new Set<string>();
 
@@ -103,7 +115,7 @@ export function createLasting() {
       const was = before.get(a.fp);
       const fires = a.state === 'firing';
       const isSame = was !== undefined && a.since <= was.seenAt;
-      if (fires && was?.alert.state === 'firing' && !isSame && was.goneAt !== null) {
+      if (fires && was !== undefined && isGivenFiring(was) && !isSame && was.goneAt !== null) {
         ended.set(a.fp, was.goneAt);
       }
       followed.set(a.fp, {
@@ -114,9 +126,12 @@ export function createLasting() {
         lookedAt: was?.lookedAt,
         inhibitedBy: (fires ? was?.inhibitedBy : a.inhibitedBy) ?? [],
         heldSince: fires ? (was?.heldSince ?? null) : null,
+        isBack: fires && was !== undefined && (was.isBack || was.goneAt !== null),
         isOld: (isLate(a) && firedFirst.has(a.fp)) || (fires && isSame && was.isOld),
       });
     }
+
+    for (const a of given) if (a.state !== 'pending' && a.since < firstAt) givenOnce.add(a.fp);
 
     const listed = new Set(given.map((a) => a.fp));
     const gone = [...before.values()].filter(({ alert }) => !listed.has(alert.fp));
@@ -133,21 +148,24 @@ export function createLasting() {
       one.lookedAt = promAt;
     }
 
-    const awaited: Alert[] = [];
+    const awaited: Followed[] = [];
+    /** Those that Prometheus still fires, by an answer later than the one without them. */
+    const stillFired = new Set<string>();
     for (const one of gone) {
       const { fp } = one.alert;
-      const isFiring = one.alert.state === 'firing';
       const goneAt = one.goneAt ?? at;
       const fires = fired.has(fp);
       const paired = one.paired || fires;
       const isTold = paired && promAt !== null && promAt >= goneAt;
       const heardAt = isTold ? promAt : goneAt;
       if (ruleAlerts === undefined || (isTold && !fires) || at - heardAt >= GONE_MS) {
-        if (isFiring) ended.set(fp, goneAt);
+        if (isGivenFiring(one)) ended.set(fp, goneAt);
         continue;
       }
-      followed.set(fp, { ...one, goneAt, paired, heldSince: null });
-      awaited.push(one.alert);
+      const waiting = { ...one, goneAt, paired };
+      followed.set(fp, waiting);
+      awaited.push(waiting);
+      if (isTold) stillFired.add(fp);
     }
 
     const isAwaited = (fp: string) => (followed.get(fp)?.goneAt ?? null) !== null;
@@ -155,7 +173,9 @@ export function createLasting() {
       const one = followed.get(a.fp);
       if (a.state !== 'firing' || one === undefined) return a;
       const heldSince = one.heldSince ?? at;
-      if (at - heldSince < GONE_MS && one.inhibitedBy.some(isAwaited)) {
+      const isRestart = one.isBack || one.inhibitedBy.some((fp) => stillFired.has(fp));
+      const isInTime = at - heldSince < (isRestart ? GONE_MS : UNSURE_MS);
+      if (isInTime && one.inhibitedBy.some(isAwaited)) {
         one.heldSince = heldSince;
         one.alert = { ...one.alert, state: 'inhibited' };
       } else {
@@ -164,9 +184,9 @@ export function createLasting() {
       }
       return one.alert;
     });
-    last = [...present, ...awaited];
+    last = [...present, ...awaited.map(({ alert }) => alert)];
     return {
-      alerts: [...present, ...awaited.filter((a) => a.state === 'firing')],
+      alerts: [...present, ...awaited.filter(isGivenFiring).map(({ alert }) => alert)],
       ended,
       old: new Set([...followed].filter(([, { isOld }]) => isOld).map(([fp]) => fp)),
     };
