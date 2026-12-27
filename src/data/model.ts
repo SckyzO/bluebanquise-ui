@@ -483,6 +483,8 @@ export interface Alert {
    * none does; an alert a test builds by hand may leave it out.
    */
   silencedBy?: string[];
+  /** The `fp` of the alerts Alertmanager says inhibit it. Empty or left out when none does. */
+  inhibitedBy?: string[];
   /** Every label, as Alertmanager or Prometheus gives them: what the site's matchers read. */
   labels: Record<string, string>;
 }

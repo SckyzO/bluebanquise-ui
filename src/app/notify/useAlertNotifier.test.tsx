@@ -76,6 +76,7 @@ function Where() {
  * The hook on a snapshot whose alerts the test sets, with both switches on unless `prefs` says
  * otherwise. `tabs` mounts that many notifiers on the same alerts and storage, as open tabs are.
  * With `answered` false, the alerts have not answered yet: `answer` brings their first answer.
+ * With `restarting`, Alertmanager has none of `initial` yet.
  */
 function setup({
   prefs = {},
@@ -83,18 +84,21 @@ function setup({
   tabs = 1,
   director = SIM.director,
   answered = true,
+  restarting = false,
 }: {
   prefs?: Partial<NotificationPrefs>;
   initial?: Alert[];
   tabs?: number;
   director?: Director;
   answered?: boolean;
+  restarting?: boolean;
 } = {}) {
   const listeners = new Set<() => void>();
   const reads = answered ? BASE.reads : readsAt(null);
   // Prometheus fires what Alertmanager has, unless a test says otherwise.
   const firing = (alerts: Alert[]) => ({ alerts, ruleAlerts: alerts.map(asRuleAlert) });
   let snapshot: Snapshot = { ...BASE, reads, ...firing(initial) };
+  if (restarting) snapshot = { ...snapshot, alerts: [] };
   // Each change is a later answer of both.
   let answers = 0;
   const later = () => {
@@ -157,6 +161,14 @@ function setup({
       act(() => {
         const read = { asOf: at, failure: null };
         snapshot = { ...snapshot, alerts, reads: { ...snapshot.reads, alerts: read } };
+        listeners.forEach((l) => l());
+      }),
+    /** Alertmanager and Prometheus both answer `alerts` at `at`. */
+    both: (at: number, ...alerts: Alert[]) =>
+      act(() => {
+        const read = { asOf: at, failure: null };
+        const reads = { ...snapshot.reads, alerts: read, pending: read };
+        snapshot = { ...snapshot, reads, ...firing(alerts) };
         listeners.forEach((l) => l());
       }),
     answer: (...alerts: Alert[]) =>
@@ -296,6 +308,44 @@ describe('useAlertNotifier', () => {
     wait(10_000);
     expect(sent()).toHaveLength(2);
     expect(sent()[1].title).toBe(`NodeDown on ${RACKED[2].name}`);
+  });
+
+  it('an inhibited alert that comes back from a restart before its inhibitor notifies nothing', () => {
+    const bmc = alert(1, { name: 'NodeBMCUnreachable' });
+    const held: Alert = { ...bmc, state: 'inhibited', inhibitedBy: ['fp0'] };
+    const { both, alertmanager, wait } = setup({ initial: [alert(0), held] });
+    alertmanager(BASE.now + 10_000);
+    alertmanager(BASE.now + 20_000, bmc);
+    wait(10_000);
+    alertmanager(BASE.now + 30_000, alert(0), held);
+    wait(20_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+
+    // The inhibitor resolves: Prometheus fires it no more.
+    alertmanager(BASE.now + 40_000, bmc);
+    wait(20_000);
+    expect(sent()).toHaveLength(0);
+    both(BASE.now + 60_000, bmc);
+    wait(10_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeBMCUnreachable on ${RACKED[1].name}`]);
+  });
+
+  it('a page opened while Alertmanager restarts notifies nothing of what comes back', () => {
+    const { alertmanager, wait } = setup({ initial: [alert(0), alert(1)], restarting: true });
+    alertmanager(BASE.now + 10_000, alert(0));
+    wait(10_000);
+    alertmanager(BASE.now + 20_000, alert(0), alert(1));
+    wait(20_000);
+    expect(sent()).toHaveLength(0);
+    expect(playAlertSound).not.toHaveBeenCalled();
+
+    // One that an inhibition hides, then releases, is notified.
+    const held: Alert = { ...alert(1), state: 'inhibited', inhibitedBy: ['fp0'] };
+    alertmanager(BASE.now + 30_000, alert(0), held);
+    alertmanager(BASE.now + 40_000, alert(0), alert(1));
+    wait(10_000);
+    expect(sent().map((n) => n.title)).toEqual([`NodeDown on ${RACKED[1].name}`]);
   });
 
   it('an alert whose window closes while Alertmanager restarts is notified', () => {
