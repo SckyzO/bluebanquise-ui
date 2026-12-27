@@ -359,7 +359,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 </Location>
 ```
 
-- `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, and give every tool an address the container can reach, Alertmanager and Prometheus included.
+- `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, set `BBUI_TRUSTED_PROXY` for [the limit of failed logins](#failed-logins), and give every tool an address the container can reach, Alertmanager and Prometheus included.
 - The `<Location>` compresses the tools' answers, which BBUI passes on as they come: it compresses its own files alone. It needs `mod_deflate` and `mod_filter`. On the lab's 488 hosts, the list of the 256 GPUs goes from 84 kB to 5 kB, and the alerts of Prometheus from 9 kB to 1.4 kB. It matters on a slow link, since an answer has 30 seconds to arrive whole.
 - Serve the site over HTTP/2 when people keep several windows open (`mod_http2`, with `Protocols h2 http/1.1` in the virtual host, and not the `prefork` MPM): over HTTP/1.1 a browser opens six connections per site in all, and its windows share them.
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
@@ -371,6 +371,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 | ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
 | `BBUI_MODE`                  | `demo` or `live`                                                                           | `demo`                                    |
 | `BBUI_USERS_DIR`             | The directory of `users.yml` and `users.d/`                                                | `/etc/bluebanquise/webui`                 |
+| `BBUI_TRUSTED_PROXY`         | The proxy's addresses or ranges, separated by commas. See [Failed logins](#failed-logins)  | see there                                 |
 | `BBUI_ALERTMANAGER_API`      | Alertmanager, as the server reaches it                                                     | `http://127.0.0.1:9093`                   |
 | `BBUI_PROMETHEUS_API`        | Prometheus, as the server reaches it; a path prefix is allowed                             | `http://127.0.0.1:9090`                   |
 | `BBUI_PACKS_URL`             | The packs, as the server reaches them. See [The packs' address](#the-packs-address)        | `http://127.0.0.1/webui`                  |
@@ -388,6 +389,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 
 - `BBUI_MODE` is neither `demo` nor `live`;
 - `BBUI_LISTEN` is not `<host>:<port>`, or `BBUI_BASE_PATH` is not a plain path;
+- `BBUI_TRUSTED_PROXY` is not a list of IP addresses or ranges, or `BBUI_LISTEN` is a loopback address and the list has none;
 - `BBUI_PACKS_URL` or one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
 - `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address is not one of the two forms above or has an `@` after its host;
@@ -397,6 +399,42 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - the database does not open: the data directory is not mounted or does not belong to uid 1000, PostgreSQL does not answer, a migration fails, or a newer BBUI has already migrated it.
 
 An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 2` the first time, `SQLite database at schema 2` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+
+### Failed logins
+
+BBUI limits the failed logins of each client address, as the packs of `user_interface` do. After 10 failures within 300 seconds, that address gets a 429 with `Retry-After` until enough of them are more than 300 seconds old, even with a good login. The page then gives BBUI's sentence, such as `Too many failed logins from 192.0.2.10, try again in 240 seconds`, and starts again by itself. BBUI logs one line for each address it refuses. It never locks a user name, since anyone could then lock an administrator out.
+
+The packs' own settings change both numbers, in `users.yml` and not in `users.d`:
+
+```yaml
+login:
+  max_failures: 10
+  failure_window: 300
+```
+
+BBUI and each pack count on their own. A login that BBUI could not check, because `users.yml` cannot be read or too many logins are waiting, does not count.
+
+**Which proxy to trust.** Behind a proxy, every request comes from the proxy's address, so BBUI reads the client's in `X-Forwarded-For`. It reads the last entry, the one your proxy adds, and only when the request comes from an address in `BBUI_TRUSTED_PROXY`. A request from any other address counts for that address.
+
+- **BBUI listens on `127.0.0.1`,** as in the example above: nothing to set. BBUI trusts the machine's own proxy.
+- **BBUI listens on another address,** and `BBUI_TRUSTED_PROXY` is not set: BBUI cannot tell the proxy from a client, so it limits nothing and says so in one line at its start. Set the variable to your proxy's address.
+- **In a container without `--network host`,** Apache on the host reaches BBUI from the gateway of the container's network, often `172.17.0.1`. This command gives it, with the name of your network in place of `bridge`:
+
+  ```bash
+  docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'
+  ```
+
+The proxy must add the client's address at the end of the header, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`. When a trusted proxy gives no address, BBUI does not limit that request, and logs one line at the first login that fails.
+
+What the limit does not do:
+
+- **It does not hold whoever reaches BBUI's own port,** such as someone with a shell on the management host. They can write any address in the header: a new one at each try to escape the limit, or somebody else's to have that person refused. A proxy that passes on the client's header without adding to it opens the same to everyone. The packs trust the header in the same way.
+- **People who share an address share the limit:** behind a NAT, or a load balancer in front of Apache. If the address in the 429 is the one of your proxy, `BBUI_TRUSTED_PROXY` is wrong: until you correct it, ten failures keep everyone out.
+- **An IPv6 address counts whole.** Someone who has a range of them can try from each.
+
+`logout` is a reserved user name, as in the packs of `user_interface`: BBUI ignores an entry of that name in the users files, with a line in its log, and answers it with a 401 that never counts as a failure.
+
+**After an upgrade from v0.2.0,** which had no limit: a site that follows the example has it at once, with nothing to set. A site where BBUI listens on another address works as before, with the new line at its start.
 
 ### Watching it
 
@@ -598,7 +636,7 @@ curl gives a meaning of its own to the brackets of an address, so pass a node se
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
-The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below, such as a 429 after too many failed logins. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
 
 The other calls, `POST /journal` and the searches among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
@@ -625,6 +663,7 @@ BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI i
 | 409    | A release of nodes that are not yours                                                                     |
 | 413    | The body is over 1 MiB                                                                                    |
 | 415    | A write or a search without `Content-Type: application/json`                                              |
+| 429    | Too many failed logins from this address: nothing was read or written. Wait the seconds of `Retry-After`  |
 | 500    | `Internal error`: a fault of BBUI's. Its log says more                                                    |
 | 503    | BBUI cannot answer now: see the messages below. With `"unconfirmed": true`, the write may have been saved |
 
