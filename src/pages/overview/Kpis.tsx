@@ -143,7 +143,8 @@ function PowerStateKpi({ tile }: { tile: Tile }) {
   const operation = useSnapshot(selectOperation);
   const now = useSnapshot(selectNow);
   // Old Operation data is not the power state of the cluster: the map greys it, so does the KPI.
-  const fresh = freshness(operation, now);
+  // On the return to a hidden tab, as the hosts it counts.
+  const fresh = freshness(operation, operation.judgedAt ?? now);
   const stale = fresh === 'stale';
   // With no host list there is no host to count, whatever Operation says.
   const reads = useSnapshot(selectReads);

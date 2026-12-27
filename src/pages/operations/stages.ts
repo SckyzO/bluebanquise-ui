@@ -197,10 +197,9 @@ function readsOf(snapshot: Snapshot, hosts: Iterable<string>): Reads {
  */
 function stepsOf(name: string, details: StagesInput['details'], r: Reads): ProductionStep[] | null {
   const detail = details.get(name);
-  const host = r.hosts.get(name);
-  if (detail === undefined || detail.supervision === null || host === undefined) return null;
+  if (detail === undefined || detail.supervision === null || !r.hosts.has(name)) return null;
   return productionSteps({
-    detail: { ...detail, host },
+    detail,
     alerts: r.alerts.get(name) ?? [],
     events: hostEvents(r.events.get(name) ?? [], detail),
     sources: r.sources,
