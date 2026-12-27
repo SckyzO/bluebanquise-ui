@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { boxes, expectNoSidewaysScroll, openSettings, SETTINGS_TAB_LABELS, switchRole } from './helpers';
+import {
+  boxes,
+  expectNoSidewaysScroll,
+  openSettings,
+  SETTINGS_TAB_LABELS,
+  switchRole,
+} from './helpers';
 
 test("an admin's Grafana link reaches the Open in Grafana toast", async ({ page }) => {
   await openSettings(page, 'general');
