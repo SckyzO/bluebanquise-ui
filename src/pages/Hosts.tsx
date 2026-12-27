@@ -167,6 +167,7 @@ export function Hosts() {
       states={states}
       group={group}
       nodes={nodes}
+      narrowing={narrowing}
       reads={reads}
       waiting={waiting}
       columnKeys={columnKeys}

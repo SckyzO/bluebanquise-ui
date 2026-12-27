@@ -58,6 +58,7 @@ export function HostsTab({
   states,
   group,
   nodes,
+  narrowing,
   reads,
   waiting,
   columnKeys,
@@ -80,6 +81,8 @@ export function HostsTab({
   states: Set<PackState>;
   group: string | null;
   nodes: string[] | null;
+  /** The state, the group and the node set of the URL, in one text: a new one lists other hosts. */
+  narrowing: string;
   reads: Snapshot['reads'];
   waiting: ReturnType<typeof waitingForStates>;
   /** The columns there are: the page drops the sort and the filter of one that leaves. */
@@ -143,11 +146,10 @@ export function HostsTab({
 
   // Other rows start from the first one: the table leaves its box where it was. It gives no handle
   // on that box, which is the parent of the `<table>`. A new snapshot is no reason to move it.
-  const narrowing = JSON.stringify(['state', 'group', 'nodes'].map((param) => params.get(param)));
   useLayoutEffect(() => {
     const box = list.current?.querySelector('table')?.parentElement;
     if (box) box.scrollTop = 0;
-  }, [page, sort, search, narrowing, columnFilters]);
+  }, [page, showAll, sort, search, narrowing, columnFilters]);
 
   const toggle = (state: PackState) => {
     const next = new Set(states);

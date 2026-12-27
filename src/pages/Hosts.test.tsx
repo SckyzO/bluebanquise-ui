@@ -1043,6 +1043,8 @@ describe('the box the rows scroll in', () => {
     const changes: [string, () => void][] = [
       ['page', () => fireEvent.click(screen.getByRole('button', { name: /^(Page )?2$/ }))],
       ['sort', () => sortOn('Host')],
+      ['every row', () => fireEvent.click(screen.getByRole('button', { name: 'Show all' }))],
+      ['pages', () => fireEvent.click(screen.getByRole('button', { name: 'Show paginated' }))],
       ['search', () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'c' } })],
       [
         'column filter',
