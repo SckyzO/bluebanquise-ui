@@ -22,7 +22,6 @@ This plan was written on `91d456b`, before the last pull request of S4d (`2026-1
 |---|---|
 | #176, tables | `src/pages/operations/JournalTab.tsx`, `src/pages/host/` |
 | #263, Loki | `src/pages/host/{JournalCard,JournalPage}.tsx`, `src/data/hostJournal.ts`, `src/live/index.ts` |
-| #348, login limit | `src/app/role.ts`, `server/http/live.ts`, `README.md` |
 
 ## Global Constraints
 
