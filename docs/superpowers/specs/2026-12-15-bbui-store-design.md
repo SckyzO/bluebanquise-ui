@@ -309,7 +309,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 **Conventions.**
 - Paths are under `<base>/api/v1/`; the `/api/v1/…` paths in #51 and #52 are relative to it. The format is JSON.
-- Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 401, 403, 404, 409, 413 (a body over 1 MiB), 415 or 503.
+- Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 401, 403, 404, 409, 413 (a body over 1 MiB), 415 or 503. A 503 with `unconfirmed: true` follows a write that may have been saved (added on 2026-12-27, with S4d's plan).
 - Lists are paged with `offset` and `limit` (200 at most).
 - **v1 only grows** (my call): new fields and new routes. An incompatible change would serve `/api/v2/` next to v1 for one release, by the two-phase rule.
 - **Scripts use it as they use the packs** (my call). The README shows `curl -u jdoe -H 'Content-Type: application/json' -d '{"hosts":"c017","text":"…"}' https://<mgmt>/webui/bbui/api/v1/notes`.
@@ -324,6 +324,9 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | Call | Body | Answer | Who |
 |---|---|---|---|
 | `GET /me` | | `{ user, role, last_visit }`; `last_visit` is null until S4 brings its write, and absent while the database does not answer | Everyone |
+| `POST /journal/search` | `{ q, chip, hosts, by, plan, since, offset, limit }` | 200, a page of the journal, as `GET /journal`: a node set of any size does not fit in an address | Operator |
+| `POST /thread/search` | `{ hosts, since }` | 200, the thread. It replaces `GET /thread` | Operator |
+| `POST /records/search` | `{ hosts }` | 200, the newest note or logbook entry of each node | Operator |
 | `GET /me/preferences` | | `{ preferences, updated_at }`; `preferences` is null before the first save | Everyone |
 | `PUT /me/preferences` | The whole document | 200; 400 when it does not validate | Everyone |
 | `GET /me/follows`, `PUT /me/follows` | `{ targets: [{ kind, target }] }`, the whole list | 200 | Everyone |

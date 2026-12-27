@@ -343,7 +343,9 @@ test('a long drain reason wraps on the host page at 390 px', async ({ page }) =>
 
   const slurm = page.getByRole('group', { name: 'Slurm' });
   const inTile = slurm.getByText(/^Down since /);
-  const done = page.locator('p').filter({ hasText: /^Done: Down since / });
+  const done = page
+    .locator('[data-checklist-done] > div')
+    .filter({ hasText: /^Done: Down since / });
   await expectReadIn(inTile, slurm);
   await expectReadIn(done, done);
   expect(await scrollWidths(page, WIDTH)).toEqual([]);

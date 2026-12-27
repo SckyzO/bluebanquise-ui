@@ -13,7 +13,7 @@ import { checkShort } from '../../data/checks';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
-import { DANGER_LINE_TONE, TodoCard } from './TodoCard';
+import { TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
 
 const operator = (can: Can) => roleValue({ user: 'jdoe', role: 'operator' }, can, null);
@@ -122,7 +122,7 @@ const row = (n: number) => {
 };
 const hasRow = (n: number) => rows().some((li) => numberOf(li) === String(n));
 // The folded line of the steps done.
-const doneLine = () => screen.getByText(/^Done:/).closest('p')!;
+const doneLine = () => screen.getByText(/^Done:/).parentElement!;
 const isPrimary = (b: HTMLElement) => b.className.includes('shadow-sm');
 
 /** The classes Cosmos draws a step's small primary `Button` with in `intent`: its whole look. */
@@ -257,7 +257,7 @@ describe('TodoCard', () => {
     // The next step is the primary button; Drain left to do has the danger look.
     expect(isPrimary(drain)).toBe(true);
     expect(drain).toHaveClass(primaryLook('danger'), { exact: true });
-    expect(row(1).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
+    expect(row(1).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-status', 'failed');
     fireEvent.click(drain);
     expect(onOpen).toHaveBeenCalledWith('drain', expect.anything());
     // The other buttons are secondary.
@@ -657,12 +657,12 @@ describe('TodoCard', () => {
       ],
     });
     // Red, not the accent of the next step: its mark and the line that says what still fails.
-    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'failed');
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-status', 'failed');
     expect(
       within(row(2))
         .getByText(/still fail/)
-        .closest('span.block')
-    ).toHaveClass(DANGER_LINE_TONE);
+        .closest('div')
+    ).toHaveClass('text-red-700');
   });
 
   it('gives the focus back to the next step once its dialog step is done, else to Run', () => {
@@ -710,7 +710,7 @@ describe('TodoCard', () => {
     const { onOpen, again, steps } = show('c017');
     // The mockup's line under the step: what counts as the record.
     expect(row(2)).toHaveTextContent(
-      'Repair it, then write down what was done A note, or a logbook entry (part, serial, ticket)'
+      'Repair it, then write down what was doneA note, or a logbook entry (part, serial, ticket)'
     );
     expect(
       within(row(2))
@@ -857,13 +857,13 @@ describe('TodoCard', () => {
     expect(screen.getByRole('list', { name: 'Steps' }).tagName).toBe('OL');
     // A step done has no row: its tick is in the folded line, green, with no number.
     expect(hasRow(1)).toBe(false);
-    expect(doneLine().previousElementSibling).toHaveAttribute('data-tone', 'done');
+    expect(doneLine().previousElementSibling).toHaveAttribute('data-status', 'done');
     expect(doneLine().previousElementSibling).not.toHaveTextContent('1');
     expect(row(2)).toHaveTextContent(/^2Step 2, next: Probe now: every probe passes/);
     expect(row(3)).toHaveTextContent(/^3Step 3, to do: Acknowledge the error/);
     expect(row(2).querySelector('[aria-hidden="true"]')).toHaveTextContent('2');
     // The next step is filled with the accent.
-    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-tone', 'next');
+    expect(row(2).querySelector('[aria-hidden="true"]')).toHaveAttribute('data-status', 'active');
   });
 
   it('says the state of the step in flight as running', () => {
@@ -874,6 +874,6 @@ describe('TodoCard', () => {
       ],
       running: { kind: 'back', step: 'probe' },
     });
-    expect(row(2)).toHaveTextContent(/^Step 2, running: Probe now: every probe passes Probing…/);
+    expect(row(2)).toHaveTextContent(/^Step 2, running: Probe now: every probe passesProbing…/);
   });
 });
