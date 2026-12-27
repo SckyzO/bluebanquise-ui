@@ -8,7 +8,7 @@ import { refreshErrorOf } from '../../data/refreshError';
 import { levelOf } from '../../data/thresholds';
 import { CURRENT_RANGE_MS, useRangeQuery, type RangeAnswer } from '../../data/useRangeQuery';
 import { AboveThreshold } from './AboveThreshold';
-import { limitsOf, METRICS, smooth, tileScaleOf, type Metric } from './metrics';
+import { limitsOf, METRICS, SPARK_POINTS, tileScaleOf, type Metric } from './metrics';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -30,8 +30,7 @@ function Tile({
   const { rangeMs } = useTimeRange();
   // The value is the newest sample, whatever the range, as in the Metrics section.
   const current = useRangeQuery(metric.key, host, CURRENT_RANGE_MS, paused, chart.end);
-  // The line is the trend: the series averaged, the value stays raw.
-  const data = smooth((chart.series?.points ?? []).map((p) => p.v));
+  const data = (chart.series?.points ?? []).map((p) => p.v);
   const last = current.series?.points.at(-1)?.v;
   const answer = useThresholds(host, metric.key, chart, rangeMs, paused);
   const thresholds = answer?.state === 'known' ? answer.thresholds : null;
@@ -87,6 +86,9 @@ function Tile({
               <Sparkline
                 data={data}
                 variant="line"
+                // The line is the trend: the series averaged, the value stays raw.
+                buckets={SPARK_POINTS}
+                strokeWidth={1.5}
                 height={34}
                 min={scale.min}
                 max={scale.max}
