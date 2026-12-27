@@ -171,6 +171,13 @@ describe.each(packsFrom('user_interface'))('$pack of user_interface', (pack) => 
   });
 });
 
+it('asks for the login of user_interface, on Slurm only', () => {
+  for (const { pack, expected } of packsFrom('user_interface')) {
+    expect(expected.has('login/throttled'), pack).toBe(pack === 'slurm');
+  }
+  expect(PACKS.some(({ expected }) => expected.has('login/throttled'))).toBe(false);
+});
+
 it('knows the two repositories only', () => {
   expect(packsFrom('bluebanquise')).toBe(PACKS);
   expect(() => packsFrom(undefined)).toThrow('LAB_PACKS_FROM must be');

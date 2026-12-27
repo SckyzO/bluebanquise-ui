@@ -87,7 +87,7 @@ use_clone() {
     LAB_PACKS_FROM=user_interface
   fi
   PACKS_PROBES=$management/roles/bluebanquise_supervision/files/probes
-  LAB_PACKS_SOURCE="the clone at $clone, not the pinned commit"
+  LAB_PACKS_SOURCE="the clone at $clone, read as $LAB_PACKS_FROM, not a pinned commit"
   export PACKS_PROBES
   clone_file=(-f lab/packs/compose.clone.yml)
 }
@@ -141,6 +141,8 @@ stop_runs() {
   trap '' INT TERM
   kill -TERM "${runs[@]}" 2> /dev/null || true
   wait || true
+  # What may be left on the machine: a report would have shown their logs, and none runs.
+  grep -hF 'lab-packs: could not tear down' "$LAB_PACKS_RESULTS"/{bluebanquise,user_interface}.log >&2 || true
   exit "$1"
 }
 

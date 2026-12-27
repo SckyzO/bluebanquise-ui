@@ -111,7 +111,8 @@ describe('on-fail command', () => {
     expect(drainsNode(`sudo -n -u slurm "${node}" drain c001 "dmesg"`)).toBe(true);
     expect(drainsNode(`sudo -n -u slurm ${node} resume c001`)).toBe(false);
     expect(drainsNode(`sudo -n -u slurm ${node} status`)).toBe(false);
-    expect(drainsNode(`sudo -n -u slurm ${node} resume drain`)).toBe(false);
+    // `drain` is the name of a node here, not the action.
+    expect(drainsNode(`sudo -n -u slurm ${node} resume drain c001`)).toBe(false);
     expect(drainsNode('/bin/notify drain c001')).toBe(false);
   });
 });

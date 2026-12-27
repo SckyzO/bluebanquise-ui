@@ -136,8 +136,8 @@ function timeOf(text: string | null): number | null {
  * fixes the checks, their order and their arguments; the pack answers the last pass of each. The
  * SSH gate and the drift check have fields of their own. A failed gate gives its reason in the packs
  * of user_interface only: without one, it takes the words the pack writes on the probes it then
- * skips. A check the last pass did not run has not answered: its result is unknown. With no `config`, the checks are those
- * the last pass ran, and there is none for a host never probed.
+ * skips. A check the last pass did not run has not answered: its result is unknown. With no `config`,
+ * the checks are those the last pass ran, and there is none for a host never probed.
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,

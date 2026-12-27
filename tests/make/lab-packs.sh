@@ -39,6 +39,7 @@ cat > "$dir/bin/docker" << 'EOF'
 # default. The log of a service is a line that names it, that of `packs` FAKE_PACKS_LOG and that of
 # `bmc` FAKE_BMC_LOG when they are set.
 # FAKE_FAILS names a repository whose report fails.
+# FAKE_LAST_DOWN_STATUS is the status of a `down` that comes after a blocked command.
 # FAKE_BLOCK names `up` or `run`: that command blocks until the file FAKE_RELEASE exists, which a
 # `down` that comes after it creates, then logs "<command> returned". A blocked command also ends with the check's files.
 if [ "${1:-}" = ps ]; then
@@ -49,7 +50,7 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 if [[ " $* " == *" run "* ]] && [ ! -d "${LAB_PACKS_FOLDER:-}" ]; then
   echo "no results folder when the runner starts" >> "$FAKE_LOG"
 fi
-printf '%s %s %s %s %s\n' "${LAB_PACKS_IMAGE-unset}" "${LAB_PACKS_NODE_IMAGE-unset}" "${LAB_SITE_IMAGE-unset}" "${PACKS_PROBES-unset}" "${LAB_PACKS_FROM-unset}" >> "$FAKE_ENV"
+printf '%s %s %s %s %s\n' "${LAB_PACKS_IMAGE-unset}" "${LAB_PACKS_NODE_IMAGE-unset}" "${LAB_SITE_IMAGE-unset}" "${PACKS_PROBES-unset}" "${LAB_PACKS_FROM-unset} ${LAB_PACKS_SOURCE-unset}" >> "$FAKE_ENV"
 for arg in "$@"; do
   case "$arg" in
     build | exec | rm) exit 0 ;;
@@ -85,6 +86,7 @@ for arg in "$@"; do
         echo "down waits" >> "$FAKE_LOG"
         until [ -e "$FAKE_HOLD_DOWN" ] || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
       fi
+      if [ -n "${FAKE_RELEASE:-}" ] && [ -e "$FAKE_RELEASE.wanted" ]; then exit "${FAKE_LAST_DOWN_STATUS:-0}"; fi
       exit "${FAKE_DOWN_STATUS:-0}"
       ;;
   esac
@@ -120,6 +122,7 @@ expect_calls() { # <what> <line...>
   [ "$(cat "$FAKE_LOG")" = "$(printf '%s\n' "${@:2}")" ] || fail "$1"
 }
 from_is() { [ "$(cut -d' ' -f5 "$FAKE_ENV" | sort -u)" = "$1" ] || fail "$2: the runner is not told $1"; }
+source_is() { [ "$(cut -d' ' -f6- "$FAKE_ENV" | sort -u)" = "$1" ] || fail "$2: the report's first line does not say: $1"; }
 no_docker() { [ ! -s "$FAKE_LOG" ] || fail "$1: docker was called"; }
 
 build_packs() { # <infrastructure> <management> [tag]
@@ -295,6 +298,9 @@ FAKE_DOWN_STATUS=1 packs 1 test
 grep -qF "could not tear down $project" "$dir/out" || fail "test, down fails: no message naming $project"
 PACKS_DIR="$clone" packs 0 test
 grep -qF "$compose -f lab/packs/compose.clone.yml up -d --wait" "$FAKE_LOG" || fail "test with PACKS_DIR: the clone's probes are not mounted"
+source_is "the clone at $clone, read as bluebanquise, not a pinned commit" "test with PACKS_DIR"
+PACKS_DIR="$ui_clone" packs 0 test
+source_is "the clone at $ui_clone, read as user_interface, not a pinned commit" "test with PACKS_DIR, a clone of user_interface"
 PACKS_DIR=/nowhere packs 1 test
 no_docker "PACKS_DIR=/nowhere test"
 
@@ -365,7 +371,7 @@ LAB_PACKS_RESULTS=lab packs 1 test
 no_docker "test, both, LAB_PACKS_RESULTS=lab"
 # TERM: both are stopped, and take their containers down before the script ends.
 : > "$FAKE_LOG"
-FAKE_BLOCK=run FAKE_RELEASE="$dir/both" lab/packs/packs.sh test > "$dir/out" 2>&1 &
+FAKE_BLOCK=run FAKE_RELEASE="$dir/both" lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
 run=$!
 pids+=("$run")
 both_ask() { [ "$(grep -c 'node lab/packs/ask.ts$' "$FAKE_LOG")" -eq 2 ]; }
@@ -379,6 +385,21 @@ for from in bluebanquise user_interface; do
   [ "$(grep -F "compose -p bbui-lab-packs-$hash-$from " "$FAKE_LOG" | tail -n 1)" = "${down//-bluebanquise /-$from }" ] || fail "TERM, both: $from is not down"
 done
 grep -qF report.ts "$FAKE_LOG" && fail "TERM, both: a report runs"
+[ ! -s "$dir/err" ] || fail "TERM, both: something on stderr: $(cat "$dir/err")"
+# The same, and what they started cannot be removed: the terminal says it, not the logs alone.
+: > "$FAKE_LOG"
+FAKE_BLOCK=run FAKE_RELEASE="$dir/both-left" FAKE_LAST_DOWN_STATUS=1 lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
+run=$!
+pids+=("$run")
+wait_for "both runners to start" both_ask || exit 1
+kill -TERM "$run"
+wait_for "packs.sh to end after TERM, its teardowns failing" ended || exit 1
+code=0
+wait "$run" || code=$?
+[ "$code" -eq 143 ] || fail "TERM, both, down fails: exits $code"
+for from in bluebanquise user_interface; do
+  grep -qF "lab-packs: could not tear down bbui-lab-packs-$hash-$from " "$dir/err" || fail "TERM, both, down fails: no message naming the project of $from"
+done
 
 # 15. An up that fails says how to remove what it left.
 : > "$FAKE_LOG"
