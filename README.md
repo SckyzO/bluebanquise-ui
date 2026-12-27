@@ -601,16 +601,16 @@ This API, v1, only grows: a later BBUI may add a field to an answer, or a `kind`
 
 The limits:
 
-| What                   | At most                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------- |
-| The body of a request  | 1 MiB                                                                                 |
-| A node set             | 10,000 nodes, and 2048 characters in the address of `GET /journal`                    |
-| A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out |
-| A page of the journal  | 200 entries with `limit`, 50 without it                                               |
-| A note or a repair     | 1000 characters, on one line                                                          |
-| A part, serial, ticket | 100 characters each, on one line                                                      |
+| What                   | At most                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The body of a request  | 1 MiB                                                                                                                                |
+| A node set             | 10,000 nodes, 200,000 characters for the names of one element once written out, and 2048 characters in the address of `GET /journal` |
+| A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out                                                |
+| A page of the journal  | 200 entries with `limit`, 50 without it                                                                                              |
+| A note or a repair     | 1000 characters, on one line                                                                                                         |
+| A part, serial, ticket | 100 characters each, on one line                                                                                                     |
 
-BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML.
+BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML. After a 500, a 502 or a 504, or with no answer at all, you cannot tell whether a write was saved: read the journal before you send it again.
 
 | Status | Meaning                                                                                                   |
 | ------ | --------------------------------------------------------------------------------------------------------- |
@@ -628,7 +628,7 @@ BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI i
 The messages of a 503:
 
 - `BBUI's database does not answer. Try again later.` Nothing was written: send it again later.
-- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice. This answer has `"unconfirmed": true` beside `error`, for a script to test. No other has it.
+- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice. This answer has `"unconfirmed": true` beside `error`, for a script to test. None of the other messages here has it.
 - `BBUI cannot read the cluster's host list. Try again later.` Nothing was written. BBUI asks the packs again after 30 seconds at the earliest, so wait that long. If it goes on, check [the packs' address](#the-packs-address).
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
 - `BBUI is checking too many logins at once. Try again in a few seconds.` Nothing was written. Wait the 5 seconds of its `Retry-After`, then send it again.

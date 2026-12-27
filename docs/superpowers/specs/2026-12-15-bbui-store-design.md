@@ -309,7 +309,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 **Conventions.**
 - Paths are under `<base>/api/v1/`; the `/api/v1/…` paths in #51 and #52 are relative to it. The format is JSON.
-- Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 401, 403, 404, 409, 413 (a body over 1 MiB), 415 or 503. A 503 with `unconfirmed: true` follows a write that may have been saved (added on 2026-12-27, with S4d's plan).
+- Times are ISO 8601 in UTC, and node sets are strings (`c[001-004]`). An error answers `{ "error": "<message>" }` with 400, 403, 404, 405, 409, 413 (a body over 1 MiB), 415, 500 or 503. A 401 is plain text, and so is the 503 of a BBUI that is starting. A 503 with `unconfirmed: true` follows a write that may have been saved (added on 2026-12-27, with S4d's plan).
 - Lists are paged with `offset` and `limit` (200 at most).
 - **v1 only grows** (my call): new fields and new routes. An incompatible change would serve `/api/v2/` next to v1 for one release, by the two-phase rule.
 - **Scripts use it as they use the packs** (my call). The README shows `curl -u jdoe -H 'Content-Type: application/json' -d '{"hosts":"c017","text":"…"}' https://<mgmt>/webui/bbui/api/v1/notes`.
