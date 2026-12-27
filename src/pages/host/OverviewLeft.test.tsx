@@ -270,7 +270,7 @@ describe('JobsCard', () => {
   const now = snap.now;
   const g042 = { detail: wholeDetail(source.hostDetail('g042')), sources: snap.sources };
 
-  it("draws g042's jobs in a table: Job, Name, User, Partition, Cores and Runtime, at most three rows", () => {
+  it("draws g042's jobs in a table: Job, Name, User, Partition, CPUs and Runtime, at most three rows", () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
     expect(jobs.length).toBeGreaterThan(0);
     render(<JobsCard input={g042} jobs={jobs} now={now} />);
@@ -279,7 +279,7 @@ describe('JobsCard', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent?.trim())
-    ).toEqual(['Job', 'Name', 'User', 'Partition', 'Cores', 'Runtime']);
+    ).toEqual(['Job', 'Name', 'User', 'Partition', 'CPUs', 'Runtime']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(Math.min(3, jobs.length));
     const first = jobs[0]!;
@@ -294,12 +294,15 @@ describe('JobsCard', () => {
       first.cpus === null ? '—' : String(first.cpus),
       first.start === null ? '—' : formatDuration(now - first.start),
     ]);
+    // Three rows are read as they are: no sort, no filter. Their height follows Customize.
+    expect(within(table).queryByRole('button')).not.toBeInTheDocument();
+    expect(table.closest('[data-density]')).toBeNull();
     expect(screen.getByText('running on g042')).toBeInTheDocument();
     expect(within(rows[0]!).getByText(String(first.id))).toHaveClass('font-mono');
     expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/hosts/c017/jobs');
   });
 
-  it('shows — in Cores and Runtime for a job with no cpus and no start', () => {
+  it('shows — in CPUs and Runtime for a job with no cpus and no start', () => {
     const job = {
       ...snap.jobs.running[0]!,
       id: 7,

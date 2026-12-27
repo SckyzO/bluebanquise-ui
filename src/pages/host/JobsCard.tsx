@@ -1,9 +1,9 @@
-import { DataTable, EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
+import { EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { JobId } from '../../components/JobId';
-import { formatDuration } from '../../data/age';
+import { AppTable } from '../../components/table/AppTable';
+import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import type { SlurmJob } from '../../data/model';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
@@ -12,17 +12,31 @@ import { SECTION_ICONS } from './sections';
 
 const SHOWN = 3;
 
-/**
- * A text cell of the table is fixed-width: a longer value ends in an ellipsis, and the whole of it
- * is the title, so it never spills into the next cell.
- */
-function Clipped({ text, children }: { text: string; children?: ReactNode }) {
-  return (
-    <span className="block min-w-0 truncate" title={text}>
-      {children ?? text}
-    </span>
-  );
-}
+// The columns of the card and their widths: what each holds, and Name what is left. The card is
+// 560 px wide on a laptop, so the shared widths, made for a page, do not fit.
+const WIDTHS = new Map([
+  ['id', '6rem'],
+  ['name', undefined],
+  ['user', '6rem'],
+  ['partition', '6rem'],
+  ['cpus', '4rem'],
+  ['runtime', '5.5rem'],
+]);
+
+/** Three rows need no sort and no filter. */
+const cardColumns = (now: number): ColumnDef<SlurmJob>[] =>
+  jobColumns('running', now)
+    .filter(({ key }) => WIDTHS.has(key))
+    .map(({ key, label, align, render }) => ({
+      key,
+      label,
+      align,
+      render,
+      width: WIDTHS.get(key),
+      minWidth: '6rem',
+    }));
+
+const idOf = (j: SlurmJob) => j.id;
 
 /**
  * Why no job runs on the host, past that none does; undefined when there is no more to say. With no
@@ -79,40 +93,8 @@ export function JobsCard({
 }) {
   const { name } = input.detail.host;
   const rows = useMemo(() => jobs.slice(0, SHOWN), [jobs]);
-  // Cosmos gives a column 8 rem at least, and the widest `minWidth` to all the columns without a
-  // width: six would need 768 px, more than the card has at 2560 px or on a laptop. A length in
-  // `width` is kept as it is, so each column takes what its content needs.
-  const columns = useMemo<ColumnDef<SlurmJob>[]>(
-    () => [
-      {
-        key: 'id',
-        label: 'Job',
-        width: '6rem',
-        render: (j) => (
-          <Clipped text={String(j.id)}>
-            <JobId id={j.id} />
-          </Clipped>
-        ),
-      },
-      { key: 'name', label: 'Name', width: '7rem', render: (j) => <Clipped text={j.name} /> },
-      { key: 'user', label: 'User', width: '5rem', render: (j) => <Clipped text={j.user} /> },
-      {
-        key: 'partition',
-        label: 'Partition',
-        width: '6rem',
-        render: (j) => <Clipped text={j.partition} />,
-      },
-      { key: 'cpus', label: 'Cores', width: '4rem', align: 'end', render: (j) => j.cpus ?? '—' },
-      {
-        key: 'runtime',
-        label: 'Runtime',
-        width: '5rem',
-        align: 'end',
-        render: (j) => (j.start === null ? '—' : formatDuration(now - j.start)),
-      },
-    ],
-    [now]
-  );
+  const columns = useMemo(() => cardColumns(now), [now]);
+  const phone = useMemo(() => jobPhone(now), [now]);
   const action = <SectionLink section="jobs">Jobs</SectionLink>;
   if (jobs.length === 0) {
     return (
@@ -129,14 +111,13 @@ export function JobsCard({
       action={action}
       fill
     >
-      <DataTable
+      <AppTable
+        place="card"
         aria-label={`Jobs on ${name}`}
         rows={rows}
         columns={columns}
-        rowKey={(j) => j.id}
-        density="compact"
-        pagination={false}
-        card={false}
+        phone={phone}
+        rowKey={idOf}
       />
     </OverviewCard>
   );

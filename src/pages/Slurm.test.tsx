@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
+import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
 import { RoleContext, roleValue } from '../app/role';
@@ -322,12 +323,115 @@ describe('the tables', () => {
     }
   });
 
-  it('the Job cell of the Jobs table is a JobId', () => {
+  it('the Job cell of the Jobs table is a job id, in mono', () => {
     renderSlurm();
     const table = screen.getByRole('table', { name: 'Running jobs' });
     const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
     expect(id).toHaveClass('font-mono');
     expect(id.textContent).toMatch(/^\d+$/);
+  });
+});
+
+describe('the Jobs table', () => {
+  const base = {
+    account: 'ml',
+    cpus: 96,
+    start: null,
+    submit: null,
+    reason: '',
+    nodes: '',
+    partition: 'cpu',
+  };
+  const jobs = (s: Snapshot): Snapshot => ({
+    ...s,
+    jobs: {
+      running: [
+        {
+          ...base,
+          id: 71,
+          name: 'train_llm',
+          user: 'cnguyen',
+          partition: 'gpu',
+          nodes: 'g042',
+          start: s.now - (4 * 60 + 59) * 60_000,
+        },
+        { ...base, id: 72, name: 'wrf_run', user: 'jgarnier', nodes: 'c[001-010]', start: s.now },
+        { ...base, id: 73, name: 'namd_sim', user: 'jgarnier', nodes: 'c[011-012]', start: s.now },
+      ],
+      pending: [{ ...base, id: 81, name: 'later', user: 'cnguyen', submit: s.now }],
+    },
+  });
+  const table = (name = 'Running jobs') => within(screen.getByRole('table', { name }));
+  const names = (name?: string) =>
+    table(name)
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).queryAllByRole('cell')[1]?.textContent);
+  const panel = () => within(screen.getByRole('region', { name: 'Jobs' }));
+  const search = (value: string) => type(panel().getByRole('searchbox'), value);
+  const filter = (column: string, value: string) => {
+    fireEvent.click(table().getByRole('button', { name: new RegExp(`Filter.*${column}`, 'i') }));
+    fireEvent.click(screen.getByRole('checkbox', { name: value }));
+  };
+  const sort = (column: string) =>
+    fireEvent.click(
+      within(table().getByRole('columnheader', { name: new RegExp(`^${column}`) })).getAllByRole(
+        'button'
+      )[0]!
+    );
+
+  it('says when a job started and how long it has run, never how long ago', () => {
+    renderSlurm({}, undefined, jobs);
+    const row = table().getByRole('row', { name: /train_llm/ });
+    expect(within(row).getByText('4 h 59')).toBeInTheDocument();
+    expect(within(row).getByText(/^(\d+ [A-Z][a-z]{2} )?\d\d:\d\d$/).tagName).toBe('TIME');
+    expect(table().queryByText(/\bago$/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the id', '72', ['wrf_run']],
+    ['the name', 'llm', ['train_llm']],
+    ['the user', 'jgarn', ['wrf_run', 'namd_sim']],
+    ['the set', 'c[011', ['namd_sim']],
+    ['a node of a set', 'c005', ['wrf_run']],
+    ['a partition, which is left to its filter', 'gpu', [undefined]],
+  ])('searches %s', (_, text, expected) => {
+    renderSlurm({}, undefined, jobs);
+    search(text);
+    expect(names()).toEqual(expected);
+  });
+
+  it.each([
+    ['User', 'jgarnier', ['wrf_run', 'namd_sim']],
+    ['Partition', 'gpu', ['train_llm']],
+  ])('filters on %s', (column, value, expected) => {
+    renderSlurm({}, undefined, jobs);
+    filter(column, value);
+    expect(names()).toEqual(expected);
+  });
+
+  it('says that no job matches, and not that none runs', () => {
+    renderSlurm({}, undefined, jobs);
+    search('zzz');
+    expect(panel().getByText('No job matches')).toBeInTheDocument();
+    expect(panel().queryByText('No running job')).not.toBeInTheDocument();
+  });
+
+  it('starts the other list with no search, no sort and no filter', () => {
+    renderSlurm({}, undefined, jobs);
+    search('train');
+    sort('Name');
+    filter('User', 'cnguyen');
+    expect(names()).toEqual(['train_llm']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Pending' }));
+    expect(names('Pending jobs')).toEqual(['later']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Running' }));
+    expect(names()).toEqual(['train_llm', 'wrf_run', 'namd_sim']);
+    expect(panel().getByRole('searchbox')).toHaveValue('');
+    expect(table().getByRole('columnheader', { name: /^Name/ })).not.toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
   });
 });
 
@@ -495,6 +599,7 @@ describe('the partitions panel', () => {
       };
       const prefs = {
         preferences: { ...DEFAULT_PREFERENCES, nodeMapStyle: style },
+        appearance: DEFAULT_APPEARANCE,
       } as PreferencesContextValue;
       render(
         <ConfigContext value={{ config, warning: null }}>

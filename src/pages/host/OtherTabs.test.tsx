@@ -53,10 +53,14 @@ const actionJob: ActionJob = {
 };
 
 describe('JobsTab', () => {
-  it('lists Job (mono), Name, User, Account, Partition, Nodes (mono), CPUs, Started', () => {
+  it('lists Job (mono), Name, User, Account, Partition, CPUs, Started, Runtime, Nodes (mono)', () => {
     render(
       <WithSource>
-        <JobsTab input={hostFixture('c001')} jobs={[slurmJob]} />
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+          <MemoryRouter>
+            <JobsTab input={hostFixture('c001')} jobs={[slurmJob]} />
+          </MemoryRouter>
+        </RoleContext>
       </WithSource>
     );
     // The card's subtitle: the tab and the card say the same.
@@ -71,12 +75,15 @@ describe('JobsTab', () => {
       'User',
       'Account',
       'Partition',
-      'Nodes',
       'CPUs',
       'Started',
+      'Runtime',
+      'Nodes',
     ]);
     expect(within(table).getByText('4821')).toHaveClass('font-mono');
-    expect(within(table).getByText('c[017-018]')).toHaveClass('font-mono');
+    const nodes = within(table).getByRole('link', { name: 'c[017-018]' });
+    expect(nodes).toHaveClass('font-mono');
+    expect(nodes).toHaveAttribute('href', '/hosts?nodes=c%5B017-018%5D');
     expect(within(table).getByText('physics')).toBeInTheDocument();
   });
 
