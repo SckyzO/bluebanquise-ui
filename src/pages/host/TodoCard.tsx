@@ -4,9 +4,10 @@
 import {
   Badge,
   Button,
+  Checklist,
   RelativeTime,
   SectionCard,
-  Spinner,
+  StepMark,
   type Intent,
 } from '@sckyzo/cosmos-react';
 import {
@@ -22,7 +23,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import {
-  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -35,7 +35,6 @@ import { focusHeading, focusIfLost, focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
-import { StepMark, type StepMarkTone } from '../../components/StepMark';
 import { menuLabel } from '../../components/actionAsks';
 import { checkShort } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
@@ -128,68 +127,6 @@ class FocusLoss {
     return id;
   }
 }
-
-/** The color of the line under a failed step. */
-export const DANGER_LINE_TONE = 'text-red-700 dark:text-red-400';
-
-// A row of the card: a mark, the words and, for who can act, a column for the button. Each class
-// stands whole, between spaces or quotes: Tailwind reads them from this file.
-const rowGrid = (buttons: boolean) =>
-  [
-    'py-row-8 grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-2.5',
-    '@min-[40rem]/todo:items-center',
-    buttons ? '@min-[40rem]/todo:grid-cols-[1.5rem_minmax(0,1fr)_auto]' : '',
-  ].join(' ');
-
-/**
- * One row of the card, a step left to do: its mark, its title and a line under it, and
- * its button. The mockup's checklist row, denser than a `StackedList` item (docs/cosmos-ports.md).
- * The space between the title and the line keeps the text whole for a copy and a search.
- */
-function Row({
-  mark,
-  title,
-  line,
-  lineId,
-  danger = false,
-  action,
-}: {
-  mark: ReactNode;
-  title: ReactNode;
-  line?: ReactNode;
-  lineId?: string;
-  /** A failed step: its line is red. */
-  danger?: boolean;
-  action?: ReactNode;
-}) {
-  return (
-    <li className={rowGrid(action !== undefined)}>
-      {mark}
-      <div className="min-w-0 @min-[64rem]/todo:flex @min-[64rem]/todo:flex-wrap @min-[64rem]/todo:items-baseline @min-[64rem]/todo:gap-x-2">
-        <span className="block text-sm">{title}</span>
-        {line !== null && line !== undefined && (
-          <>
-            {' '}
-            <span
-              id={lineId}
-              className={`mt-0.5 block text-xs @min-[64rem]/todo:mt-0 ${danger ? DANGER_LINE_TONE : 'text-(--color-text-secondary)'}`}
-            >
-              {line}
-            </span>
-          </>
-        )}
-      </div>
-      {action !== undefined && (
-        <div className="col-start-2 mt-2 @min-[40rem]/todo:col-start-3 @min-[40rem]/todo:row-start-1 @min-[40rem]/todo:mt-0">
-          {action}
-        </div>
-      )}
-    </li>
-  );
-}
-
-// The lists of the card: a divider between rows, the color of a `StackedList`'s.
-const LIST = 'divide-y divide-gray-100 dark:divide-white/5';
 
 /**
  * The card, shown while the host is out of production. `intent` is its accent. `onOpen` asks the page for a dialog with
@@ -397,27 +334,12 @@ export function TodoCard({
     }
   };
 
-  // The mark of a step: a spinner while the run has it, else its number, filled with the accent for
-  // the next one and red when its last try failed, or when Drain is still to do.
-  const markOf = (step: ProductionStep, n: number, inFlight: boolean, isNext: boolean) => {
-    if (inFlight)
-      return (
-        <StepMark tone="todo">
-          <Spinner size="xs" decorative />
-        </StepMark>
-      );
-    const danger = step.state === 'failed' || (step.id === 'drain' && step.state === 'todo');
-    const tone: StepMarkTone = danger ? 'failed' : isNext ? 'next' : 'todo';
-    return <StepMark tone={tone}>{n}</StepMark>;
-  };
-
-  const doneSteps = steps.filter((s) => s.state === 'done');
   // The maintenance is optional while the host is not in it: End maintenance reads done, which also
   // takes a Supervision that is there to start one.
   const maintOptional = canAct && steps.some((s) => s.id === 'endMaint' && s.state === 'done');
 
   return (
-    <div ref={sectionRef} className="@container/todo h-full">
+    <div ref={sectionRef} className="h-full">
       <SectionCard
         className="h-full"
         id="back-to-production"
@@ -457,27 +379,70 @@ export function TodoCard({
           ) : undefined
         }
       >
-        {doneSteps.length > 0 && (
-          <div
-            className={`${rowGrid(canAct)} ${doneSteps.length < steps.length ? 'border-b border-gray-100 dark:border-white/5' : ''}`}
-          >
-            <StepMark tone="done">
-              <Check className="size-3.5" strokeWidth={2.5} />
-            </StepMark>
-            <p className="min-w-0 text-sm wrap-anywhere text-(--color-text-secondary)">
-              <span className="sr-only">Done: </span>
-              {doneSteps
-                .map((step) => ({ id: step.id, fact: factOf(step) }))
-                .filter(({ fact }) => fact !== null)
-                .map(({ id, fact }, i) => (
-                  <Fragment key={id}>
-                    {i > 0 && ' · '}
-                    {fact}
-                  </Fragment>
-                ))}
-            </p>
-            {maintOptional && (
-              <div className="col-start-2 mt-1 flex items-center gap-1.5 @min-[40rem]/todo:col-start-3 @min-[40rem]/todo:row-start-1 @min-[40rem]/todo:mt-0">
+        <Checklist
+          steps={steps.map((step, i) => {
+            const inFlight = going && view?.step === step.id;
+            // The step in flight keeps its button, disabled and described by what it does.
+            const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
+            const isNext = step === next;
+            const urgent = step.id === 'drain' && step.state === 'todo';
+            const line = inFlight && step.id !== 'record' ? WHILE_RUNNING[step.id] : reasonOf(step);
+            const lineId = `${reasonBase}-${step.id}`;
+            return {
+              id: step.id,
+              title: STEP_TITLES[step.id],
+              status:
+                step.state === 'done'
+                  ? 'done'
+                  : inFlight
+                    ? 'running'
+                    : step.state === 'failed'
+                      ? 'failed'
+                      : isNext
+                        ? 'active'
+                        : 'pending',
+              statusLabel: inFlight
+                ? 'running'
+                : isNext && step.state === 'todo'
+                  ? 'next'
+                  : STATE_WORDS[step.state],
+              // Drain still to do is as red as a failure, and its line is not.
+              mark: urgent && !inFlight ? <StepMark status="failed">{i + 1}</StepMark> : undefined,
+              description: line === null ? undefined : <span id={lineId}>{line}</span>,
+              fact: step.state === 'done' ? factOf(step) : undefined,
+              action: canAct ? (
+                // Step 1's two buttons sit side by side and wrap.
+                <div className="flex flex-wrap gap-2">
+                  {BUTTONS[step.id].map((button) => (
+                    <Button
+                      key={actionOf(button)}
+                      variant={isNext ? 'primary' : 'secondary'}
+                      intent={urgent ? 'danger' : undefined}
+                      size="sm"
+                      icon={button.icon}
+                      data-step-button={step.id}
+                      data-step-action={actionOf(button)}
+                      ref={loss.ref(step.id)}
+                      disabled={disabled}
+                      aria-describedby={disabled ? lineId : undefined}
+                      onClick={() => {
+                        if ('dialog' in button) {
+                          onOpen(button.dialog, returnFocusFor(step.id, button.dialog));
+                        } else {
+                          onProbe();
+                        }
+                      }}
+                    >
+                      {button.label}
+                    </Button>
+                  ))}
+                </div>
+              ) : undefined,
+            };
+          })}
+          doneAction={
+            maintOptional && (
+              <div className="flex items-center gap-1.5">
                 <span className="text-xs text-(--color-text-secondary)">optional</span>
                 <Button
                   variant="ghost"
@@ -490,72 +455,9 @@ export function TodoCard({
                   {menuLabel('maintStart')}
                 </Button>
               </div>
-            )}
-          </div>
-        )}
-        {doneSteps.length < steps.length && (
-          <ol aria-label="Steps" className={LIST}>
-            {steps.map((step, i) => {
-              if (step.state === 'done') return null;
-              const inFlight = going && view?.step === step.id;
-              // The step in flight keeps its button, disabled and described by what it does.
-              const disabled = inFlight || step.state === 'blocked' || step.state === 'unknown';
-              const isNext = step === next;
-              const state = inFlight
-                ? 'running'
-                : isNext && step.state === 'todo'
-                  ? 'next'
-                  : STATE_WORDS[step.state];
-              return (
-                <Row
-                  key={step.id}
-                  mark={markOf(step, i + 1, inFlight, isNext)}
-                  title={
-                    <>
-                      <span className="sr-only">{`Step ${i + 1}, ${state}: `}</span>
-                      {STEP_TITLES[step.id]}
-                    </>
-                  }
-                  line={inFlight && step.id !== 'record' ? WHILE_RUNNING[step.id] : reasonOf(step)}
-                  lineId={`${reasonBase}-${step.id}`}
-                  danger={step.state === 'failed' && !inFlight}
-                  action={
-                    // Step 1's two buttons sit side by side and wrap.
-                    canAct ? (
-                      <div className="flex flex-wrap gap-2">
-                        {BUTTONS[step.id].map((button) => (
-                          <Button
-                            key={actionOf(button)}
-                            variant={isNext ? 'primary' : 'secondary'}
-                            intent={
-                              step.id === 'drain' && step.state === 'todo' ? 'danger' : undefined
-                            }
-                            size="sm"
-                            icon={button.icon}
-                            data-step-button={step.id}
-                            data-step-action={actionOf(button)}
-                            ref={loss.ref(step.id)}
-                            disabled={disabled}
-                            aria-describedby={disabled ? `${reasonBase}-${step.id}` : undefined}
-                            onClick={() => {
-                              if ('dialog' in button) {
-                                onOpen(button.dialog, returnFocusFor(step.id, button.dialog));
-                              } else {
-                                onProbe();
-                              }
-                            }}
-                          >
-                            {button.label}
-                          </Button>
-                        ))}
-                      </div>
-                    ) : undefined
-                  }
-                />
-              );
-            })}
-          </ol>
-        )}
+            )
+          }
+        />
       </SectionCard>
     </div>
   );

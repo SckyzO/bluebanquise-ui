@@ -1,8 +1,7 @@
 // The next step under the section links: out of production, the step to do next and how far the
 // way back has gone, with a link to the card that holds the steps. While a run has a view, its line
 // takes the place of all that. The page puts it under the row, on every section the card is not on.
-import { Badge } from '@sckyzo/cosmos-react';
-import { StepMark } from '../../components/StepMark';
+import { Badge, StepMark } from '@sckyzo/cosmos-react';
 import { RunLine } from './RunLine';
 import { nextStep, stepsDone, type ProductionStep } from './production';
 import { StepProgress } from './StepProgress';
@@ -53,7 +52,7 @@ export function NextLine({
           </span>
           {next !== undefined && (
             <>
-              <StepMark tone="next">{steps.indexOf(next) + 1}</StepMark>
+              <StepMark status="active">{steps.indexOf(next) + 1}</StepMark>
               <span className="text-sm font-medium">
                 <span className="sr-only">{`Step ${steps.indexOf(next) + 1}: `}</span>
                 {STEP_TITLES[next.id]}
