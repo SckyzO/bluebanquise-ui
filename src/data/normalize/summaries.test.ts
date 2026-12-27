@@ -3,7 +3,7 @@ import slurmSummary from '../fixtures/summary-slurm.json';
 import supervisionSummary from '../fixtures/summary-supervision.json';
 import type { SummaryV1 } from '../wire';
 import { NO_PART, type Part } from './parts';
-import { failuresOf, fromSummaries } from './summaries';
+import { failuresOf, fromSummaries, isDraining, slurmOf } from './summaries';
 
 const supervision = supervisionSummary as SummaryV1;
 const slurm = slurmSummary as SummaryV1;
@@ -79,5 +79,21 @@ describe('failuresOf', () => {
 
   it.each(['ok', 'maintenance', 'never probed', ''])('gives nothing for %j', (text) => {
     expect(failuresOf(text)).toEqual({ failed: [], latched: false });
+  });
+});
+
+describe('isDraining', () => {
+  // The texts of the Slurm pack: the state sinfo gives, its flags, then the reason.
+  it.each([
+    ['draining: [jdoe] DIMM swap', 'drain', true],
+    ['draining', 'drain', true],
+    ['drained: [jdoe] still draining the loop', 'drain', false],
+    ['drain: [jdoe] DIMM swap', 'drain', false],
+    // Down for BBUI: it does not answer.
+    ['draining* (not responding): [jdoe] DIMM swap', 'down', false],
+    ['mixed', 'mix', false],
+  ])('%s', (text, state, draining) => {
+    expect(slurmOf(text)).toBe(state);
+    expect(isDraining(text)).toBe(draining);
   });
 });

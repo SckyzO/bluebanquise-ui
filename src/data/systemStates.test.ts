@@ -3,14 +3,14 @@ import { formatWhen } from '../app/time';
 import { hostFixture, type WholeInput } from './fixtures/hosts';
 import { readsAt } from './fixtures/snapshot';
 import { durationText } from './age';
-import type { Alert, Host } from './model';
+import type { Alert, Host, SlurmJob } from './model';
 import { dataAt, noFreshData, type HostInput } from './production';
 import { systemStates } from './systemStates';
 
 const whenOf = (input: HostInput) => (t: number) => formatWhen(t, input.now, 'UTC');
 const states = (name: Parameters<typeof hostFixture>[0]) => {
   const input = hostFixture(name);
-  return { input, when: whenOf(input), s: systemStates(input, whenOf(input)) };
+  return { input, when: whenOf(input), s: systemStates(input, [], whenOf(input)) };
 };
 const withHost = (input: WholeInput, host: Partial<Host>): WholeInput => ({
   ...input,
@@ -30,6 +30,19 @@ const alert = (
   since,
   state,
   labels: { alertname: name },
+});
+
+const job = (id: number): SlurmJob => ({
+  id,
+  name: 'llm_train',
+  user: 'fpetit',
+  account: 'acc',
+  partition: 'gpu',
+  nodes: 'c001',
+  cpus: 4,
+  start: id,
+  submit: id,
+  reason: '',
 });
 
 describe('durationText', () => {
@@ -76,7 +89,7 @@ describe('systemStates', () => {
     expect(s.slurm).toMatchObject({
       value: 'Allocated',
       intent: 'warning',
-      reason: 'Ready for jobs: it still takes jobs',
+      reason: 'Not drained: new jobs can still start',
     });
     expect(s.power).toMatchObject({ value: 'BMC error', intent: 'danger' });
     expect(s.supervision.intent).toBe('danger');
@@ -161,7 +174,7 @@ describe('systemStates', () => {
     const { input, s } = states('c211');
     expect(s.supervision).toMatchObject({ value: 'Maintenance', intent: 'warning' });
     expect(s.supervision.reason).toMatch(/^In maintenance since /);
-    const hidden = systemStates(withHost(input, { hiddenError: true }), whenOf(input));
+    const hidden = systemStates(withHost(input, { hiddenError: true }), [], whenOf(input));
     expect(hidden.supervision.detail).toBe('Error under maintenance');
   });
 
@@ -178,14 +191,14 @@ describe('systemStates', () => {
       ],
     };
     const when = whenOf(input);
-    expect(systemStates(mixed, when).alerts).toMatchObject({
+    expect(systemStates(mixed, [], when).alerts).toMatchObject({
       value: '1 firing',
       intent: 'warning',
       detail: '1 pending · 2 silenced',
       reason: 'F1, warning, for 1 h',
     });
     const quiet = { ...mixed, alerts: mixed.alerts.filter((a) => a.state !== 'firing') };
-    expect(systemStates(quiet, when).alerts).toMatchObject({
+    expect(systemStates(quiet, [], when).alerts).toMatchObject({
       value: '2 silenced',
       reason: 'Silenced: S1 and 1 more',
       detail: null,
@@ -194,7 +207,7 @@ describe('systemStates', () => {
       ...mixed,
       alerts: mixed.alerts.filter((a) => a.state === 'inhibited' || a.state === 'pending'),
     };
-    expect(systemStates(inhibited, when).alerts).toMatchObject({
+    expect(systemStates(inhibited, [], when).alerts).toMatchObject({
       value: '1 inhibited',
       reason: 'Inhibited: I1',
     });
@@ -211,7 +224,7 @@ describe('systemStates', () => {
       const input = hostFixture('c001');
       const since = input.now - 3_600_000;
       const reasonOf = (alerts: Alert[]) =>
-        systemStates({ ...input, alerts }, whenOf(input)).alerts.reason;
+        systemStates({ ...input, alerts }, [], whenOf(input)).alerts.reason;
       const others = [
         alert('Hint', state, 'info', since),
         alert('Warm', state, 'warning', since),
@@ -231,7 +244,8 @@ describe('systemStates', () => {
       ...input,
       detail: { ...input.detail, supervision: { ...input.detail.supervision, ...sup } },
     });
-    const run = (input: HostInput) => systemStates(input, whenOf(input));
+    const run = (input: HostInput, running: SlurmJob[] | null = []) =>
+      systemStates(input, running, whenOf(input));
 
     const unread = (input: WholeInput): HostInput => ({
       ...input,
@@ -341,7 +355,7 @@ describe('systemStates', () => {
     ])('a maintenance says no more than its record: %o', (maintenance, reason) => {
       const packs = { ...base().detail.host.packs, supervision: 'maintenance' as const };
       const input = withSup(withHost(base(), { packs }), { maintenance });
-      expect(systemStates(input, () => '1 Jan 1970').supervision.reason).toBe(reason);
+      expect(systemStates(input, [], () => '1 Jan 1970').supervision.reason).toBe(reason);
     });
 
     it('some probe not run yet: the reason counts the passed ones honestly', () => {
@@ -454,6 +468,48 @@ describe('systemStates', () => {
       });
     });
 
+    describe('slurm drain while jobs still run', () => {
+      const draining = (host: Partial<Host> = {}) => {
+        const input = base();
+        return withHost(input, {
+          slurm: 'drain',
+          draining: true,
+          slurmReason: '[supervision] ssh_check_gpu_nvidia,drift',
+          slurmReasonAt: input.now - 5 * 60_000,
+          ...host,
+        });
+      };
+
+      it.each([
+        [[job(1)], '1 job still runs'],
+        [[job(3), job(2), job(1)], '3 jobs still run'],
+        // Nothing has given the jobs yet, or they were read after the last one ended.
+        [null, 'Jobs still run on it'],
+        [[], 'Jobs still run on it'],
+      ])('says Draining, and the jobs left: %#', (running, detail) => {
+        expect(run(draining(), running).slurm).toMatchObject({
+          value: 'Draining',
+          intent: 'warning',
+          mark: 'drain',
+          reason: 'By supervision 5 min ago: ssh_check_gpu_nvidia,drift',
+          detail,
+        });
+      });
+
+      it('with no author, the reason says Draining too', () => {
+        const input = draining({ slurmReason: 'disk' });
+        expect(run(input).slurm.reason).toBe('Draining 5 min ago: disk');
+      });
+
+      it('says Drained once Slurm does, even while the list still has the last job', () => {
+        expect(run(draining({ draining: false }), [job(1)]).slurm).toMatchObject({
+          value: 'Drained',
+          intent: 'warning',
+          detail: null,
+        });
+      });
+    });
+
     it('slurm mix and alloc, in and out of production', () => {
       const input = base();
       expect(run(withHost(input, { slurm: 'mix' })).slurm).toMatchObject({
@@ -466,15 +522,19 @@ describe('systemStates', () => {
         intent: 'success',
         reason: 'Every CPU runs jobs',
       });
-      const out = withHost(input, {
-        slurm: 'mix',
-        packs: { ...input.detail.host.packs, supervision: 'error' },
-      });
-      expect(run(out).slurm).toMatchObject({
-        value: 'Mixed',
-        intent: 'warning',
-        reason: 'Ready for jobs: it still takes jobs',
-      });
+      const packs = { ...input.detail.host.packs, supervision: 'error' as const };
+      for (const [slurm, value] of [
+        ['idle', 'Idle'],
+        ['mix', 'Mixed'],
+        ['alloc', 'Allocated'],
+      ] as const) {
+        expect(run(withHost(input, { slurm, packs })).slurm).toMatchObject({
+          value,
+          intent: 'warning',
+          reason: 'Not drained: new jobs can still start',
+          detail: null,
+        });
+      }
     });
 
     it('power: off, unknown, and a stale operation', () => {
