@@ -8,6 +8,7 @@ import {
   Shell as CosmosShell,
   Sidebar,
   Toaster,
+  toast,
   Topbar,
   UserMenu,
 } from '@sckyzo/cosmos-react';
@@ -16,6 +17,7 @@ import {
   Database,
   Eye,
   Flame,
+  LogOut,
   Search,
   ShieldCheck,
   Settings,
@@ -25,7 +27,7 @@ import {
   BellRing,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config, type CustomLink } from '../config';
@@ -38,6 +40,7 @@ import { CustomizerContext } from './customizerContext';
 import { useDirector } from './directorContext';
 import { DirectorHost } from './DirectorHost';
 import { useLinkIcon } from './linkIcons';
+import { LogOutContext } from './logOutContext';
 import { Notifications } from './Notifications';
 import { useAlertNotifier } from './notify/useAlertNotifier';
 import { Palette } from './Palette';
@@ -111,6 +114,11 @@ function FirstSeenReporter() {
   return null;
 }
 
+async function leave(logOut: () => Promise<boolean>) {
+  if (await logOut()) return;
+  toast.error('Could not log out', { description: 'Close the browser to sign out.' });
+}
+
 export function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -119,6 +127,7 @@ export function Shell() {
   const { user, role, setRole, canRead } = useRole();
   const { can } = useSource();
   const access = usePageAccess();
+  const logOut = useContext(LogOutContext);
   const avatar = useAvatar();
   const { appearance, setAppearance } = usePreferences();
   const [customizerOpen, setCustomizerOpen] = useState(false);
@@ -190,7 +199,7 @@ export function Shell() {
                         <div className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">
                           Signed in as {user} ({role})
                           <p className="mt-1 text-xs text-(--color-text-muted)">
-                            To sign out, close the browser.
+                            Log out also logs you out of the packs.
                           </p>
                         </div>
                       ) : (
@@ -209,6 +218,11 @@ export function Shell() {
                       <UserMenu.Item icon={UserRound} onClick={() => void navigate('/profile')}>
                         Profile
                       </UserMenu.Item>
+                      {logOut !== null && (
+                        <UserMenu.Item icon={LogOut} onClick={() => void leave(logOut)}>
+                          Log out
+                        </UserMenu.Item>
+                      )}
                     </UserMenu.Items>
                   </UserMenu.Content>
                 </UserMenu>

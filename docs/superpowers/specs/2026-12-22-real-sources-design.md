@@ -121,7 +121,7 @@ A control that the source cannot serve is absent, not disabled (my call). Nothin
 - **While `users.yml` cannot be read, a login that fails is a 503, not a 401** (added while building live mode). It may be a good one, and a 401 would tell every open page that its login is refused, and stop its reads until a reload. The answer is the same whether the name exists or not. A request with no login keeps its 401, so the accounts of `users.d` still get in. The packs answer 401 in both cases.
 - **Two checks at most run at once, and 200 wait behind them** (added on 2026-12-24, #268). With 32, a script on forty connections kept new logins out: it took each place that came free (measured). With 200, the last one waits about 8 s, under the 10 s of a page's first `/me`. Past that, a login that is not remembered gets a 503 with `Retry-After: 5`, reads and writes alike. Two of Node's four threads stay free for the name lookups and slurmrestd's token file. A remembered login never waits, and requests with the same login still share one check, in line or not.
 - **Failed logins are limited per client address, as in the packs of `user_interface`** (added on 2026-12-27, #348): 10 within 300 seconds, or what `login` says in `users.yml`, then a 429 with `Retry-After`. The client is the last entry of `X-Forwarded-For` for a request of `BBUI_TRUSTED_PROXY` (the loopback addresses by default when BBUI listens on one), and the peer for any other. Without a proxy to trust, or as long as a proxy has named no client, nothing is limited; once it has, its requests with no address count for its own. The limit comes before the remembered logins, which each client has for itself, since a pass would tell it that a password is good, and again when a check leaves the line. One failure counts per check, and none that BBUI could not judge.
-- **The user `logout` is reserved** (#348): the ordinary 401 with no check, even while `users.yml` cannot be read.
+- **The user `logout` is reserved** (#348): the ordinary 401 with no check, even while `users.yml` cannot be read. With the header `X-BlueBanquise-Logout: 1`, it gets a 200 with `{"message": "Logged out"}` on any path and method, as in the packs (#349). The header with no login gets the ordinary 401: Chromium sends the request once without the login, and waits for that answer to send it.
 - `GET <base>/api/v1/me` answers `{ user, role }`. S3 adds `last_visit`, null until S4 writes it.
 - Anything else under `<base>/api/` is a JSON 404 in live mode.
 - **A refused write** (403, 415) prints an audit line with `pack="bbui"`, from PR 1, as the packs do. A method that a path does not take gets its 405 after the login, not before.
@@ -292,15 +292,24 @@ max(
  ┌──────────────────────────────┐
  │  jdoe             [operator] │
  │  Signed in as jdoe (operator)│
- │  To sign out, close the      │
- │  browser.                    │
+ │  Log out also logs you out   │
+ │  of the packs.               │
  │ ──────────────────────────── │
  │  Profile                     │
+ │  Log out                     │
  └──────────────────────────────┘
 ```
 
 - No role switcher, no "Simulated cluster" badge, no "Demo" badges, no Director.
 - `USER` stops being a constant: the name comes with the role.
+
+**Log out** (#349, maintainer, 2026-12-27):
+
+- **After it, a page of its own** takes the place of the app, in the reader's theme: "You are logged out", and a "Log in" button that loads the page again where the reader was. The app already loaded draws it, so the server opens no path. The packs' own page, `/webui/logged-out`, exists only in `user_interface`.
+- **The request** is the packs': an `XMLHttpRequest` to the base path with the user `logout` and the header. Not `fetch`, whose header does not replace the login that the browser keeps.
+- **Everything else is held first.** The requests with no answer yet are taken back, and nothing new leaves: a read sent once the login is forgotten would open the browser's login window, and the late answer to an earlier one could have the browser keep the login. They are sent again if Log out fails, so every one of them has to be a read.
+- **It fails** without the 200 and its message within 10 seconds. The reader is still logged in, and a toast says "Could not log out. Close the browser to sign out."
+- **Measured** in Playwright 1.64.1's Chromium, Firefox and WebKit, with BBUI, a pack and Grafana on one address: BBUI and the pack then ask for the login, and Grafana, which has its own, gets nothing. Another tab of BBUI gets a 401 at its next read, and the browser opens its login window there. Not measured: Safari itself, and a Grafana that Apache protects with the packs' login.
 
 ### 8. Logs
 

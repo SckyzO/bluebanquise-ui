@@ -1,6 +1,6 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { auditLine, type AuditFields } from '../auth/audit';
-import { checkRequest, type AuthDeps, type Refusal } from '../auth/check';
+import { checkRequest, isLogOut, type AuthDeps, type Refusal } from '../auth/check';
 import { Throttled } from '../auth/failures';
 import { TooManyLogins } from '../auth/login';
 import type { UsersSource } from '../auth/users';
@@ -176,6 +176,11 @@ export function createLiveHandler(deps: Deps): {
     const method = req.method ?? '';
     const tool = rel.startsWith(RELAY) ? relayRoute(rel.slice(RELAY.length)) : null;
     const { authorization, 'content-type': contentType } = req.headers;
+    // Whatever the path and the method, as the packs answer it: no login is checked.
+    if (isLogOut(authorization, req.headers['x-bluebanquise-logout'])) {
+      json(req, res, routeOf(rel), 200, { message: 'Logged out' });
+      return;
+    }
     // Before the check, which needs its level and whether it only reads.
     const route = api.match(method, rel);
     const { level: apiLevel = null, reads } = route !== null && 'level' in route ? route : {};

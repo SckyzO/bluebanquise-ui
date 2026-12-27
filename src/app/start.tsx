@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import type { Root } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { loadConfig, type Config } from '../config';
@@ -7,6 +8,8 @@ import { App } from './App';
 import { routerBasename } from './basePath';
 import { blockageText, type Blockage } from './blockage';
 import { DirectorProvider } from './directorContext';
+import { LoggedOut } from './LoggedOut';
+import { LogOutContext } from './logOutContext';
 import type { Mode } from './mode';
 import { loadPreferences } from './preferences';
 import { routes } from './routes';
@@ -65,17 +68,28 @@ export async function start(
     return;
   }
   const page = await loaded();
+  const router = createBrowserRouter(routes, { basename: routerBasename(basePath) });
+  const { session, logOut: forget } = started;
+  const logOut =
+    forget &&
+    (async () => {
+      if (!(await forget())) return false;
+      // At once: the app would say that its login is refused.
+      flushSync(() => root.render(<LoggedOut onLogIn={() => window.location.reload()} />));
+      session?.refuse();
+      // The Back button of the browser would have it load a page again.
+      router.dispose();
+      return true;
+    });
   root.render(
     <StrictMode>
       <DataSourceProvider source={started.source}>
         <DirectorProvider director={started.director}>
           <MissingContext value={started.missing}>
             <ToolsContext value={started.tools}>
-              <App
-                router={createBrowserRouter(routes, { basename: routerBasename(basePath) })}
-                loaded={page}
-                session={started.session}
-              />
+              <LogOutContext value={logOut}>
+                <App router={router} loaded={page} session={session} />
+              </LogOutContext>
             </ToolsContext>
           </MissingContext>
         </DirectorProvider>
