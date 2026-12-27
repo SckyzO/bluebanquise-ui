@@ -262,7 +262,7 @@ export function GroupsTab({
         className="focus-visible:focus-indicator rounded-xl"
       >
         {error !== null ? (
-          // Not the table's own error state: it centers it on the table's width, off a phone's screen.
+          // Not the table's own error state: it centers it on the table's width, which can pass the window's.
           <ErrorState title="Could not read the groups" description={error} onRetry={retry} />
         ) : (
           <AppTable
