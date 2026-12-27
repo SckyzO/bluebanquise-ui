@@ -72,6 +72,11 @@ interface Reads {
   alerts: Map<string, HostAlerts>;
   /** By host: its Supervision Error events, newest first. */
   errors: Map<string, SupervisionError[]>;
+  /**
+   * The same with the events read of the hosts in error, for the ages alone: they come one host at
+   * a time, and not for all, so by them a group would split while it is read.
+   */
+  readErrors: Map<string, SupervisionError[]>;
   /** By id: when each silence ends. */
   silenceEnds: Map<string, number>;
   details: ReadonlyMap<string, HostDetail>;
@@ -133,15 +138,19 @@ function readsOf(
     else list.push(e);
   }
   // A host in maintenance or in error has events of its own routes too.
+  const inError = new Map<string, ClusterEvent[]>();
   for (const [host, detail] of details) {
-    events.set(host, hostEvents(events.get(host) ?? [], detail));
+    const list = hostEvents(events.get(host) ?? [], detail);
+    (inMaintenance(detail.host) ? events : inError).set(host, list);
   }
   const errors = new Map([...events].map(([host, list]) => [host, errorsOf(list)]));
+  const read = [...inError].map(([host, list]) => [host, errorsOf(list)] as const);
   return {
     sources: snapshot.sources,
     now: snapshot.now,
     alerts,
     errors,
+    readErrors: new Map([...errors, ...read]),
     silenceEnds: new Map(snapshot.silences.map((s) => [s.id, s.endsAt])),
     details,
   };
@@ -176,6 +185,34 @@ function alertSignal(a: Alert, hostDown: boolean, silenceEnds: ReadonlyMap<strin
   };
 }
 
+const CHECK = 'check:';
+const LATCHED = `${CHECK}latched`;
+
+/** When a check last failed, by the newest Error event that names it. */
+const failedAt = (check: string, errors: readonly SupervisionError[]) =>
+  errors.find((e) => e.checks.includes(check))?.ts;
+
+/**
+ * The times of the signals of a host, those that have one. A host has one check signal, for the
+ * first that fails: the others count here, so that one more failure does not make it younger.
+ */
+function timesOf(
+  h: Host,
+  signals: readonly Raw[],
+  errors: readonly SupervisionError[],
+  timeOf: (s: Raw) => number | undefined
+): number[] {
+  return signals
+    .flatMap((s) => {
+      if (!s.cause.startsWith(CHECK)) return [timeOf(s)];
+      const id = s.cause.slice(CHECK.length);
+      // Before a first-seen time, which can be of an earlier failure of the check.
+      const own = s.cause === LATCHED ? errors.at(0)?.ts : failedAt(id, errors);
+      return [own ?? timeOf(s), ...h.failed.slice(1).map((other) => failedAt(other, errors))];
+    })
+    .filter((at) => at !== undefined);
+}
+
 /** A check as Now names it: "Kernel errors (dmesg)", or its id alone for one the UI does not know. */
 function checkTitle(id: string): string {
   const name = checkLabel(id);
@@ -193,18 +230,14 @@ function checkSignal(h: Host, errors: readonly SupervisionError[]): Raw | null {
   const id = h.failed.at(0) ?? newest?.checks.at(0);
   const name = id === undefined ? 'Latched error' : checkLabel(id);
   const label = id === undefined ? name : checkTitle(id);
-  const at =
-    id === undefined
-      ? (newest?.ts ?? null)
-      : (errors.find((e) => e.checks.includes(id))?.ts ?? null);
   return {
-    cause: `check:${id ?? 'latched'}`,
+    cause: id === undefined ? LATCHED : `${CHECK}${id}`,
     label,
     publicLabel: label,
     also: name,
     chip: 'Error',
     rank: 1,
-    at,
+    at: (id === undefined ? newest?.ts : failedAt(id, errors)) ?? null,
     silencedUntil: null,
     summary: null,
     hostDown: false,
@@ -413,7 +446,8 @@ function itemOf(
 }
 
 /**
- * The items of the snapshot. `details` are the host details of the nodes in maintenance or in error; the
+ * The items of the snapshot. `details` are the host details of the nodes in maintenance or in error, whose events
+ * count for the ages alone; the
  * board gives the first-seen times of the signals with no time of their own, the snapshot's time
  * standing in for one not seen yet (a viewer's board has none). Ordered by rank, then the oldest;
  * a tie keeps the order the causes are met in the inventory, as the rows sort again anyway.
@@ -436,7 +470,7 @@ export function itemsOf(
     const { maintenance = null, ...raw } = first;
     const timeOf = (s: Raw) => s.at ?? board.firstSeen.get(`${host.name}|${s.cause}`);
     const known = timeOf(raw);
-    const times = [raw, ...others].map(timeOf).filter((at) => at !== undefined);
+    const times = timesOf(host, [raw, ...others], r.readErrors.get(host.name) ?? [], timeOf);
     const node: Node = {
       host,
       index,

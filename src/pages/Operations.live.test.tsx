@@ -229,7 +229,7 @@ describe.each([
     expect(main()).toHaveTextContent('Nothing for these filters');
   });
 
-  it("dates a failed check from the events of its node, for an operator", async () => {
+  it('dates a failed check from the events of its node, for an operator', async () => {
     const events = [
       { kind: 'Error', message: 'Failed: check_bmc', number: 1, time: '2026-12-23T07:00:00+00:00' },
     ];

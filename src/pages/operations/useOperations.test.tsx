@@ -243,6 +243,27 @@ describe('useErrorDetails', () => {
 });
 
 describe('useOperations', () => {
+  it('counts the same items for the Overview as for Now, whatever events are read', () => {
+    const bmc = (name: string) =>
+      makeHost(name, {
+        failed: ['check_bmc'],
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+      });
+    const failedAt: Record<string, number> = { c017: NOW - 3 * HOUR, c330: NOW - 6 * HOUR };
+    const read = (name: string) => ({
+      ...maintenanceDetail(bmc(name), { since: null, by: '', reason: '' }),
+      supervision: null,
+      events: [errorEvent(name, failedAt[name]!, ['check_bmc'])],
+    });
+    const snapshot = makeSnapshot({ hosts: [bmc('c017'), bmc('c330')] });
+    const count = (detail: Parameters<typeof fakeSource>[1], watch: boolean) =>
+      renderHook(() => useOperations('today', 'cause', { watch }), {
+        wrapper: nowWrapper(fakeSource(snapshot, detail).source),
+      }).result.current.stages.counters.detected.count;
+    const counts = [read, () => null].flatMap((d) => [count(d, true), count(d, false)]);
+    expect(counts).toEqual([1, 1, 1, 1]);
+  });
+
   it('dates a failed check from the events of its node, and keeps it out of the maintenances', () => {
     const node = makeHost('c017', {
       latched: true,

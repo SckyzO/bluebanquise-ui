@@ -488,21 +488,22 @@ describe('signals', () => {
       errorEvent('c145', NOW - 41 * MINUTE, ['ssh_check_services']),
       errorEvent('c145', NOW - 3 * HOUR, ['ssh_check_dmesg_errors']),
     ];
+    // The time of the check that gives the title, then the age: services still fails.
+    const timesOf = (c: Case) => itemsOfCase(c).map((i) => [i.signals.get('c145')!.at, i.start]);
     const { snapshot, items } = run({ hosts: [c145], events });
     expect(untimedKeys(snapshot)).toEqual(['c145|check:check_bmc']);
-    expect(items.map((i) => [i.title, i.start])).toEqual([['BMC answers (bmc)', NOW]]);
+    expect(items.map((i) => i.title)).toEqual(['BMC answers (bmc)']);
+    expect(timesOf({ hosts: [c145], events })).toEqual([[NOW, NOW - 41 * MINUTE]]);
     const seen = makeBoard({ firstSeen: { 'c145|check:check_bmc': NOW - 2 * MINUTE } });
-    expect(itemsOfCase({ hosts: [c145], events, board: seen }).map((i) => i.start)).toEqual([
-      NOW - 2 * MINUTE,
+    expect(timesOf({ hosts: [c145], events, board: seen })).toEqual([
+      [NOW - 2 * MINUTE, NOW - 41 * MINUTE],
     ]);
     // An older event that names it times it.
     const named = [
       ...events,
       errorEvent('c145', NOW - 5 * HOUR, ['check_bmc', 'ssh_check_dmesg_errors']),
     ];
-    expect(itemsOfCase({ hosts: [c145], events: named }).map((i) => i.start)).toEqual([
-      NOW - 5 * HOUR,
-    ]);
+    expect(timesOf({ hosts: [c145], events: named })).toEqual([[NOW - 5 * HOUR, NOW - 5 * HOUR]]);
   });
 
   it('[supervision] ssh_check_dmesg_errors and [jdoe] ssh_check_dmesg_errors are one cause', () => {
@@ -594,9 +595,7 @@ describe('the age of a node', () => {
     const hosts = [drained('c098', NOW - 26 * HOUR)];
     expect(ages({ hosts })).toEqual([['Slurm: drained, IB link', NOW - 26 * HOUR, false]]);
     // The alert about that drain fires: it gives the title, and the age goes on.
-    const alerts = [
-      makeAlert({ name: 'SlurmNodeWarning', host: 'c098', since: NOW - MINUTE }),
-    ];
+    const alerts = [makeAlert({ name: 'SlurmNodeWarning', host: 'c098', since: NOW - MINUTE })];
     expect(ages({ hosts, alerts })).toEqual([['SlurmNodeWarning', NOW - 26 * HOUR, false]]);
     // A signal that comes after the one of the title does not make it younger.
     expect(ages({ hosts: [drained('c098', NOW)], alerts })).toEqual([
@@ -613,6 +612,81 @@ describe('the age of a node', () => {
     const board = makeBoard({ firstSeen: { 'c001|slurm:drain:IB link': NOW - 2 * HOUR } });
     expect(age(null, board)).toEqual([['Kernel errors (dmesg)', NOW - 2 * HOUR, false]]);
     expect(age(null)).toEqual([['Kernel errors (dmesg)', NOW, true]]);
+  });
+
+  it('goes on when a second check fails and gives the title, while the first still fails', () => {
+    const events = [errorEvent('c017', NOW - 3 * HOUR, ['ssh_check_services'])];
+    const failing = (...failed: string[]) => [makeHost('c017', { latched: true, failed })];
+    expect(ages({ hosts: failing('check_bmc', 'ssh_check_services'), events })).toEqual([
+      ['BMC answers (bmc)', NOW - 3 * HOUR, false],
+    ]);
+    // The first one passes again: nothing says when this one failed.
+    expect(ages({ hosts: failing('check_bmc'), events })).toEqual([
+      ['BMC answers (bmc)', NOW, true],
+    ]);
+  });
+
+  describe('from the events read of the hosts in error', () => {
+    const names = expand('c[001-032]');
+    const fell = NOW - 3 * HOUR;
+    const failing = (name: string, over: Partial<Host> = {}) =>
+      makeHost(name, {
+        rack: 'r05',
+        latched: true,
+        failed: ['ssh'],
+        packs: { supervision: 'error', operation: 'ok', slurm: 'ok' },
+        ...over,
+      });
+    /** The items once the events of `read` have come, by host: when each failed on ssh. */
+    const itemsWith = (hosts: Host[], read: Record<string, number>, board = makeBoard()) => {
+      const snapshot = makeSnapshot({ hosts, board });
+      const details = new Map<string, HostDetail>(
+        hosts
+          .filter((h) => read[h.name] !== undefined)
+          .map((h) => [
+            h.name,
+            {
+              ...maintenanceDetail(h, { since: null, by: '', reason: '' }),
+              supervision: null,
+              events: [errorEvent(h.name, read[h.name]!, ['ssh'])],
+            },
+          ])
+      );
+      return itemsOf(snapshot, board, details, DEFAULT_OPERATIONS, HOST_DOWN);
+    };
+    const said = (items: Item[]) =>
+      items.map((i) => [i.title, i.hosts.length, i.start, i.startIsFallback]);
+
+    it('a rack read by half stays one item, named by its rack', () => {
+      const hosts = names.map((name) => failing(name));
+      const read = (count: number) =>
+        Object.fromEntries(names.slice(0, count).map((name) => [name, fell]));
+      const title = 'SSH reachable (ssh) in rack r05';
+      expect(said(itemsWith(hosts, read(0)))).toEqual([[title, 32, NOW, true]]);
+      expect(said(itemsWith(hosts, read(20)))).toEqual([[title, 32, fell, false]]);
+      expect(said(itemsWith(hosts, read(32)))).toEqual([[title, 32, fell, false]]);
+    });
+
+    it('nodes that failed far apart stay one item, as old as the last', () => {
+      const hosts = ['c001', 'c002'].map((name) => failing(name, { rack: null }));
+      const read = { c001: NOW - 72 * HOUR, c002: NOW - 2 * MINUTE };
+      expect(said(itemsWith(hosts, read))).toEqual([
+        ['SSH reachable (ssh)', 2, NOW - 2 * MINUTE, false],
+      ]);
+    });
+
+    it('a latched error keeps its title, and takes the time of its event', () => {
+      const hosts = [failing('c001', { rack: null, failed: [] })];
+      expect(said(itemsWith(hosts, { c001: fell }))).toEqual([['Latched error', 1, fell, false]]);
+    });
+
+    it('go before the first-seen time of the same check, which may be of an older failure', () => {
+      const hosts = [failing('c001', { rack: null })];
+      const board = makeBoard({ firstSeen: { 'c001|check:ssh': NOW - 20 * HOUR } });
+      expect(said(itemsWith(hosts, { c001: fell }, board))).toEqual([
+        ['SSH reachable (ssh)', 1, fell, false],
+      ]);
+    });
   });
 
   it('of one in maintenance is that of the maintenance', () => {

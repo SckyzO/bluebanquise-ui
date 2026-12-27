@@ -290,6 +290,52 @@ describe('the hosts in error', () => {
     expect(askedOfHosts(site)).toEqual([events, events]);
   });
 
+  it('have their turn, though those in maintenance take longer than their period', async () => {
+    const { names, answers } = inMaintenance(100, 2 * SECOND);
+    const site = openedBy('operator', answers);
+    site.source.watchHosts(names.slice(0, 99), 'maintenance');
+    site.source.watchHosts(['n100'], 'error');
+    await pass(7 * MINUTE);
+    expect(timesOf(site, routesOf('n100').events)).toHaveLength(1);
+  });
+
+  it('are brought forward once in 5 minutes by a summary that fails and answers in turn', async () => {
+    let asked = 0;
+    const { events } = routesOf('c017');
+    const site = openedBy('operator', {
+      [SUMMARIES.supervision]: (...question) =>
+        asked++ % 2 === 0 ? json(summaryNow('supervision')) : down(...question),
+      [events]: down,
+    });
+    site.source.watchHosts(['c017'], 'error');
+    await pass(5 * MINUTE);
+    expect(timesOf(site, events)).toEqual([0, 30, 60]);
+  });
+
+  it('say who and why once in maintenance, and have their events alone read after it', async () => {
+    const { states, answers } = inMaintenance(1, 0);
+    states.n001 = 'error';
+    const { detail, events } = routesOf('n001');
+    const site = openedBy('operator', answers);
+    const leaveError = site.source.watchHosts(['n001'], 'error');
+    await pass(10 * SECOND);
+    states.n001 = 'maintenance';
+    await pass(30 * SECOND);
+    leaveError();
+    const leave = site.source.watchHosts(['n001'], 'maintenance');
+    await pass(SECOND);
+    expect(detailOf(site, 'n001').supervision?.maintenance?.by).toBe('jdoe');
+    states.n001 = 'error';
+    await pass(30 * SECOND);
+    leave();
+    site.source.watchHosts(['n001'], 'error');
+    await pass(SECOND);
+    const before = timesOf(site, detail).length;
+    await pass(6 * MINUTE);
+    expect(timesOf(site, detail)).toHaveLength(before);
+    expect(timesOf(site, events).at(-1)).toBeGreaterThan(300);
+  });
+
   it('are not read for a viewer', async () => {
     const site = openedBy('viewer');
     site.source.watchHosts(['c017'], 'error');

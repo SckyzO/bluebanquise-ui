@@ -76,7 +76,8 @@ export const useMaintenanceDetails = (watching = WATCH) =>
   useDetails(inMaintenance, 'maintenance', watching);
 
 /** Whether Supervision says now that a check of the host fails, or did until an acknowledge. */
-const isInError = (h: Host) => h.packs.supervision === 'error' && (h.latched || h.failed.length > 0);
+const isInError = (h: Host) =>
+  h.packs.supervision === 'error' && (h.latched || h.failed.length > 0);
 
 /** The details of the hosts in error: their events, which say when their checks failed. */
 export const useErrorDetails = (watching = WATCH) => useDetails(isInError, 'error', watching);
@@ -224,5 +225,15 @@ export function useOperations(
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };
-  }, [snapshot, details, inError, config, hostDown, canRead, timeZone, kind, groupby]);
+  }, [
+    snapshot,
+    details,
+    inError,
+    config,
+    hostDown,
+    canRead,
+    timeZone,
+    kind,
+    groupby,
+  ]);
 }
