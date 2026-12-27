@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIVE_DEFAULTS, type Config } from '../config';
@@ -17,6 +17,32 @@ const json = (body: unknown, status = 200) =>
 let root: Root;
 /** What the server answers for each path; a test changes it as it goes. */
 let answers: Record<string, () => Response>;
+
+/** What the browser gives the request of Log out: a status and a body, or 0 for no answer. */
+let loggedOut: { status: number; response: unknown };
+/** The requests of Log out, each with what it was sent with; `end` answers it. */
+let logOuts: { sent: unknown[]; end: () => void }[];
+class LogOutRequest {
+  status = 0;
+  response: unknown = null;
+  responseType = '';
+  timeout = 0;
+  onloadend = () => {};
+  sent: unknown[] = [];
+  open(...args: unknown[]) {
+    this.sent.push(...args);
+  }
+  setRequestHeader(...header: string[]) {
+    this.sent.push(header);
+  }
+  send() {
+    const end = () => {
+      Object.assign(this, loggedOut);
+      this.onloadend();
+    };
+    logOuts.push({ sent: [...this.sent, this.responseType, this.timeout], end });
+  }
+}
 
 const never = () => Promise.reject(new Error('the demo has no place on a live site'));
 type Load = (
@@ -39,6 +65,9 @@ beforeEach(() => {
     '/config.json': () => json({ clusterName: 'zephyr' }),
     '/api/v1/me': () => json({ user: 'akim', role: 'viewer' }),
   };
+  loggedOut = { status: 200, response: { message: 'Logged out' } };
+  logOuts = [];
+  vi.stubGlobal('XMLHttpRequest', LogOutRequest);
   vi.stubGlobal(
     'fetch',
     // The tools of the site do not answer, unless a test says so.
@@ -51,6 +80,7 @@ afterEach(() => {
   reactEnv.IS_REACT_ACT_ENVIRONMENT = true;
   act(() => root.unmount());
   document.body.replaceChildren();
+  document.title = '';
   window.history.replaceState(null, '', '/');
   localStorage.clear();
   vi.useRealTimers();
@@ -196,5 +226,76 @@ describe('a live site that starts', () => {
     expect(screen.getByRole('main')).toHaveTextContent(/Reload the page to try again\.$/);
     expect(error).toHaveBeenCalledWith(gone);
     expect(screen.queryByRole('navigation')).toBeNull();
+  });
+});
+
+describe('Log out', () => {
+  const click = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /akim/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Log out' }));
+  };
+
+  it('asks as the packs do, once, with nothing else on its way', async () => {
+    live();
+    await sidebar();
+    vi.mocked(fetch).mockClear();
+    await click();
+    await click();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(logOuts.map(({ sent }) => sent)).toEqual([
+      ['GET', '/', true, 'logout', 'logout', ['X-BlueBanquise-Logout', '1'], 'json', 10_000],
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+    // Until the browser has forgotten the login, the app stays.
+    expect(await sidebar()).toBeInTheDocument();
+    expect(screen.queryByText(/does not answer/)).toBeNull();
+  });
+
+  it('then shows a page of its own, where nothing is asked any more', async () => {
+    window.history.replaceState(null, '', '/hosts?state=error');
+    live();
+    await sidebar();
+    await click();
+    vi.mocked(fetch).mockClear();
+    const said: (string | null)[] = [];
+    const watch = new MutationObserver(() => said.push(document.body.textContent));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    logOuts[0]!.end();
+    const title = await screen.findByRole('heading', { level: 1, name: 'You are logged out' });
+    watch.disconnect();
+    expect(title).toHaveFocus();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(document.body).not.toHaveTextContent('zephyr');
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
+    expect(document.title).toBe('Logged out');
+    expect(said.join()).not.toContain('no longer accepted');
+    // "Log in" loads the page where the reader was.
+    expect(window.location.pathname + window.location.search).toBe('/hosts?state=error');
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fetch).not.toHaveBeenCalled();
+    // Neither the session nor the source goes on behind the page.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['no answer comes', { status: 0, response: null }],
+    ['the server fails', { status: 502, response: { error: 'Bad gateway' } }],
+    ['the page came back, so for the login of the reader', { status: 200, response: null }],
+    ['an error says the words', { status: 502, response: { message: 'Logged out' } }],
+  ])('does not claim it when %s, and asks nothing more', async (_, given) => {
+    loggedOut = given;
+    live();
+    await sidebar();
+    await click();
+    vi.mocked(fetch).mockClear();
+    logOuts[0]!.end();
+    const title = await screen.findByRole('heading', { name: 'Log out was not confirmed' });
+    expect(title).toHaveFocus();
+    expect(screen.getByRole('main')).toHaveTextContent('this browser may still have your login');
+    expect(screen.getByRole('button', { name: 'Back to BBUI' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(document.title).toBe('Log out not confirmed');
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
