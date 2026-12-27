@@ -1,5 +1,10 @@
 import { JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
+import type { Can } from '../../data/source';
 import type { Stage } from './types';
+
+/** Whether there is a store: without one, what needs it is absent, and a link to it opens Now. */
+type HasStore = Pick<Can, 'store'>;
+const WITH_STORE: HasStore = { store: true };
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
 export const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
@@ -7,7 +12,8 @@ export const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
 export type OperationsTab = (typeof OPERATIONS_TABS)[number];
 
 /** The tab a `tab` parameter, or a tab change, names: anything unknown, or none, is the first. */
-export function tabOf(tab: string | null): OperationsTab {
+export function tabOf(tab: string | null, { store } = WITH_STORE): OperationsTab {
+  if (!store) return OPERATIONS_TABS[0];
   return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
@@ -104,6 +110,14 @@ const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const satisfi
 const NOW_WHO = ['all', 'mine', 'unclaimed'] as const;
 const NOW_GROUPS = ['cause', 'person', 'rack'] as const;
 
+/** The stages of Now, in order: Taken and Back today are what the store says. */
+export const nowStages = ({ store }: HasStore): readonly Stage[] =>
+  store ? NOW_STAGES : NOW_STAGES.filter((s) => s !== 'taken' && s !== 'back');
+
+/** What Now can group its rows by: a person holds a node by a claim, which the store keeps. */
+export const nowGroups = ({ store }: HasStore): readonly NowFilters['groupby'][] =>
+  store ? NOW_GROUPS : NOW_GROUPS.filter((g) => g !== 'person');
+
 export interface NowFilters {
   stage: Stage | null;
   who: (typeof NOW_WHO)[number];
@@ -120,16 +134,16 @@ export interface NowFilters {
 }
 
 /** The Now tab's filters: a value this does not read is the filter's default, never an error. */
-export function nowParams(params: URLSearchParams): NowFilters {
+export function nowParams(params: URLSearchParams, can = WITH_STORE): NowFilters {
   const stage = params.get('stage');
   const who = params.get('who');
   const groupby = params.get('groupby');
   return {
-    stage: NOW_STAGES.find((s) => s === stage) ?? null,
-    who: NOW_WHO.find((w) => w === who) ?? NOW_WHO[0],
-    groupby: NOW_GROUPS.find((g) => g === groupby) ?? NOW_GROUPS[0],
+    stage: nowStages(can).find((s) => s === stage) ?? null,
+    who: (can.store && NOW_WHO.find((w) => w === who)) || NOW_WHO[0],
+    groupby: nowGroups(can).find((g) => g === groupby) ?? NOW_GROUPS[0],
     q: params.get('q') ?? '',
-    sinceVisit: params.get('since') === 'visit',
+    sinceVisit: can.store && params.get('since') === 'visit',
     issue: params.get('issue') || null,
   };
 }

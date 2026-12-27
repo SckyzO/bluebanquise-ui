@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -7,6 +7,7 @@ import {
   down,
   firing,
   hang,
+  hostDetail,
   HOSTS,
   json,
   absent,
@@ -15,10 +16,12 @@ import {
   QUERY,
   RANGE,
   refuse,
+  routesOf,
   SILENCES,
   SLURM_JOBS,
   SUMMARIES,
   summaryNow,
+  SUPERVISION_HOSTS,
   type Answer,
 } from '../live/fixtures/site';
 import {
@@ -26,8 +29,11 @@ import {
   ALL_DOWN,
   flat,
   forbidden,
+  maintenances,
   notFound,
+  oldPass,
   openLive,
+  OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,
   PROMETHEUS_DOWN,
@@ -87,14 +93,9 @@ describe('the overview of a live site', () => {
     expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
-    for (const [title, part] of [
-      ['Operations', 'the details of each host'],
-      ['Activity', 'Loki'],
-    ] as const) {
-      expect(screen.getByRole('region', { name: title })).toHaveTextContent(
-        `Not connected yetThis card needs ${part}. It comes with a next version.`
-      );
-    }
+    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent(
+      'Not connected yetThis card needs Loki. It comes with a next version.'
+    );
     expectNoNone();
   });
 
@@ -637,9 +638,6 @@ describe('the recent actions of a pack that gives no summary', () => {
   });
 });
 
-/** For a test that plays an outage and its end: over 3 s on a slow machine. */
-const OUTAGE_TIMEOUT = 15_000;
-
 describe.each(BOTH)('a Supervision silent since the page opened, as %s', (role) => {
   const silent = { [SUMMARIES.supervision]: down };
 
@@ -806,8 +804,210 @@ describe('the watch list before the host list has answered', () => {
     await pass(40 * SECOND);
     expect(sidebarLink('No host data yet')).toBeInTheDocument();
     answers[HOSTS] = () => json(hosts);
-    await pass(60 * SECOND);
+    await pass(31 * SECOND);
     expect(tile('Hosts OK')).toHaveTextContent('6 / 6');
     expect(screen.queryByText('Watch list')).toBeNull();
   });
+});
+
+describe('the two tiles of Operations', () => {
+  const card = (label: string) => screen.getByText(label).closest('a')!;
+  const ofHosts = (asked: string[]) =>
+    asked.filter((path) => path.startsWith(`${SUPERVISION_HOSTS}/`));
+
+  it.each(['operator', 'viewer'] as const)(
+    'count the open issues and the maintenances, as %s',
+    async (role) => {
+      await openLive('/', {}, role);
+      expect(card('Issues')).toHaveTextContent(/^Issues33 nodes, oldest 3 h 55 \(c018\)$/);
+      expect(card('Issues')).toHaveAttribute('href', '/operations?stage=detected');
+      // The details are not read here: no start to give.
+      expect(card('In maintenance')).toHaveTextContent(/^In maintenance1 node$/);
+      expect(card('In maintenance')).toHaveAttribute('href', '/operations?stage=maintenance');
+      expect([...card('Issues').closest('[style*="--kpi-grid-cols-"]')!.children]).toHaveLength(2);
+      for (const gone of ['Issues, nobody on it', 'Back in production today']) {
+        expect(screen.queryByText(gone)).toBeNull();
+      }
+      expect(main()).not.toHaveTextContent(/nobody|Planned|Nothing new|In the last 24 hours/);
+      // The tiles are the way there: no link above them.
+      expect(within(main()).queryByRole('link', { name: 'Operations' })).toBeNull();
+    }
+  );
+
+  it.each([
+    ['Issues', '?stage=detected'],
+    ['In maintenance', '?stage=maintenance'],
+  ])('lead to Operations from %s, which the keyboard reaches', async (label, search) => {
+    const { router } = await openLive('/');
+    const tile = card(label);
+    act(() => tile.focus());
+    expect(tile).toHaveFocus();
+    expect(tile.tabIndex).toBe(0);
+    // What Enter does on a link that has the focus.
+    fireEvent.click(tile);
+    expect(router.state.location).toMatchObject({ pathname: '/operations', search });
+  });
+
+  it('count the nodes in maintenance, whatever Now has read of them', async () => {
+    const by = { c212: 'jdoe', c401: 'jdoe', c402: 'alice' };
+    const { router } = await openLive('/', maintenances(by));
+    expect(card('In maintenance')).toHaveTextContent(/^In maintenance3 nodes$/);
+    await act(() => router.navigate('/operations'));
+    await pass(5 * SECOND);
+    await act(() => router.navigate('/'));
+    await pass(SECOND);
+    expect(card('In maintenance')).toHaveTextContent(
+      /^In maintenance3 nodesoldest since .+ \(c\[212,401\]\)$/
+    );
+  });
+
+  it('count them while the worker of Supervision is stuck, and say that its data is old', async () => {
+    const site = maintenances({ c212: 'jdoe', c401: 'jdoe', c402: 'alice' });
+    const stuck = oldPass(site[SUMMARIES.supervision]);
+    await openLive('/', { ...site, [SUMMARIES.supervision]: stuck });
+    expect(card('In maintenance')).toHaveTextContent(
+      /^In maintenance3 nodesSupervision data is stale$/
+    );
+  });
+
+  it('give the oldest maintenance once Now has read them all', async () => {
+    const detail = { [routesOf('c212').detail]: () => json(hostDetail('c212', 'jdoe')) };
+    const { router } = await openLive('/operations', detail);
+    await act(() => router.navigate('/'));
+    await pass(SECOND);
+    expect(card('In maintenance')).toHaveTextContent(
+      /^In maintenance1 nodeoldest since .+ \(c212\)$/
+    );
+  });
+
+  it.each([
+    ['Alertmanager', { [ALERTS]: hang }, false],
+    ['Supervision', { [SUMMARIES.supervision]: hang }, true],
+    ['the host list', { [HOSTS]: hang }, true],
+  ])('give no zero while %s is still to answer', async (source, waiting, both) => {
+    const idle = { state: 'ok', text: 'idle' } as const;
+    const ok = { state: 'ok', text: 'ok' } as const;
+    await openLive('/', {
+      [ALERTS]: () => json([]),
+      [SUMMARIES.supervision]: () =>
+        json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle, c212: idle })),
+      ...waiting,
+    });
+    const none = `No data yetNo answer yet from ${source}.`;
+    expect(card('Issues')).toHaveTextContent(`Issues${none}`);
+    expect(card('In maintenance')).toHaveTextContent(
+      both ? `In maintenance${none}` : 'In maintenance0 nodes'
+    );
+  });
+
+  describe('once a source goes quiet', () => {
+    const idle = { state: 'ok', text: 'idle' } as const;
+    const ok = { state: 'ok', text: 'ok' } as const;
+    const quiet: Record<string, Answer> = {
+      [ALERTS]: () => json([]),
+      [SUMMARIES.supervision]: () =>
+        json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+      // c212 stays drained.
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle })),
+    };
+    const noDrain = {
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle, c212: idle })),
+    };
+
+    it.each([
+      ['Slurm', {}, { [SUMMARIES.slurm]: down }, false],
+      [
+        'Supervision',
+        noDrain,
+        { [SUMMARIES.supervision]: oldPass(quiet[SUMMARIES.supervision]) },
+        true,
+      ],
+      ['Alertmanager', noDrain, ALERTMANAGER_DOWN, false],
+    ])(
+      'give no zero for %s',
+      async (source, first, then, both) => {
+        const { answers } = await openLive('/', { ...quiet, ...first });
+        Object.assign(answers, then);
+        await pass(130 * SECOND);
+        const stale = `Stale${source} data is stale`;
+        expect(card('Issues')).toHaveTextContent(`Issues${stale}`);
+        expect(card('In maintenance')).toHaveTextContent(
+          both ? `In maintenance${stale}` : 'In maintenance0 nodes'
+        );
+      },
+      OUTAGE_TIMEOUT
+    );
+
+    it(
+      'keep their zero on the return to a hidden tab, until it has been silent twice',
+      async () => {
+        const { answers, hide } = await openLive('/', { ...quiet, ...noDrain });
+        act(() => hide(true));
+        // In short steps: act takes the many frames of a chart's animation for a loop of updates.
+        for (let i = 0; i < 30; i++) await pass(10 * SECOND);
+        Object.assign(answers, PACKS_DOWN);
+        act(() => hide(false));
+        const said = [];
+        for (let s = 0; s <= 45; s++) {
+          said.push(card('Issues').textContent);
+          await pass(SECOND);
+        }
+        const last = said.lastIndexOf('Issues0no issue');
+        expect(said.slice(0, last + 1).every((text) => text === 'Issues0no issue')).toBe(true);
+        expect(last).toBeGreaterThan(25);
+        expect(last).toBeLessThanOrEqual(35);
+        expect(said.at(-1)).toBe('IssuesStaleSlurm data is stale');
+      },
+      OUTAGE_TIMEOUT
+    );
+
+    it(
+      'say that the count is without it',
+      async () => {
+        const { answers } = await openLive('/');
+        expect(card('Issues')).not.toHaveTextContent('stale');
+        answers[SUMMARIES.slurm] = down;
+        await pass(130 * SECOND);
+        expect(card('Issues')).toHaveTextContent(
+          /^Issues33 nodes, oldest .+ \(c018\)Slurm data is stale$/
+        );
+        expect(card('In maintenance')).toHaveTextContent(/^In maintenance1 node$/);
+      },
+      OUTAGE_TIMEOUT
+    );
+
+    it('say it too of one that never answered', async () => {
+      await openLive('/', { [SUMMARIES.slurm]: hang });
+      expect(card('Issues')).toHaveTextContent(
+        /^Issues33 nodes, oldest .+ \(c018\)No answer yet from Slurm\.$/
+      );
+    });
+  });
+
+  it('say that there is no issue once all have answered', async () => {
+    const idle = { state: 'ok', text: 'idle' } as const;
+    const ok = { state: 'ok', text: 'ok' } as const;
+    await openLive('/', {
+      [ALERTS]: () => json([]),
+      [SUMMARIES.supervision]: () =>
+        json(summaryNow('supervision', { c017: ok, c212: ok, c330: ok })),
+      [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: idle, c212: idle })),
+    });
+    expect(card('Issues')).toHaveTextContent(/^Issues0no issue$/);
+  });
+
+  it(
+    'ask for no host, whatever is in maintenance',
+    async () => {
+      const names = Array.from({ length: 100 }, (_, i) => `n${String(i + 1).padStart(3, '0')}`);
+      const crowd = maintenances(Object.fromEntries(names.map((n) => [n, 'alice'])));
+      const { asked } = await openLive('/', crowd);
+      expect(card('In maintenance')).toHaveTextContent(/^In maintenance101 nodes$/);
+      await pass(3 * 60 * SECOND);
+      expect(asked.filter((path) => path === SUMMARIES.supervision).length).toBeGreaterThan(5);
+      expect(ofHosts(asked)).toEqual([]);
+    },
+    OUTAGE_TIMEOUT
+  );
 });

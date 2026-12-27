@@ -4,9 +4,6 @@
 import type { OperationConsole } from '../../data/wire';
 import type { SimHost } from '../world';
 
-// The log of a host is one file, and keeps its inode until it is rotated.
-const INODE = 1;
-
 /**
  * The console of a host since the `offset` and `inode` of an answer. The whole log, as far back as
  * it is kept, without them, for another log, and for an offset this one does not hold: past its
@@ -21,14 +18,15 @@ export function consoleWire(
   // Offsets count bytes, and a character may take several.
   const bytes = new TextEncoder().encode(text);
   const offset = h.consoleDropped + bytes.length;
+  const inode = h.consoleInode;
   if (
     since === undefined ||
-    since.inode !== INODE ||
+    since.inode !== inode ||
     since.offset > offset ||
     since.offset < h.consoleDropped
   ) {
-    return { offset, inode: INODE, reset: true, text };
+    return { offset, inode, reset: true, text };
   }
   const added = new TextDecoder().decode(bytes.subarray(since.offset - h.consoleDropped));
-  return { offset, inode: INODE, reset: false, text: added };
+  return { offset, inode, reset: false, text: added };
 }

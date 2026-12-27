@@ -2,7 +2,20 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
-import type { Alert, ClusterEvent, Host, HostDetail, PackId, ProbeResult, Snapshot } from './model';
+import type {
+  Alert,
+  ClusterEvent,
+  Host,
+  HostDetail,
+  Maintenance,
+  PackId,
+  ProbeResult,
+  ReadState,
+  Snapshot,
+} from './model';
+import { refusalText } from './noData';
+import { holds } from './normalize/parts';
+import { isInstalled } from './packs';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -10,32 +23,51 @@ export interface HostInput {
   alerts: Alert[];
   events: ClusterEvent[];
   sources: Snapshot['sources'];
-  /** Whether the alerts answered, and when: the tile of Alertmanager waits for its silences too. */
-  reads: Pick<Snapshot['reads'], 'alerts'>;
+  /**
+   * Whether the alerts answered, and when: the tile of Alertmanager waits for its silences too. And
+   * whether Slurm gave its nodes: its tile has an age from a summary that names none.
+   */
+  reads: Pick<Snapshot['reads'], 'alerts' | 'slurmSummary'>;
   /** The snapshot's time, ms: how old a record is reads against it, never the wall clock. */
   now: number;
 }
 
 /**
  * What the production rules read of a host: its summary, and the time of each pack's data. Narrow
- * on purpose, so a page that holds a `Host` and no detail (Now) can ask them too.
+ * on purpose, so a page that holds a `Host` and no detail (Now) can ask them too. Without `reads`,
+ * a summary of Slurm that names no host reads as one that does not list this one.
  */
-export type ProductionInput = { detail: Pick<HostDetail, 'host'>; sources: Snapshot['sources'] };
+export type ProductionInput = {
+  detail: Pick<HostDetail, 'host'>;
+  sources: Snapshot['sources'];
+  reads?: Pick<Snapshot['reads'], 'slurmSummary'>;
+};
 
 /** What a rule reads of a host's whole detail, with the time of each pack's data. */
-export type HostDetailInput = Pick<HostInput, 'detail' | 'sources'>;
+export type HostDetailInput = Pick<HostInput, 'detail' | 'sources'> &
+  Pick<ProductionInput, 'reads'>;
+
+/**
+ * The time of what a pack last said of the host, else why there is none: Supervision has never
+ * probed it, or does not watch it. null while the pack has not answered.
+ */
+export type LastData = number | 'neverProbed' | 'notWatched' | null;
 
 export type Production =
   | { state: 'in' }
   | { state: 'out'; toHandle: number }
-  | { state: 'unknown'; pack: 'supervision' | 'slurm' };
+  /** `pack` is the one whose silence leaves it unknown; null when no pack speaks of the host. */
+  | { state: 'unknown'; pack: 'supervision' | 'slurm' | null };
 
 /**
  * A pack says nothing fresh of the host: it answers `unknown` for it (its data is older than three
- * refresh periods), or it never answered and has no summary, so no key on the host and a tile with
- * asOf 0. A Slurm that never answered is stale on every host: nothing tells its nodes apart.
+ * refresh periods), or it never answered, so a tile with asOf 0 and, but for Supervision, no key on
+ * the host. A Slurm that never answered, or whose summary names no host yet, is stale on every host:
+ * nothing tells its nodes apart. A pack the site does not have is never stale.
  */
-export function isStale({ detail, sources }: ProductionInput, pack: PackId): boolean {
+export function isStale({ detail, sources, reads }: ProductionInput, pack: PackId): boolean {
+  if (!isInstalled(sources[pack])) return false;
+  if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return true;
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
@@ -62,6 +94,20 @@ export function inMaintenance(host: Host): boolean {
 }
 
 /**
+ * What follows "in maintenance", less what Supervision does not say: " since 09:30 UTC by jdoe",
+ * " by jdoe", or nothing.
+ */
+export function maintenanceTail(
+  { since, by }: Pick<Maintenance, 'since' | 'by'>,
+  when: (t: number) => string
+): string {
+  return `${since === null ? '' : ` since ${when(since)}`}${by === '' ? '' : ` by ${by}`}`;
+}
+
+/** How many hosts in maintenance a live site reads, the first by name: each takes two requests. */
+export const MAINTENANCE_MAX = 100;
+
+/**
  * The states that have an item in the Actions menu: a latched error, a Slurm drain or down, a
  * maintenance. A pack with no fresh data counts nothing: its state is unknown.
  */
@@ -79,15 +125,18 @@ export function toHandle(input: ProductionInput): number {
 /** Operation is not part of it: a host powered off fails its SSH check, so Supervision says it. */
 export function productionOf(input: ProductionInput): Production {
   const { packs } = input.detail.host;
+  const watched = isInstalled(input.sources.supervision);
   const out = (pack: 'supervision' | 'slurm') =>
     !isStale(input, pack) && (packs[pack] === 'maintenance' || packs[pack] === 'error');
   if (out('supervision') || out('slurm')) return { state: 'out', toHandle: toHandle(input) };
   // Supervision vouches for every host: stale, or silent on this one, the state is unknown.
-  if (isStale(input, 'supervision') || packs.supervision !== 'ok') {
+  if (watched && (isStale(input, 'supervision') || packs.supervision !== 'ok')) {
     return { state: 'unknown', pack: 'supervision' };
   }
   // A host that fresh Slurm data does not list is not a Slurm node.
   if (isStale(input, 'slurm')) return { state: 'unknown', pack: 'slurm' };
+  // On a site without Supervision, Slurm alone tells, and only of its nodes.
+  if (!watched && packs.slurm === undefined) return { state: 'unknown', pack: null };
   return { state: 'in' };
 }
 
@@ -101,9 +150,8 @@ export function leftProductionAt(input: HostInput): number | null {
   const { host, supervision } = input.detail;
   const marks: number[] = [];
   if (!isStale(input, 'supervision')) {
-    if (inMaintenance(host) && supervision.maintenance !== null) {
-      marks.push(supervision.maintenance.since);
-    }
+    const since = supervision?.maintenance?.since ?? null;
+    if (inMaintenance(host) && since !== null) marks.push(since);
     const errorAt = productionOf(input).state === 'out' ? latchedAt(input.events) : null;
     if (errorAt !== null) marks.push(errorAt);
   }
@@ -114,13 +162,38 @@ export function leftProductionAt(input: HostInput): number | null {
   return marks.length === 0 ? null : Math.min(...marks);
 }
 
+type Listed = Pick<Host, 'packs'>;
+
+/** A 404 of one route of a host that the summary lists says nothing of that: the summary wins. */
+const notWatched = ({ packs }: Listed, { failure }: ReadState) =>
+  failure?.kind === 'absent' && packs.supervision === undefined;
+
 /**
  * The time of what a pack says of the host, fresh or not: Supervision's last pass on it, as
- * Supervision has no read time of its own, else the time of the pack's data; null when it never
- * answered.
+ * Supervision has no read time of its own, else the time of the pack's data.
  */
-export function dataAt({ detail, sources }: HostDetailInput, pack: PackId): number | null {
-  return pack === 'supervision' ? detail.supervision.lastProbe : sources[pack].asOf || null;
+export function dataAt({ detail, sources, reads }: HostDetailInput, pack: PackId): LastData {
+  if (pack === 'supervision') {
+    if (detail.supervision !== null) return detail.supervision.lastProbe ?? 'neverProbed';
+    return notWatched(detail.host, detail.reads.supervision) ? 'notWatched' : null;
+  }
+  if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return null;
+  return sources[pack].asOf || null;
+}
+
+const NOT_WATCHED = 'Supervision does not watch this host';
+const noDataFrom = (name: string) => `No data yet from ${name}`;
+
+/**
+ * Why there is nothing of what Supervision says of the host, in the place of it: `read` is the read
+ * of it that gave nothing.
+ */
+export function noHostDataText(host: Listed, read: ReadState): string {
+  if (notWatched(host, read)) return NOT_WATCHED;
+  const { failure } = read;
+  // The message of a 404 says that the pack does not have the host, which its summary lists.
+  if (!holds(failure) || failure.kind === 'absent') return noDataFrom(PACK_NAMES.supervision);
+  return refusalText(failure, PACK_NAMES.supervision) ?? failure.message;
 }
 
 /**
@@ -131,16 +204,15 @@ export function dataAt({ detail, sources }: HostDetailInput, pack: PackId): numb
  */
 export function noFreshData(
   pack: PackId,
-  since: number | null,
+  since: LastData,
   when: (t: number) => string,
   form: 'sentence' | 'title' = 'sentence'
 ): string {
   const name = PACK_NAMES[pack];
   const title = form === 'title';
-  if (since === null) {
-    if (pack === 'supervision') return title ? `${name}: never probed` : 'Never probed';
-    return title ? `${name}: no data yet` : `No data yet from ${name}`;
-  }
+  if (since === null) return title ? `${name}: no data yet` : noDataFrom(name);
+  if (since === 'neverProbed') return title ? `${name}: never probed` : 'Never probed';
+  if (since === 'notWatched') return title ? `${name}: does not watch this host` : NOT_WATCHED;
   const at = pack === 'supervision' ? `, last pass at ${when(since)}` : ` since ${when(since)}`;
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
 }
@@ -160,8 +232,8 @@ export interface ProductionStep {
   state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
   /** Why a blocked step cannot be done yet. */
   blockedBy?: string;
-  /** The pack that has no fresh data for an unknown step, and the time of its last data. */
-  stale?: { pack: 'supervision' | 'slurm'; since: number | null };
+  /** The pack that says nothing of the host for an unknown step, and the time of its last data. */
+  stale?: { pack: 'supervision' | 'slurm'; since: LastData };
   /** The record step once done: the record that did it. */
   record?: ProductionRecord;
   /** The probe step failed: the checks the last pass found failing. */
@@ -184,7 +256,7 @@ export const SLURM_UP = ['idle', 'mix', 'alloc'];
  */
 export function productionRecord(input: HostInput): ProductionRecord | null {
   const left = leftProductionAt(input) ?? input.now - RECORD_WINDOW_MS;
-  const { notes, logbook } = input.detail.store;
+  const { notes, logbook } = input.detail.store ?? { notes: [], logbook: [] };
   const records: ProductionRecord[] = [
     ...notes.map(({ text, by, at }) => ({ kind: 'note' as const, text, by, at })),
     ...logbook.map(({ text, by, at }) => ({ kind: 'logbook' as const, text, by, at })),
@@ -197,24 +269,41 @@ export function productionRecord(input: HostInput): ProductionRecord | null {
   return newest;
 }
 
+/** A host Supervision watches, or one it has said nothing fresh of: then it may well watch it. */
+function hasSupervisionStep(input: HostInput): boolean {
+  if (!isInstalled(input.sources.supervision)) return false;
+  return input.detail.host.packs.supervision !== undefined || isStale(input, 'supervision');
+}
+
+/**
+ * Every one of `ids` that the list has is done: what a step waits for. A step that is not there
+ * blocks nothing.
+ */
+export function noneLeft(steps: readonly ProductionStep[], ...ids: StepId[]): boolean {
+  return steps.every((s) => !ids.includes(s.id) || s.state === 'done');
+}
+
 /** A node Slurm lists, or whose Slurm says nothing fresh: then it may well be one. */
 function hasSlurmStep(input: HostInput): boolean {
+  if (!isInstalled(input.sources.slurm)) return false;
   return input.detail.host.slurm !== null || isStale(input, 'slurm');
 }
 
 /**
- * The steps of the way back, each computed from the state: done when its target holds. On a Slurm
- * node, Drain, the record, the probes, the acknowledge, the end of maintenance and Resume; with
- * no Slurm, the four in the middle. Neither Drain nor the record gates another step.
+ * The steps of the way back, each computed from the state: done when its target holds. Drain, the
+ * record, the probes, the acknowledge, the end of maintenance and Resume, less what the host does
+ * not have: Drain and Resume outside Slurm, the record on a source without a store, the three in the
+ * middle where Supervision does not watch the host. Neither Drain nor the record gates another step.
  */
 export function productionSteps(input: HostInput): ProductionStep[] {
   const { host, supervision } = input.detail;
   const record = productionRecord(input);
   const steps: ProductionStep[] = [];
 
-  // A step on a pack with no fresh data is unknown: not done, not blocked.
+  // A step on a pack with no fresh data, or on a host that Supervision has not given yet, is
+  // unknown: not done, not blocked.
   const unknown = (id: StepId, pack: 'supervision' | 'slurm'): ProductionStep | null =>
-    isStale(input, pack)
+    isStale(input, pack) || (pack === 'supervision' && supervision === null)
       ? { id, state: 'unknown', stale: { pack, since: dataAt(input, pack) } }
       : null;
 
@@ -225,63 +314,77 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     );
   }
 
-  steps.push(
-    record !== null
-      ? { id: 'record', state: 'done', record }
-      : {
-          id: 'record',
-          state: 'todo',
-          ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
-        }
-  );
+  // No record on a source without a store: nothing could write it.
+  if (input.detail.store !== null) {
+    steps.push(
+      record !== null
+        ? { id: 'record', state: 'done', record }
+        : {
+            id: 'record',
+            state: 'todo',
+            ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
+          }
+    );
+  }
 
-  // What a step waits for is read by id: the record and Drain are never among them.
-  const doneBefore = (...ids: StepId[]) =>
-    ids.every((id) => steps.find((s) => s.id === id)?.state === 'done');
+  if (hasSupervisionStep(input)) {
+    // Nothing read passes nothing.
+    const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
+    const passing = probes.length > 0 && probes.every((p) => p.ok === true);
+    // A pass from before the repair proves nothing: from before the record, or, on a source without
+    // a store, from before the maintenance, during which the loop probes nothing. No pass is later
+    // than a start that Supervision has not said.
+    const noStore = input.detail.store === null;
+    const unrecorded = noStore && inMaintenance(host);
+    const start = supervision?.maintenance?.since ?? null;
+    const from = unrecorded ? (start ?? Infinity) : (record?.at ?? -Infinity);
+    const counts = lastProbe !== null && lastProbe > from;
+    const failing = probes.filter((p) => p.ok === false);
+    steps.push(
+      unknown('probe', 'supervision') ??
+        (unrecorded && start === null
+          ? { id: 'probe', state: 'unknown' }
+          : passing && counts
+            ? { id: 'probe', state: 'done' }
+            : counts && failing.length > 0
+              ? { id: 'probe', state: 'failed', failing }
+              : { id: 'probe', state: 'todo' })
+    );
 
-  const passing = supervision.probes.length > 0 && supervision.probes.every((p) => p.ok === true);
-  // A pass from before the record proves nothing.
-  const afterRecord =
-    supervision.lastProbe !== null && (record === null || supervision.lastProbe > record.at);
-  const failing = supervision.probes.filter((p) => p.ok === false);
-  steps.push(
-    unknown('probe', 'supervision') ??
-      (passing && afterRecord
-        ? { id: 'probe', state: 'done' }
-        : afterRecord && failing.length > 0
-          ? { id: 'probe', state: 'failed', failing }
-          : { id: 'probe', state: 'todo' })
-  );
+    // The list says it sooner, the answer on the host where the list was not read.
+    const latched = host.latched || supervision?.latched === true;
+    // Without a store a pass may be too old to count while nothing of it fails.
+    const why =
+      noStore && failing.length === 0
+        ? {}
+        : { blockedBy: 'Probes still fail: acknowledge once they pass.' };
 
-  steps.push(
-    unknown('ack', 'supervision') ??
-      (!host.latched
-        ? { id: 'ack', state: 'done' }
-        : doneBefore('probe')
-          ? { id: 'ack', state: 'todo' }
-          : {
-              id: 'ack',
-              state: 'blocked',
-              blockedBy: 'Probes still fail: acknowledge once they pass.',
-            })
-  );
+    steps.push(
+      unknown('ack', 'supervision') ??
+        (!latched
+          ? { id: 'ack', state: 'done' }
+          : noneLeft(steps, 'probe')
+            ? { id: 'ack', state: 'todo' }
+            : { id: 'ack', state: 'blocked', ...why })
+    );
 
-  steps.push(
-    unknown('endMaint', 'supervision') ??
-      (!inMaintenance(host)
-        ? { id: 'endMaint', state: 'done' }
-        : doneBefore('probe', 'ack')
-          ? { id: 'endMaint', state: 'todo' }
-          : {
-              id: 'endMaint',
-              state: 'blocked',
-              blockedBy:
-                'Once the probes pass and the error is acknowledged: the loop takes the host back at once.',
-            })
-  );
+    steps.push(
+      unknown('endMaint', 'supervision') ??
+        (!inMaintenance(host)
+          ? { id: 'endMaint', state: 'done' }
+          : noneLeft(steps, 'probe', 'ack')
+            ? { id: 'endMaint', state: 'todo' }
+            : {
+                id: 'endMaint',
+                state: 'blocked',
+                blockedBy:
+                  'Once the probes pass and the error is acknowledged: the loop takes the host back at once.',
+              })
+    );
+  }
 
   if (hasSlurmStep(input)) {
-    const clear = doneBefore('probe', 'ack', 'endMaint');
+    const clear = noneLeft(steps, 'probe', 'ack', 'endMaint');
     steps.push(
       unknown('resume', 'slurm') ??
         (clear
@@ -292,15 +395,6 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     );
   }
   return steps;
-}
-
-/**
- * Names in a sentence: "Probe now, End maintenance and Resume", "alice and mlefevre".
- */
-export function joinNames(names: string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /**

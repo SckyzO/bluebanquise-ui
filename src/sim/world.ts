@@ -59,6 +59,8 @@ export interface SimHost {
   console: string[];
   /** Bytes of the console log before `console`: the lines the cap has dropped, line feeds included. */
   consoleDropped: number;
+  /** The inode of the console log: another one in a world made later, whose log starts again. */
+  consoleInode: number;
   /** When the last boot of the host ended, ms since 1970. */
   upAt: number;
   /** The last Xid of each GPU, 0 for none: one per GPU, empty on a host with no GPU. */
@@ -349,6 +351,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
       },
       console: [],
       consoleDropped: 0,
+      consoleInode: Math.floor(now / 1000),
       upAt:
         day -
         (1 + Math.floor(hash(i, 13, 0) * 29)) * 86_400_000 -

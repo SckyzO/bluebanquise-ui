@@ -10,8 +10,9 @@ import type { Clock } from './clock';
  */
 export const REFUSED_WAIT_MS = 600_000;
 /**
- * How long a pack or the federator that gives no headers in time is left alone. It may have opened
- * that window too, but most often it only hangs, and its data is wanted back sooner.
+ * How long a pack or the federator that gives no headers in time is left alone, or one route of it
+ * (packs.ts). It may have opened that window too, but most often it only hangs, and its data is
+ * wanted back sooner.
  */
 export const HUNG_WAIT_MS = 120_000;
 /**

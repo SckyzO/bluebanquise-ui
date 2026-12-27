@@ -221,6 +221,16 @@ describe('OperationsTiles', () => {
     expectTile('Issues, nobody on it', '0', 'no issue');
   });
 
+  it('with an old Slurm, no issue is no zero', () => {
+    const snapshot = makeSnapshot();
+    const slurm = { ...snapshot.sources.slurm, asOf: NOW - HOUR };
+    const sources = { ...snapshot.sources, slurm };
+    renderTiles('operator', fakeSource({ ...snapshot, sources }).source);
+    expectTile('Issues, nobody on it', 'Stale', 'Slurm data is stale');
+    // Supervision alone says who is in maintenance.
+    expectTile('In maintenance', '0', '0 nodes');
+  });
+
   it('the line shows the three counts of the mockup; the band keeps its four', () => {
     // One new issue on c001, c002 back an hour ago, and what others wrote: a note and two
     // maintenances started.

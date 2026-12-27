@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Needs } from './notConnected';
-import { MissingContext } from './site';
+import { MissingContext, ToolsContext } from './site';
 
 describe('Needs', () => {
   it('shows its children when nothing is missing, as in the demo', () => {
@@ -19,7 +19,6 @@ describe('Needs', () => {
   });
 
   it.each([
-    ['hostDetails', 'the details of each host'],
     ['loki', 'Loki'],
     ['slurmrestd', 'slurmrestd'],
   ] as const)('says that %s is not connected yet', (part, name) => {
@@ -36,18 +35,38 @@ describe('Needs', () => {
     expect(screen.queryByRole('heading')).toBeNull();
   });
 
+  it.each([
+    ['loki', 'Loki'],
+    ['slurmrestd', 'slurmrestd'],
+  ] as const)('promises nothing of %s on a site that has not set it up', (part, name) => {
+    // Whether BBUI has the code for it or not.
+    for (const missing of [[part], []]) {
+      const { unmount } = render(
+        <ToolsContext value={new Set()}>
+          <MissingContext value={missing}>
+            <Needs part={part} title="Jobs">
+              the card
+            </Needs>
+          </MissingContext>
+        </ToolsContext>
+      );
+      expect(screen.getByRole('region', { name: 'Jobs' })).toHaveTextContent(
+        `Not configuredThis card needs ${name}, which is not configured on this site.`
+      );
+      expect(screen.queryByText('the card')).toBeNull();
+      unmount();
+    }
+  });
+
   it('speaks of the page under a heading, and of the card under a title', () => {
     render(
-      <MissingContext value={['hostDetails']}>
-        <Needs part="hostDetails" heading="Operations" />
-        <Needs part="hostDetails" title="BlueBanquise packs" />
+      <MissingContext value={['loki']}>
+        <Needs part="loki" heading="Logs" />
+        <Needs part="loki" title="Activity" />
       </MissingContext>
     );
-    const needs = (what: string) =>
-      `This ${what} needs the details of each host. It comes with a next version.`;
-    expect(screen.getByRole('region', { name: 'BlueBanquise packs' })).toHaveTextContent(
-      needs('card')
-    );
+    const needs = (what: string) => `This ${what} needs Loki. It comes with a next version.`;
+    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent(needs('card'));
     expect(screen.getAllByText(/ needs /).map((p) => p.textContent)).toEqual([
       needs('page'),
       needs('card'),

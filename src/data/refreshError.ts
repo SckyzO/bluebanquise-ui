@@ -13,11 +13,15 @@ export function refreshErrorOf(...answers: Pick<RangeAnswer, 'series' | 'error'>
 }
 
 /**
- * Why a list that stays on screen is old, when no banner says it: the source answers, and not with
- * the list. null while the read works, before its first answer, and for a source that has gone
- * quiet.
+ * Why what stays on screen is old: null while the read works, and before its first answer. For a
+ * read of one host, whose silence no banner says.
  */
-export function readRefreshError({ asOf, failure }: ReadState, source: string): string | null {
-  if (asOf === null || !holds(failure) || isQuiet(failure)) return null;
+export function heldError({ asOf, failure }: ReadState, source: string): string | null {
+  if (asOf === null || !holds(failure)) return null;
   return refusalText(failure, source) ?? failure.message;
+}
+
+/** The same for a list whose banner says that its source has gone quiet: null for that. */
+export function readRefreshError(read: ReadState, source: string): string | null {
+  return read.failure !== null && isQuiet(read.failure) ? null : heldError(read, source);
 }

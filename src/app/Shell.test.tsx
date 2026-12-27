@@ -31,7 +31,7 @@ const router = (path: string) => createMemoryRouter(routes, { initialEntries: [p
 const AKIM: Me = { user: 'akim', role: 'viewer' };
 const JDOE: Me = { user: 'jdoe', role: 'operator' };
 const ALICE: Me = { user: 'alice', role: 'admin' };
-const PARTS: SitePart[] = ['hostDetails', 'loki', 'slurmrestd'];
+const PARTS: SitePart[] = ['loki', 'slurmrestd'];
 
 /**
  * The app as a live site starts it: nothing connected yet. `login` changes who is logged in, and
@@ -260,15 +260,12 @@ describe('the Shell of a live site', () => {
 });
 
 describe('a page whose source is not connected yet', () => {
-  it.each([
-    ['/operations', 'Operations', 'the details of each host'],
-    ['/logs', 'Logs', 'Loki'],
-  ])('%s says what it waits for, under its heading', (path, heading, source) => {
-    live(JDOE, path);
-    expect(within(main()).getByRole('heading')).toHaveTextContent(heading);
+  it('/logs says what it waits for, under its heading', () => {
+    live(JDOE, '/logs');
+    expect(within(main()).getByRole('heading')).toHaveTextContent('Logs');
     expect(within(main()).getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(main()).toHaveTextContent(
-      `Not connected yetThis page needs ${source}. It comes with a next version.`
+      'Not connected yetThis page needs Loki. It comes with a next version.'
     );
   });
 

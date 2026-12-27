@@ -7,6 +7,7 @@ import { jobsOnHosts } from '../../data/jobsOnHosts';
 import type { Board, Host, Silence, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { hostsOf, silencesOn } from '../../data/silences';
+import type { Can } from '../../data/source';
 import { HOUR } from '../../data/validate';
 import { formatDuration } from './age';
 import { holderNames } from './rows';
@@ -73,13 +74,17 @@ function whenOf(item: Item): Fact[] {
   return [{ kind: 'when', text }];
 }
 
-/** The partitions every node is in, and the running jobs on the nodes. None for no Slurm node. */
+/**
+ * The partitions every node is in, and the running jobs on the nodes, once Slurm has given its
+ * jobs. None for no Slurm node.
+ */
 function slurmOf(nodes: readonly Host[], hosts: readonly string[], snapshot: Snapshot): Fact[] {
   const first = nodes.find((h) => h.slurm !== null);
   if (first === undefined) return [];
   const facts: Fact[] = [];
   const partitions = first.partitions.filter((p) => nodes.every((h) => h.partitions.includes(p)));
   if (partitions.length > 0) facts.push({ kind: 'slurm', text: named('Partition', partitions) });
+  if (snapshot.reads.jobs.asOf === null) return facts;
   const { jobs, users } = jobsOnHosts(snapshot.jobs.running, hosts);
   const text =
     jobs.length === 0
@@ -99,11 +104,15 @@ function alsoOf(item: Item): Fact[] {
 /**
  * Who is on an item, by the rule of its Who column (`whoOf`): "mlefevre is on it", "alice and you
  * are on it", "alice, bob and 2 more are on it". Held by nobody: "started by jdoe" for a
- * maintenance whose detail is read, else "nobody on it".
+ * maintenance whose detail is read, else "nobody on it", or null without a store, which alone says
+ * who is.
  */
-function whoIsOn(item: Item, board: Board): string {
+export function whoIsOn(item: Item, board: Board, { store }: Pick<Can, 'store'>): string | null {
   const { holders, startedBy } = whoOf(item, item.hosts, board);
-  if (holders.length === 0) return startedBy === null ? 'nobody on it' : `started by ${startedBy}`;
+  if (holders.length === 0) {
+    if (startedBy !== null) return `started by ${startedBy}`;
+    return store ? 'nobody on it' : null;
+  }
   const one = holders.length === 1 && !holders[0].mine;
   return `${holderNames(holders)} ${one ? 'is' : 'are'} on it`;
 }
@@ -117,16 +126,19 @@ function elsewhereOf(
   items: readonly Item[],
   now: number,
   board: Board,
-  canRead: boolean
+  canRead: boolean,
+  can: Pick<Can, 'store'>
 ): Fact[] {
   const mine = new Set(item.hosts);
   const isDown = (i: Item) => [...i.signals.values()].some((s) => s.hostDown);
   const down = isDown(item);
   const others = items.filter(
-    // A node is in one item at most: the item that holds one of this one's nodes is this one. An
-    // alert of the same name can say that a host is down on one and something else on the other.
+    // A node is in one item at most: the item that holds one of this one's nodes is this one. Two
+    // alerts can say that a host is down, and one of the same name something else.
     (other) =>
-      other.cause === item.cause && isDown(other) === down && !other.hosts.some((h) => mine.has(h))
+      isDown(other) === down &&
+      (down || other.cause === item.cause) &&
+      !other.hosts.some((h) => mine.has(h))
   );
   return others.map((other): Fact => {
     // The cause's own label, which its nodes share, never the other item's title: a rack may name
@@ -135,8 +147,9 @@ function elsewhereOf(
     const label = canRead ? signal.label : signal.publicLabel;
     // No time of its own yet: no age to say, as on its row.
     const age = other.startIsFallback ? '' : `, for ${formatDuration(now - other.start)}`;
-    const who = whoIsOn(other, board);
-    return { kind: 'elsewhere', text: `${label} also on ${fold(other.hosts)}${age}, ${who}` };
+    const on = whoIsOn(other, board, can);
+    const who = on === null ? '' : `, ${on}`;
+    return { kind: 'elsewhere', text: `${label} also on ${fold(other.hosts)}${age}${who}` };
   });
 }
 
@@ -167,7 +180,7 @@ function silencesOf(
  * What the nodes of `item` have in common, in spec §6's order: where, when, Slurm, their other
  * signals, the same cause elsewhere, the silences on them. A kind gives no fact, or several.
  * `items` are every item of the snapshot; `canRead` is false for a viewer, who reads no free text;
- * `timeZone` is the Times zone the silences' ends are read in.
+ * `timeZone` is the Times zone the silences' ends are read in; `can`, whether there is a store.
  */
 export function factsOf(
   item: Item,
@@ -175,7 +188,8 @@ export function factsOf(
   items: readonly Item[],
   board: Board,
   canRead: boolean,
-  timeZone: string | undefined
+  timeZone: string | undefined,
+  can: Pick<Can, 'store'> = { store: true }
 ): Fact[] {
   const held = new Set(item.hosts);
   // In inventory order.
@@ -185,7 +199,7 @@ export function factsOf(
     ...whenOf(item),
     ...slurmOf(nodes, item.hosts, snapshot),
     ...alsoOf(item),
-    ...elsewhereOf(item, items, snapshot.now, board, canRead),
+    ...elsewhereOf(item, items, snapshot.now, board, canRead, can),
     ...silencesOf(item, snapshot, canRead, timeZone),
   ];
 }

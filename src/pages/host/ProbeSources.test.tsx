@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import type { ProbeConfig } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { ProbeSources } from './ProbeSources';
 
-const supervisionOf = (name: string) => createSimulatorSource().hostDetail(name)!.supervision;
+const supervisionOf = (name: string) =>
+  wholeDetail(createSimulatorSource().hostDetail(name)).supervision;
 
 function renderCard(name: string, change: Partial<ProbeConfig> = {}) {
   const { config, probes } = supervisionOf(name);

@@ -14,7 +14,7 @@ const SHAPE = {
 
 /**
  * One state of the node map drawn as a small mark, as NodeGrid draws it: color, fill and shape. For
- * a legend or a list that names the states. A candidate for Cosmos (docs/cosmos-ports.md).
+ * a legend or a list that names the states. Cosmos has one, of other sizes (docs/cosmos-ports.md).
  */
 export function StateMark({
   look,

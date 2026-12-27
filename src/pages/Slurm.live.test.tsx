@@ -122,6 +122,13 @@ describe.each([
   const open = (answers: Record<string, Answer> = {}) =>
     openLive('/slurm', { ...site, ...answers });
 
+  it('promises no job on a site that has not set up slurmrestd', async () => {
+    await openLive('/slurm', site, 'operator', undefined, []);
+    expect(panel('Jobs')).toHaveTextContent(
+      'Not configuredThis card needs slurmrestd, which is not configured on this site.'
+    );
+  });
+
   it('draws the nodes, the figures and the last actions, and no job', async () => {
     const { asked } = await open();
     expect(description()).toBe(PARTITIONS);

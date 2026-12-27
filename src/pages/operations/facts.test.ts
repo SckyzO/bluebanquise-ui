@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
+import { CAN_NOTHING } from '../../data/fixtures/can';
+import { readsAt } from '../../data/fixtures/snapshot';
 import { parseMatchers, type AlertMatcher } from '../../data/matchers';
 import type {
   Alert,
@@ -9,9 +11,11 @@ import type {
   HostDetail,
   Silence,
   SlurmJob,
+  Snapshot,
 } from '../../data/model';
 import { expand } from '../../data/nodeset';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
+import type { Can } from '../../data/source';
 import { type Fact, factsOf } from './facts';
 import { itemOfHost, itemsOf } from './issues';
 import {
@@ -41,6 +45,9 @@ interface Case {
   silences?: Silence[];
   jobs?: SlurmJob[];
   claims?: Claim[];
+  reads?: Snapshot['reads'];
+  /** What the source can do; everything when it is not set. */
+  can?: Can;
   /** The alert that says a host is down; the default one when it is not set. */
   hostDown?: AlertMatcher[];
   /** The nodes in maintenance, with their detail. */
@@ -67,6 +74,7 @@ function factsOn(node: string, c: Case, canRead = true): Fact[] {
     events: c.events ?? [],
     silences: c.silences ?? [],
     jobs: { running: c.jobs ?? [], pending: [] },
+    ...(c.reads && { reads: c.reads }),
     board,
   });
   const items = itemsOf(
@@ -76,7 +84,7 @@ function factsOn(node: string, c: Case, canRead = true): Fact[] {
     DEFAULT_OPERATIONS,
     c.hostDown ?? DEFAULT_CONFIG.alerts.hostDown
   );
-  return factsOf(itemOfHost(items, node)!, snapshot, items, board, canRead, ZONE);
+  return factsOf(itemOfHost(items, node)!, snapshot, items, board, canRead, ZONE, c.can);
 }
 
 const texts = (facts: Fact[]) => facts.map((f) => [f.kind, f.text]);
@@ -372,6 +380,49 @@ describe('factsOf', () => {
       'Node down also on c003, for 1 h, nobody on it',
     ]);
     expect(ofKind(factsOn('c002', c), 'elsewhere')).toEqual([]);
+  });
+
+  it('nodes down under two names are down elsewhere, whatever the name', () => {
+    const down = (name: string, host: string, since: number) => makeAlert({ name, host, since });
+    const c = {
+      hosts: makeHosts('c[001-002]'),
+      alerts: [
+        down('HostInstanceDown', 'c001', NOW - 2 * HOUR),
+        down('DemoHostDown', 'c002', NOW - HOUR),
+      ],
+      hostDown: parseMatchers('alertname=~"HostInstanceDown|DemoHostDown"')!,
+    };
+    expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual([
+      'Node down also on c002, for 1 h, nobody on it',
+    ]);
+  });
+
+  it('without a store, says nothing of who is on a node, and keeps who started a maintenance', () => {
+    const dimm = { by: 'jdoe', reason: 'DIMM B2 swap' };
+    const c: Case = {
+      hosts: makeHosts('c[001-004]'),
+      alerts: [
+        makeAlert({ name: 'DiskFull', host: 'c001', since: NOW - 2 * HOUR }),
+        makeAlert({ name: 'DiskFull', host: 'c002', since: NOW - HOUR }),
+      ],
+      maintenance: {
+        c003: { ...dimm, since: NOW - 3 * HOUR },
+        c004: { ...dimm, since: NOW - HOUR },
+      },
+      can: CAN_NOTHING,
+    };
+    expect(ofKind(factsOn('c001', c), 'elsewhere')).toEqual(['DiskFull also on c002, for 1 h']);
+    expect(ofKind(factsOn('c003', c), 'elsewhere')).toEqual([
+      'DIMM B2 swap also on c004, for 1 h, started by jdoe',
+    ]);
+  });
+
+  it('says nothing of the jobs before Slurm has given any', () => {
+    const c: Case = { hosts: makeHosts('c[001-002]'), alerts: loads(['c001', 'c002']) };
+    const slurm = ofKind(factsOn('c001', c), 'slurm');
+    expect(slurm.at(-1)).toBe('No running job');
+    const unread = { ...c, reads: { ...readsAt(NOW), jobs: { asOf: null, failure: null } } };
+    expect(ofKind(factsOn('c001', unread), 'slurm')).toEqual(slurm.slice(0, -1));
   });
 
   it('a maintenance nobody claims reads as in its Who column: started by whoever started it', () => {

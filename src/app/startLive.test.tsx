@@ -61,9 +61,9 @@ describe('a live site that starts', () => {
     live();
     expect(within(await sidebar()).getByText('zephyr')).toBeInTheDocument();
     expect(screen.queryByText('BBUI does not answer')).toBeNull();
-    // Who is logged in, and that no source is connected yet.
+    // Who is logged in, and that no source has answered yet.
     expect(screen.getByRole('button', { name: /akim/ })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('This card needs the details of each host.');
+    expect(screen.getByRole('main')).toHaveTextContent('No answer yet from the host list.');
   });
 
   it('reads from the page which optional tools the site has', async () => {

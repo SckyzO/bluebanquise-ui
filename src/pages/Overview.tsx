@@ -50,9 +50,7 @@ export function Overview() {
         actions={<TimeRangeControls paused={paused} onPaused={setPaused} />}
       />
       <Kpis paused={paused} power={power} />
-      <Needs part="hostDetails" title="Operations">
-        <OperationsTiles />
-      </Needs>
+      <OperationsTiles />
       <SourceTiles />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-6">

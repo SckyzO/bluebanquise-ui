@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, LogbookEntry } from './model';
-import { hostFixture } from './fixtures/hosts';
+import type { Host, LogbookEntry, PackId, ReadFailure } from './model';
+import { hostFixture, type FixtureName, type WholeInput } from './fixtures/hosts';
 import {
+  dataAt,
   holdsClaim,
+  isStale,
   latchedAt,
   leftProductionAt,
   noFreshData,
+  noHostDataText,
   productionOf,
   productionRecord,
   productionSteps,
@@ -22,6 +25,27 @@ const of = (name: Parameters<typeof hostFixture>[0], on?: string) =>
 const withHost = (name: Parameters<typeof hostFixture>[0], host: Partial<Host>) => {
   const input = hostFixture(name);
   return { ...input, detail: { ...input.detail, host: { ...input.detail.host, ...host } } };
+};
+
+const ABSENT: ReadFailure = {
+  kind: 'absent',
+  message: 'Supervision is not here.',
+  since: 1,
+  count: 2,
+  refusedLogin: false,
+};
+
+/** The same host on a site that does not have these packs. */
+const without = (input: WholeInput, ...packs: PackId[]): WholeInput => {
+  const sources = { ...input.sources };
+  const said = { ...input.detail.host.packs };
+  for (const pack of packs) {
+    sources[pack] = { ...sources[pack], asOf: 0, failure: ABSENT };
+    delete said[pack];
+  }
+  const host = { ...input.detail.host, packs: said };
+  if (packs.includes('slurm')) host.slurm = null;
+  return { ...input, sources, detail: { ...input.detail, host } };
 };
 
 describe('productionOf', () => {
@@ -71,6 +95,111 @@ describe('productionOf', () => {
     const input = withHost('io01', { packs: { supervision: 'ok', operation: 'unknown' } });
     expect(productionOf(input)).toEqual({ state: 'in' });
   });
+
+  it('does not touch a host that is not a Slurm node when Slurm goes silent', () => {
+    // Its last summary stays, and turns the nodes it lists unknown.
+    expect(of('stale-slurm', 'c001')).toEqual({ state: 'unknown', pack: 'slurm' });
+    expect(of('stale-slurm', 'mg1')).toEqual({ state: 'in' });
+  });
+
+  it('waits for a Slurm whose summary names no host: nothing tells its nodes apart', () => {
+    const input = withHost('mg1', {});
+    const { reads } = input;
+    const started = { ...reads, slurmSummary: { asOf: null, failure: null } };
+    expect(productionOf(input)).toEqual({ state: 'in' });
+    expect(productionOf({ ...input, reads: started })).toEqual({ state: 'unknown', pack: 'slurm' });
+    expect(dataAt({ ...input, reads: started }, 'slurm')).toBeNull();
+  });
+
+  describe('on a site without a pack', () => {
+    it('is never stale for want of it', () => {
+      for (const pack of ['supervision', 'operation', 'slurm'] as const) {
+        expect(isStale(without(hostFixture('c001'), pack), pack)).toBe(false);
+      }
+    });
+
+    it('asks Supervision alone where there is no Slurm', () => {
+      expect(productionOf(without(hostFixture('c001'), 'slurm'))).toEqual({ state: 'in' });
+      expect(productionOf(without(hostFixture('never-probed'), 'slurm'))).toEqual({
+        state: 'unknown',
+        pack: 'supervision',
+      });
+      expect(productionSteps(without(hostFixture('c017'), 'slurm')).map((s) => s.id)).toEqual([
+        'record',
+        'probe',
+        'ack',
+        'endMaint',
+      ]);
+    });
+
+    it('asks Slurm alone where there is no Supervision', () => {
+      expect(productionOf(without(hostFixture('c001'), 'supervision'))).toEqual({ state: 'in' });
+      expect(productionOf(without(hostFixture('c098'), 'supervision'))).toEqual({
+        state: 'out',
+        toHandle: 1,
+      });
+      expect(productionOf(without(hostFixture('stale-slurm'), 'supervision'))).toEqual({
+        state: 'unknown',
+        pack: 'slurm',
+      });
+    });
+
+    it('knows nothing of a host that no pack speaks of', () => {
+      const none = { state: 'unknown', pack: null };
+      expect(productionOf(without(hostFixture('mg1'), 'supervision'))).toEqual(none);
+      expect(productionOf(without(hostFixture('c001'), 'supervision', 'slurm'))).toEqual(none);
+    });
+  });
+});
+
+describe('dataAt', () => {
+  const asks = (failure: ReadFailure | null, listed = false) => {
+    const input = hostFixture('c001');
+    const reads = { ...input.detail.reads, supervision: { asOf: null, failure } };
+    const host = listed ? input.detail.host : { ...input.detail.host, packs: {} };
+    return dataAt(
+      { ...input, detail: { ...input.detail, host, supervision: null, reads } },
+      'supervision'
+    );
+  };
+
+  it('is the last pass, or that there was none, once Supervision has given the host', () => {
+    const input = hostFixture('c001');
+    expect(dataAt(input, 'supervision')).toBe(input.detail.supervision.lastProbe);
+    expect(dataAt(hostFixture('never-probed'), 'supervision')).toBe('neverProbed');
+  });
+
+  it('is null until then, and says when the pack does not watch the host', () => {
+    expect(asks(null)).toBeNull();
+    expect(asks({ ...ABSENT, kind: 'down' })).toBeNull();
+    expect(asks(ABSENT)).toBe('notWatched');
+    expect(asks(ABSENT, true)).toBeNull();
+  });
+});
+
+describe('noHostDataText', () => {
+  const says = (failure: ReadFailure | null, packs: Host['packs'] = {}) =>
+    noHostDataText({ packs }, { asOf: null, failure });
+
+  it('says that nothing came, then why once the failure counts', () => {
+    const down: ReadFailure = { ...ABSENT, kind: 'down', message: 'Supervision does not answer.' };
+    expect(says(null)).toBe('No data yet from Supervision');
+    expect(says({ ...down, count: 1 })).toBe('No data yet from Supervision');
+    expect(says(down)).toBe('Supervision does not answer.');
+    expect(says({ ...down, kind: 'refused' })).toBe('Your account cannot read Supervision.');
+  });
+
+  it('says that the pack does not have the host', () => {
+    expect(says(ABSENT)).toBe('Supervision does not watch this host');
+  });
+
+  it('takes the word of a summary that lists the host over a 404', () => {
+    // Its message would say that the host is not one of its own.
+    const message = 'c018 is not a supervised host';
+    expect(says({ ...ABSENT, message }, { supervision: 'ok' })).toBe(
+      'No data yet from Supervision'
+    );
+  });
 });
 
 describe('latchedAt', () => {
@@ -97,7 +226,11 @@ describe('noFreshData', () => {
   const when = () => '10:02 UTC';
 
   it('says it as a sentence, for the pill and the tiles', () => {
-    expect(noFreshData('supervision', null, when)).toBe('Never probed');
+    expect(noFreshData('supervision', 'neverProbed', when)).toBe('Never probed');
+    expect(noFreshData('supervision', 'notWatched', when)).toBe(
+      'Supervision does not watch this host'
+    );
+    expect(noFreshData('supervision', null, when)).toBe('No data yet from Supervision');
     expect(noFreshData('supervision', 1, when)).toBe(
       'No fresh data from Supervision, last pass at 10:02 UTC'
     );
@@ -106,7 +239,13 @@ describe('noFreshData', () => {
   });
 
   it("says it pack first, for the reason's prefill", () => {
-    expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: never probed');
+    expect(noFreshData('supervision', 'neverProbed', when, 'title')).toBe(
+      'Supervision: never probed'
+    );
+    expect(noFreshData('supervision', 'notWatched', when, 'title')).toBe(
+      'Supervision: does not watch this host'
+    );
+    expect(noFreshData('supervision', null, when, 'title')).toBe('Supervision: no data yet');
     expect(noFreshData('supervision', 1, when, 'title')).toBe(
       'Supervision: no fresh data, last pass at 10:02 UTC'
     );
@@ -119,7 +258,7 @@ type BentEntry = Omit<LogbookEntry, 'id'>;
 
 /** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
-  input: HostInput,
+  input: WholeInput,
   change: {
     notes?: { text: string; by: string; at: number }[];
     logbook?: BentEntry[];
@@ -128,7 +267,7 @@ const bend = (
     host?: Partial<Host>;
     events?: HostInput['events'];
   }
-): HostInput => {
+): WholeInput => {
   const { detail } = input;
   const supervision = { ...detail.supervision };
   if (change.lastProbe !== undefined) supervision.lastProbe = change.lastProbe;
@@ -148,6 +287,10 @@ const bend = (
     })),
     logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
   };
+  if (change.host?.latched !== undefined) {
+    // The answer on the host says it too.
+    supervision.latched = change.host.latched;
+  }
   return {
     ...input,
     events: change.events ?? input.events,
@@ -173,7 +316,7 @@ describe('productionSteps', () => {
     const errorAt = mockup.events.find((e) => e.kind === 'Error')!.ts;
     const drainAt = mockup.detail.host.slurmReasonAt!;
     expect(errorAt).toBeLessThan(drainAt);
-    expect(errorAt).toBeLessThan(mockup.detail.supervision.maintenance!.since);
+    expect(errorAt).toBeLessThan(mockup.detail.supervision.maintenance!.since!);
     expect(leftProductionAt(mockup)).toBe(errorAt);
     // A note between the error and the drain counts.
     const note = { text: 'x', by: 'a', at: errorAt + 1 };
@@ -205,6 +348,19 @@ describe('productionSteps', () => {
     expect(leftProductionAt(slurm)).toBeNull();
     const supervision = hostFixture('never-supervision', 'c017');
     expect(leftProductionAt(supervision)).toBe(supervision.detail.host.slurmReasonAt);
+  });
+
+  it('goes by the other marks when Supervision does not say when the maintenance began', () => {
+    const mockup = hostFixture('c017-mockup');
+    const { supervision } = mockup.detail;
+    const maintenance = { ...supervision.maintenance!, since: null };
+    const input = {
+      ...mockup,
+      detail: { ...mockup.detail, supervision: { ...supervision, maintenance } },
+    };
+    expect(leftProductionAt({ ...input, events: [] })).toBe(mockup.detail.host.slurmReasonAt);
+    const undrained = bend(input, { events: [], host: { slurmReasonAt: null } });
+    expect(leftProductionAt(undrained)).toBeNull();
   });
 
   it('says no start time is known on a host that left with no mark', () => {
@@ -481,7 +637,7 @@ describe('productionSteps', () => {
     ]);
     expect(stepOf(hostFixture('never-probed'), 'probe')?.stale).toEqual({
       pack: 'supervision',
-      since: null,
+      since: 'neverProbed',
     });
   });
 
@@ -510,6 +666,198 @@ describe('productionSteps', () => {
     expect(steps.filter((s) => s.id === 'drain' || s.id === 'resume')).toEqual([
       { id: 'drain', state: 'unknown', stale: { pack: 'slurm', since: null } },
       { id: 'resume', state: 'unknown', stale: { pack: 'slurm', since: null } },
+    ]);
+  });
+});
+
+describe('a host whose parts are missing', () => {
+  /** What the lists say of the host, with nothing of its own. */
+  const bare = (name: FixtureName): HostInput => {
+    const input = hostFixture(name);
+    return { ...input, events: [], detail: { ...input.detail, supervision: null, store: null } };
+  };
+
+  it("says Supervision's three steps are unknown until it gives the host", () => {
+    const steps = productionSteps(bare('c017-mockup'));
+    const unread = { state: 'unknown', stale: { pack: 'supervision', since: null } };
+    expect(steps.filter(bySupervision)).toEqual([
+      { id: 'probe', ...unread },
+      { id: 'ack', ...unread },
+      { id: 'endMaint', ...unread },
+    ]);
+    // Slurm speaks for itself, and Resume waits for what nothing has said.
+    expect(steps.find((s) => s.id === 'drain')?.state).toBe('done');
+    expect(steps.find((s) => s.id === 'resume')).toMatchObject({
+      state: 'blocked',
+      blockedBy: 'Once Supervision is clear.',
+    });
+  });
+
+  it('has no record, no time of a pass, and leaves production when Slurm says so', () => {
+    const input = bare('c211');
+    expect(productionRecord(input)).toBeNull();
+    expect(dataAt(input, 'supervision')).toBeNull();
+    expect(leftProductionAt(input)).toBe(input.detail.host.slurmReasonAt);
+  });
+});
+
+describe('without a store', () => {
+  const unstored = (input: HostInput): HostInput => ({
+    ...input,
+    detail: { ...input.detail, store: null },
+  });
+
+  it('has no record step: five on a Slurm node, three elsewhere', () => {
+    expect(productionSteps(unstored(hostFixture('c017'))).map((s) => s.id)).toEqual([
+      'drain',
+      'probe',
+      'ack',
+      'endMaint',
+      'resume',
+    ]);
+    expect(productionSteps(unstored(hostFixture('io01'))).map((s) => s.id)).toEqual([
+      'probe',
+      'ack',
+      'endMaint',
+    ]);
+    expect(productionRecord(unstored(hostFixture('c017')))).toBeNull();
+  });
+
+  it('asks no record of the probes of a host out of maintenance', () => {
+    const at = hostFixture('c330').now;
+    const noted = bend(hostFixture('c330'), {
+      ok: true,
+      lastProbe: at - 1000,
+      notes: [{ text: 'fixed', by: 'a', at }],
+    });
+    expect(stepOf(noted, 'probe')?.state).toBe('todo');
+    expect(stepOf(unstored(noted), 'probe')?.state).toBe('done');
+  });
+
+  describe('in maintenance', () => {
+    const mockup = hostFixture('c017-mockup');
+    const since = mockup.detail.supervision.maintenance!.since!;
+    /** Every probe passing at `lastProbe`, on a source without a store. */
+    const passed = (lastProbe: number, started: number | null = since): HostInput => {
+      const input = bend(mockup, { ok: true, lastProbe });
+      const supervision = input.detail.supervision;
+      const maintenance = { ...supervision.maintenance!, since: started };
+      return unstored({
+        ...input,
+        detail: { ...input.detail, supervision: { ...supervision, maintenance } },
+      });
+    };
+
+    it('counts a pass only once it is later than the start', () => {
+      expect(stepOf(passed(since - 3600_000), 'probe')?.state).toBe('todo');
+      expect(stepOf(passed(since), 'probe')?.state).toBe('todo');
+      expect(stepOf(passed(since + 1000), 'probe')?.state).toBe('done');
+    });
+
+    it('keeps the rule of the record where there is a store', () => {
+      const at = mockup.now;
+      const noted = bend(mockup, {
+        ok: true,
+        lastProbe: since - 1000,
+        notes: [{ text: 'x', by: 'a', at: since - 2000 }],
+        events: [],
+        host: { slurmReasonAt: since - 3600_000 },
+      });
+      expect(at).toBeGreaterThan(since - 1000);
+      expect(stepOf(noted, 'probe')?.state).toBe('done');
+    });
+
+    it('does not know of the probes while the start is not known', () => {
+      expect(stepOf(passed(since + 1000, null), 'probe')).toEqual({
+        id: 'probe',
+        state: 'unknown',
+      });
+      const unsaid = passed(since + 1000);
+      const supervision = { ...unsaid.detail.supervision!, maintenance: null };
+      const input = { ...unsaid, detail: { ...unsaid.detail, supervision } };
+      expect(stepOf(input, 'probe')).toEqual({ id: 'probe', state: 'unknown' });
+      expect(stepOf(input, 'endMaint')?.state).toBe('blocked');
+    });
+
+    it('gives no reason to a blocked acknowledge where no probe fails', () => {
+      expect(stepOf(passed(since - 1000), 'ack')).toEqual({ id: 'ack', state: 'blocked' });
+      const failing = bend(mockup, { lastProbe: since - 1000 });
+      expect(stepOf(unstored(failing), 'ack')?.blockedBy).toBe(
+        'Probes still fail: acknowledge once they pass.'
+      );
+    });
+  });
+
+  it('gives no hint of a note', () => {
+    const lost = bend(hostFixture('c330'), { events: [], host: { slurmReasonAt: null } });
+    expect(productionSteps(lost).some((s) => s.hint !== undefined)).toBe(true);
+    expect(productionSteps(unstored(lost)).some((s) => s.hint !== undefined)).toBe(false);
+  });
+});
+
+describe('the acknowledge', () => {
+  const c017 = hostFixture('c017');
+
+  it('is not done while the answer on the host says latched, whatever the list says', () => {
+    const host = { ...c017.detail.host, latched: false };
+    const unread = { ...c017, detail: { ...c017.detail, host } };
+    expect(c017.detail.supervision.latched).toBe(true);
+    expect(stepOf(unread, 'ack')?.state).not.toBe('done');
+  });
+
+  it('is not done while the list says latched, before the answer on the host does', () => {
+    const behind = {
+      ...c017,
+      detail: { ...c017.detail, supervision: { ...c017.detail.supervision, latched: false } },
+    };
+    expect(stepOf(behind, 'ack')?.state).not.toBe('done');
+  });
+});
+
+describe('a step that is not there', () => {
+  /** A drained node with no `packs.supervision`, on a site that has Supervision or not. */
+  const unwatched = (): HostInput => {
+    const input = hostFixture('c098');
+    const packs = { ...input.detail.host.packs };
+    delete packs.supervision;
+    const host = { ...input.detail.host, packs };
+    return { ...input, detail: { ...input.detail, host, supervision: null, store: null } };
+  };
+
+  it.each([
+    [
+      'a site without Supervision',
+      () => {
+        const input = without(hostFixture('c098'), 'supervision');
+        return { ...input, detail: { ...input.detail, supervision: null, store: null } };
+      },
+    ],
+    ['a host that Supervision does not watch', unwatched],
+  ])('blocks nothing on %s', (_, input) => {
+    expect(ids(input())).toEqual(['drain:done', 'resume:todo']);
+  });
+
+  // Whatever the host still says of a pack, a site that does not have it has none of its steps.
+  it.each([
+    ['supervision', ['drain', 'record', 'resume']],
+    ['slurm', ['record', 'probe', 'ack', 'endMaint']],
+  ] as const)('lists no step of %s where it is not installed', (pack, left) => {
+    const input = hostFixture('c017');
+    const source = { ...input.sources[pack], asOf: 0, failure: ABSENT };
+    const gone = { ...input, sources: { ...input.sources, [pack]: source } };
+    expect(gone.detail.host.packs[pack]).toBeDefined();
+    expect(gone.detail.host.slurm).not.toBeNull();
+    expect(productionSteps(gone).map((s) => s.id)).toEqual(left);
+  });
+
+  it('is unknown, not absent, while Supervision has never answered', () => {
+    const input = hostFixture('never-supervision', 'c098');
+    expect(input.detail.host.packs.supervision).toBe('unknown');
+    const silent = { ...input, detail: { ...input.detail, supervision: null, store: null } };
+    expect(ids(silent).filter((s) => s.endsWith(':unknown'))).toEqual([
+      'probe:unknown',
+      'ack:unknown',
+      'endMaint:unknown',
     ]);
   });
 });

@@ -1,7 +1,7 @@
 import { AlertBanner } from '@sckyzo/cosmos-react';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { joinNames } from '../../data/production';
+import { joinNames } from '../../data/joinNames';
 
 /** Above that many, the hosts of a name are written as a node set. */
 const NAMED_HOSTS = 3;

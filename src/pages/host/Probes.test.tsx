@@ -1,16 +1,21 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { HostDetail } from '../../data/model';
+import { wholeDetail } from '../../data/fixtures/hosts';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_NOTHING } from '../../data/fixtures/can';
+import type { HostDetail, ReadState } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { Probes } from './Probes';
 
 const source = createSimulatorSource();
 const { now } = source.getSnapshot();
-const supervisionOf = (name: string) => source.hostDetail(name)!.supervision;
+const supervisionOf = (name: string) => wholeDetail(source.hostDetail(name)).supervision;
 
-const page = (host: string, supervision: HostDetail['supervision']) => (
-  <Probes host={host} supervision={supervision} now={now} />
-);
+const page = (
+  host: string,
+  supervision: NonNullable<HostDetail['supervision']>,
+  read: ReadState = { asOf: 1, failure: null }
+) => <Probes host={host} supervision={supervision} read={read} now={now} />;
 
 /** The Probes panel of a host of the seeded simulator; c017 fails its Kernel errors check. */
 function renderProbes(name: string) {
@@ -45,6 +50,51 @@ describe('Probes', () => {
     const rows = [...probes.querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(rows.length).toBeGreaterThan(1);
     expect(rows[0]).toContain('Kernel errors');
+  });
+
+  it('shows the checks alone when the site does not give the configuration', () => {
+    render(page('c017', { ...supervisionOf('c017'), config: null }));
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    expect(within(probes).getByText('Kernel errors')).toBeInTheDocument();
+    expect(probes).toHaveTextContent(/\d+ checks/);
+    expect(probes).not.toHaveTextContent(/from \d+ group/);
+    expect(screen.queryByRole('region', { name: 'Where the probes come from' })).toBeNull();
+    // Nor an empty column in its place.
+    expect(probes.parentElement!.className).not.toMatch(/34rem/);
+  });
+
+  it('says "Never probed", and not an empty list, for a host with no pass and no configuration', () => {
+    const never = { config: null, lastProbe: null, latched: false, probes: [], maintenance: null };
+    render(
+      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_NOTHING, null)}>
+        {page('c017', never)}
+      </RoleContext>
+    );
+    const probes = screen.getByRole('region', { name: 'Probes' });
+    expect(probes).toHaveTextContent('The loop has not reached this host yet.');
+    expect(probes).not.toHaveTextContent('Probe now');
+  });
+
+  it('does not say "All passed" of a check that the last pass did not run', () => {
+    const supervision = supervisionOf('c001');
+    const [first, ...rest] = supervision.probes;
+    const { rerender } = render(page('c001', supervision));
+    expect(screen.getByText('All passed')).toBeInTheDocument();
+    rerender(page('c001', { ...supervision, probes: [{ ...first!, ok: null }, ...rest] }));
+    expect(screen.queryByText('All passed')).toBeNull();
+  });
+
+  it('keeps the last pass of a read that fails since, and says so', () => {
+    const failure = {
+      kind: 'down',
+      message: 'Supervision does not answer.',
+      since: 2,
+      count: 2,
+      refusedLogin: false,
+    } as const;
+    render(page('c017', supervisionOf('c017'), { asOf: 1, failure }));
+    expect(screen.getByText('Could not refresh: Supervision does not answer.')).toBeVisible();
+    expect(screen.getByText('Kernel errors')).toBeInTheDocument();
   });
 
   it('keeps the order of severity: failed, unknown, passed, each as a pass runs them', () => {

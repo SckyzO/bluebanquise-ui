@@ -12,6 +12,7 @@ import {
   type ColumnDef,
 } from '@sckyzo/cosmos-react';
 import { useMemo, type ReactNode } from 'react';
+import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
@@ -60,7 +61,7 @@ const KIND_WORDS: Record<string, string> = {
 const selectNow = (s: Snapshot) => s.now;
 
 // What a return to production reads in: done work recedes, its Stage badge aside (and the
-// avatars, which keep their color).
+// avatars, which keep their color). A drain that repeats its row does too.
 const MUTED = 'text-(--color-text-secondary)';
 
 /**
@@ -214,6 +215,30 @@ function Age({
   );
 }
 
+/** A dash, which a screen reader reads as a word. */
+export function Nothing({ word }: { word: string }) {
+  return (
+    <span className="text-(--color-text-muted)">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{word}</span>
+    </span>
+  );
+}
+
+/** Without a store nobody is on a row: who started a maintenance, by their name alone. */
+function Starter({ row }: { row: Row }) {
+  const { user } = useRole();
+  const { startedBy } = row.who;
+  if (startedBy === null)
+    return <Nothing word={row.stage === 'maintenance' ? 'unknown' : 'none'} />;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Avatar name={startedBy} size="xs" />
+      {startedBy === user ? 'you' : startedBy}
+    </span>
+  );
+}
+
 function Who({ row }: { row: Row }) {
   const { holders, total, startedBy } = row.who;
   if (holders.length === 0) {
@@ -245,22 +270,23 @@ function entryText(update: Extract<LastUpdate, { kind: 'entry' }>, now: number):
   return `${ago}: ${what} by ${update.by}`;
 }
 
-function LastUpdateCell({ row, now }: { row: Row; now: number }) {
+function LastUpdateCell({ row, now, store }: { row: Row; now: number; store: boolean }) {
   if (row.noUpdateFor !== null) {
     return <span className={NO_UPDATE_TONE}>{noUpdateText(row.noUpdateFor)}</span>;
   }
   const update = row.lastUpdate;
-  // Nothing written yet: a dash, which a screen reader reads as a word.
-  if (update === null) {
-    return (
-      <span className="text-(--color-text-muted)">
-        <span aria-hidden="true">—</span>
-        <span className="sr-only">none</span>
-      </span>
-    );
-  }
+  // Nothing written yet.
+  if (update === null) return <Nothing word="none" />;
   switch (update.kind) {
     case 'entry':
+      // Without a store, a drain alone, whose reason the row says already: who asked for it.
+      if (!store) {
+        return (
+          <span className={`break-words ${MUTED}`}>
+            {entryText({ ...update, text: null }, now)}
+          </span>
+        );
+      }
       return <span className="break-words">{entryText(update, now)}</span>;
     case 'step':
       return (
@@ -345,8 +371,9 @@ function Action({
  * it hands over the nodes nobody holds, Take over… the row, for its dialog; Finish opens the host
  * page. A click, or Enter, on a row hands it to `onOpen`, for its panel; a click on its action does
  * not. `canRead` false shows no free text, `canWrite` false disables the actions; a source without a
- * store has no Action column. With no row, the empty state says why: the filters are the caller's, so
- * `DataTable` cannot tell nothing to show from everything filtered out.
+ * store has no Action column, and names in Who whoever started a maintenance alone. With no row, the
+ * empty state says why: the filters are the caller's, so `DataTable` cannot tell nothing to show
+ * from everything filtered out.
  */
 export function ItemsTable({
   rows,
@@ -413,7 +440,7 @@ export function ItemsTable({
         key: 'who',
         label: 'Who',
         width: '8rem',
-        render: (row) => <Who row={row} />,
+        render: (row) => (can.store ? <Who row={row} /> : <Starter row={row} />),
         sortable: true,
         sortValue: whoName,
       },
@@ -421,12 +448,12 @@ export function ItemsTable({
         key: 'update',
         label: 'Last update',
         minWidth: SHARED_MIN,
-        render: (row) => <LastUpdateCell row={row} now={now} />,
+        render: (row) => <LastUpdateCell row={row} now={now} store={can.store} />,
         sortable: true,
         sortValue: updateAt,
       },
     ],
-    [canRead, now, timeZone, config]
+    [canRead, now, timeZone, config, can.store]
   );
   return (
     <DataTable

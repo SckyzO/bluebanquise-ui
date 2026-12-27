@@ -1,26 +1,28 @@
 // What needs attention on a host, as rows: the title of the first one prefills an action's reason.
 import { checkShort } from '../../data/checks';
-import type { Alert, PackId, ProbeResult } from '../../data/model';
+import type { Alert, Maintenance, PackId, ProbeResult } from '../../data/model';
 import { SEVERITY_RANK } from '../../data/systemStates';
 import {
   dataAt,
   inMaintenance,
   isStale,
   latchedAt,
+  maintenanceTail,
   noFreshData,
   slurmReasonParts,
   type HostInput,
+  type LastData,
 } from './production';
 
 const ALERT_ROWS = 3;
 
 export type AttentionRow =
-  | { kind: 'stale'; pack: PackId; since: number | null }
+  | { kind: 'stale'; pack: PackId; since: LastData }
   | { kind: 'latched'; checks: ProbeResult[]; at: number | null; output: string | null }
   | { kind: 'failing'; checks: ProbeResult[]; output: string }
   | { kind: 'drained'; by: string | null; reason: string; at: number | null }
   | { kind: 'down'; reason: string; at: number | null }
-  | { kind: 'maintenance'; since: number; by: string; reason: string }
+  | ({ kind: 'maintenance' } & Maintenance)
   | { kind: 'bmc' }
   | { kind: 'alert'; alert: Alert }
   | { kind: 'moreAlerts'; count: number };
@@ -28,6 +30,7 @@ export type AttentionRow =
 export function attentionRows(input: HostInput): AttentionRow[] {
   const { detail, alerts, events } = input;
   const { host, supervision } = detail;
+  const maintenance = supervision?.maintenance ?? null;
   const rows: AttentionRow[] = [];
   const stale = (pack: PackId) => isStale(input, pack);
 
@@ -37,11 +40,11 @@ export function attentionRows(input: HostInput): AttentionRow[] {
   }
 
   if (!stale('supervision')) {
-    const checks = supervision.probes.filter((p) => p.ok === false);
+    const checks = (supervision?.probes ?? []).filter((p) => p.ok === false);
     const output = checks[0]?.output ?? null;
     if (host.latched) {
       rows.push({ kind: 'latched', checks, at: latchedAt(events), output });
-    } else if (inMaintenance(host) && supervision.maintenance !== null && output !== null) {
+    } else if (inMaintenance(host) && maintenance !== null && output !== null) {
       rows.push({ kind: 'failing', checks, output });
     }
   }
@@ -59,8 +62,8 @@ export function attentionRows(input: HostInput): AttentionRow[] {
     }
   }
 
-  if (!stale('supervision') && inMaintenance(host) && supervision.maintenance !== null) {
-    rows.push({ kind: 'maintenance', ...supervision.maintenance });
+  if (!stale('supervision') && inMaintenance(host) && maintenance !== null) {
+    rows.push({ kind: 'maintenance', ...maintenance });
   }
 
   if (!stale('operation') && host.power === 'bmc') rows.push({ kind: 'bmc' });
@@ -101,7 +104,7 @@ export function attentionText(row: AttentionRow, when: (t: number) => string): s
     case 'down':
       return row.at === null ? 'Slurm: down' : `Slurm: down since ${when(row.at)}`;
     case 'maintenance':
-      return `Supervision: in maintenance since ${when(row.since)} by ${row.by}`;
+      return `Supervision: in maintenance${maintenanceTail(row, when)}`;
     case 'bmc':
       return 'Operation: the BMC does not answer';
     case 'alert':

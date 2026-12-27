@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { wholeDetail } from '../../data/fixtures/hosts';
 import type { ProbeConfig } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
 import { groupBlocks } from './probeSources';
 
-const configOf = (name: string) => createSimulatorSource().hostDetail(name)!.supervision.config;
+const configOf = (name: string) =>
+  wholeDetail(createSimulatorSource().hostDetail(name)).supervision.config;
 
 describe('groupBlocks', () => {
   it('gives each group of g042 its own settings, in merge order', () => {

@@ -1,5 +1,6 @@
 // Test helpers: a live site whose answers a test changes as it goes, and the source that reads it.
-// The answers were taken from the lab once, but the rules, which are the demo's.
+// The answers were taken from the lab once, but the rules, which are the demo's, and what
+// Supervision says of one host, which is the real pack's (lab/packs/recorded/supervision.real.json).
 import { vi } from 'vitest';
 import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
@@ -10,6 +11,7 @@ import type {
   PromAlertsResponse,
   SlurmHosts,
   SummaryV1,
+  SupervisionHostDetail,
   SupervisionHosts,
 } from '../../data/wire';
 import { rulesAnswer } from '../../sim/rules';
@@ -18,7 +20,12 @@ import { createHttp, type LoginState } from '../http';
 import { createLiveSource } from '../index';
 import alerts from './alerts.json';
 import gpuInventory from './gpu-inventory.json';
+import hostConfig from './host-config.json';
+import hostEvents from './host-events.json';
+import hostFederator from './host-federator.json';
+import hostSupervision from './host-supervision.json';
 import hosts from './hosts.json';
+import operationConsole from './operation-console.json';
 import operationJobs from './operation-jobs.json';
 import operationSummary from './operation-summary.json';
 import promAlerts from './prom-alerts.json';
@@ -54,6 +61,15 @@ export const OPERATION_JOBS = '/webui/operation/api/jobs';
 export const SLURM_HOSTS = '/webui/slurm/api/hosts';
 export const SLURM_JOBS = '/webui/slurm/api/jobs';
 export const PROBE_GROUPS = '/webui/supervision/api/groups';
+
+/** The routes of one host. */
+export const routesOf = (host: string) => ({
+  detail: `${SUPERVISION_HOSTS}/${host}`,
+  events: `${SUPERVISION_HOSTS}/${host}/events`,
+  config: `${SUPERVISION_HOSTS}/${host}/config`,
+  federator: `${HOSTS}/${host}`,
+  console: `/webui/operation/api/hosts/${host}/console`,
+});
 
 /** An answer of BBUI, dated by the server's own clock. */
 export const json = (body: unknown, status = 200) =>
@@ -109,6 +125,30 @@ export const supervisionList = (
   return { ...list, hosts: list.hosts.map((h) => ({ ...h, ...changes[h.host] })) };
 };
 
+/** What Supervision says of this host, in maintenance by `by` or in error. */
+export function hostDetail(host: string, by?: string): SupervisionHostDetail {
+  const text = JSON.stringify(hostSupervision).replaceAll('c017', host);
+  const detail = JSON.parse(text) as SupervisionHostDetail;
+  if (by === undefined) return detail;
+  const since = '2026-12-23T09:30:00+00:00';
+  return { ...detail, maintenance: { active: true, since, by, reason: 'why' } };
+}
+
+/** The answer of a route of any host, undefined for another path. */
+function hostAnswer(path: string): Answer | undefined {
+  const host = /\/hosts\/([^/]+)/.exec(path)?.[1];
+  if (host === undefined) return undefined;
+  const { detail, events, config, federator, console } = routesOf(host);
+  const bodies: Record<string, unknown> = {
+    [detail]: hostDetail(host),
+    [events]: hostEvents,
+    [config]: { ...hostConfig, host },
+    [federator]: { ...hostFederator, host },
+    [console]: operationConsole,
+  };
+  return () => json(bodies[path]);
+}
+
 /** Slurm's nodes, as of now. */
 function slurmList(): SlurmHosts {
   const list = dated(slurmHosts as SlurmHosts & { as_of: number });
@@ -148,7 +188,8 @@ export const together = (a: PromAlertsResponse, b: PromAlertsResponse): PromAler
 });
 
 /**
- * The site and its source, which reads nothing before someone listens. `asked` is every request, in
+ * The site and its source, which reads nothing before someone listens. It answers for any host on
+ * the routes of one (`routesOf`), unless `answers` says otherwise. `asked` is every request, in
  * order, without the parameters of a query, and `requests` the same with the time of each and all
  * that is out then. `clock` holds the waits and the ticks of the source.
  */
@@ -178,7 +219,8 @@ export function liveSite(config = LIVE_DEFAULTS, clock: Clock = browserClock) {
     out = [...out, path];
     requests.push({ path, at: Date.now(), out });
     try {
-      return await answers[path]!(new URLSearchParams(query), init.signal!);
+      const answer = answers[path] ?? hostAnswer(path)!;
+      return await answer(new URLSearchParams(query), init.signal!);
     } finally {
       const i = out.indexOf(path);
       out = out.filter((_, at) => at !== i);

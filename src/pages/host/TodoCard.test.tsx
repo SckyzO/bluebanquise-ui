@@ -5,31 +5,46 @@ import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
+import { RoleContext, roleValue, type RoleValue } from '../../app/role';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import type { Can } from '../../data/source';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { checkShort } from '../../data/checks';
 import { DataSourceProvider, type DataSource } from '../../data/source';
-import { hostFixture, type FixtureName } from '../../data/fixtures/hosts';
+import { hostFixture, type FixtureName, type WholeInput } from '../../data/fixtures/hosts';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
 import { DANGER_LINE_TONE, TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
 
+const operator = (can: Can) => roleValue({ user: 'jdoe', role: 'operator' }, can, null);
+
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
-function InUtc({ now, children }: { now: number; children: ReactNode }) {
+function InUtc({
+  now,
+  who = operator(CAN_ALL),
+  children,
+}: {
+  now: number;
+  who?: RoleValue;
+  children: ReactNode;
+}) {
   const source = {
     subscribe: () => () => {},
     getSnapshot: () => ({ now }),
   } as unknown as DataSource;
   return (
-    <PreferencesContext
-      value={{
-        preferences: { ...DEFAULT_PREFERENCES, times: 'utc' },
-        setPreference: () => {},
-        appearance: DEFAULT_APPEARANCE,
-        setAppearance: () => {},
-      }}
-    >
-      <DataSourceProvider source={source}>{children}</DataSourceProvider>
-    </PreferencesContext>
+    <RoleContext value={who}>
+      <PreferencesContext
+        value={{
+          preferences: { ...DEFAULT_PREFERENCES, times: 'utc' },
+          setPreference: () => {},
+          appearance: DEFAULT_APPEARANCE,
+          setAppearance: () => {},
+        }}
+      >
+        <DataSourceProvider source={source}>{children}</DataSourceProvider>
+      </PreferencesContext>
+    </RoleContext>
   );
 }
 
@@ -51,6 +66,8 @@ function show(
     ended?: RunView;
     now?: number;
     input?: HostInput;
+    /** What the source can do; the demo's everything unless a case says otherwise. */
+    can?: Can;
   } = {}
 ) {
   const input: HostInput = opts.input ?? hostFixture(name);
@@ -63,8 +80,9 @@ function show(
     onRun: vi.fn(),
     onStop: vi.fn(),
   };
+  const who = operator(opts.can ?? CAN_ALL);
   const card = (list: ProductionStep[], running: CardRun, shown = true) => (
-    <InUtc now={now}>
+    <InUtc now={now} who={who}>
       <h1>{input.detail.host.name}</h1>
       {shown && (
         <TodoCard
@@ -140,6 +158,47 @@ function bannerTint(intent: 'info' | 'success' | 'danger', part: 'surface' | 'te
 }
 
 describe('TodoCard', () => {
+  it('draws no button for who cannot act: the states, the reasons and the count stay', () => {
+    const whole = hostFixture('c017');
+    const input = { ...whole, detail: { ...whole.detail, store: null } };
+    show('c017', { input, can: CAN_NOTHING });
+    const card = screen.getByRole('region', { name: 'Back to production' });
+    expect(within(card).queryAllByRole('button')).toEqual([]);
+    expect(card).not.toHaveTextContent('optional');
+    expect(screen.getByText('2 of 5 done')).toBeInTheDocument();
+    expect(rows().map(numberOf)).toEqual(['2', '3', '5']);
+    expect(row(3)).toHaveTextContent('Probes still fail: acknowledge once they pass.');
+    expect(row(5)).toHaveTextContent('Once Supervision is clear.');
+    for (const li of rows()) expect(li.children).toHaveLength(2);
+    expect(doneLine()).toHaveTextContent('Not in maintenance');
+  });
+
+  it('draws no lock for a step that is blocked with no reason', () => {
+    const steps: ProductionStep[] = [
+      { id: 'probe', state: 'todo' },
+      { id: 'ack', state: 'blocked' },
+    ];
+    show('c017', { steps, can: CAN_NOTHING });
+    expect(row(2)).toHaveTextContent(/^2Step 2, blocked: Acknowledge the error$/);
+    expect(row(2).querySelector('svg')).toBeNull();
+  });
+
+  it('draws no reason of a Run that is not there', () => {
+    show('stale-slurm', { can: CAN_NOTHING });
+    const card = screen.getByRole('region', { name: 'Back to production' });
+    expect(card).not.toHaveTextContent(/steps cannot be checked|Write down what was done first/);
+    expect(card).toHaveTextContent('No fresh data from Slurm');
+  });
+
+  it('offers no maintenance where the list has no step to end one', () => {
+    const steps: ProductionStep[] = [
+      { id: 'drain', state: 'done' },
+      { id: 'resume', state: 'todo' },
+    ];
+    show('c098', { steps });
+    expect(screen.queryByRole('button', { name: 'Start maintenance…' })).toBeNull();
+  });
+
   it('heads with "Back to production", "2 of 6 done", a segmented progress, and "Run the remaining steps"', () => {
     const { headingRef } = show('c017');
     const heading = screen.getByRole('heading', { name: 'Back to production', level: 2 });
@@ -227,7 +286,7 @@ describe('TodoCard', () => {
       },
       { id: 'probe', state: 'failed', failing },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
-      { id: 'endMaint', state: 'unknown', stale: { pack: 'supervision', since: null } },
+      { id: 'endMaint', state: 'unknown', stale: { pack: 'supervision', since: 'neverProbed' } },
       { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' },
     ];
     const { onOpen, onProbe } = show('c017-mockup', { steps });
@@ -449,7 +508,7 @@ describe('TodoCard', () => {
 
   it('Drain: its words while to do and while it runs, its fact once done', () => {
     const taking = hostFixture('c017');
-    const input: HostInput = {
+    const input: WholeInput = {
       ...taking,
       detail: {
         ...taking.detail,
@@ -547,7 +606,7 @@ describe('TodoCard', () => {
   it('says Blocked and Unknown in the state words, and links a disabled button to its reason', () => {
     const steps: ProductionStep[] = [
       { id: 'record', state: 'todo' },
-      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
+      { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: 'neverProbed' } },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
     ];
     show('c017', { steps });

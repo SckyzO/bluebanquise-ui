@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionJob, Host, LogbookEntry } from '../../data/model';
-import { hostFixture } from '../../data/fixtures/hosts';
+import { hostFixture, type WholeInput } from '../../data/fixtures/hosts';
 import {
   nextRunMove,
   RUN_JOB_LIMIT_MS,
@@ -19,7 +19,7 @@ type BentEntry = Omit<LogbookEntry, 'id'>;
 
 /** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
-  input: HostInput,
+  input: WholeInput,
   change: {
     notes?: { text: string; by: string; at: number }[];
     logbook?: BentEntry[];
@@ -28,7 +28,7 @@ const bend = (
     host?: Partial<Host>;
     events?: HostInput['events'];
   }
-): HostInput => {
+): WholeInput => {
   const { detail } = input;
   const supervision = { ...detail.supervision };
   if (change.lastProbe !== undefined) supervision.lastProbe = change.lastProbe;
@@ -113,6 +113,13 @@ describe('runBlockedReason', () => {
     expect(runBlockedReason(stale, false)).toBe(
       'Slurm has no fresh data: the steps cannot be checked.'
     );
+  });
+
+  it('says nothing of a record step that is not there', () => {
+    const input = hostFixture('c017-mockup');
+    const steps = productionSteps({ ...input, detail: { ...input.detail, store: null } });
+    expect(runBlockedReason(steps, false)).toBeNull();
+    expect(runBlockedReason(steps, true)).toBe('Taking out of production is still running.');
   });
 });
 

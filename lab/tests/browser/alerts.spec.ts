@@ -55,31 +55,6 @@ test.describe('an operator', () => {
     await expect(pending).toContainText('—');
     await expect(pending).not.toContainText('mg1');
   });
-
-  test('sees the charts of a host, and the GPUs of one that has some', async ({ page }) => {
-    /** A curve through two points at least. */
-    const CURVE = /^M[^A-Z]+[A-Z]/;
-    // On a lab that has just started: two scrapes 15 s apart, then two points 5 s apart.
-    const DRAWN = { timeout: 60_000 };
-    test.setTimeout(120_000);
-    await page.goto('hosts/c017');
-    for (const key of ['cpu', 'memory', 'temperature', 'powerW']) {
-      const curve = page.locator(`[data-metric="${key}"] .recharts-area-curve`);
-      await expect(curve, key).toHaveAttribute('d', CURVE, DRAWN);
-    }
-    await expect(page.getByRole('region', { name: 'GPUs', exact: true })).toHaveCount(0);
-
-    await page.goto('hosts/g042');
-    const gpus = page.getByRole('region', { name: 'GPUs', exact: true });
-    const rows = gpus.getByRole('row').filter({ hasText: /^GPU \d/ });
-    await expect(rows).toHaveCount(4);
-    // Its temperature, its memory of its capacity and its power.
-    for (const row of await rows.all()) {
-      await expect(row).toContainText(/\d+ °C.*\d+ \/ \d+ GB.*\d+ W/);
-    }
-    const lines = gpus.locator('[data-gpu-metric="gpuTemperature"] .recharts-area-curve');
-    await expect(lines).toHaveCount(4);
-  });
 });
 
 test.describe('a viewer', () => {

@@ -7,7 +7,7 @@ import { PACK_NAMES } from '../../data/actionNames';
 import type { Snapshot } from '../../data/model';
 import { noDataText, reasonOf } from '../../data/noData';
 import { hasOperation, hasSlurm, hasSupervision } from '../../data/packs';
-import { joinNames } from '../../data/production';
+import { joinNames } from '../../data/joinNames';
 import { useSnapshot, useSource } from '../../data/source';
 
 const selectActions = (s: Snapshot) => s.actions;

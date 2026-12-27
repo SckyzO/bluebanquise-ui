@@ -11,11 +11,14 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
-import { useSnapshot } from '../../data/source';
+import { noDataText } from '../../data/noData';
+import { MAINTENANCE_MAX } from '../../data/production';
+import { useSnapshot, useSource } from '../../data/source';
 import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
-import { nowParams, type NowFilters } from './params';
+import { missingTitle } from './missing';
+import { nowGroups, nowParams, nowStages, type NowFilters } from './params';
 import { rowHolding } from './rowFocus';
 import { filterRows, whoCounts } from './rows';
 import { StageCounters } from './StageCounters';
@@ -47,13 +50,14 @@ const selectHosts = (s: Snapshot) => s.hosts;
 export function NowTab({ ops }: { ops: NowData }) {
   // Operators and admins read the free text; a viewer, states and names.
   const { canRead, canWrite } = useRole();
+  const { can } = useSource();
   const claim = useClaim(useStoreQueue());
   const now = useSnapshot(selectNow);
   const nodes = useSnapshot(selectHosts);
   const known = useMemo(() => knownFacts(nodes), [nodes]);
   const timeZone = useTimeZone();
   const [params, setParams] = useSearchParams();
-  const filters = nowParams(params);
+  const filters = nowParams(params, can);
   const { stages, board } = ops;
 
   // A default leaves the address: `null` or '' removes the parameter.
@@ -71,7 +75,10 @@ export function NowTab({ ops }: { ops: NowData }) {
     );
   const setWho = (who: string) => change({ who: who === 'all' ? null : who });
   // With no rack in the inventory, a link to Group by rack splits no row: it is the default.
-  const groupOptions = GROUP_OPTIONS.filter((o) => o.value !== 'rack' || known.has('rack'));
+  const groups = nowGroups(can);
+  const groupOptions = GROUP_OPTIONS.filter(
+    (o) => groups.includes(o.value) && (o.value !== 'rack' || known.has('rack'))
+  );
   const groupby = groupOptions.find((o) => o.value === filters.groupby)?.value ?? 'cause';
   const setGroup = (value: string) => change({ groupby: value === 'cause' ? null : value });
 
@@ -111,6 +118,21 @@ export function NowTab({ ops }: { ops: NowData }) {
 
   const lastVisit = board.me.lastVisit;
   const nothing = stages.rows.length === 0;
+  // An empty table says that there is nothing only while all it reads has fresh data: what an issue
+  // waits for is all that Now reads, a maintenance included.
+  const all = ops.waiting.detected ?? null;
+  const waiting =
+    (filters.stage === null ? all : ops.waiting[filters.stage]) ?? (nothing ? all : null);
+  const [emptyTitle, emptyDescription] =
+    waiting !== null
+      ? [
+          missingTitle(waiting, now, timeZone),
+          waiting.since === null ? noDataText(waiting) : undefined,
+        ]
+      : nothing
+        ? ['Nothing to handle', NOTHING]
+        : ['Nothing for these filters', undefined];
+  const searched = can.store ? 'Filter nodes, causes, people' : 'Filter nodes, causes';
 
   return (
     <div className="flex flex-col gap-4">
@@ -125,39 +147,56 @@ export function NowTab({ ops }: { ops: NowData }) {
       )}
       <StageCounters
         counters={stages.counters}
+        stages={nowStages(can)}
+        waiting={ops.waiting}
         stage={filters.stage}
         onStage={(stage) => change({ stage })}
       />
       <StaleNotices stale={ops.stale} />
+      {ops.tooMany !== null && (
+        <p className="text-sm">
+          The first {MAINTENANCE_MAX} of {ops.tooMany} hosts in maintenance show who and why
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
-        {/* Below sm the segmented control does not fit: a menu there, as on the Overview's map. */}
-        <div className="w-full sm:hidden">
+        {can.store && (
+          <>
+            {/* Below sm the segmented control does not fit: a menu there, as on the Overview's map. */}
+            <div className="w-full sm:hidden">
+              <Select
+                aria-label="Who"
+                options={whoOptions.map((o) => ({
+                  value: o.value,
+                  label: `${o.label} (${o.badge})`,
+                }))}
+                value={filters.who}
+                onChange={(e) => setWho(e.target.value)}
+              />
+            </div>
+            <div className="hidden sm:block">
+              <SegmentedControl
+                aria-label="Who"
+                options={whoOptions}
+                value={filters.who}
+                onChange={setWho}
+              />
+            </div>
+          </>
+        )}
+        {/* A menu at every width: the grouping is a view, not a filter as important as who. With one
+            way to group, there is nothing to choose. */}
+        {groupOptions.length > 1 && (
           <Select
-            aria-label="Who"
-            options={whoOptions.map((o) => ({ value: o.value, label: `${o.label} (${o.badge})` }))}
-            value={filters.who}
-            onChange={(e) => setWho(e.target.value)}
+            aria-label="Group by"
+            options={groupOptions}
+            value={groupby}
+            onChange={(e) => setGroup(e.target.value)}
+            fullWidth={false}
           />
-        </div>
-        <div className="hidden sm:block">
-          <SegmentedControl
-            aria-label="Who"
-            options={whoOptions}
-            value={filters.who}
-            onChange={setWho}
-          />
-        </div>
-        {/* A menu at every width: the grouping is a view, not a filter as important as who. */}
-        <Select
-          aria-label="Group by"
-          options={groupOptions}
-          value={groupby}
-          onChange={(e) => setGroup(e.target.value)}
-          fullWidth={false}
-        />
+        )}
         <SearchInput
-          aria-label="Filter nodes, causes, people"
-          placeholder="Filter nodes, causes, people…"
+          aria-label={searched}
+          placeholder={`${searched}…`}
           className="w-full sm:ms-auto sm:w-64"
           value={filters.q}
           onChange={(q) => change({ q })}
@@ -171,8 +210,8 @@ export function NowTab({ ops }: { ops: NowData }) {
         onTakeOver={(row) => setAsked({ hosts: row.hosts, from: document.activeElement })}
         // The panel opens on the row's first node, and finds the whole item from it.
         onOpen={(row) => change({ issue: row.hosts[0] })}
-        emptyTitle={nothing ? 'Nothing to handle' : 'Nothing for these filters'}
-        emptyDescription={nothing ? NOTHING : undefined}
+        emptyTitle={emptyTitle}
+        emptyDescription={emptyDescription}
         // The grouping and the window are not filters: they stay.
         emptyAction={
           nothing ? undefined : (

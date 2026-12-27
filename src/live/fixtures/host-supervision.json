@@ -1,0 +1,97 @@
+{
+  "maintenance": {
+    "active": false,
+    "by": null,
+    "reason": null,
+    "since": null
+  },
+  "probes": {
+    "drift": {
+      "duration": 0.1,
+      "error": false,
+      "findings": [],
+      "stderr": ""
+    },
+    "failed": ["ssh_check_dmesg_errors"],
+    "finished": "2026-12-24T17:35:22+00:00",
+    "host": "c017",
+    "probes": {
+      "check_bmc": {
+        "args": null,
+        "duration": 0.3,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking BMC c017-bmc via REDFISH for c017\nOK: BMC c017-bmc reports no sensor or log issues\n"
+      },
+      "ssh_check_disk_smart": {
+        "args": null,
+        "duration": 0.1,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking SMART health...\nChecking disk: /dev/nvme0n1\nOK: /dev/nvme0n1 SMART health PASSED\nOK: All disks healthy\n"
+      },
+      "ssh_check_dmesg_errors": {
+        "args": "crit",
+        "duration": 0.1,
+        "error": true,
+        "exit_code": 2,
+        "stderr": "",
+        "stdout": "Checking dmesg for messages with level: crit\nCRITICAL: dmesg contains entries at level 'crit'\n---- dmesg output start ----\n[Wed Dec 23 01:00:00 2026] EXT4-fs error (device nvme0n1p3)\n---- dmesg output end ----\n"
+      },
+      "ssh_check_fs_usage": {
+        "args": "/ 90",
+        "duration": 0.1,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking FS usage on: / (threshold: 90%)\nOK: FS usage is 42%\n"
+      },
+      "ssh_check_ib_errors": {
+        "args": null,
+        "duration": 0.1,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking InfiniBand error counters\nOK: SymbolErrorCounter = 0\nOK: LinkDownedCounter = 0\nOK: PortRcvErrors = 0\nOK: PortXmitDiscards = 0\nOK: No IB errors detected\n"
+      },
+      "ssh_check_mce_errors": {
+        "args": null,
+        "duration": 0.1,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking for MCE hardware errors...\nOK: No MCE errors detected\n"
+      },
+      "ssh_check_ram_ecc_errors": {
+        "args": null,
+        "duration": 0.1,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking for ECC memory errors...\nEDAC subsystem not present on this system.\nmcelog not installed; skipping MCE check.\nOK: No ECC errors detected\n"
+      },
+      "ssh_check_services": {
+        "args": "sshd,slurmd",
+        "duration": 0.1,
+        "error": false,
+        "exit_code": 0,
+        "stderr": "",
+        "stdout": "Checking services: sshd,slurmd\nChecking service: sshd\nOK: Service 'sshd' is running\nChecking service: slurmd\nOK: Service 'slurmd' is running\nOK: All services are running\n"
+      }
+    },
+    "request_id": "006f8627-f152-4d39-9b4f-f8ce41563a0a",
+    "ssh": true,
+    "started": "2026-12-24T17:35:20+00:00"
+  },
+  "summary": {
+    "failed": ["ssh_check_dmesg_errors"],
+    "group": "fn_compute",
+    "host": "c017",
+    "last_probe": "2026-12-24T17:35:22+00:00",
+    "latched": true,
+    "maintenance": false,
+    "state": "error"
+  }
+}

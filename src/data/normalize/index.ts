@@ -1,7 +1,7 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import type { Host, PackId, ReadState, SourceTile, Snapshot } from '../model';
+import type { Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
@@ -19,7 +19,7 @@ import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
 import { fromLoki } from './loki';
 import { fromPromRange } from './metrics';
-import { firstFailure, NO_PART, type Part, type WireParts } from './parts';
+import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
 import { fromSlurmHosts } from './slurmNodes';
@@ -85,8 +85,6 @@ function toolTile(reads: Part<unknown>[], text: string, refresh: number): Source
 const NO_HOSTS: Snapshot['inventory'] = [];
 const NONE_LOST: Snapshot['unreached'] = [];
 
-const stateOf = ({ at, failure }: Part<unknown>): ReadState => ({ asOf: at, failure });
-
 const namesNoHost = ({ data }: Part<SummaryV1>) =>
   data !== null && Object.keys(data.hosts).length === 0;
 
@@ -151,7 +149,9 @@ function errorsOf(
  * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
  * it. Nothing here does so for Supervision's events and the audit. `rules` are the
  * site's: which host an alert is about, and which alerts it leaves out. `slurmTimeZone` is the zone
- * of the Slurm server, null for the browser's own.
+ * of the Slurm server, null for the browser's own. `judgedAt` is for the states of the hosts, and for
+ * what says that they are old: the time a pack's data is judged at, when it is not `now`
+ * (live/index.ts).
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
  * own (live/index.ts).
  */
@@ -160,12 +160,13 @@ export function fromWire(
   now: number,
   refresh: Refresh,
   rules: AlertRules = DEFAULT_ALERT_RULES,
-  slurmTimeZone: string | null = null
+  slurmTimeZone: string | null = null,
+  judgedAt?: ReadonlyMap<PackId, number>
 ): Omit<Snapshot, 'board'> {
   const parts = installedOnly(given);
   const { packJobs } = parts;
   const { supervision, operation, slurm } = parts.summaries;
-  const states = fromSummaries(parts.summaries, now);
+  const states = fromSummaries(parts.summaries, now, judgedAt);
   const slurmNodes = read(parts.slurmHosts, (a) => fromSlurmHosts(a, slurmTimeZone), new Map());
   const probed = new Map(parts.supervisionHosts.data?.hosts.map((h) => [h.host, h]));
   // Until it answers, nothing says that a host is OK. The other packs do not have every host.
@@ -215,9 +216,9 @@ export function fromWire(
     hosts,
     inventory: inventory ?? NO_HOSTS,
     sources: {
-      supervision: packTile(supervision, [parts.supervisionHosts]),
-      operation: packTile(operation, [packJobs.operation]),
-      slurm: packTile(slurm, [parts.slurmHosts, packJobs.slurm]),
+      supervision: packTile(supervision, [parts.supervisionHosts], judgedAt?.get('supervision')),
+      operation: packTile(operation, [packJobs.operation], judgedAt?.get('operation')),
+      slurm: packTile(slurm, [parts.slurmHosts, packJobs.slurm], judgedAt?.get('slurm')),
       alertmanager: toolTile(
         [parts.alerts, parts.silences],
         count(parts.alerts, `${firing} firing`),

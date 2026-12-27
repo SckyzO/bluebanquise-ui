@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatWhen } from '../app/time';
-import { hostFixture } from './fixtures/hosts';
+import { hostFixture, type WholeInput } from './fixtures/hosts';
 import { readsAt } from './fixtures/snapshot';
 import { durationText } from './age';
 import type { Alert, Host } from './model';
@@ -12,7 +12,7 @@ const states = (name: Parameters<typeof hostFixture>[0]) => {
   const input = hostFixture(name);
   return { input, when: whenOf(input), s: systemStates(input, whenOf(input)) };
 };
-const withHost = (input: HostInput, host: Partial<Host>): HostInput => ({
+const withHost = (input: WholeInput, host: Partial<Host>): WholeInput => ({
   ...input,
   detail: { ...input.detail, host: { ...input.detail.host, ...host } },
 });
@@ -203,13 +203,86 @@ describe('systemStates', () => {
   describe('hand-built inputs', () => {
     const base = () => hostFixture('c001');
     const withSup = (
-      input: HostInput,
-      sup: Partial<HostInput['detail']['supervision']>
+      input: WholeInput,
+      sup: Partial<WholeInput['detail']['supervision']>
     ): HostInput => ({
       ...input,
       detail: { ...input.detail, supervision: { ...input.detail.supervision, ...sup } },
     });
     const run = (input: HostInput) => systemStates(input, whenOf(input));
+
+    const unread = (input: WholeInput): HostInput => ({
+      ...input,
+      events: [],
+      detail: { ...input.detail, supervision: null },
+    });
+
+    it('says that the details of a host that is OK have not come', () => {
+      expect(run(unread(base())).supervision).toMatchObject({
+        value: 'OK',
+        intent: 'success',
+        reason: 'No details yet from Supervision',
+        at: null,
+      });
+    });
+
+    it('names the failed checks of the summary while the details have not come', () => {
+      const error = (failed: string[], latched = false) =>
+        run(
+          unread(
+            withHost(base(), {
+              failed,
+              latched,
+              packs: { ...base().detail.host.packs, supervision: 'error' },
+            })
+          )
+        ).supervision;
+      expect(error(['ssh_check_dmesg_errors'])).toMatchObject({
+        value: 'Error',
+        intent: 'danger',
+        reason: 'Kernel errors (dmesg) failed',
+        at: null,
+      });
+      expect(error(['check_bmc', 'ssh', 'drift']).reason).toBe(
+        'BMC answers (bmc) failed and 2 more'
+      );
+      expect(error([], true).reason).toBe('Error latched');
+    });
+
+    it('names them too when the last pass read is from before they failed', () => {
+      const input = withHost(base(), {
+        failed: ['check_bmc'],
+        packs: { ...base().detail.host.packs, supervision: 'error' },
+      });
+      expect(run({ ...input, events: [] }).supervision.reason).toBe('BMC answers (bmc) failed');
+    });
+
+    it('says None for a pack that the site does not have', () => {
+      const input = withHost(base(), { packs: {}, slurm: null, power: 'unknown' });
+      const failure = {
+        kind: 'absent',
+        message: 'Not here.',
+        since: 1,
+        count: 2,
+        refusedLogin: false,
+      } as const;
+      const gone = { ...input.sources.slurm, asOf: 0, failure };
+      const sources = { ...input.sources, supervision: gone, operation: gone, slurm: gone };
+      const none = {
+        intent: 'neutral',
+        value: 'None',
+        reason: 'Not installed on this site',
+        detail: null,
+        at: null,
+        mark: null,
+      };
+      expect(run({ ...input, sources })).toMatchObject({
+        supervision: none,
+        slurm: none,
+        power: none,
+        alerts: { value: 'None firing' },
+      });
+    });
 
     it('a host Supervision does not list is Unknown, not OK', () => {
       const input = base();
@@ -236,6 +309,17 @@ describe('systemStates', () => {
         intent: 'warning',
         reason: 'In maintenance',
       });
+    });
+
+    it.each([
+      [{ since: null, by: 'jdoe', reason: 'why' }, 'In maintenance by jdoe: why'],
+      [{ since: 0, by: '', reason: 'why' }, 'In maintenance since 1 Jan 1970: why'],
+      [{ since: null, by: 'jdoe', reason: '' }, 'In maintenance by jdoe'],
+      [{ since: null, by: '', reason: '' }, 'In maintenance'],
+    ])('a maintenance says no more than its record: %o', (maintenance, reason) => {
+      const packs = { ...base().detail.host.packs, supervision: 'maintenance' as const };
+      const input = withSup(withHost(base(), { packs }), { maintenance });
+      expect(systemStates(input, () => '1 Jan 1970').supervision.reason).toBe(reason);
     });
 
     it('some probe not run yet: the reason counts the passed ones honestly', () => {
@@ -381,7 +465,7 @@ describe('systemStates', () => {
       expect(run(withHost(input, { power: 'unknown' })).power).toMatchObject({
         value: 'Unknown',
         intent: 'neutral',
-        reason: 'No answer of the Operation pack',
+        reason: 'Operation has not read its power state yet',
       });
       const stale = states('never-operation');
       expect(stale.s.power).toMatchObject({
@@ -390,6 +474,39 @@ describe('systemStates', () => {
         reason: noFreshData('operation', dataAt(stale.input, 'operation'), stale.when),
         at: dataAt(stale.input, 'operation'),
       });
+    });
+
+    it('power: a pack that answered without it says so, and not that its data is old', () => {
+      const input = base();
+      const unread = (packs: Host['packs']) => withHost(input, { power: 'unknown', packs });
+      // After a restart the pack gives the host as unknown, in an answer of now.
+      const notYet = unread({ ...input.detail.host.packs, operation: 'unknown' });
+      const asOf = input.sources.operation.asOf;
+      expect(run(notYet).power).toEqual({
+        intent: 'neutral',
+        value: 'Unknown',
+        reason: 'Operation has not read its power state yet',
+        detail: null,
+        at: asOf,
+        mark: 'unknown',
+      });
+      const others = { ...input.detail.host.packs };
+      delete others.operation;
+      expect(run(unread(others)).power).toMatchObject({
+        value: 'Unknown',
+        reason: 'Operation does not have this host',
+        mark: 'unknown',
+      });
+      // The same answer once it is old.
+      const later = { ...notYet, now: asOf + 24 * 3600_000 };
+      expect(run(later).power.reason).toMatch(/^No fresh data from Operation since /);
+    });
+
+    it('no probe in the last pass: not "every probe passed"', () => {
+      const input = base();
+      const supervision = { ...input.detail.supervision, probes: [] };
+      const out = run({ ...input, detail: { ...input.detail, supervision } });
+      expect(out.supervision.reason).toBe('0 of 0 passed');
     });
 
     it('alerts: only info alerts firing is neutral; at is the Alertmanager time', () => {

@@ -1,14 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { Navigate, Outlet, useLocation, useParams, useSearchParams } from 'react-router';
-import { focusHeading } from '../app/focus';
+import { focusHeading, focusIsLost } from '../app/focus';
 import { scrollToTop } from '../app/routeFocus';
 import { useRole } from '../app/role';
+import { ToolsContext } from '../app/site';
 import { formatWhen, useTimeZone } from '../app/time';
 import { useConfig } from '../config';
 import { menuItems, type MenuItem } from '../components/actions/menuItems';
 import { useNodeAction } from '../components/actions/useNodeAction';
+import { hostEvents } from '../data/hostEvents';
 import { journalOf, lastDay } from '../data/hostJournal';
 import type { HostDetail, Snapshot } from '../data/model';
+import { isInstalled } from '../data/packs';
 import { useHostDetail, useSnapshot, useSource } from '../data/source';
 import { useGpuNow } from '../data/useGpuQuery';
 import { CURRENT_RANGE_MS } from '../data/useRangeQuery';
@@ -20,6 +31,7 @@ import {
   type OpenDialog,
   type OpenLogbook,
 } from './host/HostActionDialogs';
+import { HostCharts } from './host/HostCharts';
 import { HostPageHeader } from './host/HostPageHeader';
 import { gpusInTrouble, gpuTempThreshold, hostHasGpus, type GpuPresence } from './host/gpus';
 import { createJobsOn } from './host/jobsOn';
@@ -28,7 +40,13 @@ import { TodoCard } from './host/TodoCard';
 import { productionOf, productionSteps, runStepsOf } from './host/production';
 import { SectionLinks } from './host/SectionLinks';
 import { SystemTiles } from './host/SystemTiles';
-import { redirectOf, sectionOf, sectionPath, type HostSection } from './host/sections';
+import {
+  HOST_SECTIONS,
+  redirectOf,
+  sectionOf,
+  sectionPath,
+  type HostSection,
+} from './host/sections';
 import type { HostOutlet } from './host/SectionPage';
 import { UnknownHost } from './host/UnknownHost';
 import { useStepRun } from './host/useStepRun';
@@ -37,6 +55,7 @@ const selectNow = (s: Snapshot) => s.now;
 const selectSources = (s: Snapshot) => s.sources;
 const selectReads = (s: Snapshot) => s.reads;
 const selectSilences = (s: Snapshot) => s.silences;
+const selectEvents = (s: Snapshot) => s.events;
 
 function HostPage({ detail, section }: { detail: HostDetail; section: HostSection }) {
   const { name } = detail.host;
@@ -47,9 +66,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const alerts = useSnapshot(
     useCallback((s: Snapshot) => s.alerts.filter((a) => a.host === name), [name])
   );
-  const events = useSnapshot(
-    useCallback((s: Snapshot) => s.events.filter((e) => e.host === name), [name])
-  );
+  const allEvents = useSnapshot(selectEvents);
+  const events = useMemo(() => hostEvents(allEvents, detail), [allEvents, detail]);
   const logs = useSnapshot(
     useCallback((s: Snapshot) => s.logs.filter((l) => l.host === name), [name])
   );
@@ -66,11 +84,29 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // section. Before the first answer the inventory gives the count.
   const gpus: GpuPresence | null = hostHasGpus(detail.inventory.gpus, gpuNow.value)
     ? {
-        inTrouble: gpusInTrouble(gpuNow.value ?? [], gpuTempThreshold(detail.supervision.config))
-          .length,
+        inTrouble: gpusInTrouble(
+          gpuNow.value ?? [],
+          gpuTempThreshold(detail.supervision?.config ?? null)
+        ).length,
         total: gpuNow.value?.length ?? detail.inventory.gpus?.length ?? 0,
       }
     : null;
+  // What this site or this host does not have: no link, no card, no section.
+  const noProbes = !isInstalled(sources.supervision);
+  const noGpus = gpus === null;
+  const noJobs = !isInstalled(sources.slurm);
+  const noLogs = !useContext(ToolsContext).has('loki');
+  const noConsole = !isInstalled(sources.operation);
+  const absent = useMemo<ReadonlySet<HostSection>>(() => {
+    const lacks: Partial<Record<HostSection, boolean>> = {
+      probes: noProbes,
+      gpus: noGpus,
+      jobs: noJobs,
+      logs: noLogs,
+      console: noConsole,
+    };
+    return new Set(HOST_SECTIONS.filter((s) => lacks[s] === true));
+  }, [noProbes, noGpus, noJobs, noLogs, noConsole]);
   const input = { detail, alerts, events, sources, reads, now };
   const timeZone = useTimeZone();
   const { hosts } = useConfig();
@@ -80,9 +116,9 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the section, and the next line and the card read it.
   const production = productionOf(input).state;
-  const verdict = verdictOf(input, running, hosts.verdictColor, (t) =>
-    formatWhen(t, now, timeZone)
-  );
+  // While nothing has given the jobs, the page says nothing of them.
+  const known = reads.jobs.asOf === null ? null : running;
+  const verdict = verdictOf(input, known, hosts.verdictColor, (t) => formatWhen(t, now, timeZone));
   const out = production === 'out';
   const steps = productionSteps(input);
   const run = useStepRun(
@@ -128,31 +164,41 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   const { hash, search } = useLocation();
 
   // A link to #back-to-production, to a host out of production: once the card has rendered on the
-  // Overview, its heading takes the focus, which brings it into view. The hash is settled at the
-  // first render: a host not out, or a page loaded on another section, then ignores it for good, so
-  // that it does not take the focus later, when the node goes out. Once only: the card going and
-  // coming back does not call the focus again.
-  const [hashAtLoad] = useState(
-    () => hash === '#back-to-production' && out && section === 'overview'
-  );
-  const hashFocused = useRef(false);
+  // Overview, its heading takes the focus, which brings it into view. The hash counts only on a
+  // page loaded on the Overview. On a live site the host may come before its packs: while one has
+  // not answered, an unknown state waits. A state that then says not out, or a reader gone to another
+  // section, drops the hash for good, so that it does not take the focus later, when the node goes
+  // out. A state that came late takes the focus only from where the load left it. Once only: the
+  // card going and coming back does not call the focus again.
+  const hashAsked = useRef(hash === '#back-to-production' && section === 'overview');
+  const hashWaited = useRef(false);
+  const waiting =
+    production === 'unknown' &&
+    (['supervision', 'slurm'] as const).some(
+      (pack) => isInstalled(sources[pack]) && reads[`${pack}Summary`].asOf === null
+    );
   useEffect(() => {
-    if (!hashAtLoad || hashFocused.current || section !== 'overview' || !out) return;
-    hashFocused.current = true;
-    focusHeading(cardHeading.current);
-  }, [hashAtLoad, section, out]);
+    if (!hashAsked.current) return;
+    if (section === 'overview' && waiting) {
+      hashWaited.current = true;
+      return;
+    }
+    hashAsked.current = false;
+    if (section !== 'overview' || !out) return;
+    const moved = !focusIsLost() && document.activeElement?.matches('h1') !== true;
+    if (!hashWaited.current || !moved) focusHeading(cardHeading.current);
+  }, [section, waiting, out]);
 
   // A change of section within the host: the way back to production goes to the card's heading,
   // any other link to its own link in the row. Not on mount: the page's first render is a load.
   const shown = useRef(section);
-  const noGpus = gpus === null;
   useEffect(() => {
     if (shown.current === section) return;
     const from = shown.current;
     shown.current = section;
-    // A host with no GPU, sent from its GPUs address to its Overview: as for a section the page does
-    // not know, the route focus takes the page's heading.
-    if (from === 'gpus' && noGpus) return;
+    // Sent to the Overview from the address of a section the host does not have, its GPUs or its
+    // console: as for a section the page does not know, the route focus takes the page's heading.
+    if (absent.has(from)) return;
     // A dialog holds the focus: Cosmos leaves the page behind it focusable, so do not take it.
     if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]') != null) return;
     // The scroll first, so that the link takes the focus without moving the page again.
@@ -172,10 +218,12 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         else if (at.right > nav.right) row.current.scrollLeft += at.right - nav.right;
       }
     }
-  }, [section, hash, out, noGpus]);
+  }, [section, hash, out, absent]);
 
-  const { probes } = detail.supervision;
-  const failed = probes.filter((p) => p.ok === false).length;
+  // Before the details of the host, the summary says what fails, and not of how many.
+  const probes = detail.supervision?.probes ?? null;
+  const failed =
+    probes === null ? detail.host.failed.length : probes.filter((p) => p.ok === false).length;
   const journal = lastDay(journalOf(input), now).length;
 
   // The reason of an action opens with the first thing to handle: the title of its attention row.
@@ -191,9 +239,9 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
       <NextLine steps={steps} out={out} view={run.view} onStop={run.stop} />
     ) : null;
 
-  // The GPUs section of a host with none, once the answer says so: its Overview, as for a section
-  // the page does not know, with the range and the hash.
-  if (section === 'gpus' && gpus === null && (gpuNow.value !== null || gpuNow.error !== null)) {
+  // A section the host does not have, for its GPUs once Prometheus says so: its Overview, as for a
+  // section the page does not know, with the range and the hash.
+  if (absent.has(section) && (section !== 'gpus' || gpuNow.value !== null)) {
     return <Navigate replace to={{ pathname: sectionPath(name, 'overview'), search, hash }} />;
   }
 
@@ -221,10 +269,12 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         ref={row}
         current={section}
         failed={failed}
-        total={probes.length}
-        running={running.length}
+        total={probes?.length ?? null}
+        running={known?.length ?? null}
         journal={journal}
         gpus={gpus}
+        absent={absent}
+        store={detail.store !== null}
       />
       {next}
       <div data-host-section={section}>
@@ -238,6 +288,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               actions,
               paused,
               gpus,
+              gpusError: gpuNow.error,
+              absent,
               onLogbook: openLogbook,
               todo: out ? (
                 <TodoCard
@@ -280,11 +332,14 @@ export function Host() {
   const { name = '', '*': rest } = useParams();
   const [params] = useSearchParams();
   const { hash } = useLocation();
+  const { watchHosts } = useSource();
+  useEffect(() => watchHosts([name], 'page'), [watchHosts, name]);
   const detail = useHostDetail(name);
   // An old `?tab=` link, or a section that does not exist, replaces its entry with the right one.
   const target = redirectOf(name, rest, params);
   if (target !== null) return <Navigate replace to={{ ...target, hash }} />;
   if (detail === null) return <UnknownHost name={name} />;
+  if (detail.status === 'loading') return <HostCharts key={name} name={name} />;
   // A key per host: the pause, the open dialog, the focus request and the run of one host do not
   // carry to the next. Its run ends with its page, after the step in flight.
   return <HostPage key={name} detail={detail} section={sectionOf(rest) ?? 'overview'} />;

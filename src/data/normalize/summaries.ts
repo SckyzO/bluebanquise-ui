@@ -14,22 +14,25 @@ export const isAbsent = (summary: Part<SummaryV1>): boolean => summary.failure?.
 /**
  * The state of every host in every pack, keyed by host then by pack: the one that was asked,
  * whatever name its summary gives. Data older than 3 × the refresh period of its pack is unknown;
- * a host a pack does not list has no key for it.
+ * a host a pack does not list has no key for it. `judgedAt` has the packs whose data is judged at
+ * another time than `now`.
  */
 export function fromSummaries(
   parts: Record<PackId, Part<SummaryV1>>,
-  now: number
+  now: number,
+  judgedAt: ReadonlyMap<string, number> = new Map()
 ): Map<string, Record<string, PackState>> {
   const states = new Map<string, Record<string, PackState>>();
   for (const [pack, { data }] of Object.entries(parts)) {
     if (data === null) continue;
+    const at = judgedAt.get(pack) ?? now;
     for (const [name, host] of Object.entries(data.hosts)) {
       let packs = states.get(name);
       if (packs === undefined) {
         packs = {};
         states.set(name, packs);
       }
-      packs[pack] = isStale(host.as_of * 1000, data.refresh, now) ? 'unknown' : host.state;
+      packs[pack] = isStale(host.as_of * 1000, data.refresh, at) ? 'unknown' : host.state;
     }
   }
   return states;
@@ -76,9 +79,14 @@ export function slurmOf(text: string): SlurmState {
 /**
  * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that
  * holds. A list never asked, as for a viewer, counts for nothing. Its age is the one of the pack's
- * data, never the time of the read, which is later and would make old data look fresh.
+ * data, never the time of the read, which is later and would make old data look fresh. `judgedAt` is
+ * the one of `fromSummaries` for this pack.
  */
-export function packTile(summary: Part<SummaryV1>, lists: Part<unknown>[]): SourceTile {
+export function packTile(
+  summary: Part<SummaryV1>,
+  lists: Part<unknown>[],
+  judgedAt?: number
+): SourceTile {
   const { data } = summary;
   // Before the first summary, the 404 of a list would read as a pack that is not installed.
   const counted = lists.filter((l) => data !== null || l.failure?.kind !== 'absent');
@@ -93,5 +101,6 @@ export function packTile(summary: Part<SummaryV1>, lists: Part<unknown>[]): Sour
     asOf: data.as_of * 1000,
     refresh: data.refresh,
     failure,
+    ...(judgedAt !== undefined && { judgedAt }),
   };
 }

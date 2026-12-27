@@ -12,10 +12,10 @@ import { ReasonDialog } from '../../components/ReasonDialog';
 import { useStoreWrite } from '../../components/useStoreWrite';
 import type { HostDetail, Snapshot } from '../../data/model';
 import { useSnapshot, useSource, type Need } from '../../data/source';
+import { joinNames } from '../../data/joinNames';
 import { STORE_TEXT_MAX, SUPERVISION_MAX, drainReasonMax } from '../../data/validate';
 import { LogbookDialog } from './LogbookDialog';
 import {
-  joinNames,
   stepName,
   type Production,
   type ProductionRecord,
@@ -137,7 +137,7 @@ export function HostActionDialogs({
   const timeZone = useTimeZone();
   const name = detail.host.name;
   const left = stepsLeft(steps);
-  const { claim } = detail.store;
+  const claim = detail.store?.claim ?? null;
   // Take over asks about one holder, the one on the host when the dialog opened: kept with the
   // request it came with, and taken again for a new one.
   const [asked, setAsked] = useState<{ request: DialogRequest | null; holder: string | null }>({

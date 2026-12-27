@@ -28,3 +28,7 @@ export function checkLabel(id: string): string {
 export function checkShort(id: string): string {
   return Object.hasOwn(CHECKS, id) ? CHECKS[id][0] : id;
 }
+
+/** Whether a pass found nothing wrong: it ran one check at least, and each of them passed. */
+export const allPassed = (probes: readonly { ok: boolean | null }[]): boolean =>
+  probes.length > 0 && probes.every((p) => p.ok === true);
