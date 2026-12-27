@@ -606,13 +606,14 @@ export function createLiveSource({
 
   /**
    * Why a route of a host has given nothing. Supervision is not asked about a host before its
-   * summary has answered: a refusal of the summary is one of the host's routes too. Its silence is
-   * not told here: a banner says it.
+   * summary has answered: a refusal of the summary, or of the login, is one of the host's routes
+   * too. The silence of the pack is not told here: a banner says it.
    */
   function whyNothing(own: ReadState): ReadState {
     const { asOf, failure } = snapshot.reads.supervisionSummary;
     if (own.asOf !== null || own.failure !== null || asOf !== null || failure === null) return own;
-    return failure.kind === 'absent' || isSilence(failure.kind) ? own : { asOf: null, failure };
+    const refuses = !isSilence(failure.kind) || failure.refusedLogin;
+    return refuses && failure.kind !== 'absent' ? { asOf: null, failure } : own;
   }
   function readHost(name: string, own: OwnParts): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
