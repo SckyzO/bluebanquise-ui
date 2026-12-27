@@ -61,8 +61,9 @@ export function SectionLinks({
   store: boolean;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const host = useMatch('/hosts/:name/*')?.params.name ?? '';
+  const host = useMatch('/hosts/:name/*')?.params.name;
   const [params] = useSearchParams();
+  if (host === undefined) throw new Error('SectionLinks is for the host page');
   const counts: Partial<Record<HostSection, ReactNode>> = {
     probes:
       failed === 0 ? undefined : total === null ? (
