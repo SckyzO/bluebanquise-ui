@@ -217,6 +217,20 @@ export function noFreshData(
   return title ? `${name}: no fresh data${at}` : `No fresh data from ${name}${at}`;
 }
 
+/**
+ * Why a pack with no fresh data says nothing of the host. With nothing of what Supervision says of
+ * it, the read that gave nothing says why: "Your account cannot read Supervision."
+ */
+export function staleText(
+  { host, supervision, reads }: HostDetail,
+  { pack, since }: { pack: PackId; since: LastData },
+  when: (t: number) => string
+): string {
+  return pack === 'supervision' && supervision === null
+    ? noHostDataText(host, reads.supervision)
+    : noFreshData(pack, since, when);
+}
+
 export type StepId = 'drain' | 'record' | 'probe' | 'ack' | 'endMaint' | 'resume';
 
 /** What the record step reads: a note on the host, or a logbook entry. */

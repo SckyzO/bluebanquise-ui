@@ -5,7 +5,7 @@ import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
 import type { AlertRules } from '../data/hostOf';
-import type { Board, HostRead, InventoryHost, PackId, Snapshot } from '../data/model';
+import type { Board, HostRead, InventoryHost, PackId, ReadState, Snapshot } from '../data/model';
 import {
   fromFederator,
   fromGpuInventory,
@@ -604,6 +604,16 @@ export function createLiveSource({
     read: reads.probeGroups,
   });
 
+  /**
+   * Why a route of a host has given nothing. Supervision is not asked about a host before its
+   * summary has answered: a refusal of the summary is one of the host's routes too. Its silence is
+   * not told here: a banner says it.
+   */
+  function whyNothing(own: ReadState): ReadState {
+    const { asOf, failure } = snapshot.reads.supervisionSummary;
+    if (own.asOf !== null || own.failure !== null || asOf !== null || failure === null) return own;
+    return failure.kind === 'absent' || isSilence(failure.kind) ? own : { asOf: null, failure };
+  }
   function readHost(name: string, own: OwnParts): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
     const host = snapshot.hosts.find((h) => h.name === name);
@@ -617,7 +627,11 @@ export function createLiveSource({
       supervision,
       events,
       store: null,
-      reads,
+      reads: {
+        ...reads,
+        supervision: whyNothing(reads.supervision),
+        events: whyNothing(reads.events),
+      },
     };
   }
   /**
