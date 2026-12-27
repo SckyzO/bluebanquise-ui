@@ -528,6 +528,42 @@ describe('ready to finish', () => {
     expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: null });
   });
 
+  // The store has answered, its record written, and Supervision's detail of one node is not read.
+  const stagesWithout = (unread: string, hosts: string[]) => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const nodes = hosts.map((name) => maintenanceNode(name, maintenance, done));
+    return stagesOf(
+      stagesInput({
+        items: [makeItem({ hosts, kind: 'maintenance', maintenance })],
+        snapshot: makeSnapshot({ hosts: nodes.map((n) => n.host) }),
+        details: new Map<string, HostDetail>(
+          nodes.map(({ host, detail }) => [
+            host.name,
+            host.name === unread ? { ...detail, supervision: null } : detail,
+          ])
+        ),
+        can: CAN_STORE,
+      })
+    );
+  };
+
+  it('does not know the steps of a node that Supervision gave no detail of, with a store', () => {
+    const [row] = stagesWithout('c220', ['c220']).rows;
+    expect(row).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+  });
+
+  it('gives no number of ready nodes of a row with one such node', () => {
+    const [row] = stagesWithout('c221', ['c220', 'c221']).rows;
+    expect(row!.lastUpdate).toEqual({ kind: 'unknown' });
+  });
+
+  it('is not in the counter while the steps of one node are not known', () => {
+    const { counters } = stagesWithout('c221', ['c220', 'c221']);
+    expect(counters.maintenance.line).toBe('2 nodes');
+  });
+
   it("reads the host's own events: a note counts from the error that began it all", () => {
     const { host, detail } = maintenanceNode(
       'c220',

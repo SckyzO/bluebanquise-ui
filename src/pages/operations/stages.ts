@@ -355,11 +355,15 @@ function entryUpdate(
 /** The board has never answered. Not on a source without a store, which never asks for it. */
 const isAwaited = ({ can, snapshot }: StagesInput) => waitingForStore(can, snapshot.reads) !== null;
 
-/** The store has not said what it keeps of one of `hosts`: it may well be ready to finish. */
-const lacksRecord = (hosts: readonly string[], details: StagesInput['details']) =>
+/**
+ * With a store, Supervision's detail of one of `hosts`, or the store's record of it, is not read:
+ * it may well be ready to finish.
+ */
+const lacksDetail = (hosts: readonly string[], details: StagesInput['details']) =>
   hosts.some((name) => {
     const detail = details.get(name);
-    return detail !== undefined && waitingForRecord(detail) !== null;
+    if (detail === undefined || detail.store === null) return false;
+    return detail.supervision === null || waitingForRecord(detail) !== null;
   });
 
 /** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */
@@ -368,8 +372,9 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
   const steps = hosts.map((name) => stepsOf(name, input.details, r));
   const ready = steps.filter(isReady).length;
   const unseen = steps.every((s) => s === null);
-  // Unread, a record would make fewer nodes ready than are. A node with no steps may lack it too.
-  const unread = (unseen && who.unknown) || lacksRecord(hosts, input.details);
+  // Not read, a node would make fewer nodes ready than are. With no steps at all, the store may
+  // not have answered either.
+  const unread = (unseen && who.unknown) || lacksDetail(hosts, input.details);
   const first = hosts.length === 1 && steps[0] !== null ? nextStep(steps[0]) : null;
   let lastUpdate: LastUpdate | null = null;
   if (first !== null) {
@@ -495,8 +500,9 @@ function countersOf(rows: readonly Row[], input: StagesInput): Record<Stage, Cou
   const taken = of('taken');
   const quiet = taken.filter((r) => r.noUpdateFor !== null).length;
   const maintenance = of('maintenance');
-  // Fewer than are while a record is not read, which the row of its node may not say: no number then.
-  const unread = maintenance.some((r) => lacksRecord(r.hosts, input.details));
+  // While a detail or a record is not read, the number would be too low, and no row may say so: give
+  // none.
+  const unread = maintenance.some((r) => lacksDetail(r.hosts, input.details));
   const ready = unread ? 0 : maintenance.reduce((n, r) => n + r.ready, 0);
   const back = of('back');
   const median = medianOut(back.map((r) => r.back!));
