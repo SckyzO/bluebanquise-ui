@@ -30,6 +30,31 @@ describe('compare', () => {
       )
     ).toEqual([]);
   });
+  it('compares by value what the inventory gives a host', () => {
+    const entry = (group: string, groups: string[]) => ({
+      body: { hosts: [{ host: 'c001', group, groups }], sorted: true },
+    });
+    expect(diff(entry('fn_compute', ['fn_compute']), entry('none', ['fn_compute']))).toEqual([
+      'body.hosts.<host>.group "fn_compute" | "none"',
+    ]);
+    expect(
+      diff(
+        entry('fn_compute', ['fn_compute', 'rack_r01']),
+        entry('fn_compute', ['fn_compute', 'rack_r02'])
+      )
+    ).toEqual(['body.hosts.<host>.groups.1 "rack_r01" | "rack_r02"']);
+    expect(
+      diff(entry('fn_compute', ['fn_compute', 'rack_r01']), entry('fn_compute', ['fn_compute']))
+    ).toEqual(['body.hosts.<host>.groups.1 "rack_r01" | missing']);
+    const port = (ip4: string, network: string, sorted: boolean) => ({
+      body: { network_interfaces: [{ interface: 'eno1', ip4, network }], sorted },
+    });
+    expect(diff(port('10.0.0.1', 'net-ib', true), port('10.0.0.2', 'net-admin', false))).toEqual([
+      'body.network_interfaces.0.ip4 "10.0.0.1" | "10.0.0.2"',
+      'body.network_interfaces.0.network "net-ib" | "net-admin"',
+      'body.sorted true | false',
+    ]);
+  });
   it('tells null, missing and empty apart', () => {
     expect(diff({ body: { args: null } }, { body: { args: '' } })).toEqual([
       'body.args null | empty string',

@@ -88,9 +88,60 @@ const BAD_NODESETS: Covered[] = [
     'Empty element in "<host>,"'
   ),
 ];
-const LAB_ROOT = because("The root is a page of the lab's own", [
-  on('answer', ['protocol/root'], 'headers.cache-control', 'missing', '"no-cache"'),
-]);
+const labRoot = (...cases: string[]) =>
+  because("The root is a page of the lab's own", [
+    on('answer', cases, 'headers.cache-control', 'missing', '"no-cache"'),
+  ]);
+
+/** Of the federator: routes asked with a method they do not have. */
+const FEDERATOR_WRONG_METHOD = ['hosts-post', 'host-put', 'host-delete', 'host-delete-viewer'].map(
+  (name) => `protocol/${name}`
+);
+/** Those, and paths outside the routes. */
+const FEDERATOR_NO_ROUTE = [
+  ...[
+    'host-slash',
+    'hosts-slash',
+    'host-summary',
+    'summary',
+    'path-unknown',
+    'path-unknown-write',
+  ].map((name) => `protocol/${name}`),
+  ...FEDERATOR_WRONG_METHOD,
+  'protocol/hosts-options',
+];
+export const FEDERATOR: Exception[] = [
+  ...because(NOT_SERVED, [
+    on('answer', ['protocol/page', 'protocol/packs-page', 'protocol/css'], 'status', '200', '404'),
+    ...PAGES,
+    on('answer', ['protocol/packs-page'], 'headers.content-type', HTML_TYPE, JSON_TYPE),
+    on('answer', ['protocol/packs-page'], 'body', 'HTML', 'object'),
+    on('answer', ['protocol/page-viewer'], 'status', '403', '404'),
+    on(
+      'answer',
+      ['protocol/page-viewer'],
+      'body.error',
+      '"operator level needed, akim is viewer"',
+      NOT_FOUND
+    ),
+  ]),
+  ...labRoot('protocol/root', 'protocol/root-viewer'),
+  ...because(FLASK_METHODS, [
+    on('answer', ['protocol/hosts-head', 'protocol/hosts-options'], 'status', '200', '405'),
+    on('answer', ['protocol/hosts-head'], 'headers.allow', 'missing', '"GET"'),
+    on(
+      'answer',
+      [...FEDERATOR_WRONG_METHOD, 'protocol/hosts-options'],
+      'headers.allow',
+      '"GET, HEAD, OPTIONS"',
+      '"GET"'
+    ),
+  ]),
+  ...because(FLASK_PAGE, [
+    on('answer', FEDERATOR_NO_ROUTE, 'headers.content-type', HTML_TYPE, JSON_TYPE),
+    on('answer', FEDERATOR_NO_ROUTE, 'body', 'HTML', 'object'),
+  ]),
+];
 
 export const SUPERVISION: Exception[] = [
   // On purpose.
@@ -151,7 +202,7 @@ export const SUPERVISION: Exception[] = [
     on('audit', ['protocol/notes'], 'body.0', 'object', 'missing'),
     ...PAGES,
   ]),
-  ...LAB_ROOT,
+  ...labRoot('protocol/root'),
 
   // Not read, or read both ways.
   ...because('The normalizer takes a number, a null and a string', [
@@ -305,9 +356,10 @@ export const OPERATION: Exception[] = [
       'missing',
       NOT_FOUND
     ),
-    ...['bmc', 'group', 'host', 'protocol'].map((field) =>
+    ...['bmc', 'host', 'protocol'].map((field) =>
       on('answer', ['*/host'], `body.${field}`, 'string', 'missing')
     ),
+    on('answer', ['*/host'], 'body.group', '"fn_compute"', 'missing'),
     on('answer', ['*/host', '*/host-summary'], 'body.refresh', 'number', 'missing'),
     on('answer', ['*/host-summary'], 'body.contract', 'number', 'missing'),
     on('answer', ['*/host-summary'], 'body.url', '"hosts/<host>"', 'missing'),
@@ -333,7 +385,7 @@ export const OPERATION: Exception[] = [
     on('answer', ['protocol/hosts'], 'body.refresh', 'number', 'missing'),
     ...PAGES,
   ]),
-  ...LAB_ROOT,
+  ...labRoot('protocol/root'),
   ...because('The simulated site has read every power state when it starts', [
     on('answer', ['never/summary'], `${HOST_ENTRY}.state`, '"unknown"', '"ok"'),
     on('answer', ['never/summary'], `${HOST_ENTRY}.text`, '"power state not read yet"', '"on"'),
@@ -474,9 +526,9 @@ export const SLURM: Exception[] = [
       NOT_FOUND
     ),
     on('answer', ['protocol/host-unknown'], 'body.error', '"nope is not a Slurm node"', NOT_FOUND),
-    ...['group', 'host'].map((field) =>
-      on('answer', ['*/host'], `body.${field}`, 'string', 'missing')
-    ),
+    on('answer', ['*/host'], 'body.host', 'string', 'missing'),
+    on('answer', ['*/host'], 'body.group', '"fn_compute"', 'missing'),
+    on('answer', ['draining/host'], 'body.group', '"fn_gpu"', 'missing'),
     on('answer', ['*/host'], 'body.partitions', 'list', 'missing'),
     on('answer', ['*/host'], 'body.reason_time', 'string', 'missing'),
     ...['as_of', 'refresh'].map((field) =>
@@ -500,7 +552,7 @@ export const SLURM: Exception[] = [
     on('answer', HOST_POST, 'headers.allow', '"GET, HEAD, OPTIONS"', 'missing'),
     ...PAGES,
   ]),
-  ...LAB_ROOT,
+  ...labRoot('protocol/root'),
   ...because('The simulated site has read every node when it starts', [
     on('answer', ['never/summary', 'never/hosts'], HOST_ENTRY, 'missing', 'object'),
     on('answer', ['never/hosts'], 'body.as_of', 'null', 'number'),

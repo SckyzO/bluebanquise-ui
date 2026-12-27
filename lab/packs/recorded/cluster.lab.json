@@ -1,0 +1,641 @@
+{
+  "pack": "cluster",
+  "side": "lab",
+  "seen": [
+    {
+      "case": "compute/hosts",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c001",
+            "group": "fn_compute"
+          }
+        ],
+        "sorted": true
+      }
+    },
+    {
+      "case": "compute/host",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "host": "c001",
+        "group": "fn_compute",
+        "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"],
+        "network_interfaces": [
+          {
+            "interface": "eno1",
+            "ip4": "10.10.4.1",
+            "network": "net-admin"
+          },
+          {
+            "interface": "ib0",
+            "ip4": "10.20.4.1",
+            "network": "net-ib"
+          }
+        ]
+      }
+    },
+    {
+      "case": "gpu/hosts",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "g001",
+            "group": "fn_gpu"
+          }
+        ],
+        "sorted": true
+      }
+    },
+    {
+      "case": "gpu/host",
+      "part": "answer",
+      "host": "g001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "host": "g001",
+        "group": "fn_gpu",
+        "groups": ["fn_gpu", "hw_dell_xe8640", "os_rocky9", "rack_g01"],
+        "network_interfaces": [
+          {
+            "interface": "eno1",
+            "ip4": "10.10.8.1",
+            "network": "net-admin"
+          },
+          {
+            "interface": "ib0",
+            "ip4": "10.20.8.1",
+            "network": "net-ib"
+          }
+        ]
+      }
+    },
+    {
+      "case": "management/hosts",
+      "part": "answer",
+      "host": "mg1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "mg1",
+            "group": "fn_management"
+          }
+        ],
+        "sorted": true
+      }
+    },
+    {
+      "case": "management/host",
+      "part": "answer",
+      "host": "mg1",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "host": "mg1",
+        "group": "fn_management",
+        "groups": ["fn_management", "hw_dell_r660", "os_rocky9", "rack_r00"],
+        "network_interfaces": [
+          {
+            "interface": "eno1",
+            "ip4": "10.10.0.1",
+            "network": "net-admin"
+          }
+        ]
+      }
+    },
+    {
+      "case": "protocol/hosts-operator",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c001",
+            "group": "fn_compute"
+          }
+        ],
+        "sorted": true
+      }
+    },
+    {
+      "case": "protocol/hosts-admin",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c001",
+            "group": "fn_compute"
+          }
+        ],
+        "sorted": true
+      }
+    },
+    {
+      "case": "protocol/hosts-query",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "hosts": [
+          {
+            "host": "c001",
+            "group": "fn_compute"
+          }
+        ],
+        "sorted": true
+      }
+    },
+    {
+      "case": "protocol/host-admin",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "host": "c001",
+        "group": "fn_compute",
+        "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"],
+        "network_interfaces": [
+          {
+            "interface": "eno1",
+            "ip4": "10.10.4.1",
+            "network": "net-admin"
+          },
+          {
+            "interface": "ib0",
+            "ip4": "10.20.4.1",
+            "network": "net-ib"
+          }
+        ]
+      }
+    },
+    {
+      "case": "protocol/hosts-no-login",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/hosts-wrong-password",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/host-no-login",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/host-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/host-unknown-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "operator level needed, akim is viewer"
+      }
+    },
+    {
+      "case": "protocol/host-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "nope is not in the inventory"
+      }
+    },
+    {
+      "case": "protocol/host-capital",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "C001 is not in the inventory"
+      }
+    },
+    {
+      "case": "protocol/host-accent",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "né is not in the inventory"
+      }
+    },
+    {
+      "case": "protocol/host-bmc",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "c001-bmc is not in the inventory"
+      }
+    },
+    {
+      "case": "protocol/host-encoded",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "host": "c001",
+        "group": "fn_compute",
+        "groups": ["fn_compute", "hw_supermicro_as2125", "os_rocky9", "rack_r01"],
+        "network_interfaces": [
+          {
+            "interface": "eno1",
+            "ip4": "10.10.4.1",
+            "network": "net-admin"
+          },
+          {
+            "interface": "ib0",
+            "ip4": "10.20.4.1",
+            "network": "net-ib"
+          }
+        ]
+      }
+    },
+    {
+      "case": "protocol/host-encoded-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL was not found"
+    },
+    {
+      "case": "protocol/host-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/hosts-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/host-summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/summary",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/path-unknown",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/path-unknown-no-login",
+      "part": "answer",
+      "host": "c001",
+      "status": 401,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "www-authenticate": "Basic realm=\"BlueBanquise\""
+      },
+      "body": "Authentication required\n"
+    },
+    {
+      "case": "protocol/path-unknown-write",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/hosts-form",
+      "part": "answer",
+      "host": "c001",
+      "status": 415,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
+      }
+    },
+    {
+      "case": "protocol/hosts-form-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 415,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "POST, PUT, PATCH and DELETE requests must be sent as JSON (Content-Type: application/json)"
+      }
+    },
+    {
+      "case": "protocol/hosts-post",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/host-put",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/host-delete",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/host-delete-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/hosts-head",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": ""
+    },
+    {
+      "case": "protocol/hosts-options",
+      "part": "answer",
+      "host": "c001",
+      "status": 405,
+      "headers": {
+        "content-type": "application/json",
+        "allow": "GET"
+      },
+      "body": {
+        "error": "Method not allowed"
+      }
+    },
+    {
+      "case": "protocol/root",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-cache"
+      },
+      "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Cluster API, BlueBanquise lab</title>\n    <"
+    },
+    {
+      "case": "protocol/root-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-cache"
+      },
+      "body": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Cluster API, BlueBanquise lab</title>\n    <"
+    },
+    {
+      "case": "protocol/packs-page",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/page",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/page-viewer",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/css",
+      "part": "answer",
+      "host": "c001",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": "Not found"
+      }
+    },
+    {
+      "case": "protocol/no-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 302,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1",
+        "location": "http://apache/webui/cluster/"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://"
+    },
+    {
+      "case": "protocol/webui",
+      "part": "answer",
+      "host": "c001",
+      "status": 302,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1",
+        "location": "http://apache/webui/cluster/"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://"
+    },
+    {
+      "case": "protocol/webui-no-slash",
+      "part": "answer",
+      "host": "c001",
+      "status": 302,
+      "headers": {
+        "content-type": "text/html; charset=iso-8859-1",
+        "location": "http://apache/webui/cluster/"
+      },
+      "body": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>302 Found</title>\n</head><body>\n<h1>Found</h1>\n<p>The document has moved <a href=\"http://"
+    }
+  ],
+  "failure": null
+}
