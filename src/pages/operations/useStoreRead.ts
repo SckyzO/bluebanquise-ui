@@ -15,13 +15,20 @@ const RETRY_MS = 30_000;
 export type StoreAnswer<T> = { question: string; value: T | null; error: string | null };
 
 /**
- * A no that would be the same again: the role may not read it, or the login is over. A `StoreError`
- * is the demo's store, in the page: a live site gives a `ReadError`.
+ * The role may not read it, or the login is over: what it had is not the reader's any more. A
+ * `StoreError` is the demo's store, in the page: a live site gives a `ReadError`.
+ */
+const isForbidden = (e: unknown) =>
+  e instanceof LoginRefused ||
+  (e instanceof StoreError && e.kind === 'forbidden') ||
+  (e instanceof ReadError && e.kind === 'refused');
+
+/**
+ * A no that would be the same again. A request that the store rejects (400) is one too, but it says
+ * nothing against what the store gave before.
  */
 const isRefusal = (e: unknown) =>
-  e instanceof LoginRefused ||
-  e instanceof StoreError ||
-  (e instanceof ReadError && e.kind === 'refused');
+  isForbidden(e) || e instanceof StoreError || (e instanceof ReadError && e.kind === 'rejected');
 
 /**
  * What the store answers to `asked`: the last answer or failure, of an earlier question until this
@@ -33,8 +40,8 @@ const isRefusal = (e: unknown) =>
  * again.
  *
  * `question` names what the reader asked, where `asked` may move by itself: a failure keeps the
- * value the same question had, unless it is a refusal. `ask` must be the same function at each
- * render. `asked` null asks nothing.
+ * value the same question had, unless the reader may not read it any more. `ask` must be the same
+ * function at each render. `asked` null asks nothing.
  */
 export function useStoreRead<Q, T>(
   question: string,
@@ -65,12 +72,11 @@ export function useStoreRead<Q, T>(
         },
         (e: unknown) => {
           if (mine.signal.aborted) return;
-          const refused = isRefusal(e);
-          isOver = refused;
-          if (!refused) retry = setTimeout(run, RETRY_MS);
+          isOver = isRefusal(e);
+          if (!isOver) retry = setTimeout(run, RETRY_MS);
           const error = e instanceof Error ? e.message : String(e);
           setAnswer((last) => {
-            const kept = !refused && last?.question === question ? last.value : null;
+            const kept = !isForbidden(e) && last?.question === question ? last.value : null;
             return { question, value: kept, error };
           });
         }

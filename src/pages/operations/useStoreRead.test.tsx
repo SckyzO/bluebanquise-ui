@@ -155,16 +155,16 @@ describe.each(HOOKS)('$name', ({ useSeen, reads }) => {
       expect(ask).toHaveBeenCalledTimes(3);
     });
 
-    it('keeps the entries of the same question, and shows the new ones once it answers', async () => {
+    it('keeps the entries of the same question, says why, and shows the new ones once it answers', async () => {
       const ask = vi.fn<Ask>().mockResolvedValue(['fan']);
       const { seen, write } = await open(ask);
       ask.mockRejectedValue(silent());
       await write();
       expect(ask).toHaveBeenCalledTimes(2);
-      expect(seen().ids).toEqual(['fan']);
+      expect(seen()).toEqual({ ids: ['fan'], error: 'BBUI does not answer.' });
       await pass(30 * SECOND);
       expect(ask).toHaveBeenCalledTimes(3);
-      expect(seen().ids).toEqual(['fan']);
+      expect(seen()).toEqual({ ids: ['fan'], error: 'BBUI does not answer.' });
       ask.mockResolvedValue(['fan', 'disk']);
       await pass(30 * SECOND);
       expect(seen()).toEqual({ ids: ['fan', 'disk'], error: null });
@@ -206,6 +206,19 @@ describe.each(HOOKS)('$name', ({ useSeen, reads }) => {
       expect(seen().error).toBe(refusal.message);
       await pass(300 * SECOND);
       expect(ask).toHaveBeenCalledTimes(2);
+    });
+
+    it('with a request the store rejects is not asked again until it moves, and keeps its entries', async () => {
+      const ask = vi.fn<Ask>().mockResolvedValue(['fan']);
+      const { seen, write } = await open(ask);
+      ask.mockRejectedValue(new ReadError('rejected', 'since is not a time'));
+      await write();
+      await pass(300 * SECOND);
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(seen()).toEqual({ ids: ['fan'], error: 'since is not a time' });
+      ask.mockResolvedValue(['disk']);
+      await write();
+      expect(seen()).toEqual({ ids: ['disk'], error: null });
     });
 
     it('leaves no timer when its page goes', async () => {
