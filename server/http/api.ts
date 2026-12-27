@@ -311,7 +311,9 @@ function refusalOf(error: unknown): ApiAnswer | null {
     return say(503, "BBUI's database does not answer. Try again later.");
   }
   if (error instanceof CommitUnknown) {
-    return say(503, 'The database did not confirm the write. Check before you try again.');
+    const sentence = 'The database did not confirm the write. Check before you try again.';
+    // The one 503 after which the write may be there: a program must not take it for a no.
+    return { status: 503, body: { error: sentence, unconfirmed: true } };
   }
   return null;
 }

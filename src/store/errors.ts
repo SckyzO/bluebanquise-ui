@@ -18,3 +18,16 @@ export class StoreError extends Error {
     super(message);
   }
 }
+
+/**
+ * A write that got no clear answer: it may be saved, or not. `cause` is what came in place of the
+ * answer. Only a store over a network rejects with it.
+ */
+export class Unconfirmed extends Error {
+  override name = 'Unconfirmed';
+  constructor(cause: unknown) {
+    super('BBUI got no clear answer. It may have been saved: check before you try again.', {
+      cause,
+    });
+  }
+}

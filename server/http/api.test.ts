@@ -772,7 +772,7 @@ describe('a refusal of the store', () => {
       store[op].mockRejectedValue(new CommitUnknown('timeout'));
       expect(await call(route, { body })).toEqual({
         status: 503,
-        body: { error: UNSURE },
+        body: { error: UNSURE, unconfirmed: true },
         audit: {
           action,
           hosts,
@@ -854,7 +854,10 @@ describe('a refusal of the store', () => {
       body: { error: DOWN },
     });
     store.reportFirstSeen.mockRejectedValue(new CommitUnknown('timeout'));
-    expect((await call('PUT /first-seen', { body: FIRST_SEEN })).body).toEqual({ error: UNSURE });
+    expect((await call('PUT /first-seen', { body: FIRST_SEEN })).body).toEqual({
+      error: UNSURE,
+      unconfirmed: true,
+    });
   });
 
   it.each<[string, keyof ServerStore, Asked]>([

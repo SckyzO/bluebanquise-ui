@@ -462,7 +462,8 @@ export interface BbuiLogbookPost {
  * refuse, 404 for an unknown host or plan, 409 for an overlap or a plan in the wrong state, 413 for a
  * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
  * viewer, on every write but the last visit, and on the journal, the thread and the records, which
- * are free text):
+ * are free text; when the database did not confirm a write, which may then be saved, the 503 has
+ * `"unconfirmed": true` beside `error`, and no other answer has that field):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |

@@ -1,25 +1,26 @@
 // BBUI's store over HTTP: the operations of src/store/operations.ts on the API of wire.ts ("BBUI
 // store, API v1"). It reads no clock, logs nothing, and keeps only the last board and its tag.
-import { StoreError, type RefusalKind } from '../store/errors';
-import type { StoreOperations } from '../store/operations';
+import { StoreError, Unconfirmed, type RefusalKind } from '../store/errors';
+import type { Awaitable, StoreOperations } from '../store/operations';
 import { expand, fold } from './nodeset';
 import { FIRST_SEEN_MAX_KEYS, isFirstSeenKey } from './validate';
-import type {
-  BbuiBoard,
-  BbuiHostRecord,
-  BbuiJournalEntry,
-  BbuiJournalPage,
-  BbuiLogbookEntry,
-  BbuiNote,
-  BbuiRecords,
-  BbuiThread,
-} from './wire';
+import type { BbuiBoard, BbuiHostRecord, BbuiJournalPage, BbuiRecords, BbuiThread } from './wire';
 
 /** Sends a request. `path` is relative to `api/v1/`: the caller adds the base, the login and a time limit. */
 export type Send = (
   path: string,
-  init: { method: string; headers: Record<string, string>; body?: string }
+  init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }
 ) => Promise<{ status: number; etag: string | null; text(): Promise<string> }>;
+
+type Reads = 'host' | 'board' | 'journal' | 'thread' | 'records';
+type Abortable<F> = F extends (...args: infer A) => Awaitable<infer T>
+  ? (...args: [...A, signal?: AbortSignal]) => Promise<T>
+  : never;
+
+/** The store's operations, whose reads can be given up: their `signal` goes to `Send`. */
+export type StoreHttp = Omit<StoreOperations, Reads> & {
+  [K in Reads]: Abortable<StoreOperations[K]>;
+};
 
 type Answer = Awaited<ReturnType<Send>>;
 
@@ -29,6 +30,10 @@ const KINDS: Partial<Record<number, RefusalKind>> = {
   404: 'unknown',
   409: 'conflict',
 };
+
+// With the kinds of the store, all the statuses in which BBUI refuses a write. A gateway may answer
+// the others in JSON too.
+const OTHER_REFUSALS = [413, 415, 503];
 
 // A body is 1 MiB at most: the keys of a first-seen report stop short of it.
 const MAX_KEYS_BYTES = 1_000_000;
@@ -54,85 +59,128 @@ function keysToSend(keys: string[]): string[] {
   return sent;
 }
 
-/** What a call that did not succeed rejects with. */
-async function failureOf(answer: Answer): Promise<Error> {
-  // Outside the try: a connection cut here is its own error.
-  const text = await answer.text();
-  let sentence: unknown;
+const unexpected = (status: number) => new Error(`BBUI answered ${status}`);
+
+type Failure = {
+  error: Error;
+  /** BBUI's own refusal of a write: nothing was saved. */
+  isRefusal: boolean;
+};
+
+/** What an answer that is no success says. */
+function failureOf(status: number, text: string): Failure {
+  let said: { error?: unknown; unconfirmed?: unknown } | null | undefined;
   try {
-    sentence = (JSON.parse(text) as { error?: unknown } | null)?.error;
+    said = JSON.parse(text) as { error?: unknown; unconfirmed?: unknown } | null;
   } catch {
     // Not the server's JSON: the login's page, or a proxy's.
   }
-  if (typeof sentence !== 'string') return new Error(`BBUI answered ${answer.status}`);
-  const kind = KINDS[answer.status];
-  return kind ? new StoreError(kind, sentence) : new Error(sentence);
+  const sentence = said?.error;
+  if (typeof sentence !== 'string') return { error: unexpected(status), isRefusal: false };
+  const kind = KINDS[status];
+  return {
+    error: kind ? new StoreError(kind, sentence) : new Error(sentence),
+    isRefusal:
+      (kind !== undefined || OTHER_REFUSALS.includes(status)) && said?.unconfirmed !== true,
+  };
 }
 
-/** The JSON of an answer that has one. */
-async function bodyOf<T>(answer: Answer): Promise<T> {
-  if (answer.status !== 200 && answer.status !== 201) throw await failureOf(answer);
+/** The JSON of a success. */
+async function jsonOf(answer: Answer): Promise<unknown> {
   const text = await answer.text();
   try {
-    return JSON.parse(text) as T;
+    return JSON.parse(text) as unknown;
   } catch {
-    throw new Error(`BBUI answered ${answer.status}`);
+    throw unexpected(answer.status);
   }
 }
 
-export function createStoreHttp(send: Send): StoreOperations {
+/** The JSON a read is answered. */
+async function bodyOf<T>(answer: Answer): Promise<T> {
+  if (answer.status !== 200) throw failureOf(answer.status, await answer.text()).error;
+  return (await jsonOf(answer)) as T;
+}
+
+/** The JSON object a write is answered, whose fields are still to check. */
+async function fieldsOf(answer: Answer): Promise<Record<string, unknown>> {
+  return ((await jsonOf(answer)) ?? {}) as Record<string, unknown>;
+}
+
+/** Whether the login was refused. The class is the session's, which Node does not load. */
+const isLoginRefused = (error: unknown) => error instanceof Error && error.name === 'LoginRefused';
+
+export function createStoreHttp(send: Send): StoreHttp {
   let last: { today: string; etag: string; board: BbuiBoard } | null = null;
 
-  const get = (path: string, headers: Record<string, string> = {}) =>
-    send(path, { method: 'GET', headers });
+  const get = (path: string, signal?: AbortSignal, headers: Record<string, string> = {}) =>
+    send(path, { method: 'GET', headers, ...(signal && { signal }) });
 
-  const sendJson = (method: 'POST' | 'PUT', path: string, body?: unknown) =>
-    send(path, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
-    });
-
-  async function read<T>(path: string): Promise<T> {
-    return bodyOf<T>(await get(path));
-  }
+  const withJson = (method: 'POST' | 'PUT', body: unknown) => ({
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
 
   /** A read that sends what it looks for: a node set may be longer than an address. */
-  async function search<T>(path: string, body: unknown): Promise<T> {
-    return bodyOf<T>(await sendJson('POST', path, body));
+  async function search<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+    return bodyOf<T>(await send(path, { ...withJson('POST', body), ...(signal && { signal }) }));
+  }
+
+  /**
+   * A write, whose success is `status` and gives what `read` finds in it. Only BBUI's own refusal
+   * says that nothing was saved: once the write is sent, whatever else goes wrong is `Unconfirmed`,
+   * an answer that `read` throws on included.
+   */
+  async function write<T>(
+    method: 'POST' | 'PUT',
+    path: string,
+    body: unknown,
+    status: number,
+    read: (answer: Answer) => T | Promise<T>
+  ): Promise<T> {
+    const init = withJson(method, body);
+    let failure: Failure;
+    try {
+      const answer = await send(path, init);
+      if (answer.status === status) return await read(answer);
+      failure = failureOf(answer.status, await answer.text());
+    } catch (error) {
+      throw isLoginRefused(error) ? error : new Unconfirmed(error);
+    }
+    throw failure.isRefusal ? failure.error : new Unconfirmed(failure.error);
   }
 
   /** A write that writes an entry: gives its id. */
-  async function add(path: string, body: unknown): Promise<string> {
-    const answer = await sendJson('POST', path, body);
-    return (await bodyOf<BbuiNote | BbuiLogbookEntry | BbuiJournalEntry>(answer)).id;
-  }
+  const add = (path: string, body: unknown) =>
+    write('POST', path, body, 201, async (answer) => {
+      const { id } = await fieldsOf(answer);
+      if (typeof id !== 'string') throw unexpected(answer.status);
+      return id;
+    });
 
   /** A write that is answered nothing. */
-  async function done(method: 'POST' | 'PUT', path: string, body: unknown): Promise<void> {
-    const answer = await sendJson(method, path, body);
-    if (answer.status !== 204) throw await failureOf(answer);
-  }
+  const done = (method: 'POST' | 'PUT', path: string, body: unknown) =>
+    write(method, path, body, 204, () => undefined);
 
   const hostPath = (name: string) => `hosts/${encodeURIComponent(name)}`;
 
   return {
-    host: (name) => read<BbuiHostRecord>(hostPath(name)),
+    host: async (name, signal) => bodyOf<BbuiHostRecord>(await get(hostPath(name), signal)),
 
-    async board(today) {
+    async board(today, signal) {
       const day = time(today);
       const held = last?.today === day ? last : null;
       const headers: Record<string, string> = held ? { 'If-None-Match': held.etag } : {};
-      const answer = await get(`board?${new URLSearchParams({ today: day })}`, headers);
+      const answer = await get(`board?${new URLSearchParams({ today: day })}`, signal, headers);
       if (held && answer.status === 304) return held.board;
       const board = await bodyOf<BbuiBoard>(answer);
       last = answer.etag === null ? null : { today: day, etag: answer.etag, board };
       return board;
     },
 
-    journal: (q) =>
+    journal(q, signal) {
       // Left out when undefined: a filter that is null or empty filters nothing.
-      search<BbuiJournalPage>('journal/search', {
+      const body = {
         q: q.text || undefined,
         chip: q.chip || undefined,
         hosts: fold(q.hosts) || undefined,
@@ -141,12 +189,15 @@ export function createStoreHttp(send: Send): StoreOperations {
         since: time(q.since),
         offset: q.offset,
         limit: q.limit,
-      }),
+      };
+      return search<BbuiJournalPage>('journal/search', body, signal);
+    },
 
-    thread: (hosts, since) =>
-      search<BbuiThread>('thread/search', { hosts: fold(hosts), since: time(since) }),
+    thread: (hosts, since, signal) =>
+      search<BbuiThread>('thread/search', { hosts: fold(hosts), since: time(since) }, signal),
 
-    records: (hosts) => search<BbuiRecords>('records/search', { hosts: fold(hosts) }),
+    records: (hosts, signal) =>
+      search<BbuiRecords>('records/search', { hosts: fold(hosts) }, signal),
 
     addNote: (hosts, text) => add('notes', { hosts: fold(hosts), text }),
 
@@ -164,21 +215,23 @@ export function createStoreHttp(send: Send): StoreOperations {
       });
     },
 
-    async claim(hosts, takeOver) {
-      const answer = await sendJson('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver });
-      const taken = await bodyOf<BbuiBoard['claims'][number] | null>(answer);
-      return taken === null ? [] : expand(taken.hosts);
-    },
+    claim: (hosts, takeOver) =>
+      write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver }, 200, async (answer) => {
+        const taken = (await jsonOf(answer)) as { hosts?: unknown } | null;
+        if (taken === null) return [];
+        if (typeof taken.hosts !== 'string') throw unexpected(answer.status);
+        return expand(taken.hosts);
+      }),
 
     release: (hosts) => done('POST', 'claims/release', { hosts: fold(hosts) }),
 
-    async markRead() {
-      const answer = await sendJson('PUT', 'me/last-visit');
-      const visit = (await bodyOf<{ last_visit?: unknown } | null>(answer))?.last_visit;
-      const at = typeof visit === 'string' ? Date.parse(visit) : NaN;
-      if (Number.isNaN(at)) throw new Error(`BBUI answered ${answer.status}`);
-      return at;
-    },
+    markRead: () =>
+      write('PUT', 'me/last-visit', undefined, 200, async (answer) => {
+        const { last_visit: visit } = await fieldsOf(answer);
+        const at = typeof visit === 'string' ? Date.parse(visit) : NaN;
+        if (Number.isNaN(at)) throw unexpected(answer.status);
+        return at;
+      }),
 
     reportFirstSeen: (at, keys) =>
       done('PUT', 'first-seen', { at: time(at), keys: keysToSend(keys) }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { StoreError } from '../store/errors';
+import { StoreError, Unconfirmed } from '../store/errors';
 import type { JournalQuery } from './model';
-import { createStoreHttp, type Send } from './storeHttp';
+import { createStoreHttp, type Send, type StoreHttp } from './storeHttp';
 import type { BbuiBoard } from './wire';
 
 type Answer = { status: number; etag?: string; body?: unknown; text?: string };
@@ -21,6 +21,10 @@ function over(...answers: Answer[]) {
   return { store, sent };
 }
 
+/** A store whose answer has this status, and is cut before its end. */
+const cutWhileRead = (status: number, error: Error) =>
+  createStoreHttp(async () => ({ status, etag: null, text: () => Promise.reject(error) }));
+
 const bodyOf = (sent: Sent | undefined) => JSON.parse(sent?.body ?? 'null') as unknown;
 const paramsOf = (sent: Sent | undefined) =>
   Object.fromEntries(new URLSearchParams(sent?.path.split('?')[1]));
@@ -31,6 +35,7 @@ const JSON_TYPE = { 'Content-Type': 'application/json' };
 
 const board = (revision: number) => ({ revision }) as BbuiBoard;
 const created = { status: 201, body: { id: 'n-1' } };
+const SWAP = { text: 'GPU 2 swapped', part: null, serial: null, ticket: null };
 
 describe('the board', () => {
   it('sends back the tag it got, and gives its last board on a 304', async () => {
@@ -80,25 +85,79 @@ describe('the board', () => {
     expect(sent[2]?.headers).toEqual({});
   });
 
+  it('keeps its last board and its tag when a read is given up', async () => {
+    const given = new AbortController();
+    const headers: Record<string, string>[] = [];
+    const store = createStoreHttp(async (_, init) => {
+      headers.push(init.headers);
+      init.signal?.throwIfAborted();
+      const first = headers.length === 1;
+      return {
+        status: init.signal || first ? 200 : 304,
+        etag: first ? '"1"' : '"2"',
+        text: async () => {
+          // Given up once its headers are there.
+          if (init.signal) given.abort();
+          init.signal?.throwIfAborted();
+          return JSON.stringify(board(first ? 1 : 2));
+        },
+      };
+    });
+    const first = await store.board(TODAY);
+    // The first while its answer is read, the second before it is sent.
+    for (let read = 0; read < 2; read += 1) {
+      expect(await failureOf(() => store.board(TODAY, given.signal))).toMatchObject({
+        name: 'AbortError',
+      });
+    }
+    expect(await store.board(TODAY)).toBe(first);
+    expect(headers[3]).toEqual({ 'If-None-Match': '"1"' });
+  });
+
   it('rejects a 304 it asked no tag for', async () => {
     const { store } = over({ status: 304 });
     await expect(store.board(TODAY)).rejects.toThrow('BBUI answered 304');
   });
 });
 
-describe('an answer that is no success', () => {
-  const failure = (answer: Answer) =>
-    Promise.resolve(over(answer).store.addNote(['c001'], 'Fan')).then(
+/** What a call throws or rejects with, null when it succeeds. */
+const failureOf = (call: () => unknown) =>
+  Promise.resolve()
+    .then(call)
+    .then(
       () => null,
       (error: unknown) => error
     );
 
-  it.each([
-    [400, 'invalid'],
-    [403, 'forbidden'],
-    [404, 'unknown'],
-    [409, 'conflict'],
-  ])('%i is a refusal of the store: %s', async (status, kind) => {
+const READS: [string, (store: StoreHttp, signal?: AbortSignal) => unknown][] = [
+  ['host', (store, signal) => store.host('c001', signal)],
+  ['board', (store, signal) => store.board(TODAY, signal)],
+  ['journal', (store, signal) => store.journal(query({}), signal)],
+  ['thread', (store, signal) => store.thread(['c001'], TODAY, signal)],
+  ['records', (store, signal) => store.records(['c001'], signal)],
+];
+
+const WRITES: [string, (store: StoreHttp) => unknown][] = [
+  ['addNote', (store) => store.addNote(['c001'], 'Fan')],
+  ['addLogbookEntry', (store) => store.addLogbookEntry('c001', SWAP)],
+  ['recordAction', (store) => store.recordAction({ hosts: [], action: 'Drain', text: '' })],
+  ['claim', (store) => store.claim(['c001'], false)],
+  ['release', (store) => store.release(['c001'])],
+  ['markRead', (store) => store.markRead()],
+  ['reportFirstSeen', (store) => store.reportFirstSeen(TODAY, ['k'])],
+];
+
+const REFUSALS = [
+  [400, 'invalid'],
+  [403, 'forbidden'],
+  [404, 'unknown'],
+  [409, 'conflict'],
+] as const;
+
+describe.each(READS)('%s, a read that fails', (_, read) => {
+  const failure = (answer: Answer) => failureOf(() => read(over(answer).store));
+
+  it.each(REFUSALS)('%i is a refusal of the store: %s', async (status, kind) => {
     const error = await failure({ status, body: { error: 'No.' } });
     expect(error).toBeInstanceOf(StoreError);
     expect(error).toMatchObject({ kind, message: 'No.' });
@@ -106,39 +165,153 @@ describe('an answer that is no success', () => {
 
   it.each<[string, Answer, string]>([
     ['another status', { status: 503, body: { error: 'Later.' } }, 'Later.'],
-    ['a body over the limit', { status: 413, body: { error: 'Too long.' } }, 'Too long.'],
+    ['a fault of BBUI', { status: 500, body: { error: 'Internal error' } }, 'Internal error'],
     ['a login page', { status: 401, text: 'Authentication required\n' }, 'BBUI answered 401'],
     ["a proxy's 404", { status: 404, text: '<html>' }, 'BBUI answered 404'],
     ['no sentence', { status: 403, body: null }, 'BBUI answered 403'],
-    ['a success that is not JSON', { status: 201, text: '<html>' }, 'BBUI answered 201'],
-  ])('%s is a plain error', async (_, answer, message) => {
-    const error = await failure(answer);
-    expect(error).not.toBeInstanceOf(StoreError);
-    expect(error).toMatchObject({ message });
+    ['a success that is not JSON', { status: 200, text: '<html>' }, 'BBUI answered 200'],
+  ])('%s is a plain error', async (_name, answer, message) => {
+    expect(await failure(answer)).toMatchObject({ name: 'Error', message });
   });
 
-  it('gives the cause when the connection is cut while the error is read', async () => {
+  it('gives the cause when the request or its answer is cut', async () => {
     const cut = new Error('cut');
-    const store = createStoreHttp(async () => ({
-      status: 500,
-      etag: null,
-      text: () => Promise.reject(cut),
-    }));
-    await expect(store.addNote(['c001'], 'Fan')).rejects.toBe(cut);
-  });
-
-  it.each([{}, null, { last_visit: null }, { last_visit: 'today' }])(
-    'a visit answered %j is an error',
-    async (body) => {
-      const { store } = over({ status: 200, body });
-      await expect(store.markRead()).rejects.toThrow('BBUI answered 200');
+    const noAnswer = createStoreHttp(() => Promise.reject(cut));
+    expect(await failureOf(() => read(noAnswer))).toBe(cut);
+    for (const status of [200, 500]) {
+      expect(await failureOf(() => read(cutWhileRead(status, cut)))).toBe(cut);
     }
-  );
-
-  it('a 200 where nothing was to be answered is an error', async () => {
-    const { store } = over({ status: 200, text: '<html>' });
-    await expect(store.release(['c001'])).rejects.toThrow('BBUI answered 200');
   });
+
+  it('hands over its signal, and no key without one', async () => {
+    const { store, sent } = over({ status: 200, body: {} }, { status: 200, body: {} });
+    const { signal } = new AbortController();
+    await read(store, signal);
+    await read(store);
+    expect(sent[0]?.signal).toBe(signal);
+    expect(sent[1]).not.toHaveProperty('signal');
+  });
+});
+
+describe.each(WRITES)('%s, a write that fails', (_, write) => {
+  const failure = (answer: Answer) => failureOf(() => write(over(answer).store));
+
+  it.each(REFUSALS)('%i is a refusal of the store: %s', async (status, kind) => {
+    const error = await failure({ status, body: { error: 'No.' } });
+    expect(error).toBeInstanceOf(StoreError);
+    expect(error).toMatchObject({ kind, message: 'No.' });
+  });
+
+  it.each([413, 415, 503])('%i with a sentence is a plain error', async (status) => {
+    const error = await failure({ status, body: { error: 'No.', unconfirmed: false } });
+    expect(error).toMatchObject({ name: 'Error', message: 'No.' });
+  });
+
+  const page = '<html>';
+  it.each<[string, Answer, string]>([
+    ['a 503 that says so', { status: 503, body: { error: 'Hm.', unconfirmed: true } }, 'Hm.'],
+    ['a 400 that says so', { status: 400, body: { error: 'Hm.', unconfirmed: true } }, 'Hm.'],
+    ['a fault of BBUI', { status: 500, body: { error: 'Internal error' } }, 'Internal error'],
+    ['a 500 with a page', { status: 500, text: page }, 'BBUI answered 500'],
+    ...[401, 405, 418, 502, 504].map((status): [string, Answer, string] => [
+      `a ${status} in JSON`,
+      { status, body: { error: 'No.' } },
+      'No.',
+    ]),
+    ...[302, 400, 401, 403, 404, 409, 413, 415, 502, 503, 504].map(
+      (status): [string, Answer, string] => [
+        `a page in ${status}`,
+        { status, text: page },
+        `BBUI answered ${status}`,
+      ]
+    ),
+    ['an error that is no text', { status: 403, body: { error: 3 } }, 'BBUI answered 403'],
+    ['no sentence', { status: 403, body: null }, 'BBUI answered 403'],
+    ['a page in 200', { status: 200, text: page }, 'BBUI answered 200'],
+    ['a page in 201', { status: 201, text: page }, 'BBUI answered 201'],
+    ['a 202', { status: 202, body: { id: 'n-1', hosts: 'c001' } }, 'BBUI answered 202'],
+  ])('%s is not confirmed, and the cause is kept', async (_name, answer, message) => {
+    const error = await failure(answer);
+    expect(error).toBeInstanceOf(Unconfirmed);
+    expect(error).toMatchObject({
+      name: 'Unconfirmed',
+      message: 'BBUI got no clear answer. It may have been saved: check before you try again.',
+      cause: { message },
+    });
+  });
+
+  it.each([
+    new TypeError('fetch failed'),
+    new DOMException('Given up.', 'AbortError'),
+    new DOMException('Too slow.', 'TimeoutError'),
+  ])('no answer is not confirmed: %s', async (cause) => {
+    const noAnswer = createStoreHttp(() => Promise.reject(cause));
+    const error = await failureOf(() => write(noAnswer));
+    expect(error).toBeInstanceOf(Unconfirmed);
+    expect((error as Unconfirmed).cause).toBe(cause);
+  });
+
+  it('a refused login passes as it is', async () => {
+    const refused = Object.assign(new Error('Log in again.'), { name: 'LoginRefused' });
+    const loggedOut = createStoreHttp(() => Promise.reject(refused));
+    expect(await failureOf(() => write(loggedOut))).toBe(refused);
+    expect(await failureOf(() => write(cutWhileRead(403, refused)))).toBe(refused);
+  });
+
+  it('an answer cut while it is read is not confirmed, a refusal too', async () => {
+    const cut = new Error('cut');
+    const error = await failureOf(() => write(cutWhileRead(403, cut)));
+    expect(error).toBeInstanceOf(Unconfirmed);
+    expect((error as Unconfirmed).cause).toBe(cut);
+  });
+});
+
+describe('a success that is not the one expected', () => {
+  const id = { id: 'n-1' };
+  const claim = { hosts: 'c001' };
+  const visit = { last_visit: '2026-12-24T00:00:00.000Z' };
+  const cases: Record<string, Answer[]> = {
+    addNote: [{ status: 200, body: id }, { status: 204 }],
+    claim: [
+      { status: 201, body: claim },
+      { status: 204 },
+      ...[{}, [], 'c001', { hosts: null }, { hosts: '' }, { hosts: 'c[1' }].map((body) => ({
+        status: 200,
+        body,
+      })),
+    ],
+    markRead: [
+      { status: 201, body: visit },
+      { status: 204 },
+      ...[{}, null, { last_visit: null }, { last_visit: 'today' }].map((body) => ({
+        status: 200,
+        body,
+      })),
+    ],
+    release: [
+      { status: 200, text: '' },
+      { status: 201, body: id },
+    ],
+  };
+  for (const body of [{}, null, [], 'n-1', { id: 3 }]) cases.addNote!.push({ status: 201, body });
+  cases.addLogbookEntry = cases.recordAction = cases.addNote!;
+  cases.reportFirstSeen = cases.release!;
+
+  it.each(WRITES)('%s is not confirmed', async (name, write) => {
+    for (const answer of cases[name]!) {
+      const error = await failureOf(() => write(over({ ...answer }).store));
+      expect(error, JSON.stringify(answer)).toBeInstanceOf(Unconfirmed);
+    }
+  });
+});
+
+it('a write that cannot be put in JSON was never sent: its own error', async () => {
+  const { store, sent } = over(created);
+  const loop: Record<string, unknown> = {};
+  loop.text = loop;
+  const error = await failureOf(() => store.addLogbookEntry('c001', loop as never));
+  expect(error).toBeInstanceOf(TypeError);
+  expect(sent).toEqual([]);
 });
 
 describe('a claim', () => {

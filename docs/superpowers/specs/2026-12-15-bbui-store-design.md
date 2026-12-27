@@ -316,7 +316,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 - The author always comes from the login, never from the body (#51).
 
 **From #51 and #52, unchanged:**
-- `GET /hosts/<host>`, with the board behind its ETag, the thread and the journal;
+- `GET /hosts/<host>`, with the board behind its ETag and the journal;
 - the claim, note, logbook and journal writes, last visit, plans, cancel and end, silence links, and first-seen. Plans and silence links come with S5. `POST /hosts/<host>/notes`, `PUT` and `DELETE /hosts/<host>/claim` are not opened: the calls that take a node set do the same, and nothing used them.
 
 **Added** (section 15 lists what this changes in their wire):

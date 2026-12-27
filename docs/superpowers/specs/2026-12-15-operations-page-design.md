@@ -590,8 +590,8 @@ Three reads, each for one use (my call):
 | Read | For | Who |
 |---|---|---|
 | `GET /api/v1/board?today=<ISO>` | Now, the band, the Overview tiles: exactly what they need | Everyone, filtered by role |
-| `GET /api/v1/thread?hosts=<set>&since=<ISO>` | The panel's thread: entries on those nodes since then, oldest first, at most 200 | Operators; 403 for a viewer |
-| `GET /api/v1/journal?…` | The Journal tab only, paged | Operators; 403 for a viewer |
+| `POST /api/v1/thread/search` with `{ hosts, since }` | The panel's thread: entries on those nodes since then, the 200 newest, oldest first | Operators; 403 for a viewer |
+| `POST /api/v1/journal/search` with the filters | The Journal tab only, paged | Operators; 403 for a viewer |
 
 **The board** is light: no page, no search. `today` is midnight in the user's zone. The answer carries `ETag: "<revision>-<today>-<user>-<role>-<minute>"`, and the client reads it with every refresh with `If-None-Match`: the store answers 304 while none of them moves, so it updates when the revision changes, and once a minute as its windows (`back`, `since_last_visit`) slide. For a viewer every `text`, `title` and `reason` is null, and `first_seen` is empty, as its keys carry Slurm reasons: who, when, node and kind stay, so Last update and Back today work for viewers without the journal, and their untimed ages fall back to the snapshot's time.
 
@@ -606,8 +606,8 @@ export interface BbuiBoard {
   plans: BbuiPlan[];
   /** The user of the request. */
   me: { user: string; last_visit: string | null };
-  /** By host: the newest entry on that node in the last 7 days. An item's last update. */
-  last_updates: Record<string, BbuiBoardEntry>;
+  /** The newest entry on each node in the last 7 days, newest first. `hosts` has the nodes it is the newest on, so a node is in one entry only. An item's last update. */
+  last_updates: BbuiBoardEntry[];
   /** End maintenance and Resume entries since the earlier of `today` and the last visit, 7 days at most. */
   back: (BbuiBoardEntry & { title: string | null })[];
   /** Entries written by someone else since the last visit, or in the last 24 hours with none. */
@@ -645,7 +645,7 @@ export interface BbuiPlan {
   /** The nodes not brought back, or that a step failed on, as a node set; null otherwise. */
   held: string | null;
 }
-/** `GET /api/v1/journal?q=&chip=&hosts=&by=&since=&offset=&limit=`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. The thread read answers `{ entries }`, oldest first. */
+/** `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, newest first. `chip` is notes, maintenances, logbook or actions. A group is sent as its hosts: the store holds no groups. `GET /api/v1/journal?…` answers the same, for scripts. `POST /api/v1/thread/search` answers `{ entries, more }`, oldest first: `more` is true when older ones were left out. */
 export interface BbuiJournalPage {
   entries: BbuiJournalEntry[];
   total: number;

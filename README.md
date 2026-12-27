@@ -595,14 +595,16 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 
 curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
-`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. The other addresses are for BBUI's own pages, and [`src/data/wire.ts`](src/data/wire.ts) describes them all.
+`$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it). The other addresses, the searches by `POST` among them, are for BBUI's own pages, and [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
+
+This API, v1, only grows: a later BBUI may add a field to an answer, or a `kind` to the journal. A script ignores the fields and the kinds it does not know. It also accepts a `text` that is null, as a viewer gets.
 
 The limits:
 
 | What                   | At most                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------- |
 | The body of a request  | 1 MiB                                                                                 |
-| A node set             | 10,000 nodes, and 2048 characters in an address (the journal and the thread)          |
+| A node set             | 10,000 nodes, and 2048 characters in the address of `GET /journal`                    |
 | A node set in a body   | 16 brackets for each element, and 1,000,000 characters once every name is written out |
 | A page of the journal  | 200 entries with `limit`, 50 without it                                               |
 | A note or a repair     | 1000 characters, on one line                                                          |
@@ -610,29 +612,29 @@ The limits:
 
 BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI is starting`, which are plain text. When BBUI is stopped, Apache answers in its place: a 503 with a page in HTML.
 
-| Status | Meaning                                                          |
-| ------ | ---------------------------------------------------------------- |
-| 400    | The body, a node set, a text or a parameter is not valid         |
-| 401    | No login, or a wrong one                                         |
-| 403    | The login is a viewer's                                          |
-| 404    | The cluster has no such node, or the API no such address         |
-| 405    | The address does not take this method                            |
-| 409    | A release of nodes that are not yours                            |
-| 413    | The body is over 1 MiB                                           |
-| 415    | A write without `Content-Type: application/json`                 |
-| 500    | `Internal error`: a fault of BBUI's. Its log says more           |
-| 503    | BBUI cannot answer now. What to do depends on the message, below |
+| Status | Meaning                                                                                                   |
+| ------ | --------------------------------------------------------------------------------------------------------- |
+| 400    | The body, a node set, a text or a parameter is not valid                                                  |
+| 401    | No login, or a wrong one                                                                                  |
+| 403    | The login is a viewer's                                                                                   |
+| 404    | The cluster has no such node, or the API no such address                                                  |
+| 405    | The address does not take this method                                                                     |
+| 409    | A release of nodes that are not yours                                                                     |
+| 413    | The body is over 1 MiB                                                                                    |
+| 415    | A write or a search without `Content-Type: application/json`                                              |
+| 500    | `Internal error`: a fault of BBUI's. Its log says more                                                    |
+| 503    | BBUI cannot answer now: see the messages below. With `"unconfirmed": true`, the write may have been saved |
 
 The messages of a 503:
 
 - `BBUI's database does not answer. Try again later.` Nothing was written: send it again later.
-- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice.
+- `The database did not confirm the write. Check before you try again.` It may have been written. Read the journal first, or you may write it twice. This answer has `"unconfirmed": true` beside `error`, for a script to test. No other has it.
 - `BBUI cannot read the cluster's host list. Try again later.` Nothing was written. BBUI asks the packs again after 30 seconds at the earliest, so wait that long. If it goes on, check [the packs' address](#the-packs-address).
 - `BBUI cannot check logins at the moment. Try again later.` BBUI cannot read `users.yml`. An administrator has to repair it.
 - `BBUI is checking too many logins at once. Try again in a few seconds.` Nothing was written. Wait the 5 seconds of its `Retry-After`, then send it again.
 - `BBUI is starting`: wait a few seconds.
 
-A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. Only the report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
+A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. A refused search prints none, since it writes nothing. The report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
 
 ### Hashing a password
 
