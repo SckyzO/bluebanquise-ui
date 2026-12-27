@@ -559,7 +559,8 @@ describe('PlanDialog', () => {
       [/^Reason/, 'BIOS 2.4'],
       ['Who intervenes', 'jdoe'],
     ] as const;
-    // They have no read only state to take: disabled.
+    // The selects and date pickers have no read only state; the time pickers are disabled with
+    // them.
     const picked = ['Kind', 'Start', 'Start time', 'End', 'End time', 'Drain from'];
     act(() => field(/^Reason/).focus());
     // Enter in the field.
