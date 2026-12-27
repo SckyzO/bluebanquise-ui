@@ -9,7 +9,7 @@ import { MAINTENANCE_MAX } from '../data/production';
 import { ReadError } from '../data/readError';
 import type { FederatorInterface } from '../data/wire';
 import type { Clock } from './clock';
-import type { Http } from './http';
+import type { HttpReader } from './http';
 import { ABSENT_MS, ABSENT_ONCE_MS, type PackServer } from './packs';
 import { createTally, RETRY_MS, type Tally } from './poller';
 import type { HostAnswers, HostRoute, Reads } from './reads';
@@ -151,7 +151,7 @@ export function createHosts({
   said,
 }: {
   routes: Reads['hostRoutes'];
-  packs(server: PackServer): Http;
+  packs(server: PackServer): HttpReader;
   /** The browser's own, which holds the waits. */
   clock: Clock;
   /** The site's time, which dates the answers and the failures. */
@@ -185,7 +185,7 @@ export function createHosts({
   drop(server: PackServer): void;
 } {
   // Once and not per host: each remembers the hangs of its route (packs.ts).
-  const from: Record<Route, Http> = {
+  const from: Record<Route, HttpReader> = {
     supervision: packs(routes.supervision.server),
     events: packs(routes.events.server),
     config: packs(routes.config.server),

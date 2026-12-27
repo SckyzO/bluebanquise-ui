@@ -1,7 +1,9 @@
-// One request of the live source: the login, the time limit, the kinds of failure, the JSON.
+// One request of the live source: the login, the time limit, the kinds of failure, the JSON; and
+// what BBUI's own API is sent.
 import { LoginRefused, retryAfter } from '../app/session';
 import type { FailureKind } from '../data/model';
 import { ReadError } from '../data/readError';
+import type { Send } from '../data/storeHttp';
 import type { Clock } from './clock';
 
 /**
@@ -28,6 +30,8 @@ export const LOGIN_UNKNOWN_MS = 1_000;
 /** How long one request may take, body included. The relay gives its own answer at 30 s. */
 export const READ_TIMEOUT_MS = 35_000;
 
+const TOO_MANY = 'Too many failed logins.';
+
 /** What `/me` says of the login: 'unknown' when it gives neither a login nor a 401. */
 export type LoginState = 'accepted' | 'refused' | 'unknown';
 
@@ -44,7 +48,17 @@ export type Http = {
     check: (body: unknown) => body is T,
     signal: AbortSignal
   ): Promise<T>;
+  /**
+   * A request to BBUI's own API, `path` being under `api/v1/`: every status but a 401 is an answer,
+   * body included, which `limitMs` covers too. Rejects with `LoginRefused`, with the reason of
+   * `init.signal`, or with a plain error when no answer comes. While BBUI checks no login, nothing
+   * is sent, and the answer is a 429: a write that never left is not one that may have been saved.
+   */
+  send(path: string, init: Parameters<Send>[1], limitMs: number): ReturnType<Send>;
 };
+
+/** For those that only read. */
+export type HttpReader = Pick<Http, 'json'>;
 
 const KINDS: Partial<Record<number, FailureKind>> = {
   400: 'rejected',
@@ -95,7 +109,7 @@ export function createHttp({
   const own = [`${basePath}api/`, `${basePath}relay/`];
   const refusal = () => new LoginRefused('BBUI refused the login');
   // The banner says until when.
-  const blockage = () => new ReadError('unreadable', 'Too many failed logins.');
+  const blockage = () => new ReadError('unreadable', TOO_MANY);
   /** The last answer of `/me`, and when it came; null before the first. */
   let checked: { state: LoginState; at: number } | null = null;
 
@@ -111,45 +125,60 @@ export function createHttp({
     return state;
   }
 
-  /** One request, from its start to the end of its body. */
-  async function ask(name: string, url: string, ofBbui: boolean, signal: AbortSignal) {
+  /**
+   * One request, from its start to the end of its body, in `limitMs` at most. `failure` says what to
+   * reject with when no answer comes: `late` when the time is up, `unheard` before the headers.
+   */
+  async function exchange(
+    url: string,
+    init: RequestInit,
+    ofBbui: boolean,
+    signal: AbortSignal | undefined,
+    limitMs: number,
+    failure: (late: boolean, unheard: boolean) => Error
+  ) {
     const request = new AbortController();
     const leave = () => request.abort();
-    signal.addEventListener('abort', leave);
+    signal?.addEventListener('abort', leave);
     let late = false;
-    const cancel = clock.after(READ_TIMEOUT_MS, () => {
+    const cancel = clock.after(limitMs, () => {
       late = true;
       request.abort();
     });
-    /** What `work` gives. `lateWaitMs` is the wait of the failure when its time is up. */
-    const answered = <T>(work: Promise<T>, lateWaitMs?: number) =>
+    const answered = <T>(work: Promise<T>, unheard: boolean) =>
       work.catch((): never => {
-        signal.throwIfAborted();
-        if (!late) throw new ReadError('down', `${name} does not answer.`);
-        const seconds = READ_TIMEOUT_MS / 1000;
-        throw new ReadError('down', `${name} took more than ${seconds} seconds.`, {
-          waitMs: lateWaitMs,
-        });
+        signal?.throwIfAborted();
+        throw failure(late, unheard);
       });
     try {
-      // While the browser's login window is open for a pack's 401, the request stays pending, so a
-      // pack that gives no headers in time may have refused the login that /me has just accepted:
-      // the next try would open the window again. A 401 of BBUI says that the login is over.
-      const response = await answered(
-        fetch(url, { signal: request.signal }),
-        ofBbui ? undefined : HUNG_WAIT_MS
-      );
+      const response = await answered(fetch(url, { ...init, signal: request.signal }), true);
       if (ofBbui) heard(response.headers.get('date'));
-      const { ok, status } = response;
+      const { ok, status, headers } = response;
       // A 401 says all by itself: a body that breaks off must not hide it.
-      const retry = retryAfter(response.headers);
-      return { ok, status, retry, text: status === 401 ? '' : await answered(response.text()) };
+      const text = status === 401 ? '' : await answered(response.text(), false);
+      return { ok, status, headers, text };
     } finally {
       cancel();
-      signal.removeEventListener('abort', leave);
+      signal?.removeEventListener('abort', leave);
       // Ends a body left unread, and does nothing to one that is whole.
       request.abort();
     }
+  }
+
+  /** The 401 of BBUI: the login is over, for good. */
+  function loginOver() {
+    login.refuse();
+    return refusal();
+  }
+
+  /** Tells the session of a block. Only of BBUI's own: it gives a sentence and a time. */
+  function toldBlock(status: number, body: unknown, headers: Headers): boolean {
+    // The relay passes on a 429 of a tool without its headers: with a time, it is BBUI's.
+    const said = errorOf(body);
+    const retry = retryAfter(headers);
+    if (status !== 429 || said === null || retry === null) return false;
+    login.block(said, retry);
+    return true;
   }
 
   return {
@@ -174,30 +203,56 @@ export function createHttp({
         }
       }
 
-      const { ok, status, retry, text } = await ask(name, url, ofBbui, signal);
+      const silence = (late: boolean, unheard: boolean) => {
+        if (!late) return new ReadError('down', `${name} does not answer.`);
+        // While the browser's login window is open for a pack's 401, the request stays pending, so a
+        // pack that gives no headers in time may have refused the login that /me has just accepted:
+        // the next try would open the window again. A 401 of BBUI says that the login is over.
+        const waitMs = unheard && !ofBbui ? HUNG_WAIT_MS : undefined;
+        const seconds = READ_TIMEOUT_MS / 1000;
+        return new ReadError('down', `${name} took more than ${seconds} seconds.`, { waitMs });
+      };
+      const answer = await exchange(url, {}, ofBbui, signal, READ_TIMEOUT_MS, silence);
+      const { ok, status, headers, text } = answer;
       if (status === 401) {
         if (!ofBbui) {
           const message = `${name} refused a login that BBUI accepts.`;
           throw new ReadError('down', message, { waitMs: REFUSED_WAIT_MS, refusedLogin: true });
         }
-        login.refuse();
-        throw refusal();
+        throw loginOver();
       }
       const body = parse(text);
       if (!ok) {
-        // The relay passes on a 429 of a tool without its headers: with a time, it is BBUI's.
-        const said = errorOf(body);
-        if (ofBbui && status === 429 && said !== null && retry !== null) {
-          login.block(said, retry);
-          throw blockage();
-        }
-        const message = said ?? `${name} answered HTTP ${status}.`;
+        if (ofBbui && toldBlock(status, body, headers)) throw blockage();
+        const message = errorOf(body) ?? `${name} answered HTTP ${status}.`;
         throw new ReadError(KINDS[status] ?? 'down', message);
       }
       if (body === undefined || !check(body)) {
         throw new ReadError('unreadable', `${name} answered something BBUI cannot read.`);
       }
       return body;
+    },
+
+    async send(path, init, limitMs) {
+      init.signal?.throwIfAborted();
+      if (login.refused()) throw refusal();
+      const given = (status: number, etag: string | null, text: string) => ({
+        status,
+        etag,
+        text: () => Promise.resolve(text),
+      });
+      if (login.blocked() !== null) return given(429, null, JSON.stringify({ error: TOO_MANY }));
+      const silence = (late: boolean) =>
+        new Error(
+          late ? `BBUI took more than ${limitMs / 1000} seconds.` : 'BBUI does not answer.'
+        );
+      const url = `${basePath}api/v1/${path}`;
+      const answer = await exchange(url, init, true, init.signal, limitMs, silence);
+      const { status, headers, text } = answer;
+      if (status === 401) throw loginOver();
+      // Not every body: a board is a long one.
+      if (status === 429) toldBlock(status, parse(text), headers);
+      return given(status, headers.get('etag'), text);
     },
   };
 }

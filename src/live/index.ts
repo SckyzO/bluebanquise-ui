@@ -25,7 +25,7 @@ import type { Clock } from './clock';
 import { createConsoles } from './console';
 import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
-import { READ_TIMEOUT_MS, type Http } from './http';
+import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
@@ -157,7 +157,7 @@ export function createLiveSource({
   /** Read once, here. */
   config: Config;
   session: Session;
-  http: Http;
+  http: HttpReader;
   /** The browser's own: it holds the waits. */
   clock: Clock;
   /** The site's time: it dates the snapshot and the answers. */
@@ -176,7 +176,7 @@ export function createLiveSource({
   let changed = false;
   const poll = <T>(
     { name, url, periodMs, check }: Read<T>,
-    from: Http,
+    from: HttpReader,
     { confirmAbsent = false, changed = answered } = {}
   ): Poller<T> =>
     createPoller({
@@ -190,7 +190,7 @@ export function createLiveSource({
   const reads = readsOf(basePath, rules);
   const gate = createGate(AT_ONCE, { together: true });
   // Before the charts that wait: a page of them would hold the alerts back.
-  const fromPrometheus: Http = {
+  const fromPrometheus: HttpReader = {
     json: (name, url, check, signal) =>
       gate(signal, () => http.json(name, url, check, signal), { first: true }),
   };
@@ -205,7 +205,7 @@ export function createLiveSource({
   const questions: Record<PackId, number> = { supervision: 0, operation: 0, slurm: 0 };
   function pollSummary(pack: PackId) {
     const from = packs(pack, { first: true });
-    const counted: Http = {
+    const counted: HttpReader = {
       json(name, url, check, signal) {
         questions[pack] += 1;
         return from.json(name, url, check, signal);

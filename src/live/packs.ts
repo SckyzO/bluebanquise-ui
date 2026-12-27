@@ -5,7 +5,7 @@ import { ReadError } from '../data/readError';
 import type { SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
 import { createGate } from './gate';
-import type { Http } from './http';
+import type { HttpReader } from './http';
 
 export type PackServer = PackId | 'cluster';
 
@@ -46,9 +46,9 @@ export function createPacks({
   http,
   clock,
 }: {
-  http: Http;
+  http: HttpReader;
   clock: Clock;
-}): (server: PackServer, options?: { first?: boolean }) => Http {
+}): (server: PackServer, options?: { first?: boolean }) => HttpReader {
   // They only count: a server that hangs says nothing of the others, and has a wait for its own.
   const places = createGate(AT_ONCE, { together: false });
 
@@ -63,7 +63,7 @@ export function createPacks({
     return 0;
   }
 
-  function createServer(): (first: boolean) => Http {
+  function createServer(): (first: boolean) => HttpReader {
     const turn = createGate(1, { together: false });
     let alone: Wait | null = null;
     /** How many answers it has given, a refusal being one too. */
@@ -140,7 +140,7 @@ export function createPacks({
     };
   }
 
-  const servers: Record<PackServer, (first: boolean) => Http> = {
+  const servers: Record<PackServer, (first: boolean) => HttpReader> = {
     supervision: createServer(),
     operation: createServer(),
     slurm: createServer(),

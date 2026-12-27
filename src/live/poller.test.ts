@@ -500,6 +500,88 @@ describe('createPoller', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it('reads again at once, and drops the read in flight', async () => {
+    const ends: ((answer: string) => void)[] = [];
+    const { poller, read, changed } = setup(() => new Promise((resolve) => ends.push(resolve)));
+    poller.start();
+    const settled = vi.fn();
+    void poller.reread().then(settled);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read.mock.calls[0]![0].aborted).toBe(true);
+    ends[0]!('old');
+    await pass(0);
+    expect(poller.part()).toBe(NO_PART);
+    expect(settled).not.toHaveBeenCalled();
+    ends[1]!('new');
+    await pass(0);
+    expect(poller.part().data).toBe('new');
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves two calls on the last read, and counts the period from its end', async () => {
+    const { poller, read } = setup(slow(5_000));
+    poller.start();
+    await pass(5_000);
+    const first = vi.fn();
+    const second = vi.fn();
+    void poller.reread().then(first);
+    await pass(1_000);
+    void poller.reread().then(second);
+    await pass(4_999);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    await pass(1);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(3);
+    await pass(PERIOD - 1);
+    expect(read).toHaveBeenCalledTimes(3);
+    await pass(1);
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it('resolves a read again that fails, during a hold too', async () => {
+    const { poller, read } = setup(() => down('no', REFUSED_WAIT_MS));
+    poller.start();
+    await pass(0);
+    await poller.reread();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(poller.part().failure).toMatchObject({ message: 'no' });
+  });
+
+  it.each<[string, (poller: Poller<string>) => void]>([
+    ['is stopped', (poller) => poller.stop()],
+    ['has not started', () => {}],
+  ])('resolves a read again at once when it %s, with nothing read', async (name, act) => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    if (name === 'is stopped') poller.start();
+    act(poller);
+    const asked = read.mock.calls.length;
+    await poller.reread();
+    expect(read).toHaveBeenCalledTimes(asked);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('resolves a read again that a stop ends', async () => {
+    const { poller } = setup(slow(5_000));
+    poller.start();
+    const given = poller.reread();
+    poller.stop();
+    await given;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('resolves a read again whose login is refused, and every later one', async () => {
+    const { poller, read } = setup(() => Promise.resolve('a'));
+    poller.start();
+    await pass(0);
+    read.mockImplementation(() => Promise.reject(new LoginRefused('no')));
+    await poller.reread();
+    await poller.reread();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('says a fault of its own code in the console, and goes on', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fault = new TypeError('x is undefined');

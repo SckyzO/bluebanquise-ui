@@ -14,6 +14,11 @@ export type Poller<T> = {
   stop(): void;
   /** Reads now rather than at the end of the period. */
   refresh(): void;
+  /**
+   * Drops the read in flight, starts one now, a wait or not, and resolves when it ends, answered or
+   * not. At once when the poller is stopped.
+   */
+  reread(): Promise<void>;
   /** Drops the part: what was read before says nothing any more. A wait goes on. */
   forget(): void;
 };
@@ -193,6 +198,13 @@ export function createPoller<T>({
   const heldMs = () => hold.ms - Math.max(0, clock.now() - hold.since);
   /** When the read after the last failure was due, on the browser's clock. */
   let dueAt = 0;
+  /** The calls of `reread` that wait for a read to end. */
+  let waiting: (() => void)[] = [];
+
+  function settle() {
+    for (const resolve of waiting) resolve();
+    waiting = [];
+  }
 
   const readAfter = (ms: number) => {
     cancelNext = clock.after(ms, () => void run());
@@ -212,6 +224,7 @@ export function createPoller<T>({
       if (mine.signal.aborted) return;
       if (error instanceof LoginRefused) {
         state = 'over';
+        settle();
         return;
       }
       const leastMs = tally.failed(error, { leftAt, dueAt });
@@ -222,6 +235,8 @@ export function createPoller<T>({
     }
     reading = null;
     readAfter(waitMs);
+    // Who waits resumes after `changed`, whose own `reread` is not settled by this read.
+    settle();
     changed();
   }
 
@@ -243,11 +258,21 @@ export function createPoller<T>({
       cancelNext();
       reading?.abort();
       reading = null;
+      settle();
     },
     refresh() {
       if (state !== 'running' || reading !== null || heldMs() > 0) return;
       cancelNext();
       void run();
+    },
+    reread() {
+      if (state !== 'running') return Promise.resolve();
+      cancelNext();
+      reading?.abort();
+      return new Promise((resolve) => {
+        waiting.push(resolve);
+        void run();
+      });
     },
     forget: tally.forget,
   };

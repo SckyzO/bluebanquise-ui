@@ -18,7 +18,7 @@ import {
 import { readable, resultOf } from './checks';
 import type { Clock } from './clock';
 import type { Gate } from './gate';
-import type { Http } from './http';
+import type { HttpReader } from './http';
 import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
 import type { Read } from './reads';
 
@@ -46,7 +46,7 @@ export function createQueries({
   gate,
   hasHost,
 }: {
-  http: Http;
+  http: HttpReader;
   basePath: string;
   config: Pick<Config, 'hosts' | 'kpis'>;
   /** Ends every question when the login is refused. */
@@ -169,7 +169,7 @@ export function createProbeGroups({
   clock,
   read: { name, url, periodMs, check },
 }: {
-  http: Http;
+  http: HttpReader;
   clock: Clock;
   read: Read<SupervisionGroups>;
 }): (signal: AbortSignal) => Promise<ProbeGroup[]> {
