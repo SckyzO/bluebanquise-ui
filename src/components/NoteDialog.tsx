@@ -14,9 +14,9 @@ const selectHosts = (s: Snapshot) => s.hosts;
 /**
  * Adds a note on a node set. The set is checked against the inventory, the note as the host
  * page's is (`validateNote`): Add note stays disabled until both are valid, so a set refused in
- * part, or a text the store would refuse, sends nothing. It closes once the store has the note; until
- * then the button is disabled and the fields are read only, as what is typed then would be lost. A
- * note the store refuses leaves it open, and the toast says why.
+ * part, or a text the store would refuse, sends nothing. It closes once the store has the note;
+ * until then the button is disabled and the fields are read only, as what is typed then would be
+ * lost. A note the store refuses leaves it open, and the toast says why.
  * Given `hosts`, the set is fixed: the menus' Add note… asks the note alone.
  */
 export function NoteDialog({

@@ -65,7 +65,8 @@ const LEADS = DRAIN_LEADS_H.map((h) => ({
  * The dialog that plans a maintenance, opened at `at` (a slot of the calendar), or with nothing
  * (the header's button) tomorrow at 08:00. It closes once the store has the plan; until then the
  * button is disabled and the fields hold, as what is changed then would be lost: the text fields are
- * read only, the pickers and selects disabled. A plan the store refuses leaves it open. `returnFocus` is where the focus goes back as it closes.
+ * read only, the pickers and selects disabled. A plan the store refuses leaves it open.
+ * `returnFocus` is where the focus goes back as it closes.
  */
 export function PlanDialog({
   at,
