@@ -158,6 +158,7 @@ export function Shell() {
         collapseControl={sidebar === 'compact' ? 'sidebar' : 'topbar'}
         topbar={
           <Topbar
+            className="max-sm:px-3"
             pageTitle={title}
             center={
               <div className="mx-auto w-full max-w-md">
@@ -171,7 +172,11 @@ export function Shell() {
               <>
                 {director !== null && (
                   <Badge intent="warning" appearance="outline">
-                    Simulated cluster
+                    {/* The whole of it leaves the search no room on a phone. */}
+                    <span aria-hidden className="sm:hidden">
+                      Demo
+                    </span>
+                    <span className="max-sm:sr-only">Simulated cluster</span>
                   </Badge>
                 )}
                 <IconButton
