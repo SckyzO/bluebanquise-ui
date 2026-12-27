@@ -535,6 +535,34 @@ describe('createFeed when an inhibited alert comes back from a restart before it
     expect(titles(feed.observe(site(30, [bmc], [bmc])))).toEqual(['NodeBMCUnreachable firing']);
   });
 
+  it.each<[string, [number, Alert[]][]]>([
+    [
+      'though the restart fell between two answers',
+      [
+        [10, [bmc]],
+        [50, [bmc]],
+        [90, [bmc]],
+      ],
+    ],
+    [
+      'though Alertmanager restarts twice',
+      [
+        [10, []],
+        [20, [bmc]],
+        [30, []],
+        [130, []],
+        [140, [bmc]],
+        [150, [bmc]],
+      ],
+    ],
+  ])('says nothing while Prometheus still fires the inhibitor, %s', (_, answers) => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [down, held], both));
+    for (const [t, alerts] of answers) feed.observe(site(t, alerts, both));
+    feed.observe(site(160, [down, held], both));
+    expect(feed.observe(site(170, [down, held], both)).events).toEqual([]);
+  });
+
   it.each<[string, Alert[], number]>([
     // A tab in the background, whose last answer of Prometheus still has the inhibitor.
     ['Prometheus is not read', both, 0],

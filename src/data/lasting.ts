@@ -125,7 +125,7 @@ export function createLasting() {
         paired: ruleAlerts === undefined || was?.paired === true,
         lookedAt: was?.lookedAt,
         inhibitedBy: (fires ? was?.inhibitedBy : a.inhibitedBy) ?? [],
-        heldSince: fires ? (was?.heldSince ?? null) : null,
+        heldSince: fires && was?.goneAt === null ? was.heldSince : null,
         isBack: fires && was !== undefined && (was.isBack || was.goneAt !== null),
         isOld: (isLate(a) && firedFirst.has(a.fp)) || (fires && isSame && was.isOld),
       });
