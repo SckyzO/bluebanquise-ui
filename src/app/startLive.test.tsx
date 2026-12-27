@@ -430,6 +430,21 @@ describe('Log out, with the store', () => {
     expect(log).toEqual(['notes cut', 'log out']);
   });
 
+  it('says it of a write with no clear answer that the reader has not heard of yet', async () => {
+    const answer = hold('notes');
+    const { store, logOut } = await opened();
+    hold('board');
+    store.board.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const settled = addNote(store);
+    await answer(json({ error: 'Bad gateway' }, 502));
+    // The page waits for the board to say it.
+    expect(settled).not.toHaveBeenCalled();
+    logOut();
+    expect(logOuts).toHaveLength(1);
+    expect(await pageAfter()).toContain(LINE);
+  });
+
   it('waits for nothing when no write is under way', async () => {
     const answer = hold('notes');
     const { store, logOut } = await opened();

@@ -13,7 +13,7 @@ import { ReadError } from '../data/readError';
 import type { StoreActions } from '../data/source';
 import { BadAnswer, createStoreHttp } from '../data/storeHttp';
 import type { BbuiBoard, BbuiHostRecord, BbuiRecords } from '../data/wire';
-import { StoreError, Unconfirmed, type RefusalKind } from '../store/errors';
+import { StoreError, type RefusalKind } from '../store/errors';
 import type { Awaitable } from '../store/operations';
 import { listAt, readable } from './checks';
 import type { Clock } from './clock';
@@ -219,14 +219,8 @@ export function createLiveStore({
   }
 
   async function write<T>(send: () => Awaitable<T>): Promise<T> {
-    let given: T;
-    try {
-      given = await http.writes.run(send);
-    } catch (error) {
-      // It may be there: the screens say.
-      if (error instanceof Unconfirmed) await shown();
-      throw error;
-    }
+    // With no clear answer, it may be there: the screens say.
+    const given = await http.writes.run(send, shown);
     await shown();
     return given;
   }

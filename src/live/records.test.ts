@@ -7,6 +7,7 @@ import type { Http } from './http';
 import { RETRY_MS } from './poller';
 import { createRecords } from './records';
 import { createLiveStore, REREAD_MS } from './store';
+import { createWrites } from './writes';
 
 const START = Date.parse('2026-12-24T10:00:00Z');
 const MINUTE = 60_000;
@@ -770,7 +771,7 @@ it('has a write wait for the record of its host, behind no journal that hangs', 
   };
   const revision = () => store.board.part().data!.revision;
   const store = createLiveStore({
-    http: { send, writes: { send, run: async (write) => write() } },
+    http: { send, writes: createWrites({ send, clock: browserClock }) },
     clock: browserClock,
     now: () => Date.now(),
     changed: () => void records.boardRead(revision()),

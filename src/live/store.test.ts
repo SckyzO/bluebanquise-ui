@@ -3,10 +3,10 @@ import { LoginRefused } from '../app/session';
 import type { JournalQuery } from '../data/model';
 import type { BbuiBoard, BbuiRecords } from '../data/wire';
 import { Unconfirmed } from '../store/errors';
-import type { Awaitable } from '../store/operations';
 import { browserClock } from './clock';
 import { READ_TIMEOUT_MS, type Http } from './http';
 import { BOARD_PERIOD_MS, createLiveStore, READ_ONLY, REREAD_MS, WRITE_TIMEOUT_MS } from './store';
+import { createWrites } from './writes';
 
 const START = Date.parse('2026-12-24T10:00:00Z');
 const USER = 'jdoe';
@@ -112,15 +112,9 @@ function setup({ deaf = false } = {}) {
     log.push('dependents');
     return Promise.resolve();
   });
-  /** What Log out would wait for. */
-  const runs: Promise<unknown>[] = [];
-  const run = <T>(write: () => Awaitable<T>) => {
-    const running = Promise.resolve(write());
-    runs.push(running);
-    return running;
-  };
+  const writes = createWrites({ send, clock: browserClock });
   const store = createLiveStore({
-    http: { send, writes: { send, run } },
+    http: { send, writes },
     clock: browserClock,
     now: () => Date.now(),
     changed,
@@ -141,7 +135,7 @@ function setup({ deaf = false } = {}) {
     sent.then(ended, ended);
     return ended;
   }
-  return { store, requests, log, to, last, write, runs, dependents, publish, changed };
+  return { store, requests, log, to, last, write, dependents, publish, changed, writes };
 }
 
 /** The same, with a first board read. */
@@ -345,19 +339,20 @@ describe('a write', () => {
       'l-1',
     ],
   ])('%s is sent, and shown the same', async (name, call, path, body, given) => {
-    const { store, log, last, write, runs } = await running();
+    const { store, log, last, write, writes } = await running();
     const sent = call(store.actions);
     write(sent);
     const status = name === 'release' ? 204 : name === 'claim' || name === 'markRead' ? 200 : 201;
     await last(path).answer(status, body);
-    // Log out waits for the answer, not for the board.
-    expect(await Promise.all(runs)).toEqual([given]);
     await last('board').answer(200, board(2));
     expect(log).toEqual([path, 'board', 'dependents', 'publish', 'saved']);
     expect(await sent).toEqual(given);
     if (name === 'claim') {
       expect(JSON.parse(last(path).init.body!)).toEqual({ hosts: 'c001', take_over: true });
     }
+    // Log out waits for its answer.
+    void call(store.actions);
+    expect(writes.end()).not.toBeNull();
   });
 
   it('leaves its board and its tag to the next read', async () => {
@@ -591,10 +586,11 @@ describe('a write', () => {
     ['answered', 204],
     ['not confirmed', 502],
   ])('of the first-seen times reads no board after it, %s', async (_, status) => {
-    const { store, log, last, write, runs } = await running();
+    const { store, log, last, write, writes } = await running();
     write(store.actions.reportFirstSeen(START, ['c001|k']));
     expect(last('first-seen').limitMs).toBe(WRITE_TIMEOUT_MS);
-    expect(runs).toEqual([]);
+    // Log out does not wait for it.
+    expect(writes.end()).toBeNull();
     await last('first-seen').answer(status);
     expect(log).toEqual(['first-seen', status === 204 ? 'saved' : 'failed']);
   });
