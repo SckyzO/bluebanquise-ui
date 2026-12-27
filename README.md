@@ -25,7 +25,7 @@ Screens, as the demo has them:
   - **Back to production**: while the host is out of production, a to-do card opens the Overview, under the row of section links, and folds the steps done into one line and lists the steps left (drain it in Slurm, write down what was done, probe, acknowledge the error, end maintenance, resume). Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the next line, on any section.
   - **Logbook**: the repairs of the node, each with what was done, the part, its serial and its ticket or RMA, who wrote it and when. It lives in the Journal, and is written from the Journal's add field with "Logbook entry". The first step of Back to production offers "Logbook entry…" too, where an entry counts as the written record, as a note does.
 - **Operations**: what was done through BBUI. Its header holds Plan a maintenance and Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
-  - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A click on a row, or Enter, opens its **issue panel** beside the table, kept in the URL as `?issue=<node>`. The panel lists the item's nodes (cause, Slurm state, jobs, power, who holds each), what they have in common, and a thread of what was done on them since the issue began, where a comment can be added. Probe now, Power and Actions act on the nodes checked in it, and an action takes the free nodes for you, except Probe now, Silence, Expire silence and Add note. A Back today row opens the same panel, with the time out, and its actions take nothing: its nodes are back in production. A band under the header says what changed since your last visit, until Mark as read.
+  - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A click on a row, or Enter, opens its **issue panel** beside the table, kept in the URL as `?issue=<node>`. The panel lists the item's nodes (cause, Slurm state, jobs, power, who holds each), what they have in common, and a thread of what was done on them since the issue began, or since a node failed when that is earlier, where a comment can be added. Probe now, Power and Actions act on the nodes checked in it, and an action takes the free nodes for you, except Probe now, Silence, Expire silence and Add note. A Back today row opens the same panel, with the time out, and its actions take nothing: its nodes are back in production. A band under the header says what changed since your last visit, until Mark as read.
   - **Planned**: the planned maintenances in a calendar colored by kind (Maintenance, Drain only, Update), in the zone of Profile, Time. It shows a week by default, kept in the URL, and a month or a day on demand; below `md`, a list of the next 7 days. A plan opens its panel: what it holds, its nodes and their state, its journal, and Cancel… while it is scheduled or End now… while it runs, each with a reason. **Plan a maintenance**, from the header or from an empty slot of the calendar, asks the kind, the nodes, a reason, the start and the end, when to drain and who intervenes, and refuses a node another plan holds at that time. At its times the plan drains the Slurm nodes and starts their maintenance, as `bbui`, then probes them at its end and brings back those whose checks pass, on its signed reason (a Drain only plan drains, then resumes). The others stay in maintenance and show in Now as "Plan ended: still fails" and the check. A viewer sees the kind and the nodes of each plan, not its reason, and cannot plan, cancel or end a plan.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU.
 - **Alerts**: the simulated Alertmanager inhibits the BlueBanquiseHostError and NodeBMCUnreachable alerts of a host while its NodeDown fires. A click on an alert opens its detail in a side panel, with its labels, the silence actions for an operator and the alerts that share a rack, a group, a partition or a name. The panel is in the URL as `?alert=`. "Show all" next to each group of related alerts opens the list filtered on that label. A second tab, [Rules](#the-rules-tab), lists every alert rule Prometheus runs, for every role.
@@ -283,9 +283,9 @@ There is no `BBUI_*` variable for them. Set them in your own template, mounted a
 
 With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It is part of [phase 2](#phase-2): the pages read the packs, Alertmanager, Prometheus and the federator, and not yet Loki or slurmrestd. What a site gets today:
 
-- **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change.
+- **The packs' login.** Everything under the base path asks for it, the pages included. The accounts are those of the site's `users.yml` and `users.d/*.yml`, and the level written there is the role in the UI. Both are read again when they change. **Log out**, in the user menu, has the browser forget the login, for BBUI and for the packs, which share it on one address, then shows a page with a "Log in" button. The other tabs of BBUI ask for the login at their next read. When BBUI does not answer, the page says that Log out was not confirmed: close the browser to be sure. Grafana keeps its own login. Not tested: Safari, and a Grafana that Apache protects with the packs' login.
 - **A relay** to Alertmanager, Prometheus, Loki and slurmrestd, read only.
-- **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab lists [your alert rules](#the-rules-tab). BBUI notifies of an alert that fires while a page is open.
+- **Alerts**: the alerts and the silences of Alertmanager, with the pending alerts of Prometheus, and above the list those that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab lists [your alert rules](#the-rules-tab). BBUI notifies of an alert that fires while a page is open. A restart of Alertmanager, which empties its list for a moment, brings no notification again: an alert that is gone has resolved once Prometheus fires it no more, or after 2 minutes when Prometheus cannot say.
 - **Overview**: the cluster map, the hosts that are OK, the firing alerts, the CPU allocated and GPU allocated tiles, the Power state tile (Cluster power without the Operation pack), the Cluster power chart, a tile for each pack, Alertmanager and Prometheus, and for an operator the recent actions of the Operation and Slurm packs.
 - **Hosts**: every host, with its state, what Supervision says of it, its power and its Slurm state, and for an operator the probe groups in a second tab. The watch list of the sidebar and the search hold the same states.
 - **Slurm**, for an operator: the partitions, the nodes by Slurm state, the CPUs and GPUs allocated, the nodes out of production with their reason and since when, and the last drains and resumes. Its Jobs card says "Not connected yet".
@@ -359,7 +359,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 </Location>
 ```
 
-- `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, and give every tool an address the container can reach, Alertmanager and Prometheus included.
+- `--network host` is there for the addresses on `127.0.0.1`: BBUI listens there, out of the network's reach, and finds the tools there. Without it, `127.0.0.1` is the container itself. Listen with `BBUI_LISTEN=0.0.0.0:8099`, publish with `-p 127.0.0.1:8099:8099` and never a bare `-p 8099:8099`, set `BBUI_TRUSTED_PROXY` for [the limit of failed logins](#failed-logins), and give every tool an address the container can reach, Alertmanager and Prometheus included.
 - The `<Location>` compresses the tools' answers, which BBUI passes on as they come: it compresses its own files alone. It needs `mod_deflate` and `mod_filter`. On the lab's 488 hosts, the list of the 256 GPUs goes from 84 kB to 5 kB, and the alerts of Prometheus from 9 kB to 1.4 kB. It matters on a slow link, since an answer has 30 seconds to arrive whole.
 - Serve the site over HTTP/2 when people keep several windows open (`mod_http2`, with `Protocols h2 http/1.1` in the virtual host, and not the `prefork` MPM): over HTTP/1.1 a browser opens six connections per site in all, and its windows share them.
 - Mount the directories, not the files. A file replaced by a new one is not seen through a mount of the file itself.
@@ -371,6 +371,7 @@ ProxyPassReverse "/webui/bbui/" "http://127.0.0.1:8099/webui/bbui/"
 | ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
 | `BBUI_MODE`                  | `demo` or `live`                                                                           | `demo`                                    |
 | `BBUI_USERS_DIR`             | The directory of `users.yml` and `users.d/`                                                | `/etc/bluebanquise/webui`                 |
+| `BBUI_TRUSTED_PROXY`         | The proxy's addresses or ranges, separated by commas. See [Failed logins](#failed-logins)  | see there                                 |
 | `BBUI_ALERTMANAGER_API`      | Alertmanager, as the server reaches it                                                     | `http://127.0.0.1:9093`                   |
 | `BBUI_PROMETHEUS_API`        | Prometheus, as the server reaches it; a path prefix is allowed                             | `http://127.0.0.1:9090`                   |
 | `BBUI_PACKS_URL`             | The packs, as the server reaches them. See [The packs' address](#the-packs-address)        | `http://127.0.0.1/webui`                  |
@@ -388,6 +389,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 
 - `BBUI_MODE` is neither `demo` nor `live`;
 - `BBUI_LISTEN` is not `<host>:<port>`, or `BBUI_BASE_PATH` is not a plain path;
+- `BBUI_TRUSTED_PROXY` is not a list of IP addresses or ranges, or lacks the loopback address that BBUI listens on;
 - `BBUI_PACKS_URL` or one of the four `…_API` addresses is not an http or https URL, or it has a query, a fragment or an `@` anywhere, since a login does not belong there;
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`;
 - `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address is not one of the two forms above or has an `@` after its host;
@@ -397,6 +399,42 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - the database does not open: the data directory is not mounted or does not belong to uid 1000, PostgreSQL does not answer, a migration fails, or a newer BBUI has already migrated it.
 
 An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 2` the first time, `SQLite database at schema 2` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+
+### Failed logins
+
+BBUI limits the failed logins of each client address, as the packs of `user_interface` do. After 10 failures within 300 seconds, that address gets a 429 with `Retry-After` until enough of them are more than 300 seconds old, even with a good login. BBUI's answer says so: `Too many failed logins from 192.0.2.10, try again in 240 seconds`. A page that is open says until when instead, `BBUI tries again by itself at 09:21`, in the time zone of your profile. It keeps what it read last, and goes on by itself. Someone who opens BBUI gets the sentence alone, and reloads the page after the wait. BBUI logs one line for each address it refuses. It never locks a user name, since anyone could then lock an administrator out.
+
+The packs' own settings change both numbers, in `users.yml` and not in `users.d`:
+
+```yaml
+login:
+  max_failures: 10
+  failure_window: 300
+```
+
+BBUI and each pack count on their own. A login that BBUI could not check, because `users.yml` cannot be read or too many logins are waiting, does not count.
+
+**Which proxy to trust.** Behind a proxy, every request comes from the proxy's address, so BBUI reads the client's in `X-Forwarded-For`. It reads the last entry, the one your proxy adds, and only when the request comes from an address in `BBUI_TRUSTED_PROXY`. A request from any other address counts for that address.
+
+- **BBUI listens on `127.0.0.1`,** as in the example above: nothing to set. BBUI trusts the machine's own proxy.
+- **BBUI listens on another address,** and `BBUI_TRUSTED_PROXY` is not set: BBUI cannot tell the proxy from a client, so it limits nothing and says so in one line at its start. Set the variable to your proxy's address.
+- **In a container without `--network host`,** Apache on the host reaches BBUI from the gateway of the container's network, often `172.17.0.1`. This command gives it, with the name of your network in place of `bridge`:
+
+  ```bash
+  docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'
+  ```
+
+The proxy must add the client's address at the end of the header, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`. As long as a trusted proxy has given no address, BBUI does not limit its requests, and logs one line at the first login that fails. Once it has given one, the requests that come without count together, for the proxy's own address.
+
+What the limit does not do:
+
+- **It does not hold whoever reaches BBUI's own port,** such as someone with a shell on the management host. They can write any address in the header: a new one at each try to escape the limit, or somebody else's to have that person refused. A proxy that passes on the client's header without adding to it opens the same to everyone, and any one of them can then have everyone who comes without an address refused. The packs trust the header in the same way.
+- **People who share an address share the limit,** and BBUI takes them for one client: behind a NAT, or a load balancer in front of Apache. If the address in the 429 is the one of your proxy, `BBUI_TRUSTED_PROXY` is wrong: until you correct it, ten failures keep everyone out.
+- **An IPv6 address counts whole.** Someone who has a range of them can try from each.
+
+`logout` is a reserved user name, as in the packs of `user_interface`: BBUI ignores an entry of that name in the users files, with a line in its log, and never counts it as a failure. It is what the Log out button sends: with the `X-BlueBanquise-Logout: 1` header, BBUI answers it 200 and gives it nothing, and the browser then keeps this login in place of the real one. Without the header, it gets the 401 that has the browser ask for a login.
+
+**After an upgrade from v0.2.0,** which had no limit: a site that follows the example has it at once, with nothing to set. A site where BBUI listens on another address works as before, with the new line at its start.
 
 ### Watching it
 
@@ -598,7 +636,7 @@ curl gives a meaning of its own to the brackets of an address, so pass a node se
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
-The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below, such as a 429 after too many failed logins. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
 
 The other calls, `POST /journal` and the searches among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
@@ -625,6 +663,7 @@ BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI i
 | 409    | A release of nodes that are not yours                                                                     |
 | 413    | The body is over 1 MiB                                                                                    |
 | 415    | A write or a search without `Content-Type: application/json`                                              |
+| 429    | Too many failed logins from this address: nothing was read or written. Wait the seconds of `Retry-After`  |
 | 500    | `Internal error`: a fault of BBUI's. Its log says more                                                    |
 | 503    | BBUI cannot answer now: see the messages below. With `"unconfirmed": true`, the write may have been saved |
 
@@ -669,7 +708,7 @@ The Director also opens at load with `http://localhost:8080/?director=1`. The sh
 
 ### Filters in the URL, and saved filters
 
-The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it. The sort, the page and the column filters of the hosts table, and the kind, the search and the sort of the Groups tab, are not in the URL: they last while the Hosts page is open, from one tab to the other.
+The filters of Alerts (severity, state, search and the rack, group, hardware group and partition, and on the Rules tab its chip and its search), Hosts (states, node set, inventory group and search, and which tab is open) and Logs (host, group, unit, levels, text and time range) live in the URL: a reload or a shared link keeps them, and a default value stays out of it. The sort, the page, "Show all" and the column filters of the hosts table, and the kind, the search and the sort of the Groups tab, are not in the URL: they last while the Hosts page is open, from one tab to the other.
 
 Each of these pages has a Save filter button, which keeps the filters now set under a name (prefilled from them, at most 50 per page, a name used once per page), and a Saved menu that opens one again. On Alerts, a filter saved on the Rules tab opens that tab. The saved filters are also in the command palette (Ctrl + K) and in Profile, Saved filters, with Open, Rename and Delete. They stay in this browser, in the preferences. A filter saved on Logs is left out of the palette and the menus for a viewer, who cannot open Logs; Profile still lists it, so it can be deleted.
 
@@ -714,7 +753,7 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - A host powered off is not an error for Operation. A BMC that does not answer is.
 - Data older than 3 x the pack's refresh period is unknown (gray), never green. When a live site's tab was hidden or its machine slept, the age stops there until the pack answers, refuses, or fails twice in a row, and for 35 seconds on screen at most.
 - The federated state has the priority maintenance > error > unknown > ok. A pack with nothing to say about a host does not count. A pack that does not answer is not used, and the map names it. Supervision is the exception: its hosts turn gray with the age of its data.
-- In Slurm, drained and draining nodes are maintenance, down nodes are error.
+- In Slurm, drained and draining nodes are maintenance, down nodes are error. The Slurm tile of a host's page says Draining while jobs still run on the node, and Drained once the last one ends; the counts, the filters and the map say Drained for both.
 - A drain reason is stored as `[<user>] <reason>`.
 - A viewer gets the summaries only.
 - A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in the style editor (Settings, Node map, or Profile, Node map), and two states drawn the same cannot be saved.
@@ -911,7 +950,7 @@ The federator's page works out the general state of a host in the browser: the m
 
 ### Moving a pinned commit
 
-The commits are `PACKS_COMMIT` (`bluebanquise`) and `USER_INTERFACE_COMMIT` in `lab/packs/packs.sh`, and nowhere else. Change one, run `make lab-packs`, and settle what the new version changes. The versions of the packages are fixed too, in the two Dockerfiles of `lab/packs/`. A package that has left its repository fails the build with its name. When `bluebanquise` takes in what `user_interface` had first, the run shows it as new differences on that side: move their exceptions from `USER_INTERFACE` to the pack's list, or have the lab answer the same.
+The commits are `PACKS_COMMIT` (`bluebanquise`) and `USER_INTERFACE_COMMIT` in `lab/packs/packs.sh`, and nowhere else. Change one, run `make lab-packs`, and settle what the new version changes. The same file has the commits of the two public Ansible collections that the roles use, `ansible.posix` and `community.general`: they come from GitHub too, so the build does not need Ansible Galaxy. The versions of the packages are fixed too, in the two Dockerfiles of `lab/packs/`. A package that has left its repository fails the build with its name. When `bluebanquise` takes in what `user_interface` had first, the run shows it as new differences on that side: move their exceptions from `USER_INTERFACE` to the pack's list, or have the lab answer the same.
 
 ### Trying a changed probe
 
@@ -983,7 +1022,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - Operations reads a host regex silence only as a list of names or a prefix followed by `.*`. Alerts still lists every silence.
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
 - The lists of log lines do not repeat the zone on every line: in UTC, the Logs status line, the host Logs section and the Logs card of the host Overview each say "Times in UTC." once. The detail of a line writes the zone after its time.
-- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.19.0 closed.
+- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.21.0 closed.
 
 ## Documentation
 

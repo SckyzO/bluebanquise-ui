@@ -25,7 +25,7 @@ function renderDialog(
   const addLogbookEntry = vi.fn(write ?? real.store.addLogbookEntry);
   const source = { ...real, store: { ...real.store, addLogbookEntry } } as DataSource;
   const onClose = vi.fn();
-  render(
+  const { unmount } = render(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
         <LogbookDialog host="c017" onClose={onClose} {...extra} />
@@ -37,7 +37,7 @@ function renderDialog(
   const type = (name: RegExp, value: string) =>
     fireEvent.change(field(name), { target: { value } });
   const add = () => dialog.getByRole('button', { name: 'Add entry' });
-  return { source: real, addLogbookEntry, onClose, dialog, field, type, add };
+  return { source: real, addLogbookEntry, onClose, dialog, field, type, add, unmount };
 }
 
 describe('LogbookDialog', () => {
@@ -147,6 +147,50 @@ describe('LogbookDialog', () => {
     expect(field(/^What was done/)).toHaveValue('DIMM B2 replaced');
     expect(add()).toBeEnabled();
     expect(add()).toHaveFocus();
+  });
+
+  it('holds its fields while it sends, and gives them back with their text on a refusal', async () => {
+    const { answer, reject } = heldAnswer<string>();
+    const { field, type } = renderDialog(() => answer);
+    const typed = [
+      [/^What was done/, 'DIMM B2 replaced'],
+      [/^Part/, '32 GB DDR5 RDIMM'],
+      [/^Serial/, 'S2B2C211'],
+      [/^Ticket or RMA/, 'RMA-7'],
+    ] as const;
+    for (const [name, value] of typed) type(name, value);
+    act(() => field(/^Serial/).focus());
+    // Enter in the field.
+    fireEvent.submit(field(/^Serial/));
+    for (const [name, value] of typed) {
+      expect(field(name)).toHaveAttribute('readonly');
+      // Not disabled: a browser would take the focus from it.
+      expect(field(name)).toBeEnabled();
+      expect(field(name)).toHaveValue(value);
+    }
+    expect(field(/^Serial/)).toHaveFocus();
+    await act(async () => reject(new Error('Unknown host c017.')));
+    for (const [name, value] of typed) {
+      expect(field(name)).not.toHaveAttribute('readonly');
+      expect(field(name)).toHaveValue(value);
+    }
+    expect(field(/^Serial/)).toHaveFocus();
+  });
+
+  it('Cancel closes it at once while the store has not answered, and the toast still comes', async () => {
+    const onAdded = vi.fn();
+    const { answer, resolve } = heldAnswer<string>();
+    const { onClose, dialog, type, add, unmount } = renderDialog(() => answer, { onAdded });
+    type(/^What was done/, 'DIMM B2 replaced');
+    fireEvent.click(add());
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // As its opener does on onClose.
+    unmount();
+    await act(async () => resolve('l-1'));
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Logbook entry added to c017');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAdded).not.toHaveBeenCalled();
   });
 
   it('Cancel closes it and sends nothing', () => {

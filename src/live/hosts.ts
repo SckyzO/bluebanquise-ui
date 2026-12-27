@@ -1,7 +1,7 @@
 // The routes of one host, which no list gives: read while a page shows the host, for as long as it
 // does.
 import { LoginRefused } from '../app/session';
-import type { HostDetail } from '../data/model';
+import type { HostDetail, ReadState } from '../data/model';
 import { fromSupervisionConfig, fromSupervisionHost } from '../data/normalize';
 import { holds, isSilence, stateOf, type Part } from '../data/normalize/parts';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
@@ -35,7 +35,8 @@ const PERIODS: Record<Depth, Partial<Record<Route, number>>> = {
 const routesAt = (depth: Depth) => Object.keys(PERIODS[depth]) as Route[];
 
 /** What the routes of a host give of its detail. */
-export type OwnParts = Pick<HostDetail, 'supervision' | 'events' | 'reads'> & {
+export type OwnParts = Pick<HostDetail, 'supervision' | 'events'> & {
+  reads: Record<Route, ReadState>;
   /** The network interfaces of the host, null until the federator has given them. */
   interfaces: FederatorInterface[] | null;
 };

@@ -13,6 +13,8 @@ here=$(pwd -P)
 hash=$(printf '%s' "$here" | git hash-object --stdin | cut -c1-8)
 commit=dfaa2f15db1d652fd3c0d881b120425c1ef31113
 ui_commit=31b159c62f0e053acbf1383b2d41ad924aa8eb82
+ansible=https://github.com/ansible-collections
+public="--build-context ansible-posix=$ansible/ansible.posix.git#e98d9a0756458be1ac710988498000973889075c --build-context community-general=$ansible/community.general.git#cc761228a823927e5e9e85a6d8b0683aa0269ddd"
 packs_tag="bluebanquise-ui-lab-packs:$hash-bluebanquise"
 ui_packs_tag="bluebanquise-ui-lab-packs:$hash-user_interface"
 node_tag="bluebanquise-ui-lab-packs-node:$hash"
@@ -126,7 +128,7 @@ source_is() { [ "$(cut -d' ' -f6- "$FAKE_ENV" | sort -u)" = "$1" ] || fail "$2: 
 no_docker() { [ ! -s "$FAKE_LOG" ] || fail "$1: docker was called"; }
 
 build_packs() { # <infrastructure> <management> [tag]
-  echo "build -t ${3:-$packs_tag} --build-context infrastructure=$1 --build-context management=$2 lab/packs/image"
+  echo "build -t ${3:-$packs_tag} $public --build-context infrastructure=$1 --build-context management=$2 lab/packs/image"
 }
 bluebanquise="https://github.com/bluebanquise/bluebanquise.git#$commit:collections"
 pinned=$(build_packs "$bluebanquise/infrastructure" "$bluebanquise/management")
@@ -139,6 +141,8 @@ build_site="build -t $site_tag -f lab/site/Dockerfile ."
 packs 0 image
 expect_calls "image: two builds" "$pinned" "$build_node"
 from_is bluebanquise "image"
+# A site that is down must not stop the build: every collection comes from a commit on GitHub.
+grep 'ansible-galaxy collection install' lab/packs/image/Dockerfile | grep -qvE 'install --no-deps( /src/[a-z.-]+)+$' && fail "the Dockerfile: ansible-galaxy installs something else than the folders of /src"
 packs 0 image site
 expect_calls "image site: the packs of both repositories, the nodes and the site" "$pinned" "$ui_pinned" "$build_node" "$build_site"
 # PACKS_FROM: one repository. The infrastructure is in bluebanquise only.
@@ -229,7 +233,7 @@ expect_calls "clean-image" "image rm $packs_tag $ui_packs_tag $node_tag"
 grep -q '^	-lab/packs/packs\.sh clean-image$' Makefile || fail "make clean-lab-packs fails when an image does not exist"
 
 # 8. One place holds the pinned commits.
-for pinned_commit in dfaa2f15db1d 31b159c62f0e; do
+for pinned_commit in dfaa2f15db1d 31b159c62f0e e98d9a075645 cc761228a823; do
   named=$(git grep --untracked -l "$pinned_commit" -- lab Makefile || true)
   [ "$named" = lab/packs/packs.sh ] || fail "the pinned commit $pinned_commit is in: $named"
 done

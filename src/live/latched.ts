@@ -1,8 +1,9 @@
 // Whether a host has an error that waits for an acknowledge: the lists of Supervision say it of
 // every host, and its answer on one host says it too.
-import type { Host, HostDetail, PackId, Snapshot } from '../data/model';
+import type { Host, PackId, Snapshot } from '../data/model';
 import { isLeftOut } from '../data/packs';
 import { hasHiddenError } from '../data/rules';
+import type { OwnParts } from './hosts';
 
 /**
  * Whether the summary's state says it by itself: of a host that is OK, or whose error is all that
@@ -20,7 +21,7 @@ const saidByState = ({ packs, failed }: Host): boolean =>
  */
 export function withLatched(
   host: Host,
-  { supervision, reads: own }: Pick<HostDetail, 'supervision' | 'reads'>,
+  { supervision, reads: own }: Pick<OwnParts, 'supervision' | 'reads'>,
   reads: Snapshot['reads']
 ): Host {
   if (supervision === null || supervision.latched === host.latched || saidByState(host)) {

@@ -1,6 +1,6 @@
 // Test helper: the hosts the data and host page tests read, taken from the seeded simulator and
 // bent where a case needs it: through the world and the wire formats, never by patching the model.
-import type { HostDetail, HostRead, HostStore, ProbeConfig, Snapshot } from '../model';
+import type { HostDetail, HostRead, HostStore, ProbeConfig, ReadFailure, Snapshot } from '../model';
 import { createSimulatorSource } from '../../sim';
 import { serialize } from '../../sim/serialize';
 import { createWorld } from '../../sim/world';
@@ -56,6 +56,14 @@ export function wholeDetail(read: HostRead): WholeDetail {
     throw new Error('A part of this host is missing');
   }
   return read as WholeDetail;
+}
+
+/** The same host before BBUI's store has said what it keeps of it: the claim its board gives, alone. */
+export function storeUnread(input: WholeInput, failure: ReadFailure | null = null): WholeInput {
+  const { detail } = input;
+  const store = { claim: detail.store.claim, notes: [], logbook: [] };
+  const reads = { ...detail.reads, store: { asOf: null, failure } };
+  return { ...input, detail: { ...detail, store, reads } };
 }
 
 /** `host` reads another host of the same world, such as c017 under a Supervision that never answered. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { Host, Silence, Snapshot } from '../../data/model';
 import { NO_SLURM_NODE } from '../../data/plans';
 import { toHandle } from '../../data/production';
@@ -45,6 +45,7 @@ function node(name: string, over: Partial<Host> = {}): Host {
     failed: [],
     power: 'on',
     slurm: 'idle',
+    draining: false,
     slurmReason: '',
     slurmReasonAt: null,
     partitions: ['batch'],
@@ -526,14 +527,21 @@ describe('menuItems', () => {
     expect(items([node('c001')], 'operator', { running }).get('drain')!.disabled).toBeNull();
   });
 
+  it('Silence… promises the end of the maintenance only where a source has plans', () => {
+    const said = (can: Can) => items(MIXED, 'operator', { can }).get('silence')!.description;
+    expect(said(CAN_ALL)).toBe(
+      'Mutes an alert, or every alert, for a while or until the maintenance ends.'
+    );
+    expect(said({ ...CAN_ALL, plans: false })).toBe('Mutes an alert, or every alert, for a while.');
+  });
+
   it('gives no item a source cannot serve, on one node or many, for any role', () => {
     for (const role of ['viewer', 'operator', 'admin'] as const) {
       for (const hosts of [[node('c001')], MIXED]) {
         expect([...items(hosts, role, { can: CAN_NOTHING }).keys()]).toEqual([]);
         const silences = { ...CAN_NOTHING, silences: true };
         expect([...items(hosts, role, { can: silences }).keys()]).toEqual(ALERTMANAGER);
-        const store = { ...CAN_NOTHING, store: true };
-        expect([...items(hosts, role, { can: store }).keys()]).toEqual(['note']);
+        expect([...items(hosts, role, { can: CAN_STORE }).keys()]).toEqual(['note']);
       }
     }
     const actions = [...items(MIXED, 'admin', { can: { ...CAN_NOTHING, actions: true } }).keys()];

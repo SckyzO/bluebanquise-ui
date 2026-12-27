@@ -1,8 +1,11 @@
+import type { Blockage } from './blockage';
 import type { Config } from '../config';
 import { createLiveSource } from '../live';
 import { browserClock, createServerClock } from '../live/clock';
 import { createHttp } from '../live/http';
 import { hiddenTab } from './hidden';
+import { createLastingFetch } from './lastingFetch';
+import { sendLogOut } from './logOut';
 import { readTools } from './mode';
 import { openSession } from './session';
 import type { SitePart } from './site';
@@ -19,10 +22,17 @@ const MISSING: readonly SitePart[] = ['loki', 'slurmrestd'];
 export async function startLive(
   basePath: string,
   config: () => Promise<Config>,
-  onFailure: () => void
+  onFailure: (blocked?: Blockage) => void
 ): Promise<Started> {
+  const { fetch, end } = createLastingFetch(globalThis.fetch);
   const session = await openSession({ basePath, fetch, onFailure, hidden: hiddenTab });
   const time = createServerClock(browserClock);
+  // The reads end first: one sent after the browser has forgotten the login would open its login
+  // window, and the late answer to an earlier one could have it keep the login.
+  const logOut = () => {
+    end();
+    return sendLogOut(basePath);
+  };
   return {
     source: createLiveSource({
       basePath,
@@ -35,6 +45,7 @@ export async function startLive(
     }),
     director: null,
     session,
+    logOut,
     missing: MISSING,
     tools: readTools(document),
   };

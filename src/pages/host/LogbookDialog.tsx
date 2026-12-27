@@ -28,8 +28,9 @@ const optional = (value: string): string | null => (value.trim() === '' ? null :
  * Asks a logbook entry for a host and writes it to BBUI's store as the user, through the one gate
  * of `useStoreWrite`. Each field is checked as it is typed, its message under it, naming it; Add
  * entry stays disabled until What was done is written and every field is valid, so a refused field
- * sends nothing. It closes once the store has the entry, the button disabled until then; a write the
- * store refuses leaves it open, and the toast says why.
+ * sends nothing. It closes once the store has the entry; until then the button is disabled and the
+ * fields are read only, as what is typed then would be lost. A write the store refuses leaves it
+ * open, and the toast says why.
  */
 export function LogbookDialog({
   host,
@@ -98,6 +99,7 @@ export function LogbookDialog({
                 </span>
               }
               value={values[field]}
+              readOnly={sending}
               // An empty field is not an error yet: Add entry is disabled, and the label says
               // what is expected.
               error={values[field].trim() === '' ? undefined : (errors[field] ?? undefined)}

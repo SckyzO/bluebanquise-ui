@@ -502,7 +502,10 @@ export function createLiveSource({
     // Before the time moves on.
     if (slept) keepStates();
     runsNow();
-    if (!slept) return;
+    if (slept) readAll();
+  }
+
+  function readAll() {
     for (const poller of pollers) poller.refresh();
     hostReads.refresh();
     consoles.refresh();
@@ -570,6 +573,7 @@ export function createLiveSource({
 
   const mayOperate = () => session.get().role !== 'viewer';
   let operates = mayOperate();
+  let blocked = false;
   /** Aborted when the login is refused, or is a viewer's from now on. */
   let operator = new AbortController();
 
@@ -581,6 +585,9 @@ export function createLiveSource({
       stop();
       return;
     }
+    // Each read has failed since, and waits for its own time: a source would seem quiet until then.
+    if (blocked && session.blocked() === null) readAll();
+    blocked = session.blocked() !== null;
     if (mayOperate() === operates) return;
     operates = !operates;
     if (operates) {
@@ -632,6 +639,8 @@ export function createLiveSource({
         ...reads,
         supervision: whyNothing(reads.supervision),
         events: whyNothing(reads.events),
+        // Never asked: a live site has no store yet.
+        store: { asOf: null, failure: null },
       },
     };
   }
@@ -642,7 +651,7 @@ export function createLiveSource({
   let details = { of: snapshot, byName: new Map<string, { own: OwnParts; read: HostRead }>() };
 
   return {
-    can: { actions: false, silences: false, store: false, routing: false },
+    can: { actions: false, silences: false, store: false, plans: false, routing: false },
     subscribe(listener) {
       listeners.add(listener);
       start();

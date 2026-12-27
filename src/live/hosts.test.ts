@@ -161,6 +161,8 @@ describe('a host that a page shows', () => {
       events: read,
       config: read,
       inventory: read,
+      // A live site has no store yet.
+      store: { asOf: null, failure: null },
     });
   });
 

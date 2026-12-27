@@ -12,7 +12,13 @@ import {
 } from '../../data/production';
 import { hostsOf, silencesOn } from '../../data/silences';
 import type { Can, StoreRole } from '../../data/source';
-import { INVENTORY_ASK, menuDescription, menuLabel, type NodeActionKey } from '../actionAsks';
+import {
+  INVENTORY_ASK,
+  SILENCE_ASK,
+  menuDescription,
+  menuLabel,
+  type NodeActionKey,
+} from '../actionAsks';
 import { needOf, roleRefusal } from './guards';
 
 export type MenuGroup =
@@ -226,13 +232,18 @@ function itemOf(rule: Rule, nodes: NodeView[], ctx: MenuContext): MenuItem | nul
     else leftOut.push({ host: n.host.name, why });
   }
   const disabled = disabledOf(rule, nodes, hosts.length, ctx);
+  const sentence =
+    rule.key === 'silence' && !ctx.can.plans
+      ? // Its dialog has no "Until the maintenance ends" there.
+        SILENCE_ASK.descriptionWithoutPlans
+      : // Every node action has a sentence: only Probe now, a button, has none. In the plural on the
+        // nodes it acts on, when there are more than one.
+        menuDescription(rule.key, hosts.length)!;
   return {
     key: rule.key,
     group: rule.group,
     label: menuLabel(rule.key),
-    // Every node action has a sentence: only Probe now, a button, has none. In the plural on the
-    // nodes it acts on, when there are more than one.
-    description: disabled ?? menuDescription(rule.key, hosts.length)!,
+    description: disabled ?? sentence,
     hosts,
     leftOut,
     disabled,

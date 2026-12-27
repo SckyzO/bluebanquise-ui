@@ -122,7 +122,7 @@ I settled the first four on 2026-12-27, and approved the plan with them. The oth
 |---|---|---|
 | #142, lot 4 | `src/pages/operations/Thread.tsx` (`CommentComposer`), the looks of `src/pages/{host,operations}/` | S4d does not edit `Thread.tsx`. The second of two refused comments that loses its text is lot 4's: `CommentComposer` keeps it when `onSubmit` gives `false`. S4d-2 waits for whatever of lot 4 is in review |
 | #272 | `lab/packs/`, `lab/site/http/` (#341) | S4d-1 edits `lab/tests/store.test.ts` only, S4d-3 adds one file in `lab/tests/browser/` |
-| #263 (Loki) | `src/live/{index,reads}.ts` | Not beside S4d-3 |
+| #263 (Loki) | `src/live/{index,reads}.ts` | Its 4b and 4c come after S4d-3. Its 4a can run beside it (`2026-12-27-real-sources-logs.md`) |
 
 ---
 

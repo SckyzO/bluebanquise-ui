@@ -25,9 +25,14 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-# The one place that names the commits of the two repositories. Moving them: README, "The real packs".
+# The one place that names the commits, of the two repositories and of the collections below. Moving
+# them: README, "The real packs".
 PACKS_COMMIT=dfaa2f15db1d652fd3c0d881b120425c1ef31113
 USER_INTERFACE_COMMIT=31b159c62f0e053acbf1383b2d41ad924aa8eb82
+# The public collections that the roles use, at the commit of a release: ansible.posix 2.2.2 and
+# community.general 14.1.0. From GitHub as the packs, not from Ansible Galaxy, which can be down for days.
+ANSIBLE_POSIX_COMMIT=e98d9a0756458be1ac710988498000973889075c
+COMMUNITY_GENERAL_COMMIT=cc761228a823927e5e9e85a6d8b0683aa0269ddd
 
 # The containers carry this path (org.bluebanquise-ui.lab.worktree).
 LAB_WORKTREE=$(pwd -P)
@@ -263,7 +268,13 @@ packs_up() {
 
 build_packs() { # <repository>
   use_source "$1"
-  docker build -t "$LAB_PACKS_IMAGE" --build-context "infrastructure=$infrastructure" --build-context "management=$management" lab/packs/image
+  local ansible=https://github.com/ansible-collections
+  docker build -t "$LAB_PACKS_IMAGE" \
+    --build-context "ansible-posix=$ansible/ansible.posix.git#$ANSIBLE_POSIX_COMMIT" \
+    --build-context "community-general=$ansible/community.general.git#$COMMUNITY_GENERAL_COMMIT" \
+    --build-context "infrastructure=$infrastructure" \
+    --build-context "management=$management" \
+    lab/packs/image
 }
 one=${PACKS_FROM:-bluebanquise}
 case "${1:-}" in
