@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { filterInput } from '../../app/shortcuts';
 import type { ProbeGroup } from '../../data/model';
 import { createSimulatorSource } from '../../sim';
+import { setWindowWidth } from '../../test-window';
 import { GroupsTab, type GroupsView } from './GroupsTab';
 
 let simulated: ProbeGroup[];
@@ -71,8 +72,6 @@ const cell = (group: string, column: string) => {
   const at = screen.getAllByRole('columnheader').findIndex((h) => h.textContent === column);
   return cells(rowOf(group))[at]!;
 };
-/** The table, without the cards of a phone: jsdom draws both. */
-const table = () => within(screen.getByRole('table'));
 const chip = (name: string) => screen.getByRole('button', { name });
 const search = (value: string) =>
   fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
@@ -148,6 +147,7 @@ describe('the rows', () => {
 
 describe('the cards of a phone', () => {
   it('are the groups in the same order, named by a link, with what each sets', () => {
+    setWindowWidth(390);
     renderTab();
     const cards = within(screen.getByRole('list', { name: 'Groups' }))
       .getAllByRole('listitem')
@@ -187,7 +187,7 @@ describe('the on-fail command', () => {
   it('is only Yes when it does not drain a Slurm node', () => {
     renderTab([custom({ onFail: '/usr/local/bin/page-someone' })]);
     expect(cell('site_custom', 'On fail')).toHaveTextContent(/^Yes$/);
-    expect(tooltipOf(table().getByText('Yes'))).toHaveTextContent(
+    expect(tooltipOf(screen.getByText('Yes'))).toHaveTextContent(
       /^\/usr\/local\/bin\/page-someone$/
     );
   });
@@ -205,7 +205,7 @@ describe('the links to the hosts of a group', () => {
 
   it('count one host as one, and keep the name whole in the URL', () => {
     renderTab([custom({ name: 'a&b', hosts: ['c001'] })]);
-    expect(table().getByRole('link', { name: '1 host' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '1 host' })).toHaveAttribute(
       'href',
       '/hosts?group=a%26b'
     );
@@ -272,8 +272,8 @@ describe('the search', () => {
         .map((r) => r.textContent)
         .join()
     ).not.toContain('hw_dell_xe8640');
-    expect(table().getByText('No group matches these filters')).toBeInTheDocument();
-    expect(table().getByText('Clear the search or the kind chip to see more.')).toBeInTheDocument();
+    expect(screen.getByText('No group matches these filters')).toBeInTheDocument();
+    expect(screen.getByText('Clear the search or the kind chip to see more.')).toBeInTheDocument();
   });
 });
 
@@ -282,7 +282,7 @@ describe('Clear filters', () => {
     renderTab();
     fireEvent.click(chip('OS (1)'));
     search('pcie');
-    fireEvent.click(table().getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(chip('All (12)')).toHaveAttribute('aria-pressed', 'true');
     expect(names()).toEqual(IN_MERGE_ORDER);
@@ -349,6 +349,6 @@ describe('without the groups', () => {
 
   it('says so when no group sets anything', () => {
     renderTab([]);
-    expect(table().getByText('No group sets a probe')).toBeInTheDocument();
+    expect(screen.getByText('No group sets a probe')).toBeInTheDocument();
   });
 });

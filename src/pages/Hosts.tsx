@@ -10,6 +10,7 @@ import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
 import { useSnapshot } from '../data/source';
+import { HANDS_ON } from './hosts/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
@@ -26,7 +27,7 @@ const panelOf = (name: string) => ({
   role: 'tabpanel',
   'aria-labelledby': name,
   tabIndex: 0,
-  className: 'focus-visible:focus-indicator focus-visible:ring-inset pt-5',
+  className: `focus-visible:focus-indicator focus-visible:ring-inset pt-5 ${HANDS_ON}`,
 });
 
 const selectHosts = (s: Snapshot) => s.hosts;
@@ -184,8 +185,14 @@ export function Hosts() {
     />
   );
 
+  // The groups are as high as they are, and the page scrolls.
+  const filled = tab === 'hosts';
+
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className={`flex flex-col gap-6 ${filled ? HANDS_ON : ''}`}
+      data-fills-page={filled || undefined}
+    >
       <PageHeader
         as="h1"
         title="Hosts"
@@ -194,7 +201,7 @@ export function Hosts() {
       />
       {/* The list stays at one place in the tree, tabs or none: they go once the site turns out to
           have no probe groups, and must leave the table as the reader has it. */}
-      <Tabs value={tab} onChange={setTab}>
+      <Tabs value={tab} onChange={setTab} className={filled ? HANDS_ON : undefined}>
         {tabbed && (
           <Tabs.List>
             <Tabs.Trigger value="hosts" badge={listRead ? total : undefined}>
@@ -207,7 +214,9 @@ export function Hosts() {
         )}
         {tab === 'hosts' && (
           // As Tabs.Panel draws it, which cannot stay without its tabs.
-          <div {...(tabbed && panelOf(tabName))}>{hostsTab}</div>
+          <div className={HANDS_ON} {...(tabbed && panelOf(tabName))}>
+            {hostsTab}
+          </div>
         )}
         {tabbed && (
           <Tabs.Panel value="groups">

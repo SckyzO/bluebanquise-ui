@@ -1,6 +1,6 @@
 import { ErrorState, Tag, type DataTableSort } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { WORST_FIRST, statesParam } from '../../app/watchList';
@@ -22,6 +22,7 @@ import {
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
+import { HANDS_ON, TAKES_THE_REST } from './frame';
 import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';
 
@@ -131,6 +132,14 @@ export function HostsTab({
       replace: true,
     });
 
+  // Other rows start from the first one: the table leaves its box where it was. It gives no handle
+  // on that box, which is the parent of the `<table>`. A new snapshot is no reason to move it.
+  const narrowing = JSON.stringify(['state', 'group', 'nodes'].map((param) => params.get(param)));
+  useLayoutEffect(() => {
+    const box = list.current?.querySelector('table')?.parentElement;
+    if (box) box.scrollTop = 0;
+  }, [page, sort, search, narrowing, columnFilters]);
+
   const toggle = (state: PackState) => {
     const next = new Set(states);
     if (!next.delete(state)) next.add(state);
@@ -167,7 +176,7 @@ export function HostsTab({
     });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${HANDS_ON}`}>
       <div className="flex flex-wrap items-center gap-2">
         {!noPack && (
           <div role="group" aria-label="State" className="flex flex-wrap gap-2">
@@ -213,7 +222,7 @@ export function HostsTab({
         tabIndex={-1}
         role="group"
         aria-label="Host list"
-        className="focus-visible:focus-indicator rounded-xl"
+        className={`focus-visible:focus-indicator rounded-xl ${TAKES_THE_REST}`}
       >
         {waitingHosts !== null ? (
           <NoDataYet waiting={waitingHosts} />
@@ -223,6 +232,10 @@ export function HostsTab({
         ) : (
           <AppTable
             place="page"
+            aria-label="Hosts"
+            // A row that takes the focus stops under the column names: their height, and what the
+            // row has over its link, in Comfortable.
+            className="lg:min-h-0 lg:[&_:has(>table)]:scroll-pt-18"
             data-shortcut-filter=""
             rows={shown ?? []}
             columns={columns}

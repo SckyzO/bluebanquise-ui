@@ -1011,6 +1011,53 @@ describe('since when and why a host is not OK', () => {
   });
 });
 
+// Where the table stands in the page needs a layout: tests/e2e/hosts.spec.ts.
+describe('the box the rows scroll in', () => {
+  const box = () => screen.getByRole('table', { name: 'Hosts' }).parentElement!;
+
+  it('goes back to its top for other rows, and stays through new data', () => {
+    const real = createSimulatorSource();
+    let snapshot = real.getSnapshot();
+    const listeners = new Set<() => void>();
+    renderHosts('/hosts?nodes=c[001-200]', 'operator', {
+      ...real,
+      getSnapshot: () => snapshot,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    box().scrollTop = 900;
+    act(() => {
+      const hosts = snapshot.hosts.map((h) => ({ ...h, fed: 'error' as const }));
+      snapshot = { ...snapshot, hosts, now: snapshot.now + 60_000 };
+      for (const listener of listeners) listener();
+    });
+    expect(new Set(cellsOf('State'))).toEqual(new Set(['Error']));
+    expect(box().scrollTop).toBe(900);
+
+    const changes: [string, () => void][] = [
+      ['page', () => fireEvent.click(screen.getByRole('button', { name: /^(Page )?2$/ }))],
+      ['sort', () => sortOn('Host')],
+      ['search', () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'c' } })],
+      [
+        'column filter',
+        () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Filter Power' }));
+          fireEvent.click(screen.getByRole('checkbox', { name: 'On' }));
+        },
+      ],
+      ['state', () => fireEvent.click(chip('Error'))],
+      ['node set', () => fireEvent.click(screen.getByRole('button', { name: /remove nodes/i }))],
+    ];
+    for (const [name, change] of changes) {
+      box().scrollTop = 900;
+      change();
+      expect(box().scrollTop, name).toBe(0);
+    }
+  });
+});
+
 describe('the Power column', () => {
   it('is a badge, sorted by what needs a look first', () => {
     const source = withHosts((hosts) => {
