@@ -58,6 +58,7 @@ export function fromAmAlerts(a: AmAlertV2[], rules: AlertRules, known: Known): A
     since: Date.parse(alert.startsAt),
     state: amState(alert.status),
     silencedBy: alert.status.silencedBy,
+    inhibitedBy: alert.status.inhibitedBy,
   }));
 }
 

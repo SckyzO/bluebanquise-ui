@@ -494,6 +494,248 @@ describe('createFeed when Alertmanager restarts', () => {
   });
 });
 
+describe('createFeed when an inhibited alert comes back from a restart before its inhibitor', () => {
+  const down = alert('NodeDown', 'c001');
+  const bmc = alert('NodeBMCUnreachable', 'c001');
+  const held: Alert = { ...bmc, state: 'inhibited', inhibitedBy: [down.fp] };
+  const both = [down, bmc];
+  const titles = (s: Snapshot) => s.notifications.map((n) => n.title);
+
+  it.each([
+    ['firing', down],
+    ['silenced', { ...down, state: 'silenced' as const }],
+    ['inhibited too', { ...down, state: 'inhibited' as const, inhibitedBy: ['other'] }],
+  ])('says nothing, its inhibitor %s', (_, inhibitor) => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [inhibitor, held], both));
+    feed.observe(site(10, [], both));
+    feed.observe(site(20, [bmc], both));
+    feed.observe(site(30, [bmc], both));
+    feed.observe(site(40, [inhibitor, held], both));
+    const out = feed.observe(site(50, [inhibitor, held], both));
+    expect(out.events).toEqual([]);
+    expect(out.notifications).toEqual([]);
+  });
+
+  it('says nothing when both were silenced, and the silence of the first is over', () => {
+    const feed = createFeed(CAPS);
+    const silenced: Alert = { ...held, state: 'silenced', silencedBy: ['s1'] };
+    feed.observe(site(0, [down, silenced], both));
+    feed.observe(site(10, [bmc], both));
+    expect(feed.observe(site(20, [bmc], both)).notifications).toEqual([]);
+  });
+
+  it('notifies it once its inhibitor is known to have resolved', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [down, held], both));
+    // Prometheus has not said yet whether the inhibitor still fires.
+    feed.observe(site(10, [bmc], both, 5));
+    expect(titles(feed.observe(site(15, [bmc], both, 5)))).toEqual([]);
+    feed.observe(site(20, [bmc], [bmc]));
+    expect(titles(feed.observe(site(30, [bmc], [bmc])))).toEqual(['NodeBMCUnreachable firing']);
+  });
+
+  it.each<[string, [number, Alert[]][]]>([
+    [
+      'though the restart fell between two answers',
+      [
+        [10, [bmc]],
+        [50, [bmc]],
+        [90, [bmc]],
+      ],
+    ],
+    [
+      'though Alertmanager restarts twice',
+      [
+        [10, []],
+        [20, [bmc]],
+        [30, []],
+        [130, []],
+        [140, [bmc]],
+        [150, [bmc]],
+      ],
+    ],
+  ])('says nothing while Prometheus still fires the inhibitor, %s', (_, answers) => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [down, held], both));
+    for (const [t, alerts] of answers) feed.observe(site(t, alerts, both));
+    feed.observe(site(160, [down, held], both));
+    expect(feed.observe(site(170, [down, held], both)).events).toEqual([]);
+  });
+
+  it.each<[string, Alert[], number]>([
+    // A tab in the background, whose last answer of Prometheus still has the inhibitor.
+    ['Prometheus is not read', both, 0],
+    ['Prometheus never had it', [bmc], 40],
+  ])('notifies it within 30 s when its inhibitor resolves and %s', (_, firing, promAt) => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [down, held], firing, 0));
+    feed.observe(site(10, [bmc], firing, promAt));
+    expect(titles(feed.observe(site(39, [bmc], firing, promAt)))).toEqual([]);
+    feed.observe(site(40, [bmc], firing, promAt));
+    expect(titles(feed.observe(site(44, [bmc], firing, promAt)))).toEqual([
+      'NodeBMCUnreachable firing',
+    ]);
+  });
+
+  it('waits two minutes for the inhibitor when both were gone and Prometheus is not read', () => {
+    const feed = createFeed(CAPS);
+    const read = (t: number, alerts: Alert[]) => feed.observe(site(t, alerts, both, 0));
+    read(0, [down, held]);
+    read(10, []);
+    read(20, [bmc]);
+    read(100, [bmc]);
+    expect(titles(read(110, [bmc]))).toEqual([]);
+    read(130, [bmc]);
+    expect(titles(read(140, [bmc]))).toEqual(['NodeBMCUnreachable firing']);
+  });
+
+  it('writes Resolved for one told before, which resolves while its inhibitor is awaited', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [], []));
+    feed.observe(site(5, [bmc], [bmc]));
+    feed.observe(site(10, [bmc], [bmc]));
+    feed.observe(site(20, [down, held], both));
+    feed.observe(site(30, [bmc], both, 25));
+    feed.observe(site(40, [], both, 25));
+    const out = feed.observe(site(50, [], []));
+    const ofBmc = out.events.filter((e) => e.text.startsWith(bmc.name));
+    expect(ofBmc.map((e) => [e.text, e.ts])).toEqual([
+      ['NodeBMCUnreachable resolved on c001', T0 + 40_000],
+      ['NodeBMCUnreachable: c001 is not answering', T0 + 10_000],
+    ]);
+  });
+
+  it('notifies it two minutes after it came back when its inhibitor never does', () => {
+    const feed = createFeed(CAPS);
+    // Prometheus fires both all along: Alertmanager alone does not have the first.
+    feed.observe(site(0, [down, held], both));
+    feed.observe(site(10, [], both));
+    feed.observe(site(100, [bmc], both));
+    feed.observe(site(219, [bmc], both));
+    expect(titles(feed.observe(site(220, [bmc], both)))).toEqual([]);
+    expect(titles(feed.observe(site(228, [bmc], both)))).toEqual(['NodeBMCUnreachable firing']);
+    // And once.
+    feed.observe(site(240, [bmc], both));
+    expect(titles(feed.observe(site(400, [bmc], both)))).toHaveLength(1);
+  });
+
+  it.each<[string, Alert]>([
+    ['an inhibition ends, its inhibitor still there', held],
+    ['a silence ends', { ...bmc, state: 'silenced', silencedBy: ['s1'], inhibitedBy: [] }],
+  ])('notifies it as before when %s', (_, before) => {
+    const feed = createFeed(CAPS);
+    const other = alert('NodeDown', 'c002');
+    feed.observe(site(0, [down, other, before], [...both, other]));
+    // Another alert is awaited: it holds nothing.
+    feed.observe(site(10, [down, bmc], [...both, other]));
+    const out = feed.observe(site(20, [down, bmc], [...both, other]));
+    expect(titles(out)).toEqual(['NodeBMCUnreachable firing']);
+  });
+
+  it('notifies it when its silence ended during the restart', () => {
+    const feed = createFeed(CAPS);
+    const silenced: Alert = { ...bmc, state: 'silenced', silencedBy: ['s1'], inhibitedBy: [] };
+    feed.observe(site(5, [silenced], [bmc]));
+    feed.observe(site(10, [], [bmc]));
+    feed.observe(site(20, [bmc], [bmc]));
+    expect(titles(feed.observe(site(30, [bmc], [bmc])))).toEqual(['NodeBMCUnreachable firing']);
+  });
+});
+
+describe('createFeed on a page opened while Alertmanager restarts', () => {
+  // They fired at T0, and the page opens 100 s later.
+  const [a, b] = downs(2);
+  const both = [a, b];
+  const NOTHING = { events: [], notifications: [] };
+  const said = ({ events, notifications }: Snapshot) => ({ events, notifications });
+
+  it('says nothing of the alerts that Prometheus fired already', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(100, [], both));
+    feed.observe(site(110, [a], both));
+    expect(said(feed.observe(site(120, [a], both)))).toEqual(NOTHING);
+    // A slow group of rules: no limit while Prometheus knows.
+    feed.observe(site(400, both, both));
+    expect(said(feed.observe(site(410, both, both)))).toEqual(NOTHING);
+  });
+
+  it('says nothing of them when Prometheus answers after Alertmanager', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(100, [], [], null));
+    feed.observe(site(101, [], both));
+    feed.observe(site(110, both, both));
+    expect(said(feed.observe(site(120, both, both)))).toEqual(NOTHING);
+  });
+
+  it('writes that one of them resolved', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(100, [], both));
+    feed.observe(site(110, both, both));
+    const out = feed.observe(site(120, [b], [b]));
+    expect(out.events.map((e) => e.text)).toEqual(['NodeDown resolved on c001']);
+  });
+
+  it('notifies an alert that fires after it opened', () => {
+    const feed = createFeed(CAPS);
+    const later = { ...alert('NodeDown', 'c050'), since: T0 + 105_000 };
+    feed.observe(site(100, [], both));
+    feed.observe(site(110, [a, later], [...both, later]));
+    const out = feed.observe(site(120, [a, later], [...both, later]));
+    expect(out.notifications.map((n) => n.title)).toEqual(['NodeDown firing']);
+    expect(out.notifications[0].href).toBe('/hosts/c050');
+  });
+
+  it('notifies one that Prometheus did not fire when the page opened', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(100, [], []));
+    // Its clock is behind the one of the site.
+    feed.observe(site(110, [a], [a]));
+    expect(feed.observe(site(120, [a], [a])).notifications).toHaveLength(1);
+  });
+
+  it('notifies them when Prometheus has never answered: nothing tells them from new ones', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(100, [], [], null));
+    feed.observe(site(110, [a], [], null));
+    expect(feed.observe(site(120, [a], [], null)).notifications).toHaveLength(1);
+  });
+
+  it.each(['silenced', 'inhibited'] as const)(
+    'notifies one that was %s, once released',
+    (state) => {
+      const feed = createFeed(CAPS);
+      const hidden: Alert = { ...a, state };
+      feed.observe(site(100, [hidden], both));
+      feed.observe(site(110, [a], both));
+      expect(feed.observe(site(120, [a], both)).notifications).toHaveLength(1);
+    }
+  );
+
+  it('notifies one that was silenced at first, back without its silence after two minutes', () => {
+    const feed = createFeed(CAPS);
+    // A tab in the background.
+    const read = (t: number, alerts: Alert[]) => feed.observe(site(t, alerts, [a], 100));
+    read(100, [{ ...a, state: 'silenced' }]);
+    read(110, []);
+    read(240, []);
+    read(250, [a]);
+    expect(read(260, [a]).notifications).toHaveLength(1);
+  });
+
+  it('notifies one that came back before its inhibitor, once that one resolves', () => {
+    const feed = createFeed(CAPS);
+    const bmc = alert('NodeBMCUnreachable', 'c001');
+    const held: Alert = { ...bmc, state: 'inhibited', inhibitedBy: [a.fp] };
+    feed.observe(site(100, [], [a, bmc]));
+    feed.observe(site(110, [bmc], [a, bmc]));
+    expect(said(feed.observe(site(120, [a, held], [a, bmc])))).toEqual(NOTHING);
+    feed.observe(site(130, [bmc], [bmc]));
+    const out = feed.observe(site(140, [bmc], [bmc]));
+    expect(out.notifications.map((n) => n.title)).toEqual(['NodeBMCUnreachable firing']);
+  });
+});
+
 describe('createFeed when an alert resolves on a live site', () => {
   const [a] = downs(1);
   const again = { ...a, since: T0 + 18_000 };
