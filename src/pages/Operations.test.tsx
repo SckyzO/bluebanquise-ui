@@ -36,6 +36,10 @@ describe('Operations', () => {
     expect(screen.getByRole('heading', { level: 1, name: /Operations/ })).toBeInTheDocument();
     expect(screen.getByText('orion, 488 hosts. You are jdoe (operator).')).toBeInTheDocument();
     const badge = screen.getByText('Demo').closest('[tabindex]') as HTMLElement;
+    // On the title's line, right after it and outside the heading's name.
+    const title = screen.getByRole('heading', { level: 1, name: 'Operations' });
+    expect(title.nextElementSibling).toContainElement(badge);
+    expect(badge).toHaveAttribute('tabindex', '0');
     fireEvent.focus(badge);
     expect(
       await screen.findByText(
