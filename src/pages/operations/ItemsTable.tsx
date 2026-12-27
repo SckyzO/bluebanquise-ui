@@ -91,17 +91,9 @@ export function ChipBadge({ chip }: { chip: Chip }) {
   }
 }
 
-/** The color of the edge that marks my rows. */
-export const MINE_EDGE_TONE = 'bg-brand-500';
-
 function StageCell({ row }: { row: Row }) {
   return (
-    <span className="flex items-center gap-2">
-      {/* My rows' edge, in the cell: DataTable has no row tone (docs/cosmos-ports.md). */}
-      <span
-        aria-hidden
-        className={`h-6 w-1 shrink-0 rounded-full ${row.who.mine ? MINE_EDGE_TONE : ''}`}
-      />
+    <span>
       <Badge intent={STAGE_INTENT[row.stage]}>{STAGE_LABELS[row.stage]}</Badge>
       {row.who.mine && <span className="sr-only">, yours</span>}
     </span>
@@ -457,6 +449,8 @@ export function ItemsTable({
       // The node set: a node is in one row at most. The focus finds a row by it (`rowFocus.ts`).
       rowKey={rowKeyOf}
       onRowClick={onOpen}
+      // My rows have an edge; their Stage cell says it in words.
+      rowIntent={(row) => (row.who.mine ? 'brand' : undefined)}
       renderRowAction={
         can.store
           ? (row) => (
