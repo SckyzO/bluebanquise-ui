@@ -1,5 +1,5 @@
 import { toast } from '@sckyzo/cosmos-react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
@@ -9,7 +9,9 @@ import { createSimulatorSource } from '../../sim';
 import { Unconfirmed } from '../../store/errors';
 import { heldAnswer } from '../../test-answer';
 import { HandoverBand } from './HandoverBand';
+import { storeSource } from './fixtures/source';
 import type { Handover } from './handover';
+import type { Missing } from './missing';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -18,15 +20,22 @@ vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
 
 afterEach(() => vi.clearAllMocks());
 
-function renderBand(handover: Handover, canRead = true, can: Can = CAN_ALL) {
-  const real = createSimulatorSource();
+function renderBand(
+  handover: Handover,
+  canRead = true,
+  can: Can = CAN_ALL,
+  { answered = true, missing = null }: { answered?: boolean; missing?: Missing | null } = {}
+) {
+  const simulator = createSimulatorSource();
+  const { now } = simulator.getSnapshot();
+  const real = storeSource(simulator, { asOf: answered ? now : null, failure: null }, can);
   const markRead = vi.fn(() => Promise.resolve(0));
   const source = { ...real, can, store: { ...real.store, markRead } } as DataSource;
   render(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, can, () => {})}>
         <MemoryRouter>
-          <HandoverBand handover={handover} canRead={canRead} />
+          <HandoverBand handover={handover} canRead={canRead} missing={missing} />
         </MemoryRouter>
       </RoleContext>
     </DataSourceProvider>
@@ -137,6 +146,25 @@ describe('HandoverBand', () => {
     renderBand({ ...base, fromVisit: visit, newIssues: 0, notes: 0 }, true, CAN_STORE);
     expect(screen.getByText(said)).toBeInTheDocument();
     expect(screen.queryByText(/Nothing new|returned|maintenance/)).toBeNull();
+  });
+
+  it('is not there before the board has said when the last visit was', () => {
+    renderBand(base, true, CAN_STORE, { answered: false });
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark as read' })).toBeNull();
+  });
+
+  it.each([CAN_ALL, CAN_STORE])('names a source that is stale instead of saying no news', (can) => {
+    const missing = { read: { asOf: null, failure: null }, source: 'Slurm', since: null };
+    const none = { ...base, newIssues: 0, returned: 0, notes: 0, maintenances: 0 };
+    renderBand(none, true, can, { missing });
+    const band = screen.getByRole('region', { name: 'Since your visit' });
+    expect(band).toHaveTextContent('No data yet from Slurm');
+    expect(band).not.toHaveTextContent(/Nothing new|No new issue/);
+    cleanup();
+    renderBand({ ...none, newIssues: 4 }, true, can, { missing });
+    expect(screen.getByRole('link', { name: '4 new issues' })).toBeInTheDocument();
+    expect(screen.queryByText('No data yet from Slurm')).toBeNull();
   });
 
   it('a viewer gets plain text for notes and maintenances, and can mark as read', () => {

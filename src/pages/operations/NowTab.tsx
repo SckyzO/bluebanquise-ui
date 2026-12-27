@@ -11,7 +11,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { knownFacts } from '../../data/inventoryFacts';
 import type { Snapshot } from '../../data/model';
-import { noDataText } from '../../data/noData';
+import { noDataText, waitingForStore } from '../../data/noData';
 import { MAINTENANCE_MAX } from '../../data/production';
 import { useSnapshot, useSource } from '../../data/source';
 import { focusMoved, othersOn, useClaim } from './claim';
@@ -44,6 +44,7 @@ const NOTHING =
   'No node is in error, drained, down or in maintenance, and no alert fires on a host.';
 
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
 const selectHosts = (s: Snapshot) => s.hosts;
 
 /** The Now tab, on the data the page read for it. */
@@ -54,6 +55,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   const claim = useClaim(useStoreQueue());
   const now = useSnapshot(selectNow);
   const nodes = useSnapshot(selectHosts);
+  const reads = useSnapshot(selectReads);
   const known = useMemo(() => knownFacts(nodes), [nodes]);
   const timeZone = useTimeZone();
   const [params, setParams] = useSearchParams();
@@ -85,10 +87,12 @@ export function NowTab({ ops }: { ops: NowData }) {
   const rows = filterRows(stages.rows, filters, canRead);
   // Each choice counts what it would show, under the stage and the search.
   const counts = whoCounts(filterRows(stages.rows, { ...filters, who: 'all' }, canRead));
+  // Before the store has said who is on what, only All has a count.
+  const store = waitingForStore(can, reads);
   const whoOptions = (Object.keys(WHO_LABELS) as NowFilters['who'][]).map((value) => ({
     value,
     label: WHO_LABELS[value],
-    badge: counts[value],
+    badge: store === null || value === 'all' ? counts[value] : undefined,
   }));
 
   // Take over… asks about the row's nodes; who holds them is read live, so the question says the
@@ -122,7 +126,9 @@ export function NowTab({ ops }: { ops: NowData }) {
   // waits for is all that Now reads, a maintenance included.
   const all = ops.waiting.detected ?? null;
   const waiting =
-    (filters.stage === null ? all : ops.waiting[filters.stage]) ?? (nothing ? all : null);
+    (filters.stage === null ? all : ops.waiting[filters.stage]) ??
+    // Who is on a maintenance is the store's to say too.
+    (nothing || (store !== null && filters.who !== 'all') ? all : null);
   const [emptyTitle, emptyDescription] =
     waiting !== null
       ? [
@@ -167,7 +173,7 @@ export function NowTab({ ops }: { ops: NowData }) {
                 aria-label="Who"
                 options={whoOptions.map((o) => ({
                   value: o.value,
-                  label: `${o.label} (${o.badge})`,
+                  label: o.badge === undefined ? o.label : `${o.label} (${o.badge})`,
                 }))}
                 value={filters.who}
                 onChange={(e) => setWho(e.target.value)}

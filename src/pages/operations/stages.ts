@@ -15,6 +15,7 @@ import type {
   HostDetail,
   Snapshot,
 } from '../../data/model';
+import { waitingForStore } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import {
   isStale,
@@ -54,6 +55,8 @@ export interface Who {
   mine: boolean;
   /** Who started a maintenance nobody claims; null otherwise, and while its detail is unread. */
   startedBy: string | null;
+  /** The store has not said yet who is on what: with no holder, that is not nobody. */
+  unknown: boolean;
 }
 
 export type LastUpdate =
@@ -74,6 +77,8 @@ export type LastUpdate =
   | { kind: 'step'; step: number; total: number; text: string | null }
   /** Several nodes in maintenance: "2 of 4 ready to finish". None when no detail of theirs is read. */
   | { kind: 'ready'; ready: number; total: number }
+  /** The store, which would say what was written, has not answered: that is not nothing. */
+  | { kind: 'unknown' }
   /** Back today: how long the nodes were out; null when the entry does not say. */
   | { kind: 'out'; ms: number | null };
 
@@ -135,8 +140,11 @@ export interface StagesInput {
   window: { kind: 'today' | 'visit'; from: number };
   /** An operator or an admin: a viewer reads no free text. */
   canRead: boolean;
-  /** Whether the source sends actions to the packs: finishing a maintenance takes them. */
-  can: Pick<Can, 'actions'>;
+  /**
+   * Whether the source sends actions to the packs, which finishing a maintenance takes, and whether
+   * it has a store, which says who is on what.
+   */
+  can: Pick<Can, 'actions' | 'store'>;
   /**
    * Group by. Person and Rack split a row whose nodes two people, or two racks, hold: one row per
    * person or rack, the nodes nobody holds last. `DataTable` has no grouped rows, and a row stays
@@ -229,18 +237,27 @@ export function stepsOfHosts(
   return steps;
 }
 
-/** The first step not done, with its place in the list; null when every step is. */
+/** The store has not said whether the record was written. */
+const isUnread = (step: ProductionStep) => step.id === 'record' && step.state === 'unknown';
+
+/**
+ * The first step not done, with its place in the list; null when every step is, and when it is a
+ * record that may well be written.
+ */
 export function nextStep(steps: readonly ProductionStep[]): { index: number; name: string } | null {
   const index = steps.findIndex((s) => s.state !== 'done');
-  return index < 0 ? null : { index, name: STEP_NAMES[steps[index].id] };
+  return index < 0 || isUnread(steps[index]) ? null : { index, name: STEP_NAMES[steps[index].id] };
 }
 
 /** The record written, where there is a store, then every probe passing: only actions are left. */
 const isReady = (steps: ProductionStep[] | null) =>
   steps !== null && noneLeft(steps, 'record', 'probe');
 
-/** Who is on the row's nodes: the item's, or a part of them. The panel's facts read it too. */
-export function whoOf(item: Item, hosts: readonly string[], board: Board): Who {
+/**
+ * Who is on the row's nodes: the item's, or a part of them. `unknown`: the board has not answered
+ * (`waitingForStore`). The panel's facts read it too.
+ */
+export function whoOf(item: Item, hosts: readonly string[], board: Board, unknown: boolean): Who {
   const held = new Map<string, string[]>();
   for (const name of hosts) {
     const claim = board.claimByHost.get(name);
@@ -264,6 +281,7 @@ export function whoOf(item: Item, hosts: readonly string[], board: Board): Who {
     total: hosts.length,
     mine: holders.some((h) => h.mine),
     startedBy: holders.length === 0 && by !== '' ? by : null,
+    unknown,
   };
 }
 
@@ -334,21 +352,25 @@ function entryUpdate(
   return newest;
 }
 
+/** The board has never answered. Not on a source without a store, which never asks for it. */
+const isAwaited = ({ can, snapshot }: StagesInput) => waitingForStore(can, snapshot.reads) !== null;
+
 /** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */
 function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Reads): Row {
-  const who = whoOf(item, hosts, input.board);
+  const who = whoOf(item, hosts, input.board, isAwaited(input));
   const steps = hosts.map((name) => stepsOf(name, input.details, r));
   const ready = steps.filter(isReady).length;
-  let lastUpdate: LastUpdate | null = steps.every((s) => s === null)
-    ? null
-    : { kind: 'ready', ready, total: hosts.length };
-  if (hosts.length === 1) {
-    const only = steps[0];
-    const next = only === null ? null : nextStep(only);
-    lastUpdate =
-      only === null || next === null
-        ? null
-        : { kind: 'step', step: next.index + 1, total: only.length, text: next.name };
+  const unseen = steps.every((s) => s === null);
+  // Unread, a record would make fewer nodes ready than are.
+  const unread = unseen ? who.unknown : steps.some((s) => s?.some(isUnread));
+  const first = hosts.length === 1 && steps[0] !== null ? nextStep(steps[0]) : null;
+  let lastUpdate: LastUpdate | null = null;
+  if (first !== null) {
+    lastUpdate = { kind: 'step', step: first.index + 1, total: steps[0]!.length, text: first.name };
+  } else if (unread) {
+    lastUpdate = { kind: 'unknown' };
+  } else if (!unseen && hosts.length > 1) {
+    lastUpdate = { kind: 'ready', ready, total: hosts.length };
   }
   return {
     stage: 'maintenance',
@@ -373,8 +395,8 @@ function maintenanceRow(item: Item, hosts: string[], input: StagesInput, r: Read
  */
 function issueRow(item: Item, hosts: string[], stage: Stage, input: StagesInput, r: Reads): Row {
   const { board, config, snapshot, window } = input;
-  const who = whoOf(item, hosts, board);
-  const lastUpdate = entryUpdate(item, hosts, board, r, input.canRead);
+  const who = whoOf(item, hosts, board, isAwaited(input));
+  const entry = entryUpdate(item, hosts, board, r, input.canRead);
   return {
     stage,
     item,
@@ -382,11 +404,11 @@ function issueRow(item: Item, hosts: string[], stage: Stage, input: StagesInput,
     hosts,
     at: item.start,
     who,
-    lastUpdate,
+    lastUpdate: entry ?? (who.unknown ? { kind: 'unknown' } : null),
     // Only a person on it owes news.
     noUpdateFor:
       stage === 'taken' && who.holders.length > 0
-        ? noUpdateFor(item, lastUpdate?.at ?? null, snapshot.now, config)
+        ? noUpdateFor(item, entry?.at ?? null, snapshot.now, config)
         : null,
     ready: 0,
     isNew: window.kind === 'visit' && isNewSince(item, window.from),
@@ -401,6 +423,7 @@ function backRow(back: BackRow, hosts: string[], board: Board): Row {
     total: hosts.length,
     mine: false,
     startedBy: null,
+    unknown: false,
   };
   return {
     stage: 'back',

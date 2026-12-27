@@ -6,6 +6,7 @@ import type { Board, Snapshot } from '../../data/model';
 import type { Can } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
 import { hasBack, type JournalPeriod } from './params';
+import { missingTitle, type Missing } from './missing';
 import type { Item } from './types';
 
 const DAY = 86_400_000;
@@ -82,7 +83,8 @@ export interface HandoverText {
   counts: HandoverCount[];
   /**
    * What it says with no count: "Nothing new since your visit", or, where the returns cannot be
-   * said, "No new issue or note since your visit".
+   * said, "No new issue or note since your visit"; while a source of Now has no fresh data, its name
+   * and since when.
    */
   nothing: string;
 }
@@ -94,14 +96,16 @@ export interface HandoverText {
  * after it), or on its last 24 hours with no visit, as the Journal names any `?since` "Since your
  * visit"; with `canRead` false (a viewer) they lead nowhere, and a note's text is never shown.
  * Where the source sends no action (`hasBack`), returns and maintenances started are left out, and
- * no news is said of the issues and the notes alone.
+ * no news is said of the issues and the notes alone. `missing` is a source of the issues with no
+ * fresh data: what came is still news, but no news is not said.
  */
 export function handoverText(
   handover: Handover,
   canRead: boolean,
   now: number,
   timeZone: string | undefined,
-  can: Pick<Can, 'store' | 'actions'>
+  can: Pick<Can, 'store' | 'actions'>,
+  missing: Missing | null
 ): HandoverText {
   const { since, fromVisit } = handover;
   const back = hasBack(can);
@@ -148,6 +152,9 @@ export function handoverText(
       : 'In the last 24 hours',
     // A count of 0 is left out.
     counts: all.filter((c) => c.count > 0 && (back || !FROM_ACTIONS.has(c.key))),
-    nothing: `${back ? 'Nothing new' : 'No new issue or note'} ${fromVisit ? 'since your visit' : 'in the last 24 hours'}`,
+    nothing:
+      missing !== null
+        ? missingTitle(missing, now, timeZone)
+        : `${back ? 'Nothing new' : 'No new issue or note'} ${fromVisit ? 'since your visit' : 'in the last 24 hours'}`,
   };
 }

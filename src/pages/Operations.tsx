@@ -107,7 +107,11 @@ export function Operations() {
       />
       {can.store ? (
         <>
-          <HandoverBand handover={handover} canRead={canRead} />
+          <HandoverBand
+            handover={handover}
+            canRead={canRead}
+            missing={ops.waiting.detected ?? null}
+          />
           <Tabs value={tab} onChange={(next) => setTab(tabOf(next, can))}>
             <Tabs.List>
               <Tabs.Trigger value="now" badge={badge}>

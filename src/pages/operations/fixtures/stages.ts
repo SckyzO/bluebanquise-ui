@@ -120,7 +120,7 @@ export function makeRow(over: Partial<Row> = {}): Row {
     back: null,
     hosts,
     at: item?.start ?? NOW,
-    who: { holders: [], total: hosts.length, mine: false, startedBy: null },
+    who: { holders: [], total: hosts.length, mine: false, startedBy: null, unknown: false },
     lastUpdate: null,
     noUpdateFor: null,
     ready: 0,

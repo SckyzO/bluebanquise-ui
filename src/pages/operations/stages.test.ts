@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
+import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import type { ClusterEvent, HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
@@ -19,6 +20,7 @@ import {
   seededOps,
 } from './fixtures/ops';
 import { makeReturn } from './fixtures/back';
+import { BOARD_UNREAD } from './fixtures/source';
 import {
   TODAY,
   maintenanceNode,
@@ -120,15 +122,16 @@ describe('stages and who', () => {
         total: 32,
         mine: true,
         startedBy: null,
+        unknown: false,
       },
     ]);
     expect(who('c001')).toEqual([
       'detected',
-      { holders: [], total: 1, mine: false, startedBy: null },
+      { holders: [], total: 1, mine: false, startedBy: null, unknown: false },
     ]);
     expect(who('g013')).toEqual([
       'maintenance',
-      { holders: [], total: 1, mine: false, startedBy: 'mlefevre' },
+      { holders: [], total: 1, mine: false, startedBy: 'mlefevre', unknown: false },
     ]);
     expect(who('g014')).toEqual([
       'maintenance',
@@ -137,11 +140,12 @@ describe('stages and who', () => {
         total: 1,
         mine: false,
         startedBy: null,
+        unknown: false,
       },
     ]);
     expect(who('g015')).toEqual([
       'maintenance',
-      { holders: [], total: 1, mine: false, startedBy: null },
+      { holders: [], total: 1, mine: false, startedBy: null, unknown: false },
     ]);
   });
 
@@ -162,6 +166,61 @@ describe('stages and who', () => {
       ['alice', 1],
       ['mlefevre', 1],
     ]);
+  });
+});
+
+describe('before the board of the store has answered', () => {
+  const since = NOW - 2 * HOUR;
+  const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+  const known = maintenanceNode('c220', maintenance, { probed: since + MINUTE });
+  const base = makeSnapshot({ hosts: [known.host, makeHost('c001')] });
+  const inputWith = (over: Partial<StagesInput> = {}) =>
+    stagesInput({
+      items: [
+        makeItem(),
+        makeItem({ hosts: ['c220'], kind: 'maintenance', maintenance, start: since }),
+      ],
+      snapshot: { ...base, reads: { ...base.reads, board: BOARD_UNREAD } },
+      details: new Map<string, HostDetail>([['c220', known.detail]]),
+      can: CAN_STORE,
+      ...over,
+    });
+
+  it('nobody can say who is on a row, nor that nothing was written, and none is to take', () => {
+    const { rows } = stagesOf(inputWith());
+    const issue = rowOf(rows, 'c001');
+    expect(issue.who).toMatchObject({ holders: [], unknown: true });
+    expect(issue.lastUpdate).toEqual({ kind: 'unknown' });
+    expect(issue.action).toBeNull();
+    // Supervision says who started a maintenance.
+    expect(rowOf(rows, 'c220').who).toMatchObject({ startedBy: 'mlefevre', unknown: true });
+    // Nor is nothing written of one whose detail is not read.
+    const unread = stagesOf(inputWith({ details: new Map() })).rows;
+    expect(rowOf(unread, 'c220').lastUpdate).toEqual({ kind: 'unknown' });
+    expect(filterRows(rows, { who: 'unclaimed', stage: null, q: '' }, true)).toEqual([]);
+    expect(filterRows(rows, { who: 'all', stage: null, q: '' }, true)).toHaveLength(2);
+  });
+
+  it('keeps a drain that a person set as the last update', () => {
+    const host = makeHost('c001', {
+      slurm: 'drain',
+      slurmReason: '[jdoe] flapping',
+      slurmReasonAt: NOW - MINUTE,
+    });
+    const snapshot = makeSnapshot({ hosts: [host], reads: inputWith().snapshot.reads });
+    const [row] = stagesOf(inputWith({ items: [makeItem()], snapshot })).rows;
+    expect(row.lastUpdate).toMatchObject({ kind: 'entry', by: 'jdoe', label: 'Drain' });
+  });
+
+  it('changes nothing on a source without a store, whose board is never asked for', () => {
+    const details = new Map<string, HostDetail>([['c220', { ...known.detail, store: null }]]);
+    const without = stagesOf(inputWith({ can: CAN_NOTHING, details }));
+    const answered = stagesOf(inputWith({ can: CAN_NOTHING, details, snapshot: base }));
+    expect(without).toEqual(answered);
+    expect(rowOf(without.rows, 'c001')).toMatchObject({
+      who: { unknown: false },
+      lastUpdate: null,
+    });
   });
 });
 
@@ -340,6 +399,38 @@ describe('ready to finish', () => {
       ready: 0,
       lastUpdate: { kind: 'step', step: 2, total: 5, text: 'Probe now' },
     });
+  });
+
+  it('is not known of nodes whose record the store has not said', () => {
+    const since = NOW - 2 * HOUR;
+    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
+    const done = { record: since + MINUTE, probed: since + 2 * MINUTE };
+    const nodes = ['c220', 'c221'].map((name) => maintenanceNode(name, maintenance, done));
+    const unread = nodes.map(({ host, detail }) => ({
+      host,
+      detail: {
+        ...detail,
+        store: { claim: null, notes: [], logbook: [] },
+        reads: { ...detail.reads, store: { asOf: null, failure: null } },
+      },
+    }));
+    const rowOn = (of: typeof nodes) =>
+      stagesOf(
+        stagesInput({
+          items: [
+            makeItem({ hosts: of.map((n) => n.host.name), kind: 'maintenance', maintenance }),
+          ],
+          snapshot: makeSnapshot({ hosts: of.map((n) => n.host) }),
+          details: new Map<string, HostDetail>(of.map((n) => [n.host.name, n.detail])),
+        })
+      ).rows[0]!;
+    expect(rowOn(nodes)).toMatchObject({
+      ready: 2,
+      lastUpdate: { kind: 'ready', ready: 2, total: 2 },
+    });
+    expect(rowOn(unread)).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
+    // One node is not told to write what may well be written.
+    expect(rowOn(unread.slice(0, 1))).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
   });
 
   it('is not known of nodes that Supervision gave no detail of', () => {

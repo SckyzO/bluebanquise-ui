@@ -44,11 +44,13 @@ export function byDefaultOrder(a: Row, b: Row): number {
 /**
  * Detected, or the part of a Taken item nobody holds (Group by): Take it, on those nodes. `finish`,
  * a one-node maintenance ready to finish on a source that can act: Finish. Every node someone
- * else's: Take over. Nothing otherwise.
+ * else's: Take over. Nothing otherwise, nor while the store has not said who holds them.
  */
 export function actionOf(stage: Stage, who: Who, finish: boolean): Row['action'] {
   // A whole Taken item has a holder: a Taken row with none is a part of one.
-  if (stage === 'detected' || (stage === 'taken' && who.holders.length === 0)) return 'take';
+  if (stage === 'detected' || (stage === 'taken' && who.holders.length === 0)) {
+    return who.unknown ? null : 'take';
+  }
   if (stage === 'back') return null;
   if (finish) return 'finish';
   const others = who.holders.reduce((n, h) => (h.mine ? n : n + h.count), 0);
@@ -61,8 +63,9 @@ export function titleOf(row: Row, canRead: boolean): string {
   return (canRead && row.back?.title) || BACK_TITLE;
 }
 
-// An item, Back today aside, with no claimed node.
-const isUnclaimed = (row: Row) => row.stage !== 'back' && row.who.holders.length === 0;
+// An item, Back today aside, with no claimed node, once the store has said so.
+const isUnclaimed = (row: Row) =>
+  row.stage !== 'back' && row.who.holders.length === 0 && !row.who.unknown;
 
 const namesOf = (who: Who) => [
   ...who.holders.map((h) => h.user),

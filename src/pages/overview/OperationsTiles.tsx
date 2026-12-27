@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useRole } from '../../app/role';
 import { formatWhen, formatWithinWeek, useTimeZone } from '../../app/time';
 import type { Plan, Snapshot } from '../../data/model';
+import { waitingForStore } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { handoverOf, type HandoverCount } from '../operations/handover';
@@ -45,12 +46,14 @@ function nextPlan(
 
 /**
  * A tile that counts rows of Now. While a source of the count has no fresh data, none is no zero,
- * and any other number is without what the source would add: the line says so.
+ * and any other number is without what the source would add: the line says so. `unknown`: the count
+ * itself cannot be said, whatever the rows are.
  */
 function StageTile({
   stage,
   count,
   missing = null,
+  unknown = false,
   value = count,
   intent = 'neutral',
   sub,
@@ -61,6 +64,7 @@ function StageTile({
   icon: LucideIcon;
   count: number;
   missing: Missing | null | undefined;
+  unknown?: boolean;
   value?: string | number;
   intent?: 'neutral' | 'warning';
   sub: string | undefined;
@@ -72,8 +76,8 @@ function StageTile({
     <KpiCard
       {...rest}
       href={stageHref(stage)}
-      value={isOld ? 'Stale' : isNone ? 'No data yet' : value}
-      intent={isOld ? 'warning' : isNone ? 'neutral' : intent}
+      value={isOld ? 'Stale' : isNone || unknown ? 'No data yet' : value}
+      intent={isOld ? 'warning' : isNone || unknown ? 'neutral' : intent}
       sub={
         missing === null ? (
           sub
@@ -161,12 +165,21 @@ function TeamTiles() {
   // Every issue is Detected or Taken: the Now tab's badge.
   const issues = counters.detected.count + counters.taken.count;
   const detected = rows.filter((r) => r.stage === 'detected');
+  // Before the store has said who is on what, every issue is among them, and none is known to be
+  // nobody's.
+  const awaited = waitingForStore(can, snapshot.reads) !== null;
+  const open = `${issues} ${issues === 1 ? 'issue' : 'issues'}${oldestAge(detected, now)}`;
   const plans = upcomingPlans(ops.board.plans, now);
   const planned = nextPlan(plans, canRead, now, timeZone);
 
   return (
     <div className="flex flex-col gap-3">
-      <HandoverLine handover={handover} canRead={canRead} only={LINE_COUNTS}>
+      <HandoverLine
+        handover={handover}
+        canRead={canRead}
+        missing={ops.waiting.detected ?? null}
+        only={LINE_COUNTS}
+      >
         <Link href="/operations">
           Operations <span aria-hidden="true">→</span>
         </Link>
@@ -178,12 +191,9 @@ function TeamTiles() {
           icon={Bell}
           count={counters.detected.count}
           missing={ops.waiting.detected}
+          unknown={awaited}
           intent={counters.detected.count > 0 ? 'warning' : 'neutral'}
-          sub={
-            issues === 0
-              ? 'no issue'
-              : `of ${issues} ${issues === 1 ? 'issue' : 'issues'}${oldestAge(detected, now)}`
-          }
+          sub={issues === 0 ? 'no issue' : awaited ? open : `of ${open}`}
         />
         <MaintenanceTile ops={ops} />
         {hasBack(can) && (

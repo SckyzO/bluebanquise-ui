@@ -21,7 +21,7 @@ import {
   HOUR,
   makeSnapshot,
 } from './fixtures/ops';
-import { fakeSource, nowWrapper } from './fixtures/source';
+import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from './fixtures/source';
 import { maintenanceNode, makeClaim } from './fixtures/stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -462,6 +462,79 @@ describe('NowTab', () => {
       expect(within(table()).queryByText('Back today')).toBeNull();
     }
   );
+
+  describe('on a source with a store', () => {
+    const whoCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[4]!;
+    const updateCell = (nodes: string) => within(rowOf(nodes)).getAllByRole('cell')[5]!;
+    const noTake = () =>
+      expect(within(table()).queryByRole('button', { name: /^Take / })).toBeNull();
+
+    it('before its board has answered, says of no row that nobody is on it', () => {
+      renderNow('/operations', { source: storeSource(seededSource()) });
+      expect(shown()).toHaveLength(10);
+      expect(whoCell('c330')).toHaveTextContent('—unknown');
+      expect(updateCell('c330')).toHaveTextContent('—unknown');
+      // Who started a maintenance comes from Supervision.
+      expect(whoCell('g013')).toHaveTextContent(/started by/);
+      expect(within(table()).queryByText('nobody')).toBeNull();
+      noTake();
+      // No band over the tab, whose news it would count from no visit.
+      expect(screen.queryByRole('region', { name: /^(Since|In the last)/ })).toBeNull();
+      // Writing waits for nothing.
+      expect(screen.getByRole('button', { name: 'Add a note' })).toBeEnabled();
+    });
+
+    it('counts no row as mine or unclaimed then, and says what it waits for', () => {
+      renderNow('/operations?stage=maintenance&who=unclaimed', {
+        source: storeSource(seededSource()),
+      });
+      expect(shown()).toEqual([]);
+      expect(within(table()).getByText("No data yet from BBUI's store")).toBeInTheDocument();
+      expect(within(table()).getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Unclaimed' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Mine' })).toBeInTheDocument();
+      expect(who('All', 2)).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('combobox', { name: 'Who' }))
+          .getAllByRole('option')
+          .map((o) => o.textContent)
+      ).toEqual(['All (2)', 'Mine', 'Unclaimed']);
+      expect(screen.getByRole('button', { name: /^Taken/ })).toHaveTextContent(
+        "Taken—No answer yet from BBUI's store."
+      );
+    });
+
+    it('once it has answered, keeps the holders while its reads fail', () => {
+      const failure = {
+        kind: 'down',
+        message: 'BBUI does not answer.',
+        since: NOW - MINUTE,
+        count: 3,
+        refusedLogin: false,
+      } as const;
+      renderNow('/operations', {
+        source: storeSource(seededSource(), { asOf: NOW - 2 * MINUTE, failure }),
+      });
+      expect(whoCell('io11')).toHaveTextContent('you');
+      expect(whoCell('c330')).toHaveTextContent('nobody');
+      expect(within(rowOf('c330')).getByRole('button', { name: 'Take it c330' })).toBeEnabled();
+      expect(who('Unclaimed', 5)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Since your visit' })).toBeInTheDocument();
+    });
+
+    it('says nothing of the board of a source that has none', () => {
+      renderNow('/operations', { source: storeSource(seededSource(), BOARD_UNREAD, CAN_NOTHING) });
+      const never = document.body.textContent;
+      cleanup();
+      expect(never).not.toMatch(/BBUI's store|No data yet/);
+      // The same page as with a board that answered with nothing.
+      const source = seededSource();
+      const snapshot = { ...source.getSnapshot(), board: makeBoard() };
+      const empty = { ...source, can: CAN_NOTHING, getSnapshot: () => snapshot };
+      renderNow('/operations', { source: empty });
+      expect(document.body.textContent).toBe(never);
+    });
+  });
 
   describe('with one-node maintenances ready to finish', () => {
     // c301 and c302 are ready, alice on c302; c303 has nothing written yet.

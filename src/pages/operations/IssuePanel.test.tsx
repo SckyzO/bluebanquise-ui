@@ -16,7 +16,7 @@ import { createWorld, type World } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
 import { Operations } from '../Operations';
 import { errorEvent, HOUR, MINUTE, NOW } from './fixtures/ops';
-import { nowWrapper } from './fixtures/source';
+import { nowWrapper, storeSource } from './fixtures/source';
 import { nextStep, stepsOfHosts } from './stages';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -919,6 +919,25 @@ describe('IssuePanel', () => {
       .getAllByRole('menuitem')
       .map((item) => item.textContent);
     expect(names).toEqual([expect.stringMatching(/^Add note…/)]);
+  });
+
+  it('before the board of the store has answered, says of no node that nobody is on it', async () => {
+    renderAt('/operations?issue=c301', { wrap: (real) => storeSource(real) });
+    const dialog = panel();
+    expect(dialog).toHaveTextContent('4 nodes, since 11:08 UTC (12 min)');
+    expect(dialog).not.toHaveTextContent(/nobody/);
+    const whoCells = within(nodesTable(dialog))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').at(-1)!.textContent);
+    expect(whoCells).toEqual(Array(4).fill('—unknown'));
+    for (const name of ['Take it', 'Take over…', "I'm done"]) {
+      expect(within(dialog).queryByRole('button', { name })).toBeNull();
+    }
+    // What can be written without knowing who is on it.
+    expect(await within(dialog).findByRole('heading', { name: 'Thread' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox')).toBeEnabled();
+    expect(openActions(dialog).getByRole('menuitem', { name: /^Add note…/ })).toBeEnabled();
   });
 
   it("a Back today row's header", async () => {
