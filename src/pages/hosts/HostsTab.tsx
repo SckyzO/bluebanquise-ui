@@ -1,6 +1,6 @@
 import { ErrorState, Tag, type DataTableSort } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { WORST_FIRST, statesParam } from '../../app/watchList';
@@ -42,6 +42,11 @@ const COLUMN_PACKS: Partial<Record<HostColumnKey, PackId>> = {
   power: 'operation',
   slurm: 'slurm',
 };
+
+// Props of the table, the same at every render: it then leaves its rows as they are.
+const NO_HOSTS: Host[] = [];
+const nameOf = (h: Host) => h.name;
+const pageOf = (h: Host) => `/hosts/${h.name}`;
 
 /**
  * The state chips and the table of the hosts, which sorts, searches and filters. A viewer gets no
@@ -127,10 +132,14 @@ export function HostsTab({
   );
 
   const search = params.get('q') ?? '';
-  const setSearch = (q: string) =>
-    setParams((current) => withParams(current, ['q'], new URLSearchParams(q === '' ? {} : { q })), {
-      replace: true,
-    });
+  const setSearch = useCallback(
+    (q: string) =>
+      setParams(
+        (current) => withParams(current, ['q'], new URLSearchParams(q === '' ? {} : { q })),
+        { replace: true }
+      ),
+    [setParams]
+  );
 
   // Other rows start from the first one: the table leaves its box where it was. It gives no handle
   // on that box, which is the parent of the `<table>`. A new snapshot is no reason to move it.
@@ -237,11 +246,11 @@ export function HostsTab({
             // row has over its link, in Comfortable.
             className="lg:min-h-0 lg:[&_:has(>table)]:scroll-pt-18"
             data-shortcut-filter=""
-            rows={shown ?? []}
+            rows={shown ?? NO_HOSTS}
             columns={columns}
             phone={phone}
-            rowKey={(h) => h.name}
-            rowHref={canRead ? (h) => `/hosts/${h.name}` : undefined}
+            rowKey={nameOf}
+            rowHref={canRead ? pageOf : undefined}
             searchValue={search}
             onSearchChange={setSearch}
             sort={sort}

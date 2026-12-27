@@ -1,7 +1,7 @@
 // The app's table over Cosmos's: its frame, its rows per page and its cards on a phone are set
 // here, once for every page, and its density is Customize's.
 import { DataTable, type ColumnDef, type DataTableProps } from '@sckyzo/cosmos-react';
-import { useMemo, type ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { Cut } from './cells';
 import { useWindow } from './widths';
 
@@ -60,7 +60,7 @@ function phoneColumns<T>(columns: ColumnDef<T>[], phone: (row: T) => Lines): Col
   );
 }
 
-export function AppTable<T>({
+function Table<T>({
   place,
   phone,
   columns,
@@ -85,3 +85,10 @@ export function AppTable<T>({
     />
   );
 }
+
+/**
+ * Drawn again only when a prop changes, since Cosmos's table draws every row: a page that follows
+ * the snapshot renders at every tick. Keep each prop the same from one render to the next. The cast
+ * keeps the type of the rows, which `memo` loses.
+ */
+export const AppTable = memo(Table) as typeof Table;

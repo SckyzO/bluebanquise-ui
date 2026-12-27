@@ -980,14 +980,19 @@ describe('since when and why a host is not OK', () => {
     expect(screen.getByTitle(name)).toHaveTextContent(name);
   });
 
-  it('counts on as the clock ticks, and does not search the hosts again for it', () => {
+  it.each([
+    // Only the table's search reads its power.
+    ['a host the search leaves out', 'c001'],
+    // Its cell reads it too.
+    ['a host on the page', 'c017'],
+  ])('counts on as the clock ticks, and neither searches nor draws again %s', (_, name) => {
     const real = createSimulatorSource();
     let snapshot = real.getSnapshot();
     let reads = 0;
     const counted = (h: Host): Host =>
       Object.defineProperty({ ...h }, 'power', { get: () => (reads++, h.power) });
-    const hosts = [hostNamed(snapshot.hosts, 'c017'), counted(hostNamed(snapshot.hosts, 'c001'))];
-    snapshot = { ...snapshot, hosts };
+    const hosts = ['c017', 'c001'].map((n) => hostNamed(snapshot.hosts, n));
+    snapshot = { ...snapshot, hosts: hosts.map((h) => (h.name === name ? counted(h) : h)) };
     const listeners = new Set<() => void>();
     const source: DataSource = {
       ...real,
@@ -997,7 +1002,6 @@ describe('since when and why a host is not OK', () => {
         return () => listeners.delete(listener);
       },
     };
-    // The search leaves c001 out of the page: only the table's search reads its power.
     renderHosts('/hosts?q=c017', 'operator', source);
     expect(cellsOf('For')).toEqual(['3 h']);
     expect(reads).toBeGreaterThan(0);
