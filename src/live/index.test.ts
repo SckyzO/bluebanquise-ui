@@ -1327,6 +1327,28 @@ describe('an alert that goes from pending to firing', () => {
     expect(snapshot().reads.pending.asOf).toBe(START + 15 * SECOND);
     expect(snapshot().alerts).toEqual([]);
     for (const s of snapshots) expect(states(s)).not.toContain('pending');
+    // Alertmanager can have restarted, and Prometheus does not say.
+    expect(snapshot().events.map((e) => e.kind)).toEqual(['Firing']);
+    await pass(2 * MINUTE);
+    expect(snapshot().events.map((e) => e.kind)).toEqual(['Resolved', 'Firing']);
+  });
+
+  it('is told of once when Alertmanager restarts, and resolves when Prometheus says so', async () => {
+    const { answers, snapshot } = await pendingFor(16 * SECOND);
+    answers[ALERTS] = () => json([REACHED]);
+    answers[PENDING] = () => json(FIRING_ONE);
+    await pass(MINUTE);
+    answers[ALERTS] = () => json([]);
+    await pass(20 * SECOND);
+    expect(snapshot().alerts).toEqual([]);
+    answers[ALERTS] = () => json([REACHED]);
+    await pass(MINUTE);
+    expect(states(snapshot())).toEqual(['firing']);
+    expect(snapshot().events.map((e) => e.kind)).toEqual(['Firing']);
+    expect(snapshot().notifications).toHaveLength(1);
+    answers[ALERTS] = () => json([]);
+    answers[PENDING] = () => json(firing());
+    await pass(30 * SECOND);
     expect(snapshot().events.map((e) => e.kind)).toEqual(['Resolved', 'Firing']);
   });
 

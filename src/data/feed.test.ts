@@ -15,7 +15,7 @@ const alert = (name: string, host: string, state: Alert['state'] = 'firing'): Al
   summary: `${host} is not answering`,
   since: T0,
   state,
-  labels: { alertname: name },
+  labels: { alertname: name, host },
 });
 
 const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
@@ -545,6 +545,20 @@ describe('createFeed when an alert resolves on a live site', () => {
     expect(out.events[0].ts).toBe(T0 + 10_000);
   });
 
+  it('never dates Resolved before the Firing event it follows', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [], []));
+    feed.observe(site(10, [a], [a]));
+    // Nothing was published at the end of the wait: a tab in the background.
+    const late = site(20, [], [a], 5);
+    feed.observe({ ...late, now: T0 + 20_500 });
+    const out = feed.observe(site(35, [], []));
+    expect(out.events.map((e) => [e.kind, e.ts])).toEqual([
+      ['Resolved', T0 + 20_500],
+      ['Firing', T0 + 20_500],
+    ]);
+  });
+
   it('says once that several resolved, whenever each was known to', () => {
     const feed = createFeed(CAPS);
     const three = downs(3);
@@ -561,7 +575,13 @@ describe('createFeed when an alert resolves on a live site', () => {
 describe('createFeed, for an alert that Prometheus never gave', () => {
   // From another Prometheus, the rules of Loki or amtool; or its labels are rewritten on the way.
   const [a] = downs(1);
-  const foreign: Alert = { ...a, fp: 'foreign', name: 'BackupLate', host: null };
+  const foreign: Alert = {
+    ...a,
+    fp: 'foreign',
+    name: 'BackupLate',
+    host: null,
+    labels: { alertname: 'BackupLate' },
+  };
 
   it('waits two minutes, whatever Prometheus answers', () => {
     const feed = createFeed(CAPS);
@@ -588,7 +608,7 @@ describe('createFeed, for two sensors of one host', () => {
   const sensor = (name: string): Alert => ({
     ...alert('SensorHot', 'c001'),
     fp: name,
-    labels: { alertname: 'SensorHot', sensor: name },
+    labels: { alertname: 'SensorHot', host: 'c001', sensor: name },
   });
   const [one, two] = [sensor('CPU1'), sensor('CPU2')];
 
@@ -599,6 +619,40 @@ describe('createFeed, for two sensors of one host', () => {
     expect(feed.observe(site(20, [two], [two])).events).toEqual([]);
     const out = feed.observe(site(30, [], []));
     expect(out.events.map((e) => e.text)).toEqual(['SensorHot resolved on c001']);
+  });
+
+  it('writes Resolved for one when the site ignores the other, which still fires', () => {
+    const feed = createFeed(CAPS);
+    const read = (t: number, alerts: Alert[], firing: Alert[]) => {
+      const s = site(t, alerts, firing);
+      const ruleAlerts = s.ruleAlerts.map((r) => ({ ...r, ignored: r.labels.sensor === 'CPU2' }));
+      return feed.observe({ ...s, ruleAlerts });
+    };
+    read(0, [one], [one, two]);
+    expect(read(10, [], [two]).events.map((e) => e.kind)).toEqual(['Resolved']);
+  });
+
+  it.each(['firing', 'silenced', 'pending'] as const)(
+    'says nothing when the other comes back first from a restart, %s',
+    (state) => {
+      const feed = createFeed(CAPS);
+      const other: Alert = { ...two, state };
+      const firing = state === 'pending' ? [one] : [one, two];
+      feed.observe(site(0, [one, other], firing));
+      feed.observe(site(10, [], firing));
+      feed.observe(site(20, [other], firing));
+      feed.observe(site(30, [one, other], firing));
+      const out = feed.observe(site(40, [one, other], firing));
+      expect(out.events).toEqual([]);
+      expect(out.notifications).toEqual([]);
+    }
+  );
+
+  it('says nothing of a second one that fires as the first resolves', () => {
+    const feed = createFeed(CAPS);
+    feed.observe(site(0, [one], [one]));
+    feed.observe(site(10, [two], [two]));
+    expect(feed.observe(site(20, [two], [two])).events).toEqual([]);
   });
 
   it('says nothing when Alertmanager restarts after one of them resolved', () => {

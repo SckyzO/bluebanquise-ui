@@ -12,7 +12,7 @@ export const alertKey = (a: Alert) =>
   a.host === null ? `${a.name}|instance=${a.labels.instance ?? ''}` : `${a.name}|${a.host}`;
 
 /** Tells whether an alert is one of `alerts`: by its key, or by its `fp` when its host changed. */
-export function identified(alerts: Alert[]): (a: Alert) => boolean {
+function identified(alerts: Alert[]): (a: Alert) => boolean {
   const keys = new Set(alerts.map(alertKey));
   const fps = new Set(alerts.map((a) => a.fp));
   return (a) => keys.has(alertKey(a)) || fps.has(a.fp);

@@ -60,6 +60,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
   const alertEvents: ClusterEvent[] = [];
   const notifications: Notification[] = [];
   const groups = new Map<string, Group>();
+  /** By name, the time of the last Firing event. */
+  const toldAt = new Map<string, number>();
   // By pack, from its first answer: the jobs that have ended and were notified, or were over then.
   const ended = new Map<PackId, Set<string>>();
   let next = 1;
@@ -73,7 +75,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
   function resolve(resolved: Alert[], ended: ReadonlyMap<string, number>, now: number) {
     const together = new Map<string, { name: string; ts: number; alerts: Alert[] }>();
     for (const a of resolved) {
-      const ts = ended.get(a.fp) ?? now;
+      // Known later than it happened: a Firing event can have come in between.
+      const ts = Math.max(ended.get(a.fp) ?? now, toldAt.get(a.name) ?? 0);
       const key = `${ts}|${a.name}`;
       const one = together.get(key) ?? { name: a.name, ts, alerts: [] };
       one.alerts.push(a);
@@ -106,6 +109,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     const [a] = firing;
     const hosts = hostsOf(firing);
     const many = firing.length > 1;
+    toldAt.set(name, now);
     push(
       alertEvents,
       {
@@ -144,13 +148,13 @@ export function createFeed(caps: { events: number; notifications: number }) {
     // The alerts of the first answer fired before it: no event, no notification.
     if (prev !== null) {
       // One that resolved and fired again since it was last seen is in both.
-      const hasEnded = (a: Alert) => ended.has(a.fp);
+      const again = new Set(alerts.filter((a) => ended.has(a.fp)).map((a) => a.fp));
       const { resolved } = alertTransitions(
         prev,
-        alerts.filter((a) => !hasEnded(a))
+        alerts.filter((a) => !again.has(a.fp))
       );
       const { fired } = alertTransitions(
-        prev.filter((a) => !hasEnded(a)),
+        prev.filter((a) => !again.has(a.fp)),
         alerts
       );
       resolve(resolved, ended, now);

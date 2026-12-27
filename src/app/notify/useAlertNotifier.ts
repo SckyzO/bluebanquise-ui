@@ -166,7 +166,7 @@ export function useAlertNotifier(): void {
       const closed = gathered.current;
       gathered.current = [];
       timer.current = undefined;
-      // An alert that resolved while the window was open is left out. Its key stays remembered,
+      // An alert known to have resolved while the window was open is left out. Its key stays remembered,
       // and a window with nothing left sends nothing.
       const burst = closed.filter((a) => firingKeys.current.has(notifiedKey(a)));
       rememberNotified(closed.map(notifiedKey), Date.now());

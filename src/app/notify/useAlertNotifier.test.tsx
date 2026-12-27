@@ -56,7 +56,7 @@ const alert = (i: number, over: Partial<Alert> = {}): Alert => ({
   summary: '',
   since: 1_000 + i,
   state: 'firing',
-  labels: { alertname: 'NodeDown' },
+  labels: { alertname: 'NodeDown', host: RACKED[i].name },
   ...over,
 });
 
@@ -95,6 +95,12 @@ function setup({
   // Prometheus fires what Alertmanager has, unless a test says otherwise.
   const firing = (alerts: Alert[]) => ({ alerts, ruleAlerts: alerts.map(asRuleAlert) });
   let snapshot: Snapshot = { ...BASE, reads, ...firing(initial) };
+  // Each change is a later answer of both.
+  let answers = 0;
+  const later = () => {
+    const read = { asOf: BASE.now + ++answers, failure: null };
+    return { reads: { ...snapshot.reads, alerts: read, pending: read } };
+  };
   const source: DataSource = {
     ...SIM,
     getSnapshot: () => snapshot,
@@ -137,13 +143,13 @@ function setup({
     /** The snapshot now holds `alerts` as well. */
     fire: (...alerts: Alert[]) =>
       act(() => {
-        snapshot = { ...snapshot, ...firing([...alerts, ...snapshot.alerts]) };
+        snapshot = { ...snapshot, ...later(), ...firing([...alerts, ...snapshot.alerts]) };
         listeners.forEach((l) => l());
       }),
     /** The alerts of the snapshot are replaced by `alerts`. */
     become: (...alerts: Alert[]) =>
       act(() => {
-        snapshot = { ...snapshot, ...firing(alerts) };
+        snapshot = { ...snapshot, ...later(), ...firing(alerts) };
         listeners.forEach((l) => l());
       }),
     /** Alertmanager answers `alerts` at `at`, and Prometheus still fires what it did. */

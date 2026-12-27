@@ -2,13 +2,12 @@
 // restart its list is empty, then fills as Prometheus sends each alert again.
 import type { Alert, Snapshot } from './model';
 import { pairedWith } from './thresholds';
-import { identified } from './transitions';
 
 /** How long an alert may be gone when Prometheus cannot say whether it still fires. */
 export const GONE_MS = 120_000;
 
 interface Firing {
-  /** With its first start time. */
+  /** With the earliest start time it had. */
   alert: Alert;
   /** The last answer of Alertmanager that had it. */
   seenAt: number;
@@ -25,7 +24,10 @@ export type AlertReads = Pick<Snapshot, 'alerts'> & {
   reads: { alerts: { asOf: number | null }; pending?: { asOf: number | null } };
 };
 
-/** The `fp` of the alerts of `list` that Prometheus fires. */
+/**
+ * The `fp` of the alerts of `list` that Prometheus fires, by their labels alone, host or not: of two
+ * sensors of a host, the one that still fires must not hold the other.
+ */
 function firedIn(ruleAlerts: Snapshot['ruleAlerts'], list: Alert[]): Set<string> {
   const byName = new Map<string, Alert[]>();
   for (const a of list) {
@@ -35,8 +37,8 @@ function firedIn(ruleAlerts: Snapshot['ruleAlerts'], list: Alert[]): Set<string>
   }
   return new Set(
     ruleAlerts
-      .filter((r) => r.state === 'firing')
-      .flatMap((r) => pairedWith(r, byName.get(r.name) ?? []))
+      .filter((r) => r.state === 'firing' && !r.ignored)
+      .flatMap((r) => pairedWith({ ...r, host: null }, byName.get(r.name) ?? []))
       .map((a) => a.fp)
   );
 }
@@ -50,11 +52,13 @@ function firedIn(ruleAlerts: Snapshot['ruleAlerts'], list: Alert[]): Set<string>
  * more. Any other, or when Prometheus is silent or not read (a tab in the background), has resolved
  * after two minutes. One that comes back meanwhile is the same alert, unless it started after it was
  * last seen: it is then in `alerts` and in `ended`. Its start time can still change, when Prometheus
- * restarted before Alertmanager did: it keeps the first.
+ * restarted before Alertmanager did: it keeps the earliest.
  */
 export function createLasting() {
   let firing = new Map<string, Firing>();
   let last: Alert[] = [];
+  /** What `firedIn` said, for the answers of both tools at these times. */
+  let said = { at: 0, promAt: null as number | null, fired: new Set<string>() };
 
   return ({
     alerts: given,
@@ -79,15 +83,15 @@ export function createLasting() {
       return alert;
     });
 
-    const present = identified(given);
-    const gone = [...before.values()].filter(({ alert }) => !present(alert));
     const listed = new Set(given.map((a) => a.fp));
+    const gone = [...before.values()].filter(({ alert }) => !listed.has(alert.fp));
     // Looked for only when it is of use: it reads the two lists whole.
     const isUseful = gone.length > 0 || [...firing.values()].some(({ paired }) => !paired);
-    const fired =
-      ruleAlerts !== undefined && isUseful
-        ? firedIn(ruleAlerts, [...given, ...last.filter((a) => !listed.has(a.fp))])
-        : new Set<string>();
+    if (ruleAlerts !== undefined && isUseful && (said.at !== at || said.promAt !== promAt)) {
+      const list = [...given, ...last.filter((a) => !listed.has(a.fp))];
+      said = { at, promAt, fired: firedIn(ruleAlerts, list) };
+    }
+    const { fired } = said;
     for (const [fp, one] of firing) one.paired ||= fired.has(fp);
 
     for (const one of gone) {
