@@ -83,7 +83,7 @@ export interface RunStep {
   failing?: string[];
   /**
    * Probe now, not done: why the pass that ended at `at` does not do it, a probe not checked.
-   * `eventsUnread` while the host's events, which have a say in it, have not come.
+   * `eventsUnread` when only the host's events, which have not come yet, keep it to do.
    */
   notChecked?: { text: string; at: number; eventsUnread?: true };
 }

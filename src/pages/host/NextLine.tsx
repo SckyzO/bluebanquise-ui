@@ -5,7 +5,7 @@ import { Badge, StepMark } from '@sckyzo/cosmos-react';
 import { RunLine } from './RunLine';
 import { nextStep, stepsDone, type ProductionStep } from './production';
 import { StepProgress } from './StepProgress';
-import { stepTitle } from './stepWords';
+import { STEP_TITLES } from './stepWords';
 import { SectionLink } from './SectionLink';
 import type { RunView } from './useStepRun';
 
@@ -55,7 +55,7 @@ export function NextLine({
               <StepMark status="active">{steps.indexOf(next) + 1}</StepMark>
               <span className="text-sm font-medium">
                 <span className="sr-only">{`Step ${steps.indexOf(next) + 1}: `}</span>
-                {stepTitle(next)}
+                {STEP_TITLES[next.id]}
               </span>
             </>
           )}

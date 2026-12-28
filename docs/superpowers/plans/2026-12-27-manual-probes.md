@@ -32,7 +32,7 @@
 I settled those of the spec's first table, the first two here among them. The others came with writing the spec, which says why.
 
 1. **Two copies: the marked lines, and the whole block.** The block pasted in a file that has `bluebanquise_supervision_checks` would set it twice, and YAML keeps the last: the footer says when it is right.
-2. **A not-checked probe does not block the way back to production,** unless it is in the host's last error. A pass with one passed probe at least, and none failed, counts.
+2. **A not-checked probe does not block the way back to production,** unless an error of the host names it: the latched one, or one from the seven days before the host was taken out, or since. A pass with one passed probe at least, and none failed, counts.
 3. **`ok` keeps its three values,** and `ProbeResult` gains `notChecked: boolean`, true with `ok: null` only. A dozen files read `ok === false` or `=== true`, and stay right.
 4. **The trial is two questions,** `queryTrial` and `queryTrialPast`: the verdict does not wait for seven days of samples.
 5. **The query is asked as typed first.** Prometheus judges it alone before BBUI puts it inside another.
@@ -238,7 +238,7 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
   - `normalize`: `exit_code: 3, error: false` is `ok: null, notChecked: true`, with its output. `exit_code: 3, error: true` is a failure. `exit_code: null, error: true` is a failure. A check that did not run is `ok: null, notChecked: false`.
   - A host `ok` in the summary with `not_checked: ['x']` in the list has `notChecked: ['x']`. A list where `not_checked` is no list of texts fails the read, as `failed` does (`src/live/reads.ts`). A probe that goes to not checked reads an open host again (`checks` in `src/live/index.ts`).
   - The tile: `10 of 11 passed, 1 not checked`, green. With one never run: `9 of 11 passed, 1 not checked`.
-  - `production`: ten passed and one not checked ends the probe step, whose line says "Node temperature was not checked"; the same with that probe in the host's last Error event leaves the step to do, with the spec's sentence; one failed and one not checked does not; all not checked does not; one never run does not.
+  - `production`: ten passed and one not checked ends the probe step, whose line says "Node temperature was not checked"; the same with that probe in the latched error, or in one from the seven days before the host was taken out, or since, leaves the step to do, with the spec's sentence; one failed and one not checked does not; all not checked does not; one never run does not.
   - `Probes`: the order failed, not checked, unknown, passed; the badges `1 failed` and `1 not checked` side by side; no `All passed`. `ProbesSummary` has the amber badge.
   - `checkLabel` upper-cases `gpu`, `cpu`, `bmc`, `ib` and `ssh`, wherever they are in the name.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/pages/host`. Expected: FAIL.

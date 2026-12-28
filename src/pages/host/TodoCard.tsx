@@ -51,7 +51,7 @@ import {
   type StepId,
 } from './production';
 import { StepProgress } from './StepProgress';
-import { stepTitle } from './stepWords';
+import { STEP_TITLES } from './stepWords';
 import { RunLine } from './RunLine';
 import type { RunView } from './useStepRun';
 
@@ -288,7 +288,7 @@ export function TodoCard({
         );
       case 'probe':
         return lastProbe === null ? (
-          'Every check passed'
+          (notCheckedLine(step) ?? 'Every check passed')
         ) : (
           <>
             Last pass {ago(lastProbe)}: {notCheckedLine(step) ?? 'every check passed'}
@@ -402,7 +402,7 @@ export function TodoCard({
             const lineId = `${reasonBase}-${step.id}`;
             return {
               id: step.id,
-              title: stepTitle(step),
+              title: STEP_TITLES[step.id],
               status:
                 step.state === 'done'
                   ? 'done'

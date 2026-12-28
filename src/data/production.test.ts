@@ -841,10 +841,42 @@ describe('productionSteps', () => {
       const reads = { ...input.detail.reads, events: { asOf: null, failure: null } };
       const unread = { ...input, detail: { ...input.detail, reads } };
       expect(probe(unread)).toBe('todo');
-      expect(stepOf(unread, 'probe')?.notChecked?.eventsUnread).toBe(true);
       // Nor does an error of another probe, all that the snapshot has, answer for them.
       expect(probe({ ...unread, events: [failedAt(DMESG)] })).toBe('todo');
-      expect(stepOf(skipping([DMESG]), 'probe')?.notChecked).not.toHaveProperty('eventsUnread');
+    });
+
+    it('says that unread events hold the step only when nothing else does, until their read fails', () => {
+      const failure: ReadFailure = { ...ABSENT, kind: 'down' };
+      const unread = (input: WholeInput, failed: ReadFailure | null = null) => {
+        const reads = { ...input.detail.reads, events: { asOf: null, failure: failed } };
+        return stepOf({ ...input, detail: { ...input.detail, reads } }, 'probe');
+      };
+      const flagged = { state: 'todo', notChecked: { eventsUnread: true } };
+      const acked = skipping([SERVICES], { events: [], host: acknowledged });
+      expect(unread(acked)).toMatchObject(flagged);
+      expect(unread(skipping([SERVICES], { events: [] }))).toMatchObject(flagged);
+
+      const heldByMore: [string, ReturnType<typeof unread>][] = [
+        ['the read failed', unread(acked, failure)],
+        ['an error names it', unread(skipping([DMESG], { events: [failedAt(DMESG)] }))],
+        [
+          'an error cannot be read',
+          unread(skipping([SERVICES], { events: [event('Error', errorAt, 'in error')] })),
+        ],
+        [
+          'another probe never ran',
+          unread(skipping([SERVICES], { events: [], host: acknowledged }, { check_bmc: null })),
+        ],
+        [
+          'the pass is older than the record',
+          unread(bend(acked, { notes: [{ text: 'fixed', by: 'jdoe', at: c017.now }] })),
+        ],
+      ];
+      for (const [why, step] of heldByMore) {
+        expect(step?.state, why).toBe('todo');
+        expect(step?.notChecked, why).toBeDefined();
+        expect(step?.notChecked, why).not.toHaveProperty('eventsUnread');
+      }
     });
 
     it('is not done with one that failed, none that passed, or one that never ran', () => {

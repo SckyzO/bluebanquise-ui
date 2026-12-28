@@ -285,7 +285,7 @@ export interface ProductionStep {
   failing?: ProbeResult[];
   /**
    * The probe step, to do or done: what the last pass, which ended at `at`, could not check.
-   * `eventsUnread` while the host's events have not come: they say whether one of them holds it.
+   * `eventsUnread` when only the host's events, which have not come yet, keep the step to do.
    */
   notChecked?: { probes: ProbeResult[]; at: number; eventsUnread?: true };
   /**
@@ -353,12 +353,12 @@ function hasSlurmStep(input: HostInput): boolean {
  * latched error, or in one from the last `RECORD_WINDOW_MS` before the host was taken out, or since.
  * So does an error that BBUI cannot read, or events that it has not. `hint` names the probes that
  * stopped the host, as far as BBUI can tell: of the latched error, or of one that nobody had
- * acknowledged when the host was taken out.
+ * acknowledged when the host was taken out. `eventsUnread` when only the events still to come hold it.
  */
 function recheckOf(
   { detail, sources, reads, events, now }: HostInput,
   notChecked: readonly ProbeResult[]
-): { waits: boolean; hint?: string } {
+): { waits: boolean; hint?: string; eventsUnread?: true } {
   const { host, supervision } = detail;
   const { latched } = host;
   const maintained = inMaintenance(host);
@@ -396,11 +396,12 @@ function recheckOf(
       hint: `${names} stopped this host, and the last pass did not check ${them}.`,
     };
   }
-  const isUnread =
-    !hasOwnEvents(detail) ||
-    (latched && newest === null) ||
-    errors.some((e) => checksOfError(e.text).length === 0);
-  return { waits: isUnread || namedIn(errors).length > 0 };
+  if (namedIn(errors).length > 0 || errors.some((e) => checksOfError(e.text).length === 0)) {
+    return { waits: true };
+  }
+  if (hasOwnEvents(detail)) return { waits: latched && newest === null };
+  const { asOf, failure } = detail.reads.events;
+  return { waits: true, ...(asOf === null && failure === null && { eventsUnread: true }) };
 }
 
 /**
@@ -447,18 +448,8 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     // Nothing read passes nothing.
     const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
     const notChecked = probes.filter((p) => p.notChecked);
-    const { waits, hint } = recheckOf(input, notChecked);
-    const passing = nothingFailed(probes) && !waits;
-    const unchecked =
-      lastProbe === null || notChecked.length === 0
-        ? {}
-        : {
-            notChecked: {
-              probes: notChecked,
-              at: lastProbe,
-              ...(input.detail.reads.events.asOf === null && { eventsUnread: true as const }),
-            },
-          };
+    const { waits, hint, eventsUnread } = recheckOf(input, notChecked);
+    const allows = nothingFailed(probes);
     // A pass from before the repair proves nothing: from before the record, or, on a source without
     // a store, from before the maintenance, during which the loop probes nothing. No pass is later
     // than a start that Supervision has not said.
@@ -468,11 +459,21 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const from = unrecorded ? (start ?? Infinity) : (record?.at ?? -Infinity);
     const counts = lastProbe !== null && lastProbe > from;
     const failing = probes.filter((p) => p.ok === false);
+    const unchecked =
+      lastProbe === null || notChecked.length === 0
+        ? {}
+        : {
+            notChecked: {
+              probes: notChecked,
+              at: lastProbe,
+              ...(allows && counts && eventsUnread && { eventsUnread }),
+            },
+          };
     steps.push(
       unknown('probe', 'supervision') ??
         (unrecorded && start === null
           ? { id: 'probe', state: 'unknown' }
-          : passing && counts
+          : allows && !waits && counts
             ? { id: 'probe', state: 'done', ...unchecked }
             : counts && failing.length > 0
               ? { id: 'probe', state: 'failed', failing }

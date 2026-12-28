@@ -384,10 +384,34 @@ describe('TodoCard', () => {
       );
     const { again } = show('c211', { input, steps: stepsWith([first!]) });
     expect(doneLine()).toHaveTextContent(/Last pass .* ago: SSH reachable was not checked/);
-    expect(doneLine()).not.toHaveTextContent('every probe passes');
     expect(doneLine()).not.toHaveTextContent('every check passed');
     again(stepsWith([first!, second!]));
     expect(doneLine()).toHaveTextContent(`: ${first!.label} and ${second!.label} were not checked`);
+  });
+
+  it.each([
+    ['a last pass', 0, 0],
+    ['a last pass at another time', -60_000, 0],
+    ['no last pass', null, 0],
+    ['no last pass, and a step without its time', null, NaN],
+  ])('the folded line says that a probe was not checked, with %s', (_, pass, at) => {
+    const base = hostFixture('c211');
+    const { supervision } = base.detail;
+    const lastProbe = pass === null ? null : base.now + pass;
+    const input = {
+      ...base,
+      detail: { ...base.detail, supervision: { ...supervision, lastProbe } },
+    };
+    const id = 'check_prometheus@node_temperature';
+    const probes = [{ ...supervision.probes[0]!, id, ok: null, notChecked: true }];
+    const steps = productionSteps(base).map((s) =>
+      s.id === 'probe'
+        ? { id: s.id, state: 'done' as const, notChecked: { probes, at: base.now + at } }
+        : s
+    );
+    show('c211', { input, steps });
+    expect(doneLine()).toHaveTextContent('Node temperature was not checked');
+    expect(doneLine()).not.toHaveTextContent(/every (probe passes|check passed)/i);
   });
 
   it('a probe step to do always says which probes were not checked', () => {
