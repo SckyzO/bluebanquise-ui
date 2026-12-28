@@ -5,9 +5,9 @@ The preset of the node map, the partitions and the color of a host out of produc
 ```json
 {
   "nodeMapStyle": {
-    "preset": "colorblind",
+    "preset": "${BBUI_NODE_MAP_PRESET}",
     "states": {
-      "slurm": { "mix": { "intent": "teal", "fill": "half", "shape": "square" } }
+      "slurm": { "drain": { "intent": "orange", "shape": "circle" } }
     }
   },
   "customLinks": [
@@ -19,7 +19,7 @@ The preset of the node map, the partitions and the color of a host out of produc
 
 ## Node map style
 
-The style gives each state its color, fill and shape on the maps, in their legends, on the partition bars and on the host badges. Choose a preset with `BBUI_NODE_MAP_PRESET`:
+The style gives each state its color, fill and shape on the maps, in their legends, on the partition bars and on the host badges. Choose a preset with `BBUI_NODE_MAP_PRESET`, which the example above keeps:
 
 - `bluebanquise`: the default.
 - `colorblind`: blue and orange in place of green and red. Occupancy has one color, and the fill tells it.
@@ -70,6 +70,6 @@ A switch on the page lets each person choose the other one. The browser remember
 | `icon`          | no     | The name of a [lucide](https://lucide.dev/icons/) icon, such as `book-open`. With none, or an unknown one, a chain link |
 | `operatorsOnly` | no     | `true` hides the link from viewers                                                                                      |
 
-`operatorsOnly` only hides the link on screen. A viewer can still read its address in `config.json`, so put no secret there.
+`operatorsOnly` only hides the link on screen. A viewer can still read the address of every link in `config.json`, so put no secret there.
 
 A link with a wrong value or an unknown key is left out, and a banner says why.

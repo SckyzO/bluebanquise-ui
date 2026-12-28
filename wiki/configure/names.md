@@ -56,20 +56,22 @@ The browser reads the regex, not Prometheus. It refuses `[[:alpha:]]`, `\A`, `\z
 
 ## Logs
 
-| Key                 | Default                   | What it sets                                                            |
-| ------------------- | ------------------------- | ----------------------------------------------------------------------- |
-| `logs.selector`     | `{job="syslog"}`          | The streams BBUI reads. One matcher at least must refuse an empty value |
-| `logs.labels.host`  | `host`                    | The label that names the host                                           |
-| `logs.labels.unit`  | `app`                     | The label that names the unit, or the program                           |
-| `logs.labels.level` | `level`                   | The label of the level                                                  |
-| `logs.labels.group` | none                      | The label of the function group, if your streams have one               |
-| `logs.datasource`   | none (`loki` in the demo) | The uid of Loki in your Grafana, for the links from the logs to Explore |
+| Key                 | Default                   | What it sets                                                                                                                          |
+| ------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `logs.selector`     | `{job="syslog"}`          | The streams BBUI reads. At least one matcher must be `=` or `=~` and refuse an empty value: `{job=~".+"}` works, `{job!=""}` does not |
+| `logs.labels.host`  | `host`                    | The label that names the host                                                                                                         |
+| `logs.labels.unit`  | `app`                     | The label that names the unit, or the program                                                                                         |
+| `logs.labels.level` | `level`                   | The label of the level                                                                                                                |
+| `logs.labels.group` | none                      | The label of the function group, the group that says what a host is for, such as `fn_compute`. Only if your streams have one          |
+| `logs.datasource`   | none (`loki` in the demo) | The uid of Loki in your Grafana, for the links from the logs to Explore                                                               |
 
 BBUI reads these levels, in any case:
 
 - **error**: `emergency`, `emerg`, `panic`, `fatal`, `alert`, `critical`, `crit`, `error`, `err`
 - **warning**: `warning`, `warn`
 - **info**: `notice`, `informational`, `info`, `debug`, `trace`
+
+BBUI also finds the actions of the packs by the unit label: its value must match `bluebanquise-.*-api`. With a wrong label, these actions are missing and no error says so.
 
 Without `logs.labels.group`, BBUI filters a group by the names of its hosts. Past about 2800 names of 5 characters, fewer when they are longer, the Logs page says "Too many hosts".
 
