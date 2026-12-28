@@ -414,7 +414,7 @@ describe('the GPU scenario', () => {
   );
 
   it(
-    'the training job runs on while g042 drains, until the power reset ends it',
+    'the training job runs on while g042 drains, until the power reset puts it back in the queue',
     () => {
       const { source, host, step, unsubscribe } = demo('gpu');
       const job = () => {
@@ -432,7 +432,7 @@ describe('the GPU scenario', () => {
       expect(job()).toEqual({ running: 'g042', pending: false });
       step();
       expect(host('g042')).toMatchObject({ slurm: 'drain', draining: false });
-      expect(job()).toEqual({ running: undefined, pending: false });
+      expect(job()).toEqual({ running: undefined, pending: true });
       unsubscribe();
     },
     RACK_PLAY_TIMEOUT

@@ -50,12 +50,13 @@ describe('power off', () => {
     expect(hostOf(w, 'c001')).toMatchObject({ power: 'off', packs: { operation: 'ok' } });
   });
 
-  it('kills the jobs and marks a node that is not drained down "Not responding"', () => {
+  it('puts the jobs back in the queue and marks a node that is not drained down "Not responding"', () => {
     const w = createWorld(NOW);
     expect(w.running.has(48107)).toBe(true);
     power(w, ['g042'], 'off', 'jdoe');
     run(w);
     expect(w.running.has(48107)).toBe(false);
+    expect(w.pending.at(-1)!.id).toBe(48107);
     expect(host(w, 'g042').slurm).toMatchObject({
       alloc: 0,
       jobs: [],
@@ -204,11 +205,12 @@ describe('power reset and on', () => {
     expect(consoleOf(w, 'g042')).toEqual(before);
   });
 
-  it('reset kills the jobs of the node, which stays in production', () => {
+  it('reset puts the jobs of the node back in the queue, and the node stays in production', () => {
     const w = createWorld(NOW);
     power(w, ['g042'], 'reset', 'jdoe');
     run(w);
     expect(w.running.has(48107)).toBe(false);
+    expect(w.pending.at(-1)!.id).toBe(48107);
     expect(host(w, 'g042').slurm).toMatchObject({ alloc: 0, down: false });
   });
 
