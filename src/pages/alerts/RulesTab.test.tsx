@@ -261,6 +261,12 @@ describe('Now', () => {
     expect(
       screen.getByRole('link', { name: 'Alerts of Fires: 4 firing c[017,145,330],io07' })
     ).toHaveAttribute('href', '/alerts?q=Fires');
+    // A line ends between two names, never inside one.
+    const nodes = now('Fires').querySelector('.font-mono')!;
+    expect(nodes.innerHTML).toBe('c[017,145,330],<wbr>io07');
+    // Blue is for nodes: the whole cluster has no page.
+    expect(within(now('Both')).getByText('c017')).toHaveClass('text-brand-600');
+    expect(within(now('Both')).getByText(/whole cluster$/)).not.toHaveClass('text-brand-600');
   });
 
   it('says "whole cluster" for the alerts with no host, beside those that have one', () => {
@@ -585,7 +591,10 @@ describe('on a phone', () => {
       'href',
       '/alerts?q=HostOutOfMemory'
     );
-    // Never cut, however long.
+    // Never cut, however long, the name included.
+    expect(
+      within(card('HostOutOfMemory')).getByText('HostOutOfMemory').closest('.truncate')
+    ).toBeNull();
     expect(within(card('HostOutOfMemory')).getByText(measure).closest('.truncate')).toBeNull();
     expect(card('NodeHighLoad')).toHaveTextContent('after 5 min, then held 10 min');
     expect(card('Bare')).toHaveTextContent('Warning · at onceipmi_up == 0');

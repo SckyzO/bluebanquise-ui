@@ -13,7 +13,7 @@ import { useWindow } from './widths';
 type Lines = {
   /** Its first element is cut where the line ends; what follows it is whole, at the end. */
   first: ReactNode;
-  /** The first line takes as many lines as its text needs: no other page has it. */
+  /** The first line takes as many lines as its text needs: its card opens nothing more. */
   wraps?: boolean;
   /** Null for a card of one line. */
   second: ReactNode | null;

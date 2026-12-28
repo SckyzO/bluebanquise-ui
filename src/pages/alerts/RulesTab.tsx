@@ -7,14 +7,14 @@ import {
   type Intent,
 } from '@sckyzo/cosmos-react';
 import { Info } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { RulesFilter } from '../../app/rulesTab';
 import { withParams } from '../../app/withParams';
 import { RefreshError } from '../../components/RefreshError';
 import { SEVERITY } from '../../components/severity';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
-import { Cut, NodeSet, Nothing } from '../../components/table/cells';
+import { NodeSet, Nothing } from '../../components/table/cells';
 import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { durationWords } from '../../data/age';
@@ -139,13 +139,20 @@ const nodesOf = (now: RuleNow) =>
     ? { hosts: now.hosts, cluster: now.count > now.hosts.length }
     : { hosts: [], cluster: false };
 
+/** "c[017,145],io07", which goes on to the next line after a name, and inside one only when it must. */
+function wrapped(set: string): ReactNode {
+  // The commas between the names, not those inside brackets.
+  return set.split(/(?<=,)(?![^[]*\])/).map((part, i) => (
+    <Fragment key={part}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
 /** In the link of Now, where Nodes has no column. */
 function NowAndNodes({ row }: { row: RuleRow }) {
   const { hosts, cluster } = nodesOf(row.now);
-  const where = [
-    ...(hosts.length > 0 ? [fold(hosts)] : []),
-    ...(cluster ? [WHOLE_CLUSTER] : []),
-  ].join(', ');
   return (
     <Now
       name={row.name}
@@ -153,8 +160,13 @@ function NowAndNodes({ row }: { row: RuleRow }) {
       where={
         <>
           {' '}
-          <span className="text-brand-600 dark:text-brand-400 font-mono wrap-anywhere underline-offset-2 group-hover:underline group-focus-visible:underline">
-            {where}
+          <span className="underline-offset-2 group-hover:underline group-focus-visible:underline">
+            {hosts.length > 0 && (
+              <span className="text-brand-600 dark:text-brand-400 font-mono wrap-anywhere">
+                {wrapped(fold(hosts))}
+              </span>
+            )}
+            {cluster && (hosts.length > 0 ? `, ${WHOLE_CLUSTER}` : WHOLE_CLUSTER)}
           </span>
         </>
       }
@@ -240,7 +252,7 @@ function columnsOf(wide: boolean): ColumnDef<RuleRow>[] {
     {
       key: 'fires',
       label: 'Fires after',
-      width: 'clamp(7rem, 6.2vw, 8.5rem)',
+      width: '8.5rem',
       minWidth: MIN_WIDTH,
       align: 'end',
       render: (row) => <FiresAfter row={row} />,
@@ -302,10 +314,11 @@ const phone: NonNullable<AppTableProps<RuleRow>['phone']> = (row) => {
   return {
     first: (
       <>
-        <Cut text={row.name} className="font-medium" />
+        <span className="font-medium wrap-anywhere">{row.name}</span>
         <Now name={row.name} now={row.now} />
       </>
     ),
+    wraps: true,
     second: null,
     below: (
       <>

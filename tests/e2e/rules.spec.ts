@@ -69,6 +69,18 @@ for (const viewport of [
           cells.filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent)
         );
       expect(cut).toEqual([]);
+      // Each column's name is on one line, beside its sort icon.
+      const tall = await table.getByRole('columnheader').evaluateAll((headers) =>
+        headers
+          .filter((th) => {
+            const words = document.createRange();
+            words.selectNodeContents(th);
+            const tops = [...words.getClientRects()].map((box) => box.top);
+            return Math.max(...tops) - Math.min(...tops) > 8;
+          })
+          .map((th) => th.textContent)
+      );
+      expect(tall).toEqual([]);
       // The longest name of the demo stays on one line.
       const name = table.getByText('HostPhysicalComponentTooHot', { exact: true });
       expect(await name.evaluate((el) => el.getClientRects().length)).toBe(1);
