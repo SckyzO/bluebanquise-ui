@@ -320,6 +320,24 @@ describe('a probe of the pack on a group', () => {
     expect(blocks()).toHaveLength(1);
   });
 
+  it('gives no lines for a script that needs arguments and has none', async () => {
+    await renderPanel({ probe: 'ssh_check_fs_mount', args: ' ' });
+    addGroup('fn_login');
+    expect(args()).toBeRequired();
+    expect(panel()).toHaveTextContent('This probe fails on every host without its arguments.');
+    expect(blocks()).toEqual([]);
+    expect(button('Copy the lines')).toBeDisabled();
+    type(args(), MOUNT);
+    expect(blocks()).toHaveLength(1);
+    // The others have a default or take none, and BBUI knows nothing of a script of the site.
+    for (const free of ['ssh_check_dmesg_errors', 'check_site']) {
+      type(probe(), free);
+      type(args(), '');
+      expect(args()).not.toBeRequired();
+      expect(blocks()).toHaveLength(1);
+    }
+  });
+
   it('says how to try it by hand', async () => {
     await renderPanel();
     expect(panel()).toHaveTextContent(

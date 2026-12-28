@@ -4,6 +4,7 @@
 import { Button, Drawer } from '@sckyzo/cosmos-react';
 import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
+import { PACK_SCRIPTS } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
 import { fold } from '../../data/nodeset';
@@ -208,7 +209,9 @@ export function AddProbePanel({
       ? 'Correct the groups to see the lines.'
       : `Press Enter to add ${pending.text}, or clear the field, to see the lines.`;
   } else if (!complete) held = 'Fill in the probe and where it goes to see the lines.';
-  else held = waiting;
+  else if (entry.args === '' && PACK_SCRIPTS.some((s) => s.needsArgs && s.name === probe)) {
+    held = 'This probe fails on every host without its arguments.';
+  } else held = waiting;
   const asksCount = held === null && reached.length > TYPED_COUNT_ABOVE;
   const ready = held === null && (!asksCount || form.typed.trim() === String(reached.length));
   const several = chosen.length > 1;

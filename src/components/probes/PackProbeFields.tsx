@@ -40,6 +40,7 @@ export function PackProbeFields({
   onProbe(probe: string): void;
   onArgs(args: string): void;
 }) {
+  const script = PACK_SCRIPTS.find((s) => s.name === probe);
   return (
     <div className="flex flex-col gap-3">
       <StepTitle n={1} title="What it checks" />
@@ -54,11 +55,12 @@ export function PackProbeFields({
       />
       <Input
         label="Arguments"
+        required={script?.needsArgs}
         className="font-mono"
         autoComplete="off"
         spellCheck={false}
         value={args}
-        description={PACK_SCRIPTS.find((s) => s.name === probe)?.usage ?? undefined}
+        description={script?.usage ?? undefined}
         error={argsError ?? undefined}
         onChange={(e) => onArgs(e.target.value)}
       />

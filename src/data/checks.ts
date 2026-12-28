@@ -2,11 +2,18 @@
 
 import { runsOverSsh } from './rules';
 
-type Check = readonly [short: string, label: string, what?: string, usage?: string];
+type Check = readonly [
+  short: string,
+  label: string,
+  what?: string,
+  usage?: string,
+  needsArgs?: boolean,
+];
 
 // Each check the pack ships: the short form of its name, and its label. A check that is a script
 // also says what it checks, and takes the arguments of the script's "# Usage:" line. Those carry no
-// quotes: the panel refuses a quote in an argument.
+// quotes: the panel refuses a quote in an argument. The last one says that the script fails on every
+// host without arguments; the others have a default, or take none.
 const CHECKS: Readonly<Record<string, Check>> = {
   ssh: ['ssh', 'SSH reachable'],
   check_bmc: ['bmc', 'BMC answers', 'The BMC answers, and reports no fault.'],
@@ -21,18 +28,21 @@ const CHECKS: Readonly<Record<string, Check>> = {
     'Filesystem usage',
     'The file system is not too full.',
     '/path 80',
+    true,
   ],
   ssh_check_fs_mount: [
     'fs_mount',
     'Filesystem mounted',
     'The file system is mounted, from the expected source.',
     '/mount/point expected_source',
+    true,
   ],
   ssh_check_services: [
     'services',
     'Services running',
     'Each service of the list is running.',
     'sshd,cron,slurmctld',
+    true,
   ],
   ssh_check_ib_errors: ['ib_errors', 'InfiniBand errors', 'No error on the InfiniBand counters.'],
   ssh_check_mce_errors: [
@@ -52,13 +62,21 @@ const CHECKS: Readonly<Record<string, Check>> = {
   drift: ['drift', 'Matches the inventory'],
 };
 
-/** A probe script; `onHost` when it runs over SSH, `usage` null when the script gives no usage. */
-export type ProbeScript = { name: string; onHost: boolean; usage: string | null };
+/**
+ * A probe script; `onHost` when it runs over SSH, `usage` null when the script gives no usage,
+ * `needsArgs` when it fails on every host without arguments.
+ */
+export type ProbeScript = {
+  name: string;
+  onHost: boolean;
+  usage: string | null;
+  needsArgs: boolean;
+};
 
 /** The scripts the pack ships, `ssh` and `drift` aside: those are not scripts. */
 export const PACK_SCRIPTS: readonly ProbeScript[] = Object.entries(CHECKS).flatMap(
-  ([name, [, , what, usage = null]]) =>
-    what === undefined ? [] : [{ name, onHost: runsOverSsh(name), usage }]
+  ([name, [, , what, usage = null, needsArgs = false]]) =>
+    what === undefined ? [] : [{ name, onHost: runsOverSsh(name), usage, needsArgs }]
 );
 
 /** "The file system is mounted, from the expected source.", or null for a script BBUI does not know. */

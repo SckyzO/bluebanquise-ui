@@ -78,8 +78,21 @@ const SCRIPTS: [name: string, what: string, usage: string | null][] = [
 describe('PACK_SCRIPTS', () => {
   it('has the scripts the pack ships, with their usage, and neither ssh nor drift', () => {
     expect(PACK_SCRIPTS).toEqual(
-      SCRIPTS.map(([name, , usage]) => ({ name, usage, onHost: name !== 'check_bmc' }))
+      SCRIPTS.map(([name, , usage]) => ({
+        name,
+        usage,
+        onHost: name !== 'check_bmc',
+        needsArgs: expect.any(Boolean),
+      }))
     );
+  });
+
+  it('tells the scripts that fail on every host without arguments', () => {
+    expect(PACK_SCRIPTS.filter((s) => s.needsArgs).map((s) => s.name)).toEqual([
+      'ssh_check_fs_usage',
+      'ssh_check_fs_mount',
+      'ssh_check_services',
+    ]);
   });
 });
 
