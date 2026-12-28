@@ -21,9 +21,11 @@ This one means the same, and draws no line, because it works out the percentage 
 expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100 < 10
 ```
 
+The two `instance:node_memory_...` series come from recording rules that [your Prometheus must have](../install/requirements.md). Without them, the first rule never fires, and without `instance:node_memory_used:percent` the chart is empty.
+
 ## Which rule draws a line
 
-A rule draws a line when it compares one of these series, with or without label matchers, to a number:
+A rule draws a line when it has one of these series alone on the left, with or without label matchers, and a plain number on the right:
 
 | Series                                   | Chart       | Comparison  | Line at              |
 | ---------------------------------------- | ----------- | ----------- | -------------------- |
