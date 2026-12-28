@@ -171,7 +171,7 @@ function countOf(row: Row): string {
   return parts.length > 0 ? `(${parts.join(', ')})` : '';
 }
 
-/** "c[129-160] (32, r05)", on one line when `oneLine`, or the count under the set. */
+/** "c[129-160] (32, r05)", on one line when `oneLine`; otherwise the count goes under the set when short of room. */
 function Nodes({ row, oneLine }: { row: Row; oneLine: boolean }) {
   const count = countOf(row);
   return (
@@ -427,7 +427,7 @@ export function ItemsTable({
         key: 'nodes',
         label: 'Nodes',
         width: widest ? '12rem' : '9rem',
-        render: (row) => <Nodes row={row} oneLine={wide} />,
+        render: (row) => <Nodes row={row} oneLine={widest} />,
         sortable: true,
         sortValue: (row) => row.hosts.length,
       },

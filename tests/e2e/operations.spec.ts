@@ -177,6 +177,17 @@ test.describe('the Now tab', () => {
     await expect(storm.getByRole('cell').nth(COLUMNS.indexOf('Nodes'))).toHaveText(
       'c[129-160] (32, r05)'
     );
+    // Narrower, Nodes puts the count under the set, and cuts neither.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect
+      .poll(() =>
+        storm
+          .getByRole('cell')
+          .nth(COLUMNS.indexOf('Nodes'))
+          .locator('.truncate')
+          .evaluateAll((texts) => texts.map((t) => t.scrollWidth > t.clientWidth))
+      )
+      .toEqual([false, false]);
     // Without power the rack fails its SSH gate first: a window of 1920 px has room for it on the
     // row. c145 was in error already: its failed checks join the rack's item, and it has no row of
     // its own.

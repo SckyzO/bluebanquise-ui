@@ -63,7 +63,7 @@ Three widths of the window change the columns, 1920, 1600 and 1400 px. They are 
 | Window | Hosts | Now | Rules |
 |---|---|---|---|
 | 1920 px and more | All nine columns | One line per row, its facts at the end of What, and Nodes at 12rem | Nodes has its own column |
-| 1600 to 1919 px | Same | One line per row, no facts, as the panel has them, and Nodes at 9rem | Same |
+| 1600 to 1919 px | Same | What on one line, no facts, as the panel has them, and Nodes at 9rem, its count under the set when it does not fit beside it | Same |
 | Below 1600 px | Supervision leaves, with its filter | What wraps under its chip, as today, the facts stay in the panel, and Nodes is at 9rem | The nodes stay in the Now cell, as today |
 | Below 1400 px | Group leaves too, with its filter | Same | Same |
 
@@ -148,7 +148,7 @@ Below 640 px a row becomes a card of two lines, about 68 px high, with `mobileLa
 
 ## 7. What this changes in approved designs
 
-- **Operations spec, section 5.** Nodes and Age come before What. From 1600 px a row is one line. From 1920 px "Also: …" and "Silenced until …" are at its end, muted; below, the panel has them. The count comes before the rack: "(32, r05)". The nodes are a link to them, while the rest of the row still opens the panel. The colours of Age and its limits stay as the maintainer set them. Age is always a duration, and sorts on it:
+- **Operations spec, section 5.** Nodes and Age come before What. From 1600 px a row is one line, but for a long node set, whose count goes under it below 1920 px. From 1920 px "Also: …" and "Silenced until …" are at its end, muted; below, the panel has them. The count comes before the rack: "(32, r05)". The nodes are a link to them, while the rest of the row still opens the panel. The colours of Age and its limits stay as the maintainer set them. Age is always a duration, and sorts on it:
 
 | Stage | Age | Last update |
 |---|---|---|

@@ -531,15 +531,18 @@ describe('ItemsTable', () => {
   });
 
   it.each([
-    [1920, '12rem'],
-    [1919, '9rem'],
-    [1600, '9rem'],
-    [1440, '9rem'],
-  ])('at %i px, gives Nodes %s', (px, width) => {
+    [1920, '12rem', false],
+    [1919, '9rem', true],
+    [1600, '9rem', true],
+    [1440, '9rem', true],
+  ])('at %i px, gives Nodes %s, and room for the count under the set: %s', (px, width, under) => {
     setWindowWidth(px);
-    const { rows, snapshot } = seeded(true);
-    const { table } = renderTable(rows, { snapshot });
+    const { table, cellOf } = renderTable(
+      rowsOf({ items: [makeItem({ hosts: expand('c[129-160]'), racks: ['r05'] })] })
+    );
     expect(table.querySelectorAll('col')[1]!.style.width).toBe(width);
+    const line = within(cellOf('c[129-160]', 'Nodes')).getByText('(32, r05)').parentElement!;
+    expect(line.classList.contains('flex-wrap')).toBe(under);
   });
 
   it('gives the count of a set, then the racks that name it', () => {
