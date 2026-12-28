@@ -18,6 +18,7 @@ export {
   productionOf,
   productionRecord,
   productionSteps,
+  saysDraining,
   slurmOut,
   slurmReasonParts,
   toHandle,

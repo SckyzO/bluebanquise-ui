@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { JOB_FIELDS } from '../../src/data/normalize/slurmrestd';
+import type { SlurmrestdJobs } from '../../src/data/wire';
 import { call, HTTP, PASSWORDS, query } from './lab';
 
 // BBUI in live mode behind Apache: its login, the levels of its relay, and the tools behind it.
@@ -95,10 +97,17 @@ describe('BBUI behind Apache', () => {
     expect(new Set(types)).toEqual(new Set(['alerting']));
   });
 
-  it('gives the jobs of slurmrestd', async () => {
+  // The lab's slurmrestd gives a job that is over and the working directory of each.
+  it('gives the running and pending jobs of slurmrestd, with the fields of the pages alone', async () => {
     const res = await call(`${BBUI}relay/slurmrestd/jobs`, jdoe);
-    const { jobs } = (await res.json()) as { jobs: unknown };
-    expect(Array.isArray(jobs)).toBe(true);
+    expect(res.status).toBe(200);
+    const { jobs } = (await res.json()) as SlurmrestdJobs;
+    expect(jobs.length).toBeGreaterThan(0);
+    const fields = Object.keys(JOB_FIELDS).sort();
+    for (const job of jobs) {
+      expect(Object.keys(job).sort()).toEqual(fields);
+      expect(['RUNNING', 'PENDING']).toContain(job.job_state[0]);
+    }
   });
 
   it('answers a path off its list with 404', async () => {

@@ -2,9 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGate } from './gate';
 import { ReadError } from '../data/readError';
 
-/** A gate of two, and questions that end when the test says so. */
-function setup(together = true) {
-  const pass = createGate(2, { together });
+/** A gate of two, or the one given, and questions that end when the test says so. */
+function setup(together = true, pass = createGate(2, { together })) {
   const ends: Record<string, { answer(): void; fail(error: Error): void }> = {};
   const question = (
     name: string,
@@ -156,5 +155,71 @@ describe('createGate', () => {
     await waited;
     expect(added).toHaveBeenCalledTimes(1);
     expect(removed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a gate where two at most pass those that wait', () => {
+  /** One place, taken by `a`, and what leaves after it. */
+  async function busy() {
+    const site = setup(false, createGate(1, { together: false, passes: 2 }));
+    const { question, ends, out } = site;
+    question('a');
+    await settle();
+    return {
+      question,
+      /** One that goes before those that wait. */
+      first: (name: string) => question(name, undefined, { first: true }),
+      /** Ends the one that is out. */
+      async end(error?: Error) {
+        const { answer, fail } = ends[out().at(-1)!]!;
+        if (error) fail(error);
+        else answer();
+        await settle();
+      },
+      out,
+    };
+  }
+
+  it('lets the oldest go once two that go first have passed it, then two more', async () => {
+    const { question, first, end, out } = await busy();
+    for (const name of ['b', 'c']) question(name);
+    for (const name of ['v', 'w', 'x', 'y', 'z']) first(name);
+    for (let i = 0; i < 7; i++) await end();
+    expect(out()).toEqual(['a', 'v', 'w', 'b', 'x', 'y', 'c', 'z']);
+  });
+
+  it('counts from none again once none waits', async () => {
+    const { question, first, end, out } = await busy();
+    const left = new AbortController();
+    question('b', left.signal);
+    for (const name of ['v', 'w', 'x', 'y', 'z']) first(name);
+    await end();
+    await end();
+    expect(out()).toEqual(['a', 'v', 'w']);
+    left.abort(new Error('The page is left'));
+    question('c');
+    for (let i = 0; i < 4; i++) await end();
+    expect(out()).toEqual(['a', 'v', 'w', 'x', 'y', 'c', 'z']);
+  });
+
+  it('counts none that goes while none waits', async () => {
+    const { question, first, end, out } = await busy();
+    for (const name of ['v', 'w', 'x', 'y', 'z']) first(name);
+    await end();
+    await end();
+    question('b');
+    for (let i = 0; i < 4; i++) await end();
+    expect(out()).toEqual(['a', 'v', 'w', 'x', 'y', 'b', 'z']);
+  });
+
+  it('fails nobody with one that finds its tool down', async () => {
+    const { question, first, end, out } = await busy();
+    const waits = question('b');
+    first('x');
+    await end(new ReadError('down', 'Loki does not answer.'));
+    await end(new ReadError('down', 'slurmrestd does not answer.'));
+    await end();
+    expect(await waits).toBe('b');
+    expect(out()).toEqual(['a', 'x', 'b']);
   });
 });

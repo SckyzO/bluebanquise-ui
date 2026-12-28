@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
+import type { Role } from '../app/role';
 import { LIVE_DEFAULTS } from '../config';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
@@ -8,6 +10,7 @@ import {
   amAlert,
   AUDIT_LINES,
   auditAnswer,
+  BATCH_JOBS,
   down,
   firing,
   hang,
@@ -98,14 +101,14 @@ const NO_OPERATION = { [SUMMARIES.operation]: absent };
 const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
 
 describe('the overview of a live site', () => {
-  it('draws what Prometheus, Alertmanager and Loki give', async () => {
+  it('draws what Prometheus, Alertmanager, Loki and slurmrestd give', async () => {
     const drain = { pack: 'slurm', action: 'drain', hosts: 'c[017-018]', message: 'DIMM' };
     await openLive('/', {
       [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: Date.now() - 60_000 })),
     });
     expect(screen.getByText(/^Cluster, 6 hosts\. BlueBanquise packs, /)).toBeVisible();
     expect(tile('Firing alerts')).toHaveTextContent(/2 pending, 1 silenced/);
-    expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
+    expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %1 running, 2 pending jobs/);
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
     expect(activity()).toHaveTextContent('Audit linec[017-018]2 hosts Slurm by jdoedrain: DIMM');
@@ -166,6 +169,42 @@ describe('the overview of a live site', () => {
       );
       expect(sourceTile('Loki')).toHaveTextContent('Not configured');
       expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
+    });
+  });
+
+  describe('the jobs under the allocated CPUs', () => {
+    const cpu = () => tile('CPU allocated');
+
+    it(
+      'say that slurmrestd has not answered, then why, then how many there are',
+      OUTAGE,
+      async () => {
+        const { answers } = await openLive('/', { [BATCH_JOBS]: down });
+        expect(cpu()).toHaveTextContent('50.0 %No answer yet from slurmrestd.');
+        await pass(30 * SECOND);
+        expect(cpu()).toHaveTextContent('50.0 %The tool does not answer');
+        answers[BATCH_JOBS] = () => json({ jobs: [] });
+        await pass(30 * SECOND);
+        expect(cpu()).toHaveTextContent('50.0 %0 running, 0 pending jobs');
+      }
+    );
+
+    it('stay when a later read is refused, and say so', async () => {
+      const { answers } = await openLive('/');
+      answers[BATCH_JOBS] = forbidden;
+      await pass(30 * SECOND);
+      expect(cpu()).toHaveTextContent(
+        '1 running, 2 pending jobsCould not refresh: Your account cannot read slurmrestd.'
+      );
+    });
+
+    it.each<[string, Role, readonly OptionalTool[]]>([
+      ['on a site without slurmrestd', 'operator', []],
+      ['for a viewer, who does not read them', 'viewer', OPTIONAL_TOOLS],
+    ])('are not spoken of %s', async (_, role, tools) => {
+      await openLive('/', {}, role, LIVE_DEFAULTS, tools);
+      expect(cpu()).toHaveTextContent('50.0 %of the Slurm CPUs');
+      expect(cpu()).not.toHaveTextContent(/slurmrestd|jobs/);
     });
   });
 
@@ -597,7 +636,7 @@ describe('the way to Slurm on a live site', () => {
   it.each(['operator', 'viewer'] as const)('ends on Not found at /slurm, as %s', async (role) => {
     await openLive('/slurm', noSlurm, role);
     expect(main()).toHaveTextContent('Page not found');
-    expect(main()).not.toHaveTextContent(/operator level|Not connected yet/);
+    expect(main()).not.toHaveTextContent('operator level');
   });
 });
 

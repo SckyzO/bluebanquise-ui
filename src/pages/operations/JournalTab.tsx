@@ -14,7 +14,7 @@ import { Lock } from 'lucide-react';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
-import { usePartState } from '../../app/site';
+import { useHasTool } from '../../app/site';
 import { formatDayTime, formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable, type AppTableProps } from '../../components/table/AppTable';
@@ -141,7 +141,7 @@ function JournalBody() {
   const clear = () => change(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
   const filtered = JSON.stringify(filters) !== JSON.stringify(journalParams(new URLSearchParams()));
   const noteId = useId();
-  const hasLogs = usePartState('loki') === 'read';
+  const hasLogs = useHasTool('loki');
   const authors = withCurrent(answer?.authors ?? [], filters.by);
   const { canRemoveText } = useRole();
   const { menuOf, dialog } = useRemoveText();

@@ -96,6 +96,7 @@ describe('outagesOf', () => {
         supervisionSummary: { asOf: NOW, ...down(NOW - 7) },
         inventory: { asOf: NOW, ...down(NOW - 8) },
         alerts: { asOf: NOW, ...down(NOW - 4) },
+        jobs: { asOf: NOW, ...down(NOW - 1) },
         board: { asOf: NOW, ...down(NOW - 2) },
       }
     );
@@ -108,6 +109,7 @@ describe('outagesOf', () => {
         'Alertmanager',
         'Prometheus',
         'Loki',
+        'slurmrestd',
         "BBUI's store",
       ],
       since: NOW - 9,
@@ -126,6 +128,15 @@ describe('outagesOf', () => {
       unreadable: false,
       refusal: null,
     });
+  });
+
+  it('names slurmrestd, which has no tile, from its second failure', () => {
+    const at = (count: number) =>
+      outagesOf(site({}, { jobs: { asOf: NOW - MINUTE, failure: failure({ count }) } }));
+    expect(at(1)).toBeNull();
+    expect(at(2)).toMatchObject({ names: ['slurmrestd'], lastAnswer: NOW - MINUTE });
+    const jobs: ReadState = { asOf: null, failure: null };
+    expect(outagesOf(site({}, { jobs }))).toBeNull();
   });
 
   it('says nothing of a store that was never asked, as on a site that has none', () => {

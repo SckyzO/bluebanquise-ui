@@ -13,6 +13,7 @@ import {
   ALERTS,
   AUDIT_LINES,
   auditAnswer,
+  BATCH_JOBS,
   down,
   hang,
   hostDetail,
@@ -124,7 +125,7 @@ describe.each([
       'Overview',
       expect.stringMatching(/^Probes1\/\d+: 1 of \d+ failed$/),
       'Metrics',
-      'Jobs',
+      'Jobs0: 0 running',
       'Journal2: 2 in 24 h',
       'Logs',
       'Console',
@@ -500,6 +501,13 @@ describe.each([
       expect(linkNames()).not.toContain('Jobs');
       await act(() => router.navigate('/hosts/c018/jobs'));
       expect(router.state.location.pathname).toBe('/hosts/c018');
+    });
+
+    it('says nothing under its name of the jobs of slurmrestd without the Slurm pack', async () => {
+      const { asked } = await open('g042', without('slurm'));
+      expect(asked).toContain(BATCH_JOBS);
+      expect(card('Jobs')).toBeNull();
+      expect(verdict()).toEqual(['In production', 'In production']);
     });
 
     it('asks Slurm alone without Supervision, and speaks of no probe', async () => {
@@ -895,19 +903,62 @@ describe.each([
     });
   });
 
-  describe('what BBUI does not read yet', () => {
-    it('says so of the jobs, and nothing of their number', async () => {
-      const { router } = await open('c018');
-      const needs = () =>
-        expect(card('Jobs')).toHaveTextContent(
-          'Not connected yetThis card needs slurmrestd. It comes with a next version.'
-        );
-      needs();
-      expect(linkNames()).toContain('Jobs');
-      expect(main()).not.toHaveTextContent(/No job|0 running/);
+  it('gives the jobs of slurmrestd that run on it', async () => {
+    const { router } = await open('g042');
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    expect(linkNames()).toContain('Jobs1: 1 running');
+    await act(() => router.navigate('/hosts/g042/jobs'));
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    await act(() => router.navigate('/hosts/c018/jobs'));
+    expect(card('Jobs')).toHaveTextContent('No job runs on c018.');
+  });
+
+  it(
+    'says that slurmrestd has not answered, then why, and never that no job runs',
+    OUTAGE,
+    async () => {
+      const { answers, router } = await open('c018', { [BATCH_JOBS]: down });
+      const expectNoJobs = (why: string) => {
+        expect(card('Jobs')).toHaveTextContent(`No data yet${why}`);
+        expect(linkNames()).toContain('Jobs');
+        expect(main()).not.toHaveTextContent(/No job|0 running/);
+      };
+      expectNoJobs('No answer yet from slurmrestd.');
       await act(() => router.navigate('/hosts/c018/jobs'));
-      needs();
-    });
+      expectNoJobs('No answer yet from slurmrestd.');
+      await pass(31 * SECOND);
+      expectNoJobs('The tool does not answer');
+      await act(() => router.navigate('/hosts/c018'));
+      expectNoJobs('The tool does not answer');
+      answers[BATCH_JOBS] = () => json({ jobs: [] });
+      await pass(30 * SECOND);
+      expect(card('Jobs')).toHaveTextContent('No job runs on c018.');
+      expect(linkNames()).toContain('Jobs0: 0 running');
+    }
+  );
+
+  it.each([
+    ['its jobs', 'g042', 'train_llm'],
+    ['that it has none', 'c018', 'No job runs on c018.'],
+  ])('keeps %s once slurmrestd refuses them, and says that it is old', async (_, host, kept) => {
+    const { answers, router } = await open(host);
+    answers[BATCH_JOBS] = forbidden;
+    await pass(31 * SECOND);
+    const OLD = 'Could not refresh: Your account cannot read slurmrestd.';
+    for (const path of [`/hosts/${host}`, `/hosts/${host}/jobs`]) {
+      await act(() => router.navigate(path));
+      expect(card('Jobs')).toHaveTextContent(OLD);
+      expect(card('Jobs')).toHaveTextContent(kept);
+    }
+  });
+
+  it('leaves to the banner a slurmrestd that goes silent after it answered', OUTAGE, async () => {
+    const { answers } = await open('g042');
+    answers[BATCH_JOBS] = down;
+    await pass(2 * MINUTE);
+    expect(screen.getByRole('alert')).toHaveTextContent('slurmrestd has not answered');
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    expect(card('Jobs')).not.toHaveTextContent('Could not refresh');
   });
 
   it('has no logs without Loki, and says that slurmrestd is not configured', async () => {
@@ -917,7 +968,6 @@ describe.each([
     expect(card('Logs')).toBeNull();
     expect(linkNames()).toContain('Jobs');
     expect(card('Jobs')).toHaveTextContent(SAID);
-    expect(main()).not.toHaveTextContent('next version');
     await act(() => router.navigate('/hosts/c018/jobs'));
     expect(card('Jobs')).toHaveTextContent(SAID);
     await act(() => router.navigate('/hosts/c018/logs'));

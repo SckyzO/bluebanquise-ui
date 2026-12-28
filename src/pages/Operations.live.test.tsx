@@ -9,6 +9,7 @@ import {
   absent,
   ALERTS,
   amAlert,
+  BATCH_JOBS,
   down,
   hang,
   hostDetail,
@@ -25,6 +26,7 @@ import {
 } from '../live/fixtures/site';
 import slurmHosts from '../live/fixtures/slurm-hosts.json';
 import { API, BOARD, JOURNAL, THREAD } from '../live/fixtures/store';
+import { setWindowWidth } from '../test-window';
 import {
   ALERTMANAGER_DOWN,
   forbidden,
@@ -195,7 +197,6 @@ describe.each([
       }
       expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
       expect(document.body).not.toHaveTextContent(/Demo(?!Host)|Planned|Back today|in production/);
-      expect(document.body).not.toHaveTextContent('Not connected yet');
     }
   );
 
@@ -873,13 +874,15 @@ describe.each([
         .getAllByRole('columnheader')
         .map((h) => h.textContent);
 
-    it.each(BOTH)('has who is on it, and no job, as %s', async (role) => {
+    it.each(BOTH)('has who is on it, and the jobs for an operator alone, as %s', async (role) => {
       await open('/operations?issue=c017', {}, role);
       expect(panel()).toHaveTextContent('Kernel errors (dmesg)');
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', 'Power', 'Who']);
+      const jobs = role === 'operator' ? ['Jobs'] : [];
+      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', ...jobs, 'Power', 'Who']);
       expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
       expect(panel()).toHaveTextContent('nobody on it');
-      expect(panel()).not.toHaveTextContent(/running job|Jobs|Demo(?!Host)|Not connected yet/);
+      expect(within(panel()).queryAllByText('No running job')).toHaveLength(jobs.length);
+      expect(panel()).not.toHaveTextContent(/Demo(?!Host)/);
       expect(within(panel()).getByRole('link', { name: 'Show these hosts' })).toBeVisible();
     });
 
@@ -962,7 +965,43 @@ describe.each([
         [SUMMARIES.slurm]: absent,
         [SUMMARIES.operation]: absent,
       });
+      // slurmrestd answers, but no pack says that the host is a Slurm node.
       expect(columns()).toEqual(['', 'Node', 'Cause', 'Who']);
+      expect(panel()).not.toHaveTextContent(/running job/);
+      act(() => setWindowWidth(390));
+      const cards = within(panel()).getByRole('list', { name: 'Nodes' });
+      expect(cards).toHaveTextContent('c330');
+      expect(cards).not.toHaveTextContent(/\d+ jobs?/);
+    });
+
+    it.each([
+      ['refuses them', forbidden, 'Your account cannot read slurmrestd.'],
+      ['is no longer there', absent, 'slurmrestd answered HTTP 404.'],
+    ])('says that its jobs are old once slurmrestd %s', OUTAGE, async (_, answer, why) => {
+      const { answers } = await open('/operations?issue=c017');
+      expect(panel()).not.toHaveTextContent('Could not refresh');
+      answers[BATCH_JOBS] = answer;
+      await pass(62 * SECOND);
+      expect(columns()).toContain('Jobs');
+      expect(within(panel()).getByText(`Could not refresh: ${why}`)).toBeVisible();
+    });
+
+    it('says nothing of a refused slurmrestd whose jobs it does not show', OUTAGE, async () => {
+      const { answers } = await open('/operations?issue=c330', { [SUMMARIES.slurm]: absent });
+      answers[BATCH_JOBS] = forbidden;
+      await pass(62 * SECOND);
+      expect(panel()).not.toHaveTextContent('slurmrestd');
+    });
+
+    it('counts no job before slurmrestd has answered', OUTAGE, async () => {
+      const { answers } = await open('/operations?issue=c017', { [BATCH_JOBS]: hang });
+      expect(columns()).not.toContain('Jobs');
+      expect(panel()).not.toHaveTextContent(/running job/);
+      answers[BATCH_JOBS] = () => json({ jobs: [] });
+      // The read that hangs ends after 35 s, and the next one goes 30 s later.
+      await pass(70 * SECOND);
+      expect(columns()).toContain('Jobs');
+      expect(panel()).toHaveTextContent('No running job');
     });
 
     it('does not call a node out of Slurm while Slurm has not answered', async () => {

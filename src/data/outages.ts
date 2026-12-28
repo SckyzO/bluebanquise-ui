@@ -1,13 +1,13 @@
 // The sources that have gone quiet, in the words of the banner over every page.
 import { durationWords } from './age';
 import type { ReadFailure, ReadId, ReadState, Snapshot, SourceId } from './model';
-import { STORE_NAME } from './noData';
+import { SLURMRESTD, STORE_NAME } from './noData';
 import { holds, isSilence } from './normalize/parts';
 import { joinNames } from './joinNames';
 import { SOURCE_NAMES } from './sourceNames';
 
 export type Outage = {
-  /** The host list first, then in the order of the source tiles, BBUI's store last. */
+  /** The host list first, then in the order of the source tiles, slurmrestd, BBUI's store last. */
   names: string[];
   /**
    * Since when the one that has been quiet the longest gives nothing, in ms: its last answer, or
@@ -63,6 +63,8 @@ export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'
   const all = [
     { name: "The cluster's host list", ...ofReads([reads.inventory]) },
     ...SOURCE_NAMES.map(({ id, name }) => ({ name, ...ofReads(readsOf(id)) })),
+    // Not one of `SOURCE_NAMES`, which have a tile each. Never asked, as for a viewer, it says nothing.
+    { name: SLURMRESTD, ...ofReads([reads.jobs]) },
     { name: STORE_NAME, ...ofReads([reads.board]) },
   ];
   const quiet = all.flatMap(({ name, answered, lastAnswer, failures }) => {

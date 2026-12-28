@@ -814,6 +814,21 @@ describe('tail', () => {
     expect(errors).toEqual([]);
   });
 
+  it('does not put together a failure from before a long time hidden and one after', async () => {
+    const { follow, hide, asked, errors } = followed(down);
+    follow();
+    await pass(5 * SECOND);
+    expect(asked).toHaveLength(1);
+    hide(true);
+    await pass(10 * MINUTE);
+    hide(false);
+    await pass(0);
+    expect(asked).toHaveLength(2);
+    expect(errors).toEqual([]);
+    await pass(5 * SECOND);
+    expect(errors).toEqual([DOWN]);
+  });
+
   it('that begins in a hidden tab asks when it shows', async () => {
     const { follow, hide, asked } = followed(store().answer);
     hide(true);

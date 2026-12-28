@@ -2,7 +2,6 @@ import type { DataSource } from '../data/source';
 import type { Director } from '../sim/director';
 import type { OptionalTool } from './mode';
 import type { Session } from './session';
-import type { SitePart } from './site';
 
 /** What the page runs on: the simulator in the demo, the site's own sources in live mode. */
 export type Started = {
@@ -18,8 +17,6 @@ export type Started = {
    * null in the demo.
    */
   logOut: (() => Promise<{ confirmed: boolean; saved: boolean }>) | null;
-  /** The parts with no code yet on a live site; none in the demo. */
-  missing: readonly SitePart[];
   /** The optional tools the site has set up; both in the demo. */
   tools: ReadonlySet<OptionalTool>;
 };

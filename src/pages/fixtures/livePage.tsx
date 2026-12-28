@@ -6,7 +6,7 @@ import { App } from '../../app/App';
 import type { Role } from '../../app/role';
 import { routes } from '../../app/routes';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
-import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
+import { ToolsContext } from '../../app/site';
 import { LIVE_DEFAULTS } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import type { PromQueryRangeResponse, SummaryV1 } from '../../data/wire';
@@ -30,9 +30,6 @@ import {
   supervisionList,
   type Answer,
 } from '../../live/fixtures/site';
-
-/** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = ['slurmrestd'];
 
 /**
  * The signal of the test that opened the page, which Vitest aborts when the test passes its limit.
@@ -170,9 +167,7 @@ export async function openLive(
   render(
     <DataSourceProvider source={site.source}>
       <ToolsContext value={new Set(tools)}>
-        <MissingContext value={NOT_READ}>
-          <App router={router} loaded={{ config, warning: null }} session={site.session} />
-        </MissingContext>
+        <App router={router} loaded={{ config, warning: null }} session={site.session} />
       </ToolsContext>
     </DataSourceProvider>
   );

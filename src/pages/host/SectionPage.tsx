@@ -1,14 +1,14 @@
 import { useMemo, type ReactNode } from 'react';
 import { ErrorState } from '@sckyzo/cosmos-react';
 import { useOutletContext } from 'react-router';
-import { Needs } from '../../app/notConnected';
+import { Needs } from '../../app/Needs';
 import { Console } from '../../components/Console';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { PACK_NAMES } from '../../data/actionNames';
 import { knownFacts } from '../../data/inventoryFacts';
-import type { ActionJob, SlurmJob, Snapshot } from '../../data/model';
+import type { ActionJob, ReadState, SlurmJob, Snapshot } from '../../data/model';
 import { heldError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { useConsole } from '../../data/useConsole';
@@ -33,6 +33,8 @@ export type HostOutlet = {
   input: HostInput;
   /** The jobs running on the host, newest start first. */
   jobs: SlurmJob[];
+  /** The read that gives `jobs`. */
+  jobsRead: ReadState;
   /** The host's actions, for the Journal. */
   actions: ActionJob[];
   paused: boolean;
@@ -71,8 +73,19 @@ function ConsoleSection({ host }: { host: string }) {
  * runs twice.
  */
 export function SectionPage() {
-  const { section, input, jobs, actions, paused, gpus, gpusError, absent, onLogbook, todo } =
-    useOutletContext<HostOutlet>();
+  const {
+    section,
+    input,
+    jobs,
+    jobsRead,
+    actions,
+    paused,
+    gpus,
+    gpusError,
+    absent,
+    onLogbook,
+    todo,
+  } = useOutletContext<HostOutlet>();
   const hosts = useSnapshot(selectHosts);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
   const { detail, now } = input;
@@ -94,6 +107,7 @@ export function SectionPage() {
           input={input}
           known={known}
           jobs={jobs}
+          jobsRead={jobsRead}
           paused={paused}
           gpus={gpus}
           absent={absent}
@@ -124,17 +138,13 @@ export function SectionPage() {
     case 'jobs':
       return (
         <Needs part="slurmrestd" title="Jobs">
-          <JobsTab input={input} jobs={jobs} />
+          <JobsTab input={input} jobs={jobs} read={jobsRead} />
         </Needs>
       );
     case 'journal':
       return <JournalPage input={input} actions={actions} onLogbook={onLogbook} />;
     case 'logs':
-      return (
-        <Needs part="loki" title="Logs">
-          <HostLogs host={name} paused={paused} />
-        </Needs>
-      );
+      return <HostLogs host={name} paused={paused} />;
     case 'console':
       return <ConsoleSection host={name} />;
     case 'inventory':
