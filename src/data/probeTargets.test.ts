@@ -182,13 +182,46 @@ describe('reachOf', () => {
     });
   });
 
-  it('knows no node before the Slurm pack has answered', () => {
+  // Before the Slurm pack has answered, or on a site without it.
+  describe('when no Slurm node is known', () => {
     const unread = two.map((h) => ({ ...h, slurm: null }));
-    expect(reachOf(['c1'], unread, [drains('fn_compute', ['c1'])], false)).toEqual({
-      hosts: ['c1'],
-      nodes: null,
-      missing: [],
-      drained: null,
+    const NONE = { hosts: [], by: [], unread: [] };
+
+    it.each<[string, ProbeGroup[] | null]>([
+      ['a group drains them', [drains('fn_compute', ['c1'])]],
+      ['a group runs a command of its own', [mails('fn_compute', ['c1'])]],
+      ['the site does not give its groups', null],
+    ])('cannot say what is drained when %s', (_, groups) => {
+      expect(reachOf(['c1', 'login1'], unread, groups, false)).toEqual({
+        hosts: ['c1', 'login1'],
+        missing: [],
+        nodes: null,
+        drained: null,
+      });
+    });
+
+    it('knows that nothing is drained where no on_fail applies', () => {
+      const elsewhere = drains('fn_gpu', ['g1']);
+      const emptied = [drains('fn_compute', ['c1']), group('rack_a', ['c1'], { onFail: ' ' })];
+      for (const groups of [[], [group('fn_compute', ['c1'])], [elsewhere], emptied]) {
+        expect(reachOf(['c1'], unread, groups, false)).toEqual({
+          hosts: ['c1'],
+          missing: [],
+          nodes: null,
+          drained: NONE,
+        });
+      }
+    });
+
+    it('says it of the listed hosts only', () => {
+      const groups = [drains('fn_gpu', ['c9'])];
+      expect(reachOf(['c1', 'c9'], unread, groups, false)).toEqual({
+        hosts: ['c1', 'c9'],
+        missing: ['c9'],
+        nodes: null,
+        drained: NONE,
+      });
+      expect(reachOf(['c8', 'c9'], unread, [], false).drained).toBeNull();
     });
   });
 
@@ -369,6 +402,8 @@ describe('reachText', () => {
     };
   };
 
+  const nodesUnknown = (reach: Reach): Reach => ({ ...reach, nodes: null });
+
   it.each<[Reach, string]>([
     [
       of(64, 64, 64),
@@ -426,8 +461,14 @@ describe('reachText', () => {
     [of(1, 1, null), 'BBUI cannot see whether a failed probe drains this node.'],
     [
       { hosts: ['n0', 'n1'], missing: [], nodes: null, drained: null },
-      'BBUI cannot see whether a failed probe drains these nodes.',
+      'BBUI cannot see whether a failed probe drains these hosts.',
     ],
+    [
+      { hosts: ['n0'], missing: [], nodes: null, drained: null },
+      'BBUI cannot see whether a failed probe drains this host.',
+    ],
+    [nodesUnknown(of(4, 0, 0)), 'No group drains them. A failed probe puts them in error.'],
+    [nodesUnknown(of(1, 0, 0)), 'No group drains it. A failed probe puts it in error.'],
   ])('says it: %j', (reach, text) => {
     expect(reachText(reach)).toBe(text);
   });
@@ -479,7 +520,15 @@ describe('reachText', () => {
     [lacking(1, of(4, 4, null)), 'BBUI cannot see whether a failed probe drains these nodes.'],
     [
       { hosts: ['m0'], missing: ['m0'], nodes: null, drained: null },
-      'BBUI cannot see whether a failed probe drains this node.',
+      'BBUI cannot see whether a failed probe drains this host.',
+    ],
+    [
+      nodesUnknown(lacking(3, of(4, 0, 0))),
+      `${THREE} No group drains the others. A failed probe puts them in error.`,
+    ],
+    [
+      nodesUnknown(lacking(1, of(1, 0, 0))),
+      `${ONE} No group drains the other one. A failed probe puts it in error.`,
     ],
   ])('says what it cannot see of the hosts the list lacks: %j', (reach, text) => {
     expect(reachText(reach)).toBe(text);

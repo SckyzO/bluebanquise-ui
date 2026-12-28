@@ -54,7 +54,10 @@ export type Reach = {
   hosts: string[];
   /** Those the host list lacks: `nodes` and `drained` are of the others. */
   missing: string[];
-  /** The Slurm nodes among them. null: BBUI cannot see. */
+  /**
+   * The Slurm nodes among them. null: BBUI cannot see. `drained` may still be known then: hosts that
+   * no command applies to are not drained, nodes or not.
+   */
   nodes: string[] | null;
   /**
    * The hosts a failed probe drains, and the groups whose command does it. `unread`: the groups whose
@@ -64,9 +67,9 @@ export type Reach = {
 };
 
 /**
- * `slurmKnown` is false until the Slurm pack has answered: no host reads as a node then. Do not pass
- * an empty `names`, nor the hosts of a group whose hosts are unknown: the answer would read as that of
- * hosts no probe drains.
+ * `slurmKnown` is false until the Slurm pack has answered, and on a site without it: no host reads as
+ * a node then, and an on_fail may drain one all the same. Do not pass an empty `names`, nor the hosts
+ * of a group whose hosts are unknown: the answer would read as that of hosts no probe drains.
  */
 export function reachOf(
   names: string[],
@@ -79,11 +82,12 @@ export function reachOf(
   // A host the list lacks may be a node all the same: nothing is said of it.
   const missing = reached.filter((name) => !byName.has(name));
   const listed = reached.filter((name) => byName.has(name));
-  const known = slurmKnown && (listed.length > 0 || missing.length === 0);
-  const nodes = known ? listed.filter((name) => byName.get(name)!.slurm !== null) : null;
+  if (listed.length === 0 && missing.length > 0) {
+    return { hosts: reached, missing, nodes: null, drained: null };
+  }
+  const nodes = slurmKnown ? listed.filter((name) => byName.get(name)!.slurm !== null) : null;
   const reach = { hosts: reached, missing, nodes };
-  if (nodes === null) return { ...reach, drained: null };
-  if (nodes.length === 0) return { ...reach, drained: { hosts: [], by: [], unread: [] } };
+  if (nodes?.length === 0) return { ...reach, drained: { hosts: [], by: [], unread: [] } };
   if (groups === null) return { ...reach, drained: null };
 
   // The on_fail of a host is that of the last of its groups that sets one.
@@ -94,7 +98,7 @@ export function reachOf(
   }
   const by = new Set<ProbeGroup>();
   const unread = new Set<ProbeGroup>();
-  const drained = nodes.filter((name) => {
+  const drained = (nodes ?? listed).filter((name) => {
     const group = lastOnFail.get(name);
     if (!group) return false;
     const drains = drainsNode(group.onFail!);
@@ -103,6 +107,8 @@ export function reachOf(
     else if (group.onFail!.trim() !== '') unread.add(group);
     return drains;
   });
+  // A command applies to hosts that may be nodes or not: whether it drains them is not known.
+  if (nodes === null && by.size + unread.size > 0) return { ...reach, drained: null };
   const inOrder = (set: Set<ProbeGroup>) => groups.filter((g) => set.has(g)).map((g) => g.name);
   return { ...reach, drained: { hosts: drained, by: inOrder(by), unread: inOrder(unread) } };
 }
@@ -179,28 +185,32 @@ function missingText(count: number): string {
 
 /** What a failed probe does to the hosts. The count of hosts is the caller's to write. */
 export function reachText({ hosts, missing, nodes, drained }: Reach): string {
-  if (nodes === null || drained === null) {
-    const these = hosts.length === 1 ? 'this node' : 'these nodes';
+  if (drained === null) {
+    // Hosts that are not known to be nodes are not called so.
+    const what = nodes === null ? 'host' : 'node';
+    const these = hosts.length === 1 ? `this ${what}` : `these ${what}s`;
     return `BBUI cannot see whether a failed probe drains ${these}.`;
   }
   const listed = hosts.length - missing.length;
   const text =
-    drainText(listed, missing.length > 0, nodes.length, drained) + unreadText(drained.unread);
+    drainText(listed, missing.length > 0, nodes?.length === 0, drained) +
+    unreadText(drained.unread);
   // What BBUI cannot see comes first: the rest is of the others only.
   return missing.length === 0 ? text : `${missingText(missing.length)} ${text}`;
 }
 
-// What it does to the `listed` hosts, those of the host list; `others` when some hosts are not.
+// What it does to the `listed` hosts, those of the host list; `others` when some hosts are not, and
+// `noNode` when none of the listed ones is a Slurm node.
 function drainText(
   listed: number,
   others: boolean,
-  nodes: number,
+  noNode: boolean,
   drained: NonNullable<Reach['drained']>
 ): string {
   const one = listed === 1;
   const them = one ? 'it' : 'them';
   const rest = one ? 'the other one' : 'the others';
-  if (nodes === 0) {
+  if (noNode) {
     let what = one
       ? 'This host is not drained: it is not a Slurm node.'
       : 'These hosts are not drained: they are not Slurm nodes.';

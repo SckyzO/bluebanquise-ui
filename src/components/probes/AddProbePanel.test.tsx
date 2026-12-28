@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProbeGroup } from '../../data/model';
+import type { ProbeGroup, ReadFailure } from '../../data/model';
 import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -537,7 +537,35 @@ describe('a site that does not give everything', () => {
       const unread = { ...now, reads };
       return { getSnapshot: () => unread };
     });
-    expect(panel()).toHaveTextContent('BBUI cannot see whether a failed probe drains this node.');
+    expect(panel()).toHaveTextContent('BBUI cannot see whether a failed probe drains this host.');
+  });
+
+  it('calls no host a node, nor not a node, on a site without the Slurm pack', async () => {
+    await renderPanel({ probe: 'check_bmc' }, (real) => {
+      const now = real.getSnapshot();
+      const failure: ReadFailure = {
+        kind: 'absent',
+        message: 'No such route.',
+        since: now.now,
+        count: 1,
+        refusedLogin: false,
+      };
+      const without = {
+        ...now,
+        hosts: now.hosts.map((h) => ({ ...h, slurm: null })),
+        sources: { ...now.sources, slurm: { ...now.sources.slurm, asOf: 0, failure } },
+        reads: { ...now.reads, slurmSummary: { asOf: null, failure } },
+      };
+      return { getSnapshot: () => without };
+    });
+    addGroup('fn_compute');
+    expect(panel()).toHaveTextContent(
+      '384 hosts. BBUI cannot see whether a failed probe drains these hosts.'
+    );
+    expect(panel()).not.toHaveTextContent('Slurm nodes');
+    // No on_fail reaches a storage server: nothing drains it, whatever Slurm would say.
+    someHosts('io[07-08]');
+    expect(panel()).toHaveTextContent('No group drains them. A failed probe puts them in error.');
   });
 
   it('calls no host unknown before the host list has come', async () => {

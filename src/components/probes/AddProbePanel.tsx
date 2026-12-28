@@ -8,7 +8,6 @@ import { PACK_SCRIPTS } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { noDataText, waitingForHosts } from '../../data/noData';
 import { fold } from '../../data/nodeset';
-import { hasSlurm } from '../../data/packs';
 import {
   groupPiece,
   hostArgsError,
@@ -54,7 +53,8 @@ type Form = {
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectReads = (s: Snapshot) => s.reads;
-const selectSlurmKnown = (s: Snapshot) => !hasSlurm(s) || s.reads.slurmSummary.asOf !== null;
+// A site without the pack may still have Slurm, and an on_fail that calls scontrol by itself.
+const selectSlurmKnown = (s: Snapshot) => s.reads.slurmSummary.asOf !== null;
 
 const NAME = /^[\w.-]+$/;
 const GROUP_REFUSED = 'Only letters, digits, _ - and . in the name of a group.';
