@@ -61,7 +61,8 @@ describe('ClusterMap', () => {
     renderMap('operator', <ClusterMap layer="fed" />);
     const legend = within(screen.getByRole('list', { name: 'Legend' }));
     expect(legend.getByText(/Maintenance/)).toBeInTheDocument();
-    expect(legend.getByText(/Error under maintenance/)).toHaveTextContent(/ 1$/);
+    // c017 fails its probes, c212 is drained and off: the pack counts it in error.
+    expect(legend.getByText(/Error under maintenance/)).toHaveTextContent(/ 2$/);
   });
 
   it('puts the legend under the groups', () => {

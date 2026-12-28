@@ -623,6 +623,15 @@ describe('the last step after a resume by hand', () => {
   );
 });
 
+// The nodes of the rack without power: on_fail drained them, and Slurm no longer hears them. c145,
+// latched before the scenario, was not drained.
+const rackWithoutPower = (name: string) => ({
+  power: 'bmc',
+  ...(name === 'c145'
+    ? { slurm: 'down', notResponding: false }
+    : { slurm: 'drain', notResponding: true }),
+});
+
 describe('the rack scenario', () => {
   it(
     'records its acknowledge and resume in the journal, by jdoe',
@@ -666,7 +675,7 @@ describe('the rack scenario', () => {
     const c330 = host('c330');
     step(1, 20);
     const names = expand('c[129-160]');
-    for (const name of names) expect(host(name)).toMatchObject({ power: 'bmc', slurm: 'down' });
+    for (const name of names) expect(host(name)).toMatchObject(rackWithoutPower(name));
     const snapshot = source.getSnapshot();
     expect(
       snapshot.hosts.filter((h) => names.includes(h.name) && h.packs.operation === 'error')
@@ -685,7 +694,7 @@ describe('the rack scenario', () => {
   });
 
   it(
-    "step 3 boots the rack, which stays down in Slurm: on_fail drained 31 nodes, and c145's slurmd still fails",
+    "step 3 boots the rack, which stays out of Slurm: on_fail drained 31 nodes, and c145's slurmd still fails",
     () => {
       const { host, step, unsubscribe } = demo('rack');
       // The boots end about 11 s after Next.
@@ -693,7 +702,11 @@ describe('the rack scenario', () => {
       // The others are drained by Supervision's on_fail of step 1; c145, latched before the
       // scenario, is not, and stays down only because its slurmd still fails.
       for (const name of expand('c[129-160]')) {
-        expect(host(name)).toMatchObject({ power: 'on', slurm: 'down' });
+        expect(host(name)).toMatchObject({
+          power: 'on',
+          slurm: name === 'c145' ? 'down' : 'drain',
+          notResponding: false,
+        });
       }
       unsubscribe();
     },
@@ -705,7 +718,7 @@ describe('the rack scenario', () => {
     step(1, 1);
     step(1, 20);
     for (const name of expand('c[129-160]')) {
-      expect(host(name)).toMatchObject({ power: 'bmc', slurm: 'down' });
+      expect(host(name)).toMatchObject(rackWithoutPower(name));
     }
     const notifications = source
       .getSnapshot()
@@ -731,7 +744,7 @@ describe('the rack scenario', () => {
       const c130 = () => source.getSnapshot().hosts.find((h) => h.name === 'c130')!;
       const nodeDown = () =>
         source.getSnapshot().alerts.find((a) => a.name === 'NodeDown' && a.host === 'c130');
-      expect(c130()).toMatchObject({ power: 'bmc', slurm: 'down', packs: { slurm: 'error' } });
+      expect(c130()).toMatchObject({ power: 'bmc', slurm: 'resuming', packs: { slurm: 'error' } });
       expect(nodeDown()?.state).toBe('firing');
       expect(nodeExporterMetrics(world, 'c130')).toBeNull();
       // Slurm's SlurmdTimeout, 300 s, sets it down again.
@@ -753,7 +766,7 @@ describe('the rack scenario', () => {
       }
       for (const name of ['c129', 'c160']) expect(host(name).slurm).not.toMatch(/drain|down/);
       // Resumed, c145 is idle* (not responding) until Slurm's SlurmdTimeout, 300 s, sets it down.
-      expect(host('c145')).toMatchObject({ slurm: 'down', slurmReason: '' });
+      expect(host('c145')).toMatchObject({ slurm: 'resuming', slurmReason: '' });
       vi.advanceTimersByTime(300_000);
       expect(host('c145')).toMatchObject({ slurm: 'down', slurmReason: 'Not responding' });
       for (const name of ['c129', 'c160']) expect(host(name).slurm).not.toMatch(/drain|down/);

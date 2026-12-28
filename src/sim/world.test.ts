@@ -80,18 +80,38 @@ describe('baseline', () => {
     expect(at('c330')).toMatchObject({ power: 'bmc', packs: { operation: 'error' } });
   });
 
-  it('c211 and c212: maintenance and drained, c212 powered off and ok for Operation', () => {
+  it('c211 and c212: maintenance and drained by the same person, for the same reason', () => {
     for (const name of ['c211', 'c212']) {
       expect(at(name)).toMatchObject({
         slurm: 'drain',
-        packs: { supervision: 'maintenance', slurm: 'maintenance' },
+        slurmReason: '[jdoe] DIMM B2 swap',
+        packs: { supervision: 'maintenance' },
         fed: 'maintenance',
-        hiddenError: false,
       });
-      expect(summary(w, NOW, 'slurm').hosts[name].text).toBe('drained: [jdoe] DIMM B2 swap');
     }
-    expect(at('c211').power).toBe('on');
-    expect(at('c212')).toMatchObject({ power: 'off', packs: { operation: 'ok' } });
+    expect(at('c212').slurmReasonAt).toBe(at('c211').slurmReasonAt);
+  });
+
+  it('c211 is on, and answers Slurm', () => {
+    expect(at('c211')).toMatchObject({
+      power: 'on',
+      notResponding: false,
+      packs: { slurm: 'maintenance' },
+      hiddenError: false,
+    });
+    expect(summary(w, NOW, 'slurm').hosts.c211.text).toBe('drained: [jdoe] DIMM B2 swap');
+  });
+
+  it('c212 is off, ok for Operation, and an error for the Slurm pack, which no longer hears it', () => {
+    expect(at('c212')).toMatchObject({
+      power: 'off',
+      notResponding: true,
+      packs: { operation: 'ok', slurm: 'error' },
+      hiddenError: true,
+    });
+    expect(summary(w, NOW, 'slurm').hosts.c212.text).toBe(
+      'drained* (not responding): [jdoe] DIMM B2 swap : Not responding'
+    );
   });
 
   it('g013: maintenance', () => {

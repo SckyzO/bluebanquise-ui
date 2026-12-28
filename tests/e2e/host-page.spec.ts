@@ -926,8 +926,9 @@ test('at 1920 px the age of a tile is at the end of its row, beside the icon', a
 test('Resume… from the card on c098 prefills the reason; once the card is gone, the h1 has the focus', async ({
   page,
 }) => {
-  // Resume waits for Slurm to show the node back, which takes up to one refresh (30 s).
-  test.setTimeout(60_000);
+  // Resume waits for Slurm to show the node back: up to one refresh (30 s), once its slurmd has
+  // registered (10 s).
+  test.setTimeout(75_000);
   // c098 has one problem, the drain. Its card's Resume asks its reason, prefilled with the title
   // of that row. The result is closed at once, most often before Slurm shows the node back
   // (Resume… then has the focus again). Once the node is back the card goes, and the focus with it
@@ -945,7 +946,7 @@ test('Resume… from the card on c098 prefills the reason; once the card is gone
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('region', { name: 'Back to production', exact: true })).toHaveCount(
     0,
-    { timeout: 40_000 }
+    { timeout: 50_000 }
   );
   await expect(page.getByRole('heading', { name: 'c098', level: 1 })).toBeFocused();
 });

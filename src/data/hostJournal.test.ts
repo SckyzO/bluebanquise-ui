@@ -158,6 +158,21 @@ describe('journalOf', () => {
     ]);
   });
 
+  it('gives the reason of a drain whose time is lost to the last on_fail line only', () => {
+    const base = hostFixture('c017');
+    const host = { ...base.detail.host, notResponding: true, slurmReasonAt: null };
+    const lines = journalOf(
+      inputWith(
+        { events: [LIVE_ON_FAIL(T, 'old'), LIVE_ON_FAIL(T + 1000, 'new')] },
+        { ...base, detail: { ...base.detail, host } }
+      )
+    );
+    expect(lines.map((l) => [l.id, l.text])).toEqual([
+      ['event:new', 'drained c017 in Slurm: [supervision] ssh_check_dmesg_errors'],
+      ['event:old', 'drained c017 in Slurm'],
+    ]);
+  });
+
   it("keeps a failed on_fail in the pack's words", () => {
     const [line] = journalOf(
       inputWith({

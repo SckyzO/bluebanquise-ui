@@ -15,6 +15,7 @@ import {
   startPlanNow,
   type SimPlan,
 } from './planner';
+import { power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { maintStart, maintStop } from './supervision';
@@ -534,6 +535,31 @@ describe('the planner', () => {
         ['Resume', 'c[033,035]', 'bbui'],
         ['held', 'c036', 'bbui'],
       ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'brings back a node it drained that Slurm lost since, once or twice',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ kind: 'drain' }), 'alice');
+      to(w, START + 1000);
+      const cycle = (names: string[], at: number) => {
+        power(w, names, 'off', 'jdoe');
+        to(w, at + 10_000);
+        power(w, names, 'on', 'jdoe');
+        to(w, at + 5 * MIN);
+      };
+      cycle(['c034', 'c036'], START + 1000);
+      cycle(['c036'], START + 10 * MIN);
+      for (const name of ['c034', 'c036']) {
+        expect(host(w, name).slurm!.reason).toMatch(/^\[bbui\] .* : Not responding$/);
+      }
+      for (const at of [END, END + 1000, END + 2000]) to(w, at);
+      expect(NODES.map((name) => drained(w, name))).toEqual([false, false, false, false]);
+      expect(plan).toMatchObject({ state: 'ended', held: [] });
+      expect(steps(w, plan)).toContainEqual(['Resume', 'c[033-036]', 'bbui']);
     },
     PLAN_TIMEOUT
   );

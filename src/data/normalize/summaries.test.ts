@@ -3,7 +3,14 @@ import slurmSummary from '../fixtures/summary-slurm.json';
 import supervisionSummary from '../fixtures/summary-supervision.json';
 import type { SummaryV1 } from '../wire';
 import { NO_PART, type Part } from './parts';
-import { failuresOf, fromSummaries, isDraining, slurmOf } from './summaries';
+import {
+  failuresOf,
+  fromSummaries,
+  isDraining,
+  isDrainSilent,
+  isOnlySilent,
+  slurmOf,
+} from './summaries';
 
 const supervision = supervisionSummary as SummaryV1;
 const slurm = slurmSummary as SummaryV1;
@@ -89,11 +96,29 @@ describe('isDraining', () => {
     ['draining', 'drain', true],
     ['drained: [jdoe] still draining the loop', 'drain', false],
     ['drain: [jdoe] DIMM swap', 'drain', false],
-    // Down for BBUI: it does not answer.
-    ['draining* (not responding): [jdoe] DIMM swap', 'down', false],
+    // Someone drained it: it stays drained though it does not answer.
+    ['draining* (not responding): [jdoe] DIMM swap', 'drain', true],
+    ['drained* (not responding): [jdoe] DIMM swap : Not responding', 'drain', false],
     ['mixed', 'mix', false],
   ])('%s', (text, state, draining) => {
     expect(slurmOf(text)).toBe(state);
     expect(isDraining(text)).toBe(draining);
+  });
+});
+
+describe('a node that does not answer', () => {
+  it.each([
+    ['drained* (not responding): [jdoe] DIMM swap : Not responding', true, false],
+    ['draining* (not responding): [jdoe] DIMM swap', true, false],
+    ['drained: [jdoe] DIMM swap : Not responding', false, false],
+    ['drained: [jdoe] why*', false, false],
+    ['idle* (not responding): [jdoe] DIMM swap', false, true],
+    ['mixed* (not responding)', false, true],
+    ['down* (not responding): Not responding', false, false],
+    ['down: [jdoe] PSU', false, false],
+    ['idle', false, false],
+  ])('%s', (text, drainSilent, onlySilent) => {
+    expect(isDrainSilent(text)).toBe(drainSilent);
+    expect(isOnlySilent(text)).toBe(onlySilent);
   });
 });

@@ -1,5 +1,14 @@
 import { Badge, KpiCard, KpiGrid } from '@sckyzo/cosmos-react';
-import { Activity, CircleCheck, CircleX, Cpu, CirclePause, Gpu, TriangleAlert } from 'lucide-react';
+import {
+  Activity,
+  CircleCheck,
+  CircleX,
+  Cpu,
+  CirclePause,
+  Gpu,
+  Hourglass,
+  TriangleAlert,
+} from 'lucide-react';
 import { useContext, useMemo } from 'react';
 import { MissingContext } from '../../app/site';
 import type { Snapshot } from '../../data/model';
@@ -62,6 +71,11 @@ export function Kpis() {
               <Badge intent="danger" size="sm" icon={CircleX}>
                 {counts.down} down
               </Badge>
+              {counts.resuming > 0 && (
+                <Badge intent="neutral" size="sm" icon={Hourglass}>
+                  {counts.resuming} resuming
+                </Badge>
+              )}
             </span>
           ) : undefined
         }

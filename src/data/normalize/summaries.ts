@@ -73,10 +73,16 @@ function slurmWord(text: string): { state: string; base: string } {
   return { state, base: state.replace(/[*~#%$@^!-]+$/, '').split('+')[0] };
 }
 
-export function slurmOf(text: string): SlurmState {
+/** Slurm hears nothing from the node: sinfo ends its state with `*`. */
+const isSilent = (state: string) => state.endsWith('*');
+
+/** The state that the text alone gives: `slurmNodeOf` tells a node just resumed from one that is down. */
+export function slurmOf(text: string): Exclude<SlurmState, 'resuming'> {
   const { state, base } = slurmWord(text);
-  if (state.endsWith('*') || SLURM_ERROR.includes(base)) return 'down';
+  if (SLURM_ERROR.includes(base)) return 'down';
+  // Someone drained it: it stays so when it stops answering, though Slurm marks it down as well.
   if (SLURM_MAINTENANCE.includes(base)) return 'drain';
+  if (isSilent(state)) return 'down';
   if (base === 'mixed') return 'mix';
   if (base === 'allocated' || base === 'completing') return 'alloc';
   // idle, and the states that take no CPU (reserved, planned, unknown…): the Slurm pack state
@@ -87,6 +93,14 @@ export function slurmOf(text: string): SlurmState {
 /** Whether jobs still run on a drained node: Slurm says "draining" until the last one ends. */
 export const isDraining = (text: string): boolean =>
   slurmOf(text) === 'drain' && slurmWord(text).base === 'draining';
+
+/** Whether Slurm hears nothing from a node it drains: "drained* (not responding)". */
+export const isDrainSilent = (text: string): boolean =>
+  slurmOf(text) === 'drain' && isSilent(slurmWord(text).state);
+
+/** Whether a node is down for BBUI since it does not answer, and for nothing else: "idle*". */
+export const isOnlySilent = (text: string): boolean =>
+  slurmOf(text) === 'down' && !SLURM_ERROR.includes(slurmWord(text).base);
 
 /**
  * The tile of a pack, from its summary and its lists: unknown when one of them has a failure that

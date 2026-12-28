@@ -43,16 +43,20 @@ export const JOURNAL_CARD_MAX = 8;
 // Supervision's on_fail drain that worked.
 const ON_FAIL_DRAINED = 'on_fail exited with code 0';
 
+const isOnFailDrain = ({ src, kind, text }: ClusterEvent): boolean =>
+  src === 'supervision' && kind === 'Action' && text === ON_FAIL_DRAINED;
+
+/** `lastDrain` is the time of the newest of these events that is an on_fail drain. */
 function eventText(
   event: ClusterEvent,
-  { name, slurmReason, slurmReasonAt }: Pick<Host, 'name' | 'slurmReason' | 'slurmReasonAt'>
+  { name, slurmReason, slurmReasonAt }: Pick<Host, 'name' | 'slurmReason' | 'slurmReasonAt'>,
+  lastDrain: number
 ): string {
-  if (event.src !== 'supervision' || event.kind !== 'Action' || event.text !== ON_FAIL_DRAINED) {
-    return `${kindLabel(event.kind)}: ${event.text}`;
-  }
-  // Slurm's reason, when it was written by then and is still Supervision's.
+  if (!isOnFailDrain(event)) return `${kindLabel(event.kind)}: ${event.text}`;
+  // Slurm's reason, when it was written by then and is still Supervision's. One whose time is lost,
+  // since the node stopped answering, is of the last drain: each one writes over the reason.
   const reason =
-    slurmReasonAt !== null && slurmReasonAt <= event.ts && slurmReason.startsWith('[supervision]')
+    (slurmReasonAt ?? lastDrain) <= event.ts && slurmReason.startsWith('[supervision]')
       ? slurmReason
       : null;
   return reason === null ? `drained ${name} in Slurm` : `drained ${name} in Slurm: ${reason}`;
@@ -60,6 +64,7 @@ function eventText(
 
 /** A host's notes, logbook entries and events as one list, newest first. */
 export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events'>): JournalLine[] {
+  const lastDrain = Math.max(...events.filter(isOnFailDrain).map((e) => e.ts));
   const lines: JournalLine[] = [
     ...(detail.store?.notes ?? []).map((n): JournalLine => ({
       id: `note:${n.id}`,
@@ -83,7 +88,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
     ...events.map((e): JournalLine => ({
       id: `event:${e.id}`,
       source: e.src,
-      text: eventText(e, detail.host),
+      text: eventText(e, detail.host, lastDrain),
       by: e.user === e.src ? null : e.user,
       at: e.ts,
       set: null,

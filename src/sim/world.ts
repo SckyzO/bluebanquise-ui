@@ -31,6 +31,8 @@ export interface SlurmNode {
   drain: boolean;
   /** Down and not responding. */
   down: boolean;
+  /** When the slurmd registers after the last resume, ms since 1970; null with no resume. */
+  registersAt: number | null;
   /** As Slurm stores it: `[<user>] <reason>` for a drain asked by a user. */
   reason: string;
   /** When the reason was set, ms since 1970; null with no reason. */
@@ -373,6 +375,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
               jobs: [],
               drain: false,
               down: false,
+              registersAt: null,
               reason: '',
               reasonAt: null,
             },

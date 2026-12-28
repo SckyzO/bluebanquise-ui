@@ -5,6 +5,7 @@
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
 import type { ActionJob } from '../data/model';
+import { ownReason } from '../data/normalize/slurmNodes';
 import { drainFrom, type PlanInput } from '../data/plans';
 import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
 import { NO_FIELDS } from '../store/entries';
@@ -124,7 +125,8 @@ const passes = (h: SimHost) => Object.keys(h.sup.failed).length === 0 && !h.sup.
 function planNode(h: SimHost): PlanNode {
   return {
     maintenance: h.sup.maintenance,
-    drain: h.slurm?.drain === true ? h.slurm.reason : null,
+    // A node the plan drained is still its own once Slurm no longer hears it.
+    drain: h.slurm?.drain === true ? ownReason(h.slurm.reason) : null,
     passes: passes(h),
   };
 }

@@ -19,7 +19,7 @@ import {
   type LastData,
 } from './production';
 import { isStale as isOld } from './rules';
-import { SLURM_LOOKS } from './slurmLooks';
+import { NOT_RESPONDING, SLURM_LOOKS } from './slurmLooks';
 
 export type SystemId = 'supervision' | 'slurm' | 'power' | 'alerts';
 
@@ -195,14 +195,18 @@ function slurmState(
     const tail = host.slurmReasonAt === null ? '' : ` ${ago(host.slurmReasonAt)}`;
     const value = host.draining ? 'Draining' : SLURM_LOOKS.drain.label;
     const lead = by === null ? value : `By ${by}`;
-    const left = host.draining ? jobsLeft(running) : null;
-    return say('warning', value, `${lead}${tail}${because}`, left);
+    const more = [
+      ...(host.draining ? [jobsLeft(running)] : []),
+      ...(host.notResponding ? [NOT_RESPONDING] : []),
+    ].join(' · ');
+    return say('warning', value, `${lead}${tail}${because}`, more === '' ? null : more);
   }
   if (host.slurm === 'down') {
     const since = host.slurmReasonAt === null ? '' : ` since ${when(host.slurmReasonAt)}`;
     return say('danger', SLURM_LOOKS.down.label, `Down${since}${because}`);
   }
   const look = SLURM_LOOKS[host.slurm];
+  if (host.slurm === 'resuming') return say('warning', look.label, look.text);
   if (SLURM_UP.includes(host.slurm) && productionOf(input).state === 'out') {
     return say('warning', look.label, 'Not drained: new jobs can still start');
   }

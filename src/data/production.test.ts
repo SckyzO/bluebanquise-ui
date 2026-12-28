@@ -622,6 +622,22 @@ describe('productionSteps', () => {
     expect(stepOf(hostFixture('stale-slurm'), 'drain')?.stale?.pack).toBe('slurm');
   });
 
+  it('a node just resumed has its Drain done and waits at Resume, clear of Supervision or not', () => {
+    const waits = {
+      state: 'blocked',
+      blockedBy: 'Waiting for its slurmd to answer.',
+      waits: true,
+    };
+    const failing = withHost('c330', { slurm: 'resuming' });
+    expect(stepOf(failing, 'drain')?.state).toBe('done');
+    expect(stepOf(failing, 'resume')).toMatchObject(waits);
+    const clear = bend(hostFixture('c017'), {
+      ok: true,
+      host: { slurm: 'resuming', latched: false },
+    });
+    expect(stepOf(clear, 'resume')).toMatchObject(waits);
+  });
+
   it('a node outside Slurm has four steps, with no Drain and no Resume', () => {
     expect(productionSteps(hostFixture('io01')).map((s) => s.id)).toEqual([
       'record',

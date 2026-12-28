@@ -30,6 +30,7 @@ const host = (name: string, over: Partial<Host> = {}): Host => ({
   power: 'on',
   slurm: null,
   draining: false,
+  notResponding: false,
   slurmReason: '',
   slurmReasonAt: null,
   partitions: [],
