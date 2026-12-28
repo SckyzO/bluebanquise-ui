@@ -1,1 +1,80 @@
 # Tests
+
+Before each commit:
+
+```bash
+make check
+```
+
+It runs the linter, the format check, the type check, the unit tests, the checks of the Makefile and of this wiki, then the build and its checks. If the packages are behind `pnpm-lock.yaml`, it installs them first. `make format` fixes what the format check finds.
+
+## Before a pull request
+
+Merge the latest `main` into your branch, then run what your change calls for. A change to Markdown files alone needs `make check` and `make docs`.
+
+| You changed                                                              | Run                                                                                                             |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Any code                                                                 | `make test-e2e` and `make test-e2e-image`: the pages in a browser, on the development server, then on the image |
+| `server/db/`, `server/store/` or `src/store/`                            | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                      |
+| `lab/`, `server/`, `src/sim/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md)                                                         |
+| The alert rules or the tools' configuration of the lab                   | `make lab-check` and `make lab-test-slow`                                                                       |
+| What the lab's packs answer                                              | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                           |
+| Code only, and no page must change                                       | `make test-screens`: every pixel, against `main`                                                                |
+| `wiki/`                                                                  | `make docs`, [below](#this-wiki)                                                                                |
+
+They all need `make build-image` and `make install` once, and none of them needs a free port of yours.
+
+`make test-screens` compares with `origin/main`, so run `git fetch` first. In a clone of your fork, add this repository as the remote `upstream`, run `git fetch upstream`, then `make test-screens SCREENS_BASE=upstream/main`. When it fails, the expected picture, the one it got and the difference are in `test-results/screens/run/`.
+
+Tests in a browser wait for something on the page, never for a fixed time.
+
+## The machine lock
+
+The heavy runs of one machine take turns: `make check`, the builds of images, and the tests in containers. The second one says that it waits, and starts when the first ends. Servers, such as `make dev` or `make lab-up`, do not hold the lock while they run.
+
+Run these targets as they are. Inside your own `flock` on the same file, a run would wait for itself, so it stops and says why. To make another heavy command take its turn:
+
+```bash
+flock /tmp/bbui-e2e.lock <command>
+```
+
+`E2E_LOCK=<path>` moves the file: `make check E2E_LOCK=$HOME/.bbui-e2e.lock`.
+
+A run stopped with Ctrl-C removes its containers. After a `kill -9`, the next run removes those of the browser and database tests.
+
+## This wiki
+
+```bash
+make docs-pictures   # the pictures, taken from the demo
+make docs            # the site, in dist-wiki/
+make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
+```
+
+The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock.
+
+`make docs` fails on a broken link or a missing picture. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki from the rest of the repository, the table of variables, the menu and the JSON examples.
+
+In a list, indent a block by 4 spaces. With less, the numbers start again at 1, and no check says so.
+
+## The CI
+
+GitHub runs these on each pull request to `main`, and again after the merge:
+
+- `make check`
+- `make image`
+- `make test-e2e-image`
+- `make test-pg`
+- `make docs`
+
+It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
+
+GitHub's machines are slower than most. If a unit test times out there and not on yours, run its file with less processor:
+
+```bash
+docker run --rm --cpus=0.45 -v "$PWD:/workspace" -w /workspace -u "$(id -u):$(id -g)" \
+  -e HOME=/home/node bluebanquise-ui-dev:latest pnpm vitest run <file>
+```
+
+## Releases
+
+I make the releases. A tag such as `v0.3.0`, the version in `package.json`, builds the image and pushes it to `ghcr.io/sckyzo/bluebanquise-ui` under that tag and under `latest`. Every tag moves `latest`, pre-releases included.
