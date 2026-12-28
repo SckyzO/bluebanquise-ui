@@ -15,7 +15,7 @@ import type { Clock } from './clock';
 import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
-import { createOverlap, duration, type Overlap } from './overlap';
+import { createOverlap, duration, RESEND_MS, type Overlap } from './overlap';
 import { createPoller, RETRY_MS } from './poller';
 
 const NAME = 'Loki';
@@ -140,7 +140,8 @@ export function createLoki({
     const goesOn =
       day !== null && day.role === role && day.askedAt <= clock.now() && day.lines.some(isOfToday);
     if (day === null || !goesOn) {
-      const overlap = createOverlap(clock, DAY_MS);
+      // Loki may be down and back between two questions, and nothing would say so.
+      const overlap = createOverlap(clock, { reachMs: DAY_MS, lateMs: RESEND_MS });
       day = { role, overlap, askedAt: 0, lines: [], holeAt: -Infinity };
     }
     day.askedAt = clock.now();

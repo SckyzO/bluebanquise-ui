@@ -3,7 +3,9 @@ import { LOG_QUERY_LIMIT } from '../data/logQuery';
 import { createOverlap } from './overlap';
 
 const SECOND = 1_000;
-const DAY = 24 * 3_600 * SECOND;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const AT = Date.parse('2026-12-28T10:00:00Z');
 /** A line written `ms` after AT. */
 const line = (id: string, ms: number) => ({ id, ts: AT + ms });
@@ -11,9 +13,9 @@ const lines = (n: number, from: number) =>
   Array.from({ length: n }, (_, i) => line(`${from + i}`, from + i));
 
 /** An overlap that begins at AT, on a clock that `pass` moves. */
-function setup(reachMs?: number) {
+function setup(options?: Parameters<typeof createOverlap>[1]) {
   let now = AT;
-  const overlap = createOverlap({ now: () => now }, reachMs);
+  const overlap = createOverlap({ now: () => now }, options);
   const pass = (ms: number) => (now += ms);
   /** One round of one question, answered at once; the ids that are new, and `more`. */
   function round(answer: { id: string; ts: number }[]) {
@@ -40,11 +42,19 @@ describe('how far back a question goes', () => {
   });
 
   it('is what it is told for the first round alone', () => {
-    const { overlap, pass, round } = setup(DAY);
-    expect(overlap.round().since()).toBe('86400s');
+    const { overlap, pass, round } = setup({ reachMs: DAY });
     round([]);
     pass(30 * SECOND);
     expect(overlap.round().since()).toBe('40s');
+    expect(setup({ reachMs: DAY }).overlap.round().since()).toBe('86400s');
+  });
+
+  it('takes in the lines as late as it is told', () => {
+    const { pass, round, overlap } = setup({ lateMs: 5 * MINUTE });
+    round([line('new', 0)]);
+    pass(30 * SECOND);
+    expect(overlap.round().since()).toBe('330s');
+    expect(round([line('late', -4 * MINUTE), line('new', 0)]).added).toEqual(['late']);
   });
 
   it('is 10 s at least when the clock was set back', () => {
@@ -75,6 +85,124 @@ describe('how far back a question goes', () => {
     expect(cut.since()).toBe('2592000s');
     expect(whole.end([[]]).more).toBe(false);
     expect(cut.end([[]]).more).toBe(true);
+  });
+});
+
+describe('after a silence', () => {
+  /** Answers every 5 s, for as long as told; how far back each question went, in seconds. */
+  function answered(site: ReturnType<typeof setup>, ms: number, tripMs = 0) {
+    const sinces: number[] = [];
+    for (let passed = 0; passed < ms; passed += 5 * SECOND + tripMs) {
+      site.pass(5 * SECOND);
+      const round = site.overlap.round();
+      sinces.push(parseInt(round.since()));
+      site.pass(tripMs);
+      round.end([[]]);
+    }
+    return sinces;
+  }
+  /** Rounds that get no answer, every 30 s. */
+  function silent({ overlap, pass }: ReturnType<typeof setup>, ms: number) {
+    for (let passed = 0; passed < ms; passed += 30 * SECOND) {
+      pass(30 * SECOND);
+      overlap.round().since();
+    }
+  }
+
+  it('goes back to before it for 5 min 30, then no longer', () => {
+    const site = setup();
+    answered(site, MINUTE);
+    silent(site, 2 * MINUTE);
+    const sinces = answered(site, HOUR);
+    // The first answer comes 125 s after the last one, and holds for 66 more.
+    expect(sinces[0]).toBe(135);
+    expect(sinces[66]).toBe(135 + 330);
+    expect(sinces.slice(67)).toEqual(Array(sinces.length - 67).fill(15));
+  });
+
+  it('gives a line that comes late once, as old as the silence', () => {
+    const site = setup();
+    site.round([line('a', 0)]);
+    silent(site, 2 * MINUTE);
+    const b = line('b', 2 * MINUTE);
+    expect(site.round([line('a', 0), b]).added).toEqual(['b']);
+    site.pass(5 * MINUTE);
+    const late = line('late', 20 * SECOND);
+    const c = line('c', 7 * MINUTE);
+    expect(site.round([line('a', 0), late, b, c]).added).toEqual(['late', 'c']);
+    site.pass(5 * SECOND);
+    expect(site.round([line('a', 0), late, b, c]).added).toEqual([]);
+  });
+
+  it('starts the 5 min 30 again at a second one, from the same place', () => {
+    const site = setup();
+    answered(site, MINUTE);
+    silent(site, 2 * MINUTE);
+    answered(site, 5 * MINUTE);
+    silent(site, MINUTE);
+    const sinces = answered(site, HOUR);
+    expect(sinces[0]).toBe(2 * 60 + 5 * 60 + 60 + 5 + 10);
+    expect(sinces[66]).toBe(sinces[0]! + 330);
+    expect(sinces[67]).toBe(15);
+  });
+
+  it('goes back an hour and a half at most when it never lasts', () => {
+    const site = setup();
+    let most = 0;
+    for (let i = 0; i < 8 * 60; i++) {
+      silent(site, 30 * SECOND);
+      most = Math.max(most, ...answered(site, 30 * SECOND));
+    }
+    expect(most).toBeGreaterThan(10 * 60);
+    expect(most).toBeLessThan(90 * 60);
+    expect(answered(site, HOUR).at(-1)).toBe(15);
+  });
+
+  it('is the same after an answer that took more than 5 s, and never goes back further', () => {
+    const quick = setup();
+    expect(new Set(answered(quick, HOUR, 5 * SECOND))).toEqual(new Set([15, 20]));
+    const once = setup();
+    answered(once, 6 * SECOND, 6 * SECOND);
+    const sinces = answered(once, HOUR);
+    expect(sinces[1]).toBeGreaterThan(20);
+    expect(sinces.at(-1)).toBe(15);
+    // A Loki that is always slow.
+    expect(Math.max(...answered(setup(), 8 * HOUR, 6 * SECOND))).toBeLessThan(6 * 60);
+  });
+
+  it('is the same after a slow answer to the first question of a round', () => {
+    const { overlap, pass } = setup();
+    pass(MINUTE);
+    const round = overlap.round();
+    round.since();
+    pass(6 * SECOND);
+    round.since();
+    round.end([[], []]);
+    expect(overlap.round().since()).toBe('76s');
+  });
+
+  it('does not count the wait for its turn', () => {
+    const { overlap, pass } = setup();
+    pass(MINUTE);
+    const round = overlap.round();
+    pass(20 * SECOND);
+    round.since();
+    round.end([[]]);
+    pass(5 * MINUTE);
+    // From the start of that round, not from before.
+    expect(overlap.round().since()).toBe('330s');
+  });
+
+  it('is over once the clock was set back, which says that there may be more', () => {
+    const site = setup();
+    answered(site, MINUTE);
+    silent(site, MINUTE);
+    answered(site, 5 * SECOND);
+    site.pass(-HOUR);
+    const back = site.overlap.round();
+    back.since();
+    expect(back.end([[]]).more).toBe(true);
+    expect(new Set(answered(site, HOUR + 5 * MINUTE))).toEqual(new Set([15]));
   });
 });
 

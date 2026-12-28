@@ -14,11 +14,14 @@ const queryKey = (q: LogQuery | null) =>
 /** How long after a failure the source is asked again. */
 const RETRY_MS = 30_000;
 
-/** `view` and the lines of `more` whose id it does not hold, the newest `MAX_LINES`. */
+/**
+ * `view` and the lines of `more` whose id it does not hold, the newest `MAX_LINES`, oldest first: a
+ * line can come long after those written after it.
+ */
 function append(view: LogLine[], more: LogLine[]): LogLine[] {
   const held = new Set(view.map((l) => l.id));
   const added = more.filter((l) => !held.has(l.id));
-  return [...view, ...added].slice(-MAX_LINES);
+  return [...view, ...added].sort((a, b) => a.ts - b.ts).slice(-MAX_LINES);
 }
 
 type View = {
@@ -131,7 +134,7 @@ export function useLogs(
         onLines(delivered, more) {
           if (signal.aborted) return;
           if (!answered) {
-            early = [...early, ...delivered].slice(-MAX_LINES);
+            early = append(early, delivered);
             return;
           }
           const added = delivered.filter((l) => !given.has(l.id));

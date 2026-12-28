@@ -270,6 +270,14 @@ describe('units', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('are asked again once the clock was set back', async () => {
+    const { loki, asked } = setup(() => found);
+    await loki.units(NEVER);
+    vi.setSystemTime(START - 10 * MINUTE);
+    await loki.units(NEVER);
+    expect(asked).toHaveLength(2);
+  });
+
   it('are asked once by two pages that open together', async () => {
     const { loki, asked } = setup(() => found);
     const both = await Promise.all([loki.units(NEVER), loki.units(NEVER)]);
@@ -464,8 +472,55 @@ describe('tail', () => {
     await pass(5 * SECOND);
     loki = answer;
     await pass(35 * SECOND);
-    // The answers at 5 s and 45 s, the failures at 10 s and 15 s.
-    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '15s', '20s', '50s', '15s']);
+    // The answers at 5 s, 45 s and 50 s, the failures at 10 s and 15 s.
+    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '15s', '20s', '50s', '55s']);
+  });
+
+  it.each([MINUTE, 5 * MINUTE])(
+    'gives once the lines of an outage of 2 min that reach Loki %i ms after it',
+    async (lateMs) => {
+      const { write, answer } = store();
+      let loki: (asked: Asked) => unknown = answer;
+      const { follow, asked, deliveries, errors } = followed((q) => loki(q));
+      follow();
+      write('before');
+      await pass(MINUTE);
+      loki = down;
+      await pass(2 * MINUTE);
+      loki = answer;
+      await pass(30 * SECOND);
+      write('after');
+      await pass(lateMs - 30 * SECOND);
+      // Alloy sends what it kept.
+      write('first', START + 62 * SECOND);
+      write('last', START + 150 * SECOND);
+      await pass(60 * MINUTE);
+      expect(deliveries).toEqual([
+        { texts: ['before'], more: false },
+        { texts: ['after'], more: false },
+        { texts: ['first', 'last'], more: false },
+      ]);
+      expect(errors).toEqual([DOWN, null]);
+      expect(asked.at(-1)!.query.since).toBe('15s');
+    }
+  );
+
+  it('gives once the lines that two questions missed on their long way to Loki', async () => {
+    const { write, answer } = store();
+    let tripMs = 0;
+    // Loki reads `since` when the question comes.
+    const { follow, texts } = followed(async (asked) => {
+      await new Promise((resolve) => setTimeout(resolve, tripMs));
+      return answer(asked);
+    });
+    follow();
+    await pass(6 * SECOND);
+    write('missed', Date.now());
+    tripMs = 25 * SECOND;
+    await pass(40 * SECOND);
+    tripMs = 0;
+    await pass(MINUTE);
+    expect(texts()).toEqual(['missed']);
   });
 
   it('reaches back to the call after a wait for its turn', async () => {
@@ -836,7 +891,7 @@ describe('audit', () => {
     };
   }
 
-  it('asks for the lines of a day, then from 10 s before the last question', async () => {
+  it('asks for the lines of a day, then from 5 min 30 before the last question', async () => {
     const { read, write, asked } = audited();
     write('old', START - DAY - MINUTE);
     write('a', START - HOUR);
@@ -847,7 +902,7 @@ describe('audit', () => {
     const query = '{job="syslog", app=~"bluebanquise-.*-api"} |= "AUDIT"';
     expect(asked).toEqual([
       { path: LINES, query: { query, since: FIRST, limit: '1000' } },
-      { path: LINES, query: { query, since: '40s', limit: '1000' } },
+      { path: LINES, query: { query, since: '360s', limit: '1000' } },
     ]);
   });
 
@@ -878,7 +933,7 @@ describe('audit', () => {
     expect((await read()).texts).toEqual(['b']);
     await pass(HOUR);
     expect((await read()).texts).toEqual([]);
-    expect(sinces()).toEqual([FIRST, '5410s', FIRST]);
+    expect(sinces()).toEqual([FIRST, '5730s', FIRST]);
   });
 
   it('reaches back over a question that failed', async () => {
@@ -891,7 +946,47 @@ describe('audit', () => {
     fail(false);
     await pass(30 * SECOND);
     expect((await read()).texts).toEqual(['a']);
-    expect(sinces()).toEqual([FIRST, '40s', '70s']);
+    expect(sinces()).toEqual([FIRST, '360s', '390s']);
+  });
+
+  it.each([MINUTE, 5 * MINUTE])(
+    'gives once an action of an outage that reaches Loki %i ms after it',
+    async (lateMs) => {
+      const { read, write, fail, sinces } = audited();
+      write('before', START - HOUR);
+      await read();
+      fail(true);
+      for (let i = 0; i < 4; i++) {
+        await pass(30 * SECOND);
+        await expect(read()).rejects.toThrow(DOWN);
+      }
+      fail(false);
+      const written = START + 20 * SECOND;
+      const every30s = async (ms: number) => {
+        let texts: string[] = [];
+        for (let passed = 0; passed < ms; passed += 30 * SECOND) {
+          await pass(30 * SECOND);
+          ({ texts } = await read());
+        }
+        return texts;
+      };
+      expect(await every30s(lateMs)).toEqual(['before']);
+      write('drain', written);
+      expect(await every30s(30 * SECOND)).toEqual(['before', 'drain']);
+      expect(await every30s(HOUR - 10 * MINUTE)).toEqual(['before', 'drain']);
+      expect(sinces().at(-1)).toBe('360s');
+    }
+  );
+
+  it('gives an action that comes late after an outage between two questions', async () => {
+    const { read, write } = audited();
+    write('before', START - HOUR);
+    await read();
+    await pass(30 * SECOND);
+    await read();
+    write('restart', START + 5 * SECOND);
+    await pass(30 * SECOND);
+    expect((await read()).texts).toEqual(['before', 'restart']);
   });
 
   it('leaves no hole behind a full answer, and says so until it has a whole day', async () => {

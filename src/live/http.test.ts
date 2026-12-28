@@ -150,6 +150,14 @@ describe('an answer', () => {
       });
     });
 
+    it('gives the status alone of another refusal than a 400', async () => {
+      const { read } = setup(() => new Response('too many outstanding requests', { status: 500 }));
+      await expect(read(ALERTS, undefined, { plainErrors: true })).rejects.toMatchObject({
+        kind: 'unreadable',
+        message: 'Prometheus answered HTTP 500.',
+      });
+    });
+
     it.each([
       ['its only line', 'parse error at line 1, col 7: unexpected }\n'],
       ['its first line', '\r\nparse error at line 1, col 7: unexpected }\r\nmore\n'],

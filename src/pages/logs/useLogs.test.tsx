@@ -122,6 +122,40 @@ describe('useLogs', () => {
     expect(result.current.lines.at(-1)?.id).toBe(`l${MAX_LINES}`);
   });
 
+  it('puts a line that comes late at its time, after those of the same time', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    f.push(0, [line(7)]);
+    f.push(0, [line(4)]);
+    await f.answer(0, [line(1), line(5)]);
+    f.push(0, [{ ...line(5), id: 'same time' }, line(8)]);
+    f.push(0, [line(3), line(6)]);
+    expect(result.current.lines.map((l) => l.id)).toEqual(
+      'l1,l3,l4,l5,same time,l6,l7,l8'.split(',')
+    );
+  });
+
+  it('keeps the newest MAX_LINES by their time, before the answer too', async () => {
+    const f = fake();
+    const { result } = setup(f);
+    const full = Array.from({ length: MAX_LINES }, (_, i) => line(i + 10));
+    f.push(0, full);
+    f.push(0, [line(1)]);
+    await f.answer(0, []);
+    expect(result.current.lines).toEqual(full);
+    f.push(0, [line(2)]);
+    expect(result.current.lines).toEqual(full);
+  });
+
+  it('counts while paused a line that comes late', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1), line(5)]);
+    rerender({ q: query, paused: true });
+    f.push(0, [line(3)]);
+    expect(result.current.fresh).toBe(1);
+  });
+
   it('starts the tail before the query and keeps a line that arrives before the answer, once', async () => {
     const f = fake();
     const { result } = setup(f);
