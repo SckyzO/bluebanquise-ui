@@ -205,6 +205,17 @@ describe('impactOf', () => {
     expect(impactOf(key, names, snapshot)).toEqual(lines);
   });
 
+  it.each<[string[], string]>([
+    [['c401'], 'No job listed on this node.'],
+    [['c303', 'c401'], 'No job listed on these nodes.'],
+    [['c001', 'c401'], 'Kills 2 running jobs of 2 users.'],
+  ])('does not say that no job runs on a draining node: %j', (names, text) => {
+    const draining = node('c401', { slurm: 'drain', draining: true });
+    const s = { ...snapshot, hosts: [...hosts, draining] };
+    expect(impactOf('powerOff', names, s)).toEqual([info(text)]);
+    expect(impactOf('powerReset', names, s)).toEqual([info(text)]);
+  });
+
   it('says it is the one job, for one job of one user', () => {
     expect(
       impactOf('drain', ['c004', 'c900'], {

@@ -280,10 +280,12 @@ export function impactOf(
       const running = runningJobs(hosts, s);
       if (running === null) return [line(jobsNotKnown(hosts))];
       const jobs = jobsText(hosts, running);
+      // Slurm says that jobs still run on a draining node, whatever the list has.
+      const none = nodes.some((h) => h.draining) ? 'No job listed' : 'No job runs';
       return [
         line(
           jobs === null
-            ? `No job runs on ${said(hosts, 'this node', 'these nodes')}.`
+            ? `${none} on ${said(hosts, 'this node', 'these nodes')}.`
             : `Kills ${jobs}.`
         ),
       ];
