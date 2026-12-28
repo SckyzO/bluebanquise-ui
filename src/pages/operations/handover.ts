@@ -104,7 +104,7 @@ export function handoverText(
   canRead: boolean,
   now: number,
   timeZone: string | undefined,
-  can: Pick<Can, 'store' | 'actions'>,
+  can: Pick<Can, 'actions'>,
   missing: Missing | null
 ): HandoverText {
   const { since, fromVisit } = handover;

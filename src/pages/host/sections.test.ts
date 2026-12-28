@@ -120,10 +120,9 @@ describe('the host sections', () => {
   });
 
   it('sectionTitle is the host, then a middle dot and the label on a sub-page', () => {
-    expect(sectionTitle('c017', undefined, true)).toBe('c017');
-    expect(sectionTitle('c017', 'logs', true)).toBe('c017 · Logs');
-    expect(sectionTitle('c017', 'journal', true)).toBe('c017 · Journal');
-    expect(sectionTitle('c017', 'journal', false)).toBe('c017 · Events');
-    expect(sectionTitle('c017', 'nope', true)).toBe('c017');
+    expect(sectionTitle('c017', undefined)).toBe('c017');
+    expect(sectionTitle('c017', 'logs')).toBe('c017 · Logs');
+    expect(sectionTitle('c017', 'journal')).toBe('c017 · Journal');
+    expect(sectionTitle('c017', 'nope')).toBe('c017');
   });
 });

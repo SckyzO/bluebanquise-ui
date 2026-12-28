@@ -33,7 +33,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { PROBE_TOOLTIP, menuLabel, type NodeActionKey } from '../actionAsks';
 import { OperatorButton } from '../OperatorButton';
 import { NO_NODE_CHECKED } from './guards';
-import { handleCount, menuItems, servesGroups, type MenuGroup, type MenuItem } from './menuItems';
+import { handleCount, menuItems, type MenuGroup, type MenuItem } from './menuItems';
 import { useNodeAction } from './useNodeAction';
 
 // Each item has the icon of its action in the menus and the Back to production card.
@@ -260,7 +260,7 @@ export function NodeMenus({
       >
         {probing ? 'Probing…' : menuLabel('probe')}
       </OperatorButton>
-      {servesGroups(POWER_GROUPS, can) && (
+      {can.actions && (
         <Menu>
           <TriggerTooltip none={none} content={POWER_TOOLTIP}>
             <Menu.Trigger ref={powerTrigger} variant="secondary" icon={Power} disabled={none}>
@@ -282,40 +282,38 @@ export function NodeMenus({
           </Menu.Content>
         </Menu>
       )}
-      {servesGroups(ACTION_GROUPS, can) && (
-        <Menu>
-          <TriggerTooltip none={none} content={does + toHandle}>
-            <Menu.Trigger
-              ref={actionsTrigger}
-              variant="secondary"
-              icon={Ellipsis}
-              disabled={none}
-              aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
-            >
-              Actions{' '}
-              {/* The mockup's filled counter. The space keeps it a word apart: "Actions 2". */}
-              {n > 0 && (
-                <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
-                  {n}
-                </Badge>
-              )}
-            </Menu.Trigger>
-          </TriggerTooltip>
-          {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
-          <Menu.Content
-            aria-label="Host actions"
-            width="w-[27rem]"
-            className="max-w-[calc(100vw-1rem)]"
+      <Menu>
+        <TriggerTooltip none={none} content={does + toHandle}>
+          <Menu.Trigger
+            ref={actionsTrigger}
+            variant="secondary"
+            icon={Ellipsis}
+            disabled={none}
+            aria-label={n > 0 ? `Actions, ${n} to handle` : 'Actions'}
           >
-            <MenuGroups
-              items={items}
-              groups={ACTION_GROUPS}
-              total={total}
-              onPick={(item) => onOpen(item, actionsTrigger)}
-            />
-          </Menu.Content>
-        </Menu>
-      )}
+            Actions{' '}
+            {/* The mockup's filled counter. The space keeps it a word apart: "Actions 2". */}
+            {n > 0 && (
+              <Badge size="sm" intent="brand" appearance="solid" className="ms-2">
+                {n}
+              </Badge>
+            )}
+          </Menu.Trigger>
+        </TriggerTooltip>
+        {/* The mockup's width, so that each description holds on one line; never past a phone's. */}
+        <Menu.Content
+          aria-label="Host actions"
+          width="w-[27rem]"
+          className="max-w-[calc(100vw-1rem)]"
+        >
+          <MenuGroups
+            items={items}
+            groups={ACTION_GROUPS}
+            total={total}
+            onPick={(item) => onOpen(item, actionsTrigger)}
+          />
+        </Menu.Content>
+      </Menu>
     </>
   );
 }

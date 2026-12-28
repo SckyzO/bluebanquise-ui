@@ -15,7 +15,7 @@ import { holds } from '../../data/normalize/parts';
 import { isInstalled } from '../../data/packs';
 import { inMaintenance, MAINTENANCE_MAX } from '../../data/production';
 import { isStale } from '../../data/rules';
-import { useSnapshot, useSource, type Can } from '../../data/source';
+import { useSnapshot, useSource } from '../../data/source';
 import { backRowsOf, hostsInItems } from './backToday';
 import { sinceOf } from './handover';
 import { hostlessFiring, itemsOf } from './issues';
@@ -156,11 +156,7 @@ function staleOf({ sources, reads, now }: Snapshot): StalePack[] {
  * that is old keeps its claims. The banner over the page names a store that has gone silent
  * (`isQuiet`), not one that refuses the read.
  */
-function waitingOf(
-  { reads }: Snapshot,
-  stale: readonly StalePack[],
-  can: Pick<Can, 'store'>
-): Waiting {
+function waitingOf({ reads }: Snapshot, stale: readonly StalePack[]): Waiting {
   const missing = (pack: StalePack['pack'], read: ReadState): Missing | null => {
     const one = stale.find((s) => s.pack === pack);
     return one === undefined ? null : { read, source: NOW_SOURCE_NAMES[pack], since: one.since };
@@ -173,7 +169,7 @@ function waitingOf(
     missing('alertmanager', reads.alerts) ??
     supervision ??
     missing('slurm', reads.slurmSummary);
-  const store = waitingForStore(can, reads);
+  const store = waitingForStore(reads);
   const byStage = issues ?? (store && { ...store, since: null });
   return { detected: byStage, taken: byStage, maintenance: hosts ?? supervision };
 }
@@ -241,7 +237,7 @@ export function useOperations(
       details,
       hostless: snapshot.reads.inventory.asOf === null ? 0 : hostlessFiring(snapshot),
       stale,
-      waiting: waitingOf(snapshot, stale, can),
+      waiting: waitingOf(snapshot, stale),
       // A viewer sees who and why of none.
       tooMany: canRead ? tooManyOf(snapshot, details) : null,
     };

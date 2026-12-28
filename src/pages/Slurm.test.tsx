@@ -263,7 +263,7 @@ describe('the tables', () => {
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
   });
 
-  it('on a source that only reads: no form, no Resume, and the map opens the host page', () => {
+  it('on a source with no action: no form, no Resume, and the map opens the host page', () => {
     renderSlurm({}, undefined, undefined, 'jdoe', CAN_NOTHING);
     expect(screen.queryByLabelText('Nodes')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();

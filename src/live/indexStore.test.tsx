@@ -121,11 +121,10 @@ function hold({ answers }: Site, path: string) {
   };
 }
 
-it('has the store, and no plan nor action on the site', () => {
+it('has no plan nor action on the site', () => {
   expect(liveSite().source.can).toEqual({
     actions: false,
     silences: false,
-    store: true,
     plans: false,
     routing: false,
   });

@@ -39,11 +39,11 @@ function useCanWriteNow(): RefObject<boolean> {
 
 /**
  * Runs a write to BBUI's store through one gate, as `useRunAction` does for the packs: a role that
- * lost the right to write, or a source without a store, sends nothing, even from a handler made
- * before the role changed. Nor does a second call while the first is under way. On success it says
- * `done` in a toast; a write that fails says why in a toast instead (`sayFailure`): one the store
- * refuses (a text it does not take, an unknown host) changes nothing. Once the component has gone,
- * only a failure is said, unless the write is a form's (`useFormWrite`).
+ * lost the right to write sends nothing, even from a handler made before the role changed. Nor does
+ * a second call while the first is under way. On success it says `done` in a toast; a write that
+ * fails says why in a toast instead (`sayFailure`): one the store refuses (a text it does not take,
+ * an unknown host) changes nothing. Once the component has gone, only a failure is said, unless the
+ * write is a form's (`useFormWrite`).
  */
 export function useStoreWrite(): StoreWrite {
   return useGate(false);

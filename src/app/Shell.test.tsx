@@ -134,16 +134,12 @@ describe('the Shell and the store', () => {
     expect(report).toHaveBeenCalled();
   });
 
-  it.each([
-    ['reports them with no Director, for an operator on a source with a store', false, true, true],
-    ['reports nothing on a source without a store, with a Director', true, false, false],
-    ['reports nothing on a source without a store, with none', false, false, false],
-  ])('%s', (_, withDirector, store, reported) => {
+  it('reports them with no Director too, for an operator', () => {
     const real = createSimulatorSource();
     const reportFirstSeen = vi.fn(() => Promise.resolve());
     const source = {
       ...real,
-      can: { ...CAN_NOTHING, store },
+      can: CAN_NOTHING,
       store: { ...real.store, reportFirstSeen },
     };
     const session: Session = {
@@ -157,7 +153,7 @@ describe('the Shell and the store', () => {
     };
     render(
       <DataSourceProvider source={source}>
-        <DirectorProvider director={withDirector ? real.director : null}>
+        <DirectorProvider director={null}>
           <App
             router={router('/profile')}
             loaded={{ config: DEFAULT_CONFIG, warning: null }}
@@ -167,7 +163,7 @@ describe('the Shell and the store', () => {
       </DataSourceProvider>
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument();
-    expect(reportFirstSeen.mock.calls.length > 0).toBe(reported);
+    expect(reportFirstSeen).toHaveBeenCalled();
   });
 
   // What Profile sets stays in the browser.

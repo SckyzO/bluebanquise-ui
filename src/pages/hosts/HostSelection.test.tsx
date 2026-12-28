@@ -7,7 +7,7 @@ import { AppLink } from '../../app/AppLink';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { dialogSource, names } from '../../components/actions/fixtures/dialog';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Host, Snapshot } from '../../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { setWindowWidth } from '../../test-window';
@@ -121,8 +121,8 @@ describe('the boxes of the hosts', () => {
     expect(count()).toBeNull();
   });
 
-  it('are there on a source that has its store alone', async () => {
-    await open({ can: CAN_STORE });
+  it('are there on a source with no action, for a note', async () => {
+    await open({ can: CAN_NOTHING });
     tick('c145');
     expect(bar().queryByRole('button', { name: 'Power' })).toBeNull();
     expect(bar().queryByRole('button', { name: 'Probe now' })).toBeNull();
@@ -131,11 +131,8 @@ describe('the boxes of the hosts', () => {
     expect(screen.getByRole('menuitem', { name: /^Add note…/ })).toBeEnabled();
   });
 
-  it.each([
-    ['a viewer', 'viewer', CAN_ALL],
-    ['an admin on a source that only reads', 'admin', CAN_NOTHING],
-  ] as const)('are not for %s', async (_, role, can) => {
-    await open({ role, can });
+  it('are not for a viewer', async () => {
+    await open({ role: 'viewer' });
     expect(bodyRows()).toHaveLength(50);
     expect(screen.queryByRole('checkbox')).toBeNull();
   });

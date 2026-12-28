@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, DEFAULT_OPERATIONS } from '../../config';
-import { CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { ClusterEvent, HostDetail } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
 import { noUpdateText } from './age';
@@ -182,7 +182,7 @@ describe('before the board of the store has answered', () => {
       ],
       snapshot: { ...base, reads: { ...base.reads, board: BOARD_UNREAD } },
       details: new Map<string, HostDetail>([['c220', known.detail]]),
-      can: CAN_STORE,
+      can: CAN_NOTHING,
       ...over,
     });
 
@@ -222,17 +222,6 @@ describe('before the board of the store has answered', () => {
     const [row] = stagesOf(inputWith({ items: [makeItem()], snapshot })).rows;
     // The store may have a newer one: nothing says that there is none.
     expect(row.lastUpdate).toEqual({ kind: 'unknown' });
-  });
-
-  it('changes nothing on a source without a store, whose board is never asked for', () => {
-    const details = new Map<string, HostDetail>([['c220', { ...known.detail, store: null }]]);
-    const without = stagesOf(inputWith({ can: CAN_NOTHING, details }));
-    const answered = stagesOf(inputWith({ can: CAN_NOTHING, details, snapshot: base }));
-    expect(without).toEqual(answered);
-    expect(rowOf(without.rows, 'c001')).toMatchObject({
-      who: { unknown: false },
-      lastUpdate: null,
-    });
   });
 });
 
@@ -461,7 +450,7 @@ describe('ready to finish', () => {
           ],
           snapshot: makeSnapshot({ hosts: of.map((n) => n.host) }),
           details: new Map<string, HostDetail>(of.map((n) => [n.host.name, n.detail])),
-          can: CAN_STORE,
+          can: CAN_NOTHING,
         })
       ).rows[0]!;
     expect(rowOn(written, none!).lastUpdate).toEqual({ kind: 'ready', ready: 1, total: 2 });
@@ -492,7 +481,7 @@ describe('ready to finish', () => {
             ['c220', ready.detail],
             ['c221', { ...detail, host, ...over }],
           ]),
-          can: CAN_STORE,
+          can: CAN_NOTHING,
         })
       );
     const { counters, rows } = stagesWith(unread);
@@ -515,7 +504,7 @@ describe('ready to finish', () => {
           items: [makeItem({ hosts, kind: 'maintenance', startIsFallback: true })],
           snapshot: makeSnapshot({ hosts: past.map((n) => n.host) }),
           details: new Map<string, HostDetail>(past.map((n) => [n.host.name, n.detail])),
-          can: CAN_STORE,
+          can: CAN_NOTHING,
         })
       ).rows[0]!;
     expect(rowOf(['c220'])).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
@@ -556,7 +545,7 @@ describe('ready to finish', () => {
             host.name === unread ? { ...detail, supervision: null } : detail,
           ])
         ),
-        can: CAN_STORE,
+        can: CAN_NOTHING,
       })
     );
   };

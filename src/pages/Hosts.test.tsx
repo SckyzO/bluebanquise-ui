@@ -393,7 +393,7 @@ describe('the tabs and the group filter', () => {
     }
   );
 
-  it('gives an operator the links, the tabs and the group filter on a source that only reads', async () => {
+  it('gives an operator the links, the tabs and the group filter on a source with no action', async () => {
     const held = heldGroups();
     renderHosts('/hosts?group=rack_g03', 'operator', { ...held.source, can: CAN_NOTHING });
     await held.answer();

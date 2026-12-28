@@ -349,35 +349,23 @@ describe('NodeMenus', () => {
     expect(packs.probe).not.toHaveBeenCalled();
   });
 
-  it.each<Role>(['viewer', 'operator', 'admin'])(
-    'draws nothing for a %s when the source can only be read, with a node checked or none',
-    (role) => {
-      mount((host) => [host('c017')], role, undefined, CAN_NOTHING);
-      expect(screen.queryByRole('button')).toBeNull();
-      cleanup();
-      mount(() => [], role, undefined, CAN_NOTHING);
-      expect(screen.queryByRole('button')).toBeNull();
-    }
-  );
-
   it.each([
     [['c017'], 'Writes in the journal of this host.'],
     [['c017', 'c018'], 'Writes in the journal of these 2 nodes.'],
   ])(
-    'says of %s that Actions writes in the journal when the source has its store alone',
+    'says of %s that Actions writes in the journal when the source has no action',
     (names, said) => {
-      const can = { ...CAN_NOTHING, store: true };
-      mount((host) => names.map(host), 'operator', undefined, can);
+      mount((host) => names.map(host), 'operator', undefined, CAN_NOTHING);
       expect(screen.getByRole('button')).toHaveAccessibleName('Actions');
       expect(screen.getByRole('button')).toHaveAccessibleDescription(said);
     }
   );
 
-  it('keeps the Actions menu alone when the source can only silence, disabled with no node', () => {
+  it('keeps the Actions menu alone on a source with the silences and no action, disabled with no node', () => {
     const can = { ...CAN_NOTHING, silences: true };
     mount((host) => [host('c017')], 'operator', undefined, can);
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expectItems(openActions(), ['Silence…', 'Expire silence…']);
+    expectItems(openActions(), ['Silence…', 'Expire silence…', 'Add note…']);
     cleanup();
     mount(() => [], 'operator', undefined, can);
     expect(screen.getAllByRole('button')).toEqual([

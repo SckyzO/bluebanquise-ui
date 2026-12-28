@@ -26,10 +26,10 @@ const FIELD: Record<Kind, { name: string; placeholder: string }> = {
  * (`NoteDialog`). A note is written here, checked as the store does. A logbook entry opens its
  * dialog with the text. The field keeps the text until the store has the note or the entry, so
  * Cancel or a refusal leaves it as it was, and then empties unless something else was typed
- * meanwhile. Nothing without a store.
+ * meanwhile.
  */
 export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenLogbook }) {
-  const { store, can } = useSource();
+  const { store } = useSource();
   const { user } = useRole();
   const [kind, setKind] = useState<Kind>('note');
   const [text, setText] = useState('');
@@ -58,7 +58,6 @@ export function JournalAdd({ host, onLogbook }: { host: string; onLogbook: OpenL
     if (focusIsLost() || form.current?.contains(document.activeElement)) field.current?.focus();
   };
 
-  if (!can.store) return null;
   return (
     <form ref={form} onSubmit={add} className="flex items-start gap-2">
       <Select

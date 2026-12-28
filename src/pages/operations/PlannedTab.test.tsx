@@ -8,7 +8,7 @@ import { setWindowWidth } from '../../test-window';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import { RoleContext, roleValue, type Role } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_ALL } from '../../data/fixtures/can';
 import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -692,24 +692,6 @@ describe('PlannedTab', () => {
     expect(within(drawer).getByRole('link', { name: 'c[033-064]' })).toBeInTheDocument();
     // A viewer opens no host page.
     expect(within(drawer).queryByRole('link', { name: 'c033' })).not.toBeInTheDocument();
-  });
-
-  it('on a source without a store, an operator reads a plan and its journal and changes nothing', async () => {
-    const id = seeded('rack r02 firmware');
-    const { source } = spiedSource(createWorld(NOW));
-    render(<PlannedTab />, {
-      wrapper: nowWrapper(
-        { ...source, can: CAN_NOTHING },
-        'operator',
-        `/operations?tab=planned&plan=${id}`
-      ),
-    });
-    const drawer = panel('rack r02 firmware');
-    expect(await within(drawer).findByRole('table', { name: 'Journal' })).toBeInTheDocument();
-    expect(within(drawer).getAllByRole('link', { name: 'c033' })).not.toHaveLength(0);
-    expect(within(drawer).queryByRole('button', { name: /^Cancel…|^End now…/ })).toBeNull();
-    // A click on a slot plans nothing.
-    expect(vi.mocked(EventCalendar).mock.lastCall![0].onSlotClick).toBeUndefined();
   });
 
   it('a role change closes the reason dialog and sends nothing', () => {

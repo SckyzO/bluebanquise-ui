@@ -18,7 +18,7 @@ import { focusMoved, othersOn, useClaim } from './claim';
 import { IssuePanel } from './IssuePanel';
 import { ItemsTable } from './ItemsTable';
 import { missingTitle } from './missing';
-import { nowGroups, nowParams, nowStages, type NowFilters } from './params';
+import { nowParams, nowStages, type NowFilters } from './params';
 import { rowHolding } from './rowFocus';
 import { filterRows, whoCounts } from './rows';
 import { StageCounters } from './StageCounters';
@@ -77,10 +77,7 @@ export function NowTab({ ops }: { ops: NowData }) {
     );
   const setWho = (who: string) => change({ who: who === 'all' ? null : who });
   // With no rack in the inventory, a link to Group by rack splits no row: it is the default.
-  const groups = nowGroups(can);
-  const groupOptions = GROUP_OPTIONS.filter(
-    (o) => groups.includes(o.value) && (o.value !== 'rack' || known.has('rack'))
-  );
+  const groupOptions = GROUP_OPTIONS.filter((o) => o.value !== 'rack' || known.has('rack'));
   const groupby = groupOptions.find((o) => o.value === filters.groupby)?.value ?? 'cause';
   const setGroup = (value: string) => change({ groupby: value === 'cause' ? null : value });
 
@@ -88,7 +85,7 @@ export function NowTab({ ops }: { ops: NowData }) {
   // Each choice counts what it would show, under the stage and the search.
   const counts = whoCounts(filterRows(stages.rows, { ...filters, who: 'all' }, canRead));
   // Before the store has said who is on what, only All has a count.
-  const unanswered = waitingForStore(can, reads);
+  const unanswered = waitingForStore(reads);
   const whoOptions = (Object.keys(WHO_LABELS) as NowFilters['who'][]).map((value) => ({
     value,
     label: WHO_LABELS[value],
@@ -143,7 +140,6 @@ export function NowTab({ ops }: { ops: NowData }) {
       : nothing
         ? ['Nothing to handle', NOTHING]
         : ['Nothing for these filters', undefined];
-  const searched = can.store ? 'Filter nodes, causes, people' : 'Filter nodes, causes';
 
   return (
     <div className="flex flex-col gap-4">
@@ -171,44 +167,37 @@ export function NowTab({ ops }: { ops: NowData }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        {can.store && (
-          <>
-            {/* Below sm the segmented control does not fit: a menu there, as on the Overview's map. */}
-            <div className="w-full sm:hidden">
-              <Select
-                aria-label="Who"
-                options={whoOptions.map((o) => ({
-                  value: o.value,
-                  label: o.badge === undefined ? o.label : `${o.label} (${o.badge})`,
-                }))}
-                value={filters.who}
-                onChange={(e) => setWho(e.target.value)}
-              />
-            </div>
-            <div className="hidden sm:block">
-              <SegmentedControl
-                aria-label="Who"
-                options={whoOptions}
-                value={filters.who}
-                onChange={setWho}
-              />
-            </div>
-          </>
-        )}
-        {/* A menu at every width: the grouping is a view, not a filter as important as who. With one
-            way to group, there is nothing to choose. */}
-        {groupOptions.length > 1 && (
+        {/* Below sm the segmented control does not fit: a menu there, as on the Overview's map. */}
+        <div className="w-full sm:hidden">
           <Select
-            aria-label="Group by"
-            options={groupOptions}
-            value={groupby}
-            onChange={(e) => setGroup(e.target.value)}
-            fullWidth={false}
+            aria-label="Who"
+            options={whoOptions.map((o) => ({
+              value: o.value,
+              label: o.badge === undefined ? o.label : `${o.label} (${o.badge})`,
+            }))}
+            value={filters.who}
+            onChange={(e) => setWho(e.target.value)}
           />
-        )}
+        </div>
+        <div className="hidden sm:block">
+          <SegmentedControl
+            aria-label="Who"
+            options={whoOptions}
+            value={filters.who}
+            onChange={setWho}
+          />
+        </div>
+        {/* A menu at every width: the grouping is a view, not a filter as important as who. */}
+        <Select
+          aria-label="Group by"
+          options={groupOptions}
+          value={groupby}
+          onChange={(e) => setGroup(e.target.value)}
+          fullWidth={false}
+        />
         <SearchInput
-          aria-label={searched}
-          placeholder={`${searched}…`}
+          aria-label="Filter nodes, causes, people"
+          placeholder="Filter nodes, causes, people…"
           className="w-full sm:ms-auto sm:w-64"
           value={filters.q}
           onChange={(q) => change({ q })}

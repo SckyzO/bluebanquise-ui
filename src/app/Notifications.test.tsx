@@ -118,7 +118,7 @@ describe('the notifications bell', () => {
     expect(screen.getByText(/^\d\d:00:07$/)).toBeInTheDocument();
   });
 
-  it('tells an operator what is not an alert too, on a source that only reads', () => {
+  it('tells an operator what is not an alert too, on a source with no action', () => {
     bell([{ ...note(1), kind: 'job', title: 'Drain c001' }], 'operator', 'local', CAN_NOTHING);
     fireEvent.click(trigger());
     expect(screen.getByText('Drain c001')).toBeInTheDocument();

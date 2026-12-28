@@ -294,7 +294,7 @@ describe('JournalTab', () => {
     expect(where()).toBe('?kind=notes');
   });
 
-  it('an operator reads the journal on a source that only reads', async () => {
+  it('an operator reads the journal on a source with no action', async () => {
     const source = { ...createSimulatorSource(), can: CAN_NOTHING };
     render(<JournalTab />, { wrapper: nowWrapper(source, 'operator', '/operations') });
     expect(await screen.findByText(/Hung on an NFS mount/)).toBeInTheDocument();
