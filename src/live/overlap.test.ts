@@ -116,7 +116,7 @@ describe('after a failure', () => {
     answered(site, HOUR);
     expect(failed(site, 4)).toEqual([40, 70, 100, 130]);
     const reaches = answered(site, HOUR);
-    expect(reaches[0]).toBe(135);
+    expect(reaches[0]).toBe(60);
     expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 125 + 5]));
     expect(new Set(reaches.slice(66))).toEqual(new Set([15]));
   });
@@ -126,7 +126,7 @@ describe('after a failure', () => {
     answered(site, HOUR);
     failed(site, 8 * 120);
     const reaches = answered(site, HOUR);
-    expect(reaches[0]).toBe(8 * 3_600 + 15);
+    expect(reaches[0]).toBe(60);
     expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 3_600 + 5]));
     expect(new Set(reaches.slice(66))).toEqual(new Set([15]));
   });
@@ -187,6 +187,24 @@ describe('after a failure', () => {
     expect(answered(site, 10 * SECOND)[1]).toBe(WIDE + 605 + 5);
   });
 
+  it('is a minute from four failures in a row on, until an answer, which says more', () => {
+    const site = setup();
+    answered(site, HOUR);
+    expect(failed(site, 6)).toEqual([40, 70, 100, 130, 60, 60]);
+    site.pass(30 * SECOND);
+    expect(site.round([]).more).toBe(true);
+    site.pass(5 * SECOND);
+    expect(site.round([]).more).toBe(false);
+  });
+
+  it('is all the time since the call after four failures within that minute', () => {
+    const site = setup();
+    for (let i = 0; i < 4; i++) site.overlap.failed();
+    site.pass(5 * SECOND);
+    expect(site.reach()).toBe(15);
+    expect(site.round([]).more).toBe(false);
+  });
+
   it('gives once the lines of an outage of 25 min, the oldest too', () => {
     const site = setup();
     answered(site, HOUR);
@@ -242,7 +260,7 @@ describe('after a failure', () => {
     failed(site, 1);
     answered(site, MINUTE);
     expect(failed(site, 4)).toEqual([WIDE + 35 + 30, WIDE + 35 + 60, 100, 130]);
-    expect(answered(site, 10 * SECOND)).toEqual([135, WIDE + 125 + 5]);
+    expect(answered(site, 10 * SECOND)).toEqual([60, WIDE + 125 + 5]);
   });
 
   it('is the same after an answer that took more than 5 s', () => {

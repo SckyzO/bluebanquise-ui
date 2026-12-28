@@ -12,7 +12,7 @@ const OVERLAP_MS = 10_000;
 const RESENT_MS = 900_000;
 /** The length of an outage that counts at most. */
 const OUTAGE_MAX_MS = 3_600_000;
-/** How late a line can come at most, after any outage. */
+/** How late a line may come at most and still be read. */
 export const LATEST_MS = RESENT_MS + OUTAGE_MAX_MS;
 /** For how long after Loki is back: Alloy waits 5 min at most between two (`max_backoff_period`). */
 const WIDE_MS = 330_000;
@@ -20,6 +20,10 @@ const WIDE_MS = 330_000;
 const SLOW_MS = 5_000;
 /** Loki refuses a longer window, unless its `max_query_length` (30 days and 1 h) says otherwise. */
 const REACH_MAX_MS = 30 * 24 * 3_600_000;
+/** After so many failures in a row, all the time since the last answer may be too long to search. */
+const FAILURES_MAX = 4;
+/** What a round asks for then, until one is answered. */
+const LAST_MS = 60_000;
 
 /** A duration as Loki takes it. */
 export const duration = (ms: number) => `${Math.ceil(ms / 1000)}s`;
@@ -50,7 +54,7 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
   let lastAt = clock.now();
   /** How many rounds failed since. */
   let failures = 0;
-  /** Until when lines may come from before a failure. */
+  /** Until when lines may come from before a failure, or a slow answer. */
   let wideUntil = -Infinity;
   /** How late they may be until then. */
   let wideMs = RESENT_MS;
@@ -66,6 +70,7 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
       // Not for ever: a Loki that fails may do so on long windows.
       const isWide = startedAt < wideUntil && failures < 2;
       const from = Math.max(firstAt, lastAt - (isWide ? wideMs : OVERLAP_MS));
+      const reachMs = failures < FAILURES_MAX ? REACH_MAX_MS : LAST_MS;
       const answers: (readonly Dated[])[] = [];
       let leftAt = startedAt;
       let isSlow = false;
@@ -77,8 +82,8 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           // A clock set back since then leaves a time that nobody can tell unread.
           isBack ||= leftAt < lastAt;
           const wanted = Math.max(OVERLAP_MS, leftAt - from);
-          isCut ||= isBack || wanted > REACH_MAX_MS;
-          return duration(Math.min(wanted, REACH_MAX_MS));
+          isCut ||= isBack || wanted > reachMs;
+          return duration(Math.min(wanted, reachMs));
         },
         answered(lines) {
           isSlow ||= clock.now() - leftAt > SLOW_MS;
@@ -94,7 +99,8 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           const fresh = answers.flat().filter((line) => !isOld(line));
           for (const { id, ts } of fresh) given.set(id, ts);
 
-          // Loki answers the short round and not the wide ones: more of them could fail for ever.
+          // One or two rounds failed within the wide time or just after it, and a short one is
+          // answered: to open it again could go on for ever.
           const isTooWide = !isWide && failures > 0 && failures < 3 && lastAt < wideUntil;
           // Of two outages close together the longer counts, not their sum: lines can be lost.
           if (failures > 0 && !isTooWide) {
@@ -103,7 +109,7 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           } else if (now >= wideUntil) {
             wideMs = RESENT_MS;
             // A slow answer to a wide round does not make the next ones wide in turn.
-            if (isSlow && !isWide && !isTooWide) wideUntil = now + WIDE_MS;
+            if (isSlow && !isWide && failures === 0) wideUntil = now + WIDE_MS;
           }
           if (isBack) {
             wideUntil = -Infinity;

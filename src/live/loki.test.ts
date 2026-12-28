@@ -526,63 +526,62 @@ describe('tail', () => {
     expect(asked.at(-1)!.query.since).toBe('15s');
   });
 
-  it('is answered again after an outage of 8 h by a Loki that then fails above 1 h', async () => {
-    const { write, answer } = store();
-    let loki: (asked: Asked) => unknown = answer;
-    const { follow, asked, texts } = followed((q) => loki(q));
-    follow();
-    await pass(2 * 60 * MINUTE);
-    loki = down;
-    await pass(8 * 60 * MINUTE);
-    // The 8 h are answered once.
-    let isFirst = true;
-    const refusedAt: number[] = [];
-    loki = (q) => {
-      if (parseInt(q.query.since!) > 3600 && !isFirst) {
+  it.each([
+    { outage: '25 min', downMs: 25 * MINUTE, limit: '3 min', limitS: 180 },
+    { outage: '70 min', downMs: 70 * MINUTE, limit: '1 h', limitS: 3_600 },
+    { outage: '8 h', downMs: 8 * 60 * MINUTE, limit: '1 h', limitS: 3_600 },
+  ])(
+    'is answered again after an outage of $outage by a Loki that fails above $limit',
+    async ({ downMs, limitS }) => {
+      const { write, answer } = store();
+      let loki: (asked: Asked) => unknown = answer;
+      const { follow, asked, texts, errors } = followed((q) => loki(q));
+      follow();
+      await pass(2 * 60 * MINUTE);
+      loki = down;
+      await pass(downMs);
+      const backAt = Date.now();
+      const refusedAt: number[] = [];
+      loki = (q) => {
+        if (parseInt(q.query.since!) <= limitS) return answer(q);
         refusedAt.push(Date.now());
         return down();
+      };
+      await pass(MINUTE);
+      const count = asked.length;
+      for (let i = 0; i < 20; i++) {
+        write(`line ${i}`);
+        await pass(2 * MINUTE);
+        expect(texts().at(-1)).toBe(`line ${i}`);
       }
-      isFirst = false;
-      return answer(q);
-    };
-    const backAt = Date.now();
-    await pass(MINUTE);
-    const count = asked.length;
-    for (let i = 0; i < 20; i++) {
-      write(`line ${i}`);
-      await pass(2 * MINUTE);
-      expect(texts().at(-1)).toBe(`line ${i}`);
+      const sinces = asked.slice(count).map(({ query }) => parseInt(query.since!));
+      // 1 h 15, and the time of the one question that failed before.
+      expect(Math.max(...sinces)).toBeLessThanOrEqual(75 * 60 + 70);
+      // It fails for the 5 min 30, and no more after them.
+      expect(refusedAt.length).toBeGreaterThan(2);
+      expect(Math.max(...refusedAt) - backAt).toBeLessThan(7 * MINUTE);
+      expect(sinces.at(-1)).toBe(15);
+      expect(errors.at(-1)).toBe(null);
     }
-    const sinces = asked.slice(count).map(({ query }) => parseInt(query.since!));
-    // 1 h 15, and the time of the one question that failed before.
-    expect(Math.max(...sinces)).toBeLessThanOrEqual(75 * 60 + 70);
-    // It fails for the 5 min 30, and no more after them.
-    expect(refusedAt.length).toBeGreaterThan(2);
-    expect(Math.max(...refusedAt) - backAt).toBeLessThan(7 * MINUTE);
-    expect(sinces.at(-1)).toBe(15);
-  });
+  );
 
-  it('is answered again by a Loki that fails on long windows, after a night hidden', async () => {
+  it('is answered again by a Loki that fails above 1 h, after a night hidden', async () => {
     const { write, answer } = store();
-    let first = true;
-    const { follow, hide, asked, texts, errors } = followed(async (question) => {
-      if (parseInt(question.query.since!) > 3600) {
-        if (!first) return down();
-        first = false;
-        await new Promise((resolve) => setTimeout(resolve, 20 * SECOND));
-      }
-      return answer(question);
-    });
+    const { follow, hide, asked, texts, errors } = followed((question) =>
+      parseInt(question.query.since!) > 3600 ? down() : answer(question)
+    );
     follow();
     await pass(5 * SECOND);
     hide(true);
     await pass(8 * 60 * MINUTE);
     hide(false);
-    await pass(MINUTE);
+    await pass(3 * MINUTE);
     write('after');
+    await pass(MINUTE);
+    expect(texts()).toEqual(['after']);
     await pass(60 * MINUTE);
     expect(texts()).toEqual(['after']);
-    expect(errors).toEqual([]);
+    expect(errors.at(-1)).toBe(null);
     expect(asked.at(-1)!.query.since).toBe('15s');
   });
 
@@ -680,9 +679,9 @@ describe('tail', () => {
     loki = answer;
     await pass(30 * SECOND);
     expect(errors).toEqual([DOWN, null]);
-    expect(texts()).toEqual(['while it was down']);
     await pass(MINUTE);
     expect(errors).toEqual([DOWN, null]);
+    expect(texts()).toEqual(['while it was down']);
   });
 
   it('says nothing of one silence between two answers', async () => {
