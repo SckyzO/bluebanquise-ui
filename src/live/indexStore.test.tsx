@@ -676,6 +676,35 @@ describe('the first-seen report', () => {
     for (const site of sites) expect(times(site, FIRST_SEEN)).toBe(0);
   });
 
+  it('from a hidden tab keeps the times for days, and brings no ended key back', async () => {
+    const store = standInStore();
+    const site = await openedBy('operator', {}, store);
+    report(site, 'operator');
+    await play(MINUTE);
+    const [ended, ...lasting] = [...site.snapshot().board.firstSeen];
+    expect(lasting.length).toBeGreaterThan(0);
+    site.hide(true);
+    // Another page sees one of them end.
+    store.as(ALICE).reportFirstSeen(Date.now(), [], [{ key: ended![0], at: Date.now() }], false);
+    await play(26 * HOUR);
+    const { first_seen } = await store.as(ALICE).board(START);
+    expect(first_seen).toEqual(
+      Object.fromEntries(lasting.map(([key, at]) => [key, new Date(at).toISOString()]))
+    );
+  }, 60_000);
+
+  it('takes the keys that ended to the store', async () => {
+    const site = await openedBy('operator');
+    const { store } = site.source;
+    const seen = () => site.snapshot().board.firstSeen.has('c017|k');
+    await store.reportFirstSeen(Date.now() - MINUTE, ['c017|k']);
+    await play(MINUTE);
+    expect(seen()).toBe(true);
+    await store.reportFirstSeen(Date.now(), [], [{ key: 'c017|k', at: Date.now() }]);
+    await play(MINUTE);
+    expect(seen()).toBe(false);
+  });
+
   it('is never sent for a viewer', async () => {
     const site = await openedBy('viewer');
     report(site, 'viewer');

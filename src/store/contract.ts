@@ -465,6 +465,50 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect((await boardOf(op)).first_seen[key]).toBe(iso(now - 5 * MINUTE));
     });
 
+    it('a signal that ended is seen anew the next time it comes', async () => {
+      const now = h.now();
+      const key = `${a}|check:ssh`;
+      await op.reportFirstSeen(now - 7 * HOUR, [key]);
+      await op.reportFirstSeen(now, [], [{ key, at: now - 6 * HOUR }]);
+      expect((await boardOf(op)).first_seen).not.toHaveProperty([key]);
+      await op.reportFirstSeen(now, [key]);
+      expect((await boardOf(op)).first_seen[key]).toBe(iso(now));
+    });
+
+    it('a signal does not end by data older than itself, nor when it is shown too', async () => {
+      const now = h.now();
+      const key = `${a}|check:ssh`;
+      const since = now - 5 * MINUTE;
+      await op.reportFirstSeen(since, [key]);
+      const before = await revision();
+      await op.reportFirstSeen(now, [], [{ key, at: since - 1 }]);
+      await op.reportFirstSeen(now, [], [{ key: `${b}|check:ssh`, at: now }]);
+      await op.reportFirstSeen(now, [key], [{ key, at: now }]);
+      expect((await boardOf(op)).first_seen[key]).toBe(iso(since));
+      expect(await revision()).toBe(before);
+    });
+
+    it('a report of held keys only keeps their times, and brings none back', async () => {
+      const now = h.now();
+      const [lasts, ended] = [`${a}|check:ssh`, `${b}|check:ssh`];
+      await op.reportFirstSeen(now - HOUR, [lasts, ended]);
+      await op.reportFirstSeen(now, [lasts], [{ key: ended, at: now }]);
+      const before = await revision();
+      await op.reportFirstSeen(now, [lasts, ended], [], true);
+      const seen = (await boardOf(op)).first_seen;
+      expect([seen[lasts], seen[ended]]).toEqual([iso(now - HOUR), undefined]);
+      expect(await revision()).toBe(before);
+    });
+
+    it('a signal that is not sent, and not said to have ended, keeps its time', async () => {
+      const now = h.now();
+      const key = `${a}|check:ssh`;
+      await op.reportFirstSeen(now - HOUR, [key]);
+      await op.reportFirstSeen(now, []);
+      await op.reportFirstSeen(now, [key]);
+      expect((await boardOf(op)).first_seen[key]).toBe(iso(now - HOUR));
+    });
+
     it('a signal seen later than now is seen now', async () => {
       const key = `${a}|slurm:drain:fan`;
       const [, span] = await during(() => op.reportFirstSeen(h.now() + HOUR, [key]));
@@ -476,6 +520,9 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       const before = await revision();
       const key = `${a}|slurm:drain:fan`;
       expect(await refusal(() => op.reportFirstSeen(now, [key, `${b}|slurm:drain:f\0n`]))).toEqual(
+        invalid('The key of a signal cannot hold a null character.')
+      );
+      expect(await refusal(() => op.reportFirstSeen(now, [key], [{ key: '\0', at: now }]))).toEqual(
         invalid('The key of a signal cannot hold a null character.')
       );
       expect(await revision()).toBe(before);

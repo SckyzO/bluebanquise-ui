@@ -17,6 +17,7 @@ import { boardFrom, buildBoard, oldestTimeOut } from '../../src/store/board';
 import {
   checkActionRecord,
   checkClaim,
+  checkEnded,
   checkFirstSeen,
   checkNote,
   checkRelease,
@@ -34,7 +35,7 @@ import {
 } from '../../src/store/claims';
 import { NO_FIELDS, type StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
-import { firstSeenChange } from '../../src/store/firstSeen';
+import { firstSeenChange, type EndedKey } from '../../src/store/firstSeen';
 import { hostRecord, journalPage, newestRecords, threadOf } from '../../src/store/reads';
 import { checkRemoval, removalEvent } from '../../src/store/removal';
 import { needAdmin, needReader, needWriter } from '../../src/store/roles';
@@ -70,7 +71,13 @@ export type ServerStore = {
   release(who: Caller, hosts: string[]): Promise<string[]>;
   /** The time of the visit, ms. */
   markRead(who: Caller): Promise<number>;
-  reportFirstSeen(who: Caller, at: number, keys: string[]): Promise<void>;
+  reportFirstSeen(
+    who: Caller,
+    at: number,
+    keys: string[],
+    ended: EndedKey[],
+    heldOnly?: boolean
+  ): Promise<void>;
 };
 
 type Rows = Reads & Writes;
@@ -289,14 +296,21 @@ export function createServerStore(deps: {
       });
     },
 
-    async reportFirstSeen(who, at, keys) {
+    async reportFirstSeen(who, at, keys, ended, heldOnly) {
       needWriter(who);
       // As the database keeps them: a key it changed would look new in every report.
       const sent = keys.map((key) => key.toWellFormed());
+      const over = ended.map(({ key, at }) => ({ key: key.toWellFormed(), at }));
       await repository.write(async (rows) => {
         const time = now();
         const since = checkFirstSeen(at, sent, time);
-        const { gone, fresh, kept } = firstSeenChange(await rows.firstSeen(), sent, time);
+        const { gone, fresh, kept } = firstSeenChange(
+          await rows.firstSeen(),
+          sent,
+          checkEnded(over, time),
+          time,
+          heldOnly
+        );
         await rows.dropFirstSeen(gone);
         await rows.sendFirstSeen([...fresh, ...kept], since, time);
         // The board shows the times alone, not when a key was last sent.
