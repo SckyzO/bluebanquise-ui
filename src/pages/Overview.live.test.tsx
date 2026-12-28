@@ -107,7 +107,7 @@ describe('the overview of a live site', () => {
     expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
-    expect(activity()).toHaveTextContent('Audit line Slurm by jdoedrain: DIMM');
+    expect(activity()).toHaveTextContent('Audit linec[017-018]2 hosts Slurm by jdoedrain: DIMM');
     expect(sourceTile('Loki')).toHaveTextContent('1 pack event in 24 h');
     expectNoNone();
   });

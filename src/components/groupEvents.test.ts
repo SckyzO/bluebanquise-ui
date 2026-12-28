@@ -53,6 +53,26 @@ describe('groupEvents', () => {
     expect(rows.every((r) => r.hosts.length === 0)).toBe(true);
   });
 
+  it('keeps an action on several hosts as its own row, with its hosts', () => {
+    const drain = (id: number, host: string | null, hosts: string[]): ClusterEvent => ({
+      ...event(id, 2000 - id, host, 'AUDIT', 'slurm'),
+      text: 'drain: DIMM',
+      audit: { action: 'drain', accepted: true, hosts },
+    });
+    const events = [
+      drain(1, 'c001', ['c001']),
+      drain(2, null, ['c002', 'c003']),
+      drain(3, null, ['c004', 'c005']),
+      drain(4, 'c006', ['c006']),
+    ];
+    expect(groupEvents(events).map((r) => r.hosts)).toEqual([
+      ['c001', 'c006'],
+      ['c002', 'c003'],
+      ['c004', 'c005'],
+    ]);
+    expect(events.map((e) => e.audit!.hosts.length)).toEqual([1, 2, 2, 1]);
+  });
+
   it('does not merge the same kind from two sources', () => {
     const rows = groupEvents([
       event(1, 1000, 'c001', 'Action', 'operation'),

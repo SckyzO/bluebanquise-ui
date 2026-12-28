@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ClusterEvent } from '../data/model';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
@@ -64,6 +64,39 @@ describe('Feed', () => {
     expect(screen.getByText('3 hosts')).toBeInTheDocument();
     expect(screen.getByText(/NodeDown firing on c\[001-003\]/)).toBeInTheDocument();
     expect(screen.queryByText(/<host>/)).toBeNull();
+  });
+
+  describe('an action on several hosts', () => {
+    const drain = (hosts: string[]): ClusterEvent => ({
+      ...{ id: 'a1', ts: 90_000, host: null, src: 'slurm', kind: 'AUDIT', user: 'jdoe' },
+      text: 'drain: DIMM',
+      audit: { action: 'drain', accepted: true, hosts },
+    });
+    const row = (hosts: string[]) => {
+      render(<Feed events={[drain(hosts)]} now={100_000} waiting={null} />);
+      return within(screen.getByRole('listitem'));
+    };
+
+    it('names them and counts them, and leaves its text as it is', () => {
+      const { getByText, getByTitle, queryByRole } = row(['c017', 'c018']);
+      expect(getByText('c[017-018]')).toBeInTheDocument();
+      expect(getByText('2 hosts')).toBeInTheDocument();
+      expect(getByTitle('drain: DIMM')).toHaveTextContent(/^drain: DIMM$/);
+      expect(queryByRole('link')).toBeNull();
+    });
+
+    it('links to the only one the site knows', () => {
+      const { getByRole, queryByText } = row(['c017']);
+      expect(getByRole('link', { name: 'c017' })).toHaveAttribute('href', '/hosts/c017');
+      expect(queryByText(/\bhosts?$/)).toBeNull();
+    });
+
+    it('names none when the site knows none', () => {
+      const { getByText, queryByRole, queryByText } = row([]);
+      expect(getByText('Slurm by jdoe')).toBeInTheDocument();
+      expect(queryByRole('link')).toBeNull();
+      expect(queryByText(/\bhosts?$/)).toBeNull();
+    });
   });
 
   // The texts the simulator emits, with the host where it puts it (src/data/feed.ts, src/sim/alerts.ts).
