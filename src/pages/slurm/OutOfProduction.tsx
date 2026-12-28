@@ -7,8 +7,8 @@ import { DIRECT_ASKS, requestOf } from '../../components/actionAsks';
 import { badgeLabel } from '../../components/badgeLabel';
 import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
-import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { NoDataYet } from '../../components/NoDataYet';
+import { SlurmStateBadge } from '../../components/SlurmStateBadge';
 import { AppTable } from '../../components/table/AppTable';
 import { Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
 import { useRunAction } from '../../components/useRunAction';
@@ -108,7 +108,7 @@ export function OutOfProduction() {
         key: 'state',
         label: 'State',
         width: '9.375rem',
-        render: (h) => <NodeStateBadge layer="slurm" state={slurmCellState(h)} />,
+        render: (h) => <SlurmStateBadge host={h} state={slurmCellState(h)} />,
         sortable: true,
         sortValue: (h) => badgeLabel('slurm', slurmCellState(h)),
       },
@@ -160,7 +160,7 @@ export function OutOfProduction() {
         <>
           <span className="flex items-center gap-2">
             <NodeSet hosts={[h.name]} />
-            <NodeStateBadge layer="slurm" state={slurmCellState(h)} />
+            <SlurmStateBadge host={h} state={slurmCellState(h)} />
           </span>
           {canAct && resume(h.name)}
         </>

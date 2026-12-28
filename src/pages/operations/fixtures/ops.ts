@@ -110,6 +110,7 @@ export function makeHost(name: string, over: Partial<Host> = {}): Host {
     power: 'on',
     slurm: 'idle',
     draining: false,
+    notResponding: false,
     slurmReason: '',
     slurmReasonAt: null,
     partitions: ['cpu'],

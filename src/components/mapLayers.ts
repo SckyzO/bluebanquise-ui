@@ -8,6 +8,7 @@
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
 import { hasOperation, hasSlurm, hasSupervision, isLeftOut } from '../data/packs';
+import { NOT_RESPONDING, SLURM_LOOKS } from '../data/slurmLooks';
 
 export type Layer = 'fed' | 'sup' | 'power' | 'slurm' | 'alerts';
 
@@ -249,13 +250,6 @@ export function mapGroups(
 
 const PACK_LABEL = { ok: 'OK', error: 'Error', maintenance: 'Maintenance', unknown: 'Unknown' };
 export const POWER_LABEL = { on: 'On', off: 'Off', bmc: 'BMC error', unknown: 'Unknown' };
-const SLURM_LABEL = {
-  idle: 'Idle',
-  mix: 'Mixed',
-  alloc: 'Allocated',
-  drain: 'Drained',
-  down: 'Down',
-};
 
 /** The tooltip of a host: what each source says about it. */
 export function hostRows(host: Host, snapshot: Snapshot): { source: string; text: string }[] {
@@ -291,12 +285,13 @@ export function hostRows(host: Host, snapshot: Snapshot): { source: string; text
   if (hasSlurm(snapshot) && reads.slurmSummary.asOf === null) {
     rows.push({ source: 'Slurm', text: 'No data yet' });
   } else if (host.slurm !== null) {
+    const { label } = SLURM_LOOKS[host.slurm];
     rows.push({
       source: 'Slurm',
       text:
         cellState(host, 'slurm', snapshot) === 'unknown'
           ? 'Unknown or old data'
-          : said('slurm', SLURM_LABEL[host.slurm]),
+          : said('slurm', host.notResponding ? `${label}, ${NOT_RESPONDING}` : label),
     });
   }
   rows.push({

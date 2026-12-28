@@ -165,6 +165,8 @@ function storePlans(w: World, now: number): void {
 }
 
 // A job that ended well before the run; `detail` is what its pack writes of a host.
+const JOB_MS = 4000;
+
 function doneJob(
   w: World,
   pack: ActionJob['pack'],
@@ -185,7 +187,7 @@ function doneJob(
     reason,
     state: 'success',
     started,
-    ended: started + 4000,
+    ended: started + JOB_MS,
     done: hosts.length,
     results,
   };
@@ -336,9 +338,16 @@ export function baseline(w: World, now: number): void {
 
   for (const name of ['c211', 'c212']) {
     maintenance(w, name, 'DIMM B2 swap', 'jdoe', now - 2 * HOUR);
-    drain(w, name, '[jdoe] DIMM B2 swap', now - 2 * HOUR);
+    // At the end of its job, below.
+    drain(w, name, '[jdoe] DIMM B2 swap', now - 2 * HOUR - MINUTE + JOB_MS);
   }
+  // Powered off for the swap, 90 s later: Slurm lost it then.
   host(w, 'c212').power = { state: 'off', detail: '' };
+  Object.assign(host(w, 'c212').slurm!, {
+    down: true,
+    reason: '[jdoe] DIMM B2 swap : Not responding',
+    reasonAt: now - 2 * HOUR + 90e3,
+  });
 
   maintenance(w, 'g013', 'GPU firmware update', 'mlefevre', now - 5 * HOUR);
   drain(w, 'g013', '[mlefevre] GPU firmware update', now - 5 * HOUR);

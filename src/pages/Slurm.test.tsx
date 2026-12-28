@@ -373,6 +373,20 @@ describe('the tables', () => {
 
   const outTable = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
 
+  it('says which drained node no longer responds, and keeps the reason and the time of its drain', () => {
+    renderSlurm();
+    const cells = (node: string) =>
+      within(outTable().getByRole('row', { name: new RegExp(node) }))
+        .getAllByRole('cell')
+        .slice(1, 5)
+        .map((c) => c.textContent);
+    // The same drain: c212 was powered off after it.
+    const [state, ...rest] = cells('c211');
+    expect(state).toBe('Drained');
+    expect(rest.at(-1)).toBe('[jdoe] DIMM B2 swap');
+    expect(cells('c212')).toEqual(['Drainednot responding', ...rest]);
+  });
+
   it('has Node, State, Since, For and Reason, and sorts on each', () => {
     // Three nodes out, the last one with nothing said of it.
     const out: Record<string, Partial<Snapshot['hosts'][number]>> = {

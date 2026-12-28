@@ -18,6 +18,7 @@ const host = (name: string, fed: PackState): Host => ({
   power: 'on',
   slurm: null,
   draining: false,
+  notResponding: false,
   slurmReason: '',
   slurmReasonAt: null,
   partitions: [],

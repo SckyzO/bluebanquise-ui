@@ -271,6 +271,17 @@ describe('hostRows', () => {
     ]);
     expect(hostRows(host('mg1'), snapshot).map((r) => r.source)).not.toContain('Slurm');
   });
+
+  it('says beside Drained that a node no longer responds, on the map as on the others', () => {
+    // Drained, then powered off for a repair.
+    const c212 = host('c212');
+    expect(cellState(c212, 'slurm', snapshot)).toBe('drain');
+    expect(hostRows(c212, snapshot)).toContainEqual({
+      source: 'Slurm',
+      text: 'Drained, not responding',
+    });
+    expect(hostRows(host('c211'), snapshot)).toContainEqual({ source: 'Slurm', text: 'Drained' });
+  });
 });
 
 describe('a pack that does not answer', () => {

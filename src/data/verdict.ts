@@ -12,6 +12,7 @@ import {
   toHandle,
   type HostInput,
 } from './production';
+import { NOT_RESPONDING } from './slurmLooks';
 import { systemStates } from './systemStates';
 
 /**
@@ -72,8 +73,14 @@ function outWhy(input: HostInput, running: SlurmJob[] | null, when: (t: number) 
   if (!isStale(input, 'slurm')) {
     if (host.slurm === 'drain') {
       const { by } = slurmReasonParts(host.slurmReason);
-      if (host.draining) parts.push(by === null ? 'draining' : `draining, by ${by}`);
-      else parts.push(by === null ? 'drained' : `drained by ${by}`);
+      const state = host.draining
+        ? by === null
+          ? 'draining'
+          : `draining, by ${by}`
+        : by === null
+          ? 'drained'
+          : `drained by ${by}`;
+      parts.push(host.notResponding ? `${state}, ${NOT_RESPONDING}` : state);
     } else if (host.slurm === 'down') {
       parts.push('down');
     } else if (takesJobs(input)) {

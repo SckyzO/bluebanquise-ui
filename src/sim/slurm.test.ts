@@ -344,16 +344,30 @@ describe('resume', () => {
     expect(slurmHost(w, 'c145')).toMatchObject({ slurm_state: 'idle', state: 'ok' });
   });
 
-  it('keeps a node whose slurmd fails drained, not down, when it is drained before SlurmdTimeout', () => {
+  it('keeps a node whose slurmd fails drained when it is drained before SlurmdTimeout', () => {
     const w = createWorld(NOW);
     resume(w, ['c145'], 'jdoe');
     advance(w, NOW + 160);
     drain(w, ['c145'], 'slurmd', 'jdoe');
+    advance(w, NOW + 320);
+    expect(slurmHost(w, 'c145')).toMatchObject({
+      slurm_state: 'drained*',
+      text: 'drained* (not responding): [jdoe] slurmd',
+    });
     advance(w, NOW + 160 + SLURMD_TIMEOUT);
-    expect(host(w, 'c145').slurm).toMatchObject({
-      drain: true,
-      down: false,
-      reason: '[jdoe] slurmd',
+    expect(slurmHost(w, 'c145')).toMatchObject({
+      slurm_state: 'drained*',
+      drained: true,
+      state: 'error',
+      text: 'drained* (not responding): [jdoe] slurmd : Not responding',
+    });
+    const seen = snapshot(w).hosts.find((h) => h.name === 'c145');
+    expect(seen).toMatchObject({
+      slurm: 'drain',
+      notResponding: true,
+      slurmReason: '[jdoe] slurmd',
+      // The end of its drain, not the loss: the wire gives seconds.
+      slurmReasonAt: Math.floor((NOW + 320) / 1000) * 1000,
     });
   });
 
@@ -786,6 +800,34 @@ describe('the time of the reason', () => {
     advance(w, w.now + 1300 + 10_000);
     expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '', reasonAt: null });
     expect(reasonAt(w, 'c001')).toBeNull();
+  });
+
+  it('stays the one of the drain for BBUI when the node is lost, then answers again', () => {
+    const w = createWorld(NOW);
+    empty(w, 'c001');
+    drain(w, ['c001'], 'disk swap', 'jdoe');
+    advance(w, NOW + 160);
+    const at = reasonAt(w, 'c001');
+    power(w, ['c001'], 'off', 'jdoe');
+    advance(w, NOW + 10_000);
+    const node = () => serialize(w, w.now).slurmHosts.hosts.find((n) => n.host === 'c001')!;
+    expect(node().text).toBe('drained* (not responding): [jdoe] disk swap : Not responding');
+    // Slurm's own time is the one of the loss.
+    expect(host(w, 'c001').slurm!.reasonAt).toBe(NOW + 160 + 1300);
+    expect(reasonAt(w, 'c001')).toBe(at);
+    power(w, ['c001'], 'on', 'jdoe');
+    advance(w, w.now + 1300 + 10_000);
+    expect(node()).toMatchObject({
+      slurm_state: 'drained',
+      state: 'maintenance',
+      text: 'drained: [jdoe] disk swap : Not responding',
+    });
+    expect(reasonAt(w, 'c001')).toBe(at);
+    expect(snapshot(w).hosts.find((h) => h.name === 'c001')).toMatchObject({
+      slurm: 'drain',
+      notResponding: false,
+      slurmReason: '[jdoe] disk swap',
+    });
   });
 
   it('ends with a resume', () => {

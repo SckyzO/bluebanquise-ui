@@ -22,17 +22,8 @@ import { fromPromRange } from './metrics';
 import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
-import { fromSlurmHosts } from './slurmNodes';
-import {
-  failuresOf,
-  fromSummaries,
-  isAbsent,
-  isDraining,
-  isNeverProbed,
-  packTile,
-  powerOf,
-  slurmOf,
-} from './summaries';
+import { drainsOf, fromSlurmHosts, slurmNodeOf } from './slurmNodes';
+import { failuresOf, fromSummaries, isAbsent, isNeverProbed, packTile, powerOf } from './summaries';
 import {
   byNewest,
   fromSupervisionConfig,
@@ -177,6 +168,12 @@ export function fromWire(
   const { supervision, operation, slurm } = parts.summaries;
   const states = fromSummaries(parts.summaries, now, judgedAt);
   const slurmNodes = read(parts.slurmHosts, (a) => fromSlurmHosts(a, slurmTimeZone), new Map());
+  const actions = fromPackJobs({
+    supervision: packJobs.supervision.data ?? [],
+    operation: packJobs.operation.data ?? [],
+    slurm: packJobs.slurm.data ?? [],
+  });
+  const drains = drainsOf(actions);
   const probed = new Map(parts.supervisionHosts.data?.hosts.map((h) => [h.host, h]));
   // Until it answers, nothing says that a host is OK. The other packs do not have every host.
   const unprobed: Host['packs'] =
@@ -193,7 +190,7 @@ export function fromWire(
     const counted = Object.entries(packs).filter(([pack]) => !leftOut.has(pack));
     const values = counted.map(([, state]) => state);
     const fed = fedState(values);
-    const slurmText = slurm.data?.hosts[h.name]?.text;
+    const listed = slurmNodes.get(h.name);
     return {
       name: h.name,
       group: h.group,
@@ -207,11 +204,8 @@ export function fromWire(
       failed,
       neverProbed: isNeverProbed(supervision.data?.hosts[h.name]?.text),
       power: powerOf(operation.data?.hosts[h.name]?.text),
-      slurm: slurmText === undefined ? null : slurmOf(slurmText),
-      draining: slurmText !== undefined && isDraining(slurmText),
-      slurmReason: slurmNodes.get(h.name)?.reason ?? '',
-      slurmReasonAt: slurmNodes.get(h.name)?.reasonAt ?? null,
-      partitions: slurmNodes.get(h.name)?.partitions ?? [],
+      ...slurmNodeOf(h.name, slurm.data?.hosts[h.name]?.text, listed, drains),
+      partitions: listed?.partitions ?? [],
     };
   });
 
@@ -270,11 +264,7 @@ export function fromWire(
       ...read(parts.supervisionEvents, fromSupervisionEvents, []),
       ...read(parts.audit, fromAudit, []),
     ].sort(byNewest),
-    actions: fromPackJobs({
-      supervision: packJobs.supervision.data ?? [],
-      operation: packJobs.operation.data ?? [],
-      slurm: packJobs.slurm.data ?? [],
-    }),
+    actions,
     // Client-side: the feed adds them (data/feed.ts).
     notifications: [],
   };

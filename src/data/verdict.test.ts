@@ -220,6 +220,10 @@ describe('verdictOf', () => {
     expect(verdictOf(anonDraining, [], 'risk', when).why).toBe(
       `in maintenance by mlefevre ${durationText(since, maint.now)} ago; draining`
     );
+    const silent = withHost(maint, { notResponding: true });
+    expect(verdictOf(silent, [], 'risk', when).why).toBe(
+      `in maintenance by mlefevre ${durationText(since, maint.now)} ago; drained by mlefevre, not responding`
+    );
     const down = withHost(maint, { slurm: 'down' });
     expect(verdictOf(down, [], 'risk', when).why).toBe(
       `in maintenance by mlefevre ${durationText(since, maint.now)} ago; down`

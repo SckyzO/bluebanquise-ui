@@ -8,3 +8,6 @@ export const SLURM_LOOKS: Record<SlurmState, { label: string; text: string }> = 
   drain: { label: 'Drained', text: 'Out of production: no new job starts' },
   down: { label: 'Down', text: 'Down and not responding' },
 };
+
+/** Beside Drained, on a node that Slurm no longer hears (`Host.notResponding`). */
+export const NOT_RESPONDING = 'not responding';
