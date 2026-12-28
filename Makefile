@@ -85,7 +85,7 @@ test-pg: ## The database tests against PostgreSQL 15 and 18 (private docker netw
 build: ## Production build into dist/
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm build
 
-test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set loads on demand, a live site never loads the simulator, the licenses of what is bundled are there (run after make build)
+test-build: ## Check dist/: no JavaScript chunk passes 500 kB, the full icon set loads on demand, a live site never loads the simulator, no page says "Not connected yet", the licenses of what is bundled are there (run after make build)
 	tests/build/chunk-size.sh
 	tests/build/icon-chunk.sh
 	tests/build/live-chunk.sh

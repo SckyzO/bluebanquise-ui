@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { expand, fold } from '../../../src/data/nodeset';
-import type { SlurmHosts } from '../../../src/data/wire';
+import type { SlurmHosts, SlurmrestdJobs } from '../../../src/data/wire';
 import { amPost, call, control, HTTP, PASSWORDS } from '../lab';
 
 /** The accounts the browser logs in with. */
@@ -164,4 +164,46 @@ export async function cellOfNow(page: Page, column: string) {
     .poll(async () => (at = (await headers.allTextContents()).indexOf(column)), column)
     .toBeGreaterThanOrEqual(0);
   return rowsOfNow(page).locator('th, td').nth(at);
+}
+
+/** The jobs that slurmrestd gives BBUI's pages, by state, as the relay answers jdoe. */
+export async function slurmJobs() {
+  const { jobs } = await read<SlurmrestdJobs>('bbui/relay/slurmrestd/jobs');
+  const inState = (state: string) => jobs.filter(({ job_state }) => job_state.includes(state));
+  return { running: inState('RUNNING'), pending: inState('PENDING') };
+}
+
+/** What a table of jobs says of each: its first cells, the job, its name and its user. */
+export const drawnJobs = (table: Locator) =>
+  table
+    .locator('tbody tr')
+    .evaluateAll((rows) =>
+      (rows as HTMLTableRowElement[]).map((row) =>
+        Array.from(row.cells, (cell) => cell.innerText.trim()).slice(0, 3)
+      )
+    );
+
+/** The same of the jobs of slurmrestd. */
+export const saidOf = (jobs: SlurmrestdJobs['jobs']) =>
+  jobs.map(({ job_id, name, user_name }) => [String(job_id), name, user_name]);
+
+/** The pages of an operator's sidebar, each with a line that it has from what it reads. */
+const PAGES = [
+  { name: 'Operations', shows: /^.+, 488 hosts\. You are jdoe \(operator\)\.$/ },
+  { name: 'Hosts', shows: /^488 hosts, \d+ need a look$/ },
+  { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
+  { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
+  { name: 'Logs', shows: /^[1-9]\d* newest lines of the last .+ shown/ },
+  { name: 'Overview', shows: /^of \d+ issues?, oldest .+ \(.+\)$/ },
+];
+
+/** Opens every page of the sidebar as jdoe, and waits for what each shows. `then` runs on each. */
+export async function openEveryPage(page: Page, then?: () => Promise<void>): Promise<void> {
+  const sidebar = page.locator('aside');
+  for (const { name, shows } of PAGES) {
+    await sidebar.getByRole('link', { name, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();
+    await expect(page.getByText(shows).first()).toBeVisible();
+    await then?.();
+  }
 }

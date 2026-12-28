@@ -9,7 +9,6 @@ import { Profile } from '../pages/Profile';
 import { Settings } from '../pages/Settings';
 import { Slurm } from '../pages/Slurm';
 import { hostRoute } from './hostRoute';
-import { Needs } from './notConnected';
 import { OnSite } from './OnSite';
 import { RequireOperator } from './RoleProvider';
 import { Shell } from './Shell';
@@ -59,9 +58,7 @@ export const routes: RouteObject[] = [
         element: (
           <OnSite to="/logs">
             <RequireOperator what="Logs">
-              <Needs part="loki" heading="Logs">
-                <Logs />
-              </Needs>
+              <Logs />
             </RequireOperator>
           </OnSite>
         ),

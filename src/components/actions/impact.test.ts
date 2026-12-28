@@ -67,7 +67,23 @@ const jobs = [
   job(6, 'dave', 'c[003-004]'),
   job(7, 'erin', 'c900'),
 ];
-const snapshot = { hosts, jobs: { running: jobs, pending: [] }, alerts: [], silences: [] };
+const { sources, reads } = createSimulatorSource().getSnapshot();
+const snapshot = {
+  hosts,
+  jobs: { running: jobs, pending: [] },
+  alerts: [],
+  silences: [],
+  sources,
+  reads,
+  hasSlurmrestd: true,
+};
+const NEVER = { asOf: null, failure: null };
+/** Nothing has given the jobs. */
+const unknown = {
+  ...snapshot,
+  jobs: { running: [], pending: [] },
+  reads: { ...reads, jobs: NEVER },
+};
 const four = ['c001', 'c002', 'c003', 'c004'];
 const info = (text: string) => ({ text, warning: false });
 
@@ -191,6 +207,25 @@ describe('impactOf', () => {
     expect(impactOf(key, names, snapshot)).toEqual(lines);
   });
 
+  it.each<[string[], string]>([
+    [['c401'], 'No job listed on this node.'],
+    [['c303', 'c401'], 'No job listed on these nodes.'],
+    [['c001', 'c401'], 'Kills 2 running jobs of 2 users.'],
+  ])('does not say that no job runs on a draining node: %j', (names, text) => {
+    const draining = node('c401', { slurm: 'drain', draining: true });
+    const s = { ...snapshot, hosts: [...hosts, draining] };
+    expect(impactOf('powerOff', names, s)).toEqual([info(text)]);
+    expect(impactOf('powerReset', names, s)).toEqual([info(text)]);
+  });
+
+  it("does not take a node for a draining one on Slurm's old data", () => {
+    const packs = { supervision: 'ok', operation: 'ok', slurm: 'unknown' } as const;
+    const s = { ...snapshot, hosts: [node('c401', { slurm: 'drain', draining: true, packs })] };
+    for (const key of ['powerOff', 'powerReset'] as const) {
+      expect(impactOf(key, ['c401'], s)).toEqual([info('No job runs on this node.')]);
+    }
+  });
+
   it('says it is the one job, for one job of one user', () => {
     expect(
       impactOf('drain', ['c004', 'c900'], {
@@ -213,8 +248,78 @@ describe('impactOf', () => {
     ]);
   });
 
+  it.each<[NodeActionKey, string[], string[]]>([
+    ['drain', ['c001'], ['The jobs of this host are not known. No new job starts on it.']],
+    [
+      'drain',
+      ['c001', 'c303'],
+      [
+        'The jobs of these hosts are not known. No new job starts on them.',
+        'c303 is idle: it is drained at once.',
+      ],
+    ],
+    [
+      'takeOut',
+      ['c001'],
+      [
+        'The jobs of this host are not known. No new job starts on it.',
+        'Then maintenance starts if the drain succeeds: the probe loop skips it.',
+      ],
+    ],
+    ['powerOff', ['c001'], ['The jobs of this host are not known.']],
+    ['powerReset', four, ['The jobs of these hosts are not known.']],
+  ])('says of %s on %j that the jobs are not known, not that none runs', (key, names, lines) => {
+    expect(impactOf(key, names, unknown)).toEqual(lines.map(info));
+  });
+
+  describe('of a host that is not a Slurm node, while the jobs are not known', () => {
+    const withIo01 = { ...unknown, hosts: [...hosts, node('io01', { slurm: null })] };
+    const NOT_KNOWN = 'The jobs of this host are not known.';
+    const said = (names: string[], s: Parameters<typeof impactOf>[2]) =>
+      impactOf('powerOff', names, s).map((l) => l.text);
+
+    it('says that no job runs on it, once Slurm has answered', () => {
+      expect(said(['io01'], withIo01)).toEqual(['No job runs on this node.']);
+    });
+
+    it('says that they are not known beside a Slurm node', () => {
+      expect(said(['c001', 'io01'], withIo01)).toEqual(['The jobs of these hosts are not known.']);
+    });
+
+    it('says that they are not known while nothing tells the Slurm nodes', () => {
+      const unread = { ...withIo01.reads, slurmSummary: NEVER };
+      expect(said(['io01'], { ...withIo01, reads: unread })).toEqual([NOT_KNOWN]);
+    });
+
+    describe('on a site without the Slurm pack', () => {
+      const failure = {
+        kind: 'absent' as const,
+        message: '',
+        since: 0,
+        count: 2,
+        refusedLogin: false,
+      };
+      const noSlurm = {
+        ...withIo01,
+        reads: { ...withIo01.reads, slurmSummary: { asOf: null, failure } },
+        sources: { ...sources, slurm: { ...sources.slurm, asOf: 0, failure } },
+      };
+
+      it('says that no job runs on it without slurmrestd either', () => {
+        const nothing = { ...noSlurm, hasSlurmrestd: false };
+        expect(said(['io01'], nothing)).toEqual(['No job runs on this node.']);
+      });
+
+      it('says that they are not known until slurmrestd answers', () => {
+        expect(said(['io01'], noSlurm)).toEqual([NOT_KNOWN]);
+        const answered = { ...noSlurm, reads: { ...noSlurm.reads, jobs: reads.jobs } };
+        expect(said(['io01'], answered)).toEqual(['No job runs on this node.']);
+      });
+    });
+  });
+
   it('counts the seeded cluster’s running jobs for every host', () => {
-    const s = createSimulatorSource().getSnapshot();
+    const s = { ...createSimulatorSource().getSnapshot(), hasSlurmrestd: true };
     const names = s.hosts.map((h) => h.name);
     const text = impactOf('powerOff', names, s)[0].text;
     expect(s.jobs.running.length).toBeGreaterThan(0);

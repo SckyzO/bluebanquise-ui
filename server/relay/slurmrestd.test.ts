@@ -14,10 +14,13 @@ import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fromSlurmrestd } from '../../src/data/normalize/slurmrestd';
 import { UNKNOWN_USER_HASH, verifyPassword } from '../auth/hash';
+import { send } from '../testing/http';
 import { freePort } from '../testing/port';
-import { createRelay, RELAY_TIMEOUT_MS, type RelayAnswer } from './relay';
+import { createRelay, RELAY_TIMEOUT_MS, sendRelay, type RelayAnswer } from './relay';
 import { createSlurmJobs, SLURM_SHARE_MS } from './slurmrestd';
 
 // The real ones, counted.
@@ -260,6 +263,204 @@ describe('the token', () => {
   });
 });
 
+/** The fields the pages read, as slurmrestd writes them. */
+const PAGE_JOB = {
+  account: 'ai-lab',
+  cpus: { set: true, infinite: false, number: 96 },
+  job_id: 48107,
+  job_state: ['RUNNING'],
+  name: 'train_llm',
+  nodes: 'g042',
+  partition: 'gpu',
+  start_time: { set: true, infinite: false, number: 1_794_727_590 },
+  state_reason: 'None',
+  submit_time: { set: true, infinite: false, number: 1_794_727_500 },
+  user_name: 'cnguyen',
+};
+const SECRET = '/home/cnguyen/secret';
+/** A job as slurmrestd gives it, with more than the pages read. */
+const job = (more: object = {}) => ({
+  ...PAGE_JOB,
+  command: `${SECRET}/run.sh --key=abc`,
+  current_working_directory: SECRET,
+  time_limit: { set: true, infinite: false, number: 2880 },
+  ...more,
+});
+const answerJson = (body: unknown) => {
+  answer = (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  };
+};
+const jobsIn = (got: RelayAnswer) => (JSON.parse(text(got)) as { jobs: unknown[] }).jobs;
+
+describe('the jobs', () => {
+  it('keep the fields the pages read, and nothing else', async () => {
+    answerJson({ jobs: [job()], errors: [], warnings: [{ description: SECRET }], meta: {} });
+    const got = await slurmJobs()();
+    expect(got.status).toBe(200);
+    expect(JSON.parse(text(got))).toEqual({ jobs: [PAGE_JOB] });
+    expect(logs).toEqual([]);
+  });
+
+  it('are the running and pending ones, in their order', async () => {
+    const states = [
+      ['RUNNING'],
+      ['COMPLETED'],
+      ['PENDING'],
+      ['COMPLETED', 'COMPLETING'],
+      ['PENDING', 'REQUEUED'],
+    ];
+    answerJson({ jobs: states.map((job_state) => job({ job_state })) });
+    expect(jobsIn(await slurmJobs()())).toEqual(
+      [['RUNNING'], ['PENDING'], ['PENDING', 'REQUEUED']].map((job_state) => ({
+        ...PAGE_JOB,
+        job_state,
+      }))
+    );
+  });
+
+  it('read as unset where slurmrestd leaves a field out or null', async () => {
+    const { job_id, job_state } = PAGE_JOB;
+    answerJson({ jobs: [{ job_id, job_state }, job({ account: null, cpus: null })] });
+    const got = await slurmJobs()();
+    expect(got.status).toBe(200);
+    const { running } = fromSlurmrestd(JSON.parse(text(got)));
+    const unset = { name: '', user: '', account: '', partition: '', nodes: '', reason: '' };
+    expect(running[0]).toEqual({ id: job_id, ...unset, cpus: null, start: null, submit: null });
+    expect(running[1]).toMatchObject({ name: 'train_llm', account: '', cpus: null });
+  });
+
+  it('have their numbers without what else slurmrestd puts beside them', async () => {
+    const more = { path: SECRET };
+    const { cpus, start_time, submit_time } = PAGE_JOB;
+    answerJson({
+      jobs: [
+        job({
+          cpus: { ...cpus, ...more },
+          start_time: { ...start_time, ...more },
+          submit_time: { ...submit_time, ...more },
+        }),
+      ],
+    });
+    expect(jobsIn(await slurmJobs()())).toEqual([PAGE_JOB]);
+  });
+
+  it("reach the reader with headers of the new body, not slurmrestd's", async () => {
+    const whole = gzipSync(JSON.stringify({ jobs: [job({ name: 'été' })] }));
+    answer = (_req, res) => {
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=latin1',
+        'Content-Encoding': 'gzip',
+        'Content-Length': whole.length,
+        ETag: '"whole"',
+        'Last-Modified': 'Mon, 28 Dec 2026 10:00:00 GMT',
+      });
+      res.end(whole);
+    };
+    const jobs = slurmJobs();
+    const front = createServer((_req, res) => {
+      void jobs().then((got) => sendRelay(res, got, (line) => void logs.push(line)));
+    });
+    await new Promise<void>((ready) => front.listen(0, '127.0.0.1', ready));
+    try {
+      const { headers, body } = await send(front, '/');
+      expect(JSON.parse(String(body))).toEqual({ jobs: [{ ...PAGE_JOB, name: 'été' }] });
+      expect(headers['content-type']).toBe('application/json');
+      expect(headers['content-length']).toBe(String(body.length));
+      for (const name of ['content-encoding', 'etag', 'last-modified']) {
+        expect(headers).not.toHaveProperty(name);
+      }
+    } finally {
+      front.closeAllConnections();
+      front.close();
+    }
+  });
+});
+
+describe('an answer that comes in pieces', () => {
+  // One quote alone: two would leave the brackets in a text even for a reader who ignores escapes.
+  const NAME = '\\ a" é€😀 }]{[ \\';
+  const more = { name: NAME, job_resources: [[1, [{}]], { nodes: [{ cores: ['}'] }] }] };
+  const states = [['RUNNING'], ['COMPLETED'], ['PENDING']];
+  const beside = { meta: { slurm: { version: [{ major: '26' }] } }, warnings: [[SECRET], {}] };
+  const whole = (errors: unknown) =>
+    Buffer.from(
+      JSON.stringify({
+        ...beside,
+        errors,
+        jobs: states.map((job_state) => job({ ...more, job_state })),
+        last_update: { set: true },
+      })
+    );
+  const good = whole([]);
+
+  /** What the reader gets of these pieces. */
+  async function read(...pieces: Uint8Array[]) {
+    const body = ReadableStream.from(pieces);
+    const got = await slurmJobs({ fetch: () => Promise.resolve(new Response(body)) })();
+    return got.status === 200 ? jobsIn(got) : got.status;
+  }
+  const kept = [['RUNNING'], ['PENDING']].map((job_state) => ({
+    ...PAGE_JOB,
+    name: NAME,
+    job_state,
+  }));
+  const bytesOf = (bytes: Buffer) => Array.from(bytes, (_, at) => bytes.subarray(at, at + 1));
+
+  it('is the same wherever it is cut', async () => {
+    for (let at = 0; at <= good.length; at++) {
+      expect(await read(good.subarray(0, at), good.subarray(at)), `cut at ${at}`).toEqual(kept);
+    }
+    expect(await read(...bytesOf(good))).toEqual(kept);
+    expect(logs).toEqual([]);
+  });
+
+  it.each([
+    ['a list', [{ error: '{' }]],
+    ['an object', { error: { a: 1 } }],
+  ])('has its errors seen in %s wherever it is cut', async (_name, errors) => {
+    const bad = whole(errors);
+    for (let at = 0; at <= bad.length; at++) {
+      expect(await read(bad.subarray(0, at), bad.subarray(at)), `cut at ${at}`).toBe(500);
+    }
+    expect(await read(...bytesOf(bad))).toBe(500);
+    expect(new Set(logs)).toEqual(
+      new Set(['slurmrestd gave an answer BBUI cannot read: its errors are not empty'])
+    );
+  });
+
+  it('is refused when it stops anywhere before its end', async () => {
+    for (let at = 0; at < good.length; at++) {
+      expect(await read(good.subarray(0, at)), `stops at ${at}`).toBe(500);
+    }
+  });
+
+  it.each(['{}', ']', '}', '"', 'null', '{"jobs":[]}'])(
+    'is refused with %s after its end',
+    async (after) => {
+      expect(await read(good, Buffer.from(after))).toBe(500);
+    }
+  );
+
+  it('is refused with a piece of a character after its end', async () => {
+    expect(await read(good, Buffer.from('é').subarray(0, 1))).toBe(500);
+  });
+
+  it('is refused as soon as a job is no JSON, and the rest is not awaited', async () => {
+    const left = new Promise<void>((resolve) => {
+      answer = (_req, res) => {
+        res.once('close', resolve);
+        res.write('{"jobs":[{"job_id":x}');
+      };
+    });
+    const got = await slurmJobs()();
+    expect(text(got)).toBe('{"error":"slurmrestd gave an answer BBUI cannot read"}');
+    expect(logs).toEqual(['slurmrestd gave an answer BBUI cannot read: SyntaxError']);
+    await left;
+  });
+});
+
 describe('the shared answer', () => {
   it('is one request for ten readers together, then none for 15 seconds', async () => {
     const jobs = slurmJobs();
@@ -270,6 +471,8 @@ describe('the shared answer', () => {
     };
     const together = await Promise.all(Array.from({ length: 10 }, () => jobs()));
     expect(together.map(text)).toEqual(Array(10).fill('{"jobs":[]}'));
+    // One cut as well: they have the same bytes, not equal ones.
+    expect(new Set(together.map(({ body }) => body)).size).toBe(1);
     expect(asked).toHaveLength(1);
 
     clock = 4_000 + 15_000;
@@ -280,26 +483,6 @@ describe('the shared answer', () => {
     await jobs();
     expect(asked).toHaveLength(2);
   });
-
-  it.each([400, 404, 422, 429, 500, 503])(
-    'is passed on but not kept when it is a %i',
-    async (status) => {
-      answer = (_req, res) => {
-        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end('{"errors":[]}');
-      };
-      const jobs = slurmJobs();
-      for (const got of await Promise.all([jobs(), jobs()])) {
-        expect(got.status).toBe(status);
-        expect(got.type).toBe('application/json; charset=utf-8');
-        expect(text(got)).toBe('{"errors":[]}');
-      }
-      expect(asked).toHaveLength(1);
-      await jobs();
-      expect(asked).toHaveLength(2);
-      expect(logs).toEqual([]);
-    }
-  );
 
   it('does not stop for a reader who leaves', async () => {
     let give = () => {};
@@ -331,8 +514,8 @@ describe('the shared answer', () => {
 });
 
 describe('a failure', () => {
-  /** Two readers share it with one log line, and the next one asks again. */
-  async function shared(jobs: () => Promise<RelayAnswer>, status: number, what: string) {
+  /** Two readers share it, with one log line. */
+  async function together(jobs: () => Promise<RelayAnswer>, status: number, what: string) {
     const [first, second] = await Promise.all([jobs(), jobs()]);
     expect(first.status).toBe(status);
     expect(first.type).toBe('application/json');
@@ -342,8 +525,28 @@ describe('a failure', () => {
     expect(logs).toHaveLength(1);
     expect(logs.join()).not.toContain(TOKEN);
     expect(logs.join()).not.toContain(url);
+  }
+
+  /** The next reader asks again. */
+  async function shared(jobs: () => Promise<RelayAnswer>, status: number, what: string) {
+    await together(jobs, status, what);
 
     answer = (_req, res) => res.end('{"jobs":[]}');
+    expect((await jobs()).status).toBe(200);
+    expect(asked).toHaveLength(2);
+  }
+
+  /** As a good answer, it serves every reader for 15 seconds: it costs a whole one. */
+  async function unreadable() {
+    const jobs = slurmJobs();
+    await together(jobs, 500, 'gave an answer BBUI cannot read');
+    clock = SLURM_SHARE_MS;
+    expect((await jobs()).status).toBe(500);
+    expect(asked).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+
+    answer = (_req, res) => res.end('{"jobs":[]}');
+    clock = SLURM_SHARE_MS + 1;
     expect((await jobs()).status).toBe(200);
     expect(asked).toHaveLength(2);
   }
@@ -363,6 +566,29 @@ describe('a failure', () => {
     expect(logs).toEqual([`slurmrestd refused BBUI's request (${status})`]);
   });
 
+  // slurmrestd can fail while it writes the jobs, and sends those it has with the error.
+  it.each([400, 404, 422, 429, 500, 503])(
+    'is a %i of slurmrestd, and nothing of its body shows',
+    async (status) => {
+      const body = JSON.stringify({ jobs: [job()], errors: [{ error: SECRET }] });
+      answer = (_req, res) => void res.writeHead(status).end(body);
+      await shared(slurmJobs(), status, `gave an unexpected answer (${status})`);
+      expect(logs).toEqual([`slurmrestd gave an unexpected answer (${status})`]);
+    }
+  );
+
+  it('is an error whose body does not end, which is not read', async () => {
+    const left = new Promise<void>((resolve) => {
+      answer = (_req, res) => {
+        res.once('close', resolve);
+        res.writeHead(500).write('{"jobs":[');
+      };
+    });
+    const got = await slurmJobs()();
+    expect(got.status).toBe(500);
+    await left;
+  });
+
   it('is a redirect, which would take the token elsewhere', async () => {
     answer = (_req, res) => {
       res.writeHead(302, { Location: `${url}/elsewhere` });
@@ -378,6 +604,43 @@ describe('a failure', () => {
     };
     await shared(slurmJobs(), 502, 'does not answer');
     expect(logs).toEqual(['slurmrestd broke off its answer: UND_ERR_SOCKET']);
+  });
+
+  const without = (field: string) =>
+    Object.fromEntries(Object.entries(job()).filter(([name]) => name !== field));
+  it.each<[string, string, unknown]>([
+    ['is not JSON', 'SyntaxError', undefined],
+    ['is not an object', 'it is not an object', null],
+    ['has no jobs', 'it has no list of jobs', { last_update: SECRET }],
+    ['has errors', 'its errors are not empty', { jobs: [job()], errors: [{ error: SECRET }] }],
+    ['has odd errors', 'its errors are not empty', { jobs: [job()], errors: { error: SECRET } }],
+    ['has a job that is null', 'a job is not an object', { jobs: [job(), null] }],
+    ['has a job that is a list', 'a job is not an object', { jobs: [[SECRET], job()] }],
+    ['has a job with no state', 'job_state of a job', { jobs: [without('job_state')] }],
+    ['has a job of an empty state', 'job_state of a job', { jobs: [job({ job_state: [] })] }],
+    ['has an odd state', 'job_state of a job', { jobs: [job({ job_state: [{ a: SECRET }] })] }],
+    // A text has an `includes` as well.
+    ['has a state in text', 'job_state of a job', { jobs: [job({ job_state: 'RUNNING' })] }],
+    ['has a job with no number', 'job_id of a job', { jobs: [without('job_id')] }],
+    ['has a name that is no text', 'name of a job', { jobs: [job({ name: { a: SECRET } })] }],
+    ['has CPUs that are a number', 'cpus of a job', { jobs: [job({ cpus: 96 })] }],
+    ['has CPUs that are a list', 'cpus of a job', { jobs: [job({ cpus: [] })] }],
+    [
+      'has a time in text',
+      'start_time of a job',
+      { jobs: [job({ start_time: { set: true, number: SECRET } })] },
+    ],
+    ['has an odd mark', 'cpus of a job', { jobs: [job({ cpus: { set: SECRET, number: 1 } })] }],
+    ['has an odd limit', 'cpus of a job', { jobs: [job({ cpus: { infinite: { a: SECRET } } })] }],
+  ])('is an answer that %s, and nothing of it shows', async (_name, why, body) => {
+    answer = (_req, res) => res.end(body === undefined ? SECRET : JSON.stringify(body));
+    await unreadable();
+    expect(logs).toEqual([`slurmrestd gave an answer BBUI cannot read: ${why}`]);
+  });
+
+  it('is an answer with no body', async () => {
+    answer = (_req, res) => void res.writeHead(204).end();
+    await unreadable();
   });
 
   it('is no answer in time', async () => {

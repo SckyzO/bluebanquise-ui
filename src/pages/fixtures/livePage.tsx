@@ -6,7 +6,7 @@ import { App } from '../../app/App';
 import type { Role } from '../../app/role';
 import { routes } from '../../app/routes';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
-import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
+import { ToolsContext } from '../../app/site';
 import { LIVE_DEFAULTS } from '../../config';
 import { DataSourceProvider } from '../../data/source';
 import type { PromQueryRangeResponse, SummaryV1 } from '../../data/wire';
@@ -31,9 +31,6 @@ import {
   type Answer,
 } from '../../live/fixtures/site';
 
-/** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = ['slurmrestd'];
-
 /**
  * The signal of the test that opened the page, which Vitest aborts when the test passes its limit.
  * Vitest does not stop its body: left alone, it goes on beside the next tests, and React draws
@@ -52,10 +49,13 @@ afterEach(async () => {
 });
 
 /**
- * For a test that plays minutes of a page, to see data grow old or a tab come back: over 3 s on a
- * slow machine, where others run beside it.
+ * For a test that plays a minute of a page or more, to see data grow old or a tab come back. The
+ * page draws at each answer and each tick: a minute of the overview takes about 1 s of work, and
+ * two to three times that on a slow machine, where others run beside it.
  */
 export const OUTAGE_TIMEOUT = 30_000;
+/** The same as an option, given before the body: Prettier then indents it only for a long title. */
+export const OUTAGE = { timeout: OUTAGE_TIMEOUT };
 
 export const SECOND = 1000;
 export async function pass(ms: number) {
@@ -167,9 +167,7 @@ export async function openLive(
   render(
     <DataSourceProvider source={site.source}>
       <ToolsContext value={new Set(tools)}>
-        <MissingContext value={NOT_READ}>
-          <App router={router} loaded={{ config, warning: null }} session={site.session} />
-        </MissingContext>
+        <App router={router} loaded={{ config, warning: null }} session={site.session} />
       </ToolsContext>
     </DataSourceProvider>
   );

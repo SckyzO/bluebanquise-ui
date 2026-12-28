@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { AKIM, JDOE } from './helpers';
+import { AKIM, JDOE, openEveryPage } from './helpers';
 
 // BBUI in live mode, in a browser, behind the lab's Apache. The address, http://apache, is not a
 // secure context: the pages must do without what a browser keeps for one.
@@ -40,22 +40,11 @@ test.describe('an operator', () => {
     await expect(page.getByText('Signed in as jdoe (operator)')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Every page of the sidebar: a page may load a module of its own.
-    const sidebar = page.locator('aside');
-    for (const { name, shows } of [
-      { name: 'Operations', shows: /^.+, 488 hosts\. You are jdoe \(operator\)\.$/ },
-      { name: 'Hosts', shows: /^488 hosts, \d+ need a look$/ },
-      { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
-      { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
-      { name: 'Logs', shows: /^[1-9]\d* newest lines of the last .+ shown/ },
-      { name: 'Overview', shows: /^of \d+ issues?, oldest .+ \(.+\)$/ },
-    ]) {
-      await sidebar.getByRole('link', { name, exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name })).toBeAttached();
-      await expect(page.getByText(shows).first()).toBeVisible();
+    // A page may load a module of its own.
+    await openEveryPage(page, async () => {
       await expect(page.getByText('Simulated cluster')).toHaveCount(0);
       await expect(page.getByText('Demo', { exact: true })).toHaveCount(0);
-    }
+    });
     await page.waitForLoadState('networkidle');
 
     expect(seen.requests.filter((url) => /\/startDemo-/.test(url))).toEqual([]);

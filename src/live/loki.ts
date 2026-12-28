@@ -1,18 +1,17 @@
 // Loki, for operators alone: the lines a page asks for or follows, and the names of the units.
 import type { Hidden } from '../app/hidden';
-import { LoginRefused } from '../app/session';
 import type { LogsConfig } from '../config';
 import { auditQuery, logQueries, selectorText, type HostsOf } from '../data/logql';
 import { LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { LogLine } from '../data/model';
 import { fromLoki } from '../data/normalize/loki';
 import { holds, type AuditAnswer } from '../data/normalize/parts';
-import { notForViewers, ReadError } from '../data/readError';
+import { ReadError } from '../data/readError';
 import type { DataSource } from '../data/source';
 import type { LokiLabelValues, LokiQueryResponse } from '../data/wire';
+import { asOperator } from './asOperator';
 import { isLabelValues, readable, resultOf } from './checks';
 import type { Clock } from './clock';
-import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
 import { createOverlap, duration, LATEST_MS } from './overlap';
@@ -88,18 +87,12 @@ export function createLoki({
     kept !== null && Math.abs(clock.now() - kept.at) < UNITS_KEPT_MS ? kept.names : null;
 
   /** Runs `ask` until `left` ends it, or a login that is no longer an operator's. */
-  async function asOperator<T>(
+  async function forOperator<T>(
     left: AbortSignal,
     ask: (signal: AbortSignal) => Promise<T>
   ): Promise<T> {
     if (!configured) throw new ReadError('absent', 'Loki is not configured on this site.');
-    const role = operator();
-    try {
-      return await endsWith([role, left], ask);
-    } catch (error) {
-      const isViewer = role.aborted && !(role.reason instanceof LoginRefused);
-      throw isViewer ? notForViewers(NAME) : error;
-    }
+    return asOperator(operator(), NAME, ask, left);
   }
 
   /** One question, whose turn has come. */
@@ -151,7 +144,7 @@ export function createLoki({
 
   return {
     audit: (left) =>
-      asOperator(left, async (signal) => {
+      forOperator(left, async (signal) => {
         // The day is chosen when the turn comes, which can be long after.
         const { from, askedAt, result } = await gate(
           signal,
@@ -200,7 +193,7 @@ export function createLoki({
       }),
 
     query: (q, left) =>
-      asOperator(left, async (signal) => {
+      forOperator(left, async (signal) => {
         const { run, error } = logQueries(q, logs, hostsOf);
         if (error !== null) throw new Error(error.text);
         const params = {
@@ -210,14 +203,14 @@ export function createLoki({
           ...(q.oldest && { direction: 'forward' }),
         };
         const result: Streams = [];
-        // One after the other: Loki has one connection.
+        // One after the other: Loki has one connection, which it shares with slurmrestd.
         for (const query of run) result.push(...(await askLines(query, () => params, signal)));
         const lines = linesOf(result);
         return q.oldest ? lines.slice(0, q.limit) : lines.slice(-q.limit);
       }),
 
     units: (left) =>
-      asOperator(
+      forOperator(
         left,
         async (signal) =>
           freshUnits() ??
@@ -248,6 +241,11 @@ export function createLoki({
         said = message;
         onError(message);
       };
+      /**
+       * How many rounds in a row failed while the tab was shown. The poller's own count begins again
+       * after three minutes, as if nobody had asked: here a round can wait that long for its turn.
+       */
+      let failures = 0;
 
       const poller = createPoller({
         async read(signal) {
@@ -270,9 +268,13 @@ export function createLoki({
         now,
         changed() {
           const { data, failure } = poller.part();
-          if (holds(failure)) say(failure.message);
-          if (failure !== null) overlap.failed();
-          if (failure !== null || data === null) return;
+          failures = failure === null ? 0 : failures + 1;
+          if (failure !== null) {
+            if (holds(failure) || failures > 1) say(failure.message);
+            overlap.failed();
+            return;
+          }
+          if (data === null) return;
           say(null);
           // Nothing was asked: the next round goes back over this one.
           if (data.parts.length === 0) return;
@@ -283,7 +285,11 @@ export function createLoki({
         },
       });
 
-      const run = () => (hidden.now() ? poller.stop() : poller.start());
+      const run = () => {
+        if (!hidden.now()) return poller.start();
+        poller.stop();
+        failures = 0;
+      };
       const cancelFirst = clock.after(TAIL_PERIOD_MS, run);
       const unwatch = hidden.subscribe(run);
       const end = () => {

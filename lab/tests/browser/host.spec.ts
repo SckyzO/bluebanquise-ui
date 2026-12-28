@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expand } from '../../../src/data/nodeset';
 import type { PackJob, SlurmHosts, SupervisionHostDetail } from '../../../src/data/wire';
 import { control } from '../lab';
-import { JDOE, propose, read, send } from './helpers';
+import { drawnJobs, JDOE, propose, read, saidOf, send, slurmJobs } from './helpers';
 
 // The page of a host on a live site, on the hosts of the lab.
 
@@ -54,6 +55,31 @@ test('shows the charts of a host, and the GPUs of one that has some', async ({ p
   }
   const lines = gpus.locator('[data-gpu-metric="gpuTemperature"] .recharts-area-curve');
   await expect(lines).toHaveCount(4);
+});
+
+test('shows the jobs that run on a host, on its Overview and in its Jobs section', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // The node with the most jobs: one that ends leaves others to read.
+  const nodes = (await slurmJobs()).running.flatMap((job) => expand(job.nodes));
+  const count = new Map<string, number>();
+  for (const name of nodes) count.set(name, (count.get(name) ?? 0) + 1);
+  const [node] = [...count].reduce((most, one) => (one[1] > most[1] ? one : most));
+  // slurmrestd is read at each try: the page, which reads it every 30 s, follows.
+  const shows = (table: Locator, most: number) =>
+    expect(async () => {
+      const on = (await slurmJobs()).running
+        .filter((job) => expand(job.nodes).includes(node))
+        .sort((a, b) => b.start_time.number! - a.start_time.number!);
+      expect(on.length).toBeGreaterThan(0);
+      expect(await drawnJobs(table)).toEqual(saidOf(on.slice(0, most)));
+    }).toPass({ timeout: 75_000 });
+
+  await page.goto(`hosts/${node}`);
+  await shows(page.getByRole('table', { name: `Jobs on ${node}`, exact: true }), 3);
+  await sections(page).getByRole('link', { name: /^Jobs/ }).click();
+  await shows(page.getByRole('table', { name: 'Jobs on this host' }), 10);
 });
 
 test.describe('a node that is reset', () => {

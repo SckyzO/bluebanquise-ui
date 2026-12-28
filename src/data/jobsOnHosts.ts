@@ -1,6 +1,10 @@
 // The running jobs on a set of hosts, and who runs them: what a drain of those hosts waits for.
-import type { SlurmJob } from './model';
+import type { SlurmJob, Snapshot } from './model';
 import { NodesetError, expand } from './nodeset';
+
+/** The Slurm jobs, null while nothing has given them: an empty list would say that there is none. */
+export const knownJobs = ({ reads, jobs }: Pick<Snapshot, 'reads' | 'jobs'>) =>
+  reads.jobs.asOf === null ? null : jobs;
 
 /**
  * The running jobs with at least one node in `hosts`, in the order of `running`, and their users,
