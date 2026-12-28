@@ -23,6 +23,7 @@ second="$run_id-second"
 certs="$run_id-certs"
 packs="$run_id-packs"
 older="$run_id-older"
+removing="$run_id-removing"
 old="$run_id-old"
 trusting="$run_id-trusting"
 wary="$run_id-wary"
@@ -32,7 +33,7 @@ work=$(mktemp -d)
 
 remove() {
   docker rm -f "$hash" "$absent" "$bare" "$lite" "$first" "$second" "$certs" "$packs" "$older" \
-    "$old" "$trusting" "$wary" "$pg" "$postgres" > /dev/null 2>&1 || true
+    "$removing" "$old" "$trusting" "$wary" "$pg" "$postgres" > /dev/null 2>&1 || true
 }
 cleanup() {
   end_child remove
@@ -49,9 +50,13 @@ fail() { # message, container whose log tells more
 }
 
 create() { # name, extra docker create args...
+  create_no_tmp "$1" --tmpfs /tmp "${@:2}"
+}
+
+create_no_tmp() { # name, extra docker create args...: nothing can be written but what these mount
   local name="$1"
   shift
-  docker create --name "$name" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp \
+  docker create --name "$name" --label "$E2E_LABEL" --network "$network" --read-only \
     -e BBUI_MODE=live -v "$PWD/lab/users:/etc/bluebanquise/webui:ro" "$@" "$image" > /dev/null
 }
 
@@ -207,7 +212,7 @@ data_dir one
 create "$lite" -v "$work/one:$data" -e "$packs_http"
 docker start "$lite" > /dev/null
 ready "$lite"
-check_answer "$lite" /api/v1/status '"schema":2,"engine":"sqlite"'
+check_answer "$lite" /api/v1/status '"schema":3,"engine":"sqlite"'
 check_mode "$lite" bbui.db
 write_note "$lite"
 
@@ -219,8 +224,50 @@ grep -qF "$data/b.db already exists" <<< "$said" || fail "the second backup fail
 
 docker restart "$lite" > /dev/null
 ready "$lite"
-logged "$lite" ', SQLite database at schema 2' || fail "the restart did not find the database" "$lite"
+logged "$lite" ', SQLite database at schema 3' || fail "the restart did not find the database" "$lite"
 check_note "$lite"
+
+# An admin removes the text of a note, in a container that has no /tmp to write in: the file is
+# rewritten in memory. The bytes of the text then leave both files of the database. 8 MB are added
+# first: SQLite keeps the working copy of a small database in memory whatever its settings, and opens
+# a temporary file, which fails here, for a larger one alone. The log tells that failure: the update
+# may have written over the bytes of so short a note already.
+data_dir removing
+create_no_tmp "$removing" -v "$work/removing:$data" -e "$packs_http"
+docker start "$removing" > /dev/null
+ready "$removing"
+write_note "$removing"
+docker exec "$removing" node -e '
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(process.argv[1]);
+  db.exec("CREATE TABLE filler (b BLOB); INSERT INTO filler VALUES (zeroblob(8000000))");
+  db.close();
+' "$data/bbui.db"
+holding() { # prints the files of the database that hold the note
+  # shellcheck disable=SC2016 # JavaScript's.
+  docker exec "$removing" node -e '
+    const { existsSync, readFileSync } = require("node:fs");
+    const [text, ...files] = process.argv.slice(1);
+    const holds = (file) => existsSync(file) && readFileSync(file).includes(text);
+    process.stdout.write(files.filter(holds).join(" "))' "$note" "$data/bbui.db" "$data/bbui.db-wal"
+}
+[ -n "$(holding)" ] || fail "no file of the database holds a note just written" "$removing"
+answer=$(ask "$removing" /api/v1/entries/n-1/redact alice '{"reason":"it held a password"}')
+case "$answer" in
+  '200 '*'"text":null,"redacted":{"by":"alice"'*) ;;
+  *) fail "the text of a note is not removed: $answer" "$removing" ;;
+esac
+held=$(holding)
+[ -z "$held" ] || fail "a removed text is still in $held" "$removing"
+if logged "$removing" 'a removed text may still be in'; then
+  fail "the database is not rewritten without a /tmp" "$removing"
+fi
+check_answer "$removing" /api/v1/hosts/c017 '"reason":"it held a password"},"author":"jdoe"' jdoe
+logged "$removing" 'action="entry.redact" hosts="c017" result="ok" job="" message="n-1, 18 characters"' ||
+  fail "the removal has no audit line" "$removing"
+if logged "$removing" "$note" || logged "$removing" 'it held a password'; then
+  fail "the log quotes the note, or why it was removed" "$removing"
+fi
 
 # What a newer image leaves behind. This one still serves: it reads the schema when it starts.
 docker exec "$lite" node -e '
@@ -251,7 +298,7 @@ if [ "$created" != 1 ]; then
   fail "$created of two starts at once created the database, not 1" "$second"
 fi
 
-# A database at schema 1, as the image before this one left it: the first migration's own file, which
+# A database at schema 1, as the first image with a database left it: the first migration's own file, which
 # never changes, the row the migrator adds for it, and a visit.
 data_dir old
 spawn docker run --rm --name "$older" --label "$E2E_LABEL" --network none -v "$work/old:$data" \
@@ -271,7 +318,7 @@ docker start "$old" > /dev/null
 ready "$old"
 version=$(ask "$old" /api/v1/status | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
 copy="bbui.db.schema-1.before-$version"
-logged "$old" "SQLite database moved from schema 1 to 2, copy in $copy" ||
+logged "$old" "SQLite database moved from schema 1 to 3, copy in $copy" ||
   fail "the start does not say that it migrated, with a copy" "$old"
 check_mode "$old" "$copy"
 check_answer "$old" /api/v1/me '"last_visit":"2026-12-20T08:00:00.000Z"'
@@ -306,15 +353,26 @@ create "$pg" -v "$work/url:/run/secrets/url:ro" -e BBUI_DATABASE_URL_FILE=/run/s
   -e "$packs_http"
 docker start "$pg" > /dev/null
 ready "$pg"
-check_answer "$pg" /api/v1/status '"schema":2,"engine":"postgresql"'
+check_answer "$pg" /api/v1/status '"schema":3,"engine":"postgresql"'
 check_answer "$pg" /api/v1/me '"last_visit":null'
 write_note "$pg"
 docker restart "$pg" > /dev/null
 ready "$pg"
 check_note "$pg"
+# A removal there leaves nothing for BBUI to rewrite: the next start must not say that it does.
+answer=$(ask "$pg" /api/v1/entries/n-1/redact alice '{"reason":"it held a password"}')
+case "$answer" in
+  '200 '*'"text":null,"redacted":{"by":"alice"'*) ;;
+  *) fail "the text of a note is not removed on PostgreSQL: $answer" "$pg" ;;
+esac
+docker restart "$pg" > /dev/null
+ready "$pg"
+if logged "$pg" 'texts were removed from the database'; then
+  fail "a start on PostgreSQL says that it rewrites the database" "$pg"
+fi
 
 # A frozen server closes no connection. Nobody asks BBUI anything here: an answer under way may take 5 s.
 docker pause "$postgres" > /dev/null
 check_stop "$pg" "on a PostgreSQL that is frozen"
 
-echo "ok: the image starts, serves, keeps a note, migrates, backs up and stops with its database, on SQLite and on PostgreSQL"
+echo "ok: the image starts, serves, keeps a note, removes its text, migrates, backs up and stops with its database, on SQLite and on PostgreSQL"

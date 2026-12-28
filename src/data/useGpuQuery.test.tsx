@@ -87,6 +87,7 @@ function fakeSource(
       markRead: unused,
       reportFirstSeen: unused,
       addLogbookEntry: unused,
+      removeText: unused,
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Host, LogbookEntry, PackId, ReadFailure } from './model';
+import type { Host, LogbookEntry, PackId, ReadFailure, Removed } from './model';
 import { hostFixture, storeUnread, type FixtureName, type WholeInput } from './fixtures/hosts';
 import {
   dataAt,
@@ -255,13 +255,13 @@ describe('noFreshData', () => {
   });
 });
 
-type BentEntry = Omit<LogbookEntry, 'id'>;
+type BentEntry = Omit<LogbookEntry, 'id' | 'removed'> & Partial<Pick<LogbookEntry, 'removed'>>;
 
 /** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
   input: WholeInput,
   change: {
-    notes?: { text: string; by: string; at: number }[];
+    notes?: { text: string; by: string; at: number; removed?: Removed }[];
     logbook?: BentEntry[];
     lastProbe?: number | null;
     ok?: boolean;
@@ -284,9 +284,14 @@ const bend = (
     notes: (change.notes ?? detail.store.notes).map((n, i) => ({
       id: `n${i}`,
       hosts: [detail.host.name],
+      removed: null,
       ...n,
     })),
-    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
+    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({
+      id: `l${i}`,
+      removed: null,
+      ...e,
+    })),
   };
   if (change.host?.latched !== undefined) {
     // The answer on the host says it too.
@@ -410,7 +415,13 @@ describe('productionSteps', () => {
     expect(stepOf(bend(c017, { logbook: [entry] }), 'record')).toEqual({
       id: 'record',
       state: 'done',
-      record: { kind: 'logbook', text: 'Fan 3 replaced', by: 'mlefevre', at: errorAt },
+      record: {
+        kind: 'logbook',
+        text: 'Fan 3 replaced',
+        by: 'mlefevre',
+        at: errorAt,
+        removed: null,
+      },
     });
     // The newest of the notes and the entries is the record, whichever kind it is.
     const note = { text: 'watching it', by: 'jdoe', at: errorAt + 1 };
@@ -443,7 +454,23 @@ describe('productionSteps', () => {
         { text: 'second', by: 'b', at: t },
       ],
     });
-    expect(productionRecord(input)).toEqual({ kind: 'note', text: 'second', by: 'b', at: t });
+    expect(productionRecord(input)).toEqual({
+      kind: 'note',
+      text: 'second',
+      by: 'b',
+      at: t,
+      removed: null,
+    });
+  });
+
+  it('a record whose text was removed still does the step, and says so', () => {
+    const at = Date.now();
+    const removed = { by: 'alice', at: at + 1, reason: 'It held a password' };
+    const gone = { text: '', by: 'a', at, removed };
+    const logged = { ...gone, part: null, serial: null, ticket: null };
+    for (const input of [bend(c017, { notes: [gone] }), bend(c017, { logbook: [logged] })]) {
+      expect(stepOf(input, 'record')).toMatchObject({ state: 'done', record: gone });
+    }
   });
 
   it('c330 with its Error event out of the ring: the 33-day-old note no longer does step 1', () => {

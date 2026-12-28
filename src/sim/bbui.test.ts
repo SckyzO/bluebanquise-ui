@@ -15,6 +15,7 @@ import {
   markRead,
   recordAction,
   releaseHosts,
+  removeText,
   reportFirstSeen,
   write,
 } from './bbui';
@@ -99,12 +100,29 @@ describe('addNote', () => {
           id: note.id,
           hosts: 'c[001-004]',
           text: 'PDU A swapped',
+          redacted: null,
           author: 'jdoe',
           created_at: ISO_NOW,
         },
       ]);
     }
     expect(bbuiHost(w, 'c005', JDOE).notes).toEqual([]);
+  });
+});
+
+describe('removeText', () => {
+  it('puts another entry in the place of the note, which a snapshot may hold', () => {
+    const w = createWorld(NOW);
+    const note = addNote(w, ['c017'], 'BMC password: hunter2', 'jdoe');
+    const before = { ...note };
+    w.now += MIN;
+    removeText(w, note.id, ' It held a password ', 'alice');
+    expect(note).toEqual(before);
+    const removed = { by: 'alice', at: NOW + MIN, reason: 'It held a password' };
+    expect(w.bbui.entries.slice(0, 2)).toEqual([
+      expect.objectContaining({ kind: 'removal', by: 'alice', at: NOW + MIN }),
+      { ...note, text: '', removed },
+    ]);
   });
 });
 
@@ -279,6 +297,7 @@ describe('one list of entries', () => {
         hosts: 'c017',
         action: 'End maintenance',
         text: 'PSU ok',
+        redacted: null,
         part: null,
         serial: null,
         ticket: null,
@@ -292,6 +311,7 @@ describe('one list of entries', () => {
         hosts: 'c017',
         action: null,
         text: 'PSU swapped',
+        redacted: null,
         part: 'PSU 800 W',
         serial: null,
         ticket: 'RMA 1',
@@ -305,6 +325,7 @@ describe('one list of entries', () => {
         hosts: 'c017',
         action: null,
         text: 'watching it',
+        redacted: null,
         part: null,
         serial: null,
         ticket: null,
@@ -1108,10 +1129,18 @@ describe('bbuiHost', () => {
           id: id('n', 1),
           hosts: 'c017',
           text: 'new',
+          redacted: null,
           author: 'mlefevre',
           created_at: '2026-12-11T09:01:00.000Z',
         },
-        { id: id('n'), hosts: 'c017', text: 'old', author: 'jdoe', created_at: ISO_NOW },
+        {
+          id: id('n'),
+          hosts: 'c017',
+          text: 'old',
+          redacted: null,
+          author: 'jdoe',
+          created_at: ISO_NOW,
+        },
       ],
       claim: { user: 'mlefevre', since: '2026-12-11T08:40:00.000Z' },
       logbook: [],
@@ -1130,6 +1159,7 @@ describe('bbuiHost', () => {
       {
         id: 'l-18',
         text: 'DIMM B2 replaced',
+        redacted: null,
         part: '32 GB DDR5 RDIMM',
         serial: 'S2B2C211',
         ticket: 'RMA 88217',

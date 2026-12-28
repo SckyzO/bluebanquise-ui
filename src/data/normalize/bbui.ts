@@ -8,6 +8,7 @@ import type {
   JournalPage,
   JournalThread,
   Plan,
+  Removed,
 } from '../model';
 import { expand, NodesetError } from '../nodeset';
 import type {
@@ -17,6 +18,7 @@ import type {
   BbuiJournalEntry,
   BbuiJournalPage,
   BbuiPlan,
+  BbuiRedacted,
   BbuiThread,
 } from '../wire';
 
@@ -32,11 +34,18 @@ function nodesOf(set: string): string[] | null {
   }
 }
 
+// Who removed the text of an entry written at `writtenAt`: at that time, when its own does not parse.
+// The text has gone all the same.
+function removedOf(wire: BbuiRedacted | null, writtenAt: number): Removed | null {
+  if (!wire) return null;
+  return { by: wire.by, at: msOf(wire.at) ?? writtenAt, reason: wire.reason };
+}
+
 /**
  * What BBUI keeps about a host, newest first. A note or entry whose time does not parse, or whose
  * text is empty, is dropped, and so is a note whose node set does not expand; so is a claim whose
- * time does not parse. A null text is one a viewer may not read: the entry is kept, with an empty
- * text, as it still says that something was written down, by whom and when.
+ * time does not parse. A null text was removed, or is one a viewer may not read: the entry is kept, with
+ * an empty text, as it still says that something was written down, by whom and when.
  */
 export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
   const notes: HostStore['notes'] = [];
@@ -44,7 +53,8 @@ export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
     const at = Date.parse(n.created_at);
     const hosts = nodesOf(n.hosts);
     if (Number.isNaN(at) || hosts === null || n.text?.trim() === '') continue;
-    notes.push({ id: n.id, hosts, text: n.text ?? '', by: n.author, at });
+    const removed = removedOf(n.redacted, at);
+    notes.push({ id: n.id, hosts, text: n.text ?? '', removed, by: n.author, at });
   }
   const logbook: HostStore['logbook'] = [];
   for (const e of wire.logbook) {
@@ -53,6 +63,7 @@ export function fromBbuiHost(wire: BbuiHostRecord): HostStore {
     logbook.push({
       id: e.id,
       text: e.text ?? '',
+      removed: removedOf(e.redacted, at),
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,
@@ -98,7 +109,8 @@ function readEntries(wire: BbuiJournalEntry[]): JournalEntry[] {
       kind: e.kind,
       hosts,
       action: e.action,
-      text: e.text,
+      text: e.text ?? '',
+      removed: removedOf(e.redacted, at),
       part: e.part,
       serial: e.serial,
       ticket: e.ticket,

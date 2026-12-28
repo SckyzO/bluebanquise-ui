@@ -36,7 +36,8 @@ import { NO_FIELDS, type StoreEntry } from '../../src/store/entries';
 import { StoreError } from '../../src/store/errors';
 import { firstSeenChange } from '../../src/store/firstSeen';
 import { hostRecord, journalPage, newestRecords, threadOf } from '../../src/store/reads';
-import { needReader, needWriter } from '../../src/store/roles';
+import { checkRemoval, removalEvent } from '../../src/store/removal';
+import { needAdmin, needReader, needWriter } from '../../src/store/roles';
 import type { Reads, Repository, Writes } from '../db/repository';
 import { NoInventory, type Inventory } from './inventory';
 
@@ -59,6 +60,10 @@ export type ServerStore = {
   addNote(who: Caller, hosts: string[], text: string): Promise<StoreEntry>;
   addLogbookEntry(who: Caller, host: string, entry: BbuiLogbookPost): Promise<StoreEntry>;
   recordAction(who: Caller, record: ActionRecord): Promise<StoreEntry>;
+  /** The entry, without its text, whose bytes stay in the files until `forgetRemoved`. */
+  removeText(who: Caller, id: string, reason: string): Promise<StoreEntry>;
+  /** `Database.forgetOverwritten`, to call after a removal: it can take long, or be killed. */
+  forgetRemoved(): Promise<void>;
   /** The new claim, or null when nothing was left to take. */
   claim(who: Caller, hosts: string[], takeOver: boolean): Promise<StoreClaim | null>;
   /** The hosts let go of. */
@@ -228,6 +233,20 @@ export function createServerStore(deps: {
           batches: kept.batches,
         });
       }),
+
+    // Not through `writeOn`: a secret must go though the packs are down, or its node has left them.
+    async removeText(who, id, reason) {
+      needAdmin(who);
+      return repository.write(async (rows) => {
+        const { entry, reason: kept } = checkRemoval(await rows.entry(id), id, reason);
+        const removed = { by: who.user, at: now(), reason: kept };
+        await rows.removeText(id, removed);
+        await add(rows, removalEvent(entry, kept, who.user, removed.at));
+        return { ...entry, text: '', removed };
+      });
+    },
+
+    forgetRemoved: () => repository.forgetOverwritten(),
 
     claim: (who, hosts, takeOver) =>
       writeOn(who, hosts, async (rows, known, at) => {

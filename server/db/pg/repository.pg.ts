@@ -3,7 +3,10 @@ import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createServerStore, type Caller } from '../../store/store';
 import { openDatabase, type Database } from '../database';
+import { POSTGRES_MIGRATIONS } from '../migrations';
+import { openPostgres } from '../postgres';
 import { createRepository, type Repository } from '../repository';
+import { ADD_NOTE, OLD_NOTE, testRemovedText } from '../testing';
 
 // The repository's SQL where PostgreSQL may differ from SQLite: many rows in one statement, the
 // numbers of BIGINT, ON CONFLICT, and two connections that write at once.
@@ -81,6 +84,34 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(await repository.entriesOn(['c\0'])).toEqual([]);
       expect(await repository.entriesOn(['c400', 'c\0'])).toEqual([both[1]]);
       expect(logs).toEqual([]);
+    });
+
+    it('an entry whose text is removed keeps the rest', async () => {
+      await testRemovedText(repository);
+      expect(logs).toEqual([]);
+    });
+
+    it('a database at schema 2 keeps its notes', async () => {
+      const old = `${name}_old`;
+      await admin.query(`CREATE DATABASE ${old}`);
+      const url = Object.assign(new URL(server), { pathname: `/${old}` }).href;
+      const start = async (schema: number) => {
+        const migrations = POSTGRES_MIGRATIONS.slice(0, schema);
+        const log = (line: string) => void logs.push(line);
+        const db = await openPostgres(url, {
+          migrations,
+          appVersion: '0.5.0',
+          now: () => NOW,
+          log,
+        });
+        databases.push(db);
+        return db;
+      };
+      await (await start(2)).query(ADD_NOTE);
+      const moved = await start(3);
+      expect(moved.opened).toEqual({ from: 2, schema: 3, copy: null });
+      const log = (line: string) => void logs.push(line);
+      expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
     });
 
     it('takes hosts out of their claims, and never gives an id twice', async () => {

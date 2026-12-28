@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations } from './axe';
+import { switchRole } from './helpers';
 
 const probeSources = (page: Page) =>
   page.getByRole('region', { name: 'Where the probes come from' });
@@ -64,6 +65,33 @@ for (const viewport of VIEWPORTS) {
           await page.goto(url);
           await expect(ready(page)).toBeVisible();
           await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+          expect(await axeViolations(page)).toEqual([]);
+        });
+      }
+
+      // In a list of the page, and over the panel of an issue, which covers the user menu.
+      for (const url of ['/hosts/c098/journal', '/operations?q=c098']) {
+        test(`axe finds nothing on Remove text… of ${url} in the ${theme} theme`, async ({
+          page,
+        }) => {
+          await page.addInitScript((theme) => {
+            localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+          }, theme);
+          await page.goto(url);
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+          await switchRole(page, 'Admin');
+          if (url.startsWith('/operations')) {
+            await page.getByText('c098', { exact: true }).locator('visible=true').first().click();
+            await expect(page.getByRole('heading', { name: 'Thread' })).toBeVisible();
+          }
+          await page.getByRole('button', { name: /^More on the note by mlefevre, / }).click();
+          const item = page.getByRole('menuitem', { name: 'Remove text…' });
+          await expect(item).toBeVisible();
+          expect(await axeViolations(page)).toEqual([]);
+          await item.click();
+          await expect(
+            page.getByRole('dialog', { name: 'Remove the text of this note' })
+          ).toBeVisible();
           expect(await axeViolations(page)).toEqual([]);
         });
       }

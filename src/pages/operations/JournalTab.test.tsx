@@ -7,6 +7,8 @@ import { expand } from '../../data/nodeset';
 import type { JournalEntry, JournalPage, JournalQuery } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
+import { addLogbookEntry, addNote, removeText } from '../../sim/bbui';
+import { createWorld } from '../../sim/world';
 import { nowWrapper } from './fixtures/source';
 import { JournalTab } from './JournalTab';
 
@@ -40,6 +42,100 @@ const search = () => screen.getByLabelText('Search the journal');
 const where = () => screen.getByLabelText('where').textContent;
 const rowOf = async (text: RegExp | string) =>
   (await screen.findByText(text)).closest('tr') as HTMLElement;
+
+describe('JournalTab, removing a text', () => {
+  const NOTE = 'its password is Winter26!';
+  const MORE = { name: /^More on/ };
+
+  /** The tab on c017, where jdoe wrote a note and a logbook entry, for `role`. */
+  function renderNotes(role: Role) {
+    return renderTab('/operations?jq=c017', role, (s) => {
+      void s.store.addNote(['c017', 'c018'], NOTE, 'mlefevre');
+      void s.store.addLogbookEntry(
+        'c017',
+        { text: 'PSU replaced', part: 'PSU', serial: 'S-1', ticket: 'RMA-1' },
+        'mlefevre'
+      );
+    });
+  }
+
+  it('an admin has a "…" on the notes and the logbook entries alone', async () => {
+    renderNotes('admin');
+    const note = await rowOf(NOTE);
+    expect(within(note).getByRole('button', MORE)).toHaveAccessibleName(
+      /^More on the note by mlefevre, /
+    );
+    expect(within(await rowOf(/PSU replaced/)).getByRole('button', MORE)).toHaveAccessibleName(
+      /^More on the logbook entry by mlefevre, /
+    );
+    expect(within(await rowOf(/Took it/)).queryByRole('button')).toBeNull();
+    // The column has a name to be heard and none to be seen, as the mockup draws it.
+    const header = screen.getAllByRole('columnheader').at(-1)!;
+    expect(within(header).getByText('More')).toHaveClass('sr-only');
+    expect(header).toHaveTextContent(/^More$/);
+  });
+
+  it('an operator has no such column', async () => {
+    renderNotes('operator');
+    await screen.findByText(NOTE);
+    expect(screen.queryByRole('button', MORE)).toBeNull();
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'When',
+      'Kind',
+      'What',
+      'Who',
+    ]);
+  });
+
+  it('a removed text says who took it out, when and why; the removal is an entry of its own', async () => {
+    const at = Date.UTC(2026, 11, 11, 8, 0);
+    const world = createWorld(at);
+    const note = addNote(world, ['c017', 'c018'], NOTE, 'mlefevre');
+    const fields = { text: 'PSU replaced', part: 'PSU', serial: 'S-1', ticket: 'RMA-1' };
+    const logged = addLogbookEntry(world, 'c017', fields, 'mlefevre');
+    world.now = Date.UTC(2026, 11, 11, 8, 59);
+    removeText(world, note.id, 'it held a password', 'jdoe');
+    removeText(world, logged.id, 'a name', 'jdoe');
+    const source = createSimulatorSource(world);
+    render(<JournalTab />, { wrapper: nowWrapper(source, 'admin', '/operations?jq=c017') });
+    const row = await rowOf(/^Text removed by jdoe, .*password$/);
+    expect(row).toHaveTextContent(
+      'Notec[017-018] Text removed by jdoe, 11 Dec 08:59 UTC: it held a password'
+    );
+    expect(row).toHaveTextContent('mlefevre');
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(await rowOf(/^Text removed by jdoe, .*a name$/)).toHaveTextContent(
+      'Text removed by jdoe, 11 Dec 08:59 UTC: a name, part PSU, serial S-1, RMA-1'
+    );
+    const removal = await rowOf('Removed the text of a note by mlefevre: it held a password');
+    expect(removal).toHaveTextContent(/Removalc\[017-018\] Removed the text/);
+    expect(removal).toHaveTextContent('jdoe');
+    expect(within(removal).queryByRole('button')).toBeNull();
+  });
+
+  it('keeps the entry it was opened on while the page turns', async () => {
+    const { source } = renderNotes('admin');
+    const removed = vi.spyOn(source.store, 'removeText').mockResolvedValue();
+    fireEvent.click(within(await rowOf(NOTE)).getByRole('button', MORE));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove text…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove the text of this note' });
+    fireEvent.change(search(), { target: { value: 'NVMe' } });
+    await screen.findByText(/NVMe swapped/);
+    expect(dialog).toHaveTextContent(NOTE);
+    expect(dialog).toHaveTextContent('mlefevre on c[017-018]');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'it held a password' },
+    });
+    await act(
+      async () => void fireEvent.click(screen.getByRole('button', { name: 'Remove text' }))
+    );
+    expect(removed).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^n-/),
+      'it held a password',
+      'jdoe'
+    );
+  });
+});
 
 describe('JournalTab', () => {
   it('"NVMe" finds the c145 logbook entry', async () => {
@@ -252,6 +348,7 @@ describe('JournalTab', () => {
       hosts: ['c001'],
       action: null,
       text: `row ${i}`,
+      removed: null,
       part: null,
       serial: null,
       ticket: null,

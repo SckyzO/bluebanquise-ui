@@ -398,10 +398,38 @@ describe('createSimulatorSource actions', () => {
     const id = await added;
     expect(id).toBe(`n-${FIRST}`); // after the seeds' ids
     expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([
-      { id, hosts: ['c017'], text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
+      { id, hosts: ['c017'], text: 'Swapped the DIMM', removed: null, by: 'jdoe', at: NOW },
     ]);
     expect(wholeDetail(source.hostDetail('c018')).store.notes).toEqual([]);
     unsubscribe();
+  });
+
+  it('an admin removes the text of a note, published before the promise resolves', async () => {
+    const source = createSimulatorSource();
+    source.director.setIdentity({ user: 'alice', role: 'admin' });
+    const id = await source.store.addNote(['c017'], 'BMC password: hunter2', 'jdoe');
+    await source.store.removeText(id, 'It held a password', 'alice');
+    expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([
+      {
+        id,
+        hosts: ['c017'],
+        text: '',
+        removed: { by: 'alice', at: NOW, reason: 'It held a password' },
+        by: 'jdoe',
+        at: NOW,
+      },
+    ]);
+  });
+
+  it('refuses a removal to an operator, and publishes nothing', async () => {
+    const source = createSimulatorSource();
+    source.director.setIdentity({ user: 'jdoe', role: 'operator' });
+    const id = await source.store.addNote(['c017'], 'BMC password: hunter2', 'jdoe');
+    const before = source.getSnapshot();
+    await expect(source.store.removeText(id, 'It held a password', 'jdoe')).rejects.toThrow(
+      'admin level needed, jdoe is operator'
+    );
+    expect(source.getSnapshot()).toBe(before);
   });
 
   it('rejects a note with a tab and publishes nothing', async () => {
@@ -557,6 +585,7 @@ describe('createSimulatorSource actions', () => {
       {
         id,
         text: 'Swapped the DIMM',
+        removed: null,
         part: 'DIMM A3',
         serial: null,
         ticket: null,

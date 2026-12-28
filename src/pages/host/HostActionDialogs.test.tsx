@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_NOTHING } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
+import type { ProductionRecord } from '../../data/production';
 import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { HostActionDialogs } from './HostActionDialogs';
@@ -54,5 +55,42 @@ describe('HostActionDialogs', () => {
 
   it('on a source that only has a store, opens the logbook and the take-over, not the run', () => {
     expect(opened({ ...CAN_NOTHING, store: true })).toEqual(['logbook', 'takeOver']);
+  });
+
+  /** The reason that Back to production opens with, and its dialog, from `record`. */
+  function proposed(record: ProductionRecord): { value: string; dialog: HTMLElement } {
+    const source = createSimulatorSource();
+    render(
+      <DataSourceProvider source={source}>
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+          <HostActionDialogs
+            detail={wholeDetail(source.hostDetail('c017'))}
+            steps={[{ id: 'probe', state: 'todo' }]}
+            production="out"
+            record={record}
+            request={{ kind: 'run' }}
+            prefill=""
+            onClose={() => {}}
+            onRun={() => {}}
+          />
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: /^Reason/ });
+    return { value: field.value, dialog: screen.getByRole('dialog') };
+  }
+  const RECORD = { kind: 'note', by: 'mlefevre', at: 1 } as const;
+
+  it('proposes the text of the record as the reason, and says where it is from', () => {
+    const { value, dialog } = proposed({ ...RECORD, text: 'Fan replaced', removed: null });
+    expect(value).toBe('Fan replaced');
+    expect(dialog).toHaveTextContent("From mlefevre's note, ");
+  });
+
+  it('proposes nothing from a record whose text was removed', () => {
+    const removed = { by: 'alice', at: 2, reason: 'it held a password' };
+    const { value, dialog } = proposed({ ...RECORD, text: '', removed });
+    expect(value).toBe('');
+    expect(dialog).not.toHaveTextContent('From mlefevre');
   });
 });

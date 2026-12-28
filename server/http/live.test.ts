@@ -710,6 +710,47 @@ describe('under /webui/bbui/', () => {
       );
     });
 
+    it('refuses a removal to an operator, with its line', async () => {
+      const removeText = vi.fn<ServerStore['removeText']>();
+      await serve({ removeText });
+      const path = '/webui/bbui/api/v1/entries/n-412/redact';
+      const body = '{"reason":"It held a password"}';
+      const refused = await as('jdoe', path, { method: 'POST', headers: JSON_TYPE, body });
+      expect(refused.status).toBe(403);
+      expect(textOf(refused)).toBe('{"error":"admin level needed, jdoe is operator"}');
+      expect(removeText).not.toHaveBeenCalled();
+      expect(audits).toEqual([
+        'AUDIT user="jdoe" pack="bbui" action="POST /api/v1/entries/n-412/redact" hosts="" result="refused" job="" message="admin level needed, jdoe is operator"',
+      ]);
+    });
+
+    it('prints the line of a removal before it takes the bytes out, and answers after', async () => {
+      const removeText = vi.fn<ServerStore['removeText']>(async () => ({
+        ...note,
+        text: '',
+        removed: { by: 'alice', at: NOW, reason: 'It held a password' },
+      }));
+      let end = () => {};
+      /** The lines printed when the clean-up starts: a kill during it must not cost the line. */
+      let printed: string[] = [];
+      const forgetRemoved = vi.fn<ServerStore['forgetRemoved']>(() => {
+        printed = [...audits];
+        return new Promise((resolve) => (end = resolve));
+      });
+      await serve({ removeText, forgetRemoved });
+      const path = '/webui/bbui/api/v1/entries/n-412/redact';
+      const body = '{"reason":"It held a password"}';
+      let answered = false;
+      const asked = as('alice', path, { method: 'POST', headers: JSON_TYPE, body });
+      void asked.then(() => (answered = true));
+      await vi.waitFor(() => expect(forgetRemoved).toHaveBeenCalledTimes(1));
+      expect(printed).toEqual([expect.stringContaining('action="entry.redact"')]);
+      expect(answered).toBe(false);
+      end();
+      expect((await asked).status).toBe(200);
+      expect(audits).toHaveLength(1);
+    });
+
     // A search is a POST that writes nothing: refused, it must not look like a refused write.
     it.each([
       ['journal/search', '{}'],

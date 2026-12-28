@@ -262,12 +262,24 @@ export interface ProbeResult {
   notCompared?: true;
 }
 
+/** Who removed the text of an entry. */
+export interface Removed {
+  by: string;
+  /** When, in ms. */
+  at: number;
+  /** null for a viewer. */
+  reason: string | null;
+}
+
 /** A note on hosts, kept by BBUI's own store. */
 export interface HostNote {
   id: string;
   /** The nodes it was written on: one note on several nodes shows on each of them. */
   hosts: string[];
+  /** Empty once removed, and for a viewer. */
   text: string;
+  /** null while the text is there. */
+  removed: Removed | null;
   /** Who wrote it. */
   by: string;
   /** When, in ms. */
@@ -284,7 +296,10 @@ export interface HostClaim {
 /** A repair in a node's logbook: the part, serial and ticket are null when there are none. */
 export interface LogbookEntry {
   id: string;
+  /** Empty once removed, and for a viewer. */
   text: string;
+  /** null while the text is there. */
+  removed: Removed | null;
   part: string | null;
   serial: string | null;
   ticket: string | null;
@@ -349,7 +364,7 @@ export interface BoardEntry {
   at: number;
   /** End maintenance and Resume: when the nodes left production, in ms; null when unknown. */
   outSince: number | null;
-  /** null for a viewer. */
+  /** null for a viewer, and for a text that was removed. */
   text: string | null;
 }
 
@@ -366,8 +381,8 @@ export interface Board {
   /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };
   /**
-   * By host: the newest entry on it in the last 7 days. The entry's `hosts` are the nodes it is the
-   * newest on, not its whole set.
+   * By host: the newest entry on it in the last 7 days, but for the removal of a text. The entry's
+   * `hosts` are the nodes it is the newest on, not its whole set.
    */
   lastUpdates: ReadonlyMap<string, BoardEntry>;
   /** The returns to production since the earlier of today and the last visit, newest first. */
@@ -381,14 +396,22 @@ export interface Board {
 /** What was done through BBUI: an entry of the journal. */
 export interface JournalEntry {
   id: string;
-  /** `note`, `logbook`, `action`, `claim` or `plan` today; a kind the client does not know is kept. */
+  /**
+   * `note`, `logbook`, `action`, `claim`, `plan` or `removal` today; a kind the client does not
+   * know is kept.
+   */
   kind: string;
   /** Empty for an action on no host. */
   hosts: string[];
-  /** The action's name, or the claim's event; null for a note or a logbook entry. */
+  /**
+   * The action's name, the claim's event, or what a removal removed; null for a note or a logbook
+   * entry.
+   */
   action: string | null;
-  /** Empty for an action that asked none. */
+  /** Empty for an action that asked none, and once removed. */
   text: string;
+  /** null while the text is there. */
+  removed: Removed | null;
   part: string | null;
   serial: string | null;
   ticket: string | null;

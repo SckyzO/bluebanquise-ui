@@ -15,7 +15,7 @@ import {
   type HostInput,
 } from './production';
 
-type BentEntry = Omit<LogbookEntry, 'id'>;
+type BentEntry = Omit<LogbookEntry, 'id' | 'removed'>;
 
 /** A fixture bent where a case needs it: its notes and logbook, its last pass, its probes, its host. */
 const bend = (
@@ -44,9 +44,14 @@ const bend = (
     notes: (change.notes ?? detail.store.notes).map((n, i) => ({
       id: `n${i}`,
       hosts: [detail.host.name],
+      removed: null,
       ...n,
     })),
-    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({ id: `l${i}`, ...e })),
+    logbook: (change.logbook ?? detail.store.logbook).map((e, i) => ({
+      id: `l${i}`,
+      removed: null,
+      ...e,
+    })),
   };
   return {
     ...input,

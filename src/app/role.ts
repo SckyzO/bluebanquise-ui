@@ -19,6 +19,8 @@ export type RoleValue = {
   canSilence: boolean;
   /** The operator level, on a source that has BBUI's store. */
   canWrite: boolean;
+  /** The admin level, on a source that has BBUI's store. */
+  canRemoveText: boolean;
 };
 
 /** What `who` may do on a source that can do `can`. */
@@ -33,6 +35,7 @@ export function roleValue(who: Me, can: Can, setRole: RoleValue['setRole']): Rol
     canAct: canRead && can.actions,
     canSilence: canRead && can.silences,
     canWrite: canRead && can.store,
+    canRemoveText: role === 'admin' && can.store,
   };
 }
 

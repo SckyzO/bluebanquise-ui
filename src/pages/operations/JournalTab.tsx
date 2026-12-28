@@ -14,17 +14,20 @@ import {
   type DataTableProps,
 } from '@sckyzo/cosmos-react';
 import { Lock } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { usePartState } from '../../app/site';
-import { formatFull, formatWhen, useTimeZone } from '../../app/time';
+import { formatDayTime, formatFull, formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
-import { badgeOf, eventLabel, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
+import { useRemoveText } from '../../components/useRemoveText';
+import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { NodesetError, expand, fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { DEFAULT_PERIOD, PERIODS, PERIOD_KEYS, journalParams } from './params';
+import { EntryWords } from './EntryWords';
+import { removable } from './removable';
 import { useJournal } from './useJournal';
 
 const PAGE_SIZE = 25;
@@ -152,6 +155,12 @@ function JournalBody() {
   const noteId = useId();
   const hasLogs = usePartState('loki') === 'read';
   const authors = withCurrent(answer?.authors ?? [], filters.by);
+  const { canRemoveText } = useRole();
+  const { menuOf, dialog } = useRemoveText();
+  const more = (entry: JournalEntry) => {
+    const text = removable(entry);
+    return text === null ? null : menuOf(text);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -231,7 +240,10 @@ function JournalBody() {
             </Button>
           ) : undefined
         }
+        // No column at all for whoever can remove nothing.
+        more={canRemoveText ? more : undefined}
       />
+      {dialog}
     </div>
   );
 }
@@ -266,6 +278,14 @@ function journalColumns(timeZone: string | undefined): ColumnDef<JournalEntry>[]
   ];
 }
 
+const moreColumn = (more: (entry: JournalEntry) => ReactNode): ColumnDef<JournalEntry> => ({
+  key: 'more',
+  label: <span className="sr-only">More</span>,
+  width: '4rem',
+  align: 'end',
+  render: more,
+});
+
 // The plan panel's columns, to fit a drawer: no Kind (a plan's entries are all plan entries), a
 // short time, and who wrote it under what they wrote.
 const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
@@ -293,13 +313,17 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
  * The Journal's table, in the Times zone: the tab's, and with `compact` a plan's entries in the
  * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's. An
  * `error` beside rows is a refresh that failed: it is said above them, where the table would put it
- * in their place.
+ * in their place. `more` draws the "…" of an entry, in a last column whose name is only heard.
  */
 export function JournalTable({
   compact = false,
   error = null,
+  more,
   ...props
-}: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & { compact?: boolean }) {
+}: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & {
+  compact?: boolean;
+  more?: (entry: JournalEntry) => ReactNode;
+}) {
   const timeZone = useTimeZone();
   const columns = useMemo(
     () => (compact ? COMPACT_COLUMNS : journalColumns(timeZone)),
@@ -313,7 +337,7 @@ export function JournalTable({
         mobileLayout={compact ? 'cards' : undefined}
         {...props}
         error={hasRows ? null : error}
-        columns={columns}
+        columns={more === undefined ? columns : [...columns, moreColumn(more)]}
         rowKey={(e) => e.id}
       />
     </>
@@ -347,20 +371,9 @@ function nodeHref(entry: JournalEntry): string | null {
 }
 
 function What({ entry }: { entry: JournalEntry }) {
+  const timeZone = useTimeZone();
   const set = fold(entry.hosts);
   const href = nodeHref(entry);
-  // An action leads with its name, a claim with what happened, the text after it; a note or a
-  // logbook entry is its text.
-  const lead = [eventLabel(entry.kind, entry.action), entry.text]
-    .filter((part) => part !== null && part !== '')
-    .join(': ');
-  const said = [
-    lead,
-    entry.part === null ? null : `part ${entry.part}`,
-    entry.serial === null ? null : `serial ${entry.serial}`,
-    entry.ticket,
-    entry.batches !== null && entry.batches > 1 ? `in ${entry.batches} batches` : null,
-  ].filter((part) => part !== null && part !== '');
   return (
     <span className="break-words">
       {href !== null && (
@@ -370,7 +383,7 @@ function What({ entry }: { entry: JournalEntry }) {
           </Link>{' '}
         </>
       )}
-      <span className="whitespace-pre-line">{said.join(', ')}</span>
+      <EntryWords entry={entry} when={(at) => formatDayTime(at, timeZone)} />
     </span>
   );
 }

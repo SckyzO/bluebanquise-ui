@@ -2,9 +2,12 @@
 import { expect, type Page } from '@playwright/test';
 import axe from 'axe-core';
 
-// A fault of Cosmos 0.21.0, not of the app: docs/cosmos-ports.md, "Still open", its bullet on the
-// hidden `Tooltip`. It is left out for its rule on its element only.
-const KNOWN = [{ rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' }];
+// Faults of Cosmos 0.21.0, not of the app: docs/cosmos-ports.md, "Still open", its bullets on the
+// hidden `Tooltip` and on the open `Menu`. Each is left out for its rule on its element only.
+const KNOWN = [
+  { rule: 'region', selector: 'body > [role="tooltip"], body > [role="tooltip"] *' },
+  { rule: 'region', selector: '[role="menu"], [role="menu"] *' },
+];
 
 /**
  * How many px of the page are below the fold. The app scrolls in `main`, in a box around it, or in

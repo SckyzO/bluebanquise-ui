@@ -1,13 +1,23 @@
-/** Focuses the page's main heading. */
-export function focusPageHeading() {
-  focusHeading(document.querySelector<HTMLElement>('main h1') ?? document.querySelector('h1'));
+/** The page's main heading. */
+export function pageHeading(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('main h1') ?? document.querySelector('h1');
 }
 
-/** Focuses a heading, which takes `tabIndex={-1}` so that script can focus it. */
-export function focusHeading(heading: HTMLElement | null | undefined) {
-  if (heading == null) return;
+/** Focuses the page's main heading. */
+export function focusPageHeading() {
+  focusHeading(pageHeading());
+}
+
+/** `heading`, with the `tabIndex={-1}` it takes so that script can focus it. */
+export function focusableHeading(heading: HTMLElement | null | undefined): HTMLElement | null {
+  if (heading == null) return null;
   if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-  heading.focus();
+  return heading;
+}
+
+/** Focuses a heading: see `focusableHeading`. */
+export function focusHeading(heading: HTMLElement | null | undefined) {
+  focusableHeading(heading)?.focus();
 }
 
 /**

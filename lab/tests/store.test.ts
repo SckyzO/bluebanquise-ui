@@ -14,6 +14,7 @@ import { call, control, HTTP, PASSWORDS, resetWorld } from './lab';
 const API = `${HTTP}/webui/bbui/api/v1/`;
 const akim = { user: 'akim', password: PASSWORDS.akim };
 const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
+const alice = { user: 'alice', password: PASSWORDS.alice };
 
 const today = () => `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
 const board = (headers: Record<string, string> = {}) =>
@@ -46,6 +47,34 @@ describe("BBUI's store behind Apache", () => {
     const found = await call(`${API}journal?hosts=c017&chip=notes`, jdoe);
     const { entries } = (await found.json()) as BbuiJournalPage;
     expect(entries.find(({ id }) => id === note.id)).toMatchObject({ kind: 'note', text });
+  });
+
+  it('takes the text out of a note for an admin, and for nobody else', async () => {
+    const text = 'its password is Winter26!';
+    const { id } = (await (await post('notes', { hosts: 'c020', text })).json()) as BbuiNote;
+    const reason = 'it held a password';
+    const refused = await post(`entries/${id}/redact`, { reason });
+    expect(refused.status).toBe(403);
+    expect((await hostRecord('c020')).notes[0]).toMatchObject({ id, text, redacted: null });
+
+    const res = await post(`entries/${id}/redact`, { reason }, alice);
+    expect(res.status).toBe(200);
+    const left = { id, text: null, author: 'jdoe', redacted: { by: 'alice', reason } };
+    expect(await res.json()).toMatchObject(left);
+    expect((await hostRecord('c020')).notes[0]).toMatchObject(left);
+    const found = await call(`${API}journal?hosts=c020`, jdoe);
+    const page = await found.text();
+    expect(page).not.toContain(text);
+    expect((JSON.parse(page) as BbuiJournalPage).entries[0]).toMatchObject({
+      kind: 'removal',
+      action: 'Removed the text of a note by jdoe',
+      text: reason,
+      author: 'alice',
+    });
+
+    const again = await post(`entries/${id}/redact`, { reason }, alice);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'Already removed by alice' });
   });
 
   // Apache refuses a request line over 8190 characters: a search has its nodes in the body.

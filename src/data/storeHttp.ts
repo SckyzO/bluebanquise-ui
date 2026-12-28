@@ -228,6 +228,11 @@ export function createStoreHttp(send: Send): StoreHttp {
       });
     },
 
+    removeText: (id, reason) =>
+      write('POST', `entries/${encodeURIComponent(id)}/redact`, { reason }, 200, async (answer) => {
+        if ((await fieldsOf(answer)).id !== id) throw new BadAnswer(answer.status);
+      }),
+
     claim: (hosts, takeOver) =>
       write('PUT', 'claims', { hosts: fold(hosts), take_over: takeOver }, 200, async (answer) => {
         const taken = (await jsonOf(answer)) as { hosts?: unknown } | null;

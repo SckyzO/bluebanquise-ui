@@ -319,6 +319,7 @@ describe('JournalCard', () => {
               id: 'l1',
               at: AGO(2),
               text: 'PSU swapped',
+              removed: null,
               part: 'PSU 800 W',
               serial: 'S1',
               ticket: 'RMA-1',

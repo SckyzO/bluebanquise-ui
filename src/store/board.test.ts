@@ -225,6 +225,58 @@ describe('the board', () => {
     expect(backAfter(NOW - 10 * DAY)).toEqual([...today, ['c5', 'late'], ['c4', 'evening']]);
   });
 
+  describe('after a removal', () => {
+    const removed = { by: 'bob', at: NOW, reason: 'it held a password' };
+    const removal = (hosts: string[]) =>
+      entry('j-9', {
+        kind: 'removal',
+        hosts,
+        action: 'Removed the text of a note by alice',
+        text: 'it held a password',
+        by: 'bob',
+      });
+
+    it('the last update is the entry, with no text, and never the removal', () => {
+      const s = store({
+        entries: [
+          removal(['c1', 'c2']),
+          did('j-3', 'c2', 'Drain', 'fan', HOUR),
+          entry('n-1', { hosts: ['c1', 'c2'], removed, at: NOW - 2 * HOUR }),
+        ],
+      });
+      for (const who of [JDOE, AKIM]) {
+        const board = buildBoard(s, who, TODAY, NOW);
+        expect(board.last_updates.map((e) => [e.id, e.hosts])).toEqual([
+          ['j-3', 'c2'],
+          ['n-1', 'c1'],
+        ]);
+        expect(updateOf(board, 'c1')).toMatchObject({ kind: 'note', author: 'alice', text: null });
+      }
+    });
+
+    it('a return is titled by the next record that has a text, else by its own reason', () => {
+      const back = did('j-4', 'c1', 'Resume', 'probes green', HOUR, NOW - 6 * HOUR);
+      const titles = (...entries: StoreEntry[]) =>
+        buildBoard(store({ entries: [back, ...entries] }), JDOE, TODAY, NOW).back.map(
+          (e) => e.title
+        );
+      const cleaned = entry('l-3', { kind: 'logbook', removed, at: NOW - 2 * HOUR });
+      const older = entry('l-2', { kind: 'logbook', text: 'PSU swapped', at: NOW - 3 * HOUR });
+      const note = entry('n-1', { text: 'fan noisy', at: NOW - 3 * HOUR });
+      expect(titles(cleaned, older, note)).toEqual(['PSU swapped']);
+      expect(titles(cleaned, note)).toEqual(['fan noisy']);
+      expect(titles(cleaned)).toEqual(['probes green']);
+    });
+
+    it('nothing is new since the last visit but what was', () => {
+      const note = entry('n-1', { by: 'alice', removed, at: NOW - HOUR });
+      const news = (...entries: StoreEntry[]) =>
+        buildBoard(store({ entries }), JDOE, TODAY, NOW).since_last_visit;
+      expect(news(removal(['c1']), note)).toEqual(news(note));
+      expect(news(note)).toEqual({ notes: 1, maintenances: 0 });
+    });
+  });
+
   it('reads the entries from 7 days ago, or from an older last visit', () => {
     expect(boardFrom(null, NOW)).toBe(NOW - 7 * DAY);
     expect(boardFrom(NOW - HOUR, NOW)).toBe(NOW - 7 * DAY);

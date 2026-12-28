@@ -17,7 +17,7 @@ import { writeFixtureDist } from './site';
 
 const START = Date.UTC(2026, 11, 24, 9, 30);
 // The accounts of the contract. The password check is a stand-in, so their hashes are never read.
-const USERS = { jdoe: 'operator', mlefevre: 'operator', akim: 'viewer' };
+const USERS = { alice: 'admin', jdoe: 'operator', mlefevre: 'operator', akim: 'viewer' };
 const HOSTS = ['c001', 'c002', 'c003'];
 
 // What a refused level logs, which the cases of a viewer ask for.
