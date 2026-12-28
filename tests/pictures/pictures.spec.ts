@@ -106,7 +106,11 @@ const VIEWS: Record<string, View> = {
       await page.goto('/');
       // The tiles above have their height: the card stays where the scroll leaves it.
       for (const chart of tileCharts(page)) await expect(chart).toBeVisible();
-      await clusterMap(page).evaluate((card) => card.scrollIntoView({ block: 'center' }));
+      // At the top, less the space between two cards: the ones above are out of the picture.
+      await clusterMap(page).evaluate((card) => {
+        card.style.scrollMarginTop = '24px';
+        card.scrollIntoView({ block: 'start' });
+      });
     },
     shows: (page) => [
       clusterMap(page),
