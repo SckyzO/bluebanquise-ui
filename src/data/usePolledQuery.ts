@@ -146,10 +146,9 @@ export function usePolledQuery<T>(
       poll();
       return stop;
     }
-    /** The time of the last snapshot seen. */
-    let seen = 0;
+    /** When the source last published, on the browser's clock. */
+    let publishedAt = Date.now();
     const start = () => {
-      seen = source.getSnapshot().now;
       if (hiddenTab.now()) return;
       poll();
       timer = setInterval(poll, refreshMs);
@@ -162,12 +161,11 @@ export function usePolledQuery<T>(
     const unwatch = hiddenTab.subscribe(restart);
     // A source publishes every few seconds, and first of all after a sleep: the question then goes
     // up to the new time. A tab that shows again can be heard of here before the source has
-    // published: the question that left up to the old time is given up. Either way: a clock can be
-    // set back.
+    // published: the question that left up to the old time is given up. Either way: the browser's
+    // clock can be set back.
     const unsubscribe = source.subscribe(() => {
-      const { now } = source.getSnapshot();
-      const slept = Math.abs(now - seen) > ASLEEP_MS;
-      seen = now;
+      const slept = Math.abs(Date.now() - publishedAt) > ASLEEP_MS;
+      publishedAt = Date.now();
       // Not in a hidden tab, nor in one that is about to start by itself.
       if (slept && timer !== undefined) restart();
     });

@@ -624,17 +624,18 @@ describe('useRangeQuery, when an answer is slow', () => {
   });
 });
 
+/** `ms` later without a timer that ran, for the browser and for the world. */
+const sleep = (ms: number, advance: (ms: number) => void) => {
+  vi.setSystemTime(Date.now() + ms);
+  advance(ms);
+};
+
 describe('useRangeQuery, when the machine slept with the tab shown', () => {
   const WEEK = 7 * 24 * HOUR;
   const pass = (ms: number) =>
     act(async () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
-  /** `ms` later without a timer that ran. */
-  const sleep = (ms: number, advance: (ms: number) => void) => {
-    vi.setSystemTime(Date.now() + ms);
-    advance(ms);
-  };
 
   it('asks at once, up to the new time, then at its usual pace', async () => {
     const { source, queryRange, advance, publish } = fakeSource(ok);
@@ -758,10 +759,10 @@ describe('useRangeQuery in a hidden tab', () => {
     await pass(0);
     await show('hidden');
     queryRange.mockClear();
-    advance(HOUR);
+    sleep(HOUR, advance);
     await publish();
     expect(queryRange).not.toHaveBeenCalled();
-    advance(HOUR);
+    sleep(HOUR, advance);
     state = 'visible';
     await publish();
     await show('visible');
@@ -778,7 +779,9 @@ describe('useRangeQuery in a hidden tab', () => {
     const { result } = render(source, LIVE);
     await pass(0);
     await show('hidden');
+    vi.setSystemTime(Date.now() + 2 * HOUR);
     await show('visible');
+    // The source publishes after the chart has asked.
     advance(2 * HOUR);
     await publish();
     expect(queryRange).toHaveBeenCalledTimes(3);
