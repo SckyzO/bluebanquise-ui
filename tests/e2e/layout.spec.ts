@@ -142,9 +142,9 @@ test('a scroll region is a tab stop only where it scrolls', async ({ page }) => 
   await expect(activity).toHaveAttribute('tabindex', '0');
 });
 
-// 147 hosts that make no range, and a reason with a word longer than the card.
+// Many hosts that make no range, and a reason with a word longer than the card.
 test('a drain of many scattered hosts stays inside the Activity card', async ({ page }) => {
-  // The dialog leaves out the nodes that the seed has drained.
+  // The dialog leaves out the nodes that the seed has drained or down.
   const drained = new Set([17, 145, 211]);
   const odd = Array.from({ length: 150 }, (_, i) => 2 * i + 1).filter((n) => !drained.has(n));
   const set = `c[${odd.map((n) => String(n).padStart(3, '0')).join(',')}]`;
@@ -158,8 +158,8 @@ test('a drain of many scattered hosts stays inside the Activity card', async ({ 
   await page.getByRole('option', { name: 'Drain…' }).click();
   const dialog = page.getByRole('dialog', { name: /^Drain/ });
   await dialog.getByLabel(/^Reason/).fill(reason);
-  await dialog.getByRole('textbox', { name: /^Type \d+ to confirm$/ }).fill('147');
-  await dialog.getByRole('button', { name: 'Drain 147 nodes' }).click();
+  await dialog.getByRole('textbox', { name: /^Type \d+ to confirm$/ }).fill(String(odd.length));
+  await dialog.getByRole('button', { name: `Drain ${odd.length} nodes` }).click();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -169,7 +169,7 @@ test('a drain of many scattered hosts stays inside the Activity card', async ({ 
     await page.setViewportSize({ width, height: 900 });
     await names.scrollIntoViewIfNeeded();
     for (const part of [
-      row.getByText('147 hosts', { exact: true }),
+      row.getByText(`${odd.length} hosts`, { exact: true }),
       row.getByText('Slurm by jdoe', { exact: true }),
       row.locator('time'),
     ]) {

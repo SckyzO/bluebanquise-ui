@@ -28,7 +28,7 @@ const ROWS = 30;
 function eventRow(ev: GroupedEvent, now: number): ReactElement {
   const { icon, intent } = EVENT_LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
-  // As long as the set is scattered, here and in the text of a group: both break anywhere.
+  // A scattered set can be very long, here and in the text of a group: both break anywhere.
   const set = fold(ev.hosts);
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
   // The text names the first host: for a group, it names the node set of the group instead, so the

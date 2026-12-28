@@ -70,7 +70,7 @@ describe('groupEvents', () => {
       ['c002', 'c003'],
       ['c004', 'c005'],
     ]);
-    expect(events.map((e) => e.audit!.hosts.length)).toEqual([1, 2, 2, 1]);
+    expect(groupEvents(events)[1]!.hosts).not.toBe(events[1]!.audit!.hosts);
   });
 
   it('does not merge the same kind from two sources', () => {
