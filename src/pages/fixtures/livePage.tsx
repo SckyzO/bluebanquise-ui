@@ -57,7 +57,7 @@ afterEach(async () => {
  * two to three times that on a slow machine, where others run beside it.
  */
 export const OUTAGE_TIMEOUT = 30_000;
-/** The same, before the body of the test: Prettier then leaves the body where it is. */
+/** The same as an option, given before the body: Prettier then indents it only for a long title. */
 export const OUTAGE = { timeout: OUTAGE_TIMEOUT };
 
 export const SECOND = 1000;
