@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { logFilterParams, logFiltersFromParams, logFiltersToParams } from './filterParams';
-import { LOKI_LEVELS } from './levels';
+import { LOG_LEVELS } from '../../data/logLevels';
 import type { LogFilters } from './lines';
 
 const DEFAULT: LogFilters = {
   host: '',
   group: '',
   unit: '',
-  levels: new Set(LOKI_LEVELS),
+  levels: new Set(LOG_LEVELS),
   contains: '',
 };
 
@@ -39,7 +39,7 @@ describe('the log filters in the URL', () => {
 
   it('an unknown level or range falls back to the default', () => {
     const { filters, range } = logFiltersFromParams(new URLSearchParams('level=bogus&range=3w'));
-    expect(filters.levels).toEqual(new Set(LOKI_LEVELS));
+    expect(filters.levels).toEqual(new Set(LOG_LEVELS));
     expect(range).toBe('30m');
     expect(logFiltersFromParams(new URLSearchParams('level=bogus,info')).filters.levels).toEqual(
       new Set(['info'])

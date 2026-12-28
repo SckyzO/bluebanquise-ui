@@ -37,7 +37,7 @@ import { packJobs } from './serialize/jobs';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { power } from './operation';
-import { queryLines, tailLines } from './query';
+import { queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
 import { catchUp, pumpDelay, TICK_MS } from './drive';
@@ -126,7 +126,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // `last` is the newest line the tail has been through, undefined for an empty buffer.
   const tails = new Set<{
     matches: (l: LogLine) => boolean;
-    onLines: (lines: LogLine[]) => void;
+    onLines: Parameters<DataSource['tailLogs']>[1]['onLines'];
     last: SimLog | undefined;
   }>();
   // The lines that came after `last`: all of the buffer when `last` was evicted from it.
@@ -159,7 +159,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       if (fresh.length === 0) continue;
       tail.last = fresh.at(-1);
       const lines = tailLines(fresh, tail.matches);
-      if (lines.length > 0) tail.onLines(lines);
+      if (lines.length > 0) tail.onLines(lines, false);
     }
     for (const tail of consoles) readOn(tail);
     arm();
@@ -383,7 +383,8 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     // Every host is read at every tick.
     watchHosts: () => () => {},
     queryLogs: (q) => Promise.resolve(queryLines(world.logs, q, groupOf(), world.now)),
-    tailLogs(q, onLines) {
+    queryLogUnits: () => Promise.resolve(unitsOf(world.logs)),
+    tailLogs(q, { onLines }) {
       const tail = {
         matches: compileLogQuery(q, groupOf()),
         onLines,

@@ -74,7 +74,7 @@ describe('createLiveSource', () => {
     expect(tiles).toHaveLength(6);
     for (const tile of tiles) expect(tile).toMatchObject({ state: 'unknown', asOf: 0 });
     const reads = Object.values(snapshot.reads);
-    expect(reads).toHaveLength(13);
+    expect(reads).toHaveLength(14);
     for (const read of reads) expect(read).toEqual({ asOf: null, failure: null });
     await pass(HOUR);
     expect(asked).toEqual([]);
@@ -1807,8 +1807,11 @@ describe('a login that is refused', () => {
 });
 
 describe('what the source cannot do yet', () => {
-  it('rejects the logs', async () => {
-    await expect(liveSite().source.queryLogs({} as never)).rejects.toThrow('Not connected yet');
+  it('rejects the logs and the names of their units', async () => {
+    const { source } = liveSite();
+    const { signal } = new AbortController();
+    await expect(source.queryLogs({} as never, signal)).rejects.toThrow('Not connected yet');
+    await expect(source.queryLogUnits(signal)).rejects.toThrow('Not connected yet');
   });
 
   it('gives what the lists say of a host once they answer, and null for one they do not have', async () => {
@@ -1853,7 +1856,7 @@ describe('what the source cannot do yet', () => {
   it('has no line of the logs to follow', () => {
     const { source } = liveSite();
     const heard = vi.fn();
-    source.tailLogs({} as never, heard)();
+    source.tailLogs({} as never, { onLines: heard, onError: heard })();
     expect(heard).not.toHaveBeenCalled();
   });
 

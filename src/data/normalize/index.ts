@@ -1,10 +1,11 @@
 // Wire formats → domain model: the core of the phase-2 adapters. Wire times (seconds, ISO 8601,
 // nanoseconds) become milliseconds here.
 import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
-import type { Host, PackId, SourceTile, Snapshot } from '../model';
+import { LOG_QUERY_LIMIT } from '../logQuery';
+import type { ClusterEvent, Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError } from '../rules';
-import type { SummaryV1, SupervisionHosts } from '../wire';
+import type { LokiQueryResponse, SummaryV1, SupervisionHosts } from '../wire';
 import {
   fromAmAlerts,
   fromPromAlerts,
@@ -17,7 +18,6 @@ import { fromBbuiBoard, fromBbuiHost, fromBbuiJournal, fromBbuiThread } from './
 import { fromFederator } from './federator';
 import { fromGpuInventory, fromGpuNow, fromGpuRange } from './gpus';
 import { fromPackJobs } from './jobs';
-import { fromLoki } from './loki';
 import { fromPromRange } from './metrics';
 import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
@@ -84,6 +84,19 @@ function toolTile(reads: Part<unknown>[], text: string, refresh: number): Source
 // Before the inventory answers, and where nobody looks for lost alerts: always these two lists.
 const NO_HOSTS: Snapshot['inventory'] = [];
 const NONE_LOST: Snapshot['unreached'] = [];
+
+const DAY_MS = 24 * 3_600_000;
+
+/**
+ * What the packs wrote in the last 24 h. An answer as long as a question may ask for has perhaps
+ * left some out.
+ */
+function countOf(answer: LokiQueryResponse, audit: ClusterEvent[], now: number): string {
+  const lines = answer.data.result.reduce((sum, { values }) => sum + values.length, 0);
+  if (lines >= LOG_QUERY_LIMIT) return `More than ${LOG_QUERY_LIMIT} pack events in 24 h`;
+  const events = audit.filter((e) => e.ts >= now - DAY_MS).length;
+  return `${events === 0 ? 'No' : events} pack event${events > 1 ? 's' : ''} in 24 h`;
+}
 
 const namesNoHost = ({ data }: Part<SummaryV1>) =>
   data !== null && Object.keys(data.hosts).length === 0;
@@ -212,7 +225,7 @@ export function fromWire(
   const known = inventory === null ? null : new Set(inventory.map((h) => h.name));
   const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
   const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
-  const logs = read(parts.logs, fromLoki, []);
+  const audit = read(parts.audit, fromAudit, []);
   // A tool that never answered has no count: zero would read as an answer.
   const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);
   const firing = am.filter((a) => a.state === 'firing').length;
@@ -234,7 +247,11 @@ export function fromWire(
         count(parts.pending, `${pending.length} pending`),
         refresh.prometheus
       ),
-      loki: toolTile([parts.logs], count(parts.logs, `${logs.length} lines`), refresh.loki),
+      loki: toolTile(
+        [parts.audit],
+        read(parts.audit, (a) => countOf(a, audit, now), ''),
+        refresh.loki
+      ),
     },
     reads: {
       inventory: stateOf(parts.inventory),
@@ -251,6 +268,7 @@ export function fromWire(
       slurmHosts: stateOf(parts.slurmHosts),
       operationJobs: stateOf(packJobs.operation),
       slurmJobs: stateOf(packJobs.slurm),
+      audit: stateOf(parts.audit),
       board: parts.board,
     },
     alerts: [...am, ...pending],
@@ -258,12 +276,8 @@ export function fromWire(
     // It takes the time of each sight: the live source finds them (live/arrivals.ts).
     unreached: NONE_LOST,
     silences: read(parts.silences, fromSilences, []),
-    logs,
     jobs: read(parts.jobs, fromSlurmrestd, { running: [], pending: [] }),
-    events: [
-      ...read(parts.supervisionEvents, fromSupervisionEvents, []),
-      ...read(parts.audit, fromAudit, []),
-    ].sort(byNewest),
+    events: [...read(parts.supervisionEvents, fromSupervisionEvents, []), ...audit].sort(byNewest),
     actions,
     // Client-side: the feed adds them (data/feed.ts).
     notifications: [],

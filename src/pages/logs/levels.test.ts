@@ -3,24 +3,11 @@ import { toViewerLevel } from './levels';
 
 describe('toViewerLevel', () => {
   it.each([
-    ['warning', 'warn'],
-    ['WARNING', 'warn'],
-    ['warn', 'warn'],
     ['error', 'error'],
-    ['err', 'error'],
+    ['warning', 'warn'],
     ['info', 'info'],
-    ['notice', 'info'],
-    ['debug', 'debug'],
-    ['trace', 'trace'],
-    ['crit', 'fatal'],
-    ['emerg', 'fatal'],
-    ['panic', 'fatal'],
-  ])('maps the Loki level %s to %s', (loki, viewer) => {
-    expect(toViewerLevel(loki)).toBe(viewer);
-  });
-
-  it('keeps a line with no level or an unknown one as unknown', () => {
-    expect(toViewerLevel(null)).toBe('unknown');
-    expect(toViewerLevel('verbose')).toBe('unknown');
+    [null, 'unknown'],
+  ] as const)('draws the level %s as %s', (level, viewer) => {
+    expect(toViewerLevel(level)).toBe(viewer);
   });
 });

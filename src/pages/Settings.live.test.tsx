@@ -39,6 +39,11 @@ const FILE = {
     ignore: 'alertname="Watchdog"',
     clusterWide: ['QueueFull', 'NoGpuLeft'],
   },
+  logs: {
+    selector: '{job="journal", site="north"}',
+    labels: { host: 'hostname', unit: 'service', level: 'severity', group: 'fn' },
+    datasource: 'P8E80F9AEF21F6940',
+  },
   operations: {
     stormWindowMin: 6,
     stormRackPercent: 80,
@@ -88,6 +93,7 @@ describe('the settings of a live site', () => {
       'Node map',
       'Operations',
       'Alerts and hosts',
+      'Logs',
       'Tile expressions',
       'config.json',
     ]);
@@ -141,6 +147,14 @@ describe('the settings of a live site', () => {
       ['Labels that name the host', 'nodename, host'],
       ['Name of a BMC', 'bmc-{host}'],
     ]);
+    expect(rows('Logs')).toEqual([
+      ['Selector', '{job="journal", site="north"}'],
+      ['Label of the host', 'hostname'],
+      ['Label of the unit', 'service'],
+      ['Label of the level', 'severity'],
+      ['Label of the group', 'fn'],
+      ['Loki in Grafana', 'P8E80F9AEF21F6940'],
+    ]);
     expect(rows('Tile expressions')).toEqual([
       ['CPU allocated', 'sum(my_cpus_used) / sum(my_cpus)'],
       ['GPU allocated', 'sum(my_gpus_used) / sum(my_gpus)'],
@@ -171,6 +185,14 @@ describe('the settings of a live site', () => {
       ['Host down alert', 'alertname="NodeDown"'],
       ['Ignored alerts', 'None'],
       ['Cluster-wide alerts', 'None'],
+    ]);
+    expect(rows('Logs')).toEqual([
+      ['Selector', '{job="syslog"}'],
+      ['Label of the host', 'host'],
+      ['Label of the unit', 'app'],
+      ['Label of the level', 'level'],
+      ['Label of the group', 'Not set'],
+      ['Loki in Grafana', 'Not set'],
     ]);
     expect(main()).not.toHaveTextContent(/demo|simulated|phase 2|mg1|:3100/i);
   });
