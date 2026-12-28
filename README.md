@@ -584,7 +584,7 @@ With SQLite, each removal writes the whole database again, since a plain update 
 
 Once a text has been removed, each start writes the database again too, in case the last stop came too soon, and says so in the log first. If BBUI stops right after that line, give its container more memory.
 
-With PostgreSQL, the old text stays in the files of the table, where no query shows it. PostgreSQL may also keep it as a sample value in its statistics, where a query on `pg_stats` does show it. They lock the tables, so when BBUI writes little, as at night, run these two commands in this order, as the owner of the database:
+With PostgreSQL, the old text stays in the files of the table, where no query shows it. PostgreSQL may also keep it as a sample value in its statistics, where a query on `pg_stats` does show it. The two commands below lock the tables: run them when BBUI writes little, as at night, in this order and as the owner of the database:
 
 ```sql
 VACUUM (FULL, ANALYZE, VERBOSE) entries;
