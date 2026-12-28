@@ -5,6 +5,7 @@ import { useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
 import type { LogLine } from '../../data/model';
 import { JOURNAL_DAY_MS } from '../../data/hostJournal';
+import { toViewerLevel } from '../logs/levels';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
@@ -55,7 +56,7 @@ export function LatestLogs({ host, now }: { host: string; now: number }) {
       (value?.lines ?? []).map((l) => ({
         id: l.id,
         time: l.ts,
-        level: l.level ?? undefined,
+        level: toViewerLevel(l.level),
         source: l.unit ?? undefined,
         message: l.text,
       })),

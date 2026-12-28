@@ -9,6 +9,7 @@ import { RefreshError } from '../../components/RefreshError';
 import { useConfig } from '../../config';
 import { hostQuery } from '../../data/logql';
 import { linesOfHost, LOG_QUERY_LIMIT } from '../../data/logQuery';
+import { toViewerLevel } from '../logs/levels';
 import { useLogs } from '../logs/useLogs';
 import { logHeight } from './logHeight';
 
@@ -31,7 +32,7 @@ export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
       lines.slice(-SHOWN).map((l) => ({
         id: l.id,
         time: l.ts,
-        level: l.level ?? undefined,
+        level: toViewerLevel(l.level),
         source: l.unit ?? undefined,
         message: l.text,
       })),

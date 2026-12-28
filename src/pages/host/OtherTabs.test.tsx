@@ -214,6 +214,11 @@ describe('HostLogs', () => {
     expect(screen.queryByText(/Could not refresh/)).toBeNull();
   });
 
+  it('draws the level of a warning', async () => {
+    await show(() => Promise.resolve([{ ...line(1), level: 'warning' }]));
+    expect(within(log()).getByText('WARN')).toBeInTheDocument();
+  });
+
   it('opens Explore on the LogQL of the host, in the panes parameter', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     await show(undefined, { url: '/hosts/c017/logs?range=6h' });

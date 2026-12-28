@@ -405,6 +405,7 @@ describe('LatestLogs', () => {
     const log = screen.getByRole('log', { name: 'Warnings and errors of c017' });
     expect(log).toHaveTextContent('two');
     expect(log).toHaveTextContent('kernel');
+    expect(within(log).getByText('WARN')).toBeInTheDocument();
     expect(
       within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
     ).toHaveAttribute('href', '/hosts/c017/logs');
