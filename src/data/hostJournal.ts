@@ -1,5 +1,6 @@
 import type { PartState } from '../app/site';
 import { kindLabel } from './eventKinds';
+import { hasOwnEvents } from './hostEvents';
 import type { ClusterEvent, Host, Removed, SourceId } from './model';
 import { fold } from './nodeset';
 import { isInstalled } from './packs';
@@ -107,11 +108,8 @@ export function eventsSilence({
   detail,
   sources,
 }: Pick<HostInput, 'detail' | 'sources'>): string | null {
-  const { events: read } = detail.reads;
-  if (!isInstalled(sources.supervision)) return null;
-  return read.asOf === null || read.failure?.kind === 'absent'
-    ? noHostDataText(detail.host, read)
-    : null;
+  if (!isInstalled(sources.supervision) || hasOwnEvents(detail)) return null;
+  return noHostDataText(detail.host, detail.reads.events);
 }
 
 /**

@@ -1,18 +1,31 @@
 import type { ClusterEvent, HostDetail } from './model';
 import { byNewest } from './normalize/supervision';
 
+/** Whether Supervision has given the host's events, and still has some of it. */
+export const hasOwnEvents = ({ reads }: Pick<HostDetail, 'reads'>): boolean =>
+  reads.events.asOf !== null && reads.events.failure?.kind !== 'absent';
+
+/** The actions that Supervision writes in the host's events too. */
+const TOLD_TWICE = new Set(['acknowledge', 'maintenance.start', 'maintenance.stop', 'note']);
+
+const isToldTwice = ({ src, audit }: ClusterEvent): boolean =>
+  src === 'supervision' && audit?.accepted === true && TOLD_TWICE.has(audit.action);
+
 /**
  * The events of a host, newest first: those of the snapshot, whatever hosts it has, and those of
- * the host's own routes. Each once, by its id, wherever the source gives it twice.
+ * the host's own routes. Each once, by its id, wherever the source gives it twice. An action on
+ * several hosts is on the page of each. What Supervision's own events tell, its audit does not
+ * repeat.
  */
 export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail): ClusterEvent[] {
   const { name } = detail.host;
-  const mine = events.filter((e) => e.host === name);
+  const mine = events.filter((e) => e.host === name || e.audit?.hosts.includes(name));
+  const isTold = hasOwnEvents(detail) ? isToldTwice : () => false;
   const seen = new Set<string>();
-  const once = [...mine, ...detail.events].filter(({ id }) => {
-    const first = !seen.has(id);
-    seen.add(id);
-    return first;
+  const once = [...mine, ...detail.events].filter((e) => {
+    const first = !seen.has(e.id);
+    seen.add(e.id);
+    return first && !isTold(e);
   });
   return once.sort(byNewest);
 }

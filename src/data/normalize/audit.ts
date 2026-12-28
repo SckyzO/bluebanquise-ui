@@ -55,6 +55,7 @@ export function fromAudit(r: LokiQueryResponse): ClusterEvent[] {
         kind: 'AUDIT',
         text: `${audit.action}${audit.result === 'ok' ? '' : ` ${audit.result}`}: ${audit.message}`,
         user: audit.user,
+        audit: { action: audit.action, accepted: audit.result === 'ok', hosts },
       });
     }
   }

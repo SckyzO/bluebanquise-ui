@@ -45,6 +45,7 @@ describe('fromAudit', () => {
       kind: 'AUDIT',
       user: 'jdoe',
       text: 'maintenance.start: c001 is now in maintenance (DIMM swap)',
+      audit: { action: 'maintenance.start', accepted: true, hosts: ['c001'] },
     });
   });
 
@@ -52,7 +53,12 @@ describe('fromAudit', () => {
     const [event] = fromAudit(
       audit([['1', line('jdoe', 'operation', 'power.off', 'c[001-002]', 'failed', 'no BMC')]])
     );
-    expect(event).toMatchObject({ host: null, src: 'operation', text: 'power.off failed: no BMC' });
+    expect(event).toMatchObject({
+      host: null,
+      src: 'operation',
+      text: 'power.off failed: no BMC',
+      audit: { action: 'power.off', accepted: false, hosts: ['c001', 'c002'] },
+    });
   });
 
   it('reads the JSON escapes of Python (quotes, non-ASCII) in the message', () => {

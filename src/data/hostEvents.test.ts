@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hostFixture } from './fixtures/hosts';
 import { hostEvents } from './hostEvents';
-import type { ClusterEvent } from './model';
+import type { ClusterEvent, ReadFailure, ReadState, SourceId } from './model';
 
 const event = (id: string, ts: number, host: string | null = 'c001'): ClusterEvent => ({
   id,
@@ -33,6 +33,60 @@ describe('hostEvents', () => {
   it('gives an event found twice on one side once', () => {
     const twice = [event('b', 2), event('b', 2)];
     expect(merged(twice, [event('a', 1), event('a', 1)])).toEqual(['b', 'a']);
+  });
+
+  it('gives an action on several hosts to each of them', () => {
+    const drain: ClusterEvent = {
+      ...event('drain', 2, null),
+      src: 'slurm',
+      kind: 'AUDIT',
+      audit: { action: 'drain', accepted: true, hosts: ['c001', 'c002'] },
+    };
+    const other = { ...drain, id: 'other', audit: { ...drain.audit!, hosts: ['c002', 'c003'] } };
+    expect(merged([drain, other], [])).toEqual(['drain']);
+  });
+
+  describe("an action of Supervision, beside Supervision's own events", () => {
+    const line = (
+      action: string,
+      accepted = true,
+      src: SourceId = 'supervision'
+    ): ClusterEvent => ({
+      ...event(action, 1),
+      src,
+      kind: 'AUDIT',
+      audit: { action, accepted, hosts: ['c001'] },
+    });
+    const shows = (e: ClusterEvent, read: Partial<ReadState> = {}) => {
+      const events = { asOf: 5, failure: null, ...read };
+      const detail = { ...c001, events: [], reads: { ...c001.reads, events } };
+      return hostEvents([e], detail).length === 1;
+    };
+    const TOLD = ['acknowledge', 'maintenance.start', 'maintenance.stop', 'note'];
+
+    it.each(TOLD)('leaves out %s, which they tell', (action) => {
+      expect(shows(line(action))).toBe(false);
+    });
+
+    it('keeps what they do not tell', () => {
+      expect(shows(line('maintenance.stop', false))).toBe(true);
+      expect(shows(line('probe'))).toBe(true);
+      expect(shows(line('note', true, 'slurm'))).toBe(true);
+    });
+
+    it.each(TOLD)('keeps %s while they have not answered, or are gone', (action) => {
+      const failure: ReadFailure = {
+        kind: 'absent',
+        message: 'no',
+        since: 5,
+        count: 2,
+        refusedLogin: false,
+      };
+      expect(shows(line(action), { asOf: null })).toBe(true);
+      expect(shows(line(action), { failure })).toBe(true);
+      // Its last events still tell what they told.
+      expect(shows(line(action), { failure: { ...failure, kind: 'down' } })).toBe(false);
+    });
   });
 
   it("leaves out another host's events, and those about no host", () => {
