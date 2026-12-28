@@ -1275,5 +1275,18 @@ for (const theme of ['deep-blue', 'light']) {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByText('Where the probes come from')).toBeVisible();
     expect(await scrollWidths(page, 390)).toEqual([]);
+
+    // On its group too, counted. A link of the page: a new load would start another world.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('navigation').getByRole('link', { name: 'Hosts', exact: true }).click();
+    await page.getByRole('tab', { name: /^Groups/ }).click();
+    const countIn = (role: 'table' | 'list') =>
+      page.getByRole(role, { name: 'Groups' }).getByText(/^Not checked on \d+ hosts?$/);
+    await expect(countIn('table')).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(countIn('list')).toBeVisible();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 }
