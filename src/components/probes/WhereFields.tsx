@@ -88,7 +88,12 @@ export function WhereFields({
     error: string | null;
     onChange(hosts: string): void;
   };
-  newGroup: { value: string; error: string | null; onChange(name: string): void };
+  newGroup: {
+    value: string;
+    hint: string | undefined;
+    error: string | null;
+    onChange(name: string): void;
+  };
   /** How many hosts, what a failure does to them, and who sets this probe already. */
   texts: string[];
   /** What the texts write in the mono font. */
@@ -150,6 +155,7 @@ export function WhereFields({
             autoComplete="off"
             spellCheck={false}
             value={newGroup.value}
+            description={newGroup.hint}
             error={newGroup.error ?? undefined}
             onChange={(e) => newGroup.onChange(e.target.value)}
           />

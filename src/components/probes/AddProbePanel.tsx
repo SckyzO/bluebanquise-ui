@@ -123,13 +123,16 @@ export function AddProbePanel({
     typed: '',
   }));
   const [pending, setPending] = useState<PendingGroup | null>(null);
-  const [copyFailed, setCopyFailed] = useState(false);
+  // The last copy, and why it failed; `n` tells it from the one before, to say it again.
+  const [copy, setCopy] = useState<{ n: number; failed: string | null } | null>(null);
   // The count was typed for the form as it was: any other change asks it again.
   const change = (part: Partial<Form>) => {
     setForm((now) => ({ ...now, typed: '', ...part }));
-    setCopyFailed(false);
+    setCopy(null);
   };
-  const onCopy = (done: boolean) => setCopyFailed(!done);
+  const copied = (failed: string | null) => setCopy((last) => ({ n: (last?.n ?? 0) + 1, failed }));
+  const onCopy = (done: boolean) =>
+    copied(done ? null : 'The browser refused the copy. Select the lines and copy them.');
 
   const inventory = useSnapshot(selectHosts);
   const reads = useSnapshot(selectReads);
@@ -193,6 +196,9 @@ export function AddProbePanel({
       setters.push(...others.map((s) => s.args));
       const reach = reachText(reachOf(reached, inventory, groups, slurmKnown));
       const sets = setterTexts(others, entry.args);
+      if (groups === null && probe !== '') {
+        sets.push('BBUI cannot see whether another group sets this probe already.');
+      }
       if (where === 'groups') {
         const count = reached.length === 1 ? '1 host' : `${reached.length} hosts`;
         texts.push(`${count}. ${reach}`, ...sets);
@@ -277,6 +283,10 @@ export function AddProbePanel({
                 }}
                 newGroup={{
                   value: name,
+                  hint:
+                    groupsError === null
+                      ? undefined
+                      : 'BBUI cannot see every group of the site: check that this name is free.',
                   error: refusedName,
                   onChange: (name) => change({ name }),
                 }}
@@ -284,7 +294,14 @@ export function AddProbePanel({
                 names={mono}
                 failed={
                   groupsError !== null && groupsError.kind !== 'absent'
-                    ? { message: groupsError.message, retry }
+                    ? {
+                        message: groupsError.message,
+                        retry: () => {
+                          // The answer may change what the lines do: the count is asked again.
+                          change({});
+                          retry();
+                        },
+                      }
                     : null
                 }
               />
@@ -333,11 +350,14 @@ export function AddProbePanel({
       </Drawer.Body>
       <Drawer.Footer className="flex-wrap">
         <div className="me-auto basis-full text-xs text-(--color-text-secondary) sm:max-w-[34rem] sm:flex-1 sm:basis-0">
-          {copyFailed && (
-            <p role="alert" className="text-red-700 dark:text-red-400">
-              The browser refused the copy. Select the lines and copy them.
+          {copy !== null && copy.failed !== null && (
+            <p key={copy.n} role="alert" className="text-red-700 dark:text-red-400">
+              {copy.failed}
             </p>
           )}
+          <p role="status" className="sr-only">
+            {copy !== null && copy.failed === null && <span key={copy.n}>Copied</span>}
+          </p>
           <p>
             The whole block is only for a site that does not set{' '}
             <span className="font-mono wrap-anywhere">bluebanquise_supervision_checks</span> yet.
@@ -356,7 +376,12 @@ export function AddProbePanel({
           label="Copy the whole block"
           variant="secondary"
           disabled={!ready}
-          onCopy={onCopy}
+          onCopy={(done) =>
+            // That one block is not on the page: there is nothing to select.
+            !done && several
+              ? copied('The browser refused the copy. Copy each block instead.')
+              : onCopy(done)
+          }
         />
         {!several && (
           <CopyButton

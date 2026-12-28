@@ -149,6 +149,31 @@ describe('a probe of the pack on a group', () => {
     expect(button('Copy the whole block')).toBeDisabled();
   });
 
+  it('asks the count again after each change of the form', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    const again = (change: () => void) => {
+      type(count()!, '384');
+      expect(blocks()).not.toEqual([]);
+      change();
+      expect(count()).toHaveValue('');
+      expect(blocks()).toEqual([]);
+    };
+    addGroup('fn_compute');
+    again(() => type(probe(), 'ssh_check_ib_errors'));
+    again(() => addGroup('rack_z99'));
+    someHosts('c[001-384]');
+    again(() => type(newName(), 'probes_mine'));
+    again(() => type(hostsField(), 'c[001-383],g001'));
+  });
+
+  it('counts once a host that is in two of the groups', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    addGroup('fn_compute');
+    addGroup('hw_supermicro_as2125');
+    expect(panel()).toHaveTextContent('384 hosts. All of them');
+    expect(count()).toHaveAccessibleName('Type 384 to see the lines');
+  });
+
   it('gives the lines at once for 16 hosts, and says how to take back a line it replaces', async () => {
     await renderPanel({ probe: 'ssh_check_fs_usage', args: '/ 85' });
     addGroup('rack_g03');
@@ -438,6 +463,9 @@ describe('a site that does not give everything', () => {
     expect(panel()).toHaveTextContent(
       '384 hosts. BBUI cannot see whether a failed probe drains these nodes.'
     );
+    expect(panel()).toHaveTextContent(
+      'BBUI cannot see whether another group sets this probe already.'
+    );
     type(count()!, '384');
     expect(marked(block('fn_compute'))).toEqual(['      check_bmc:']);
     expect(panel()).toHaveTextContent(
@@ -450,6 +478,9 @@ describe('a site that does not give everything', () => {
     // The group made for some hosts is new, whatever the site has.
     someHosts('c001');
     expect(panel()).toHaveTextContent('To take it back: remove these lines and apply the role');
+    expect(newName()).toHaveAccessibleDescription(
+      'BBUI cannot see every group of the site: check that this name is free.'
+    );
   });
 
   it('asks the groups again after another failure, and does without them meanwhile', async () => {
@@ -461,7 +492,9 @@ describe('a site that does not give everything', () => {
     addGroup('fn_compute');
     expect(panel()).toHaveTextContent('Supervision does not answer.');
     expect(panel()).toHaveTextContent('BBUI cannot see whether');
+    type(count()!, '384');
     await click(button('Try again'));
+    expect(count()).toHaveValue('');
     expect(queryProbeGroups).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     // The button is gone: the focus stays in the panel.
@@ -480,6 +513,16 @@ describe('a site that does not give everything', () => {
     await act(async () => resolve([]));
     expect(panel()).toHaveTextContent('4 hosts.');
     expect(blocks()).toHaveLength(1);
+  });
+
+  it('does not say that nothing is drained before the Slurm pack has answered', async () => {
+    await renderPanel({ probe: 'check_bmc', hosts: ['c001'] }, (real) => {
+      const now = real.getSnapshot();
+      const reads = { ...now.reads, slurmSummary: { asOf: null, failure: null } };
+      const unread = { ...now, reads };
+      return { getSnapshot: () => unread };
+    });
+    expect(panel()).toHaveTextContent('BBUI cannot see whether a failed probe drains this node.');
   });
 
   it('calls no host unknown before the host list has come', async () => {
@@ -519,14 +562,48 @@ describe('a copy', () => {
     expect(button('Copied')).toHaveFocus();
   });
 
-  it('says so when the browser refuses it', async () => {
+  /** What a screen reader hears of a copy: Cosmos's fields have a status of their own. */
+  const said = () => screen.getAllByRole('status').filter((el) => el.textContent === 'Copied');
+
+  it('is said, and said again for one more', async () => {
+    await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
+    expect(said()).toEqual([]);
+    await click(button('Copy the lines'));
+    const [status] = said();
+    const first = status.firstChild;
+    await click(button('Copy the whole block'));
+    expect(said()).toEqual([status]);
+    // A new node: the same text left in place would not be read again.
+    expect(status.firstChild).not.toBe(first);
+    type(newName(), 'probes_other');
+    expect(said()).toEqual([]);
+  });
+
+  it('says so each time the browser refuses it', async () => {
     writeText.mockRejectedValue(new Error('denied'));
     await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
     await click(button('Copy the lines'));
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The browser refused the copy. Select the lines and copy them.'
+    const first = screen.getByRole('alert');
+    expect(first).toHaveTextContent(
+      /^The browser refused the copy\. Select the lines and copy them\.$/
     );
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
+    expect(said()).toEqual([]);
+    await click(button('Copy the lines'));
+    expect(screen.getByRole('alert')).not.toBe(first);
+  });
+
+  it('sends to the blocks when the whole block of several groups is refused', async () => {
+    writeText.mockRejectedValue(new Error('denied'));
+    await renderPanel({ probe: 'check_bmc' });
+    addGroup('fn_login');
+    addGroup('fn_service');
+    await click(button('Copy the whole block'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /^The browser refused the copy\. Copy each block instead\.$/
+    );
+    await click(within(block('fn_login')).getByRole('button', { name: 'Copy' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Select the lines and copy them.');
   });
 });
 
@@ -569,7 +646,7 @@ describe('the way out', () => {
       </DataSourceProvider>
     );
     await click(button('Open'));
-    expect(panel()).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByRole('heading', { name: 'Add a probe' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(button('Open')).toHaveFocus());
   });
