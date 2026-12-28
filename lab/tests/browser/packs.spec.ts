@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expand } from '../../../src/data/nodeset';
-import { slurmOf } from '../../../src/data/normalize/summaries';
+import { ownReason } from '../../../src/data/normalize/slurmNodes';
+import { isDrainSilent, slurmOf } from '../../../src/data/normalize/summaries';
 import type { FederatorHosts, SlurmHosts, SupervisionHosts } from '../../../src/data/wire';
 import { AKIM, JDOE, propose, read, send } from './helpers';
 
@@ -79,9 +80,10 @@ test.describe('an operator', () => {
     }
     const rows = rowsOf(page, 'Out of production');
     await expect(rows).toHaveCount(out.length);
-    for (const { host, reason } of out) {
+    for (const { host, reason, text } of out) {
       const row = rows.filter({ has: page.getByRole('link', { name: host, exact: true }) });
-      await expect(row, host).toContainText(reason || '—');
+      await expect(row, host).toContainText(ownReason(reason) || '—');
+      if (isDrainSilent(text)) await expect(row, host).toContainText('Drained not responding');
     }
   });
 

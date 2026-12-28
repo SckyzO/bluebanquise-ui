@@ -164,9 +164,9 @@ function storePlans(w: World, now: number): void {
   plan('update', 'g[001-032]', 'Slurm 24.05.5 on partition gpu', 'jdoe', [3, 8, 14]);
 }
 
-// A job that ended well before the run; `detail` is what its pack writes of a host.
 const JOB_MS = 4000;
 
+// A job that ended well before the run; `detail` is what its pack writes of a host.
 function doneJob(
   w: World,
   pack: ActionJob['pack'],

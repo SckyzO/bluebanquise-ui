@@ -258,7 +258,7 @@ export interface ProductionStep {
   state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
   /** Why a blocked step cannot be done yet. */
   blockedBy?: string;
-  /** It is blocked by a wait that ends by itself: a run waits with it. */
+  /** It is blocked by a wait that ends by itself: a run that sent the step waits for it. */
   waits?: true;
   /** What says nothing of the host for an unknown step, and the time of its last data. */
   stale?: { pack: Exclude<StaleSource, 'operation'>; since: LastData };

@@ -285,14 +285,20 @@ describe('the run reducer', () => {
     expect(move(r, jobStep, [slurmJob], 10_000 + 99 * 60_000)).toEqual({ move: 'advance' });
   });
 
-  it('waits, as long as it takes, for the slurmd of a node that is resuming', () => {
+  it('waits for the slurmd of the node it resumed, then stops if Slurm sets the node down', () => {
     const resuming = back({}, {}, {}, { stop: 'Waiting for its slurmd to answer.', waits: true });
     const slurmJob = job({ pack: 'slurm', action: 'resume', state: 'success', ended: 10_000 });
     const after = run({ index: 3, job: sent });
     expect(move(after, resuming, [slurmJob], 10_000 + 5 * 60_000)).toEqual({ move: 'wait' });
-    // Somebody else resumed it: a second resume would be refused.
-    expect(move(run({ index: 3 }), resuming, [])).toEqual({ move: 'wait' });
-    expect(move(run({ index: 3, stopping: true }), resuming, [])).toMatchObject({ move: 'stop' });
+    expect(move(after, back(), [slurmJob], 10_000 + 6 * 60_000)).toMatchObject({ move: 'stop' });
+  });
+
+  it('stops at a node somebody else just resumed: waiting would end in a second resume', () => {
+    const resuming = back({}, {}, {}, { stop: 'Waiting for its slurmd to answer.', waits: true });
+    expect(move(run({ index: 3 }), resuming, [])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 5: Waiting for its slurmd to answer.',
+    });
   });
 
   it('stops on a job running for two minutes', () => {

@@ -77,7 +77,7 @@ export interface RunStep {
   done: boolean;
   /** Why the step cannot be sent: a blocked or unknown step's reason. */
   stop: string | null;
-  /** What stops it ends by itself: the run waits. */
+  /** What stops it ends by itself: a run that sent the step waits. */
   waits?: true;
   /** Probe now: the checks the last pass found failing, by label. */
   failing?: string[];
@@ -210,7 +210,6 @@ export function nextRunMove(
         ? { move: 'stop', message: 'Stopped by you.' }
         : byYou(previous);
     }
-    if (step.waits) return { move: 'wait' };
     return step.stop !== null ? stop(step.stop) : { move: 'send', step: id };
   }
 

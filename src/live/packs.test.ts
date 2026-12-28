@@ -645,7 +645,16 @@ describe("Slurm's jobs", () => {
     expect(hostOf(site.snapshot(), 'c212')).toMatchObject({ slurm: 'resuming', slurmReason: '' });
   });
 
-  it('are not read again while it stays so, nor for a node that is drained', async () => {
+  it('are not read again while it stays so', async () => {
+    const site = openedBy('operator', { [SLURM_JOBS]: lateAt(() => json({ jobs: [] })) });
+    await pass(12 * SECOND);
+    site.answers[SUMMARIES.slurm] = () => json(summaryNow('slurm', { c212: SILENT }));
+    // The summaries of 60 and 90 s still have the node silent: the list keeps its own pace.
+    await pass(83 * SECOND);
+    expect(timesOf(site, SLURM_JOBS)).toEqual([0, 30, 70]);
+  });
+
+  it('are not read again for a node that is drained', async () => {
     const site = openedBy('operator', { [SLURM_JOBS]: lateAt(() => json({ jobs: [] })) });
     await pass(12 * SECOND);
     site.answers[SLURM_JOBS] = () => json({ jobs: [] });

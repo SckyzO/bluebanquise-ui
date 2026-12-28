@@ -327,11 +327,11 @@ export function notResponding(w: World, h: SimHost): boolean {
 
 /**
  * A resume asks the node's slurmd to register: the node does not respond until it does, and takes no
- * job (update_node, slurmctld/node_mgr.c: _require_node_reg). It takes a few seconds. A slurmd that fails, or a host that is off or without power, never answers: once
- * SlurmdTimeout has passed, Slurm sets the node down, not responding, drained again or not, unless it
- * is already down by then, or its slurmd answers (its host was powered on and booted, or its slurmd
- * came back). Each resume waits on its own: the first wait to end with the node still silent sets it
- * down.
+ * job (update_node, slurmctld/node_mgr.c: _require_node_reg). It takes a few seconds. A slurmd that
+ * fails, or a host that is off or without power, never answers: once SlurmdTimeout has passed, Slurm
+ * sets the node down, not responding, drained again or not, unless it is already down by then, or its
+ * slurmd answers (its host was powered on and booted, or its slurmd came back). Each resume waits on
+ * its own: the first wait to end with the node still silent sets it down.
  */
 export function waitForSlurmd(w: World, h: SimHost): void {
   h.slurm!.registersAt = w.now + REGISTER_MS;
