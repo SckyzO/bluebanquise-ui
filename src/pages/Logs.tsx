@@ -125,6 +125,12 @@ export function Logs() {
   if (runStart.run !== run || runStart.answered !== answered) {
     setRunStart({ run, answered, at: now - rangeMs });
   }
+  // While paused the source may have left lines out, and the count is then too low.
+  const newLines = `${fresh} new line${fresh === 1 ? '' : 's'} since`;
+  let missed = newLines;
+  if (over && fresh === 0) missed = 'there may be new lines since';
+  else if (over && fresh < LOG_QUERY_LIMIT) missed = `at least ${newLines}`;
+  else if (over) missed = `more than ${LOG_QUERY_LIMIT} new lines since`;
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
     oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;
@@ -227,7 +233,7 @@ export function Logs() {
                 {startsLate &&
                   `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
-                  ? `Stopped, ${over ? `more than ${LOG_QUERY_LIMIT} new lines` : `${fresh} new line${fresh === 1 ? '' : 's'}`} since.`
+                  ? `Stopped, ${missed}.`
                   : stale === null && 'Following: new lines come in as Loki gets them.'}
               </span>
             )}

@@ -309,13 +309,23 @@ describe('the logs page', () => {
     );
   });
 
-  it('says that it stopped counting when the source left lines out while paused', async () => {
-    const c = controlled([line(1)]);
-    await renderLogs(c.source);
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
-    c.feed([line(2)], true);
-    expect(status()).toHaveTextContent('Stopped, more than 1000 new lines since.');
-  });
+  it.each([
+    { count: 0, says: 'Stopped, there may be new lines since.' },
+    { count: 1, says: 'Stopped, at least 1 new line since.' },
+    { count: 3, says: 'Stopped, at least 3 new lines since.' },
+    { count: 999, says: 'Stopped, at least 999 new lines since.' },
+    { count: 1000, says: 'Stopped, more than 1000 new lines since.' },
+  ])(
+    'says how sure its count is when the source left lines out while paused: $count',
+    async ({ count, says }) => {
+      const c = controlled([line(1)]);
+      await renderLogs(c.source);
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      const more = Array.from({ length: count }, (_, i) => line(i + 2));
+      c.feed(more, true);
+      expect(status()).toHaveTextContent(says);
+    }
+  );
 
   it('keeps the lines while the following fails, with why, until it goes again', async () => {
     const c = controlled([line(1)]);
