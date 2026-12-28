@@ -54,11 +54,12 @@ make lab-logs                    # what the simulated site logs
 - **Some hosts are already in error or in maintenance** after `make lab-reset`. This is the normal start.
 - **Go step by step to see every alert fire.** A rule can wait a minute, longer than a step of `AUTO=1`.
 - **The `gpu` scenario writes in BBUI,** as `jdoe`: a claim on `g042`, then a line in its logbook. `make lab-reset` leaves them. Before you play it again, log in as `jdoe` and say "I'm done" on the page of `g042`.
+- **The first step of `plan` shows nothing in BBUI,** which has no plans on a live site yet. From the second step, you see the nodes drain and go into maintenance.
 - **`make lab-reset` also leaves the data of the tools:** Prometheus still has the old curves.
 
-## Today's packs
+## With and without the optional answers
 
-The lab's packs also answer a few things that BBUI can use and that today's packs do not have: the groups of each host, the configuration of the probes, and a probe on a Prometheus query. To see BBUI as it is on a site today, start the lab without them:
+BBUI can use a few answers that it does not need: the groups of each host, the configuration of the probes, a probe on a Prometheus query, and a probe that says it could not check. The lab gives them all. To start it without them:
 
 ```bash
 make lab-up LAB_PROPOSED=0
@@ -70,7 +71,7 @@ Or switch them off while it runs, and back on with `true`:
 curl -H 'Content-Type: application/json' -d '{"on": false}' http://127.0.0.1:18080/lab/api/proposed
 ```
 
-Check a change to a page both ways: it has to work without them.
+Check a change to a page both ways.
 
 ## Memory
 
@@ -78,4 +79,4 @@ The limits of the containers add up to 5.2 GiB, and Grafana has the largest shar
 
 ## When something is not up
 
-http://127.0.0.1:18080/lab/api/health checks each part and names the one that fails. If `make lab-up` says that the lab of another folder is running, run `make lab-down` in that folder first.
+http://127.0.0.1:18080/lab/api/health checks each part but Grafana, and names the one that fails. If `make lab-up` says that the lab of another folder is running, run `make lab-down` in that folder first.

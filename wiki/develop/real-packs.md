@@ -7,7 +7,7 @@ make build-image   # once
 make lab-packs
 ```
 
-It installs the real packs in containers, with three small nodes, and sends the same requests to them and to the lab. Each difference is either fixed in the lab or written down with its reason. A new one fails the run.
+It installs the real packs in containers, with three small nodes, and sends the same requests to them and to the lab. Each difference is either fixed in the lab or written down with its reason. A new one fails the run. It takes several minutes, and prints nothing while it asks.
 
 The packs come from two repositories, each at a pinned commit, and BBUI has to work with both:
 

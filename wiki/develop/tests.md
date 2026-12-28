@@ -15,16 +15,16 @@ Merge the latest `main` into your branch, then run what your change calls for. A
 | You changed                                                              | Run                                                                                                             |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | Any code                                                                 | `make test-e2e` and `make test-e2e-image`: the pages in a browser, on the development server, then on the image |
-| `server/db/` or `server/store/`                                          | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                      |
+| `server/db/`, `server/store/` or `src/store/`                            | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                      |
 | `lab/`, `server/`, `src/sim/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md)                                                         |
 | The alert rules or the tools' configuration of the lab                   | `make lab-check` and `make lab-test-slow`                                                                       |
 | What the lab's packs answer                                              | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                           |
 | Code only, and no page must change                                       | `make test-screens`: every pixel, against `main`                                                                |
 | `wiki/`                                                                  | `make docs`, [below](#this-wiki)                                                                                |
 
-They all need `make build-image` and `make install` once, and none of them opens a port on your machine.
+They all need `make build-image` and `make install` once, and none of them needs a free port of yours.
 
-`make test-screens` compares with `origin/main`, so run `git fetch` first. `SCREENS_BASE=<ref>` compares with another version. When it fails, the expected picture, the one it got and the difference are in `test-results/screens/run/`.
+`make test-screens` compares with `origin/main`, so run `git fetch` first. In a clone of your fork, add this repository as the remote `upstream`, run `git fetch upstream`, then `make test-screens SCREENS_BASE=upstream/main`. When it fails, the expected picture, the one it got and the difference are in `test-results/screens/run/`.
 
 Tests in a browser wait for something on the page, never for a fixed time.
 

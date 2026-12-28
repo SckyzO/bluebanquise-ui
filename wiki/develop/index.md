@@ -1,6 +1,6 @@
 # Get started
 
-Everything runs in containers. Your machine needs `docker`, `make`, `git` and `flock`, which is part of util-linux on Linux. You do not install Node or pnpm.
+Everything runs in containers. Your machine needs `docker` with its compose plugin, `make`, `git` and `flock`, which is part of util-linux on Linux. You do not install Node or pnpm.
 
 ```bash
 git clone https://github.com/SckyzO/bluebanquise-ui
@@ -10,7 +10,7 @@ make install       # the packages
 make dev           # the UI on http://localhost:5173
 ```
 
-Open http://localhost:5173. You must see the Overview of a simulated cluster, whose numbers move. The page follows the code: save a file, and it changes. If the port is taken, `DEV_PORT=5174 make dev` takes another. Ctrl-C stops the server.
+Open http://localhost:5173. You must see the Overview of a simulated cluster, whose numbers move. The page follows the code: save a file, and it changes. If the port is taken, run `DEV_PORT=5174 make dev` and open http://localhost:5174, whatever address the log gives. Ctrl-C stops the server.
 
 [The demo's Director](../use/demo.md) plays an incident: http://localhost:5173/?director=1 opens it.
 

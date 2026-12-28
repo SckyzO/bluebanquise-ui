@@ -52,6 +52,6 @@ The queries in `server/db/repository.ts` run unchanged on both. What differs is 
 
 ## Data that ages turns gray
 
-A pack says how often it refreshes. Once its data is older than three of these periods, it counts as unknown, and its hosts turn gray. The cluster page of the packs has the same rule, and BBUI's copy is in `src/data/rules.ts`.
+A pack says how often it refreshes. Once its data is older than three of these periods, it counts as unknown, and a host that no pack says is in error or in maintenance turns gray. The cluster page of the packs has the same rule, and BBUI's copy is in `src/data/rules.ts`.
 
-Old data must never look fine. For the same reason, a source that stops answering keeps its last data on the page with its age, and a banner names it: an Alertmanager that is down must not read as "no alerts". [What works on a live site](../install/live-site.md#how-often-bbui-reads) says what happens with each source.
+Old data must not pass for fresh. So a source that stops answering keeps its last data on the page with its age, and a banner names it: an Alertmanager that is down must not read as "no alerts". If Operation or Slurm goes silent, BBUI leaves that pack out of the state of the hosts, and the map says so. [What works on a live site](../install/live-site.md#how-often-bbui-reads) says what happens with each source.
