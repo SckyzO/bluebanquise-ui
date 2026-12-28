@@ -27,8 +27,11 @@ function regexOf(value: string): RegExp | null {
   }
 }
 
-/** `alertname="NodeDown", job=~".+_node"`: null when it does not parse, or is empty. */
-export function parseMatchers(text: string): AlertMatcher[] | null {
+/**
+ * The matchers of a text, its regexes left as they are: for a server that reads them itself. Null
+ * when it does not parse, or is empty.
+ */
+export function readMatchers(text: string): AlertMatcher[] | null {
   const matchers: AlertMatcher[] = [];
   let at = 0;
   while (at < text.length) {
@@ -36,12 +39,21 @@ export function parseMatchers(text: string): AlertMatcher[] | null {
     const found = MATCHER.exec(text);
     if (found === null) return null;
     const [whole, name, op, written] = found;
-    const matcher = { name, op: op as AlertMatcher['op'], value: unescaped(written) };
-    if ((op === '=~' || op === '!~') && regexOf(matcher.value) === null) return null;
-    matchers.push(matcher);
+    matchers.push({ name, op: op as AlertMatcher['op'], value: unescaped(written) });
     at += whole.length;
   }
   return matchers.length === 0 ? null : matchers;
+}
+
+/**
+ * `alertname="NodeDown", job=~".+_node"`: null when it does not parse, or is empty, or has a regex
+ * that `matches` cannot read.
+ */
+export function parseMatchers(text: string): AlertMatcher[] | null {
+  const matchers = readMatchers(text);
+  const isReadable = ({ op, value }: AlertMatcher) =>
+    op === '=' || op === '!=' || regexOf(value) !== null;
+  return matchers?.every(isReadable) ? matchers : null;
 }
 
 /** The text `parseMatchers` reads back as the same matchers. */

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import { DEFAULT_ALERT_RULES } from './data/hostOf';
-import { matches, parseMatchers, type AlertMatcher } from './data/matchers';
+import { matches, parseMatchers, readMatchers, type AlertMatcher } from './data/matchers';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -209,12 +209,13 @@ const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 /**
  * The matchers of a Loki selector, in braces or not. Null for what Loki refuses: one matcher at
- * least must be `=` or `=~` and not accept an empty value.
+ * least must be `=` or `=~` and not accept an empty value. A regex that the browser cannot read
+ * matches nothing here, so it passes: Loki judges it, and says why it refuses it.
  */
 function toSelector(value: unknown): AlertMatcher[] | null {
   if (typeof value !== 'string') return null;
   const text = value.trim();
-  const matchers = parseMatchers(/^\{.*\}$/s.test(text) ? text.slice(1, -1) : text);
+  const matchers = readMatchers(/^\{.*\}$/s.test(text) ? text.slice(1, -1) : text);
   const needsValue = (m: AlertMatcher) => (m.op === '=' || m.op === '=~') && !matches([m], {});
   return matchers !== null && matchers.some(needsValue) ? matchers : null;
 }

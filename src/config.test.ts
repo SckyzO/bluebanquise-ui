@@ -7,6 +7,7 @@ import {
   validateConfig,
 } from './config';
 import { DEFAULT_NODE_MAP_STYLE } from './components/nodeMapStyle';
+import { formatMatchers } from './data/matchers';
 
 const respond = (body: string, init: { status?: number; type?: string } = {}) =>
   vi.stubGlobal(
@@ -500,12 +501,23 @@ describe('loadConfig', () => {
       expect(warning).toBeNull();
     });
 
+    it.each(['(?i)syslog', '[[:alpha:]]+', String.raw`\\pL+`])(
+      'leaves to Loki the expression %s, which the browser cannot read',
+      (value) => {
+        const selector = `{job=~"${value}", env!~"(?i)test"}`;
+        const { config, warning } = validateConfig({ logs: { selector } }, LIVE_DEFAULTS);
+        expect(`{${formatMatchers(config.logs.selector)}}`).toBe(selector);
+        expect(warning).toBeNull();
+      }
+    );
+
     it.each([
       ['empty braces', '{}'],
       ['an empty text', ''],
       ['a regex that matches an empty value', '{job=~".*"}'],
       ['an empty value', '{job=""}'],
       ['matchers that only leave out', '{job!="syslog"}'],
+      ['one that only leaves out, which the browser cannot read', '{job!~"(?i)syslog"}'],
       ['a brace that does not close', '{job="syslog"'],
       ['a brace that does not open', 'job="syslog"}'],
       ['a line filter', '{job="syslog"} |= "x"'],
