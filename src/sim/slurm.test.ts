@@ -647,13 +647,17 @@ describe('an on_fail drain', () => {
       gpuAlloc,
     });
     expect(w.pending.map((p) => p.id)).toEqual(queue);
-    expect(slurmText(w, name)).toBe('draining: [supervision] ssh_check_services');
+    expect(slurmText(w, name)).toBe(
+      'draining* (not responding): [supervision] ssh_check_services'
+    );
 
     endJob(w, w.running.get(ids[0])!);
     for (let i = 1; i <= 120; i++) tick(w, NOW + i * 1000, STEPS);
     expect(ids).toEqual(expect.arrayContaining(h.slurm!.jobs));
     for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
-    expect(slurmText(w, name)).toBe('drained: [supervision] ssh_check_services');
+    expect(slurmText(w, name)).toBe(
+      'drained* (not responding): [supervision] ssh_check_services'
+    );
   });
 });
 

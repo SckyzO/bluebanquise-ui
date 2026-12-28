@@ -18,7 +18,7 @@ export function SlurmStateBadge({
   if (state !== 'drain' || !host.notResponding) return badge;
   return (
     <span className="inline-flex flex-col items-start leading-tight">
-      {badge}
+      {badge}{' '}
       <span className="text-xs text-(--color-text-secondary)">{NOT_RESPONDING}</span>
     </span>
   );

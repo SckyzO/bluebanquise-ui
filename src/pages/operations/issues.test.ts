@@ -1234,7 +1234,9 @@ describe('the rack scenario', () => {
           32,
           [
             { label: 'SSH reachable', count: 32 },
-            { label: 'Slurm down', count: 32 },
+            // on_fail drained them all but c145, latched before the scenario.
+            { label: 'Slurm drained', count: 31 },
+            { label: 'Slurm down', count: 1 },
           ],
         ],
       ]);
