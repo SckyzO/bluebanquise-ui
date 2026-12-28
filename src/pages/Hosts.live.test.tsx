@@ -16,6 +16,7 @@ import {
   forbidden,
   maintenances,
   openLive,
+  OUTAGE,
   openProbePanel,
   OUTAGE_TIMEOUT,
   PACKS_DOWN,
@@ -196,7 +197,7 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     ['Operation', SUMMARIES.operation],
     ['Slurm', SUMMARIES.slurm],
     ['the host list', HOSTS],
-  ])('says that what it shows is old once %s refuses', async (source, url) => {
+  ])('says that what it shows is old once %s refuses', OUTAGE, async (source, url) => {
     const { answers } = await openLive('/hosts', {}, role);
     expect(main()).not.toHaveTextContent('Could not refresh');
     answers[url] = forbidden;
@@ -207,7 +208,7 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(bodyRows()).toHaveLength(6);
   });
 
-  it('leaves a silence to the banner', async () => {
+  it('leaves a silence to the banner', OUTAGE, async () => {
     const { answers } = await openLive('/hosts', {}, role);
     Object.assign(answers, PACKS_DOWN, { [HOSTS]: down });
     await pass(11 * MINUTE);
@@ -221,7 +222,7 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(main()).not.toHaveTextContent('State without');
   });
 
-  it('says that the state does without a pack that does not answer', async () => {
+  it('says that the state does without a pack that does not answer', OUTAGE, async () => {
     const drained = { c018: { state: 'maintenance', text: 'drained: [jdoe] DIMM swap' } } as const;
     const { answers } = await openLive(
       '/hosts',
@@ -248,7 +249,7 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     expect(screen.queryByText('No host matches these filters')).toBeNull();
   });
 
-  it('lists its hosts once the column of the filter has gone', async () => {
+  it('lists its hosts once the column of the filter has gone', OUTAGE, async () => {
     const { answers } = await openLive('/hosts', {}, role);
     filterBy('Power', 'On');
     expect(bodyRows()).toHaveLength(4);
