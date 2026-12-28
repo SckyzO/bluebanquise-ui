@@ -1,6 +1,6 @@
 // What the strict build of the site (make docs) cannot see:
-// - in the tracked files outside the pages, each address of the site and each path of a page names a
-//   page that is there, and its anchor a heading of that page;
+// - in the files of the repository outside the pages, each address of the site and each path of a
+//   page names a page that is there, and its anchor a heading of that page;
 // - wiki/configure/variables.md names every BBUI_* variable that the server reads, and no other;
 // - the nav of zensical.toml has every page, and no other;
 // - every json and jsonc block of the pages parses.
@@ -116,19 +116,10 @@ function slug(text) {
 function anchorsOf(text) {
   // The front matter of a page holds no heading.
   const { prose } = parsePage(text.replace(/^---\r?\n[\s\S]*?\n---\r?\n/, ''));
-  const headings = [];
-  for (let i = 0; i < prose.length; i++) {
-    // In a quote a heading follows ">", and in an admonition or a tab, four spaces a level.
-    const atx = /^(?:> ?)*(?: {4}|\t)*#{1,6}(?!#)(.*?)#*[ \t]*$/.exec(prose[i]);
-    if (atx) headings.push(atx[1]);
-    else if (
-      /^(=+|-+)[ \t]*$/.test(prose[i + 1] ?? '') &&
-      /^[^\s|]/.test(prose[i]) &&
-      /^(#.*|[ \t]*)$/.test(prose[i - 1] ?? '')
-    ) {
-      headings.push(prose[i]);
-    }
-  }
+  // A heading in a quote or an admonition is not read: a link to it fails, which shows.
+  const headings = prose
+    .map((line) => /^#{1,6}(?!#)(.*?)#*[ \t]*$/.exec(line)?.[1])
+    .filter((heading) => heading !== undefined);
   const attributes = /[ \t]*\{:?([^{}]*)\}[ \t]*$/;
   const given = headings.map((heading) => /#([^\s}]+)/.exec(attributes.exec(heading)?.[1])?.[1]);
   const anchors = new Set(given.filter(Boolean));

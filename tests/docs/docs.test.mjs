@@ -82,13 +82,7 @@ const guide = tree({
     '## Logs',
     '## Logs',
     '## Old name {#kept}',
-    'Underlined',
-    '----------',
     '## The \\_one\\_ set',
-    '',
-    '- item',
-    '---',
-    '',
   ].join('\n'),
 });
 
@@ -99,9 +93,8 @@ test('passes addresses and paths of pages and headings that exist', () => {
     `<${site('install/start/#with-bbui_modelive-really')}>`,
     site('install/start#logs_1'),
     site('install/start/#the-_one_-set'),
-    site('install/start/#-item'),
     `[x](${page('install/start.md#kept')})`,
-    `../${page('install/start.md#underlined')}.`,
+    `../${page('install/start.md#logs')}.`,
     `https://github.com/SckyzO/bluebanquise-ui/blob/main/${page('install/start.md')}`,
     'https://github.com/example/other/blob/main/' + page('nowhere.md'),
   ];
@@ -159,7 +152,9 @@ test('passes a nav that has every page and no other', () => {
   const files = { [page('run/watch.md')]: '# Watch\n' };
   // A comment is not an entry.
   const text = nav('index.md', 'configure/variables.md', 'run/watch.md') + '\n# "old.md"\n';
-  passes(tree({ ...files, [toml]: `# nav = ["gone.md"]\n${text}` }));
+  const inside = text.replace('nav = [\n', 'nav = [\n  # "run/old.md",\n');
+  assert.notEqual(inside, text);
+  passes(tree({ ...files, [toml]: `# nav = ["gone.md"]\n${inside}` }));
 });
 
 test('fails on a nav entry that names no page', () => {
