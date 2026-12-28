@@ -75,7 +75,7 @@ Behind a proxy, every request comes from the proxy's address. BBUI finds the per
 
 BBUI reads the last address of the header, so the proxy must add the client's at the end, or replace the header. Apache adds it unless `ProxyAddHeaders` is `Off`.
 
-To check, log in through the proxy, once with a wrong password, then look in `docker logs bbui`. The proxy is set if you see neither of these lines, nor `failed logins are not limited`:
+To check, log in through the proxy, once with a wrong password, then look in `docker logs bbui`. The proxy is set if it sends the header and you see neither of these lines, nor `failed logins are not limited`:
 
 - `X-Forwarded-For of 172.17.0.1 ignored: BBUI_TRUSTED_PROXY does not have this address.` If the address is your proxy's, put it in `BBUI_TRUSTED_PROXY`. Until then, ten failures by anyone keep everyone out.
 - `A login failed with no client address in X-Forwarded-For`: BBUI trusts the proxy, but the proxy does not send the header. BBUI does not limit these logins.

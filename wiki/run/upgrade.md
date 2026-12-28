@@ -74,7 +74,7 @@ docker stop bbui &&
   docker rm bbui
 ```
 
-If the block stops halfway, do not start BBUI yet: without a `bbui.db`, it would make a new, empty database. If `bbui.db` is no longer in the directory, put it back with `mv "$aside"/bbui.db* .`, then try again.
+If the block stops halfway, do not start BBUI yet: it could open the copy, or make a new, empty database. If the `aside.*` directory that the block has just made holds a `bbui.db`, move its files back over those in the data directory with `mv -f "$aside"/bbui.db* .`, then try again.
 
 Once it is done, give the `docker run` command with the old image: `bluebanquise-ui:previous`, or `ghcr.io/sckyzo/bluebanquise-ui:` and the tag you wrote down.
 

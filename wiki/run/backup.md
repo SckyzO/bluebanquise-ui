@@ -46,15 +46,15 @@ docker stop bbui &&
 
 This sets the old database aside, puts the backup in its place and starts BBUI. The `bbui.db-wal` and `bbui.db-shm` files have to move too: left there, SQLite would mix the old changes into the backup.
 
-Each step runs only if the one before it worked. If the block stops halfway, **do not start BBUI yet**: without a `bbui.db`, it would make a new, empty database. Look in the data directory. If `bbui.db` is no longer there, put the old one back from the `aside.*` directory that the block has just made:
+Each step runs only if the one before it worked. If the block stops halfway, **do not start BBUI yet**: it could open the backup, or make a new, empty database. If the `aside.*` directory that the block has just made holds a `bbui.db`, move its files back over those in the data directory:
 
 ```bash
-mv "$aside"/bbui.db* .
+mv -f "$aside"/bbui.db* .
 ```
 
 Then `docker start bbui` brings BBUI back as it was, and you can try again.
 
-Then check:
+Once the block has gone through, check:
 
 1. `docker logs --tail 5 bbui` shows a line that ends with `SQLite database at schema 3`, or `moved from schema` if the backup is from an older version. If it says `new SQLite database`, BBUI did not find the file.
 2. The notes are on the pages.
