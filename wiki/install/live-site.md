@@ -32,18 +32,19 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 
 ## How often BBUI reads
 
-| What                                                                    | Every                                                                   |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Alertmanager, and who is on what                                        | 10 seconds                                                              |
-| The alerts of Prometheus                                                | 15 seconds                                                              |
-| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                                              |
-| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host                   |
-| The list of hosts                                                       | 10 minutes                                                              |
-| The charts                                                              | 5 seconds for 30 minutes, more for a longer range: 1 minute for 6 hours |
-| The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                                |
-| On a host's page: its probes and its events                             | 30 seconds                                                              |
-| On a host's page: its console, while you look at it                     | 5 seconds                                                               |
-| The new lines of the logs, while you look at them                       | 5 seconds                                                               |
+| What                                                                    | Every                                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------------------- |
+| Alertmanager, and who is on what                                        | 10 seconds                                              |
+| The alerts of Prometheus                                                | 15 seconds                                              |
+| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                              |
+| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host   |
+| The list of hosts                                                       | 10 minutes                                              |
+| The charts                                                              | 15 seconds, more for a long range: 1 minute for 6 hours |
+| The charts of what the BMCs give: the power of a host, of the cluster   | 1 minute, more for a long range: 4 minutes for 24 hours |
+| The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                |
+| On a host's page: its probes and its events                             | 30 seconds                                              |
+| On a host's page: its console, while you look at it                     | 5 seconds                                               |
+| The new lines of the logs, while you look at them                       | 5 seconds                                               |
 
 A tab in the background reads Alertmanager alone, for the notifications.
 

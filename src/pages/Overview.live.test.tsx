@@ -691,7 +691,8 @@ describe.each(BOTH)('an Operation that refuses the account after it answered, as
   it('has it said apart from the curve that could not refresh either', OUTAGE, async () => {
     const { answers } = await openLive('/', {}, role);
     answers[RANGE] = () => json(error422, 422);
-    await pass(31 * SECOND);
+    // The curve of the power is asked again every minute.
+    await pass(61 * SECOND);
     const curve = `Could not refresh: ${error422.error}`;
     expect(oldLines()).toEqual([curve]);
     answers[SUMMARIES.operation] = forbidden;

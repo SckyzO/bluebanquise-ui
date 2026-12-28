@@ -5,8 +5,13 @@ import { LoginRefused } from '../app/session';
 import { stepFor } from './range';
 import { useSource } from './source';
 
-/** The shortest wait between two queries: the demo samples every 5 s. */
-export const MIN_REFRESH_MS = 5000;
+/** How long after a failure a question is asked again, when its turn comes later. */
+const RETRY_MS = 30_000;
+/**
+ * The longest wait that a failure shortens. Past it the range is a long one: its query is heavy, and
+ * can fail because it is. Asked every 30 s, it would load a Prometheus that is already late.
+ */
+const RETRIED_MS = 60_000;
 
 /**
  * What the hook returns. Times are in ms. An `error` beside a `value` is a refresh that failed: the
@@ -35,8 +40,8 @@ type Answer<T> = AtRun & {
 
 /**
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
- * max(5 s, step), the time a point takes to appear, or every `refreshMs` when it is given, and
- * again when the Director starts a new run. While a question waits for its answer it is not asked
+ * `refreshMs`, 30 s after a failure when `refreshMs` is longer but not over a minute, and when the
+ * Director starts a new run. While a question waits for its answer it is not asked
  * again; another question does not wait for it, and gives it up through the `signal` of `ask`, as
  * does a component that goes away. A hidden tab asks nothing: it gives up the question in flight,
  * and asks at once when it shows again.
@@ -59,7 +64,7 @@ export function usePolledQuery<T>(
   pausedEnd: number | null,
   ask: (q: { start: number; end: number; stepMs: number; signal: AbortSignal }) => Promise<T>,
   since: (value: T | null) => number | null,
-  refreshMs?: number
+  refreshMs: number
 ): PolledAnswer<T> {
   const source = useSource();
   // A reset of the demo is a new world: what the charts hold is of the old one.
@@ -81,6 +86,9 @@ export function usePolledQuery<T>(
   useEffect(() => {
     /** The question in flight. */
     let asking: AbortController | null = null;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    /** The question after a failure: the next one drops it when it comes first. */
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const stepMs = stepFor(rangeMs);
     const show = (next: Answer<T>) => {
       shown.current = next;
@@ -88,6 +96,7 @@ export function usePolledQuery<T>(
     };
     const poll = () => {
       if (asking !== null) return;
+      clearTimeout(retry);
       const mine = new AbortController();
       asking = mine;
       const now = source.getSnapshot().now;
@@ -110,6 +119,7 @@ export function usePolledQuery<T>(
         (e: unknown) => {
           if (mine.signal.aborted) return;
           asking = null;
+          if (!paused && refreshMs <= RETRIED_MS) retry = setTimeout(poll, RETRY_MS);
           const error =
             e instanceof LoginRefused ? null : e instanceof Error ? e.message : String(e);
           const last = shown.current;
@@ -121,9 +131,9 @@ export function usePolledQuery<T>(
         }
       );
     };
-    let timer: ReturnType<typeof setInterval> | undefined;
     const stop = () => {
       clearInterval(timer);
+      clearTimeout(retry);
       asking?.abort();
       asking = null;
     };
@@ -134,7 +144,7 @@ export function usePolledQuery<T>(
     const start = () => {
       if (hiddenTab.now()) return;
       poll();
-      timer = setInterval(poll, refreshMs ?? Math.max(MIN_REFRESH_MS, stepMs));
+      timer = setInterval(poll, refreshMs);
     };
     start();
     const unwatch = hiddenTab.subscribe(() => {
