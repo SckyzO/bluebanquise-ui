@@ -228,12 +228,21 @@ logged "$lite" ', SQLite database at schema 3' || fail "the restart did not find
 check_note "$lite"
 
 # An admin removes the text of a note, in a container that has no /tmp to write in: the file is
-# rewritten in memory. The bytes of the text then leave both files of the database.
+# rewritten in memory. The bytes of the text then leave both files of the database. 8 MB are added
+# first: SQLite keeps the working copy of a small database in memory whatever its settings, and opens
+# a temporary file, which fails here, for a larger one alone. The log tells that failure: the update
+# may have written over the bytes of so short a note already.
 data_dir removing
 create_no_tmp "$removing" -v "$work/removing:$data" -e "$packs_http"
 docker start "$removing" > /dev/null
 ready "$removing"
 write_note "$removing"
+docker exec "$removing" node -e '
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(process.argv[1]);
+  db.exec("CREATE TABLE filler (b BLOB); INSERT INTO filler VALUES (zeroblob(8000000))");
+  db.close();
+' "$data/bbui.db"
 holding() { # prints the files of the database that hold the note
   # shellcheck disable=SC2016 # JavaScript's.
   docker exec "$removing" node -e '
@@ -250,6 +259,9 @@ case "$answer" in
 esac
 held=$(holding)
 [ -z "$held" ] || fail "a removed text is still in $held" "$removing"
+if logged "$removing" 'a removed text may still be in'; then
+  fail "the database is not rewritten without a /tmp" "$removing"
+fi
 check_answer "$removing" /api/v1/hosts/c017 '"reason":"it held a password"},"author":"jdoe"' jdoe
 logged "$removing" 'action="entry.redact" hosts="c017" result="ok" job="" message="n-1, 18 characters"' ||
   fail "the removal has no audit line" "$removing"
