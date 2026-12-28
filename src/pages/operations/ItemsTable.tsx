@@ -195,6 +195,21 @@ function ageOf(row: Row, now: number): number | null {
   return now - row.at;
 }
 
+const AGE_DOT = { success: 'bg-green-500', warning: 'bg-amber-500', danger: 'bg-red-500' };
+
+/** The color is the dot's; the text carries the value. */
+function LateAge({ ms, config }: { ms: number; config: OperationsConfig }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        aria-hidden="true"
+        className={`size-1.5 shrink-0 rounded-full ${AGE_DOT[ageTone(ms, config)]}`}
+      />
+      <span>{formatDuration(ms)}</span>
+    </span>
+  );
+}
+
 function Age({
   row,
   now,
@@ -214,12 +229,7 @@ function Age({
     case 'back':
       return <span className={MUTED}>{formatDuration(ms)}</span>;
     default:
-      // The color is the dot's; the text carries the value.
-      return (
-        <Badge appearance="dot" intent={ageTone(ms, config)}>
-          {formatDuration(ms)}
-        </Badge>
-      );
+      return <LateAge ms={ms} config={config} />;
   }
 }
 
@@ -501,14 +511,7 @@ export function ItemsTable({
         second: (
           <span title={`${stage} · ${nodes}${count && ` ${count}`} · ${age}${end}`}>
             {stage} · <span className="font-mono">{nodes}</span>
-            {count && ` ${count}`} ·{' '}
-            {late ? (
-              <Badge appearance="dot" size="sm" intent={ageTone(ms, config)}>
-                {age}
-              </Badge>
-            ) : (
-              age
-            )}
+            {count && ` ${count}`} · {late ? <LateAge ms={ms} config={config} /> : age}
             {end}
           </span>
         ),

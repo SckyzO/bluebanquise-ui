@@ -1,4 +1,3 @@
-import { Badge, type BadgeProps } from '@sckyzo/cosmos-react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../app/role';
@@ -111,18 +110,6 @@ function seeded(canRead: boolean) {
   return { snapshot, rows: rowsOf({ items, back, board, snapshot, details, canRead }) };
 }
 
-/** The classes of the dot Cosmos draws in a dot `Badge` of `intent`: its whole look. */
-function dotLook(intent: BadgeProps['intent']) {
-  const { container, unmount } = render(
-    <Badge appearance="dot" intent={intent}>
-      Look
-    </Badge>
-  );
-  const look = container.querySelector('[aria-hidden="true"]')!.className;
-  unmount();
-  return look;
-}
-
 describe('ItemsTable', () => {
   it('marks my rows "yours"', () => {
     const { cellOf, rowOf } = renderTable(
@@ -163,14 +150,11 @@ describe('ItemsTable', () => {
     const age = (nodes: string) => {
       const cell = cellOf(nodes, 'Age');
       const dot = cell.querySelector('[aria-hidden="true"]');
-      return [cell.textContent, dot?.className ?? null];
+      return [cell.textContent, /bg-\w+/.exec(dot?.className ?? '')?.[0] ?? null];
     };
-    // Without this, the checks below could pass on two intents Cosmos draws alike.
-    const looks = new Set([dotLook('success'), dotLook('warning'), dotLook('danger')]);
-    expect(looks.size).toBe(3);
-    expect(age('c001')).toEqual(['29 min', dotLook('success')]);
-    expect(age('c002')).toEqual(['30 min', dotLook('warning')]);
-    expect(age('c003')).toEqual(['2 h', dotLook('danger')]);
+    expect(age('c001')).toEqual(['29 min', 'bg-green']);
+    expect(age('c002')).toEqual(['30 min', 'bg-amber']);
+    expect(age('c003')).toEqual(['2 h', 'bg-red']);
     expect(cellOf('c004', 'Age')).toHaveTextContent(/^—unknown$/);
     // Planned work and returns are not late: no color.
     expect(age('c020')).toEqual(['2 h', null]);
@@ -202,6 +186,22 @@ describe('ItemsTable', () => {
           makeBack({ hosts: ['c088'], at: NOW - 40 * MINUTE }),
           makeBack({ hosts: ['c089'], at: NOW - 40 * MINUTE, outSince: null }),
         ],
+      })
+    );
+    const order = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((tr) => tr.querySelector('.font-mono')?.textContent);
+    const age = within(table).getByRole('columnheader', { name: /^Age/ });
+    fireEvent.click(within(age).getByRole('button'));
+    expect(order().slice(0, 4)).toEqual(['c002', 'c020', 'c001', 'c088']);
+    expect(order().slice(4).sort()).toEqual(['c003', 'c089']);
+    fireEvent.click(within(age).getByRole('button'));
+    expect(order().slice(0, 4)).toEqual(['c088', 'c001', 'c020', 'c002']);
+    expect(order().slice(4).sort()).toEqual(['c003', 'c089']);
+  });
+
   it('sorts on Last update by the time it shows, a return like a note, and none last', () => {
     const rows = rowsOf({
       items: [makeItem({ hosts: ['c001'] }), makeItem({ hosts: ['c002'] })],
@@ -224,22 +224,6 @@ describe('ItemsTable', () => {
     expect(order()).toEqual(['c088', 'c001', 'c089', 'c002']);
     fireEvent.click(within(update).getByRole('button'));
     expect(order()).toEqual(['c089', 'c001', 'c088', 'c002']);
-  });
-
-      })
-    );
-    const order = () =>
-      within(table)
-        .getAllByRole('row')
-        .slice(1)
-        .map((tr) => tr.querySelector('.font-mono')?.textContent);
-    const age = within(table).getByRole('columnheader', { name: /^Age/ });
-    fireEvent.click(within(age).getByRole('button'));
-    expect(order().slice(0, 4)).toEqual(['c002', 'c020', 'c001', 'c088']);
-    expect(order().slice(4).sort()).toEqual(['c003', 'c089']);
-    fireEvent.click(within(age).getByRole('button'));
-    expect(order().slice(0, 4)).toEqual(['c088', 'c001', 'c020', 'c002']);
-    expect(order().slice(4).sort()).toEqual(['c003', 'c089']);
   });
 
   it('Who reads "jdoe, on 21 of 32 nodes", "you", "nobody"', () => {
@@ -321,18 +305,6 @@ describe('ItemsTable', () => {
       canRead: true,
     });
     expect(renderTable(rows).cellOf('c001', 'Last update')).toHaveTextContent(
-  it('a viewer reads no free text in the cards of a phone either', () => {
-    setWindowWidth(390);
-    const viewer = seeded(false);
-    renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
-    const list = screen.getByRole('list', { name: 'Items' });
-    expect(within(list).getByText('Slurm: drained')).toBeInTheDocument();
-    expect(within(list).getAllByText('Back in production')).not.toHaveLength(0);
-    for (const text of ['Purging', 'IB link', 'DIMM', 'Fan replaced', 'GPU firmware']) {
-      expect(document.body.innerHTML).not.toContain(text);
-    }
-  });
-
       /^25 min ago: note by mlefevre$/
     );
   });
@@ -344,6 +316,18 @@ describe('ItemsTable', () => {
     expect(cellOf('c[211-212]', 'What')).toHaveTextContent(/^MaintenanceIn maintenance/);
     expect(cellOf('c088', 'What')).toHaveTextContent(/^Back in production$/);
     // No free text anywhere in the page: not in a cell, a label, an id or a tooltip.
+    for (const text of ['Purging', 'IB link', 'DIMM', 'Fan replaced', 'GPU firmware']) {
+      expect(document.body.innerHTML).not.toContain(text);
+    }
+  });
+
+  it('a viewer reads no free text in the cards of a phone either', () => {
+    setWindowWidth(390);
+    const viewer = seeded(false);
+    renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
+    const list = screen.getByRole('list', { name: 'Items' });
+    expect(within(list).getByText('Slurm: drained')).toBeInTheDocument();
+    expect(within(list).getAllByText('Back in production')).not.toHaveLength(0);
     for (const text of ['Purging', 'IB link', 'DIMM', 'Fan replaced', 'GPU firmware']) {
       expect(document.body.innerHTML).not.toContain(text);
     }
@@ -562,22 +546,11 @@ describe('ItemsTable', () => {
           role,
         }
       );
-    // Its node is a link, with the color of one; for a viewer it is text, and recedes too.
-    expect(within(cellOf('c088', 'Nodes')).getByRole('link')).toHaveClass('text-brand-600');
       const link = within(rowOf('c[001-002]')).getByRole('link', { name: 'c[001-002]' });
       expect(link).toHaveAttribute('href', '/hosts?nodes=c%5B001-002%5D');
       fireEvent.click(link);
       expect(onOpen).not.toHaveBeenCalled();
     }
-    cleanup();
-    const viewer = seeded(false);
-    const read = renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
-    expect(within(read.cellOf('c088', 'Nodes')).getByText('c088').parentElement).toHaveClass(
-      secondary
-    );
-    expect(within(read.cellOf('c145', 'Nodes')).getByText('c145').parentElement).not.toHaveClass(
-      secondary
-    );
   );
 
   it('a Back row recedes: all its text in the secondary color, not its Stage', () => {
@@ -589,11 +562,22 @@ describe('ItemsTable', () => {
     expect(within(cellOf('c088', 'Who')).getByText('alice')).toHaveClass(secondary);
     expect(within(cellOf('c088', 'Last update')).getByText(/^back/)).toHaveClass(secondary);
     expect(within(cellOf('c088', 'Stage')).getByText('Back')).not.toHaveClass(secondary);
+    // Its node is a link, with the color of one; for a viewer it is text, and recedes too.
+    expect(within(cellOf('c088', 'Nodes')).getByRole('link')).toHaveClass('text-brand-600');
     // An open row keeps the primary color.
     expect(within(cellOf('c145', 'What')).getByText('Services running (services)')).not.toHaveClass(
       secondary
     );
     expect(within(cellOf('c098', 'Who')).getByText('alice')).not.toHaveClass(secondary);
+    cleanup();
+    const viewer = seeded(false);
+    const read = renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
+    expect(within(read.cellOf('c088', 'Nodes')).getByText('c088').parentElement).toHaveClass(
+      secondary
+    );
+    expect(within(read.cellOf('c145', 'Nodes')).getByText('c145').parentElement).not.toHaveClass(
+      secondary
+    );
   });
 
   it('an empty Last update reads a muted "—", and "none" to a screen reader', () => {
