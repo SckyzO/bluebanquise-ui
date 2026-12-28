@@ -24,6 +24,7 @@ import {
   bands,
   formatTick,
   formatWithLimits,
+  LIMIT_NAMES,
   limitsOf,
   METRICS,
   rangeStats,
@@ -43,9 +44,6 @@ const KEYS = {
   warning: 'border-(--color-status-warn)',
   danger: 'border-(--color-status-crit)',
 };
-
-// The names of the thresholds in the chart's tooltip.
-const NAMES = { warning: 'Warning', critical: 'Critical' };
 
 /**
  * Which rule watches the chart, with a link to its row in the Rules tab, and what Prometheus says of
@@ -254,7 +252,7 @@ function MetricCard({
                 // No label: the legend names the lines, which can be too close for two.
                 referenceLines={limits.map(({ level, at, intent }) => ({
                   value: at,
-                  name: NAMES[level],
+                  name: LIMIT_NAMES[level],
                   intent,
                   dashed: true,
                 }))}

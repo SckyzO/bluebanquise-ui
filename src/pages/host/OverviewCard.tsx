@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
  * A card of the Overview: the tight `xs` size of `SectionCard`, its icon in a tile, the title with
  * what qualifies it on the same line (a badge, the range, a help mark), which goes under it when the
  * card is too narrow, and the link to its section at the end of that line. `fill`: as tall as its
- * cell. `overflow`: a tooltip shows past its edge, where the page has a column beside it to go over.
+ * cell. `overflow`: a tooltip shows past its edge: under it at every width, and beside it where the
+ * page has a column there to go over.
  */
 export function OverviewCard({
   title,
@@ -35,7 +36,9 @@ export function OverviewCard({
       badge={meta}
       action={action}
       className={`${fill === true ? 'h-full' : ''} ${
-        overflow === true ? '@min-[48rem]/overview:[&>div]:overflow-visible!' : ''
+        overflow === true
+          ? '[&>div]:overflow-x-clip! [&>div]:overflow-y-visible! @min-[48rem]/overview:[&>div]:overflow-visible!'
+          : ''
       }`}
     >
       {children}
