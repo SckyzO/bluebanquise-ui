@@ -19,6 +19,7 @@ import { addressesOf } from '../data/normalize/federator';
 import { fromPackJobs } from '../data/normalize/jobs';
 import { NO_PARTS } from '../data/normalize/parts';
 import { fromSlurmHosts } from '../data/normalize/slurmNodes';
+import { fromSlurmrestd } from '../data/normalize/slurmrestd';
 import { failuresOf, fromSummaries, packTile, powerOf, slurmOf } from '../data/normalize/summaries';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
 import { GPU_INVENTORY } from '../data/promql';
@@ -34,6 +35,7 @@ import type {
   PromQueryResponse,
   PromRulesResponse,
   SlurmHosts,
+  SlurmrestdJobs,
   SummaryV1,
   SupervisionEvents,
   SupervisionGroups,
@@ -59,6 +61,8 @@ const INVENTORY_PERIOD_MS = 600_000;
 /** A rule changes when the site is configured. */
 const RULES_PERIOD_MS = 60_000;
 const PACK_PERIOD_MS = 30_000;
+/** BBUI's server asks slurmrestd once for every reader. */
+const SLURMRESTD_PERIOD_MS = 30_000;
 /**
  * Supervision reads the events of every host again for each answer. Its summary, which says what
  * fails, has this list read at once when it changes.
@@ -89,6 +93,8 @@ export type Reads = {
   slurmHosts: Read<SlurmHosts>;
   operationJobs: Read<JobList>;
   slurmJobs: Read<JobList>;
+  /** Slurm's own, where `slurmJobs` are the actions of the pack. */
+  batchJobs: Read<SlurmrestdJobs>;
   /** Asked by a page: its period is how long an answer is kept. */
   probeGroups: Read<SupervisionGroups>;
   alerts: Read<AmAlertV2[]>;
@@ -170,6 +176,12 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
     },
     operationJobs: jobsRead('operation'),
     slurmJobs: jobsRead('slurm'),
+    batchJobs: {
+      name: 'slurmrestd',
+      url: `${basePath}relay/slurmrestd/jobs`,
+      periodMs: SLURMRESTD_PERIOD_MS,
+      check: readable(listAt('jobs'), fromSlurmrestd),
+    },
     probeGroups: {
       name: nameOf('supervision'),
       url: `${apiOf('supervision')}groups`,

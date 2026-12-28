@@ -97,14 +97,14 @@ const NO_OPERATION = { [SUMMARIES.operation]: absent };
 const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
 
 describe('the overview of a live site', () => {
-  it('draws what Prometheus, Alertmanager and Loki give', async () => {
+  it('draws what Prometheus, Alertmanager, Loki and slurmrestd give', async () => {
     const drain = { pack: 'slurm', action: 'drain', hosts: 'c[017-018]', message: 'DIMM' };
     await openLive('/', {
       [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: Date.now() - 60_000 })),
     });
     expect(screen.getByText(/^Cluster, 6 hosts\. BlueBanquise packs, /)).toBeVisible();
     expect(tile('Firing alerts')).toHaveTextContent(/2 pending, 1 silenced/);
-    expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
+    expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %1 running, 2 pending jobs/);
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
     expect(activity()).toHaveTextContent('Audit linec[017-018]2 hosts Slurm by jdoedrain: DIMM');

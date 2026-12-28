@@ -123,7 +123,7 @@ describe.each([
       'Overview',
       expect.stringMatching(/^Probes1\/\d+: 1 of \d+ failed$/),
       'Metrics',
-      'Jobs',
+      'Jobs0: 0 running',
       'Journal2: 2 in 24 h',
       'Logs',
       'Console',
@@ -885,19 +885,14 @@ describe.each([
     });
   });
 
-  describe('what BBUI does not read yet', () => {
-    it('says so of the jobs, and nothing of their number', async () => {
-      const { router } = await open('c018');
-      const needs = () =>
-        expect(card('Jobs')).toHaveTextContent(
-          'Not connected yetThis card needs slurmrestd. It comes with a next version.'
-        );
-      needs();
-      expect(linkNames()).toContain('Jobs');
-      expect(main()).not.toHaveTextContent(/No job|0 running/);
-      await act(() => router.navigate('/hosts/c018/jobs'));
-      needs();
-    });
+  it('gives the jobs of slurmrestd that run on it', async () => {
+    const { router } = await open('g042');
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    expect(linkNames()).toContain('Jobs1: 1 running');
+    await act(() => router.navigate('/hosts/g042/jobs'));
+    expect(card('Jobs')).toHaveTextContent('train_llm');
+    await act(() => router.navigate('/hosts/c018/jobs'));
+    expect(card('Jobs')).toHaveTextContent('No job runs on c018.');
   });
 
   it('has no logs without Loki, and says that slurmrestd is not configured', async () => {

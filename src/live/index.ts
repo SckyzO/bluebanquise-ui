@@ -1,5 +1,5 @@
 // The DataSource of a live site. It reads the packs, Alertmanager, Prometheus, the list of hosts,
-// Loki and BBUI's own store, the one it writes to; what the other sources give is empty.
+// Loki, slurmrestd and BBUI's own store, the one it writes to.
 import type { Hidden } from '../app/hidden';
 import type { OptionalTool } from '../app/mode';
 import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
@@ -35,7 +35,7 @@ import type { PackJob, SummaryV1 } from '../data/wire';
 import { asOperator } from './asOperator';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
-import { createGate } from './gate';
+import { createGate, type Gate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
@@ -112,7 +112,7 @@ const ASLEEP_MS = 30_000;
  * which leave together, BBUI's own `/me` and the reads of its store, one at a time (store.ts), take
  * turns on it. The writes, the reads that follow one and the first-seen reports go around that queue
  * of the store: they are few, and short. On a site with Loki or slurmrestd, those two share one of
- * Prometheus' three.
+ * Prometheus' three: the packs' actions and Slurm's jobs take it before the log queries that wait.
  */
 const AT_ONCE = 3;
 
@@ -143,11 +143,12 @@ function tell(listeners: ReadonlySet<() => void>) {
 /**
  * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
  * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
- * are read for them alone. The packs' actions are read from Loki for an operator. The lists of a
- * pack are read once its summary has answered, and only for a role that may read them, and so are
- * the routes of a host and its console, while a page watches them. The board of BBUI's store is read
- * for every role, and what the store keeps of the hosts watched is read again when the board says
- * that something was written. A refused login ends everything, until the page loads anew.
+ * are read for them alone. The packs' actions are read from Loki, and Slurm's jobs from slurmrestd,
+ * for an operator, on a site that has the tool. The lists of a pack are read once its summary has
+ * answered, and only for a role that may read them, and so are the routes of a host and its console,
+ * while a page watches them. The board of BBUI's store is read for every role, and what the store
+ * keeps of the hosts watched is read again when the board says that something was written. A refused
+ * login ends everything, until the page loads anew.
  */
 export function createLiveSource({
   basePath,
@@ -197,11 +198,15 @@ export function createLiveSource({
     });
   const reads = readsOf(basePath, rules);
   const gate = createGate(tools.size > 0 ? AT_ONCE - 1 : AT_ONCE, { together: true });
-  // Before the charts that wait: a page of them would hold the alerts back.
-  const fromPrometheus: HttpReader = {
+  /** For Loki and slurmrestd: one of them down says nothing of the other. */
+  const sharedGate = createGate(1, { together: false });
+  // Before the charts that wait, or the log queries: a page of them would hold the alerts back, or
+  // the jobs.
+  const aheadIn = (line: Gate): HttpReader => ({
     json: (name, url, check, signal) =>
-      gate(signal, () => http.json(name, url, check, signal), { first: true }),
-  };
+      line(signal, () => http.json(name, url, check, signal), { first: true }),
+  });
+  const fromPrometheus = aheadIn(gate);
   const packs = createPacks({ http, clock });
   const hosts = poll(reads.hosts, packs('cluster', { first: true }));
   const alerts = poll(reads.alerts, http);
@@ -288,7 +293,16 @@ export function createLiveSource({
     now,
     changed: answered,
   });
-  const pollers: Poller<unknown>[] = [...always, ...whileShown, ...allLists, audit, alertRules];
+  /** Slurm's own jobs: `slurmJobs` are the actions of its pack. */
+  const batchJobs = poll(reads.batchJobs, aheadIn(sharedGate));
+  const pollers: Poller<unknown>[] = [
+    ...always,
+    ...whileShown,
+    ...allLists,
+    batchJobs,
+    audit,
+    alertRules,
+  ];
 
   /** The watchers of hosts and the readers of consoles: the source runs for them too. */
   const followers = new Set<object>();
@@ -438,6 +452,7 @@ export function createLiveSource({
       silences: silences.part(),
       pending,
       audit: audit.part(),
+      jobs: batchJobs.part(),
       board: stateOf(board),
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
@@ -501,11 +516,18 @@ export function createLiveSource({
     if (isThere('operation')) consoles.start();
   }
 
-  /** The lists of the packs that have answered and what the packs did, for a role that may read them. */
+  /**
+   * The lists of the packs that have answered, Slurm's jobs and what the packs did, for a role that
+   * may read them.
+   */
   function operatorReads(): Poller<unknown>[] {
     if (!operates) return [];
     const ofPacks = PACKS.filter(isThere).flatMap((pack) => lists[pack]);
-    return tools.has('loki') ? [...ofPacks, audit] : ofPacks;
+    return [
+      ...ofPacks,
+      ...(tools.has('slurmrestd') ? [batchJobs] : []),
+      ...(tools.has('loki') ? [audit] : []),
+    ];
   }
 
   /** The reads that someone waits for, as the tab and the role are now. */
@@ -678,7 +700,7 @@ export function createLiveSource({
       for (const poller of wanted()) poller.start();
     } else {
       operator.abort();
-      drop([...allLists, audit]);
+      drop([...allLists, batchJobs, audit]);
       for (const pack of PACKS) hostReads.drop(pack);
       hostReads.drop('cluster');
       consoles.drop();
@@ -701,7 +723,7 @@ export function createLiveSource({
 
   const loki = createLoki({
     http,
-    gate: createGate(1, { together: false }),
+    gate: sharedGate,
     clock,
     now,
     basePath,

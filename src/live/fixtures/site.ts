@@ -8,6 +8,7 @@ import type { OptionalTool } from '../../app/mode';
 import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
 import lokiLines from '../../data/fixtures/loki-query-range.json';
+import jobs from '../../data/fixtures/slurmrestd-jobs.json';
 import type { PackId, Snapshot } from '../../data/model';
 import type {
   AmAlertV2,
@@ -60,6 +61,8 @@ export const LOG_LINES = `${RELAY}loki/loki/api/v1/query_range`;
 /** How a test names the question about the packs' actions, which has the path of `LOG_LINES`. */
 export const AUDIT_LINES = `${LOG_LINES}#audit`;
 export const LOG_UNITS = `${RELAY}loki/loki/api/v1/label/app/values`;
+/** Slurm's own jobs, where `SLURM_JOBS` are those of the pack. */
+export const BATCH_JOBS = `${RELAY}slurmrestd/jobs`;
 
 const summaryUrl = (pack: PackId) => `/webui/${pack}/api/summary`;
 export const SUMMARIES: Record<PackId, string> = {
@@ -246,6 +249,7 @@ export function liveSite(
     [LOG_LINES]: () => json(lokiLines),
     [AUDIT_LINES]: () => json(auditAnswer()),
     [LOG_UNITS]: () => json({ status: 'success', data: ['sshd', 'kernel'] }),
+    [BATCH_JOBS]: () => json(jobs),
     [SUMMARIES.supervision]: () => json(summaryNow('supervision')),
     [SUMMARIES.operation]: () => json(summaryNow('operation')),
     [SUMMARIES.slurm]: () => json(summaryNow('slurm')),

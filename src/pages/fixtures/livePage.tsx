@@ -32,7 +32,7 @@ import {
 } from '../../live/fixtures/site';
 
 /** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = ['slurmrestd'];
+export const NOT_READ: readonly SitePart[] = [];
 
 /**
  * The signal of the test that opened the page, which Vitest aborts when the test passes its limit.

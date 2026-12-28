@@ -862,13 +862,15 @@ describe.each([
         .getAllByRole('columnheader')
         .map((h) => h.textContent);
 
-    it.each(BOTH)('has who is on it, and no job, as %s', async (role) => {
+    it.each(BOTH)('has who is on it, and the jobs for an operator alone, as %s', async (role) => {
       await open('/operations?issue=c017', {}, role);
       expect(panel()).toHaveTextContent('Kernel errors (dmesg)');
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', 'Power', 'Who']);
+      const jobs = role === 'operator' ? ['Jobs'] : [];
+      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', ...jobs, 'Power', 'Who']);
       expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
       expect(panel()).toHaveTextContent('nobody on it');
-      expect(panel()).not.toHaveTextContent(/running job|Jobs|Demo(?!Host)|Not connected yet/);
+      expect(within(panel()).queryAllByText('No running job')).toHaveLength(jobs.length);
+      expect(panel()).not.toHaveTextContent(/Demo(?!Host)|Not connected yet/);
       expect(within(panel()).getByRole('link', { name: 'Show these hosts' })).toBeVisible();
     });
 
@@ -951,7 +953,7 @@ describe.each([
         [SUMMARIES.slurm]: absent,
         [SUMMARIES.operation]: absent,
       });
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Who']);
+      expect(columns()).toEqual(['', 'Node', 'Cause', 'Jobs', 'Who']);
     });
 
     it('does not call a node out of Slurm while Slurm has not answered', async () => {

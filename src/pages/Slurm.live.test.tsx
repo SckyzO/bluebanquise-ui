@@ -149,7 +149,7 @@ describe.each([
     OUTAGE_TIMEOUT
   );
 
-  it('draws the nodes, the figures and the last actions, and no job', async () => {
+  it('draws the nodes, the figures, the last actions and the jobs', async () => {
     const { asked } = await open();
     expect(description()).toBe(PARTITIONS);
     expect(tile('In production')).toHaveTextContent(
@@ -165,12 +165,11 @@ describe.each([
       within(panel('Partitions')).getAllByRole('region', { name: /^Partition / })
     ).toHaveLength(4);
     expect(panel('Last Slurm actions')).toHaveTextContent('c[211-212]');
-    expect(panel('Jobs')).toHaveTextContent(
-      'Not connected yetThis card needs slurmrestd. It comes with a next version.'
-    );
-    // Neither the Jobs tile, nor a hole in its place, nor anything that acts.
-    expect(within(main()).getAllByText('Jobs')).toHaveLength(1);
-    expect(tileCells()).toHaveLength(4);
+    expect(panel('Jobs')).toHaveTextContent('1 running and 2 pending, from slurmrestd');
+    expect(panel('Jobs')).toHaveTextContent('train_llm');
+    expect(tile('Jobs')).toHaveTextContent('Jobs1 running2 pending');
+    expect(tileCells()).toHaveLength(5);
+    // Nothing that acts.
     expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();
     expect(screen.queryByLabelText('Nodes')).toBeNull();
     expect(asked).toContain(SLURM_HOSTS);
