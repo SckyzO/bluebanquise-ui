@@ -13,3 +13,7 @@ mockup
 dist-server
 dist-lab
 lab/.render
+wiki
+dist-wiki
+overrides
+zensical.toml

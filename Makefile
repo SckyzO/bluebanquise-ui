@@ -12,6 +12,9 @@ IMAGE ?= bluebanquise-ui:latest
 # make test-e2e-image builds and tests a tag of its own per worktree (the 8 hex of its path, as
 # lab/lab.sh tags the lab's site), so that it never tests, or replaces, another worktree's build or latest.
 E2E_IMAGE ?= bluebanquise-ui:e2e-$(shell printf '%s' '$(CURDIR)' | git hash-object --stdin | cut -c1-8)
+# make docs and make docs-serve build the site of wiki/ with this image, not with the dev image.
+# Look at overrides/ again when it changes: it replaces files of this image's theme.
+DOCS_IMAGE := zensical/zensical:0.1.8@sha256:9145cea561ea585f78ef82f6f183e52bab51a5f87517f37d1cea19fc116b1858
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
@@ -31,7 +34,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -74,6 +77,14 @@ test-make: ## Check that make run passes only the BBUI_* variables that are set,
 	tests/make/compose-user.sh
 	tests/make/help-targets.sh
 
+# The host has no Node: the check runs in the dev image, which cannot run git in a worktree, so the
+# host lists the files, those not yet added included. sh takes a pipe's status from its right side:
+# git ls-files runs once alone first, so that its failure fails the target. The cases run first.
+test-docs: ## Check the links to the wiki's pages, the table of variables, the nav and the JSON examples (dev image)
+	$(DOCKER_RUN) --network none $(DEV_IMAGE) node --test tests/docs/docs.test.mjs
+	git ls-files -z --cached --others --exclude-standard > /dev/null
+	git ls-files -z --cached --others --exclude-standard | $(DOCKER_RUN) -i --network none $(DEV_IMAGE) node tests/docs/docs.mjs
+
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
 	tests/e2e-lock.sh tests/e2e-dev.sh
 
@@ -96,12 +107,12 @@ deps:
 	@cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || { echo "deps: node_modules does not match pnpm-lock.yaml, running make install"; $(PNPM_INSTALL); }
 
 # check's steps, in this order, under the lock make check holds: none of them takes it again.
-check-steps: deps lint format-check typecheck test test-make build test-build
+check-steps: deps lint format-check typecheck test test-make test-docs build test-build
 
 # -j1: the steps run one after the other even under make -j, deps before anything reads node_modules
 # and test-build after build. The line starts make again, so make -n check runs it too: a dry run
 # also waits for the lock.
-check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + build + test-build
+check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + test-docs + build + test-build
 	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps
 
 image: ## Build the runtime image (bluebanquise-ui:latest)
@@ -191,3 +202,17 @@ lab-packs-down: ## Stop the real packs of lab-packs-up
 
 clean-lab-packs: ## Remove the images of the real packs and of their nodes (no error when they do not exist)
 	-lab/packs/packs.sh clean-image
+
+# The Zensical image has no /home/node: its HOME is /tmp. The build needs no network. Its cache is
+# .cache/, where the dev image keeps pnpm: a tmpfs hides that folder, so each build starts from an
+# empty cache and needs no --clean, which would empty it. mkdir, or docker makes .cache/ as root.
+DOCS_RUN := $(DOCKER_RUN) -e HOME=/tmp --tmpfs $(WORKSPACE)/.cache:uid=$(HOST_UID),gid=$(HOST_GID)
+
+docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link
+	@mkdir -p .cache
+	$(DOCS_RUN) --network none $(DOCS_IMAGE) build --strict
+	@if grep -rq --include='*.html' 'data-md-component="source"' dist-wiki; then echo "docs: the theme's own repository link is in dist-wiki/, which asks api.github.com from each reader's browser: check overrides/partials/source.html" >&2; exit 1; fi
+
+docs-serve: ## Preview the site of wiki/ on http://127.0.0.1:8000, rebuilt on each change
+	@mkdir -p .cache
+	$(DOCS_RUN) -p 127.0.0.1:8000:8000 $(DOCS_IMAGE) serve --dev-addr 0.0.0.0:8000

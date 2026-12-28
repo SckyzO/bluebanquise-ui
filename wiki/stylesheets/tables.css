@@ -1,0 +1,6 @@
+/* The theme cuts a long name anywhere to fit its column. A name or a short value stays in one
+   piece, and a table that is too wide scrolls sideways. */
+.md-typeset td code {
+  overflow-wrap: normal;
+  word-break: normal;
+}
