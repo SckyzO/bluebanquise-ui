@@ -4,7 +4,16 @@ import { startOfDay } from '../data/day';
 import { createFeed } from '../data/feed';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { compileLogQuery } from '../data/logQuery';
-import type { Board, ConsoleRead, LogLine, ProbeConfig, ReadState, Snapshot } from '../data/model';
+import type {
+  AlertRule,
+  Board,
+  ConsoleRead,
+  LogLine,
+  ProbeConfig,
+  ReadFailure,
+  ReadState,
+  Snapshot,
+} from '../data/model';
 import {
   fromBbuiBoard,
   fromBbuiHost,
@@ -23,7 +32,8 @@ import {
 import { fromAmAlerts, fromPromAlerts } from '../data/normalize/alerts';
 import { appendConsole, NO_CONSOLE, type ConsoleText } from '../data/normalize/console';
 import { fromPackJobs } from '../data/normalize/jobs';
-import { partsOf } from '../data/normalize/parts';
+import { partsOf, type Part } from '../data/normalize/parts';
+import { ReadError } from '../data/readError';
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
 import type { OperationConsole } from '../data/wire';
@@ -59,6 +69,7 @@ const REFRESH: Refresh = {
 };
 const BY_NAME = new Map(INVENTORY.map((h) => [h.name, h]));
 const NAMES = new Set(BY_NAME.keys());
+const PROMETHEUS_DOWN = 'Prometheus does not answer';
 const GROUPS_FOR_OPERATORS = 'The groups hold the on-fail commands: operators only.';
 
 /** The simulator: a DataSource, and the Director that scripts its world (the DataSource has none). */
@@ -92,16 +103,40 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     }
     return kept.board;
   }
+  // The failure of a stopped Prometheus: the same object until it answers again.
+  let downNow: ReadFailure | null = null;
+  function prometheusFailure(w: World): ReadFailure | null {
+    const since = w.prometheusDownAt;
+    if (since === null) return null;
+    if (downNow?.since !== since) {
+      downNow = { kind: 'down', message: PROMETHEUS_DOWN, since, count: 2, refusedLogin: false };
+    }
+    return downNow;
+  }
+  // While Prometheus is stopped its source ages, and the alerts go on: the cluster is not what fails.
+  function partsAt(w: World) {
+    const parts = partsOf(serialize(w, w.now), INVENTORY, w.now);
+    const failure = prometheusFailure(w);
+    if (failure === null || parts.pending.data === null) return parts;
+    return { ...parts, pending: { data: parts.pending.data, at: failure.since, failure } };
+  }
   const snapshotOf = (w: World): Snapshot =>
-    feed.observe({
-      ...fromWire(partsOf(serialize(w, w.now), INVENTORY, w.now), w.now, REFRESH),
-      board: boardFor(w),
-    });
+    feed.observe({ ...fromWire(partsAt(w), w.now, REFRESH), board: boardFor(w) });
   let snapshot = snapshotOf(world);
   // The rules never change here: only the time of their answer does.
   const alertRules = fromRules(rulesAnswer());
-  const rulesReadAt = (at: number) => ({ data: alertRules, at, failure: null });
+  type RulesPart = Part<AlertRule[]> & { at: number };
+  const rulesReadAt = (at: number): RulesPart => ({ data: alertRules, at, failure: null });
   let rulesPart = rulesReadAt(snapshot.now);
+  function readRules(isDue: boolean) {
+    const failure = prometheusFailure(world);
+    if (failure === null) {
+      if (isDue || rulesPart.failure !== null) rulesPart = rulesReadAt(snapshot.now);
+    } else if (rulesPart.failure !== failure) {
+      // A replay stops it at another time: the last answer is never after the stop.
+      rulesPart = { ...rulesReadAt(Math.min(rulesPart.at, failure.since)), failure };
+    }
+  }
   // The probe configuration of each host asked for. It never changes in a world, and reading it
   // scans every host for each of its groups: a Reset cluster empties it.
   const configs = new Map<string, ProbeConfig>();
@@ -365,6 +400,13 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     };
   }
 
+  // A question of a page to Prometheus. What `answer` throws rejects, as an error of Prometheus would.
+  const askPrometheus = <T>(answer: () => T): Promise<T> =>
+    new Promise((resolve) => {
+      if (world.prometheusDown) throw new ReadError('down', PROMETHEUS_DOWN);
+      resolve(answer());
+    });
+
   const source: SimulatorSource = {
     director,
     can: { actions: true, silences: true, plans: true, routing: true },
@@ -414,23 +456,23 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       };
     },
     // Both reject for an unknown host, as queryRange does.
-    queryGpuRange: (q) => new Promise((resolve) => resolve(fromGpuRange(gpuRangeMatrix(world, q)))),
-    queryGpus: (q) => new Promise((resolve) => resolve(fromGpuNow(gpuNow(world, q)))),
+    queryGpuRange: (q) => askPrometheus(() => fromGpuRange(gpuRangeMatrix(world, q))),
+    queryGpus: (q) => askPrometheus(() => fromGpuNow(gpuNow(world, q))),
     // An unknown host rejects, as Prometheus would answer an error, rather than throwing here.
-    queryRange: (q) => new Promise((resolve) => resolve(fromPromRange(rangeMatrix(world, q))[0])),
+    queryRange: (q) => askPrometheus(() => fromPromRange(rangeMatrix(world, q))[0]),
     rules: {
       // Told with the snapshot, as a listener of its own: the same one can listen to both.
       subscribe: (listener) => subscribe(() => listener()),
       get() {
-        if (snapshot.now - rulesPart.at >= RULES_EVERY_MS) rulesPart = rulesReadAt(snapshot.now);
+        readRules(snapshot.now - rulesPart.at >= RULES_EVERY_MS);
         return rulesPart;
       },
       refresh() {
-        rulesPart = rulesReadAt(snapshot.now);
+        readRules(true);
         publish();
       },
     },
-    queryCovered: (q) => new Promise((resolve) => resolve(coveredSelectors(world, q))),
+    queryCovered: (q) => askPrometheus(() => coveredSelectors(world, q)),
     // The store answers a viewer 403: the journal holds free text. Its refusal rejects.
     queryJournal: (q) =>
       new Promise((resolve) => resolve(fromBbuiJournal(simStore(world, identity).journal(q)))),

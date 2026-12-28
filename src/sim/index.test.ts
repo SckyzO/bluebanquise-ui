@@ -1473,6 +1473,79 @@ describe('the GPU answers of the source', () => {
   });
 });
 
+describe('a Prometheus that is stopped', () => {
+  const SILENT = 'Prometheus does not answer';
+  const FAILURE = {
+    kind: 'down',
+    message: SILENT,
+    since: NOW + 5000,
+    count: 2,
+    refusedLogin: false,
+  };
+  function stopped() {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    vi.advanceTimersByTime(5000);
+    source.director.stopPrometheus(true);
+    return { source, unsubscribe };
+  }
+
+  it('refuses every question, until it is started again', async () => {
+    const { source, unsubscribe } = stopped();
+    const range = { start: NOW - 60_000, end: NOW, stepMs: 5000 };
+    const questions = () => [
+      source.queryRange({ metric: 'cpu', host: 'g001', ...range }),
+      source.queryGpuRange({ metric: 'gpuTemperature', host: 'g001', ...range }),
+      source.queryGpus({ host: 'g001', start: NOW - 60_000, end: NOW }),
+      source.queryCovered({ host: 'g001', lines: [], rangeMs: 60_000, end: NOW }),
+    ];
+    for (const question of questions()) {
+      await expect(question).rejects.toMatchObject({
+        name: 'ReadError',
+        kind: 'down',
+        message: SILENT,
+      });
+    }
+    source.director.stopPrometheus(false);
+    expect((await Promise.allSettled(questions())).map((q) => q.status)).toEqual(
+      Array(4).fill('fulfilled')
+    );
+    unsubscribe();
+  });
+
+  it('keeps the last answer of the rules, with that failure', () => {
+    const { source, unsubscribe } = stopped();
+    const kept = source.rules.get();
+    expect(kept).toMatchObject({ at: NOW, failure: FAILURE });
+    expect(kept.data!.length).toBeGreaterThan(0);
+    vi.advanceTimersByTime(2 * 60_000);
+    source.rules.refresh();
+    expect(source.rules.get()).toBe(kept);
+    source.director.stopPrometheus(false);
+    expect(source.rules.get()).toMatchObject({ at: Date.now(), failure: null });
+    unsubscribe();
+  });
+
+  it('says so of the source, and leaves the alerts and Alertmanager as they are', () => {
+    const { source, unsubscribe } = stopped();
+    const other = createSimulatorSource(createWorld(NOW));
+    const go = other.subscribe(() => {});
+    vi.setSystemTime(NOW + 5000);
+    vi.advanceTimersByTime(60_000);
+    const { sources, reads, alerts } = source.getSnapshot();
+    expect(sources.prometheus).toMatchObject({ asOf: NOW + 5000, failure: FAILURE });
+    expect(reads.pending).toEqual({ asOf: NOW + 5000, failure: FAILURE });
+    expect(sources.alertmanager.failure).toBeNull();
+    const ids = (list: typeof alerts) => list.map((a) => [a.name, a.state, a.host]);
+    expect(ids(alerts)).toEqual(ids(other.getSnapshot().alerts));
+    source.director.reset();
+    expect(source.director.getState().prometheusDown).toBe(false);
+    expect(source.getSnapshot().sources.prometheus.failure).toBeNull();
+    go();
+    unsubscribe();
+  });
+});
+
 describe('the hosts of the simulated alerts', () => {
   it.each(['gpu', 'rack', 'plan'] as const)(
     'are those of their host label all along the %s scenario',

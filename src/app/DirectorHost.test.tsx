@@ -61,6 +61,19 @@ describe('the Director', () => {
     expect(panel()).toBeNull();
   });
 
+  it('stops Prometheus, and starts it again', () => {
+    const { source } = show('/?director=1');
+    const stop = screen.getByRole('button', { name: 'Stop Prometheus' });
+    expect(stop).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(stop);
+    expect(source.director.getState().prometheusDown).toBe(true);
+    const start = screen.getByRole('button', { name: 'Start Prometheus' });
+    expect(start).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(start);
+    expect(source.director.getState().prometheusDown).toBe(false);
+    expect(stop).toHaveAccessibleName('Stop Prometheus');
+  });
+
   it('opens at load with ?director=1', () => {
     show('/?director=1');
     expect(panel()).toBeInTheDocument();
@@ -277,6 +290,7 @@ describe('the Director', () => {
       auto: false,
       follow: true,
       frozen: false,
+      prometheusDown: false,
       error: null,
     };
     const director = { ...source.director, subscribe: () => () => {}, getState: () => state };

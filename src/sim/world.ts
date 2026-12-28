@@ -247,6 +247,8 @@ export interface World {
    * as they were.
    */
   prometheusDown: boolean;
+  /** When it was stopped, null while it answers. */
+  prometheusDownAt: number | null;
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
 }
@@ -339,7 +341,9 @@ export function freezeOperation(w: World, frozen: boolean): void {
 
 /** Stops Prometheus, or starts it again. */
 export function stopPrometheus(w: World, down: boolean): void {
+  if (w.prometheusDown === down) return;
   w.prometheusDown = down;
+  w.prometheusDownAt = down ? w.now : null;
 }
 
 /** A new world at `now`: the inventory in the baseline state. The same seed gives the same world. */
@@ -431,6 +435,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
     },
     metrics: createMetricStore(hosts),
     prometheusDown: false,
+    prometheusDownAt: null,
     timers: [],
   };
   baseline(w, now);
