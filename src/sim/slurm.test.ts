@@ -823,7 +823,7 @@ describe('a job whose node fails', () => {
   it('does not hold back the jobs behind it before its begin time', () => {
     const w = createWorld(NOW);
     const gone = new Set<number>();
-    // More jobs than the scheduler looks at, all at the head of the queue.
+    // More CPU jobs than the scheduler looks at, all at the head of the queue.
     while (gone.size < 20) {
       const job = [...w.running.values()].find((j) => j.partition === 'cpu')!;
       gone.add(job.id);
@@ -832,9 +832,11 @@ describe('a job whose node fails', () => {
     w.pending.sort((a, b) => Number(gone.has(b.id)) - Number(gone.has(a.id)));
     const running = new Set(w.running.keys());
     for (let i = 1; i <= 30; i++) schedule(w, NOW + i * 1000);
-    const started = [...w.running.keys()].filter((id) => !running.has(id));
+    const started = [...w.running.values()].filter(
+      (j) => j.partition === 'cpu' && !running.has(j.id)
+    );
     expect(started.length).toBeGreaterThan(0);
-    expect(started.some((id) => gone.has(id))).toBe(false);
+    expect(started.some((j) => gone.has(j.id))).toBe(false);
   });
 });
 
