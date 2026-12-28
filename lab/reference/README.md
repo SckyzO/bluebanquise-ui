@@ -416,7 +416,7 @@ The whole key stays the name of the probe everywhere else: in `probes.yml`, in t
 - It keeps the series whose label is the host, and compares. With several, one beyond the threshold is enough, and the text has the furthest. A value equal to the threshold passes.
 - It writes the value and the threshold, `Value too high (97.4, threshold 95)`, or `Value too low (…)` with `below`, and ends with 2. A value so near that its short form is the threshold's is written in full: `Value too high (95.0000001, threshold 95.0)`.
 - It ends with 3, "not checked", when there is nothing to compare: `Prometheus did not answer (http://mg1:9090, timeout after 10 s)`, or another cause in its place, such as `connection refused`, `unknown host` or `certificate refused: …`, a query that Prometheus refuses, with its own words, `No value for g013 in Prometheus`, or a value that is not a number. So does a mistake in the arguments or in the settings: it says nothing of the host.
-- **One question for a whole pass.** Every host of a group asks the same thing. The first one asks, the others wait for its answer, which is kept for a minute. A silence is kept too: without that, each host would wait its 10 seconds after the others, and the daemon counts a probe it stops after 60 seconds as failed. The script stops by itself after 30 seconds, name servers that do not answer included. So a value, or a silence, can be a minute old, for "Probe now" as well.
+- **One question for a whole pass.** Every host of a group asks the same thing. The first one asks, the others wait for its answer, which is kept for a minute. A silence is kept too: without that, each host would wait its 10 seconds after the others, and the daemon counts a probe it stops after 60 seconds as failed. So a value, or a silence, can be a minute old, for "Probe now" as well. The script stops by itself after 30 seconds, name servers that do not answer included.
 
 ```python
 #!/usr/lib/bluebanquise/venv/bin/python3
@@ -550,7 +550,10 @@ def answer_of(settings, query):
         # Kept before the question: if this probe has to stop first, the next hosts do not wait too
         place_of(url)
         keep(f, {'error': TOO_LONG})
-        answer = ask(url, query)
+        try:
+            answer = ask(url, query)
+        except Exception as e:
+            answer = {'error': 'Could not check: {!r}'.format(e)}
         keep(f, answer)
         return answer
 
@@ -736,7 +739,7 @@ A probe not checked is no error: it writes no event, runs no action, and does no
 - **`files/bluebanquise-supervision`.** `show` writes `[NOT CHECKED]` where it would write `[OK]`, and `status` adds `not checked: <probes>` to its last column. Its last line counts `unknown` hosts, not `never probed` ones. `probe` ends with 3 when no probe failed and one was not checked: 0 still means that every probe passed, for a script that waits for it before it ends a maintenance.
 - **`files/bluebanquise-supervision-exporter`.** A probe not checked has no `bluebanquise_supervision_probe_ok`, which could only be wrong, and has `bluebanquise_supervision_probe_not_checked` at 1, with the same labels. The others do not have that metric.
 - **`files/webui/templates/`.** `host.html` reads `error` alone, and would show a green `OK`: it gets a `NOT CHECKED` tag. In `index.html`, `Never probed` becomes `Unknown`, and the text of a host names its probes not checked.
-- **The pack's README:** the exit codes under "Adding a probe", those of `probe` under "Command line tool", the grey hosts under "WebUI" and the states under "Summary, for the federator", where `unknown` is "never probed" alone, `success` under "Probe jobs", which no longer means that every probe passed, and the metric. In `user_interface`, `files/openapi.yaml` too, which says the same of `success` and of `unknown`: `HostState` there gets `not_checked` beside `failed`.
+- **The pack's README:** the exit codes under "Adding a probe", those of `probe` under "Command line tool", the grey hosts under "WebUI" and the states under "Summary, for the federator", where `unknown` is "never probed" alone, `success` under "Probe jobs", which no longer means that every probe passed, and the metric. In `user_interface`, `files/openapi.yaml` too, which says the same of `success` and of `unknown`: `HostState` there and the answer of `/api/hosts/{hostname}/summary` get `not_checked` beside `failed`.
 
 **An example,** g001 while Prometheus is down. `GET /api/hosts/g001`, cut to what changes:
 
