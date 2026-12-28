@@ -43,12 +43,17 @@ cat > "$dir/bin/docker" << 'EOF'
 # FAKE_FAILS names a repository whose report fails.
 # FAKE_LAST_DOWN_STATUS is the status of a `down` that comes after a blocked command.
 # FAKE_BLOCK names `up` or `run`: that command blocks until the file FAKE_RELEASE exists, which a
-# `down` that comes after it creates, then logs "<command> returned". A blocked command also ends with the check's files.
+# `down` that comes after it creates, then logs "<command> returned". Each repository has its own
+# file, FAKE_RELEASE and its name: the `down` of one does not let go the command of the other. A
+# blocked command also ends with the check's files.
+# FAKE_LATE names a repository whose `down` waits until a command is blocked: the other's.
 if [ "${1:-}" = ps ]; then
   printf '%s' "${FAKE_PS:-}"
   exit 0
 fi
 printf '%s\n' "$*" >> "$FAKE_LOG"
+release=${FAKE_RELEASE:-}
+[ -z "$release" ] || FAKE_RELEASE="$release-${LAB_PACKS_FROM:-}"
 if [[ " $* " == *" run "* ]] && [ ! -d "${LAB_PACKS_FOLDER:-}" ]; then
   echo "no results folder when the runner starts" >> "$FAKE_LOG"
 fi
@@ -82,6 +87,9 @@ for arg in "$@"; do
       exit 0
       ;;
     down)
+      if [ -n "${FAKE_LATE:-}" ] && [ "$FAKE_LATE" = "${LAB_PACKS_FROM:-}" ]; then
+        until compgen -G "$release*.wanted" > /dev/null || [ ! -e "$FAKE_LOG" ]; do sleep 0.05; done
+      fi
       if [ -n "${FAKE_RELEASE:-}" ] && [ -e "$FAKE_RELEASE.wanted" ]; then : > "$FAKE_RELEASE"; fi
       # FAKE_HOLD_DOWN: the down that comes after a blocked command lasts until that file exists.
       if [ -n "${FAKE_HOLD_DOWN:-}" ] && [ -e "$FAKE_RELEASE.wanted" ] && [ ! -e "$FAKE_HOLD_DOWN" ]; then
@@ -373,9 +381,10 @@ FAKE_FAILS=bluebanquise packs 1 test
 both_projects "test, both, bluebanquise fails"
 LAB_PACKS_RESULTS=lab packs 1 test
 no_docker "test, both, LAB_PACKS_RESULTS=lab"
-# TERM: both are stopped, and take their containers down before the script ends.
+# TERM: both are stopped, and take their containers down before the script ends. user_interface
+# begins, with a down, once the runner of bluebanquise is blocked: it must not let that runner go.
 : > "$FAKE_LOG"
-FAKE_BLOCK=run FAKE_RELEASE="$dir/both" lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
+FAKE_BLOCK=run FAKE_LATE=user_interface FAKE_RELEASE="$dir/both" lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
 run=$!
 pids+=("$run")
 both_ask() { [ "$(grep -c 'node lab/packs/ask.ts$' "$FAKE_LOG")" -eq 2 ]; }
@@ -392,7 +401,7 @@ grep -qF report.ts "$FAKE_LOG" && fail "TERM, both: a report runs"
 [ ! -s "$dir/err" ] || fail "TERM, both: something on stderr: $(cat "$dir/err")"
 # The same, and what they started cannot be removed: the terminal says it, not the logs alone.
 : > "$FAKE_LOG"
-FAKE_BLOCK=run FAKE_RELEASE="$dir/both-left" FAKE_LAST_DOWN_STATUS=1 lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
+FAKE_BLOCK=run FAKE_LATE=user_interface FAKE_RELEASE="$dir/both-left" FAKE_LAST_DOWN_STATUS=1 lab/packs/packs.sh test > "$dir/out" 2> "$dir/err" &
 run=$!
 pids+=("$run")
 wait_for "both runners to start" both_ask || exit 1
