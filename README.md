@@ -538,6 +538,31 @@ Each step runs only when the one before it worked. After a mistyped container na
 
 With PostgreSQL, use `pg_dump` and your site's own restore. `backup` refuses.
 
+#### Removing a text
+
+A password, a token or a person's details can end up in a note. An admin can take the text out of a note or of a logbook entry: "Remove text…", in the "…" at the end of its line, in the Journal of a host, in the Journal tab of Operations and in the thread of an issue. It asks for a reason, which operators read. The entry stays, with its author, its time, its nodes and, for a repair, its part, serial and ticket. In place of the text, it says who removed it, when and why. The journal gets an entry for the removal. There is no way back.
+
+**Change the password all the same.** BBUI removes the text from its pages, its API and its database. It cannot reach what has left it, or what repeats it:
+
+- **The copies made before an upgrade,** `bbui.db.schema-*`, hold the texts as they were. BBUI keeps the three latest. Delete them once you trust the new version: without them you cannot go back to the version before.
+- **Your backups, and what a restore set aside in `aside.*`.** Restoring a backup made before the removal brings the text back to the pages: remove it again.
+- **An action whose reason repeats it.** "Back to production" proposes the text of the last note or repair as its reason, so it may have gone to the pack, to its `AUDIT` line and to Slurm. BBUI cannot remove the reason of an action.
+- **The reason of the removal,** if someone writes the secret again there. It cannot be removed either.
+- **The address of the Journal tab,** which holds what you search for: it stays in the history of the browser, and in the log of the web server if the page was loaded with it. Look for the note by its node or its author, not by its text.
+- **The blocks of a disk that a file no longer uses.**
+
+BBUI's own log and its `AUDIT` lines never hold a text.
+
+With SQLite, each removal writes the whole database again, since a plain update would leave the text in the free space of the file. BBUI answers nobody meanwhile: about 0.2 s for a database of 90 MB, more on a slow disk. It takes as much free disk as the size of the database, and about as much memory. A full disk or a `bbui backup` under way can hold this back. The text has then left the pages all the same, BBUI's log says that it may still be in `bbui.db` or `bbui.db-wal`, and BBUI tries again every minute, then says when it is done.
+
+With PostgreSQL, the old row stays in the files of the table, where no query sees it. When BBUI writes little, as at night, run this as the owner of the database, since it locks the table:
+
+```sql
+VACUUM FULL entries;
+```
+
+The text is still in PostgreSQL's WAL, its archives and its replicas for as long as you keep them, and in its log if it logs the statements with their parameters. A `pg_dump` made after the removal does not have it.
+
 #### Upgrades
 
 `make image` gives the new image the name of the old one. Keep the old one under another name before you build, to be able to go back:
@@ -548,7 +573,7 @@ docker tag bluebanquise-ui:latest bluebanquise-ui:previous
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
-Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. Schema 3 adds who removed the text of a note or a logbook entry, when and why; its copy is at schema 2, and holds the texts as they were. An image that knows an older schema only refuses the new database: going back to it means putting that copy back, and losing what was written since.
+Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. Schema 3 adds who [removed the text](#removing-a-text) of a note or a logbook entry, when and why. Its copy is at schema 2, and holds every text written before the upgrade. Going back to it puts the texts removed since on the pages again: they have to be removed again after the next upgrade. An image that knows an older schema only refuses the new database: going back to it means putting that copy back, and losing what was written since.
 
 With SQLite, BBUI first copies the database beside itself, as `bbui.db.schema-<n>.before-<version>`, where `<n>` is the schema the copy holds and `<version>` the new version. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
 
@@ -593,7 +618,7 @@ curl -u jdoe:jdoe-lab -H "$json" -d '{"hosts": "c[017-018]", "text": "Fan 3 nois
 ```
 
 ```text
-{"id":"n-1","hosts":"c[017-018]","text":"Fan 3 noisy, to watch","author":"jdoe","created_at":"2026-12-24T07:44:22.389Z"}
+{"id":"n-1","hosts":"c[017-018]","text":"Fan 3 noisy, to watch","redacted":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.389Z"}
 ```
 
 **A claim** says who is on the nodes:
@@ -623,7 +648,7 @@ curl -u jdoe:jdoe-lab -H "$json" -d '{"text": "GPU 2 swapped", "serial": "1652GP
 ```
 
 ```text
-{"id":"l-4","text":"GPU 2 swapped","part":null,"serial":"1652GPU0042","ticket":"RMA #4471","author":"jdoe","created_at":"2026-12-24T07:44:22.405Z"}
+{"id":"l-4","text":"GPU 2 swapped","redacted":null,"part":null,"serial":"1652GPU0042","ticket":"RMA #4471","author":"jdoe","created_at":"2026-12-24T07:44:22.405Z"}
 ```
 
 **The journal** has all of these, the newest first:
@@ -633,14 +658,14 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 ```
 
 ```text
-{"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
+{"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","redacted":null,"part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
 ```
 
 curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. The `text` of a note may hold line breaks (`\n`), here and in `GET /hosts/<name>`: a script that writes one line per entry must replace them. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
-The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null: a viewer gets no text, and nobody gets one that an admin [removed](#removing-a-text). `redacted` then says who, when and why, with no reason for a viewer; it is null while the text is there. The removal is an entry of its own in the journal, of the kind `removal`.
 
 The other calls, `POST /journal` and the searches among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
@@ -662,10 +687,10 @@ BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI i
 | ------ | --------------------------------------------------------------------------------------------------------- |
 | 400    | The body, a node set, a text or a parameter is not valid                                                  |
 | 401    | No login, or a wrong one                                                                                  |
-| 403    | The login is a viewer's                                                                                   |
-| 404    | The cluster has no such node, or the API no such address                                                  |
+| 403    | The login is a viewer's, or not an admin's to remove a text                                               |
+| 404    | The cluster has no such node, the journal no such entry, or the API no such address                       |
 | 405    | The address does not take this method                                                                     |
-| 409    | A release of nodes that are not yours                                                                     |
+| 409    | A release of nodes that are not yours, or a text already removed                                          |
 | 413    | The body is over 1 MiB                                                                                    |
 | 415    | A write or a search without `Content-Type: application/json`                                              |
 | 429    | Too many failed logins from this address: nothing was read or written. Wait the seconds of `Retry-After`  |
@@ -681,7 +706,7 @@ The messages of a 503:
 - `BBUI is checking too many logins at once. Try again in a few seconds.` Nothing was written. Wait the 5 seconds of its `Retry-After`, then send it again.
 - `BBUI is starting`: wait a few seconds.
 
-A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. A refused search prints none, since it writes nothing. The report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
+A note, a claim, a release, a repair, an action or a removed text (`entry.redact`) that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, that of the reason for a removed text, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. A refused search prints none, since it writes nothing. The report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
 
 ### Hashing a password
 
@@ -769,7 +794,7 @@ Roles (in the demo, switched in the user menu; on a live site, the level in `use
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | viewer   | Overview (summaries, map, firing alerts), Hosts and Alerts, read only. Hosts has no Groups tab and no group filter, and ignores `?tab=` and `?group=`. Host pages and actions are locked, and there is no link to Loki Explore. Slurm and Logs are not in the sidebar nor in the palette, and a direct link to either shows the page-level lock |
 | operator | Everything per host and per node, every action, but power on, off and reset on more than one node                                                                                                                                                                                                                                               |
-| admin    | Same as operator, plus power on, off and reset on more than one node, access to Settings and an "Edit inventory" button that is disabled ("Coming next")                                                                                                                                                                                        |
+| admin    | Same as operator, plus power on, off and reset on more than one node, [removing the text](#removing-a-text) of a note or a logbook entry, access to Settings and an "Edit inventory" button that is disabled ("Coming next")                                                                                                                    |
 
 On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled for a viewer ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it. In the demo, the admin also sets its thresholds in Settings, Operations; on a live site they come from `config.json`. A live site has no Finish and no plan yet, and a viewer reads neither who started a maintenance nor since when, which only an operator's route gives.
 
