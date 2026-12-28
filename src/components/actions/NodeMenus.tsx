@@ -236,6 +236,11 @@ export function NodeMenus({
   const none = total === 0;
   const one = total === 1;
   const toHandle = n > 0 ? ` ${n} to handle: their items carry a dot.` : '';
+  let does = one
+    ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
+    : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`;
+  if (!can.actions && !can.silences)
+    does = `Writes in the journal of ${one ? 'this host' : `these ${total} nodes`}.`;
 
   return (
     <>
@@ -279,14 +284,7 @@ export function NodeMenus({
       )}
       {servesGroups(ACTION_GROUPS, can) && (
         <Menu>
-          <TriggerTooltip
-            none={none}
-            content={
-              (one
-                ? 'Alertmanager, Supervision, Slurm and inventory actions on this host.'
-                : `Alertmanager, Supervision and Slurm actions on these ${total} nodes.`) + toHandle
-            }
-          >
+          <TriggerTooltip none={none} content={does + toHandle}>
             <Menu.Trigger
               ref={actionsTrigger}
               variant="secondary"

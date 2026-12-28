@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DirectorProvider } from '../app/directorContext';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../data/fixtures/can';
 import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
@@ -18,14 +19,17 @@ import { fakeSource, nowWrapper } from './operations/fixtures/source';
 Element.prototype.scrollIntoView = () => {};
 
 function renderPage(role: Role, config: Config = DEFAULT_CONFIG, can: Can = CAN_ALL) {
+  const source = createSimulatorSource();
   render(
     <ConfigContext value={{ config, warning: null }}>
-      <DataSourceProvider source={{ ...createSimulatorSource(), can }}>
-        <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
-          <MemoryRouter>
-            <Operations />
-          </MemoryRouter>
-        </RoleContext>
+      <DataSourceProvider source={{ ...source, can }}>
+        <DirectorProvider director={source.director}>
+          <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>
+            <MemoryRouter>
+              <Operations />
+            </MemoryRouter>
+          </RoleContext>
+        </DirectorProvider>
       </DataSourceProvider>
     </ConfigContext>
   );

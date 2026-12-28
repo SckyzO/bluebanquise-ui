@@ -1,5 +1,5 @@
-// The DataSource of a live site. It reads the packs, Alertmanager, Prometheus and the list of
-// hosts; what the other sources give is empty.
+// The DataSource of a live site. It reads the packs, Alertmanager, Prometheus, the list of hosts and
+// BBUI's own store, the one it writes to; what the other sources give is empty.
 import type { Hidden } from '../app/hidden';
 import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
@@ -15,17 +15,19 @@ import {
   type Refresh,
 } from '../data/normalize';
 import { addressesOf } from '../data/normalize/federator';
-import { isSilence, NO_PARTS, type Part } from '../data/normalize/parts';
+import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
+import { STORE_NAME } from '../data/noData';
 import { isSilent } from '../data/packs';
 import { ReadError } from '../data/readError';
-import type { Actions, DataSource, StoreActions } from '../data/source';
+import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
+import { endsWith } from './endsWith';
 import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
-import { READ_TIMEOUT_MS, type Http } from './http';
+import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
@@ -37,14 +39,15 @@ import {
   type JobList,
   type Read,
 } from './reads';
+import { createRecords } from './records';
 import { share } from './share';
+import { createLiveStore, READ_ONLY } from './store';
 import { createArrivals } from './arrivals';
+import type { HttpWithWrites } from './writes';
 
-const READ_ONLY = 'BBUI only reads this site';
 const refuse = (): never => {
   throw new Error(READ_ONLY);
 };
-const refuseWrite = () => Promise.reject(new Error(READ_ONLY));
 
 const ACT: Actions = {
   ack: refuse,
@@ -58,24 +61,10 @@ const ACT: Actions = {
   expireSilence: refuse,
 };
 
-const STORE: StoreActions = {
-  addNote: refuseWrite,
-  recordAction: refuseWrite,
-  claim: refuseWrite,
-  release: refuseWrite,
-  markRead: refuseWrite,
-  reportFirstSeen: refuseWrite,
-  plan: refuseWrite,
-  cancelPlan: refuseWrite,
-  endPlan: refuseWrite,
-  addLogbookEntry: refuseWrite,
-  linkSilence: refuseWrite,
-};
-
 const notConnected = () => Promise.reject(new Error('Not connected yet'));
 
-const notForViewers = () =>
-  new ReadError('refused', "Your account cannot read the groups' probes.");
+const notForViewers = (what: string) =>
+  new ReadError('refused', `Your account cannot read ${what}.`);
 
 // In seconds. Nothing reads Loki yet, and its tile has no age.
 const REFRESH: Refresh = {
@@ -84,6 +73,7 @@ const REFRESH: Refresh = {
   loki: 30,
 };
 
+/** Before the first answer of the store, which `reads.board` tells from a board with nothing. */
 const NO_BOARD: Board = {
   revision: 0,
   claims: [],
@@ -102,7 +92,8 @@ const FEED_CAPS = { events: 400, notifications: 40 };
 /**
  * A snapshot comes out with an answer or a failure, or on a tick: at most once a second, and at
  * least every 5 s. The ticks alone would not do: a browser slows them to one a minute in a tab
- * hidden for long.
+ * hidden for long. Two do not wait for that second: at the end of a write, and when a page opens on
+ * a host whose newest entry alone was read.
  */
 const TICK_MS = 1_000;
 const PUBLISH_MS = 5_000;
@@ -112,7 +103,9 @@ const ASLEEP_MS = 30_000;
  * How many requests to Prometheus are out at once: the questions of the pages and every read of it
  * that is repeated. Over HTTP/1.1 a browser keeps six connections to a site. The packs and the
  * federator have two (packs.ts), and one is left: the alerts and the silences of Alertmanager,
- * which leave together, and BBUI's own `/me` take turns on it.
+ * which leave together, BBUI's own `/me` and the reads of its store, one at a time (store.ts), take
+ * turns on it. The writes, the reads that follow one and the first-seen reports go around that queue
+ * of the store: they are few, and short.
  */
 const AT_ONCE = 3;
 
@@ -120,6 +113,9 @@ const PACKS = ['supervision', 'operation', 'slurm'] as const satisfies readonly 
 
 const jobsOf = (part: Part<JobList>): Part<PackJob[]> =>
   part.data === null ? part : { ...part, data: part.data.jobs };
+
+/** What the store has of a host. */
+type OwnRecord = ReturnType<ReturnType<typeof createRecords>['detail']>;
 
 /** What `compute` makes of the last answer of a read, once per answer; null before the first. */
 function ofAnswer<T, R>(poller: Poller<T>, compute: (data: T) => R): () => R | null {
@@ -142,7 +138,9 @@ function tell(listeners: ReadonlySet<() => void>) {
  * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
  * are read for them alone. The lists of a pack are read once its summary has answered, and only for
  * a role that may read them, and so are the routes of a host and its console, while a page watches
- * them. A refused login ends everything, until the page loads anew.
+ * them. The board of BBUI's store is read for every role, and what the store keeps of the hosts
+ * watched is read again when the board says that something was written. A refused login ends
+ * everything, until the page loads anew.
  */
 export function createLiveSource({
   basePath,
@@ -157,7 +155,7 @@ export function createLiveSource({
   /** Read once, here. */
   config: Config;
   session: Session;
-  http: Http;
+  http: HttpWithWrites;
   /** The browser's own: it holds the waits. */
   clock: Clock;
   /** The site's time: it dates the snapshot and the answers. */
@@ -176,7 +174,7 @@ export function createLiveSource({
   let changed = false;
   const poll = <T>(
     { name, url, periodMs, check }: Read<T>,
-    from: Http,
+    from: HttpReader,
     { confirmAbsent = false, changed = answered } = {}
   ): Poller<T> =>
     createPoller({
@@ -190,7 +188,7 @@ export function createLiveSource({
   const reads = readsOf(basePath, rules);
   const gate = createGate(AT_ONCE, { together: true });
   // Before the charts that wait: a page of them would hold the alerts back.
-  const fromPrometheus: Http = {
+  const fromPrometheus: HttpReader = {
     json: (name, url, check, signal) =>
       gate(signal, () => http.json(name, url, check, signal), { first: true }),
   };
@@ -205,7 +203,7 @@ export function createLiveSource({
   const questions: Record<PackId, number> = { supervision: 0, operation: 0, slurm: 0 };
   function pollSummary(pack: PackId) {
     const from = packs(pack, { first: true });
-    const counted: Http = {
+    const counted: HttpReader = {
       json(name, url, check, signal) {
         questions[pack] += 1;
         return from.json(name, url, check, signal);
@@ -233,8 +231,32 @@ export function createLiveSource({
   };
   const allLists = PACKS.flatMap((pack) => lists[pack]);
 
+  const store = createLiveStore({
+    http,
+    clock,
+    now,
+    changed() {
+      const { data, failure } = store.board.part();
+      if (data !== null && failure === null) void records.boardRead(data.revision);
+      answered();
+    },
+    dependents: readRecords,
+    publish() {
+      if (over.signal.aborted) return;
+      // The write can end just after a sleep, before the tick.
+      awake();
+      publish();
+    },
+  });
+
   const always = [alerts, silences];
-  const whileShown = [hosts, prometheusAlerts, gpus, ...PACKS.map((pack) => summaries[pack])];
+  const whileShown = [
+    store.board,
+    hosts,
+    prometheusAlerts,
+    gpus,
+    ...PACKS.map((pack) => summaries[pack]),
+  ];
   // Apart from the snapshot: the pages that do not show the rules do not pay for them.
   const rulesListeners = new Set<() => void>();
   const alertRules = createPoller({
@@ -279,6 +301,17 @@ export function createLiveSource({
     clock,
     now,
   });
+  const records = createRecords({
+    store,
+    clock,
+    now,
+    mayOperate: () => operates,
+    hasHost,
+    changed: answered,
+  });
+  /** The hosts of each page that shows one. */
+  const pages = new Set<readonly string[]>();
+  const isOnPage = (name: string) => [...pages].some((names) => names.includes(name));
 
   /**
    * The summary of each pack, as the snapshot reads it. Once a 404 has said that a pack is not
@@ -365,6 +398,7 @@ export function createLiveSource({
     const known = inventory.data && new Set(inventory.data.map((h) => h.name));
     const prometheus = prometheusAlerts.part();
     const { pending, unreached } = arrivals(prometheus, alerts.part(), known, at);
+    const board = store.board.part();
     const parts = {
       ...NO_PARTS,
       inventory,
@@ -379,12 +413,13 @@ export function createLiveSource({
       alerts: alerts.part(),
       silences: silences.part(),
       pending,
+      board: stateOf(board),
     };
     // From the answer as it came: `pending` is what the list of alerts shows of it.
     const ruleAlerts = prometheus.data ? fromRuleAlerts(prometheus.data, rules, known) : [];
     const judgedAt = new Map([...keptStates].map(([pack, { at }]) => [pack, at]));
     const read = fromWire(parts, at, REFRESH, rules, config.slurm.timeZone, judgedAt);
-    return feed.observe({ ...read, ruleAlerts, unreached, board: NO_BOARD });
+    return feed.observe({ ...read, ruleAlerts, unreached, board: board.data ?? NO_BOARD });
   }
 
   let snapshot = build();
@@ -393,7 +428,9 @@ export function createLiveSource({
   function publish() {
     changed = false;
     published = clock.now();
-    snapshot = share(snapshot, build());
+    const next = share(snapshot, build());
+    // What is read of one host is not in it: its page looks again when the object is another.
+    snapshot = next === snapshot ? { ...next } : next;
     tell(listeners);
   }
 
@@ -421,6 +458,7 @@ export function createLiveSource({
     for (const poller of pollers) poller.stop();
     hostReads.stop();
     consoles.stop();
+    records.stop();
   }
 
   /** Whether a pack is installed, and has answered. */
@@ -450,15 +488,29 @@ export function createLiveSource({
       ...(listeners.size > 0 ? always : []),
       ...(listeners.size > 0 && shown ? [...whileShown, ...listsToRead()] : []),
       ...(rulesListeners.size > 0 && shown ? [alertRules] : []),
-      // They say which hosts the site has, and whether the pack has routes to ask, though nobody
-      // listens to the snapshot.
-      ...(followers.size > 0 && shown ? [hosts, summaries.supervision, summaries.operation] : []),
+      // They say which hosts the site has, whether the pack has routes to ask, and when the store
+      // has something new of a host, though nobody listens to the snapshot.
+      ...(followers.size > 0 && shown
+        ? [hosts, summaries.supervision, summaries.operation, store.board]
+        : []),
     ];
   }
 
   function stopUnwanted() {
     const kept = wanted();
     for (const poller of pollers) if (!kept.includes(poller)) poller.stop();
+    // The next board begins them again.
+    if (!kept.includes(store.board)) records.stop();
+  }
+
+  /**
+   * Reads what the store keeps of the hosts watched that is not of the last board, or that failed,
+   * out of the queue. Not while the board is not read: they would go on without it.
+   */
+  async function readRecords() {
+    const { data } = store.board.part();
+    if (data === null || !wanted().includes(store.board)) return;
+    await records.boardRead(data.revision, true);
   }
 
   /** For the packs whose summary was being asked when the page last ran. */
@@ -509,6 +561,7 @@ export function createLiveSource({
     for (const poller of pollers) poller.refresh();
     hostReads.refresh();
     consoles.refresh();
+    void readRecords();
   }
 
   function tick() {
@@ -576,6 +629,24 @@ export function createLiveSource({
   let blocked = false;
   /** Aborted when the login is refused, or is a viewer's from now on. */
   let operator = new AbortController();
+  /**
+   * Asks for `what`, which a viewer may not read: with no request for one. `left` is the reader's own
+   * signal, who may go before the answer.
+   */
+  async function asOperator<T>(
+    what: string,
+    ask: (signal: AbortSignal) => Promise<T>,
+    left?: AbortSignal
+  ): Promise<T> {
+    over.signal.throwIfAborted();
+    if (!operates) throw notForViewers(what);
+    const { signal } = operator;
+    try {
+      return await (left === undefined ? ask(signal) : endsWith([signal, left], ask));
+    } catch (error) {
+      throw signal.aborted && !over.signal.aborted ? notForViewers(what) : error;
+    }
+  }
 
   function sessionChanged() {
     if (over.signal.aborted) return;
@@ -594,12 +665,17 @@ export function createLiveSource({
       operator = new AbortController();
       for (const poller of wanted()) poller.start();
     } else {
-      operator.abort(notForViewers());
+      operator.abort();
       drop(allLists);
       for (const pack of PACKS) hostReads.drop(pack);
       hostReads.drop('cluster');
       consoles.drop();
     }
+    // Either way: an operator has the texts, a viewer none, at the same revision. The read still sends
+    // the tag of the last board, which has the role in it: no 304 brings the old texts back.
+    records.drop();
+    store.board.forget();
+    void store.board.reread();
     answered();
   }
   session.subscribe(sessionChanged);
@@ -622,36 +698,41 @@ export function createLiveSource({
     const refuses = !isSilence(failure.kind) || failure.refusedLogin;
     return refuses && failure.kind !== 'absent' ? { asOf: null, failure } : own;
   }
-  function readHost(name: string, own: OwnParts): HostRead {
+  function readHost(name: string, own: OwnParts, record: OwnRecord): HostRead {
     if (snapshot.reads.inventory.asOf === null) return { status: 'loading' };
     const host = snapshot.hosts.find((h) => h.name === name);
     const inventory = snapshot.inventory.find((h) => h.name === name);
     if (host === undefined || inventory === undefined) return null;
     const { interfaces, supervision, events, reads } = own;
+    const { notes, logbook, read } = record;
+    // The record has one too, but it is read later than the board.
+    const claim = snapshot.board.claimByHost.get(name);
     return {
       status: 'ready',
       host: withLatched(host, own, snapshot.reads),
       inventory: interfaces === null ? inventory : { ...inventory, ...addressesOf(interfaces) },
       supervision,
       events,
-      store: null,
+      store: { notes, logbook, claim: claim ? { by: claim.by, since: claim.since } : null },
       reads: {
         ...reads,
         supervision: whyNothing(reads.supervision),
         events: whyNothing(reads.events),
-        // Never asked: a live site has no store yet.
-        store: { asOf: null, failure: null },
+        store: read,
       },
     };
   }
   /**
    * What was read of each host asked for in `of`: the same object until the next snapshot, or until
-   * a route of the host answers or fails.
+   * a route of the host, or the store about it, answers or fails.
    */
-  let details = { of: snapshot, byName: new Map<string, { own: OwnParts; read: HostRead }>() };
+  let details = {
+    of: snapshot,
+    byName: new Map<string, { own: OwnParts; record: OwnRecord; read: HostRead }>(),
+  };
 
   return {
-    can: { actions: false, silences: false, store: false, plans: false, routing: false },
+    can: { actions: false, silences: false, store: true, plans: false, routing: false },
     subscribe(listener) {
       listeners.add(listener);
       start();
@@ -661,14 +742,30 @@ export function createLiveSource({
     hostDetail(name) {
       if (details.of !== snapshot) details = { of: snapshot, byName: new Map() };
       const own = hostReads.detail(name);
+      const record = records.detail(name, isOnPage(name) ? 'page' : 'maintenance');
       let last = details.byName.get(name);
-      if (last?.own !== own) {
-        last = { own, read: readHost(name, own) };
+      if (last?.own !== own || last.record !== record) {
+        last = { own, record, read: readHost(name, own, record) };
         details.byName.set(name, last);
       }
       return last.read;
     },
-    watchHosts: (names, depth) => follow(hostReads.watch(names, depth)),
+    watchHosts(names, depth) {
+      const leaves = [hostReads.watch(names, depth), records.watch(names, depth)];
+      const isPage = depth === 'page';
+      // Its own object: two pages can show the same host.
+      const page = [...names];
+      if (isPage) pages.add(page);
+      const leave = follow(() => {
+        for (const end of leaves) end();
+        // Now, which may come next, has other records than the page.
+        if (pages.delete(page)) changed = true;
+      });
+      // Its page was drawn with the newest entry alone, which Now had read: not a second more.
+      const isPart = (name: string) => records.detail(name, 'maintenance').read.asOf !== null;
+      if (isPage && !over.signal.aborted && names.some(isPart)) publish();
+      return leave;
+    },
     tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
     queryLogs: notConnected,
     tailLogs: () => () => {},
@@ -682,18 +779,25 @@ export function createLiveSource({
       get: alertRules.part,
       refresh: alertRules.refresh,
     },
-    queryJournal: notConnected,
-    queryThread: notConnected,
-    async queryProbeGroups() {
-      over.signal.throwIfAborted();
-      if (!operates) throw notForViewers();
-      const { failure } = given.supervision;
-      // The routes of a pack that is not installed are not asked.
-      if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
-      return askProbeGroups(operator.signal);
-    },
-    setTimeZone: () => {},
+    queryJournal: ({ signal: left, ...q }) =>
+      asOperator(STORE_NAME, (signal) => store.journal(q, signal), left),
+    queryThread: (names, since, left) =>
+      asOperator(STORE_NAME, (signal) => store.thread(names, since, signal), left),
+    queryProbeGroups: () =>
+      asOperator("the groups' probes", async (signal) => {
+        const { failure } = given.supervision;
+        // The routes of a pack that is not installed are not asked.
+        if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
+        return askProbeGroups(signal);
+      }),
+    setTimeZone: store.setTimeZone,
     act: ACT,
-    store: STORE,
+    store: {
+      ...store.actions,
+      // Every open page reports, by itself: the server would refuse a viewer each time.
+      async reportFirstSeen(at, keys) {
+        if (operates) await store.actions.reportFirstSeen(at, keys);
+      },
+    },
   };
 }

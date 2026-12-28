@@ -4,7 +4,7 @@ import { appendConsole, NO_CONSOLE, type ConsoleText } from '../data/normalize/c
 import { NO_PART } from '../data/normalize/parts';
 import type { OperationConsole } from '../data/wire';
 import type { Clock } from './clock';
-import type { Http } from './http';
+import type { HttpReader } from './http';
 import { createPoller, RETRY_MS } from './poller';
 import type { Reads } from './reads';
 
@@ -31,7 +31,7 @@ export function createConsoles({
 }: {
   route: Reads['console'];
   /** One for all the hosts: it remembers the hangs of the route (packs.ts). */
-  http: Http;
+  http: HttpReader;
   /** Whether the site has this host. One that it does not have is not asked for. */
   isKnown(host: string): boolean;
   clock: Clock;

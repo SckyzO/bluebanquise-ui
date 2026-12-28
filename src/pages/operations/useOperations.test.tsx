@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import { ConfigContext, validateConfig } from '../../config';
-import type { Host, ReadState, Snapshot } from '../../data/model';
+import type { Host, HostDetail, ReadState, Snapshot } from '../../data/model';
+import { MAINTENANCE_MAX } from '../../data/production';
 import { DataSourceProvider, type Can } from '../../data/source';
 import { makeReturn } from './fixtures/back';
 import {
@@ -21,6 +22,7 @@ import {
   playScenario,
 } from './fixtures/ops';
 import { BOARD_UNREAD, fakeSource, nowWrapper, storeSource } from './fixtures/source';
+import { maintenanceNode } from './fixtures/stages';
 import { handoverOf } from './handover';
 import { useErrorDetails, useMaintenanceDetails, useOperations } from './useOperations';
 import { useReportFirstSeen } from './useReportFirstSeen';
@@ -137,6 +139,19 @@ describe('useReportFirstSeen', () => {
     const alice = makeBoard({ me: { user: 'alice', lastVisit: null } });
     act(() => publish({ ...first, hosts: both, board: alice }));
     expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing before the board has answered, then the keys at once', () => {
+    const read = makeSnapshot({ hosts: [failing('c001')] });
+    const { source, reportFirstSeen, publish } = fakeSource({
+      ...read,
+      reads: { ...read.reads, board: { asOf: null, failure: null } },
+    });
+    renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
+    expect(reportFirstSeen).not.toHaveBeenCalled();
+    // The board that comes is the same: its read alone tells that it was read.
+    act(() => publish(read));
+    expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors']]]);
   });
 
   it('sends nothing for an operator on a source without a store', () => {
@@ -374,6 +389,55 @@ describe('useOperations', () => {
         taken: null,
         maintenance: null,
       });
+    });
+  });
+
+  describe('tooMany', () => {
+    const maintenance = { since: NOW - HOUR, by: 'jdoe', reason: 'BIOS' };
+    const never: ReadState = { asOf: null, failure: null };
+    // One more than a live site reads, the last by name first.
+    const crowd = Array.from({ length: MAINTENANCE_MAX + 1 }, (_, i) =>
+      maintenanceNode(`n${String(i + 1).padStart(3, '0')}`, maintenance, {
+        record: NOW - 30 * MINUTE,
+        probed: NOW - 20 * MINUTE,
+      })
+    ).reverse();
+    const last = crowd[0]!.host.name;
+    const nowOf = (bend: (detail: HostDetail) => HostDetail, role: Role = 'operator') => {
+      const { source } = fakeSource(makeSnapshot({ hosts: crowd.map((n) => n.host) }), (name) => {
+        const { detail } = crowd.find((n) => n.host.name === name)!;
+        return name === last ? bend(detail) : detail;
+      });
+      return renderHook(() => useOperations('today', 'cause'), {
+        wrapper: nowWrapper({ ...source, can: CAN_STORE }, role),
+      }).result.current;
+    };
+    const noRecord = (d: HostDetail): HostDetail => ({
+      ...d,
+      store: { claim: null, notes: [], logbook: [] },
+      reads: { ...d.reads, store: never },
+    });
+
+    it('is null once every one of them is read', () => {
+      expect(nowOf((d) => d).tooMany).toBeNull();
+    });
+
+    it('counts them while one past the hundred has neither its detail nor its record', () => {
+      const now = nowOf((d) => ({ ...noRecord(d), supervision: null }));
+      expect(now.tooMany).toBe(101);
+      const row = now.stages.rows.find((r) => r.hosts.includes(last))!;
+      expect(row).toMatchObject({ hosts: [last], ready: 0, lastUpdate: { kind: 'unknown' } });
+      expect(now.stages.counters.maintenance.line).toBe('101 nodes');
+    });
+
+    it('counts them while its record alone is not read', () => {
+      const now = nowOf(noRecord);
+      expect(now.tooMany).toBe(101);
+      expect(now.stages.rows[0]!.lastUpdate).toEqual({ kind: 'unknown' });
+    });
+
+    it('is not for a viewer, who sees who and why of none', () => {
+      expect(nowOf(noRecord, 'viewer').tooMany).toBeNull();
     });
   });
 

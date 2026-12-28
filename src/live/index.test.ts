@@ -6,7 +6,6 @@ import { noDataText } from '../data/noData';
 import { outagesOf } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
 import type { PackId, Snapshot } from '../data/model';
-import type { DataSource } from '../data/source';
 import type { AmAlertV2 } from '../data/wire';
 import { createArrivals } from './arrivals';
 import { browserClock, type Clock } from './clock';
@@ -39,6 +38,7 @@ import {
   together,
   type Answer,
 } from './fixtures/site';
+import { BOARD } from './fixtures/store';
 import { HUNG_WAIT_MS, LOGIN_FRESH_MS, READ_TIMEOUT_MS } from './http';
 
 const START = Date.parse('2026-12-23T10:00:00Z');
@@ -93,6 +93,7 @@ describe('createLiveSource', () => {
         PENDING,
         `${QUERY}?${new URLSearchParams({ query: GPU_INVENTORY })}`,
         ...Object.values(SUMMARIES),
+        `${BOARD}?${new URLSearchParams({ today: '2026-12-23T00:00:00.000Z' })}`,
       ].sort()
     );
   });
@@ -194,6 +195,7 @@ describe('the snapshots', () => {
       [SILENCES]: hang,
       [PENDING]: held(promAlerts),
       [QUERY]: hang,
+      [BOARD]: hang,
       ...Object.fromEntries(Object.values(SUMMARIES).map((url) => [url, hang])),
     });
     await pass(1_200);
@@ -280,6 +282,7 @@ describe('the notifications', () => {
     let release = () => {};
     const { answers, snapshot } = opened({
       [SILENCES]: hang,
+      [BOARD]: hang,
       [PENDING]: () => new Promise((resolve) => (release = () => resolve(json(promAlerts)))),
     });
     await pass(9 * SECOND);
@@ -1804,14 +1807,8 @@ describe('a login that is refused', () => {
 });
 
 describe('what the source cannot do yet', () => {
-  const NODES = ['c001'];
-
-  it.each<[string, (source: DataSource) => Promise<unknown>]>([
-    ['queryLogs', (s) => s.queryLogs({} as never)],
-    ['queryJournal', (s) => s.queryJournal({} as never)],
-    ['queryThread', (s) => s.queryThread(NODES, 0)],
-  ])('rejects %s', async (_, query) => {
-    await expect(query(liveSite().source)).rejects.toThrow('Not connected yet');
+  it('rejects the logs', async () => {
+    await expect(liveSite().source.queryLogs({} as never)).rejects.toThrow('Not connected yet');
   });
 
   it('gives what the lists say of a host once they answer, and null for one they do not have', async () => {
@@ -1826,8 +1823,8 @@ describe('what the source cannot do yet', () => {
       inventory: source.getSnapshot().inventory.find((h) => h.name === 'c017'),
       supervision: null,
       events: [],
-      store: null,
-      // It has no store: nothing asks for what one would keep.
+      // Nothing asks for what the store keeps of a host that no page watches: its read says so.
+      store: { notes: [], claim: null, logbook: [] },
       reads: {
         supervision: unread,
         events: unread,
@@ -1857,25 +1854,20 @@ describe('what the source cannot do yet', () => {
     const { source } = liveSite();
     const heard = vi.fn();
     source.tailLogs({} as never, heard)();
-    source.setTimeZone('UTC');
     expect(heard).not.toHaveBeenCalled();
   });
 
-  it('refuses every action in the call, and rejects every write', async () => {
-    const { act, store, can } = liveSite().source;
-    expect(can).toEqual({
-      actions: false,
-      silences: false,
-      store: false,
-      plans: false,
-      routing: false,
-    });
+  it('refuses every action in the call, and rejects the plans and the links of a silence', async () => {
+    const { source, asked } = liveSite();
+    const { act, store } = source;
     const actions = Object.values(act) as (() => unknown)[];
     expect(actions).toHaveLength(9);
     for (const call of actions) expect(call).toThrow('BBUI only reads this site');
-    const writes = Object.values(store) as (() => Promise<unknown>)[];
-    expect(writes).toHaveLength(11);
-    for (const write of writes) await expect(write()).rejects.toThrow('BBUI only reads this site');
+    const { plan, cancelPlan, endPlan, linkSilence } = store;
+    for (const write of [plan, cancelPlan, endPlan, linkSilence] as (() => Promise<unknown>)[]) {
+      await expect(write()).rejects.toThrow('BBUI only reads this site');
+    }
+    expect(asked).toEqual([]);
   });
 });
 

@@ -66,6 +66,19 @@ export function storeUnread(input: WholeInput, failure: ReadFailure | null = nul
   return { ...input, detail: { ...detail, store, reads } };
 }
 
+/** The same host on a site without Supervision: its summary is a 404, and nothing gives its events. */
+export function withoutSupervision(input: WholeInput): WholeInput {
+  const failure: ReadFailure = {
+    kind: 'absent',
+    message: 'Supervision is not installed.',
+    since: 1,
+    count: 1,
+    refusedLogin: false,
+  };
+  const supervision = { ...input.sources.supervision, asOf: 0, failure };
+  return { ...input, sources: { ...input.sources, supervision } };
+}
+
 /** `host` reads another host of the same world, such as c017 under a Supervision that never answered. */
 export function hostFixture(name: FixtureName, host: string = HOST_OF[name]): WholeInput {
   const world = createWorld(Date.now());

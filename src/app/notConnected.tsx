@@ -1,8 +1,8 @@
 import { EmptyState } from '@sckyzo/cosmos-react';
 import { Unplug } from 'lucide-react';
-import { useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Panel } from '../components/Panel';
-import { MissingContext, ToolsContext, type SitePart } from './site';
+import { usePartState, type SitePart } from './site';
 
 const NAMES: Record<SitePart, string> = {
   loki: 'Loki',
@@ -13,27 +13,29 @@ const NAMES: Record<SitePart, string> = {
  * What needs a source, or "Not connected yet" while BBUI has no code to read it, and "Not
  * configured" on a site that has not set the tool up: no version will bring it. A whole page gives
  * its `heading`, which the state does not draw: a page keeps an h1, for a screen reader and for the
- * focus after a page change. A card gives its `title`, and the state shows in a card of that title.
+ * focus after a page change. A card gives its `title`, and the state shows in a card of that title;
+ * what is already in a card says `inCard`.
  */
 export function Needs({
   part,
   heading,
   title,
+  inCard = title !== undefined,
   children,
 }: {
   part: SitePart;
   heading?: string;
   title?: string;
+  inCard?: boolean;
   children?: ReactNode;
 }) {
-  const missing = useContext(MissingContext);
-  const tools = useContext(ToolsContext);
-  const configured = tools.has(part);
-  if (configured && !missing.includes(part)) return children;
-  const needs = `This ${title === undefined ? 'page' : 'card'} needs ${NAMES[part]}`;
-  const state = (
+  const state = usePartState(part);
+  if (state === 'read') return children;
+  const configured = state === 'missing';
+  const needs = `This ${inCard ? 'card' : 'page'} needs ${NAMES[part]}`;
+  const empty = (
     <EmptyState
-      compact={title !== undefined}
+      compact={inCard}
       icon={Unplug}
       title={configured ? 'Not connected yet' : 'Not configured'}
       description={
@@ -44,12 +46,12 @@ export function Needs({
     />
   );
   if (title !== undefined) {
-    return <Panel title={title}>{state}</Panel>;
+    return <Panel title={title}>{empty}</Panel>;
   }
   return (
     <>
       {heading !== undefined && <h1 className="sr-only">{heading}</h1>}
-      {state}
+      {empty}
     </>
   );
 }

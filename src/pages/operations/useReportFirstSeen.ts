@@ -11,23 +11,27 @@ const RESEND_MS = 10 * 60_000;
 
 // What calls for a report: the user the board is read for, the key set, the board's revision and
 // the ten-minute slot. One string, equal between their changes, so a tick that moves none of them
-// renders nothing and sends nothing.
+// renders nothing and sends nothing. Null before the board has answered: a live
+// site that has just opened has read nothing yet, and the set would be empty.
 const selectReport = (s: Snapshot) =>
-  `${s.board.me.user}|${s.board.revision}|${Math.floor(s.now / RESEND_MS)}|${untimedKeys(s).join(' ')}`;
+  s.reads.board.asOf === null
+    ? null
+    : `${s.board.me.user}|${s.board.revision}|${Math.floor(s.now / RESEND_MS)}|${untimedKeys(s).join(' ')}`;
 
 /**
  * Sends the whole key set when it changes, on every revision of the board and at least every ten
  * minutes, so a key shown for long is never a day past its last report; and when the identity
  * changes. Only a role that can write sends (D7), on a source with a store: the keys carry Slurm
  * reasons, and phase 2's store answers a viewer 403, as the simulated one drops a viewer's report.
- * The switch back to an operator sends at once.
+ * The switch back to an operator sends at once. A set with no key goes too: the store then drops the
+ * keys that nobody has sent for a day, which would else date the same failure, until its own report.
  */
 export function useReportFirstSeen(): void {
   const source = useSource();
   const { canWrite } = useRole();
   const report = useSnapshot(selectReport);
   useEffect(() => {
-    if (!canWrite) return;
+    if (!canWrite || report === null) return;
     const snapshot = source.getSnapshot();
     // A report that fails is dropped, with no toast: nobody asked for it, and the next one sends the
     // whole set again.
