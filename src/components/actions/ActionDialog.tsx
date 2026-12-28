@@ -7,8 +7,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from 'react';
 import { focusIfLost } from '../../app/focus';
@@ -17,6 +17,7 @@ import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
+import { TypedCount } from '../TypedCount';
 import {
   actionTitle,
   confirmLabel,
@@ -191,36 +192,17 @@ export function ImpactList({ id, lines }: { id: string; lines: readonly ImpactLi
   );
 }
 
-/**
- * "Type 96 to confirm", above 16 nodes: Confirm stays disabled until the field holds the count.
- * Empty is not wrong yet; a count that is not the set's is.
- */
-export function TypedCount({
-  count,
-  value,
-  onChange,
-  ref,
-}: {
-  count: number;
-  value: string;
-  onChange(value: string): void;
-  ref?: Ref<HTMLInputElement>;
-}) {
+/** "Type 96 to confirm", above 16 nodes: Confirm stays disabled until the field holds the count. */
+export function ConfirmCount(props: Omit<ComponentProps<typeof TypedCount>, 'label' | 'hint'>) {
   return (
-    <Input
-      ref={ref}
+    <TypedCount
+      {...props}
       label={
         <>
-          Type <strong>{count}</strong> to confirm
+          Type <strong>{props.count}</strong> to confirm
         </>
       }
-      placeholder={String(count)}
-      description={COUNT_HINT}
-      inputMode="numeric"
-      autoComplete="off"
-      aria-invalid={value.trim() !== '' && value.trim() !== String(count) ? true : undefined}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
+      hint={COUNT_HINT}
     />
   );
 }
@@ -346,7 +328,7 @@ function ActionForm({
         </div>
         {lines.length > 0 && <ImpactList id={impactId} lines={lines} />}
         {asksCount && (
-          <TypedCount
+          <ConfirmCount
             ref={countField}
             count={hosts.length}
             value={typed}
