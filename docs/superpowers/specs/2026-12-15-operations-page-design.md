@@ -274,6 +274,8 @@ A stage comes from the state, never from a click. "Take it" changes a claim, whi
 
 ### 5. The Now tab
 
+*Since #176, `2026-12-27-tables-design.md` (sections 2, 3 and 7) sets the order of the columns, what Age and Last update say at each stage, the link on the nodes and the look of the actions, in place of what the table below says.*
+
 **Stage counters.** A Cosmos `PipelineStages`, `showConversion={false}`, selectable. A pick filters the table on that stage, in the URL as `?stage=detected` and so on. A second pick of the same stage clears it (`clearable`, since Cosmos 0.18.0), and while a stage is picked a "Show all stages" button after the strip does the same.
 
 | Stage | Dot | Count | Line under it |
@@ -788,6 +790,8 @@ A section "Operations" in Settings, Configuration, for the admin. The values are
 The guards are fixed by the maintainer and are not settings: the count above 16, batches of 8 every 10 s, the admin rule.
 
 ### 14. Narrow screens, keyboard, times
+
+*Since #176, `2026-12-27-tables-design.md` (sections 2 and 6) sets what a row says on a phone and what changes at 1600 px.*
 
 - **390 px:** the counters stack (`PipelineStages` does it below `sm`), the filters wrap, the table uses `DataTable`'s cards, the panel and the dialogs take the full width, Planned shows its list. No horizontal scroll.
 - **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, 45rem wide, covers its right part, and Who and Last update stay readable once it closes.

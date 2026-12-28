@@ -102,7 +102,7 @@ test.describe('an operator', () => {
       .filter({ hasText: text });
     await expect(entry).toHaveCount(1);
     await expect(entry).toContainText(host);
-    await expect(entry).toContainText('jdoe');
+    await expect(entry).toContainText('you');
 
     await page.goto(`operations?issue=${host}`);
     await expect(panel(page).getByRole('list', { name: 'Thread' })).toContainText(text, NEXT_BOARD);

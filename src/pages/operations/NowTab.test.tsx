@@ -11,6 +11,7 @@ import type { Can, DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
 import { heldAnswer } from '../../test-answer';
+import { setWindowWidth } from '../../test-window';
 import { Operations } from '../Operations';
 import {
   MINUTE,
@@ -590,10 +591,20 @@ describe('NowTab', () => {
     const seen = (store: ReadState) => {
       const read = { ...detail, reads: { ...detail.reads, store } };
       const { source } = fakeSource(makeSnapshot({ hosts: [host] }), () => read);
-      renderNow('/operations', { source });
-      const text = rowOf('c301').textContent;
-      cleanup();
-      return text;
+      const [table, card] = [1920, 390].map((width) => {
+        setWindowWidth(width);
+        renderNow('/operations', { source });
+        const text =
+          width === 390
+            ? screen.getByRole('list', { name: 'Items' }).textContent
+            : rowOf('c301').textContent;
+        cleanup();
+        return text;
+      });
+      // A phone's card says it as the row does.
+      const says = (text: string | null) => /Could not refresh: .+?\./.exec(text ?? '')?.[0];
+      expect(says(card!)).toBe(says(table!));
+      return table;
     };
     expect(seen({ asOf: NOW, failure })).toContain('Could not refresh: BBUI does not answer.');
     // Never read, nothing of it is on screen to be old.
@@ -621,9 +632,9 @@ describe('NowTab', () => {
       );
       renderNow('/operations', { role, source: { ...source, can } });
     };
-    /** What a row offers: its buttons and links by name, but its host. */
+    /** What the last cell of a row offers: its buttons and links by name. */
     const offered = (nodes: string) => {
-      const row = within(rowOf(nodes));
+      const row = within(rowOf(nodes).lastElementChild as HTMLElement);
       return [...row.queryAllByRole('button'), ...row.queryAllByRole('link')].map((el) =>
         el.getAttribute('aria-label')
       );

@@ -13,8 +13,12 @@ import { useWindow } from './widths';
 type Lines = {
   /** Its first element is cut where the line ends; what follows it is whole, at the end. */
   first: ReactNode;
+  /** The first line takes as many lines as its text needs: its card opens nothing more. */
+  wraps?: boolean;
   /** Null for a card of one line. */
   second: ReactNode | null;
+  /** Under the two lines, whole: it wraps, and nothing cuts it. */
+  below?: ReactNode;
 };
 
 /** What the wrapper sets. `never`, and not only left out, so that a spread cannot bring one in. */
@@ -38,15 +42,20 @@ const PAGE_SIZE = { page: 50, card: 10 };
 const cutText = (line: ReactNode) => (typeof line === 'string' ? <Cut text={line} /> : line);
 
 // About 68 px with the card's padding, and 44 at least, for a finger: one line in Compact.
-function TwoLines({ first, second }: Lines) {
+// What follows the text of a first line, a badge or a button, is whole and at its end.
+const FIRST_LINE =
+  'flex min-h-5.5 min-w-0 justify-between gap-3 *:not-first:shrink-0 *:first:min-w-0';
+
+function CardLines({ first, wraps = false, second, below }: Lines) {
   return (
     <div className="flex min-h-6 min-w-0 flex-col justify-center gap-1">
-      <div className="flex min-h-5.5 min-w-0 items-center justify-between gap-3 *:not-first:shrink-0 *:first:min-w-0 *:first:truncate">
-        {cutText(first)}
+      <div className={`${FIRST_LINE} ${wraps ? 'items-start' : 'items-center *:first:truncate'}`}>
+        {wraps ? first : cutText(first)}
       </div>
       {second !== null && (
         <div className="truncate text-xs text-(--color-text-secondary)">{cutText(second)}</div>
       )}
+      {below}
     </div>
   );
 }
@@ -55,7 +64,7 @@ function TwoLines({ first, second }: Lines) {
 function phoneColumns<T>(columns: ColumnDef<T>[], phone: (row: T) => Lines): ColumnDef<T>[] {
   return columns.map((column, i) =>
     i === 0
-      ? { ...column, mobile: 'title', render: (row) => <TwoLines {...phone(row)} /> }
+      ? { ...column, mobile: 'title', render: (row) => <CardLines {...phone(row)} /> }
       : { ...column, mobile: 'hidden' }
   );
 }

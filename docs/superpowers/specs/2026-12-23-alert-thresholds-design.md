@@ -178,6 +178,8 @@ The Memory and Temperature tiles draw both lines and write "warning 90 %, critic
 
 ### 5. The Rules tab
 
+*Since #176, `2026-12-27-tables-design.md` (sections 2, 3, 4 and 6) sets the order of the columns, the Nodes column from 1600 px, the dash of Then held, what sorts and what a rule says on a phone.*
+
 `/alerts?tab=rules`, for every role. The Alerts page keeps its content under a first tab, "Alerts", which has no parameter, as on Hosts.
 
 **One row per alert name.** Rules of the same name join their thresholds:

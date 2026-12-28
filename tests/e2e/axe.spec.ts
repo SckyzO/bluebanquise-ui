@@ -81,7 +81,11 @@ for (const viewport of VIEWPORTS) {
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           await switchRole(page, 'Admin');
           if (url.startsWith('/operations')) {
-            await page.getByText('c098', { exact: true }).locator('visible=true').first().click();
+            await page
+              .getByText(/^Slurm: drained/)
+              .locator('visible=true')
+              .first()
+              .click();
             await expect(page.getByRole('heading', { name: 'Thread' })).toBeVisible();
           }
           await page.getByRole('button', { name: /^More on the note by mlefevre, / }).click();

@@ -1,5 +1,5 @@
-// The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes,
-// a person.
+// The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes, a
+// host whose row is its link, a person.
 import { Avatar } from '@sckyzo/cosmos-react';
 import { Link } from 'react-router';
 import { useRole } from '../../app/role';
@@ -72,6 +72,17 @@ export function NodeSet({ hosts }: { hosts: readonly string[] }) {
     >
       {set}
     </Link>
+  );
+}
+
+/** `opens` for whoever can open the host: the name is then in the link of its row. */
+export function HostName({ name, opens }: { name: string; opens: boolean }) {
+  // That link lies over the whole row: under it, the title of a name that is cut would not show.
+  const inLink = opens ? 'text-brand-600 dark:text-brand-400 relative z-1' : '';
+  return (
+    <span className={`block font-mono ${inLink}`}>
+      <Cut text={name} />
+    </span>
   );
 }
 
