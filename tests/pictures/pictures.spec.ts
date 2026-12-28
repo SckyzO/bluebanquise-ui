@@ -1,0 +1,229 @@
+// The pictures of the wiki, one test each, in the app's light theme and in its dark one. The pages
+// name them: images/<name>-light.png and images/<name>-dark.png, in wiki/. `readme/` is
+// for the README too. git ignores both folders. A picture that goes from this list goes from its folder.
+//
+// A view names what a reader must find in its picture (`shows`): the test fails when the page no
+// longer has it on the screen.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openSettings } from '../e2e/helpers';
+import { freeze } from '../still';
+
+type View = {
+  open: (page: Page) => Promise<unknown>;
+  shows: (page: Page) => Locator[];
+};
+
+const h1 = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 });
+const at = (url: string) => (page: Page) => page.goto(url);
+const director = (page: Page) => page.getByRole('region', { name: 'Director' });
+const clusterMap = (page: Page) => page.getByRole('region', { name: 'Cluster map' });
+/** Under each of the three charts of the Overview's tiles, once it has its line. */
+const tileCharts = (page: Page) =>
+  [0, 1, 2].map((chart) => page.getByText('30 min ago', { exact: true }).nth(chart));
+const inTable = (page: Page, name: string, text: string) =>
+  page.getByRole('table', { name }).getByText(text, { exact: true }).first();
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+/**
+ * The GPU scenario of the Director up to its step 4, and 3 minutes more: the GPU of g042 is lost,
+ * its probes fail, and Supervision drains it while a job still runs there. The clock moves a minute
+ * at a time at most, all of which the simulator plays, and only once the page shows the move before:
+ * each step then finds the cluster in the same state every time.
+ */
+async function drainG042(page: Page) {
+  await page.goto('/hosts/g042?director=1');
+  await director(page).getByRole('button', { name: 'GPU failure on g042' }).click();
+  const steps = director(page).getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  const next = director(page).getByRole('button', { name: /^(Start|Next step)$/ });
+  const play = async (step: number) => {
+    await next.click();
+    await expect(steps.nth(step - 1)).toHaveAttribute('aria-current', 'step');
+  };
+  await play(1);
+  await freeze(page, MINUTE);
+  await expect(page.getByText('1 firing', { exact: true })).toBeVisible();
+  await play(2);
+  await freeze(page, 2 * MINUTE);
+  await expect(page.getByText('2 firing', { exact: true })).toBeVisible();
+  // Step 3 only opens the Overview, and step 4 comes back.
+  await play(3);
+  await expect(h1(page, 'Overview')).toBeVisible();
+  await play(4);
+  await expect(h1(page, 'g042')).toBeVisible();
+  const failed = 2 * MINUTE;
+  await freeze(page, failed + 5 * SECOND);
+  await expect(page.getByText('Draining', { exact: true })).toBeVisible();
+  for (const minutes of [1, 2, 3]) {
+    await freeze(page, failed + minutes * MINUTE + 5 * SECOND);
+    await expect(
+      page.getByText(new RegExp(` failed ${minutes} min ago and 1 more; draining, by supervision$`))
+    ).toBeVisible();
+  }
+}
+
+const VIEWS: Record<string, View> = {
+  'readme/overview': {
+    open: at('/'),
+    shows: (page) => [
+      h1(page, 'Overview'),
+      page.getByText('Hosts OK', { exact: true }),
+      page.getByText('Firing alerts', { exact: true }).first(),
+      ...tileCharts(page),
+      page.getByText('Issues, nobody on it', { exact: true }),
+    ],
+  },
+  'readme/host': {
+    open: async (page) => {
+      await drainG042(page);
+      await director(page).getByRole('button', { name: 'Close' }).click();
+      await expect(director(page)).toHaveCount(0);
+    },
+    shows: (page) => [
+      page.getByText('Out of production: 2 to fix', { exact: true }),
+      page.getByText('3 firing', { exact: true }),
+      page.getByRole('heading', { name: 'Back to production' }),
+      page.getByText('Resume in Slurm', { exact: true }),
+    ],
+  },
+  'readme/operations': {
+    open: at('/operations?issue=c098'),
+    shows: (page) => {
+      const panel = page.getByRole('dialog', { name: /^Slurm: drained/ });
+      return [
+        page.getByRole('group', { name: 'Stages' }).getByText('Detected', { exact: true }),
+        panel.getByRole('heading', { name: 'What they have in common' }),
+        panel.getByText('IB port 1 errors climb, cable to check'),
+        panel.getByRole('button', { name: 'Comment', exact: true }),
+      ];
+    },
+  },
+  'shots/map': {
+    open: async (page) => {
+      await page.goto('/');
+      // The tiles above have their height: the card stays where the scroll leaves it.
+      for (const chart of tileCharts(page)) await expect(chart).toBeVisible();
+      // At the top, less the space between two cards: the ones above are out of the picture.
+      await clusterMap(page).evaluate((card) => {
+        card.style.scrollMarginTop = '24px';
+        card.scrollIntoView({ block: 'start' });
+      });
+    },
+    shows: (page) => [
+      clusterMap(page),
+      clusterMap(page).getByRole('heading', { name: 'Cluster map' }),
+      clusterMap(page).getByRole('radiogroup', { name: 'Map layer' }),
+      clusterMap(page).getByRole('button', { name: /^c017,/ }),
+      clusterMap(page).getByRole('list', { name: 'Legend' }),
+    ],
+  },
+  'shots/hosts': {
+    open: at('/hosts'),
+    shows: (page) => [
+      h1(page, 'Hosts'),
+      ...['c145', 'Error', 'Unknown', 'Maintenance'].map((text) => inTable(page, 'Hosts', text)),
+    ],
+  },
+  'shots/slurm': {
+    open: at('/slurm'),
+    shows: (page) => [
+      h1(page, 'Slurm'),
+      page.getByText('Out of production', { exact: true }).first(),
+      ...['cpu', 'gpu'].map((name) => inTable(page, 'Partitions by node state', name)),
+    ],
+  },
+  'shots/alerts': {
+    open: at('/alerts'),
+    shows: (page) => [
+      h1(page, 'Alerts'),
+      page.getByText('BlueBanquiseHostError', { exact: true }),
+      page.getByRole('button', { name: /^Silence host/ }).first(),
+      page.getByRole('heading', { name: 'Silences' }),
+    ],
+  },
+  'shots/logs': {
+    open: at('/logs'),
+    shows: (page) => [
+      h1(page, 'Logs'),
+      // The list follows its last line.
+      page.getByRole('log', { name: 'Host logs' }).getByRole('button', { name: /INFO/ }).last(),
+    ],
+  },
+  'shots/profile': {
+    open: at('/profile?tab=appearance'),
+    shows: (page) => [
+      h1(page, 'Profile'),
+      page.getByRole('heading', { name: 'Appearance' }),
+      page.getByRole('radio', { name: 'Deep Blue' }).locator('xpath=..'),
+      page.getByRole('tabpanel', { name: 'Appearance' }).getByText('Accent color'),
+    ],
+  },
+  'shots/settings': {
+    open: (page) => openSettings(page, 'general'),
+    shows: (page) => [
+      h1(page, 'Settings'),
+      page.getByText('Cluster name', { exact: true }),
+      page.getByRole('heading', { name: 'Services' }),
+    ],
+  },
+  'shots/director': {
+    open: drainG042,
+    shows: (page) => [
+      page.getByText('Out of production: 2 to fix', { exact: true }),
+      director(page).getByText('Supervision probe fails, on_fail drains g042'),
+      director(page).getByRole('button', { name: 'Next step' }),
+    ],
+  },
+};
+
+const THEMES = { light: 'light', dark: 'deep-blue' };
+
+/** The tooltips on the screen: the page holds each one from the start, with no opacity until it opens. */
+const openTooltips = (page: Page) =>
+  page
+    .getByRole('tooltip', { includeHidden: true })
+    .evaluateAll(
+      (all) =>
+        all.filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+          .length
+    );
+
+/** The picture of the page, once two in a row are the same. */
+async function picture(page: Page): Promise<Buffer> {
+  let last: Buffer = Buffer.alloc(0);
+  await expect
+    .poll(async () => {
+      const before = last;
+      last = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+      return last.equals(before);
+    })
+    .toBe(true);
+  return last;
+}
+
+for (const [name, { open, shows }] of Object.entries(VIEWS)) {
+  for (const [suffix, theme] of Object.entries(THEMES)) {
+    test(`${name}-${suffix}`, async ({ page }) => {
+      await freeze(page);
+      await page.addInitScript((theme) => {
+        localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+      }, theme);
+      await open(page);
+      await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+      // A click leaves the mouse on its button, which then draws as hovered.
+      await page.mouse.move(0, 0);
+      await page.evaluate(async () => void (await document.fonts.ready));
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+      await expect.poll(() => openTooltips(page)).toBe(0);
+      await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
+      await expect(page.getByText(/^Loading/).locator('visible=true')).toHaveCount(0);
+      for (const part of shows(page)) await expect(part).toBeInViewport({ ratio: 1 });
+      const file = `${process.env.PICTURES_RESULTS}/images/${name}-${suffix}.png`;
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, await picture(page));
+    });
+  }
+}

@@ -7,9 +7,16 @@ repo_url = "https://github.com/SckyzO/bluebanquise-ui"
 edit_uri = "edit/main/wiki/"
 docs_dir = "wiki"
 site_dir = "dist-wiki"
-extra_css = ["stylesheets/tables.css"]
+extra_css = ["stylesheets/tables.css", "stylesheets/pictures.css"]
 nav = [
   { "Home" = "index.md" },
+  { "Use" = [
+    "use/index.md",
+    "use/states.md",
+    "use/roles.md",
+    "use/shortcuts.md",
+    "use/demo.md",
+  ] },
   { "Install" = [
     "install/requirements.md",
     "install/start.md",
@@ -37,6 +44,15 @@ nav = [
   { "Scripts" = [
     "scripts/index.md",
     "scripts/api.md",
+  ] },
+  { "Develop" = [
+    "develop/index.md",
+    "develop/architecture.md",
+    "develop/rules.md",
+    "develop/tests.md",
+    "develop/lab.md",
+    "develop/real-packs.md",
+    "develop/cosmos.md",
   ] },
 ]
 

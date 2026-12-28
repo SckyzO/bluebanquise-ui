@@ -4,11 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openSettings } from '../e2e/helpers';
+import { freeze } from '../still';
 import { RESULTS, SIDE } from './results';
-
-// The simulator builds its world from the clock at load: a fixed time gives the same cluster, the
-// same history and the same ages on both sides. Timers keep running, so the page settles.
-const FROZEN = new Date('2026-12-11T09:00:00Z');
 
 type Visit = {
   name: string;
@@ -151,7 +148,7 @@ const runs = visits.flatMap((visit) => [
 ]);
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(FROZEN);
+  await freeze(page);
 });
 
 for (const { visit, title, lateFonts } of runs) {

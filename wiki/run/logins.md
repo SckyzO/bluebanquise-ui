@@ -31,6 +31,8 @@ The packs use this file too, so keep its owner and its mode. If a tool such as A
 | `operator` | Also the Slurm and Logs pages, the page of each host and the journal. Writes notes, claims and logbook entries     |
 | `admin`    | Also Settings, and [removing a text](remove-a-secret.md)                                                           |
 
+[Roles](../use/roles.md) has the details.
+
 Accounts can also be in `.yml` files under `/etc/bluebanquise/webui/users.d/`. When a name is there twice, the first one counts: `users.yml`, then the others in alphabetical order. The name `logout` is reserved.
 
 BBUI skips an entry it cannot use and says why in its log (`docker logs bbui`).

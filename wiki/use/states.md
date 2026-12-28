@@ -1,0 +1,74 @@
+# What the states mean
+
+BlueBanquise has three packs:
+
+- **Supervision** checks the hosts. The screen calls a check a probe.
+- **Operation** reads their power through the BMC, the small controller that answers even when the host is off.
+- **Slurm** runs the jobs. A drained node finishes its jobs and takes no new one.
+
+BBUI makes one state from the three. The map calls it "Federated".
+
+| State       | What it means                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| OK          | Nothing to look at                                                                                             |
+| Error       | A probe fails, or failed and nobody has acknowledged it, the BMC does not answer, or the node is down in Slurm |
+| Maintenance | Someone took the host out for maintenance, or it is drained in Slurm                                           |
+| Unknown     | No recent data, the host was never checked, or none of its probes could be made                                |
+
+## Maintenance comes before Error
+
+A host with both shows as Maintenance, with a red dot on the map: "Error under maintenance".
+
+If Operation or Slurm stops answering, the map says "Not on the map" with its name.
+
+## An error stays until someone acknowledges it
+
+To acknowledge is to say "I have seen it". Until then the host stays in Error, even if the probe passes again. If the probe still fails, repair the host first: it stays in Error.
+
+## A host in maintenance is left alone
+
+Supervision's regular probes skip it. It gets no event and no automatic action.
+
+## Powered off is not an error
+
+For Operation, a host that is off is fine. Supervision may still report it.
+
+## Old data turns gray
+
+When the data of a pack is older than three of its refresh periods, its hosts become Unknown.
+
+## Drained is a maintenance, down is an error
+
+A host's page says "Draining" while jobs still run on it, then "Drained". The lists and the map say "Drained" for both.
+
+## A drained node that stops answering stays Drained
+
+If you power off a drained node to repair it, it stays "Drained", with "not responding" beside it. Its general state is then Error, or Maintenance with the red dot.
+
+## A resumed node is Resuming first
+
+The node shows "Resuming" until it answers Slurm, and "Down" after 5 minutes without an answer. If someone resumed the node by hand, it shows "Down" until it answers.
+
+## A drain reason says who wrote it
+
+For example `[alice] DIMM swap`. When Supervision drained the node, the reason names the probes that failed: `supervision: ssh_check_dmesg_errors`.
+
+## A host adds up the checks of its groups
+
+The inventory puts hosts in groups, and a group can set probes. A host gets those of all its groups, in the order of the inventory. When two groups set the same probe, the later one wins. The host's page shows which, in Probes.
+
+## Not checked is neither passed nor failed
+
+A probe is "Not checked" when it could not be made, for example because Prometheus does not answer. It raises no error, drains nothing, and clears no error.
+
+Such a probe holds back a host that is out of production only if it may be what stopped it, and the host's page says so.
+
+To see one in the demo, choose "Stop Prometheus" in the [Director](demo.md), then "Probe now" on the page of `g042`.
+
+## A viewer gets the summaries only
+
+They see the state of every host, but not its page. See [Roles](roles.md).
+
+## A state never depends on color alone
+
+Each state also has its own fill or shape on the map. You can make your own style in Profile, Node map. The editor warns you when two states differ by color alone.

@@ -18,7 +18,7 @@ The last line of the log starts with `bbui:` and says why. A line that names a v
 
 ## BBUI shows a cluster that is not mine
 
-That is the demo, and the log says `bbui: serving the demo on`. Set `BBUI_MODE=live`. The first version that knows it is v0.2.0.
+That is the [demo](../use/demo.md), and the log says `bbui: serving the demo on`. Set `BBUI_MODE=live`. The first version that knows it is v0.2.0.
 
 ## Nobody can log in
 

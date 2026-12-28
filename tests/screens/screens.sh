@@ -10,40 +10,20 @@ set -euo pipefail
 base="${1:?usage: screens.sh <base ref> <tag prefix>}"
 prefix="${2:?usage: screens.sh <base ref> <tag prefix>}"
 cd "$(dirname "$0")/../.."
-# A folder under test-results/, which the Playwright container sees and git ignores: tests/make/
-# e2e-lock.sh points it at another one, so that make check leaves the last run's pictures alone.
-# The script empties it, so anything else (., /, src, a path with ..) is refused.
-results="${SCREENS_RESULTS:-test-results/screens}"
-case "$results" in
-  test-results/?*) ;;
-  *) results= ;;
-esac
-case "/$results/" in
-  */../* | */./* | *//*) results= ;;
-esac
-if [ -z "$results" ]; then
-  echo "screens: SCREENS_RESULTS must be a folder under test-results/, without . or .., not '${SCREENS_RESULTS:-}'" >&2
-  exit 1
-fi
+. tests/teardown.sh
+. tests/runtime.sh
+results_folder SCREENS_RESULTS test-results/screens
 
 sha=$(git rev-parse --verify --quiet "$base^{commit}") || {
   echo "screens: '$base' names no commit here (git fetch first, or pass SCREENS_BASE=<ref>)" >&2
   exit 1
 }
-# The Playwright image of make test-e2e, from its one pin.
-playwright=$(sed -n 's/^ *image: \(mcr\.microsoft\.com\/playwright:[^ ]*\)$/\1/p' docker-compose.yml)
-if [ -z "$playwright" ]; then
-  echo "screens: no Playwright image in docker-compose.yml" >&2
-  exit 1
-fi
 
 base_image="$prefix-screens-base"
 head_image="$prefix-screens-head"
 run_id="bbui-screens-$$"
 network="$run_id"
 src=$(mktemp -d)
-
-. tests/teardown.sh
 
 remove() {
   docker rm -f "$run_id-playwright" "$run_id-base" "$run_id-head" > /dev/null 2>&1 || true
@@ -64,27 +44,14 @@ spawn docker build -t "$base_image" "$src"
 spawn docker build -t "$head_image" .
 
 docker network create "$network" > /dev/null
-start() { # name, image
-  docker run -d --name "$1" --label "$E2E_LABEL" --network "$network" --read-only --tmpfs /tmp "$2" > /dev/null
-  for _ in $(seq 1 30); do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = healthy ] && return 0
-    sleep 1
-  done
-  docker logs "$1" >&2
-  echo "screens: $1 did not become healthy" >&2
-  return 1
-}
 start "$run_id-base" "$base_image"
 start "$run_id-head" "$head_image"
 
 picture() { # side (base or head), server, playwright test arguments...
   local side="$1" server="$2"
   shift 2
-  spawn docker run --rm --network "$network" --name "$run_id-playwright" --label "$E2E_LABEL" \
-    -u "$(id -u):$(id -g)" -e HOME=/tmp \
-    -v "$PWD:/workspace" -v "$PWD/.git:/workspace/.git:ro" -w /workspace \
-    -e PLAYWRIGHT_BASE_URL="http://$server:8080" -e SCREENS_SIDE="$side" -e SCREENS_RESULTS="$results" \
-    "$playwright" node_modules/.bin/playwright test --config tests/screens/playwright.config.ts "$@"
+  browse "$server" -e SCREENS_SIDE="$side" -e SCREENS_RESULTS="$results" -- \
+    --config tests/screens/playwright.config.ts "$@"
 }
 
 rm -rf "$results"
