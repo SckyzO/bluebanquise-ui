@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { PreferencesContext, type PreferencesContextValue } from '../../app/preferencesContext';
 import { setWindowWidth } from '../../test-window';
-import { useWindow } from './widths';
+import { nameWidth, useWindow } from './widths';
 
 function Probe() {
   return <output>{JSON.stringify(useWindow())}</output>;
@@ -155,5 +155,22 @@ describe('the window of the tests', () => {
     list.removeEventListener('change', heard);
     setWindowWidth(1920);
     expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('nameWidth', () => {
+  it.each([
+    [[], '6rem'],
+    [['c001'], '6rem'],
+    [['c001', 'x'.repeat(12), 'c002'], '8.3rem'],
+    [['x'.repeat(19)], '11.975rem'],
+    [['x'.repeat(40)], '12rem'],
+  ])('of %j is %s', (names, width) => {
+    expect(nameWidth(names)).toBe(width);
+  });
+
+  it('goes down to the width its table asks for', () => {
+    expect(nameWidth(['c001'], 5)).toBe('5rem');
+    expect(nameWidth(['login3'], 5)).toBe('5.15rem');
   });
 });

@@ -664,6 +664,16 @@ test.describe('The issue panel', () => {
     await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(viewport);
   });
 
+  test('the panel has the whole name of a node longer than c001', async ({ page }) => {
+    await page.goto('/operations?issue=login3');
+    const node = page
+      .getByRole('dialog')
+      .getByRole('table', { name: 'Nodes' })
+      .getByRole('link', { name: 'login3' });
+    await expect(node).toBeVisible();
+    expect(await node.evaluate((a) => a.scrollWidth - a.clientWidth)).toBe(0);
+  });
+
   test('a click on c330 opens its panel; Drain… takes the node for you and the thread says so', async ({
     page,
   }) => {

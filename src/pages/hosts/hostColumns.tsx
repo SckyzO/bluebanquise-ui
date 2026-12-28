@@ -13,6 +13,7 @@ import {
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import type { AppTableProps } from '../../components/table/AppTable';
 import { Cut, HostName, Nothing } from '../../components/table/cells';
+import { nameWidth } from '../../components/table/widths';
 import { factText, knownFacts } from '../../data/inventoryFacts';
 import type { Host } from '../../data/model';
 import { For, ForAndReason, Reason } from './hostCells';
@@ -80,15 +81,6 @@ const supervisionWord = ({ packs: { supervision } }: Host) =>
 
 const distinct = (hosts: Host[], value: (h: Host) => string) =>
   [...new Set(hosts.map(value))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-/**
- * A column as wide as the longest of these names, in bounds. 0.525rem is a mono character at the
- * text size of a cell, 2rem the padding of the cell.
- */
-export function nameWidth(names: readonly string[]): string {
-  const longest = names.reduce((most, name) => Math.max(most, name.length), 0);
-  return `${Math.min(12, Math.max(6, longest * 0.525 + 2))}rem`;
-}
 
 interface Input {
   keys: readonly HostColumnKey[];

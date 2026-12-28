@@ -31,6 +31,7 @@ import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
 import { AppTable } from '../../components/table/AppTable';
 import { NodeSet, Nothing, Person } from '../../components/table/cells';
+import { nameWidth } from '../../components/table/widths';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
@@ -219,7 +220,7 @@ function IssueNodes({
       {
         key: 'node',
         label: 'Node',
-        width: '5rem',
+        width: nameWidth(hosts, 5),
         pin: 'start',
         render: (h) => <NodeSet hosts={[h.name]} />,
       },
@@ -289,7 +290,7 @@ function IssueNodes({
           ]
         : []),
     ],
-    [canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
+    [hosts, canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
   );
   // The card of a node opens nothing: its name stays a link.
   const phone = useCallback(
