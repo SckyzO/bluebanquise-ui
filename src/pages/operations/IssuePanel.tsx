@@ -292,25 +292,28 @@ function IssueNodes({
     [canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
   );
   // The card of a node opens nothing: its name stays a link.
-  const phone = (h: Host) => {
-    const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
-    const count = snapshot.reads.jobs.asOf === null ? null : (jobs.get(h.name) ?? 0);
-    const by = board.claimByHost.get(h.name)?.by ?? (awaited ? null : 'nobody');
-    const second = [
-      cause?.text ?? null,
-      count === null ? null : `${count} job${count === 1 ? '' : 's'}`,
-      can.store ? (by === board.me.user ? 'you' : by) : null,
-    ].filter((fact) => fact !== null);
-    return {
-      first: (
-        <>
-          <NodeSet hosts={[h.name]} />
-          {hasSlurm(snapshot) && <SlurmState host={h} snapshot={snapshot} />}
-        </>
-      ),
-      second: second.length > 0 ? second.join(' · ') : null,
-    };
-  };
+  const phone = useCallback(
+    (h: Host) => {
+      const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
+      const count = snapshot.reads.jobs.asOf === null ? null : (jobs.get(h.name) ?? 0);
+      const by = board.claimByHost.get(h.name)?.by ?? (awaited ? null : 'nobody');
+      const second = [
+        cause?.text ?? null,
+        count === null ? null : `${count} job${count === 1 ? '' : 's'}`,
+        can.store ? (by === board.me.user ? 'you' : by) : null,
+      ].filter((fact) => fact !== null);
+      return {
+        first: (
+          <>
+            <NodeSet hosts={[h.name]} />
+            {hasSlurm(snapshot) && <SlurmState host={h} snapshot={snapshot} />}
+          </>
+        ),
+        second: second.length > 0 ? second.join(' · ') : null,
+      };
+    },
+    [canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
+  );
   // In inventory order, as the item lists them.
   const held = new Set(hosts);
   const rows = snapshot.hosts.filter((h) => held.has(h.name));
