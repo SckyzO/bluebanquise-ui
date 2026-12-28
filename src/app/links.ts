@@ -1,6 +1,6 @@
 // Where every deep link leads, built from the links of config.json: null for a link that is not
 // set, and the page leaves out what would lead there.
-import type { Config } from '../config';
+import type { Config, LogsConfig } from '../config';
 import { hostBranches, hostLabelOf, type HostRules } from '../data/hostOf';
 import { formatMatchers, type AlertMatcher } from '../data/matchers';
 import type { Alert } from '../data/model';
@@ -15,22 +15,30 @@ export function grafanaUrl(links: Config['links'], host: string): string | null 
 }
 
 /**
- * Grafana Explore on a LogQL query, in the URL shape Grafana documents for links from outside:
- * `panes` is a JSON object of panes, `schemaVersion` is 1. The POC knows no datasource uid, so it
- * names the datasource `loki`. The range is the last hour.
+ * Grafana Explore on LogQL queries, side by side, in the URL shape Grafana documents for links from
+ * outside: `panes` is a JSON object of panes, `schemaVersion` is 1. `range` is a value of `RANGES`.
+ * Null also with no query, or on a site that does not say which source of its Grafana is Loki:
+ * Explore would open its default one, which cannot read LogQL.
  */
-export function exploreUrl(links: Config['links'], logql: string): string | null {
-  if (links.explore === null) return null;
+export function exploreUrl(
+  links: Config['links'],
+  logs: LogsConfig,
+  run: readonly string[],
+  range: string
+): string | null {
+  if (links.explore === null || logs.datasource === null || run.length === 0) return null;
   const url = new URL(links.explore);
-  const datasource = { type: 'loki', uid: 'loki' };
+  const datasource = { type: 'loki', uid: logs.datasource };
+  const queries = run.map((expr, i) => ({
+    refId: String.fromCharCode('A'.charCodeAt(0) + i),
+    expr,
+    queryType: 'range',
+    datasource,
+  }));
   url.searchParams.set(
     'panes',
     JSON.stringify({
-      a: {
-        datasource: datasource.uid,
-        queries: [{ refId: 'A', expr: logql, queryType: 'range', datasource }],
-        range: { from: 'now-1h', to: 'now' },
-      },
+      a: { datasource: datasource.uid, queries, range: { from: `now-${range}`, to: 'now' } },
     })
   );
   url.searchParams.set('schemaVersion', '1');

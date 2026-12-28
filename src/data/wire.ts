@@ -310,15 +310,6 @@ export interface LokiQueryResponse {
   };
 }
 
-/**
- * One message of the websocket `GET /loki/api/v1/tail`. `dropped_entries` are the entries Loki
- * left out because the client was too slow.
- */
-export interface LokiTailMessage {
-  streams: { stream: Record<string, string>; values: [string, string][] }[];
-  dropped_entries: { labels: Record<string, string>; timestamp: string }[];
-}
-
 // ─── slurmrestd ──────────────────────────────────────────────────────────────────
 // Slurm REST API, data_parser v0.0.46: GET /slurm/v0.0.46/jobs (v0.0.46_openapi_job_info_resp),
 // only the fields the UI reads. The schema marks every field optional; slurmctld fills these
@@ -685,11 +676,9 @@ export interface WireBundle {
   silences: AmSilenceV2[];
   /** Prometheus `GET /api/v1/alerts`, for the pending alerts. */
   pending: PromAlertsResponse;
-  /** Loki `GET /loki/api/v1/query_range`. */
-  logs: LokiQueryResponse;
   /**
-   * Loki, the AUDIT lines of the pack APIs (`{unit=~"bluebanquise-.*-api"} |= "AUDIT"`): one line
-   * per write action, as the journal has it.
+   * Loki, the AUDIT lines of the pack APIs (`auditQuery`): one line per write action, as the journal
+   * has it.
    */
   audit: LokiQueryResponse;
   /** `GET /webui/supervision/api/hosts/<host>/events` of every host that has events. */

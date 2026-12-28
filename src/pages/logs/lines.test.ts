@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LogLine } from '../../data/model';
-import { toViewerLine } from './lines';
+import { LOG_QUERY_LIMIT } from '../../data/logQuery';
+import { MAX_LINES, toViewerLine } from './lines';
 
 const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
   id: `l${n}`,
@@ -10,6 +11,14 @@ const line = (n: number, over: Partial<LogLine> = {}): LogLine => ({
   level: 'info',
   text: `line ${n}`,
   ...over,
+});
+
+describe('MAX_LINES', () => {
+  // An answer that is full may have left older lines out. The view then keeps fewer lines than the
+  // answer has, so none is missing between two lines on screen.
+  it('is less than a query asks for', () => {
+    expect(LOG_QUERY_LIMIT).toBeGreaterThan(MAX_LINES);
+  });
 });
 
 describe('toViewerLine', () => {

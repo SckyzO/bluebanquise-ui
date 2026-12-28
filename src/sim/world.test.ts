@@ -138,7 +138,7 @@ describe('baseline', () => {
     expect(wire.alerts.length).toBeGreaterThan(0);
     expect(wire.silences).toHaveLength(1);
     expect(wire.pending.data.alerts.some((a) => a.state === 'pending')).toBe(true);
-    expect(wire.logs.data.result.length).toBeGreaterThan(0);
+    expect(w.logs.length).toBeGreaterThan(0);
   });
 
   it('its jobs are named as the packs name theirs: uuid.uuid4', () => {

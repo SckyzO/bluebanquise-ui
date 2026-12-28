@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { readWire } from '../data/fixtures/snapshot';
+import { DEFAULT_CONFIG } from '../config';
+import { fromLoki } from '../data/normalize/loki';
+import { audit as write } from './jobs';
 import { genLogs } from './logs';
-import { serialize } from './serialize';
+import { audit } from './serialize/journal';
+import { lokiQueryRange } from './serialize/loki';
 import { STEPS } from './steps';
 import { createWorld, host, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
-const read = (w: World) => readWire(serialize(w, w.now), w.now).logs;
+const read = (w: World) => fromLoki(lokiQueryRange(w.logs), DEFAULT_CONFIG.logs.labels);
 
 describe('genLogs', () => {
   it('writes 2 to 6 lines a tick, in the last second, with host, unit and level labels', () => {
@@ -35,6 +38,25 @@ describe('genLogs', () => {
     expect(lines).toHaveLength(w.logs.length);
     expect(new Set(lines.map((l) => l.id)).size).toBe(lines.length);
     expect(lines.map((l) => l.ts)).toEqual([...lines.map((l) => l.ts)].sort((a, b) => a - b));
+  });
+
+  it('labels its streams as a site ships them, those of the packs too', () => {
+    const w = createWorld(NOW);
+    for (let i = 1; i <= 20; i++) tick(w, NOW + i * 1000, STEPS);
+    const { result } = lokiQueryRange(w.logs).data;
+    for (const { stream } of result) {
+      expect(Object.keys(stream).sort()).toEqual(['app', 'host', 'job', 'level']);
+      expect(stream.job).toBe('syslog');
+    }
+    for (const pack of ['supervision', 'operation', 'slurm'] as const) {
+      write(w, { user: 'jdoe', pack, action: 'x', hosts: [], result: 'ok', message: '' });
+    }
+    const packs = audit(w).data.result.map(({ stream }) => stream);
+    expect(packs).toHaveLength(3);
+    for (const stream of packs) {
+      expect(stream).toMatchObject({ job: 'syslog', host: 'mg1', level: 'info' });
+      expect(stream.app).toMatch(/^bluebanquise-(supervision|operation|slurm)-api$/);
+    }
   });
 
   it('never logs for a host that is off, and logs the faults of c017', () => {

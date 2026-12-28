@@ -7,6 +7,7 @@ import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, roleValue } from '../app/role';
+import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, type Config } from '../config';
 import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, type LogQuery } from '../data/logQuery';
@@ -15,7 +16,6 @@ import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
 import { Logs } from './Logs';
-import { toLogQL } from './logql';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -31,14 +31,14 @@ const NOW = 1_000_100;
 
 // A source whose snapshot and Loki the test moves on by hand: `queryLogs` answers from the lines
 // held, as the window and the filters say, and `feed` delivers new lines to the open tails.
-function controlled(initial: Snapshot['logs'] = []) {
+function controlled(initial: LogLine[] = []) {
   const real = createSimulatorSource();
   const base = real.getSnapshot();
   const groupOf = new Map(base.hosts.map((h) => [h.name, h.group]));
-  let snapshot: Snapshot = { ...base, now: NOW, logs: initial };
+  let snapshot: Snapshot = { ...base, now: NOW };
   let held = initial;
   const listeners = new Set<() => void>();
-  const tails = new Set<{ q: LogQuery; onLines: (l: LogLine[]) => void }>();
+  const tails = new Set<{ q: LogQuery; on: Parameters<DataSource['tailLogs']>[1] }>();
   const source: DataSource = {
     ...real,
     subscribe: (l) => {
@@ -52,8 +52,9 @@ function controlled(initial: Snapshot['logs'] = []) {
         held.filter((l) => l.ts >= NOW - q.windowMs && matches(l)).slice(-q.limit)
       );
     },
-    tailLogs: (q, onLines) => {
-      const tail = { q, onLines };
+    queryLogUnits: () => Promise.resolve([...new Set(held.flatMap((l) => l.unit ?? []))].sort()),
+    tailLogs: (q, on) => {
+      const tail = { q, on };
       tails.add(tail);
       return () => tails.delete(tail);
     },
@@ -62,21 +63,36 @@ function controlled(initial: Snapshot['logs'] = []) {
   return {
     source,
     director: real.director,
-    feed: (more: LogLine[]) =>
+    /** `cut`: the source left other lines out of the delivery. */
+    feed: (more: LogLine[], cut = false) =>
       act(() => {
         held = [...held, ...more];
-        snapshot = { ...snapshot, logs: held };
-        listeners.forEach((l) => l());
-        for (const { q, onLines } of tails) {
+        for (const { q, on } of tails) {
           const matches = compileLogQuery(q, groupOf);
           const mine = more.filter(matches);
-          if (mine.length > 0) onLines(mine);
+          if (mine.length > 0 || cut) on.onLines(mine, cut);
         }
+      }),
+    /** The following fails with that message, or goes again. */
+    fail: (message: string | null) =>
+      act(() => {
+        for (const { on } of tails) on.onError(message);
       }),
     /** Moves the clock of the snapshot on, with no new line. */
     advance: (ms: number) =>
       act(() => {
         snapshot = { ...snapshot, now: snapshot.now + ms };
+        listeners.forEach((l) => l());
+      }),
+    /** Whether the host list has answered. */
+    hostList: (answered: boolean) =>
+      act(() => {
+        const inventory = { asOf: answered ? NOW : null, failure: null };
+        snapshot = {
+          ...snapshot,
+          hosts: answered ? base.hosts : [],
+          reads: { ...snapshot.reads, inventory },
+        };
         listeners.forEach((l) => l());
       }),
   };
@@ -91,7 +107,8 @@ function mountLogs(
   source: DataSource,
   times: 'local' | 'utc' = 'local',
   url = '/',
-  director?: Director
+  director?: Director,
+  config: Config = DEFAULT_CONFIG
 ) {
   const page = (
     <DataSourceProvider source={source}>
@@ -112,7 +129,11 @@ function mountLogs(
       </PreferencesContext>
     </DataSourceProvider>
   );
-  return render(director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page);
+  return render(
+    <ConfigContext value={{ config, warning: null }}>
+      {director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page}
+    </ConfigContext>
+  );
 }
 
 const loadingLines = () => screen.queryByText('Loading lines…');
@@ -200,7 +221,7 @@ describe('the logs page', () => {
   it('shows the LogQL of the filters and of the window, read-only, and updates it with them', async () => {
     const { source } = controlled();
     await renderLogs(source);
-    expect(screen.getByText('{job="systemd-journal"}')).toBeInTheDocument();
+    expect(screen.getByText('{job="syslog"}')).toBeInTheDocument();
     // One limit on screen, the viewer's: the query's own sits behind a help button.
     expect(screen.getByText(/for the last 30 minutes/)).toBeInTheDocument();
     // A button, so the keyboard and touch reach it; a title on a span would not be.
@@ -210,7 +231,7 @@ describe('the logs page', () => {
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
     const query = screen.getByText(
-      '{job="systemd-journal", host=~"g04.*"} | level=~"error|warning"'
+      '{job="syslog", host=~"g04.*"} | level=~"(?i)emergency|emerg|panic|fatal|alert|critical|crit|error|err|warning|warn"'
     );
     expect(query.tagName).toBe('CODE');
     // Read-only: no field carries it.
@@ -283,6 +304,70 @@ describe('the logs page', () => {
     );
   });
 
+  it('says that it stopped counting when the source left lines out while paused', async () => {
+    const c = controlled([line(1)]);
+    await renderLogs(c.source);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    c.feed([line(2)], true);
+    expect(status()).toHaveTextContent('Stopped, more than 1000 new lines since.');
+  });
+
+  it('keeps the lines while the following fails, with why, until it goes again', async () => {
+    const c = controlled([line(1)]);
+    await renderLogs(c.source);
+    c.fail('Loki does not answer.');
+    expect(screen.getByText('Could not refresh: Loki does not answer.')).toBeInTheDocument();
+    expect(screen.getByRole('log', { name: 'Host logs' })).toHaveTextContent('test line 1');
+    c.fail(null);
+    expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+  });
+
+  it('says that the following fails when no line matches too, and not that it follows', async () => {
+    const c = controlled();
+    await renderLogs(c.source);
+    expect(status()).toHaveTextContent('Following: new lines come in as Loki gets them.');
+    c.fail('Loki does not answer.');
+    expect(screen.getByText('Could not refresh: Loki does not answer.')).toBeInTheDocument();
+    expect(status()).not.toHaveTextContent('Following');
+    c.fail(null);
+    expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('Following');
+  });
+
+  it('measures how far back the lines go against the window of a query asked again', async () => {
+    vi.useFakeTimers();
+    try {
+      const c = controlled([line(1, { ts: NOW - 28 * 60_000 })]);
+      const queryLogs = vi
+        .fn(c.source.queryLogs)
+        .mockRejectedValueOnce(new Error('Loki does not answer.'));
+      mountLogs({ ...c.source, queryLogs });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByText('Loki does not answer.')).toBeInTheDocument();
+      c.advance(10 * 60_000);
+      queryLogs.mockResolvedValueOnce([line(1, { ts: NOW - 19 * 60_000 })]);
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(status()).toHaveTextContent('1 newest line of the last 30 minutes shown');
+      // One minute after the window of that query starts.
+      expect(status()).not.toHaveTextContent('back to');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lists the units the source names, and the one of the address when it is not among them', async () => {
+    const c = controlled([line(1, { unit: 'slurmd' }), line(2)]);
+    await renderLogs(c.source, 'local', '/?unit=chronyd');
+    const units = () =>
+      within(screen.getByLabelText('Unit'))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+    await waitFor(() => expect(units()).toEqual(['Every unit', 'chronyd', 'slurmd', 'sshd']));
+    expect(screen.getByLabelText('Unit')).toHaveValue('chronyd');
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'sshd' } });
+    expect(units()).toEqual(['Every unit', 'slurmd', 'sshd']);
+  });
+
   it('pauses when the user scrolls up from the newest line', async () => {
     const c = controlled([line(1), line(2)]);
     await renderLogs(c.source);
@@ -350,6 +435,7 @@ describe('the logs page', () => {
     mountLogs(source);
     expect(loadingLines()).toBeInTheDocument();
     expect(screen.queryByText('No line matches these filters')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('No log lines');
   });
 
   it('asks Loki once the typing settles, not on every key', async () => {
@@ -364,10 +450,11 @@ describe('the logs page', () => {
       fireEvent.change(screen.getByLabelText('Line contains'), { target: { value } });
     }
     // The query shown follows the typing at once.
-    expect(screen.getByText(toLogQL({ host: 'g04', contains: 'oom' }))).toBeInTheDocument();
+    expect(screen.getByText('{job="syslog", host=~"g04.*"} |~ "(?i)oom"')).toBeInTheDocument();
     await waitFor(() =>
       expect(queryLogs).toHaveBeenLastCalledWith(
-        expect.objectContaining({ host: 'g04', contains: 'oom' })
+        expect.objectContaining({ host: 'g04', contains: 'oom' }),
+        expect.any(AbortSignal)
       )
     );
     expect(queryLogs).toHaveBeenCalledTimes(2);
@@ -479,6 +566,71 @@ describe('the logs page', () => {
     const url = new URL(String(options!.description).replace('Would open ', ''));
     expect(url.origin + url.pathname).toBe('http://mg1:3000/explore');
     expect(url.searchParams.get('panes')).toContain('host=~\\"g04.*\\"');
+    expect(url.searchParams.get('panes')).toContain('"range":{"from":"now-30m","to":"now"}');
+  });
+
+  it('has no link to Explore on a site that does not name its Loki there', async () => {
+    const config = { ...DEFAULT_CONFIG, logs: LIVE_DEFAULTS.logs };
+    await renderLogs(controlled().source, 'local', '/', undefined, config);
+    expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+  });
+
+  describe('with more hosts than Loki can be asked for', () => {
+    it.each([
+      ['/?host=c[0001-5000]', 'Use a prefix, such as c0.'],
+      ['/?group=fn_compute', 'Set logs.labels.group, or filter on a prefix.'],
+    ])('asks nothing on %s, and says what to do', async (url, advice) => {
+      const c = controlled([line(1)]);
+      const real = c.source.getSnapshot();
+      const hosts = Array.from({ length: 5000 }, (_, i) => ({
+        ...real.hosts.find((h) => h.group === 'fn_compute')!,
+        name: `c${String(i + 1).padStart(4, '0')}`,
+      }));
+      const snapshot = { ...real, hosts };
+      const queryLogs = vi.fn(c.source.queryLogs);
+      const source = { ...c.source, getSnapshot: () => snapshot, queryLogs };
+      await renderLogs(source, 'local', url);
+      expect(
+        screen.getByText(
+          `This filter names 5000 hosts, more than BBUI asks Loki for at once. ${advice}`
+        )
+      ).toBeInTheDocument();
+      expect(queryLogs).not.toHaveBeenCalled();
+      expect(screen.queryByRole('log')).toBeNull();
+      expect(screen.queryByText(/newest line/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+    });
+  });
+
+  describe('of a group, before the host list has answered', () => {
+    it('asks nothing on a site with no label of the group, until the list comes', async () => {
+      const c = controlled([line(1)]);
+      c.hostList(false);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      await renderLogs({ ...c.source, queryLogs }, 'local', '/?group=fn_compute');
+      expect(screen.getByText('No answer yet from the host list.')).toBeInTheDocument();
+      expect(screen.queryByText('No line matches these filters')).toBeNull();
+      expect(queryLogs).not.toHaveBeenCalled();
+      c.hostList(true);
+      expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
+      expect(screen.queryByText('No answer yet from the host list.')).toBeNull();
+      expect(queryLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait for the list on a site that has the label', async () => {
+      const c = controlled();
+      c.hostList(false);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      const { logs } = DEFAULT_CONFIG;
+      const config = {
+        ...DEFAULT_CONFIG,
+        logs: { ...logs, labels: { ...logs.labels, group: 'fn' } },
+      };
+      const url = '/?group=fn_compute';
+      await renderLogs({ ...c.source, queryLogs }, 'local', url, undefined, config);
+      expect(queryLogs).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('{job="syslog", fn="fn_compute"}')).toBeInTheDocument();
+    });
   });
 
   it('says why a node set does not parse, and shows no line', async () => {

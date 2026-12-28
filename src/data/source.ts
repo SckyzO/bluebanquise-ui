@@ -194,18 +194,28 @@ export interface DataSource {
    */
   tailConsole(host: string, onChange: (read: ConsoleRead) => void): () => void;
   /**
-   * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, oldest
-   * first. A source that keeps less than the window gives what it has.
+   * Loki `query_range` over `[now - windowMs, now]`: the newest `limit` lines that match, or the
+   * oldest with `oldest`, oldest first either way. A source that keeps less than the window gives
+   * what it has.
    */
-  queryLogs(q: LogQuery): Promise<LogLine[]>;
+  queryLogs(q: LogQuery, signal: AbortSignal): Promise<LogLine[]>;
   /**
-   * Loki `tail`: calls `onLines` with the lines that match and reach the source after this call,
-   * never with none; the lines it held when `tailLogs` was called are not sent (a transport asks
-   * Loki to start there). `windowMs` and `limit` do not apply. A delivery is oldest first but may
-   * hold a line older than one already sent, as Loki does with late ingestion. Keeps the source
-   * running until stopped; gives back the function that stops it.
+   * Follows a query: calls `onLines` with the lines that match and reach the source after this
+   * call. It may give lines that `queryLogs` gave too, never the same one twice itself. `more`:
+   * lines were left out of this delivery, its oldest. `windowMs`, `limit` and `oldest` do not apply.
+   * A delivery is oldest first but may hold a line older than one already sent, one that came late.
+   * It goes on after a failure: `onError` says why it waits, then takes null once it goes again.
+   * Keeps the source running until stopped; gives back the function that stops it.
    */
-  tailLogs(q: LogQuery, onLines: (lines: LogLine[]) => void): () => void;
+  tailLogs(
+    q: LogQuery,
+    on: {
+      onLines(lines: LogLine[], more: boolean): void;
+      onError(message: string | null): void;
+    }
+  ): () => void;
+  /** The names of the units, sorted. */
+  queryLogUnits(signal: AbortSignal): Promise<string[]>;
   /**
    * Prometheus `query_range` for one series: the cluster power, or a metric of one host, over
    * `(start, end]` on the multiples of `stepMs`. A source with less history than asked for gives

@@ -47,8 +47,14 @@ describe('compileLogQuery', () => {
 
   it('matches a line of any level when levels is empty', () => {
     const matches = compileLogQuery({ ...NONE, levels: [] }, groupOf);
-    expect(matches(line(1, { level: 'debug' }))).toBe(true);
+    expect(matches(line(1, { level: 'info' }))).toBe(true);
     expect(matches(line(2, { level: null }))).toBe(true);
+  });
+
+  it('keeps the lines of one host by its exact name, not of those it begins', () => {
+    const logs = ['c01', 'c010', 'c0', null].map((host, i) => line(i, { host }));
+    const matches = compileLogQuery({ ...NONE, only: 'c01' }, groupOf);
+    expect(logs.filter(matches).map((l) => l.host)).toEqual(['c01']);
   });
 
   it('does not look at the time: the window is the source business', () => {

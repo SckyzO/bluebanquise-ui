@@ -464,6 +464,123 @@ describe('loadConfig', () => {
     );
   });
 
+  describe('logs', () => {
+    const LOGS = {
+      selector: [{ name: 'job', op: '=', value: 'syslog' }],
+      labels: { host: 'host', unit: 'app', level: 'level', group: null },
+      datasource: null,
+    };
+
+    it('are the labels of a BlueBanquise site by default, and only the demo has a data source', () => {
+      expect(LIVE_DEFAULTS.logs).toEqual(LOGS);
+      expect(DEFAULT_CONFIG.logs).toEqual({ ...LOGS, datasource: 'loki' });
+      expect(validateConfig({}, LIVE_DEFAULTS)).toEqual({ config: LIVE_DEFAULTS, warning: null });
+    });
+
+    it.each([
+      ['in braces', '{job="syslog", site="a\\"b"}'],
+      ['without them', 'job="syslog", site="a\\"b"'],
+      ['with spaces around', ' { job="syslog", site="a\\"b" } '],
+    ])('reads a selector %s', (_, selector) => {
+      const { config, warning } = validateConfig({ logs: { selector } }, LIVE_DEFAULTS);
+      expect(config.logs).toEqual({
+        ...LOGS,
+        selector: [
+          { name: 'job', op: '=', value: 'syslog' },
+          { name: 'site', op: '=', value: 'a"b' },
+        ],
+      });
+      expect(warning).toBeNull();
+    });
+
+    it('takes a selector with one matcher that needs a value, whatever the others', () => {
+      const selector = '{job=~"sys.+", env!="test", site=~".*"}';
+      const { config, warning } = validateConfig({ logs: { selector } }, LIVE_DEFAULTS);
+      expect(config.logs.selector).toHaveLength(3);
+      expect(warning).toBeNull();
+    });
+
+    it.each([
+      ['empty braces', '{}'],
+      ['an empty text', ''],
+      ['a regex that matches an empty value', '{job=~".*"}'],
+      ['an empty value', '{job=""}'],
+      ['matchers that only leave out', '{job!="syslog"}'],
+      ['a brace that does not close', '{job="syslog"'],
+      ['a brace that does not open', 'job="syslog"}'],
+      ['a line filter', '{job="syslog"} |= "x"'],
+      ['a list', ['job="syslog"']],
+      ['null', null],
+    ])('refuses %s as a selector, and keeps the default', (_, selector) => {
+      const { config, warning } = validateConfig({ logs: { selector } }, LIVE_DEFAULTS);
+      expect(config.logs).toEqual(LOGS);
+      expect(warning).toBe(
+        'config.json has invalid values (logs.selector must be a Loki selector that needs a value, such as {job="syslog"}): the defaults are used for them.'
+      );
+    });
+
+    it('reads the labels and the data source, and takes an empty group or data source for none', () => {
+      const labels = { host: 'hostname', unit: 'service_name', level: 'severity', group: 'fn' };
+      const { config, warning } = validateConfig(
+        { logs: { labels, datasource: ' P8E80F9AEF21F6940 ' } },
+        LIVE_DEFAULTS
+      );
+      expect(config.logs).toEqual({ ...LOGS, labels, datasource: 'P8E80F9AEF21F6940' });
+      expect(warning).toBeNull();
+      for (const none of ['', null]) {
+        expect(
+          validateConfig({ logs: { labels: { group: none }, datasource: none } }, config)
+        ).toEqual({
+          config: {
+            ...config,
+            logs: { ...config.logs, labels: { ...labels, group: null }, datasource: null },
+          },
+          warning: null,
+        });
+      }
+    });
+
+    it.each(['host', 'unit', 'level', 'group'])('refuses a %s that is no label name', (key) => {
+      for (const label of ['service.name', '1st', 'a b', 3]) {
+        const { config, warning } = validateConfig(
+          { logs: { labels: { [key]: label } } },
+          LIVE_DEFAULTS
+        );
+        expect(config.logs).toEqual(LOGS);
+        expect(warning).toBe(
+          `config.json has invalid values (logs.labels.${key} must be a label name, such as host): the defaults are used for them.`
+        );
+      }
+    });
+
+    it('refuses an empty host, unit or level, a data source that is no text, and what is no object', () => {
+      const problems = (logs: unknown) => {
+        const { config, warning } = validateConfig({ logs }, LIVE_DEFAULTS);
+        expect(config.logs).toEqual(LOGS);
+        return warning;
+      };
+      for (const key of ['host', 'unit', 'level']) {
+        for (const none of ['', null]) {
+          expect(problems({ labels: { [key]: none } })).toContain(`logs.labels.${key} must be`);
+        }
+      }
+      expect(problems({ datasource: 4 })).toContain('logs.datasource must be the uid');
+      expect(problems('syslog')).toContain('logs must be an object');
+      expect(problems({ labels: ['host'] })).toContain('logs.labels must be an object');
+    });
+
+    it('reports the keys that nothing reads', () => {
+      const { config, warning } = validateConfig(
+        { logs: { label: {}, labels: { hosts: 'h', host: 'h' } } },
+        LIVE_DEFAULTS
+      );
+      expect(config.logs.labels.host).toBe('h');
+      expect(warning).toBe(
+        'config.json has unknown keys (logs.label, logs.labels.hosts): they are ignored.'
+      );
+    });
+  });
+
   describe('unknown keys', () => {
     it('warns on an unknown key under links, slurm or kpis, and keeps the known values', async () => {
       respond(

@@ -1,9 +1,10 @@
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { act, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { checkShort } from '../../data/checks';
 import { formatDuration } from '../../data/age';
+import type { LogQuery } from '../../data/logQuery';
 import type { DataSource } from '../../data/source';
 import { DataSourceProvider } from '../../data/source';
 import type { LogLine, ReadState } from '../../data/model';
@@ -356,7 +357,8 @@ describe('JobsCard', () => {
 });
 
 describe('LatestLogs', () => {
-  const line = (n: number, text: string, level: string | null = 'error'): LogLine => ({
+  const DAY = 24 * 60 * 60 * 1000;
+  const line = (n: number, text: string, level: LogLine['level'] = 'error'): LogLine => ({
     id: `l${n}`,
     ts: NOW - (10 - n) * 60_000,
     host: 'c017',
@@ -364,42 +366,19 @@ describe('LatestLogs', () => {
     level,
     text,
   });
-
-  it('is titled Logs, with the warnings and errors in a log named for the host', () => {
-    render(<LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} now={NOW} />);
-    expect(screen.getByRole('heading', { level: 2, name: 'Logs' })).toBeInTheDocument();
-    expect(screen.getByText(/warning and above, 24 h/)).toBeInTheDocument();
-    const log = screen.getByRole('log', { name: 'Warnings and errors of c017' });
-    expect(log).toHaveTextContent('two');
-    expect(log).toHaveTextContent('kernel');
-    expect(
-      within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
-    ).toHaveAttribute('href', '/hosts/c017/logs');
-  });
-
-  const DAY = 24 * 60 * 60 * 1000;
   const info = (n: number, age: number): LogLine => ({ ...line(n, 'one', 'info'), ts: NOW - age });
 
-  it('says no line from the host, neutrally, when Loki holds none', () => {
-    render(<LatestLogs host="c017" logs={[]} now={NOW} />);
-    expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
-    expect(screen.queryByText(/last 24 h/)).toBeNull();
-    expect(screen.queryByRole('log')).toBeNull();
-  });
-
-  it('claims no 24 h when the lines held reach back less than that', () => {
-    render(<LatestLogs host="c017" logs={[info(1, 60_000)]} now={NOW} />);
-    expect(screen.getByText('No warning or error in what Loki holds now.')).toBeInTheDocument();
-    expect(screen.queryByText('No error in the last 24 h')).toBeNull();
-  });
-
-  it('says "No error in the last 24 h" when the lines held reach back 24 h and none is above info', () => {
-    render(<LatestLogs host="c017" logs={[info(1, DAY), info(2, 60_000)]} now={NOW} />);
-    expect(screen.getByText('No error in the last 24 h')).toBeInTheDocument();
-    expect(screen.queryByRole('log')).toBeNull();
-  });
-
-  const inZone = (times: 'local' | 'utc') =>
+  /** The card on a Loki that answers `answer`, with the questions it got. */
+  async function card(
+    answer: (q: LogQuery) => LogLine[] | Promise<LogLine[]>,
+    times: 'local' | 'utc' = 'local'
+  ) {
+    const queryLogs = vi.fn(async (q: LogQuery) => answer(q));
+    const source = {
+      ...createSimulatorSource(),
+      getSnapshot: () => ({ now: NOW }),
+      queryLogs,
+    } as unknown as DataSource;
     render(
       <PreferencesContext
         value={{
@@ -409,17 +388,103 @@ describe('LatestLogs', () => {
           setAppearance: () => {},
         }}
       >
-        <LatestLogs host="c017" logs={[line(1, 'one'), line(2, 'two')]} now={NOW} />
+        <DataSourceProvider source={source}>
+          <LatestLogs host="c017" now={NOW} />
+        </DataSourceProvider>
       </PreferencesContext>
     );
+    await act(async () => {});
+    return queryLogs;
+  }
+  const NONE = { host: '', group: '', unit: '', contains: '', only: 'c017' };
 
-  it('says "Times in UTC." once under the title in UTC', () => {
-    inZone('utc');
+  it('is titled Logs, with the warnings and errors in a log named for the host', async () => {
+    const queryLogs = await card(() => [line(1, 'one'), line(2, 'two', 'warning')]);
+    expect(screen.getByRole('heading', { level: 2, name: 'Logs' })).toBeInTheDocument();
+    expect(screen.getByText(/warning and above, 24 h/)).toBeInTheDocument();
+    const log = screen.getByRole('log', { name: 'Warnings and errors of c017' });
+    expect(log).toHaveTextContent('two');
+    expect(log).toHaveTextContent('kernel');
+    expect(within(log).getByText('WARN')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Logs' })).getByRole('link', { name: 'Logs' })
+    ).toHaveAttribute('href', '/hosts/c017/logs');
+    expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
+      { ...NONE, levels: ['error', 'warning'], windowMs: DAY, limit: 5 },
+    ]);
+  });
+
+  it('asks for the oldest line of the host when it has no warning', async () => {
+    const queryLogs = await card(() => []);
+    expect(queryLogs.mock.calls.map(([q]) => q)).toEqual([
+      { ...NONE, levels: ['error', 'warning'], windowMs: DAY, limit: 5 },
+      { ...NONE, levels: [], windowMs: 7 * DAY, limit: 1, oldest: true },
+    ]);
+    expect(screen.getByText('No line from c017 in what Loki holds now.')).toBeInTheDocument();
+    expect(screen.queryByText(/last 24 h/)).toBeNull();
+    expect(screen.queryByRole('log')).toBeNull();
+  });
+
+  it('claims no 24 h when the lines held reach back less than that', async () => {
+    await card((q) => (q.oldest ? [info(1, 60_000)] : []));
+    expect(screen.getByText('No warning or error in what Loki holds now.')).toBeInTheDocument();
+    expect(screen.queryByText('No error in the last 24 h')).toBeNull();
+  });
+
+  it('says "No error in the last 24 h" when the lines held reach back 24 h and none is above info', async () => {
+    await card((q) => (q.oldest ? [info(1, DAY)] : []));
+    expect(screen.getByText('No error in the last 24 h')).toBeInTheDocument();
+    expect(screen.queryByRole('log')).toBeNull();
+  });
+
+  const NOTHING = /No line from|No warning|No error/;
+
+  it('says that it is loading, and nothing of the lines, before the first answer', async () => {
+    await card(() => new Promise(() => {}));
+    expect(screen.getByText('Loading lines…')).toBeInTheDocument();
+    expect(screen.queryByText(NOTHING)).toBeNull();
+  });
+
+  it.each([
+    ['the warnings', () => Promise.reject(new Error('Loki does not answer.'))],
+    [
+      'the oldest line',
+      (q: LogQuery) => (q.oldest ? Promise.reject(new Error('Loki does not answer.')) : []),
+    ],
+  ])('says why when Loki does not give %s, and nothing of the lines', async (_, answer) => {
+    await card(answer);
+    expect(screen.getByText('Loki does not answer.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading lines…')).toBeNull();
+    expect(screen.queryByText(NOTHING)).toBeNull();
+  });
+
+  it('asks again every 30 s, and keeps its lines when Loki stops', async () => {
+    vi.useFakeTimers();
+    try {
+      let isUp = true;
+      const queryLogs = await card(async () => {
+        if (!isUp) throw new Error('Loki does not answer.');
+        return [line(1, 'one')];
+      });
+      isUp = false;
+      await act(() => vi.advanceTimersByTimeAsync(29_999));
+      expect(queryLogs).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(queryLogs).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('log')).toHaveTextContent('one');
+      expect(screen.getByText('Could not refresh: Loki does not answer.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says "Times in UTC." once under the title in UTC', async () => {
+    await card(() => [line(1, 'one')], 'utc');
     expect(screen.getAllByText(/Times in UTC\./)).toHaveLength(1);
   });
 
-  it('has no UTC note in local time', () => {
-    inZone('local');
+  it('has no UTC note in local time', async () => {
+    await card(() => [line(1, 'one')]);
     expect(screen.queryByText(/UTC/)).toBeNull();
   });
 });
@@ -449,7 +514,6 @@ describe('the 2 x 2 block of the Overview', () => {
             <OverviewTab
               input={inputOf(name)}
               known={new Set(['rack', 'hw', 'os'])}
-              logs={[]}
               jobs={[]}
               paused={false}
               onLogbook={() => {}}

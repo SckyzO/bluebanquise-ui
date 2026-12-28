@@ -1,28 +1,38 @@
-import { LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
+import { ErrorState, LoadingState, LogViewer, type LogViewerProps } from '@sckyzo/cosmos-react';
 import { CircleCheck } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTimeZone } from '../../app/time';
+import { RefreshError } from '../../components/RefreshError';
 import type { LogLine } from '../../data/model';
 import { JOURNAL_DAY_MS } from '../../data/hostJournal';
-import { cardLogs } from './cardLogs';
+import { toViewerLevel } from '../logs/levels';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { SectionLink } from './SectionLink';
 import { SECTION_ICONS } from './sections';
+import { useHostLogs } from './useHostLogs';
 
 /**
  * Why the card has no line. "In the last 24 h" is claimed only when the lines Loki holds for the
  * host reach back that far; with fewer, or none, it says what it can see.
  */
-function NoWarning({ host, logs, now }: { host: string; logs: LogLine[]; now: number }) {
-  if (logs.length === 0) {
+function NoWarning({
+  host,
+  oldest,
+  now,
+}: {
+  host: string;
+  /** The oldest line of the host that Loki holds. */
+  oldest: LogLine | null;
+  now: number;
+}) {
+  if (oldest === null) {
     return (
       <p className="text-sm text-(--color-text-secondary)">
         No line from {host} in what Loki holds now.
       </p>
     );
   }
-  const reachesDay = logs.some((l) => l.ts <= now - JOURNAL_DAY_MS);
-  if (!reachesDay) {
+  if (oldest.ts > now - JOURNAL_DAY_MS) {
     return (
       <p className="text-sm text-(--color-text-secondary)">
         No warning or error in what Loki holds now.
@@ -38,28 +48,19 @@ function NoWarning({ host, logs, now }: { host: string; logs: LogLine[]; now: nu
 }
 
 /** The warnings and errors of the host in the last 24 h, the five newest, with the link to the Logs section. */
-export function LatestLogs({
-  host,
-  logs,
-  now,
-}: {
-  host: string;
-  /** The lines of the host, oldest first. */
-  logs: LogLine[];
-  now: number;
-}) {
+export function LatestLogs({ host, now }: { host: string; now: number }) {
   const timeZone = useTimeZone();
-  const kept = useMemo(() => cardLogs(logs, now), [logs, now]);
+  const { value, error } = useHostLogs(host);
   const rows = useMemo<LogViewerProps['lines']>(
     () =>
-      kept.map((l) => ({
+      (value?.lines ?? []).map((l) => ({
         id: l.id,
         time: l.ts,
-        level: l.level ?? undefined,
+        level: toViewerLevel(l.level),
         source: l.unit ?? undefined,
         message: l.text,
       })),
-    [kept]
+    [value]
   );
   return (
     <OverviewCard
@@ -71,8 +72,15 @@ export function LatestLogs({
       action={<SectionLink section="logs">Logs</SectionLink>}
       fill
     >
-      {kept.length === 0 ? (
-        <NoWarning host={host} logs={logs} now={now} />
+      {value !== null && <RefreshError error={error} className="mb-1" />}
+      {value === null ? (
+        error === null ? (
+          <LoadingState compact title="Loading lines…" />
+        ) : (
+          <ErrorState compact title="Could not read the logs" description={error} />
+        )
+      ) : rows.length === 0 ? (
+        <NoWarning host={host} oldest={value.oldest} now={now} />
       ) : (
         <LogViewer
           aria-label={`Warnings and errors of ${host}`}

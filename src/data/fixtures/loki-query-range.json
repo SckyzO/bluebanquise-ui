@@ -4,7 +4,7 @@
     "resultType": "streams",
     "result": [
       {
-        "stream": { "job": "systemd-journal", "host": "c017", "unit": "kernel", "level": "error" },
+        "stream": { "job": "syslog", "host": "c017", "app": "kernel", "level": "error" },
         "values": [
           [
             "1794746670500000000",
@@ -17,7 +17,7 @@
         ]
       },
       {
-        "stream": { "job": "systemd-journal", "host": "mg1", "unit": "slurmctld", "level": "info" },
+        "stream": { "job": "syslog", "host": "mg1", "app": "slurmctld", "level": "info" },
         "values": [
           [
             "1794746671000000000",

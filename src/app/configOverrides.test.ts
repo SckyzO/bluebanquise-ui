@@ -211,6 +211,25 @@ describe('config overrides', () => {
     expect(validateConfig(written)).toEqual({ config, warning: null });
   });
 
+  it('leaves the logs of the deployment alone, and writes them back', () => {
+    const logs = {
+      selector: '{job="syslog", site="a\\"b"}',
+      labels: { host: 'hostname', unit: 'unit', level: 'severity', group: 'fn' },
+      datasource: 'my-loki',
+    };
+    const { config: deployed } = validateConfig({ logs });
+    // Settings has no field for them: a stored value is not one it wrote.
+    const config = applyOverrides(deployed, { logs: { datasource: 'x' } } as never);
+    expect(config.logs).toEqual(deployed.logs);
+    const written = JSON.parse(configFile(config));
+    expect(written.logs).toEqual(logs);
+    expect(validateConfig(written)).toEqual({ config, warning: null });
+    // None is written as such: over a deployed value, the file says so.
+    const none = JSON.parse(configFile(LIVE_DEFAULTS));
+    expect(none.logs).toMatchObject({ labels: { group: null }, datasource: null });
+    expect(validateConfig(none, LIVE_DEFAULTS).config.logs).toEqual(LIVE_DEFAULTS.logs);
+  });
+
   it('a stored operations value overrides the deployed one, and the others stay', () => {
     const deployed = {
       ...DEFAULT_CONFIG,

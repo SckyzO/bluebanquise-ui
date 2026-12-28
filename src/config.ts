@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { LAYER_STATES, stateLabel, type Layer } from './components/mapLayers';
 import { DEFAULT_ALERT_RULES } from './data/hostOf';
-import { parseMatchers, type AlertMatcher } from './data/matchers';
+import { matches, parseMatchers, type AlertMatcher } from './data/matchers';
 import { VERDICT_COLORS, type VerdictColor } from './data/verdict';
 import {
   DEFAULT_NODE_MAP_STYLE,
@@ -50,6 +50,16 @@ export const OPERATIONS_RANGES: Record<keyof OperationsConfig, { min: number; ma
   noUpdateMin: { min: 10, max: 2880 },
 };
 
+/** How a site ships its logs to Loki: what every LogQL query of BBUI is written from. */
+export type LogsConfig = {
+  /** The matchers of every log query, without the braces. */
+  selector: AlertMatcher[];
+  /** The labels of a line. `group` is null on a site that has none for the function group. */
+  labels: { host: string; unit: string; level: string; group: string | null };
+  /** The uid of Loki in the site's Grafana. Null: no link opens a query there. */
+  datasource: string | null;
+};
+
 export type CustomLink = { name: string; url: string; icon?: string; operatorsOnly?: boolean };
 
 export const CUSTOM_LINKS_MAX = 20;
@@ -92,6 +102,7 @@ export type Config = {
   // Which alert says that a host is down, and which ones BBUI leaves out (null: none). Text in
   // config.json, parsed here. `clusterWide` names the alerts that are about no host.
   alerts: { hostDown: AlertMatcher[]; ignore: AlertMatcher[] | null; clusterWide: string[] };
+  logs: LogsConfig;
   operations: OperationsConfig;
   nodeMapStyle: NodeMapStyle;
 };
@@ -121,6 +132,11 @@ export const DEFAULT_CONFIG: Config = {
     ignore: DEFAULT_ALERT_RULES.ignore,
     clusterWide: DEFAULT_ALERT_RULES.clusterWide,
   },
+  logs: {
+    selector: [{ name: 'job', op: '=', value: 'syslog' }],
+    labels: { host: 'host', unit: 'app', level: 'level', group: null },
+    datasource: 'loki',
+  },
   operations: DEFAULT_OPERATIONS,
   nodeMapStyle: DEFAULT_NODE_MAP_STYLE,
 };
@@ -131,6 +147,7 @@ export const LIVE_DEFAULTS: Config = {
   ...DEFAULT_CONFIG,
   clusterName: 'Cluster',
   links: { grafana: null, explore: null, alertmanager: null, prometheus: null, thanos: null },
+  logs: { ...DEFAULT_CONFIG.logs, datasource: null },
 };
 
 export const ConfigContext = createContext<LoadedConfig>({
@@ -189,6 +206,18 @@ const toStrings = (value: unknown, pattern: RegExp): string[] | null =>
 
 // A Prometheus label name, as the matchers take it.
 const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+/**
+ * The matchers of a Loki selector, in braces or not. Null for what Loki refuses: one matcher at
+ * least must be `=` or `=~` and not accept an empty value.
+ */
+function toSelector(value: unknown): AlertMatcher[] | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  const matchers = parseMatchers(/^\{.*\}$/s.test(text) ? text.slice(1, -1) : text);
+  const needsValue = (m: AlertMatcher) => (m.op === '=' || m.op === '=~') && !matches([m], {});
+  return matchers !== null && matchers.some(needsValue) ? matchers : null;
+}
 
 const isTimeZone = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
@@ -372,6 +401,43 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     }
   }
 
+  const rawLogs = parsed.logs ?? {};
+  if (!isRecord(rawLogs)) {
+    problems.push('logs must be an object');
+  }
+  const rawLogLabels = (isRecord(rawLogs) ? rawLogs.labels : undefined) ?? {};
+  if (!isRecord(rawLogLabels)) {
+    problems.push('logs.labels must be an object');
+  }
+  const logs: LogsConfig = { ...base.logs, labels: { ...base.logs.labels } };
+  if (isRecord(rawLogs)) {
+    if (rawLogs.selector !== undefined) {
+      const selector = toSelector(rawLogs.selector);
+      if (selector !== null) logs.selector = selector;
+      else {
+        problems.push(
+          'logs.selector must be a Loki selector that needs a value, such as {job="syslog"}'
+        );
+      }
+    }
+    // An empty one says that the site has none.
+    const { datasource } = rawLogs;
+    if (datasource === null) logs.datasource = null;
+    else if (typeof datasource === 'string') logs.datasource = datasource.trim() || null;
+    else if (datasource !== undefined) {
+      problems.push('logs.datasource must be the uid of a data source of Grafana');
+    }
+  }
+  if (isRecord(rawLogLabels)) {
+    for (const key of Object.keys(logs.labels) as (keyof LogsConfig['labels'])[]) {
+      const label = rawLogLabels[key];
+      if (label === undefined) continue;
+      if (typeof label === 'string' && LABEL_NAME.test(label)) logs.labels[key] = label;
+      else if (key === 'group' && (label === null || label === '')) logs.labels.group = null;
+      else problems.push(`logs.labels.${key} must be a label name, such as host`);
+    }
+  }
+
   const rawOperations = parsed.operations ?? {};
   if (!isRecord(rawOperations)) {
     problems.push('operations must be an object');
@@ -404,7 +470,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     problems.push(...checked.problems.map((problem) => `nodeMapStyle: ${problem}`));
   }
 
-  // Keys that no field reads, under the six objects that have a fixed set. A typo there would
+  // Keys that no field reads, under the eight objects that have a fixed set. A typo there would
   // otherwise leave the default in place with no sign of it. A top-level key stays silent.
   const unknown = [
     ['links', rawLinks, links],
@@ -412,6 +478,8 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
     ['hosts', rawHosts, hosts],
     ['kpis', rawKpis, kpis],
     ['alerts', rawAlerts, alerts],
+    ['logs', rawLogs, logs],
+    ['logs.labels', rawLogLabels, logs.labels],
     ['operations', rawOperations, operations],
   ].flatMap(([name, raw, known]) =>
     isRecord(raw) && isRecord(known)
@@ -461,6 +529,7 @@ export function validateConfig(parsed: unknown, base: Config = DEFAULT_CONFIG): 
       hosts,
       kpis,
       alerts,
+      logs,
       operations,
       nodeMapStyle,
     },

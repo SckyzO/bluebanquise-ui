@@ -1,4 +1,4 @@
-import { LOKI_LEVELS } from './levels';
+import { LOG_LEVELS } from '../../data/logLevels';
 import type { LogFilters } from './lines';
 import { DEFAULT_RANGE, findRange } from '../../app/timeRange';
 
@@ -11,8 +11,8 @@ export function logFilterParams(f: LogFilters): URLSearchParams {
   if (f.host !== '') p.set('host', f.host);
   if (f.group !== '') p.set('group', f.group);
   if (f.unit !== '') p.set('unit', f.unit);
-  if (!LOKI_LEVELS.every((l) => f.levels.has(l))) {
-    p.set('level', LOKI_LEVELS.filter((l) => f.levels.has(l)).join(','));
+  if (!LOG_LEVELS.every((l) => f.levels.has(l))) {
+    p.set('level', LOG_LEVELS.filter((l) => f.levels.has(l)).join(','));
   }
   if (f.contains !== '') p.set('contains', f.contains);
   return p;
@@ -31,14 +31,14 @@ export function logFiltersToParams(f: LogFilters, range: string): URLSearchParam
 /** The filters of URL parameters; an unknown level or range is the default. */
 export function logFiltersFromParams(p: URLSearchParams): { filters: LogFilters; range: string } {
   const named = (p.get('level') ?? '').split(',');
-  const picked = LOKI_LEVELS.filter((l) => named.includes(l));
+  const picked = LOG_LEVELS.filter((l) => named.includes(l));
   const range = p.get('range');
   return {
     filters: {
       host: p.get('host') ?? '',
       group: p.get('group') ?? '',
       unit: p.get('unit') ?? '',
-      levels: new Set(picked.length === 0 ? LOKI_LEVELS : picked),
+      levels: new Set(picked.length === 0 ? LOG_LEVELS : picked),
       contains: p.get('contains') ?? '',
     },
     range: findRange(range)?.value ?? DEFAULT_RANGE,

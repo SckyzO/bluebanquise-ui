@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import lokiQueryRange from '../fixtures/loki-query-range.json';
-import type { LokiQueryResponse, LokiTailMessage } from '../wire';
-import { fromLoki, fromLokiTail } from './loki';
+import { DEFAULT_CONFIG } from '../../config';
+import type { LokiQueryResponse } from '../wire';
+import { fromLoki as read } from './loki';
 
 // A JSON array is typed string[], never the [time, line] tuple of Loki: cast through unknown.
 const loki = lokiQueryRange as unknown as LokiQueryResponse;
+
+const { labels } = DEFAULT_CONFIG.logs;
+const fromLoki = (r: LokiQueryResponse) => read(r, labels);
 
 describe('fromLoki', () => {
   it('merges two streams into one list sorted by time, oldest first', () => {
@@ -47,7 +51,7 @@ describe('fromLoki', () => {
       status: 'success',
       data: {
         resultType: 'streams',
-        result: [{ stream: { job: 'systemd-journal' }, values: [['1794746671000000000', 'x']] }],
+        result: [{ stream: { job: 'syslog' }, values: [['1794746671000000000', 'x']] }],
       },
     });
     expect(lines[0]).toMatchObject({ host: null, unit: null, level: null, text: 'x' });
@@ -84,21 +88,37 @@ describe('fromLoki', () => {
     expect(lines.map((l) => l.text)).toEqual(['a', 'a']);
     expect(new Set(lines.map((l) => l.id)).size).toBe(2);
   });
-});
 
-describe('fromLokiTail', () => {
-  const tail: LokiTailMessage = {
-    streams: loki.data.result.map(({ stream, values }) => ({ stream, values })),
-    dropped_entries: [{ labels: { host: 'c017' }, timestamp: '1794746660000000000' }],
-  };
+  /** The one line of a stream with these labels. */
+  const lineOf = (stream: Record<string, string>, on = labels) =>
+    read(
+      {
+        status: 'success',
+        data: { resultType: 'streams', result: [{ stream, values: [['1000000', 'x']] }] },
+      },
+      on
+    )[0]!;
 
-  it('gives the lines of every stream, oldest first, with the ids fromLoki gives', () => {
-    expect(fromLokiTail(tail)).toEqual(fromLoki(loki));
+  it('reads the labels the site names', () => {
+    const on = { host: 'nodename', unit: 'service_name', level: 'severity', group: null };
+    const stream = {
+      nodename: 'c017',
+      service_name: 'sshd',
+      severity: 'WARN',
+      host: 'x',
+      app: 'y',
+    };
+    expect(lineOf(stream, on)).toMatchObject({ host: 'c017', unit: 'sshd', level: 'warning' });
+    expect(lineOf({ host: 'x', app: 'y', level: 'info' }, on)).toMatchObject({
+      host: null,
+      unit: null,
+      level: null,
+    });
   });
 
-  it('ignores the dropped entries', () => {
-    const lines = fromLokiTail(tail);
-    expect(lines).toHaveLength(4);
-    expect(fromLokiTail({ streams: [], dropped_entries: tail.dropped_entries })).toEqual([]);
+  it('reads a level in any of its names, and keeps the line of one it does not know', () => {
+    expect(lineOf({ level: 'informational' }).level).toBe('info');
+    expect(lineOf({ level: 'crit' }).level).toBe('error');
+    expect(lineOf({ level: 'verbose' })).toMatchObject({ level: null, text: 'x' });
   });
 });

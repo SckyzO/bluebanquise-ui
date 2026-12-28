@@ -1,12 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRun } from '../../app/directorContext';
+import { hiddenTab } from '../../app/hidden';
+import { LoginRefused } from '../../app/session';
 import type { LogQuery } from '../../data/logQuery';
 import type { LogLine } from '../../data/model';
 import { useSource } from '../../data/source';
 import { MAX_LINES } from './lines';
 
 /** The query by value: `levels` is a set to Loki, so its order does not make a new query. */
-const queryKey = (q: LogQuery) => JSON.stringify({ ...q, levels: [...q.levels].sort() });
+const queryKey = (q: LogQuery | null) =>
+  JSON.stringify(q === null ? null : { ...q, levels: [...q.levels].sort() });
+
+/** How long after a failure the source is asked again. */
+const RETRY_MS = 30_000;
 
 /** `view` and the lines of `more` whose id it does not hold, the newest `MAX_LINES`. */
 function append(view: LogLine[], more: LogLine[]): LogLine[] {
@@ -14,6 +20,25 @@ function append(view: LogLine[], more: LogLine[]): LogLine[] {
   const added = more.filter((l) => !held.has(l.id));
   return [...view, ...added].slice(-MAX_LINES);
 }
+
+type View = {
+  lines: LogLine[];
+  fresh: number;
+  over: boolean;
+  loading: boolean;
+  error: string | null;
+  stale: string | null;
+};
+const LOADING: View = {
+  lines: [],
+  fresh: 0,
+  over: false,
+  loading: true,
+  error: null,
+  stale: null,
+};
+
+const NOTHING: View = { ...LOADING, loading: false };
 
 /**
  * A bounded view of a log query that follows. It runs the query on mount, when `q` changes by
@@ -23,19 +48,25 @@ function append(view: LogLine[], more: LogLine[]): LogLine[] {
  * The tail starts before the query, so no line that arrives while the query runs is lost; a line
  * in both is kept once (by id; the ids compared are those of the view and of the answer, so
  * nothing grows with the time the page stays open). While paused the tail keeps running, only to
- * count `fresh`: it keeps the source ticking. `oldest` is the time of the oldest line in `lines`.
- * A query that fails gives `error` and stops the tail; a filter change, or pause then resume,
- * runs it again. So does a new run of the demo: the lines on screen are of the world it replaced.
+ * count `fresh`: it keeps the source ticking. `over`: the source left lines out while paused, and
+ * the count is too low. `oldest` is the time of the oldest line in `lines`.
+ * A query that fails gives `error`, stops the tail, and both start again 30 s later, or when a
+ * hidden tab shows again; a filter change, or pause then resume, runs it at once. So does a new run
+ * of the demo: the lines on screen are of the world it replaced. A refused login is no `error`:
+ * the banner over the page says it. A tail that fails keeps the lines: `stale` says why, until it
+ * goes again. With no `q` there is nothing to ask: no line, and nothing loads.
  */
 export function useLogs(
-  q: LogQuery,
+  q: LogQuery | null,
   paused: boolean
 ): {
   lines: LogLine[];
   fresh: number;
+  over: boolean;
   oldest: number | null;
   loading: boolean;
   error: string | null;
+  stale: string | null;
   /** Counts the runs of the query: it changes each time the view starts over. */
   run: number;
 } {
@@ -60,12 +91,7 @@ export function useLogs(
     pausedRef.current = paused;
   }, [paused]);
 
-  const [view, setView] = useState<{
-    lines: LogLine[];
-    fresh: number;
-    loading: boolean;
-    error: string | null;
-  }>({ lines: [], fresh: 0, loading: true, error: null });
+  const [view, setView] = useState(LOADING);
 
   // A new run starts from an empty view that loads.
   const [run, setRun] = useState({ source, world, stable, resumes, count: 0 });
@@ -76,60 +102,93 @@ export function useLogs(
     run.resumes !== resumes
   ) {
     setRun({ source, world, stable, resumes, count: run.count + 1 });
-    setView({ lines: [], fresh: 0, loading: true, error: null });
+    setView(LOADING);
   }
 
   useEffect(() => {
-    let current = true;
-    let lines: LogLine[] = [];
-    let answered = false;
-    // Lines the tail delivered before the answer; only the newest ones can reach the view.
-    let early: LogLine[] = [];
-    let fresh = 0;
+    if (stable === null) return;
+    const asked = stable;
+    let stop = () => {};
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    /** A run is due: it starts as soon as the tab shows. */
+    let isDue = true;
 
-    let stop: (() => void) | null = source.tailLogs(stable, (more) => {
-      if (!current) return;
-      if (!answered) {
-        early = [...early, ...more].slice(-MAX_LINES);
-      } else if (pausedRef.current) {
-        fresh += more.length;
-        setView((v) => ({ ...v, fresh }));
-      } else {
-        lines = append(lines, more);
-        setView((v) => ({ ...v, lines }));
-      }
-    });
+    function start() {
+      if (!isDue || hiddenTab.now()) return;
+      isDue = false;
+      clearTimeout(retry);
+      const asking = new AbortController();
+      const { signal } = asking;
+      let lines: LogLine[] = [];
+      let answered = false;
+      /** The ids of the answer: the tail may give its lines again, those the view cut too. */
+      let given: ReadonlySet<string> = new Set();
+      // Lines the tail delivered before the answer; only the newest ones can reach the view.
+      let early: LogLine[] = [];
+      let fresh = 0;
 
-    source.queryLogs(stable).then(
-      (answer) => {
-        if (!current) return;
-        answered = true;
-        lines = append(answer, early);
-        early = [];
-        setView({ lines, fresh, loading: false, error: null });
-      },
-      (reason: unknown) => {
-        if (!current) return;
-        current = false;
-        stop?.();
-        stop = null;
-        early = [];
-        setView({
-          lines: [],
-          fresh: 0,
-          loading: false,
-          error: reason instanceof Error ? reason.message : String(reason),
-        });
-      }
-    );
+      const stopTail = source.tailLogs(asked, {
+        onLines(delivered, more) {
+          if (signal.aborted) return;
+          if (!answered) {
+            early = [...early, ...delivered].slice(-MAX_LINES);
+            return;
+          }
+          const added = delivered.filter((l) => !given.has(l.id));
+          if (pausedRef.current) {
+            fresh += added.length;
+            setView((v) => ({ ...v, fresh, over: v.over || more }));
+          } else {
+            lines = append(lines, added);
+            setView((v) => ({ ...v, lines }));
+          }
+        },
+        onError(stale) {
+          if (!signal.aborted) setView((v) => ({ ...v, stale }));
+        },
+      });
+      stop = () => {
+        asking.abort();
+        stopTail();
+      };
 
+      source.queryLogs(asked, signal).then(
+        (answer) => {
+          if (signal.aborted) return;
+          answered = true;
+          given = new Set([...answer, ...early].map((l) => l.id));
+          lines = append(answer, early);
+          early = [];
+          setView((v) => ({ ...LOADING, stale: v.stale, lines, loading: false }));
+        },
+        (reason: unknown) => {
+          if (signal.aborted) return;
+          stop();
+          isDue = true;
+          retry = setTimeout(start, RETRY_MS);
+          setView(
+            reason instanceof LoginRefused
+              ? LOADING
+              : {
+                  ...LOADING,
+                  loading: false,
+                  error: reason instanceof Error ? reason.message : String(reason),
+                }
+          );
+        }
+      );
+    }
+
+    start();
+    const unwatch = hiddenTab.subscribe(start);
     return () => {
-      current = false;
-      stop?.();
+      unwatch();
+      clearTimeout(retry);
+      stop();
     };
   }, [source, world, stable, resumes]);
 
   let oldest: number | null = null;
   for (const l of view.lines) oldest = oldest === null ? l.ts : Math.min(oldest, l.ts);
-  return { ...view, oldest, run: run.count };
+  return { ...(stable === null ? NOTHING : view), oldest, run: run.count };
 }

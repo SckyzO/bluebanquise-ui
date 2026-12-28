@@ -305,7 +305,7 @@ describe("the Director's previous step", () => {
         windowMs: 15 * MINUTE,
         limit: 1000,
       };
-      const stop = source.tailLogs(query, lines);
+      const stop = source.tailLogs(query, { onLines: lines, onError: () => {} });
       director.select('gpu');
       for (let i = 0; i < 5; i++) {
         director.next();

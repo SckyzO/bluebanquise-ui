@@ -768,6 +768,7 @@ export function createLiveSource({
     },
     tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
     queryLogs: notConnected,
+    queryLogUnits: notConnected,
     tailLogs: () => () => {},
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),
     rules: {

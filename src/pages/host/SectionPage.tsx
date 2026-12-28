@@ -8,7 +8,7 @@ import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
 import { PACK_NAMES } from '../../data/actionNames';
 import { knownFacts } from '../../data/inventoryFacts';
-import type { ActionJob, LogLine, SlurmJob, Snapshot } from '../../data/model';
+import type { ActionJob, SlurmJob, Snapshot } from '../../data/model';
 import { heldError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import { useConsole } from '../../data/useConsole';
@@ -32,8 +32,6 @@ const selectHosts = (s: Snapshot) => s.hosts;
 export type HostOutlet = {
   section: HostSection;
   input: HostInput;
-  /** The host's log lines, oldest first. */
-  logs: LogLine[];
   /** The jobs running on the host, newest start first. */
   jobs: SlurmJob[];
   /** The host's actions, for the Journal. */
@@ -74,7 +72,7 @@ function ConsoleSection({ host }: { host: string }) {
  * runs twice.
  */
 export function SectionPage() {
-  const { section, input, logs, jobs, actions, paused, gpus, gpusError, absent, onLogbook, todo } =
+  const { section, input, jobs, actions, paused, gpus, gpusError, absent, onLogbook, todo } =
     useOutletContext<HostOutlet>();
   const hosts = useSnapshot(selectHosts);
   const known = useMemo(() => knownFacts(hosts), [hosts]);
@@ -96,7 +94,6 @@ export function SectionPage() {
         <OverviewTab
           input={input}
           known={known}
-          logs={logs}
           jobs={jobs}
           paused={paused}
           gpus={gpus}
@@ -140,7 +137,7 @@ export function SectionPage() {
     case 'logs':
       return (
         <Needs part="loki" title="Logs">
-          <HostLogs host={name} logs={logs} />
+          <HostLogs host={name} paused={paused} />
         </Needs>
       );
     case 'console':
