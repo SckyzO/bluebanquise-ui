@@ -1,0 +1,11 @@
+# pnpm's settings: the repository is one package, not a workspace.
+
+# Only versions published at least a day ago: most hijacked releases are found and pulled within
+# hours. It applies when pnpm picks versions (pnpm add or up), the indirect dependencies included,
+# not on a frozen install of the lockfile. For an urgent security fix, lift it for that one command:
+#   ./devctl run pnpm up --config.minimum-release-age=0 <package>@<version>
+minimumReleaseAge: 1440
+
+# I publish the Cosmos packages, and the UI often takes a version on the day it comes out.
+minimumReleaseAgeExclude:
+  - '@sckyzo/cosmos-*'
