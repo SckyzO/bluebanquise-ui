@@ -322,6 +322,39 @@ describe('the logs page', () => {
     expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
   });
 
+  it('says that the following fails when no line matches too, and not that it follows', async () => {
+    const c = controlled();
+    await renderLogs(c.source);
+    expect(status()).toHaveTextContent('Following: new lines come in as Loki gets them.');
+    c.fail('Loki does not answer.');
+    expect(screen.getByText('Could not refresh: Loki does not answer.')).toBeInTheDocument();
+    expect(status()).not.toHaveTextContent('Following');
+    c.fail(null);
+    expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('Following');
+  });
+
+  it('measures how far back the lines go against the window of a query asked again', async () => {
+    vi.useFakeTimers();
+    try {
+      const c = controlled([line(1, { ts: NOW - 28 * 60_000 })]);
+      const queryLogs = vi
+        .fn(c.source.queryLogs)
+        .mockRejectedValueOnce(new Error('Loki does not answer.'));
+      mountLogs({ ...c.source, queryLogs });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByText('Loki does not answer.')).toBeInTheDocument();
+      c.advance(10 * 60_000);
+      queryLogs.mockResolvedValueOnce([line(1, { ts: NOW - 19 * 60_000 })]);
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(status()).toHaveTextContent('1 newest line of the last 30 minutes shown');
+      // One minute after the window of that query starts.
+      expect(status()).not.toHaveTextContent('back to');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lists the units the source names, and the one of the address when it is not among them', async () => {
     const c = controlled([line(1, { unit: 'slurmd' }), line(2)]);
     await renderLogs(c.source, 'local', '/?unit=chronyd');

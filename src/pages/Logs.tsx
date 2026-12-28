@@ -117,10 +117,14 @@ export function Logs() {
   if (!paused && followedRun !== run) setFollowedRun(run);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
   const { run: typedParts, shown: logql } = logQueries(query, logs, hostsOf);
-  // Where the window of the run starts. The query ran once, so its lines are measured against
-  // that start, not against one that moves with the clock.
-  const [runStart, setRunStart] = useState({ run, at: now - rangeMs });
-  if (runStart.run !== run) setRunStart({ run, at: now - rangeMs });
+  // Where the window of the answer starts. The query is asked once, so its lines are measured
+  // against that start, not against one that moves with the clock. The answer may come long after
+  // the run started: after a failure, or in a tab opened hidden.
+  const answered = !loading && error === null;
+  const [runStart, setRunStart] = useState({ run, answered, at: now - rangeMs });
+  if (runStart.run !== run || runStart.answered !== answered) {
+    setRunStart({ run, answered, at: now - rangeMs });
+  }
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
     oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;
@@ -168,6 +172,7 @@ export function Logs() {
             <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
             {rangeLabel}
           </p>
+          <RefreshError error={stale} />
           {waiting !== null ? (
             <NoDataYet waiting={waiting} />
           ) : tooMany !== null ? (
@@ -184,7 +189,6 @@ export function Logs() {
           ) : (
             <>
               {loading && <LoadingState compact title="Loading lines…" />}
-              <RefreshError error={stale} />
               {/* The viewer counts the lines that come after the moment it was paused, and keeps that
                   moment when the lines are replaced. A paused view that asks again, and gets its
                   answer, starts over: it gets a new viewer. A followed one keeps its own. */}
@@ -216,7 +220,7 @@ export function Logs() {
                   `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
                   ? `Stopped, ${over ? `more than ${LOG_QUERY_LIMIT} new lines` : `${fresh} new line${fresh === 1 ? '' : 's'}`} since.`
-                  : 'Following: new lines come in as Loki gets them.'}
+                  : stale === null && 'Following: new lines come in as Loki gets them.'}
               </span>
             )}
             <span>Click a line to open it, and filter on its host from there.</span>
