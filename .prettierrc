@@ -9,5 +9,11 @@
   "arrowParens": "always",
   "endOfLine": "lf",
   "plugins": ["prettier-plugin-tailwindcss"],
-  "tailwindFunctions": ["clsx", "cn", "twMerge"]
+  "tailwindFunctions": ["clsx", "cn", "twMerge"],
+  "overrides": [
+    {
+      "files": "wiki/**/*.md",
+      "options": { "tabWidth": 4, "embeddedLanguageFormatting": "off" }
+    }
+  ]
 }
