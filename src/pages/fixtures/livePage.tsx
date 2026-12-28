@@ -49,10 +49,13 @@ afterEach(async () => {
 });
 
 /**
- * For a test that plays minutes of a page, to see data grow old or a tab come back: over 3 s on a
- * slow machine, where others run beside it.
+ * For a test that plays a minute of a page or more, to see data grow old or a tab come back. The
+ * page draws at each answer and each tick: a minute of the overview takes about 1 s of work, and
+ * two to three times that on a slow machine, where others run beside it.
  */
 export const OUTAGE_TIMEOUT = 30_000;
+/** The same as an option, given before the body: Prettier then indents it only for a long title. */
+export const OUTAGE = { timeout: OUTAGE_TIMEOUT };
 
 export const SECOND = 1000;
 export async function pass(ms: number) {
