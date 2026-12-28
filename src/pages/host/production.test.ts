@@ -295,7 +295,10 @@ describe('the run reducer', () => {
     const slurmJob = job({ pack: 'slurm', action: 'resume', state: 'success', ended: 10_000 });
     const after = run({ index: 3, job: sent });
     expect(move(after, resuming, [slurmJob], 10_000 + 5 * 60_000)).toEqual({ move: 'wait' });
-    expect(move(after, back(), [slurmJob], 10_000 + 6 * 60_000)).toMatchObject({ move: 'stop' });
+    expect(move(after, back(), [slurmJob], 10_000 + 6 * 60_000)).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 5: The job succeeded, but Slurm does not show it yet.',
+    });
   });
 
   it('stops at a node somebody else just resumed: waiting would end in a second resume', () => {
