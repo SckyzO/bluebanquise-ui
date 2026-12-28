@@ -18,6 +18,7 @@ import { noDataText, refusalText, STORE_NAME, waitingForRecord } from './noData'
 import { holds } from './normalize/parts';
 import { isInstalled } from './packs';
 import { SLURM_LOOKS } from './slurmLooks';
+import { supervisionReason } from './slurmReason';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -84,8 +85,13 @@ export function slurmOut(host: Host): boolean {
   return host.slurm === 'drain' || host.slurm === 'down';
 }
 
-/** Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author. */
+/**
+ * Slurm stores a drain reason as `[<user>] <reason>`; one with no brackets has no author, unless it
+ * is Supervision's.
+ */
 export function slurmReasonParts(reason: string): { by: string | null; reason: string } {
+  const checks = supervisionReason(reason);
+  if (checks !== null) return { by: 'supervision', reason: checks };
   const match = /^\[([^\]]+)\]\s*(.*)$/s.exec(reason);
   return match === null ? { by: null, reason } : { by: match[1]!, reason: match[2]! };
 }

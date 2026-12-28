@@ -98,7 +98,7 @@ describe('the reads of the packs', () => {
       failed: ['ssh_check_dmesg_errors'],
       latched: true,
       power: 'on',
-      slurmReason: '[supervision] ssh_check_dmesg_errors',
+      slurmReason: 'supervision: ssh_check_dmesg_errors',
       partitions: ['cpu', 'interactive', 'preempt'],
     });
     expect(hostOf(snapshot(), 'c212').power).toBe('off');

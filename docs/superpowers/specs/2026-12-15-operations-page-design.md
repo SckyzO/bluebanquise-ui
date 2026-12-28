@@ -200,7 +200,7 @@ The items are computed by a pure function, `itemsOf(snapshot, board, details, co
 | Slurm | drained or draining | `slurm:drain:<reason>` | "Slurm: drained, IB link flapping" | `slurmReasonAt`, else first seen | info |
 
 - **Which check.** When several checks fail, the cause is the first in the pack's order: the SSH gate, then the checks by name, then `drift`. A latched error whose checks pass now takes the first check named by the host's newest `Error` event ("Failed: …"). When that event has left the feed, the cause is `check:latched`, "Latched error".
-- **The Slurm reason** is read without its `[<user>]` prefix, so `[supervision] dmesg` and `[jdoe] dmesg` are the same cause.
+- **The Slurm reason** is read without its `[<user>]` or `supervision:` prefix, so `supervision: dmesg`, `[supervision] dmesg` and `[jdoe] dmesg` are the same cause.
 - **An inhibited alert** is a signal of its node and never names it: NodeDown already does.
 - **A silenced alert** still makes a signal. The problem is still there, and the row marks it "Silenced until 15:00" (my call). It holds a claim on its node too (section 4).
 - **A pending alert** is not a signal.

@@ -523,7 +523,7 @@ describe('the planner', () => {
       for (const name of ['c034', 'c036']) {
         expect(host(w, name).slurm).toMatchObject({
           drain: true,
-          reason: '[supervision] ssh_check_dmesg_errors',
+          reason: 'supervision: ssh_check_dmesg_errors',
         });
       }
       // jdoe takes c034 over: a maintenance of their own.
@@ -572,7 +572,7 @@ describe('the planner', () => {
       to(w, DRAIN + 1000);
       host(w, 'c034').faults = { ssh_check_dmesg_errors: 'EXT4-fs error (device nvme0n1p3)' };
       for (const at of [DRAIN + 2000, DRAIN + 31 * MIN, DRAIN + 32 * MIN]) to(w, at);
-      expect(host(w, 'c034').slurm!.reason).toBe('[supervision] ssh_check_dmesg_errors');
+      expect(host(w, 'c034').slurm!.reason).toBe('supervision: ssh_check_dmesg_errors');
       for (const at of [START, END, END + 1000, END + 2000]) to(w, at);
       expect([maintenanceBy(w, 'c034'), drained(w, 'c034')]).toEqual([null, true]);
       expect(plan).toMatchObject({ state: 'held', held: ['c034'] });
@@ -598,7 +598,7 @@ describe('the planner', () => {
       to(w, DRAIN + 1000);
       host(w, 'c034').faults = { ssh_check_dmesg_errors: 'EXT4-fs error (device nvme0n1p3)' };
       for (const at of [DRAIN + 2000, DRAIN + 31 * MIN, DRAIN + 32 * MIN]) to(w, at);
-      expect(host(w, 'c034').slurm!.reason).toBe('[supervision] ssh_check_dmesg_errors');
+      expect(host(w, 'c034').slurm!.reason).toBe('supervision: ssh_check_dmesg_errors');
       cancelPlan(w, plan.id, 'Vendor late', 'mlefevre');
       to(w, DRAIN + 33 * MIN);
       expect(NODES.map((name) => drained(w, name))).toEqual([false, true, false, false]);

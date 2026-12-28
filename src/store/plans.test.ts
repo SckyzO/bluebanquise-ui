@@ -155,15 +155,18 @@ describe('the return', () => {
     expect(toResume(p, nodesOf(nodes))).toEqual(['c1']);
   });
 
-  it('the return holds a node the plan drained that Supervision drained again, unless someone put it in maintenance', () => {
-    const p = plan({ state: 'running', drained: ['c1', 'c2'] });
-    const failing = node({ drain: '[supervision] ssh_check_dmesg_errors' });
-    const fan = node({ drain: '[jdoe] fan' });
-    expect(heldBySupervision(p, nodesOf({ c1: failing, c2: fan }))).toEqual(['c1']);
-    // jdoe takes c1 over: a maintenance of their own.
-    const takenOver = { ...failing, maintenance: JDOE_MAINTENANCE };
-    expect(heldBySupervision(p, nodesOf({ c1: takenOver, c2: fan }))).toEqual([]);
-  });
+  it.each(['supervision: ssh_check_dmesg_errors', '[supervision] ssh_check_dmesg_errors'])(
+    'the return holds a node the plan drained that Supervision drained again as %j, unless someone put it in maintenance',
+    (drain) => {
+      const p = plan({ state: 'running', drained: ['c1', 'c2'] });
+      const failing = node({ drain });
+      const fan = node({ drain: '[jdoe] fan' });
+      expect(heldBySupervision(p, nodesOf({ c1: failing, c2: fan }))).toEqual(['c1']);
+      // jdoe takes c1 over: a maintenance of their own.
+      const takenOver = { ...failing, maintenance: JDOE_MAINTENANCE };
+      expect(heldBySupervision(p, nodesOf({ c1: takenOver, c2: fan }))).toEqual([]);
+    }
+  );
 
   it('a plan is held with its failed nodes and those not back, in its order, else ended', () => {
     expect(finishOf(plan({ failed: ['c3'] }), ['c1'])).toEqual({

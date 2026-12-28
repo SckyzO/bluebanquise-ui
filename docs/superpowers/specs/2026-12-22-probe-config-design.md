@@ -124,7 +124,7 @@ The simulator uses the pack's names everywhere the pack would write them: the wi
 
 - **In the model** the id is the pack's name.
 - **Where the UI writes a label and an id**, "Kernel errors (dmesg)", it keeps today's short form, from the table in `src/data/checks.ts`. The full name would make those lines too long. A probe the table does not know shows its name as is. The line of the GPU temperature chart, "gpu_nvidia probe fails above 85 °C", keeps the short form too.
-- **Text that comes from a pack is not rewritten**: an Error event reads `Failed: ssh_check_dmesg_errors`, a drain reason `[supervision] ssh_check_dmesg_errors`. The `[supervision]` prefix stays: it is part of the simulated site's command.
+- **Text that comes from a pack is not rewritten**: an Error event reads `Failed: ssh_check_dmesg_errors`, a drain reason `supervision: ssh_check_dmesg_errors`. The `supervision:` prefix stays: it is part of the simulated site's command.
 
 ### 3. The simulated groups
 
@@ -145,7 +145,7 @@ The simulator uses the pack's names everywhere the pack would write them: the wi
 | `os_rocky9` | 488 | SSH user `root` |
 | `rack_g03` | 16, g033 to g048 | `ssh_check_fs_usage / 95` |
 
-- **On fail** is `sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="[supervision] $SUPERVISION_PROBES"`. It runs on the hosts whose merged configuration has it: the Slurm nodes, as today.
+- **On fail** is `sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="supervision: $SUPERVISION_PROBES"`. It runs on the hosts whose merged configuration has it: the Slurm nodes, as today.
 - **`rack_g03` is the custom group**, and the one override: g042 is in it.
 - **What changes for a host:** compute and GPU nodes gain `ssh_check_disk_smart`, so they have 10 checks instead of 9. The other hosts keep the same number. On the storage hosts `check_bmc` now shows `24`, the pack's own default, and the 16 hosts of `rack_g03` go from `/ 90` to `/ 95`.
 - The simulator merges in one function, tested against the README's rule. It is the pack's part, so it stays in `src/sim/`.
@@ -187,7 +187,7 @@ The on-fail command is cut to one line; its full text is in a tooltip that also 
 
 - The override comes from `rack_g03`, not from `os_rocky9`, so g042 has four groups. An OS group that overrides all 488 hosts is not realistic.
 - `rack_g03` takes the place of `rack_r05_maint`.
-- The drain reason starts with `[supervision]`, not `supervision:`.
+- The drain reason starts with `supervision:`, as the role's README writes it. BBUI reads `[supervision]` too.
 
 ### 7. The data
 

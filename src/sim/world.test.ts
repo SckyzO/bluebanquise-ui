@@ -63,7 +63,7 @@ describe('baseline', () => {
       hiddenError: true,
     });
     expect(summary(w, NOW, 'slurm').hosts.c017.text).toBe(
-      'drained: [supervision] ssh_check_dmesg_errors'
+      'drained: supervision: ssh_check_dmesg_errors'
     );
   });
 
