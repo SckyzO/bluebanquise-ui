@@ -160,8 +160,8 @@ export function usePolledQuery<T>(
     };
     const unwatch = hiddenTab.subscribe(restart);
     // A source publishes every few seconds, and first of all after a sleep: the question then goes
-    // up to the new time. A tab that shows again can be heard of here before the source has
-    // published: the question that left up to the old time is given up. Either way: the browser's
+    // up to the new time. Counted from there and not from a tab that shows again, it does not
+    // depend on who hears of the tab first. Either way: the browser's
     // clock can be set back.
     const unsubscribe = source.subscribe(() => {
       const slept = Math.abs(Date.now() - publishedAt) > ASLEEP_MS;

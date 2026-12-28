@@ -108,13 +108,14 @@ it('shows new points at once when the machine wakes with the tab shown', OUTAGE,
 });
 
 it.each(['/hosts/c017?range=7d', '/?range=7d'])(
-  'asks the charts of %s up to the new time when a tab shows after a sleep',
+  'asks the charts of %s up to the new time after a sleep, though they hear of the tab first',
   OUTAGE,
   async (path) => {
     let state: DocumentVisibilityState = 'visible';
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
     const { urls, hide } = await openLive(path, { [QUERY]: gpus });
-    // The charts hear of the tab before the source: they watched it first.
+    // The other order than the app's, on purpose. There the source watches the tab first, and has
+    // published when the charts hear of it: they must not depend on that.
     const show = (next: DocumentVisibilityState) =>
       act(async () => {
         state = next;
