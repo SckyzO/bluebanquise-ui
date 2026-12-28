@@ -49,6 +49,9 @@ export function createLoki({
   );
   /** The last names of the units, and when they came. */
   let kept: { names: string[]; at: number } | null = null;
+  // Either way: the browser's clock can be set back.
+  const freshUnits = () =>
+    kept !== null && Math.abs(clock.now() - kept.at) < UNITS_KEPT_MS ? kept.names : null;
 
   /** Runs `ask` until `left` ends it, or a login that is no longer an operator's. */
   async function asOperator<T>(
@@ -64,15 +67,16 @@ export function createLoki({
     }
   }
 
+  /** One question, whose turn has come. */
   const ask = <T>(
     path: string,
     params: Record<string, string>,
     check: (body: unknown) => body is T,
     signal: AbortSignal
   ) =>
-    gate(signal, () =>
-      http.json(NAME, `${api}${path}?${new URLSearchParams(params)}`, check, signal)
-    );
+    http.json(NAME, `${api}${path}?${new URLSearchParams(params)}`, check, signal, {
+      plainErrors: true,
+    });
 
   return {
     query: (q, left) =>
@@ -87,7 +91,9 @@ export function createLoki({
         const result: LokiQueryResponse['data']['result'] = [];
         // One after the other: Loki has one connection.
         for (const query of run) {
-          const answer = await ask('query_range', { query, ...params }, isStreams, signal);
+          const answer = await gate(signal, () =>
+            ask('query_range', { query, ...params }, isStreams, signal)
+          );
           result.push(...answer.data.result);
         }
         // Read together: a line has its time in ms alone, and Loki's nanoseconds order them.
@@ -99,17 +105,23 @@ export function createLoki({
       }),
 
     units: (left) =>
-      asOperator(left, async (signal) => {
-        // Either way: the browser's clock can be set back.
-        if (kept !== null && Math.abs(clock.now() - kept.at) < UNITS_KEPT_MS) return kept.names;
-        const { data = [] } = await ask<LokiLabelValues>(
-          `label/${logs.labels.unit}/values`,
-          { query: selectorText(logs), since: since(UNITS_WINDOW_MS) },
-          isLabelValues,
-          signal
-        );
-        kept = { names: [...data].sort(), at: clock.now() };
-        return kept.names;
-      }),
+      asOperator(
+        left,
+        async (signal) =>
+          freshUnits() ??
+          gate(signal, async () => {
+            // Another page may have asked while this one waited for its turn.
+            const names = freshUnits();
+            if (names !== null) return names;
+            const { data = [] } = await ask<LokiLabelValues>(
+              `label/${logs.labels.unit}/values`,
+              { query: selectorText(logs), since: since(UNITS_WINDOW_MS) },
+              isLabelValues,
+              signal
+            );
+            kept = { names: [...data].sort(), at: clock.now() };
+            return kept.names;
+          })
+      ),
   };
 }

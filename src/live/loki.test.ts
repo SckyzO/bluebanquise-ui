@@ -222,6 +222,30 @@ describe('units', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('are asked once by two pages that open together', async () => {
+    const { loki, asked } = setup(() => found);
+    const both = await Promise.all([loki.units(NEVER), loki.units(NEVER)]);
+    expect(both).toEqual([
+      ['kernel', 'sshd'],
+      ['kernel', 'sshd'],
+    ]);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('are asked by the next page when the first one leaves before the answer', async () => {
+    let answer: () => unknown = hang;
+    const { loki, asked } = setup(() => answer());
+    const reader = new AbortController();
+    const ended = expect(loki.units(reader.signal)).rejects.toThrow('left');
+    const next = loki.units(NEVER);
+    await pass(0);
+    answer = () => found;
+    reader.abort(new Error('left'));
+    await ended;
+    expect(await next).toEqual(['kernel', 'sshd']);
+    expect(asked).toHaveLength(2);
+  });
+
   it('are asked again at once after a failure', async () => {
     let answer = () => Promise.reject<unknown>(new ReadError('down', 'Loki does not answer.'));
     const { loki } = setup(() => answer());
@@ -268,6 +292,26 @@ describe('a login that is not an operator', () => {
     await pass(0);
     lose();
     await Promise.all(ended);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('leaves the second part of a list of hosts unasked', async () => {
+    const { loki, gate, asked, lose } = setup(() => streams('c001'), names(400));
+    const ended = expect(loki.query({ ...ALL, group: 'fn_compute' }, NEVER)).rejects.toMatchObject(
+      REFUSED
+    );
+    // It goes first, between the two parts, and holds the gate.
+    let release = () => {};
+    const between = gate(NEVER, () => new Promise<void>((resolve) => (release = resolve)), {
+      first: true,
+    });
+    await pass(0);
+    expect(asked).toHaveLength(1);
+    lose();
+    await ended;
+    release();
+    await between;
+    await pass(0);
     expect(asked).toHaveLength(1);
   });
 

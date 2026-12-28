@@ -1905,6 +1905,13 @@ describe('the logs', () => {
     await expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
   });
 
+  it("end as any other read when a viewer's login is refused", async () => {
+    const { source, session } = openedBy('viewer');
+    session.refuse();
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
+    await expect(source.queryLogUnits(never)).rejects.toThrow(LoginRefused);
+  });
+
   /** Counts the requests out at once to these, none of which answers. */
   function silent(site: ReturnType<typeof liveSite>, paths: string[]) {
     let out = 0;

@@ -654,6 +654,8 @@ export function createLiveSource({
     if (over.signal.aborted) return;
     if (session.refused()) {
       over.abort(new LoginRefused(LOGIN_REFUSED.title));
+      // A viewer's is aborted already, and would not say why.
+      if (operator.signal.aborted) operator = new AbortController();
       operator.abort(over.signal.reason);
       stop();
       return;

@@ -9,6 +9,7 @@ import {
   LOGIN_UNKNOWN_MS,
   READ_TIMEOUT_MS,
   REFUSED_WAIT_MS,
+  type Http,
   type LoginState,
 } from './http';
 
@@ -70,8 +71,11 @@ function setup(answer: Answer, login: LoginState = 'accepted', basePath = '/webu
     heard,
     login: { refused: () => over, refuse, blocked: () => (blocked ? {} : null), block, check },
   });
-  const read = (url: string, signal = new AbortController().signal) =>
-    http.json('Prometheus', url, isList, signal);
+  const read = (
+    url: string,
+    signal = new AbortController().signal,
+    options?: Parameters<Http['json']>[4]
+  ) => http.json('Prometheus', url, isList, signal, options);
   const unblock = () => void (blocked = false);
   const send = (path: string, init: Partial<Parameters<Send>[1]> = {}) =>
     http.send(path, { method: 'GET', headers: {}, ...init }, SEND_LIMIT_MS);
@@ -135,19 +139,29 @@ describe('an answer', () => {
   describe('of status 400 in plain text', () => {
     const plain = (text: string, type = 'text/plain; charset=utf-8') =>
       setup(() => new Response(text, { status: 400, headers: { 'Content-Type': type } }));
+    /** The same, asked as Loki is. */
+    const readPlain = (text: string, type?: string) =>
+      plain(text, type).read(ALERTS, undefined, { plainErrors: true });
+
+    it('gives the status alone, for a source that is not known to write so', async () => {
+      await expect(plain('Bad Request').read(ALERTS)).rejects.toMatchObject({
+        kind: 'rejected',
+        message: 'Prometheus answered HTTP 400.',
+      });
+    });
 
     it.each([
       ['its only line', 'parse error at line 1, col 7: unexpected }\n'],
       ['its first line', '\r\nparse error at line 1, col 7: unexpected }\r\nmore\n'],
     ])('gives %s as the message', async (_, text) => {
-      await expect(plain(text).read(ALERTS)).rejects.toMatchObject({
+      await expect(readPlain(text)).rejects.toMatchObject({
         kind: 'rejected',
         message: 'parse error at line 1, col 7: unexpected }',
       });
     });
 
     it('gives 300 characters at most', async () => {
-      await expect(plain('x'.repeat(301)).read(ALERTS)).rejects.toMatchObject({
+      await expect(readPlain('x'.repeat(301))).rejects.toMatchObject({
         message: 'x'.repeat(300),
       });
     });
@@ -158,7 +172,7 @@ describe('an answer', () => {
       ['blank lines', ' \n\n', undefined],
       ['JSON with no error', '"bad matcher"', undefined],
     ])('gives the status alone for %s', async (_, text, type) => {
-      await expect(plain(text, type).read(ALERTS)).rejects.toMatchObject({
+      await expect(readPlain(text, type)).rejects.toMatchObject({
         kind: 'rejected',
         message: 'Prometheus answered HTTP 400.',
       });

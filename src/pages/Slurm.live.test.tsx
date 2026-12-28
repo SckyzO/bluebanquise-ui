@@ -20,6 +20,7 @@ import {
   summaryNow,
   type Answer,
 } from '../live/fixtures/site';
+import { READ_TIMEOUT_MS } from '../live/http';
 import {
   flat,
   forbidden,
@@ -436,12 +437,51 @@ describe('a tile with no chart, on a live Slurm page', () => {
       Number(query.get('end')) - Number(query.get('start')) > 30 === (hangs === 'range')
         ? hang(query, signal)
         : flat(0.5)(query, signal);
-    // With Loki or slurmrestd, the two ranges that hang would hold both connections of Prometheus.
+    // With neither Loki nor slurmrestd, Prometheus has three connections: a range leaves one.
     await openLive('/slurm', { [RANGE]: answer }, 'operator', LIVE_DEFAULTS, []);
     for (const label of LABELS) {
       // The skeleton of a card that loads hides its figure, which stays in the page.
       expect(tile(label).querySelector('[aria-busy="true"]') !== null).toBe(busy);
     }
+  });
+
+  // Loki or slurmrestd takes one of the three connections of Prometheus, and two are left.
+  describe('on a site with Loki and slurmrestd', () => {
+    /** The page, where the ranges of these figures hang. */
+    const openedWhere = (hangs: (query: string) => boolean) =>
+      openLive('/slurm', {
+        [RANGE]: (query, signal) => {
+          const isRange = Number(query.get('end')) - Number(query.get('start')) > 30;
+          return (isRange && hangs(query.get('query')!) ? hang : flat(0.5))(query, signal);
+        },
+      });
+
+    it('gives its figure once a range has ended, when both hang', async () => {
+      await openedWhere(() => true);
+      const gpus = () => tile('GPUs allocated');
+      // The page has been open for a second.
+      for (let ms = SECOND; ms < READ_TIMEOUT_MS; ms += SECOND) {
+        expect(gpus().querySelector('[aria-busy="true"]')).not.toBeNull();
+        for (const label of LABELS) expect(tile(label)).not.toHaveTextContent('The query failed');
+        await pass(SECOND);
+      }
+      for (let s = 0; s < 40; s++) {
+        expect(gpus().querySelector('[aria-busy="true"]')).toBeNull();
+        for (const label of LABELS) expect(tile(label)).toHaveTextContent('50.0 %');
+        await pass(SECOND);
+      }
+    });
+
+    it.each([
+      ['CPUs', false],
+      ['GPUs', true],
+    ])('gives its figure at once when the range of the %s alone hangs', async (_, ofGpus) => {
+      await openedWhere((query) => query.includes('gpu') === ofGpus);
+      for (const label of LABELS) {
+        expect(tile(label).querySelector('[aria-busy="true"]')).toBeNull();
+        expect(tile(label)).toHaveTextContent('50.0 %');
+      }
+    });
   });
 
   it('says that its query failed when the headline is rejected', async () => {
