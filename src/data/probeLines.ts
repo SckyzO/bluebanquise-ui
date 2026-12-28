@@ -25,12 +25,17 @@ const VARIABLE = 'bluebanquise_supervision_checks:';
 const PLAIN_KEY = /^[A-Za-z_][\w.@-]*$/;
 const YAML_WORD = /^(y|n|yes|no|on|off|true|false|null)$/i;
 
+// JSON.stringify leaves DEL and the C1 controls as they are: PyYAML refuses the file, or reads
+// another value.
+const quoted = (text: string): string =>
+  JSON.stringify(text).replace(/[\u007f-\u009f]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`);
+
 const yamlKey = (text: string): string =>
-  PLAIN_KEY.test(text) && !YAML_WORD.test(text) ? text : JSON.stringify(text);
+  PLAIN_KEY.test(text) && !YAML_WORD.test(text) ? text : quoted(text);
 
 // Always quoted: 85 or true written bare would not be read back as text.
 const probeLine = ({ key, args }: ProbeEntry): string =>
-  `      ${yamlKey(key)}:${args === '' ? '' : ` ${JSON.stringify(args)}`}`;
+  `      ${yamlKey(key)}:${args === '' ? '' : ` ${quoted(args)}`}`;
 
 const groupLines = (entry: ProbeEntry, group: string): string[] => [
   `  ${yamlKey(group)}:`,
@@ -55,6 +60,8 @@ export function probePiece(
     note = `If ${group} has this probe already, replace its line. If it has no block yet, add the lines above it too.`;
   } else if (block.probes.length === 0) {
     first = lines.length - 1;
+    // A site may have written `probes: {}`: of two such keys, one would be lost.
+    note = `If ${group} has an empty probes: line, replace it.`;
   } else {
     const had = block.probes.find((p) => p.id === entry.key);
     if (had) {
@@ -87,7 +94,9 @@ type Run = { prefix: string; suffix: string; first: string; last: string };
 // Ansible pads a range whose first number starts with a zero, and then wants both ends as wide.
 const padded = (digits: string): boolean => digits.length > 1 && digits.startsWith('0');
 
+// Numbers alone are not joined: `[7:8]` on its own line is the header of a section.
 const extendsRun = (run: Run, next: Run): boolean =>
+  (next.prefix !== '' || next.suffix !== '') &&
   run.prefix === next.prefix &&
   run.suffix === next.suffix &&
   Number.isSafeInteger(Number(next.first)) &&

@@ -30,10 +30,10 @@ const block = (probes: ProbeGroup['probes']): ProbeGroup => ({
   sshUser: null,
 });
 
-/** The value read back for the probe of `entry` in the lines of `fn_gpu`. */
-const readBack = (args: string): unknown => {
+/** The value read back for a probe with these arguments in the lines of `fn_gpu`. */
+const readBack = (args: string, version: '1.1' | '1.2' = '1.2'): unknown => {
   const { code } = probePiece({ key: 'p', args }, 'fn_gpu', 'none');
-  return parse(code, { uniqueKeys: true }).bluebanquise_supervision_checks.fn_gpu.probes.p;
+  return parse(code, { version, uniqueKeys: true }).bluebanquise_supervision_checks.fn_gpu.probes.p;
 };
 
 describe('probePiece', () => {
@@ -49,13 +49,13 @@ describe('probePiece', () => {
     });
   });
 
-  it('marks probes: and the probe in a block without probes', () => {
+  it('marks probes: and the probe in a block without probes, and warns of an empty one', () => {
     expect(probePiece(MOUNT, 'fn_gpu', block([]))).toEqual({
       file: FILE,
       code: [...HEAD, MOUNT_LINE].join('\n'),
       marked: [3, 4],
       copy: `    probes:\n${MOUNT_LINE}\n`,
-      note: null,
+      note: 'If fn_gpu has an empty probes: line, replace it.',
     });
   });
 
@@ -97,12 +97,24 @@ describe('probePiece', () => {
     expect(readBack('')).toBeNull();
   });
 
-  it.each(['85', 'true', 'a: b', '#x', "it's", '"q"', 'a\\b'])(
+  it.each(['85', 'true', 'yes', '1:30', 'a: b', '#x', "it's", '"q"', 'a\\b'])(
     'writes the arguments %s so that they read back as the same text',
     (args) => {
-      expect(readBack(args)).toBe(args);
+      expect(readBack(args, '1.1')).toBe(args);
+      expect(readBack(args, '1.2')).toBe(args);
     }
   );
+
+  // PyYAML, which Ansible uses, refuses these characters as they are, or reads another value.
+  it.each([0x7f, 0x85, 0x9f])('escapes the character %i in a key and in arguments', (code) => {
+    const text = `a${String.fromCharCode(code)}b`;
+    const piece = probePiece({ key: text, args: text }, text, 'none');
+    expect(piece.code).not.toContain(String.fromCharCode(code));
+    expect(piece.code).toContain(`"a\\u00${code.toString(16)}b"`);
+    expect(parse(piece.code, { version: '1.1' })).toEqual({
+      bluebanquise_supervision_checks: { [text]: { probes: { [text]: text } } },
+    });
+  });
 
   it.each(['1.1', '1.2'] as const)('writes any typed key so that YAML %s reads it', (version) => {
     const names = ['check_prometheus@gpu', 'y', 'N', 'Yes', 'no', 'ON', 'off', 'True', 'false'];
@@ -145,6 +157,23 @@ describe('the copied lines, pasted in a file that has other groups', () => {
     expect(paste(checks, (l) => l.includes('ssh_check_gpu_nvidia'), copy)).toEqual({
       ...checks,
       fn_gpu: { ...checks.fn_gpu, probes: { ...checks.fn_gpu.probes, ...added } },
+    });
+  });
+
+  it('keeps every other probe and group when the line of the probe is replaced', () => {
+    const lines = stringify({ bluebanquise_supervision_checks: checks }).split('\n');
+    const at = lines.findIndex((l) => l.includes('ssh_check_fs_usage'));
+    expect(at).toBeGreaterThan(-1);
+    const entry = { key: 'ssh_check_fs_usage', args: '/ 80' };
+    const had = block([
+      { id: 'ssh', args: '' },
+      { id: entry.key, args: '/ 90' },
+    ]);
+    const { copy } = probePiece(entry, 'fn_compute', had);
+    lines.splice(at, 1, ...copy.slice(0, -1).split('\n'));
+    expect(parse(lines.join('\n'), { uniqueKeys: true }).bluebanquise_supervision_checks).toEqual({
+      ...checks,
+      fn_compute: { ...checks.fn_compute, probes: { ssh: null, [entry.key]: entry.args } },
     });
   });
 
@@ -193,6 +222,11 @@ describe('groupPiece', () => {
 
 describe('ansibleRanges', () => {
   it.each<[string[], string[]]>([
+    // [7:8] on a line of its own would be the header of a section.
+    [
+      ['7', '8'],
+      ['7', '8'],
+    ],
     [
       ['io07', 'io08', 'io10', 'login1'],
       ['io[07:08]', 'io10', 'login1'],
