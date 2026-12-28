@@ -1,3 +1,4 @@
+import { existsSync, writeFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { expand, fold } from '../../../src/data/nodeset';
 import type { SlurmHosts } from '../../../src/data/wire';
@@ -120,6 +121,16 @@ export const drawnLines = (log: Locator) =>
     .evaluateAll((rows) =>
       (rows as HTMLElement[]).map((row) => ({ text: row.textContent, level: row.dataset.level }))
     );
+
+const MARKERS = 'test-results/lab-outage';
+
+/** What a test of an outage says to lab/lab.sh, which stops the tool: a browser cannot reach docker. */
+export const outage = {
+  /** `ready`: the tool can stop. `seen`: it can start again. */
+  say: (marker: 'ready' | 'seen') => writeFileSync(`${MARKERS}/${marker}`, ''),
+  stopped: () =>
+    expect.poll(() => existsSync(`${MARKERS}/stopped`), { timeout: 30_000 }).toBe(true),
+};
 
 /** Writes a note on a host in BBUI's store, as jdoe. */
 export const addNote = (host: string, text: string) =>

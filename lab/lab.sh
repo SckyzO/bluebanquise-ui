@@ -8,7 +8,8 @@
 #         whatever happened. Each of the three runs even when one before it failed. The exit status
 #         is that of the first that failed.
 #   test-slow The slow lab tests (make lab-test-slow): the same steps, with the slow config, the
-#         scenarios that wait for the rules' delays, and no browser.
+#         scenarios that wait for the rules' delays, then one test in a browser: an outage as above,
+#         of Loki.
 #   up    The demo (make lab-up): the project bbui-lab, one per machine, with BBUI and the packs
 #         behind Apache, Grafana, Prometheus and Alertmanager on 127.0.0.1 (18080, 18300, 19090 and
 #         19093, set again by LAB_HTTP_PORT, LAB_GRAFANA_PORT, LAB_PROMETHEUS_PORT and
@@ -89,9 +90,11 @@ spawn() {
 demo=(docker compose -p bbui-lab -f lab/compose.yml -f "$render_file" -f lab/compose.demo.yml)
 demo_down=(docker compose -p bbui-lab -f lab/compose.yml -f lab/compose.demo.yml)
 
-# lab_test [runner command...]: the runner's own command (the quick config) and then the browser
-# tests when none is given.
+# lab_test <quick|slow>: the runner's own command (the quick config), the browser tests and the outage
+# of Prometheus, or else the slow config and the outage of Loki.
 lab_test() {
+  local suite=$1 runner=()
+  [ "$suite" = quick ] || runner=(pnpm vitest run --config lab/tests/vitest.slow.config.ts)
   project="bbui-lab-test-$worktree_hash"
   compose=(docker compose -p "$project" -f lab/compose.yml -f "$render_file" -f lab/compose.test.yml)
   compose_down=(docker compose -p "$project" -f lab/compose.yml -f lab/compose.test.yml)
@@ -101,41 +104,45 @@ lab_test() {
 
   spawn "${compose[@]}" up -d --wait --wait-timeout 60 || exit
   spawn "${compose[@]}" "${wait_healthy[@]}" || exit
-  local status=0
-  spawn "${compose[@]}" run --rm runner "$@" || status=$?
+  local status=0 browser_status=0 outage_status=0
+  spawn "${compose[@]}" run --rm runner "${runner[@]}" || status=$?
   # After a failure too: one run of the lab tells all that is broken. The first status stays.
-  if [ $# -eq 0 ]; then
-    local browser_status=0 outage_status=0
+  if [ "$suite" = quick ]; then
     spawn "${compose[@]}" run --rm browser || browser_status=$?
     [ "$status" -ne 0 ] || status=$browser_status
-    lab_outage || outage_status=$?
-    [ "$status" -ne 0 ] || status=$outage_status
+    lab_outage prometheus outage || outage_status=$?
+  else
+    lab_outage loki outage-loki || outage_status=$?
   fi
+  [ "$status" -ne 0 ] || status=$outage_status
   exit "$status"
 }
 
-# The outage test (lab/tests/browser/outage.spec.ts), alone and last: Prometheus keeps its data in
-# memory here, so its restart loses all of it. The browser cannot reach docker: the test and this
-# script speak through files, which make test-make puts elsewhere than a real run's.
+# An outage test (outage.spec.ts and outage-loki.spec.ts of lab/tests/browser/), alone and last: the
+# tools keep their data in memory here, so a restart loses all of it. The browser cannot reach docker:
+# the test and this script speak through files, which make test-make puts elsewhere than a real run's.
 outage_dir=${LAB_OUTAGE_DIR:-test-results/lab-outage}
 # How long the test has to be ready, in seconds: its container starts, and the page shows data.
 # The test's own limits before that add up to 45 s: on a slow machine it fails first, with its trace.
 outage_wait=${LAB_OUTAGE_WAIT:-120}
 
+# lab_outage <service> <project>: runs that Playwright project, during which the service is stopped
+# and started.
 lab_outage() {
+  local service=$1 project_name=$2
   mkdir -p "$outage_dir" && rm -f "$outage_dir"/{ready,stopped,seen} ||
     give_up "could not empty $outage_dir"
   # Not spawn, which waits. `child` is the browser until it has ended, so that a signal during the
   # waits below tears the lab down as during any other command. Nothing else goes through spawn
   # meanwhile: it would write over it.
   "${compose[@]}" run --rm browser node_modules/.bin/playwright test \
-    --config lab/tests/playwright.config.ts --project outage &
+    --config lab/tests/playwright.config.ts --project "$project_name" &
   child=$!
   # The test has limits of its own once it is ready: `seen` needs none here.
   if outage_marker ready "$((SECONDS + outage_wait))"; then
-    prometheus stop
+    tool stop "$service"
     : > "$outage_dir/stopped"
-    if outage_marker seen; then prometheus start; fi
+    if outage_marker seen; then tool start "$service"; fi
   fi
   local outage_status=0
   wait "$child" || outage_status=$?
@@ -167,9 +174,9 @@ outage_marker() {
   done
 }
 
-# prometheus stop|start. A signal that comes meanwhile is handled once it has returned.
-prometheus() {
-  "${compose[@]}" "$1" prometheus || give_up "could not $1 prometheus"
+# tool stop|start <service>. A signal that comes meanwhile is handled once it has returned.
+tool() {
+  "${compose[@]}" "$1" "$2" || give_up "could not $1 $2"
 }
 
 # On every exit of lab_test: the project down, the exit status kept. With the runner's profile, so
@@ -307,8 +314,8 @@ case "${1:-}" in
     docker build -t "$LAB_SITE_IMAGE" -f lab/site/Dockerfile .
     docker build -t "$LAB_BBUI_IMAGE" .
     ;;
-  test) lab_test ;;
-  test-slow) lab_test pnpm vitest run --config lab/tests/vitest.slow.config.ts ;;
+  test) lab_test quick ;;
+  test-slow) lab_test slow ;;
   up) lab_up ;;
   check) lab_check ;;
   scenario)
