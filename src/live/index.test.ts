@@ -1,11 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSlurmJobs } from '../../server/relay/slurmrestd';
 import type { OptionalTool } from '../app/mode';
 import type { Role } from '../app/role';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { noDataText } from '../data/noData';
-import { outagesOf } from '../data/outages';
+import { outagesOf, outageText } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
 import type { PackId, Snapshot } from '../data/model';
 import type { AmAlertV2 } from '../data/wire';
@@ -2311,6 +2315,42 @@ describe('the jobs of Slurm', () => {
     expect(outagesOf(snapshot())).toMatchObject({ names: ['slurmrestd'], allAnswered: true });
     expect(idsOf(snapshot())).toEqual(IDS);
     expect(snapshot().reads.jobs).toMatchObject({ asOf: START, failure: { kind: 'down' } });
+  });
+
+  it("that BBUI's server cannot read have the banner say so, not that slurmrestd is silent", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bbui-jobs-'));
+    try {
+      const tokenFile = join(dir, 'token');
+      writeFileSync(tokenFile, 'a.b.c');
+      const logs: string[] = [];
+      // Slurm writes the states as a list.
+      const upgraded = { jobs: [{ job_id: 1, job_state: 'RUNNING' }] };
+      const read = createSlurmJobs({
+        settings: { url: 'http://slurm', version: 'v0.0.46', user: 'bbui-reader', tokenFile },
+        fetch: async () => json(upgraded),
+        now: () => 0,
+        timeoutMs: MINUTE,
+        tokenTimeoutMs: MINUTE,
+        stop: never,
+        log: (line) => void logs.push(line),
+      });
+      const relayed = await read();
+      expect(logs).toEqual(['slurmrestd gave an answer BBUI cannot read: job_state of a job']);
+
+      const { answers, snapshot } = openedBy('operator');
+      await pass(SECOND);
+      answers[BATCH_JOBS] = () => json(JSON.parse(String(relayed.body)), relayed.status);
+      await pass(MINUTE);
+      const { now, reads } = snapshot();
+      expect(reads.jobs.failure?.message).toBe('slurmrestd gave an answer BBUI cannot read');
+      expect(outageText(outagesOf(snapshot())!, now)).toEqual({
+        what: 'slurmrestd has given no answer BBUI can read',
+        detail: 'for 1 minute. Showing its last data.',
+      });
+      expect(idsOf(snapshot())).toEqual(IDS);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it.each([

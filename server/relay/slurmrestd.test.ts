@@ -422,9 +422,9 @@ describe('an answer that comes in pieces', () => {
   ])('has its errors seen in %s wherever it is cut', async (_name, errors) => {
     const bad = whole(errors);
     for (let at = 0; at <= bad.length; at++) {
-      expect(await read(bad.subarray(0, at), bad.subarray(at)), `cut at ${at}`).toBe(502);
+      expect(await read(bad.subarray(0, at), bad.subarray(at)), `cut at ${at}`).toBe(500);
     }
-    expect(await read(...bytesOf(bad))).toBe(502);
+    expect(await read(...bytesOf(bad))).toBe(500);
     expect(new Set(logs)).toEqual(
       new Set(['slurmrestd gave an answer BBUI cannot read: its errors are not empty'])
     );
@@ -432,19 +432,19 @@ describe('an answer that comes in pieces', () => {
 
   it('is refused when it stops anywhere before its end', async () => {
     for (let at = 0; at < good.length; at++) {
-      expect(await read(good.subarray(0, at)), `stops at ${at}`).toBe(502);
+      expect(await read(good.subarray(0, at)), `stops at ${at}`).toBe(500);
     }
   });
 
   it.each(['{}', ']', '}', '"', 'null', '{"jobs":[]}'])(
     'is refused with %s after its end',
     async (after) => {
-      expect(await read(good, Buffer.from(after))).toBe(502);
+      expect(await read(good, Buffer.from(after))).toBe(500);
     }
   );
 
   it('is refused with a piece of a character after its end', async () => {
-    expect(await read(good, Buffer.from('é').subarray(0, 1))).toBe(502);
+    expect(await read(good, Buffer.from('é').subarray(0, 1))).toBe(500);
   });
 
   it('is refused as soon as a job is no JSON, and the rest is not awaited', async () => {
@@ -539,9 +539,9 @@ describe('a failure', () => {
   /** As a good answer, it serves every reader for 15 seconds: it costs a whole one. */
   async function unreadable() {
     const jobs = slurmJobs();
-    await together(jobs, 502, 'gave an answer BBUI cannot read');
+    await together(jobs, 500, 'gave an answer BBUI cannot read');
     clock = SLURM_SHARE_MS;
-    expect((await jobs()).status).toBe(502);
+    expect((await jobs()).status).toBe(500);
     expect(asked).toHaveLength(1);
     expect(logs).toHaveLength(1);
 

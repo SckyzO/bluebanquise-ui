@@ -76,8 +76,11 @@ function tokenFault(token: string): string | null {
 }
 
 const CANNOT_READ = 'gave an answer BBUI cannot read';
-/** The one failure that is kept: `askAndKeep` knows it by its identity. */
-const UNREADABLE = failed('slurmrestd', 502, CANNOT_READ);
+/**
+ * A 500, since slurmrestd did answer: the pages read a 502 as a tool that does not. It is the one
+ * failure that is kept: `askAndKeep` knows it by its identity.
+ */
+const UNREADABLE = failed('slurmrestd', 500, CANNOT_READ);
 
 /** Why an answer cannot be read. The message goes to the log: it holds nothing of the answer. */
 class UnreadableAnswer extends Error {}
