@@ -129,6 +129,7 @@ function awaitsCheck(w: World, h: SimHost): boolean {
     events: w.events.filter((e) => e.host === h.inv.name),
     notChecked,
     latched: h.sup.latched,
+    slurmReason: isOut ? ownReason(h.slurm!.reason) : '',
     outSince: [h.sup.maintenance?.since ?? null, isOut ? h.slurm!.reasonAt : null],
     now: w.now,
   }).waits;

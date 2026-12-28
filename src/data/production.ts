@@ -355,20 +355,24 @@ function hasSlurmStep(input: HostInput): boolean {
 /**
  * What the Supervision events of a host say of its probes that the last pass could not check. One
  * holds it back when it is in the latched error, or in one from the last `RECORD_WINDOW_MS` before
- * the host was taken out, or since; so does an error that BBUI cannot read. `stoppedBy` has those
- * that stopped it, as far as BBUI can tell: of the latched error, or of one that nobody had
- * acknowledged when the host was taken out. The host's page and the simulated planner share it.
+ * the host was taken out, or since; so does an error that BBUI cannot read, and the drain that
+ * Supervision sent for that probe, whose time Slurm may have lost. `stoppedBy` has those that
+ * stopped it, as far as BBUI can tell: of that drain, of the latched error, or of one that nobody
+ * had acknowledged when the host was taken out. The host's page and the simulated planner share it.
  */
 export function uncheckedErrors({
   events,
   notChecked,
   latched,
+  slurmReason,
   outSince,
   now,
 }: {
   events: readonly ErrorEvent[];
   notChecked: readonly string[];
   latched: boolean;
+  /** Why Slurm holds it out, empty when it does not. */
+  slurmReason: string;
   /** When its maintenance began, and when Slurm got its reason: null for one it is not in, or not known. */
   outSince: readonly (number | null)[];
   now: number;
@@ -384,8 +388,9 @@ export function uncheckedErrors({
     ts === newest ||
     ts >= outAt ||
     !own.some((e) => e.kind === 'Acknowledge' && e.ts >= ts && e.ts < outAt);
+  const drainedFor = (supervisionReason(slurmReason) ?? '').split(',').map((id) => id.trim());
   const namedIn = (list: ErrorEvent[]) => {
-    const checks = new Set(list.flatMap((e) => checksOfError(e.text)));
+    const checks = new Set([...drainedFor, ...list.flatMap((e) => checksOfError(e.text))]);
     return notChecked.filter((id) => checks.has(id));
   };
   return {
@@ -415,6 +420,7 @@ function recheckOf(
     events,
     notChecked: notChecked.map((p) => p.id),
     latched,
+    slurmReason: drained ? host.slurmReason : '',
     outSince: [
       maintained ? (supervision?.maintenance?.since ?? null) : null,
       drained ? host.slurmReasonAt : null,
@@ -429,8 +435,11 @@ function recheckOf(
     };
   }
   if (waits) return { waits };
-  if (hasOwnEvents(detail)) return { waits: latched && latchedAt(events) === null };
   const { asOf, failure } = detail.reads.events;
+  // The events it had say nothing of an error since then.
+  if (hasOwnEvents(detail) && !holds(failure)) {
+    return { waits: latched && latchedAt(events) === null };
+  }
   return { waits: true, ...(asOf === null && failure === null && { eventsUnread: true }) };
 }
 
@@ -491,8 +500,9 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const from = unrecorded ? (start ?? Infinity) : (record?.at ?? -Infinity);
     const counts = lastProbe !== null && lastProbe > from;
     const failing = probes.filter((p) => p.ok === false);
+    const isOldFailure = !counts && failing.length > 0;
     const unchecked =
-      lastProbe === null || notChecked.length === 0
+      lastProbe === null || notChecked.length === 0 || isOldFailure
         ? {}
         : {
             notChecked: {
@@ -513,22 +523,22 @@ export function productionSteps(input: HostInput): ProductionStep[] {
                   id: 'probe',
                   state: 'todo',
                   ...unchecked,
-                  ...(hint !== undefined && { hint }),
+                  ...(hint !== undefined && !isOldFailure && { hint }),
                 })
     );
 
-    // A pass may do nothing for the step while no probe fails: one was not checked, or, without a
-    // store, it is too old to count.
-    const why =
-      failing.length > 0 || (!noStore && notChecked.length === 0)
-        ? { blockedBy: 'Probes still fail: acknowledge once they pass.' }
-        : notChecked.length > 0
-          ? { blockedBy: ONCE_CHECKED }
-          : {};
     onlyNotChecked =
       (waits || notChecked.length === probes.length) &&
       notChecked.length > 0 &&
       probes.every((p) => p.ok === true || p.notChecked);
+    // A pass may do nothing for the step while no probe fails: one was not checked, or it is too old
+    // to count, which any new pass ends.
+    const why =
+      failing.length > 0 || (!noStore && notChecked.length === 0)
+        ? { blockedBy: 'Probes still fail: acknowledge once they pass.' }
+        : onlyNotChecked
+          ? { blockedBy: ONCE_CHECKED }
+          : {};
 
     steps.push(
       unknown('ack', 'supervision') ??
