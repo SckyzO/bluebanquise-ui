@@ -1873,6 +1873,53 @@ describe('the logs', () => {
     );
   });
 
+  it('are followed for an operator, until the reader leaves or the tab hides', async () => {
+    const { source, asked, hide } = openedBy('operator');
+    const heard: string[][] = [];
+    const stop = source.tailLogs(ALL, {
+      onLines: (lines) => heard.push(lines.map((l) => l.host!)),
+      onError: () => {},
+    });
+    await pass(20 * SECOND);
+    expect(times(asked, LOG_LINES)).toBe(4);
+    // The fixture gives the same lines each time.
+    expect(heard).toEqual([['c017', 'mg1', 'c017', 'mg1']]);
+    hide(true);
+    await pass(MINUTE);
+    expect(times(asked, LOG_LINES)).toBe(4);
+    hide(false);
+    await pass(0);
+    expect(times(asked, LOG_LINES)).toBe(5);
+    stop();
+    await pass(MINUTE);
+    expect(times(asked, LOG_LINES)).toBe(5);
+  });
+
+  it('keep the source running while they are followed', async () => {
+    const { source, asked, leave } = openedBy('operator');
+    const stop = source.tailLogs(ALL, { onLines: () => {}, onError: () => {} });
+    leave();
+    asked.length = 0;
+    await pass(MINUTE);
+    expect(times(asked, SUMMARIES.supervision)).toBeGreaterThan(0);
+    stop();
+    await pass(SECOND);
+    asked.length = 0;
+    await pass(MINUTE);
+    expect(asked).toEqual([]);
+  });
+
+  it("are no longer followed for a login that becomes a viewer's", async () => {
+    const { source, urls, become } = openedBy('operator');
+    const heard = vi.fn();
+    source.tailLogs(ALL, { onLines: heard, onError: heard });
+    become({ user: 'jdoe', role: 'viewer' });
+    source.tailLogs(ALL, { onLines: heard, onError: heard });
+    await pass(MINUTE);
+    expect(asksLoki(urls())).toEqual([]);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
   it('are refused to a viewer, and nothing is sent', async () => {
     const { source, urls } = openedBy('viewer');
     await pass(MINUTE);
@@ -2012,13 +2059,6 @@ describe('what the source cannot do yet', () => {
     expect(source.getSnapshot()).not.toBe(snapshot);
     expect(source.hostDetail('c017')).not.toBe(first);
     leave();
-  });
-
-  it('has no line of the logs to follow', () => {
-    const { source } = liveSite();
-    const heard = vi.fn();
-    source.tailLogs({} as never, { onLines: heard, onError: heard })();
-    expect(heard).not.toHaveBeenCalled();
   });
 
   it('refuses every action in the call, and rejects the plans and the links of a silence', async () => {

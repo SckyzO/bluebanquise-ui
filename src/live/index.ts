@@ -695,6 +695,7 @@ export function createLiveSource({
     http,
     gate: createGate(1, { together: false }),
     clock,
+    now,
     basePath,
     logs: config.logs,
     hostsOf(group) {
@@ -703,6 +704,7 @@ export function createLiveSource({
       if (waiting !== null) throw new ReadError('down', noDataText(waiting));
       return snapshot.hosts.filter((h) => h.group === group).map((h) => h.name);
     },
+    hidden,
     operator: () => operator.signal,
   });
 
@@ -788,7 +790,7 @@ export function createLiveSource({
     tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
     queryLogs: loki.query,
     queryLogUnits: loki.units,
-    tailLogs: () => () => {},
+    tailLogs: (q, on) => follow(loki.tail(q, on)),
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),
     rules: {
       subscribe(listener) {
