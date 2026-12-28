@@ -31,6 +31,7 @@ function fakeSource(first: Snapshot) {
     queryLogs: () => Promise.resolve([]),
     tailLogs: () => () => {},
     queryLogUnits: () => Promise.resolve([]),
+    refreshMs: () => 5000,
     queryRange: () => Promise.resolve({ name: '', points: [] }),
     queryGpuRange: () => Promise.resolve([]),
     queryGpus: () => Promise.resolve([]),

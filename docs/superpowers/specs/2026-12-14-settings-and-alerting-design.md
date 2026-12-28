@@ -259,7 +259,7 @@ It is a demo, so the batch is half real, half simulated. The rule: **what the br
   - The CPU allocation and the powered-on count stay in the snapshot, for the KPI sparklines.
   - The Host metric cards read `queryRange` only, at every range. If `HostDetail.metrics` then has no reader left, it goes.
 - Step: the smallest multiple of 5 s that keeps the range at 360 points or fewer. That gives 5 s for 30 min, 1 min for 6 h and 4 min for 24 h.
-- While not paused, a chart asks again every `max(5 s, step)`.
+- While not paused, a chart asks again every `max(pace, step)`. The pace is the source's, for each metric: 5 s in the demo; on a live site 15 s, or 1 min for the power of a host and of the cluster, which comes from the BMCs (#419).
 
 **Generated history.**
 - Before the samples the world holds, the simulator computes each point from the series and the bucket time with a hash-seeded generator: a daily shape plus noise, on the series' own scale.
