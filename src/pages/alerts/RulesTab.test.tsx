@@ -589,8 +589,10 @@ describe('on a phone', () => {
     expect(within(card('HostOutOfMemory')).getByText(measure).closest('.truncate')).toBeNull();
     expect(card('NodeHighLoad')).toHaveTextContent('after 5 min, then held 10 min');
     expect(card('Bare')).toHaveTextContent('Warning · at onceipmi_up == 0');
-    expect(card('Slow')).toHaveTextContent(
-      'after 5 min, critical 10 min, then held critical 1 min'
+    // Nor are the delays: a rule's card opens nothing.
+    const delays = within(card('Slow')).getByText(
+      /after 5 min, critical 10 min, then held critical 1 min$/
     );
+    expect(delays.closest('.truncate')).toBeNull();
   });
 });

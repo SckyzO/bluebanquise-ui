@@ -140,7 +140,7 @@ Below 640 px a row becomes a card of two lines, about 68 px high, with `mobileLa
 
 - Each line is one line high, cut at the end. The card opens what has the whole text: the host's page, or the issue's panel.
 - Where the card opens something, its lines hold no other link. Where it opens nothing, as a job, its nodes stay a link.
-- The Journal's first line wraps, and Rules has its measure on a line of its own, whole: no other page has them.
+- The Journal's first line wraps, whole. So does the second line of Rules, which has its measure under it, whole too: a rule's card opens nothing, so nothing else has what a cut would hide.
 - Groups keeps its tall cards: no other page has a group's probes and arguments.
 - The GPU table still scrolls sideways, with its first column in place.
 

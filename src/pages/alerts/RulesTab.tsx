@@ -288,7 +288,7 @@ const keyOf = (row: RuleRow) => row.name;
 
 /**
  * A rule on a phone: its name and what its alerts are, then its thresholds and its delays, and its
- * measure, whole: no other page has it.
+ * measure. Its card opens nothing, so all of it is whole.
  */
 const phone: NonNullable<AppTableProps<RuleRow>['phone']> = (row) => {
   const thresholds = row.conditions
@@ -306,8 +306,15 @@ const phone: NonNullable<AppTableProps<RuleRow>['phone']> = (row) => {
         <Now name={row.name} now={row.now} />
       </>
     ),
-    second: `${thresholds} · ${waits ? `after ${fires}` : fires.toLowerCase()}${held}`,
-    below: <Measures measures={row.measures} />,
+    second: null,
+    below: (
+      <>
+        <span className="text-xs text-(--color-text-secondary)">
+          {`${thresholds} · ${waits ? `after ${fires}` : fires.toLowerCase()}${held}`}
+        </span>
+        <Measures measures={row.measures} />
+      </>
+    ),
   };
 };
 
