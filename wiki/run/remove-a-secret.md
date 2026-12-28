@@ -70,4 +70,6 @@ DETAIL:  0 dead row versions cannot be removed yet.
 
 With another number than 0, the text may still be there. An older transaction, a replica or a replication slot needs the old rows: end it, then run both commands again.
 
+A warning that says it skips a table means that this account does not own the database: nothing was cleared there.
+
 The text also stays in PostgreSQL's write-ahead log (WAL), its archives and its replicas for as long as you keep them, and in its own log if it logs statements with their parameters.
