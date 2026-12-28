@@ -327,6 +327,34 @@ describe('the logs page', () => {
     }
   );
 
+  it.each([
+    { count: 0, unsure: 'there may be new lines since.', sure: '1 new line since.' },
+    { count: 3, unsure: 'at least 3 new lines since.', sure: '4 new lines since.' },
+  ])(
+    'is not sure of its count while the following fails, and is again once it goes: $count',
+    async ({ count, unsure, sure }) => {
+      const c = controlled([line(1)]);
+      await renderLogs(c.source);
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      c.feed(Array.from({ length: count }, (_, i) => line(i + 2)));
+      c.fail('Loki does not answer.');
+      expect(status()).toHaveTextContent(`Stopped, ${unsure}`);
+      c.feed([line(count + 2)]);
+      c.fail(null);
+      expect(status()).toHaveTextContent(`Stopped, ${sure}`);
+    }
+  );
+
+  it('stays unsure of its count when the source left lines out before it goes again', async () => {
+    const c = controlled([line(1)]);
+    await renderLogs(c.source);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    c.fail('Loki does not answer.');
+    c.feed([line(2)], true);
+    c.fail(null);
+    expect(status()).toHaveTextContent('Stopped, at least 1 new line since.');
+  });
+
   it('keeps the lines while the following fails, with why, until it goes again', async () => {
     const c = controlled([line(1)]);
     await renderLogs(c.source);
