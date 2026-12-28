@@ -1,1 +1,66 @@
 # Remove a secret from a note
+
+**Change the password first.** People may have read it, and BBUI cannot reach every copy. Then remove the text, so that nobody else reads it.
+
+## Remove the text
+
+You need the `admin` role. It works on a note and on a logbook entry.
+
+1. Find the entry: in the Journal of a host, in the Journal tab of Operations, or in the thread of an issue. Search by node or by person. A search for the secret itself would stay in your browser's history.
+2. Open the "…" at the end of its line and choose **Remove text…**.
+3. Give a reason, such as "A password". Operators read it, so do not write the secret again: a reason cannot be removed.
+4. Choose **Remove text**.
+
+There is no undo. The entry stays, with its author, its time and its nodes. In place of the text, it says who removed it, when and why. The journal keeps a line about the removal.
+
+The part, serial and ticket of a logbook entry stay as they were written.
+
+## Clear the other copies
+
+BBUI removes the text from its pages, its API and its database. Look for it yourself in:
+
+- **Your backups.** Make a new one, then delete those that hold the text. Restoring one of them brings it back.
+- **The copies made before an upgrade,** `bbui.db.schema-*` in the data directory. Without them you cannot [go back](upgrade.md) to the old version, so delete them once you trust the new one.
+- **The `aside.*` directories** that a restore or a return to an old version left in the data directory.
+- **The packs and Slurm,** if someone repeated the text as the reason of an action.
+- **The web server's log,** if someone searched for the secret: the address of the Journal tab holds the search, and so does a script's `GET /api/v1/journal?q=`.
+
+The blocks of a disk can also keep what a deleted file held. BBUI's own log never holds the text of a note.
+
+## With SQLite: check the log
+
+BBUI writes the whole database again after a removal, so that no trace stays in the file. It answers nobody meanwhile, which takes longer with a large database. It needs as much free disk space as the size of the database, and about as much memory.
+
+A full disk, or a backup under way, can hold this back. The text has left the pages, but the log (`docker logs bbui`) says:
+
+```text
+a removed text may still be in bbui.db or bbui.db-wal: database or disk is full. BBUI tries again every minute
+```
+
+Make room if the disk is full, then wait for this line:
+
+```text
+the removed texts have left bbui.db and bbui.db-wal
+```
+
+A backup made between the two lines may hold the text. Make a new one and delete it.
+
+Once a text has been removed, BBUI also does this at every start. If it stops right after `texts were removed from the database: writing it again, so that its files hold none`, give its container more memory.
+
+## With PostgreSQL: run a VACUUM
+
+PostgreSQL keeps the old text in the files of the table, where no query shows it. Run this as the owner of the database, at a quiet hour, since it locks the table:
+
+```sql
+VACUUM (FULL, VERBOSE) entries;
+```
+
+Look for this line in what it prints:
+
+```text
+DETAIL:  0 dead row versions cannot be removed yet.
+```
+
+With another number than 0, the text may still be there. An older transaction, a replica or a replication slot needs the old rows: end it, then run the command again.
+
+The text also stays in PostgreSQL's write-ahead log (WAL), its archives and its replicas for as long as you keep them, and in its own log if it logs statements with their parameters.
