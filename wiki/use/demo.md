@@ -12,6 +12,8 @@ docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 ghcr.io/sckyzo/b
 
 Then open <http://localhost:8080/?director=1>. To build the image yourself, see step 1 of [Start BBUI](../install/start.md), then use `bluebanquise-ui:latest` in this command.
 
+To stop the demo, press `Ctrl` + `C` in the terminal.
+
 You are `jdoe`, an operator. The user menu, at the top right, switches to another [role](roles.md). The demo sends actions, which a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
 
 ## Play a scenario
@@ -29,7 +31,7 @@ The Director is the panel at the bottom right. It makes things happen on the clu
 
 One failure from start to end. A GPU overheats and then stops answering, the checks fail and the node is drained. `jdoe` takes it, swaps the GPU and brings the node back.
 
-Look at the page of `g042`: the GPU's temperature, the alerts, and "Back to production", where the steps get done one after the other.
+Look at the page of `g042`: the GPU's temperature, the alerts, and "Back to production", where the steps get done one after the other. After the last step, wait up to half a minute: the node is Resuming, then in production.
 
 ### Rack r05 power loss
 
@@ -45,12 +47,12 @@ Look at Operations: the plan in Planned, the nodes in Now while the maintenance 
 
 ## The presenter's keys
 
-| Key                | What it does                |
-| ------------------ | --------------------------- |
-| `Shift` + `D`      | Show or hide the Director   |
-| `→` or `Page Down` | Next step                   |
-| `←` or `Page Up`   | Previous step               |
-| `Esc`              | Close the Director, from it |
+| Key                | What it does                            |
+| ------------------ | --------------------------------------- |
+| `Shift` + `D`      | Show or hide the Director               |
+| `→` or `Page Down` | Next step                               |
+| `←` or `Page Up`   | Previous step                           |
+| `Esc`              | Close the Director, after a click in it |
 
 The arrows and the page keys need a scenario. They work with the Director hidden, so a remote clicker can drive the demo.
 
@@ -60,4 +62,4 @@ The arrows and the page keys need a scenario. They work with the Director hidden
 
 - **Freeze Operation data** stops the updates of the power states. After three minutes they are too old, and [turn gray](states.md#old-data-turns-gray).
 - **Stop Prometheus** shows BBUI without its metrics.
-- **Reset cluster** puts everything back as it was at the start.
+- **Reset cluster** puts the cluster back as it was at the start. Your preferences, your saved filters and what you changed in Settings stay.

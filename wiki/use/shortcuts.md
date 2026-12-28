@@ -4,24 +4,24 @@ Press `?` on any page for the shortcuts your role can use.
 
 ## Keyboard
 
-| Key                          | What it does                                                            |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `Ctrl` + `K`, or `Cmd` + `K` | Open the search: go to a page, a host, a set of nodes or a saved filter |
-| `?`                          | Show the shortcuts                                                      |
-| `/`                          | Go to the filter of the page                                            |
-| `g` then `o`                 | Overview                                                                |
-| `g` then `a`                 | Alerts                                                                  |
-| `g` then `h`                 | Hosts                                                                   |
-| `g` then `s`                 | Slurm, for operators                                                    |
-| `g` then `l`                 | Logs, for operators                                                     |
-| `j` and `k`                  | Alerts: next and previous alert                                         |
-| `Enter`                      | Alerts, and Now in Operations: open the selected row                    |
-| `x`                          | Alerts: fold or unfold the group                                        |
-| `s`                          | Alerts: silence the alert for 2 hours, for operators, in the demo only  |
-| `Shift` + `S`                | Alerts: silence its host for 2 hours, for operators, in the demo only   |
-| `Esc`                        | Close the open panel or dialog                                          |
+| Key                          | What it does                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `Ctrl` + `K`, or `Cmd` + `K` | Open the search: go to a page, a host, a set of nodes or a saved filter                 |
+| `?`                          | Show the shortcuts                                                                      |
+| `/`                          | Go to the filter, on Alerts, Hosts and Logs                                             |
+| `g` then `o`                 | Overview                                                                                |
+| `g` then `a`                 | Alerts                                                                                  |
+| `g` then `h`                 | Hosts                                                                                   |
+| `g` then `s`                 | Slurm, for operators                                                                    |
+| `g` then `l`                 | Logs, for operators                                                                     |
+| `j` and `k`                  | Alerts: next and previous alert                                                         |
+| `Enter`                      | Open the selected row, in Alerts and in Now of Operations. In Now, `Tab` to a row first |
+| `x`                          | Alerts: fold or unfold the group                                                        |
+| `s`                          | Alerts: silence the alert for 2 hours, at once, for operators, in the demo only         |
+| `Shift` + `S`                | Alerts: silence its host for 2 hours, at once, for operators, in the demo only          |
+| `Esc`                        | Close the open panel or dialog                                                          |
 
-These keys do nothing while you type in a field or while a dialog is open. The demo has [a few more](demo.md#the-presenters-keys), for the presenter.
+Except `Ctrl` + `K` and `Esc`, these keys do nothing while you type in a field or while a dialog is open. To end a silence, choose "Expire" under Silences. The demo has [a few more](demo.md#the-presenters-keys), for the presenter.
 
 To turn the single-key shortcuts off, open Profile, Preferences, Keyboard. `Ctrl` + `K` keeps working.
 
@@ -32,12 +32,10 @@ In the search, an operator can type a host, such as `c017`, and press `Enter` to
 The address of the page holds the filters, so a reload keeps them, and a colleague who opens your link sees the same view:
 
 ```text
-/hosts?state=error&nodes=c[001-032]
+/hosts?state=maintenance&nodes=c[001-032]
 ```
 
 This works on Alerts, Hosts, Logs and Operations. The address also has the tab and, on Alerts and Operations, the open panel.
-
-On Hosts, the sort, the filters of the columns and the selected hosts are not in the address. A reload clears them.
 
 ## Save a filter
 

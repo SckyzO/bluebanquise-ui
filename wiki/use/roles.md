@@ -2,30 +2,30 @@
 
 There are three roles. An operator can do all that a viewer can, and an admin all that an operator can.
 
-|                                         | Viewer        | Operator      | Admin |
-| --------------------------------------- | ------------- | ------------- | ----- |
-| Overview, Operations, Hosts, Alerts     | Yes, in short | Yes           | Yes   |
-| Profile                                 | Yes           | Yes           | Yes   |
-| The page of a host, Slurm, Logs         | No            | Yes           | Yes   |
-| Notes, reasons and the Journal          | No            | Yes           | Yes   |
-| Take an issue, write a note             | No            | Yes           | Yes   |
-| Act on the hosts, silence alerts (demo) | No            | Yes           | Yes   |
-| Power several hosts at once (demo)      | No            | One at a time | Yes   |
-| Remove the text of a note               | No            | No            | Yes   |
-| Settings                                | No            | No            | Yes   |
+|                                                           | Viewer        | Operator      | Admin |
+| --------------------------------------------------------- | ------------- | ------------- | ----- |
+| Overview, Operations, Hosts, Alerts                       | Yes, in short | Yes           | Yes   |
+| Profile                                                   | Yes           | Yes           | Yes   |
+| The page of a host, Slurm, Logs                           | No            | Yes           | Yes   |
+| Notes and reasons on hosts and in Operations, the Journal | No            | Yes           | Yes   |
+| Take an issue, write a note                               | No            | Yes           | Yes   |
+| Act on the hosts, silence alerts (demo)                   | No            | Yes           | Yes   |
+| Power several hosts at once (demo)                        | No            | One at a time | Yes   |
+| Remove the text of a note                                 | No            | No            | Yes   |
+| Settings                                                  | No            | No            | Yes   |
 
 The rows marked "demo" do not exist on a live site yet: there, BBUI sends no action to the cluster for any role. See [what works on a live site](../install/live-site.md).
 
 ## Viewer
 
-A viewer sees how the cluster is doing, without the notes and the reasons:
+A viewer sees how the cluster is doing, without the notes and the reasons people wrote in Operations and on the hosts:
 
 - **Overview** has the counters, the map and the firing alerts, but not the activity or the recent actions.
-- **Operations** says what needs someone and who is on it, without notes or reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as read" works.
+- **Operations** says what needs someone and who is on it, without the notes and reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as read" works.
 - **Hosts** is the list alone. There are no boxes to select hosts, no Groups tab and no "Add a probe".
-- **Alerts** has the alerts, the silences with their comments, and the rules, without the buttons to silence.
+- **Alerts** has the alerts, the silences and the rules, without the buttons to silence.
 
-Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a page that says it needs the operator level.
+Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a page that says it needs the operator level. A link to Settings opens Profile instead.
 
 ## Operator
 
@@ -35,7 +35,7 @@ In the demo, an operator also probes, acknowledges, drains, resumes, starts main
 
 ## Admin
 
-An admin also opens Settings and can [remove the text](../run/remove-a-secret.md) of a note or a logbook entry. In the demo, an admin can change the power of several hosts at once. "Edit inventory" is in the menu there too, but it does nothing yet: "Coming next".
+An admin also opens Settings and can [remove the text](../run/remove-a-secret.md) of a note or a logbook entry. In the demo, an admin can change the power of several hosts at once. The Actions menu of a host's page also has "Edit inventory", which does nothing yet: "Coming next".
 
 ## Where the role comes from
 

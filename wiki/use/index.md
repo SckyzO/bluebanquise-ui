@@ -20,7 +20,7 @@ What needs someone, and who is on it. Click a row to open its panel, then "Take 
 
 ## Hosts
 
-Every host, with its state and the reason when it is not OK. Search, filter by state, or type a set of nodes such as `c[001-032]`. Operators can select several hosts and act on them together.
+Every host, with its state and the reason when it is not OK. Search, filter by state, or type a set such as `c[001-032]` in the Nodes field and press `Enter`. Operators can select several hosts and act on them together.
 
 ![The list of hosts, with the state of each one and the reason](../images/shots/hosts-light.png#only-light)
 ![The list of hosts, with the state of each one and the reason](../images/shots/hosts-dark.png#only-dark)

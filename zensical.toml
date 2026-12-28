@@ -48,6 +48,7 @@ nav = [
   { "Develop" = [
     "develop/index.md",
     "develop/architecture.md",
+    "develop/rules.md",
     "develop/tests.md",
     "develop/lab.md",
     "develop/real-packs.md",
