@@ -86,8 +86,8 @@ for (const width of [390, 768, 1024, 1280, 1440, 1600, 1920, 2560]) {
       for (const at of [0.1, 0.9]) {
         await chart.hover({ position: { x: w * at, y: h / 2 } });
         await expect(tooltip.getByRole('listitem')).toHaveText(rows);
-        // Each row on one line: three of 18 px, 4 px apart, in a padding of 10 px.
-        expect((await tooltip.boundingBox())!.height).toBeLessThan(90);
+        // Each row on one line: 18 px each, 4 px apart, in a padding of 10 px.
+        expect((await tooltip.boundingBox())!.height).toBeLessThan(24 + 22 * rows.length);
         await expect.poll(() => hiddenEdges(tooltip)).toEqual([]);
         expect(await scrollWidths(page, width)).toEqual([]);
       }

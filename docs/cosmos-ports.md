@@ -145,5 +145,5 @@ Cosmos has these, and the app keeps its own way.
 
 ## Not gaps
 
-- `Sparkline` takes `min` and `max`, and `src/pages/host/Metrics.tsx` uses them. Only `LineAreaChart` lacked a domain.
+- `Sparkline` takes `min` and `max`, and `src/pages/host/MetricTiles.tsx` uses them. Only `LineAreaChart` lacked a domain.
 - "DataTable keyboard PageDown": `DataTable` does nothing with PageDown. What I saw was `HelpOverlay` listing the key raw, which is its row under "Drawn wrong or not at all".
