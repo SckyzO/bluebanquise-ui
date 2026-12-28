@@ -265,6 +265,19 @@ describe('TodoCard', () => {
     show('c145');
     expect(doneLine()).toHaveTextContent(/^Done: Down since .* UTC: Not responding/);
   });
+  it('a node just resumed: Drain reads as done, and Resume waits for its slurmd', () => {
+    const { detail, ...rest } = hostFixture('c211');
+    const host = {
+      ...detail.host,
+      slurm: 'resuming' as const,
+      slurmReason: '',
+      slurmReasonAt: null,
+    };
+    show('c211', { input: { ...rest, detail: { ...detail, host } } });
+    expect(doneLine()).toHaveTextContent(/^Done: Resuming in Slurm/);
+    expect(rows().at(-1)).toHaveTextContent('Waiting for its slurmd to answer.');
+    expect(screen.getByRole('button', { name: /^Resume/ })).toBeDisabled();
+  });
   it('c330: Drain is row 1, to do with its words, and the badge reads "1 of 6 done"', () => {
     // Without this, the check below could pass on two intents Cosmos draws alike.
     expect(primaryLook('danger')).not.toBe(primaryLook('brand'));

@@ -16,6 +16,7 @@ import type {
 import { noDataText, refusalText, STORE_NAME, waitingForRecord } from './noData';
 import { holds } from './normalize/parts';
 import { isInstalled } from './packs';
+import { SLURM_LOOKS } from './slurmLooks';
 
 /** What the host page reads about one host: its own alerts and events only. */
 export interface HostInput {
@@ -257,6 +258,8 @@ export interface ProductionStep {
   state: 'done' | 'todo' | 'blocked' | 'unknown' | 'failed';
   /** Why a blocked step cannot be done yet. */
   blockedBy?: string;
+  /** It is blocked by a wait that ends by itself: a run waits with it. */
+  waits?: true;
   /** What says nothing of the host for an unknown step, and the time of its last data. */
   stale?: { pack: Exclude<StaleSource, 'operation'>; since: LastData };
   /** The record step once done: the record that did it. */
@@ -333,10 +336,9 @@ export function productionSteps(input: HostInput): ProductionStep[] {
       : null;
 
   if (hasSlurmStep(input)) {
-    steps.push(
-      unknown('drain', 'slurm') ??
-        (slurmOut(host) ? { id: 'drain', state: 'done' } : { id: 'drain', state: 'todo' })
-    );
+    // A node that is resuming takes no job either.
+    const out = slurmOut(host) || host.slurm === 'resuming';
+    steps.push(unknown('drain', 'slurm') ?? { id: 'drain', state: out ? 'done' : 'todo' });
   }
 
   // No record on a source without a store: nothing could write it.
@@ -413,11 +415,19 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const clear = noneLeft(steps, 'probe', 'ack', 'endMaint');
     steps.push(
       unknown('resume', 'slurm') ??
-        (clear
-          ? host.slurm !== null && SLURM_UP.includes(host.slurm)
-            ? { id: 'resume', state: 'done' }
-            : { id: 'resume', state: 'todo' }
-          : { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' })
+        // Resumed already: Slurm refuses a second one.
+        (host.slurm === 'resuming'
+          ? {
+              id: 'resume',
+              state: 'blocked',
+              blockedBy: `${SLURM_LOOKS.resuming.text}.`,
+              waits: true,
+            }
+          : clear
+            ? host.slurm !== null && SLURM_UP.includes(host.slurm)
+              ? { id: 'resume', state: 'done' }
+              : { id: 'resume', state: 'todo' }
+            : { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' })
     );
   }
   return steps;

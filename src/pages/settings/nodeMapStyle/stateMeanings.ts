@@ -24,6 +24,7 @@ export const STATE_MEANINGS: Record<Layer, Partial<Record<StateKey, string>>> = 
     idle: 'Ready, no job running',
     mix: 'Some CPUs run jobs',
     alloc: 'Every CPU runs jobs',
+    resuming: 'Resumed, its slurmd has not answered yet',
     drain: 'No new job starts',
     down: 'Not responding to Slurm',
     unknown: 'No fresh data from Slurm',

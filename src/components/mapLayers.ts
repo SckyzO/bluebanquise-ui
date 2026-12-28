@@ -4,7 +4,8 @@
 // Status is never color alone: maintenance and drained are hatched, a powered-off host, a host with
 // no alert and an idle Slurm node are hollow, a mixed one is half filled, a host that is not a
 // Slurm node is a small dashed outline, an error under maintenance is a red dot, a
-// danger state (error, down, critical) is a diamond and an unknown one a circle, among squares.
+// danger state (error, down, critical) is a diamond, an unknown one a circle and a resuming node a
+// hollow circle, among squares.
 import type { HealthStatus, NodeGridMarker, NodeGridNode } from '@sckyzo/cosmos-react';
 import type { Alert, Host, SlurmState, Snapshot } from '../data/model';
 import { hasOperation, hasSlurm, hasSupervision, isLeftOut } from '../data/packs';
@@ -31,6 +32,7 @@ export type StateKey =
   | 'idle'
   | 'mix'
   | 'alloc'
+  | 'resuming'
   | 'drain'
   | 'down'
   | 'none';
@@ -50,8 +52,9 @@ export const STATE_STATUS: Record<StateKey, HealthStatus> = {
   error: 'CRIT',
   down: 'CRIT',
   maintenance: 'INFO',
-  // Powered off: not a fault, still worth a line.
+  // Powered off, or on its way back: not a fault, still worth a line.
   off: 'INFO',
+  resuming: 'INFO',
   unknown: 'UNKNOWN',
 };
 
@@ -78,6 +81,7 @@ export const LAYER_STATES: Record<Layer, readonly LayerState[]> = {
     { id: 'idle', label: 'Idle' },
     { id: 'mix', label: 'Mixed' },
     { id: 'alloc', label: 'Allocated' },
+    { id: 'resuming', label: 'Resuming' },
     { id: 'drain', label: 'Drained' },
     { id: 'down', label: 'Down' },
     { id: 'unknown', label: 'Unknown or old data' },

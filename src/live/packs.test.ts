@@ -608,6 +608,58 @@ describe("Supervision's list", () => {
   });
 });
 
+describe("Slurm's jobs", () => {
+  const SILENT = { state: 'error', text: 'idle* (not responding): [jdoe] DIMM B2 swap' } as const;
+  const startedAt = () => Math.floor(Date.now() / 1000) - 2;
+  const resumed = () => {
+    const at = startedAt();
+    return json({
+      jobs: [
+        {
+          job: 'r1',
+          action: 'resume',
+          hosts: 'c212',
+          by: 'jdoe',
+          state: 'success',
+          message: 'c212 resumed',
+          started: at,
+          ended: at + 1,
+          results: { c212: { ok: true, detail: 'c212 resumed' } },
+        },
+      ],
+    });
+  };
+  // Its first answer takes 10 s: the list is then read 10 s after each summary.
+  const lateAt = (answer: () => Response) => async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10 * SECOND));
+    return answer();
+  };
+
+  it('are read at once when a node no longer answers, and tell that it was just resumed', async () => {
+    const site = openedBy('operator', { [SLURM_JOBS]: lateAt(() => json({ jobs: [] })) });
+    await pass(12 * SECOND);
+    site.answers[SLURM_JOBS] = resumed;
+    site.answers[SUMMARIES.slurm] = () => json(summaryNow('slurm', { c212: SILENT }));
+    await pass(20 * SECOND);
+    expect(timesOf(site, SLURM_JOBS)).toEqual([0, 30]);
+    expect(hostOf(site.snapshot(), 'c212')).toMatchObject({ slurm: 'resuming', slurmReason: '' });
+  });
+
+  it('are not read again while it stays so, nor for a node that is drained', async () => {
+    const site = openedBy('operator', { [SLURM_JOBS]: lateAt(() => json({ jobs: [] })) });
+    await pass(12 * SECOND);
+    site.answers[SLURM_JOBS] = () => json({ jobs: [] });
+    site.answers[SUMMARIES.slurm] = () =>
+      json(
+        summaryNow('slurm', {
+          c212: { state: 'error', text: 'drained* (not responding): [jdoe] DIMM B2 swap' },
+        })
+      );
+    await pass(30 * SECOND);
+    expect(timesOf(site, SLURM_JOBS)).toEqual([0, 40]);
+  });
+});
+
 describe('a role that changes', () => {
   it("takes the operator's data from a viewer, and gives it back at once", async () => {
     const site = openedBy('operator', {

@@ -5,6 +5,7 @@ import { formatWhen, useTimeZone } from '../../app/time';
 import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import type { SlurmJob } from '../../data/model';
+import { SLURM_LOOKS } from '../../data/slurmLooks';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
 import { SectionLink } from './SectionLink';
@@ -47,6 +48,7 @@ function whyNoJob(input: PackInput, when: (t: number) => string): string | undef
   if (isStale(input, 'slurm')) return noFreshData('slurm', dataAt(input, 'slurm'), when);
   if (slurm === null) return 'Not a Slurm node: no job runs here.';
   if (slurm === 'drain') return 'It is drained: no new job starts.';
+  if (slurm === 'resuming') return `${SLURM_LOOKS.resuming.text}.`;
   return undefined;
 }
 

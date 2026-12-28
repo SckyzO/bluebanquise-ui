@@ -8,8 +8,11 @@ import type { PackState } from './wire';
 /** Power as Operation reads it from the BMC; `bmc` is a BMC that does not answer. */
 export type PowerState = 'on' | 'off' | 'bmc' | 'unknown';
 
-/** Slurm node state; `drain` is drained or draining. */
-export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
+/**
+ * Slurm node state; `drain` is drained or draining. `resuming` is a node just resumed whose slurmd has
+ * not answered yet.
+ */
+export type SlurmState = 'idle' | 'mix' | 'alloc' | 'resuming' | 'drain' | 'down';
 
 export type PackId = 'supervision' | 'operation' | 'slurm';
 

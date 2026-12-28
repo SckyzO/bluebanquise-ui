@@ -16,6 +16,7 @@ import { formatDuration } from '../../data/age';
 import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { selectNodesState, STALE } from './selectors';
+import { countSlurm } from './stats';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
@@ -47,6 +48,7 @@ export function OutOfProduction() {
         ),
     [hosts]
   );
+  const resuming = useMemo(() => countSlurm(hosts).resuming, [hosts]);
   // A Resume takes its node out of the table, and the button it was pressed with goes with it: the
   // focus moves to the Resume of the first row after it that is still there, in the order the reader
   // has put them in, else to the last one, or to the heading of the panel if there is none.
@@ -189,7 +191,9 @@ export function OutOfProduction() {
             phone={phone}
             rowKey={nameOf}
             // Old data cannot say that no node is out.
-            emptyTitle={stale ? STALE : 'Every node is in production'}
+            emptyTitle={
+              stale ? STALE : resuming > 0 ? `${resuming} resuming` : 'Every node is in production'
+            }
             emptyDescription={
               stale
                 ? (notRead ?? 'No node can be called in production from old data.')

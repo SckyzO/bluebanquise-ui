@@ -346,10 +346,10 @@ test('a long drain reason wraps on the host page at 390 px', async ({ page }) =>
   await playRack(page, 2);
 
   const slurm = page.getByRole('group', { name: 'Slurm' });
-  const inTile = slurm.getByText(/^Down since /);
+  const inTile = slurm.getByText(/^By supervision /);
   const done = page
     .locator('[data-checklist-done] > div')
-    .filter({ hasText: /^Done: Down since / });
+    .filter({ hasText: /^Done: Drained .* by supervision: / });
   await expectReadIn(inTile, slurm);
   await expectReadIn(done, done);
   expect(await scrollWidths(page, WIDTH)).toEqual([]);

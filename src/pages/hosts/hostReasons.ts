@@ -2,7 +2,7 @@
 // what its packs do not say.
 import { useMemo, useState } from 'react';
 import { useRole } from '../../app/role';
-import { POWER_LABEL, powerCellState } from '../../components/mapLayers';
+import { POWER_LABEL, powerCellState, slurmCellState } from '../../components/mapLayers';
 import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { Host, PackId, Snapshot } from '../../data/model';
@@ -30,6 +30,7 @@ function unnamedReason(host: Host, { sources, reads }: States): string | null {
     return `No data yet from ${PACK_NAMES.supervision}`;
   }
   if (host.neverProbed) return 'Never probed';
+  if (counts('slurm') && slurmCellState(host) === 'resuming') return 'Slurm: resuming';
   if (host.fed !== 'unknown') return null;
   const old = PACKS.find((pack) => counts(pack) && host.packs[pack] === 'unknown');
   return old === undefined ? null : `No fresh data from ${PACK_NAMES[old]}`;

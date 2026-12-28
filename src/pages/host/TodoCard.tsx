@@ -250,9 +250,15 @@ export function TodoCard({
   );
 
   // What made a step done, for the folded line: the step's done sub-line.
+  const inSlurm = host.slurm !== null && (
+    <>
+      <NodeStateBadge layer="slurm" state={host.slurm} /> in Slurm
+    </>
+  );
   const factOf = (step: ProductionStep): ReactNode => {
     switch (step.id) {
       case 'drain': {
+        if (host.slurm === 'resuming') return inSlurm;
         const { by, reason } = slurmReasonParts(host.slurmReason);
         const at = host.slurmReasonAt;
         return host.slurm === 'down' ? (
@@ -285,11 +291,7 @@ export function TodoCard({
       case 'endMaint':
         return 'Not in maintenance';
       case 'resume':
-        return host.slurm === null ? null : (
-          <>
-            <NodeStateBadge layer="slurm" state={host.slurm} /> in Slurm
-          </>
-        );
+        return inSlurm;
     }
   };
 

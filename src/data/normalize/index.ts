@@ -22,7 +22,7 @@ import { fromPromRange } from './metrics';
 import { firstFailure, NO_PART, stateOf, type Part, type WireParts } from './parts';
 import { fromRules } from './rules';
 import { fromSlurmrestd } from './slurmrestd';
-import { drainsOf, fromSlurmHosts, slurmNodeOf } from './slurmNodes';
+import { fromSlurmHosts, slurmChangesOf, slurmNodeOf } from './slurmNodes';
 import { failuresOf, fromSummaries, isAbsent, isNeverProbed, packTile, powerOf } from './summaries';
 import {
   byNewest,
@@ -186,7 +186,7 @@ export function fromWire(
     operation: packJobs.operation.data ?? [],
     slurm: packJobs.slurm.data ?? [],
   });
-  const drains = drainsOf(actions);
+  const slurmChanges = slurmChangesOf(actions);
   const probed = new Map(parts.supervisionHosts.data?.hosts.map((h) => [h.host, h]));
   // Until it answers, nothing says that a host is OK. The other packs do not have every host.
   const unprobed: Host['packs'] =
@@ -217,7 +217,7 @@ export function fromWire(
       failed,
       neverProbed: isNeverProbed(supervision.data?.hosts[h.name]?.text),
       power: powerOf(operation.data?.hosts[h.name]?.text),
-      ...slurmNodeOf(h.name, slurm.data?.hosts[h.name]?.text, listed, drains),
+      ...slurmNodeOf(h.name, slurm.data?.hosts[h.name], listed, slurmChanges),
       partitions: listed?.partitions ?? [],
     };
   });

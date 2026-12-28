@@ -601,24 +601,16 @@ export const SLURM: Exception[] = [
     on('answer', ['busy/job'], 'body.hosts', '"<host>,g001"', '"c[001,003-100]"'),
   ]),
 
-  // Known gaps of the simulator.
   ...because(
-    'A real node does not respond after a resume, until its slurmd registers. The lab puts it back at once: #311',
+    "Slurm 23.11 to 25.11 without accounting, BlueBanquise's default, keeps the reason of a drain and its time after the resume: read in its source, not checked on a Slurm that runs. The other versions, and accounting, clear them, as the lab does. BBUI shows a kept reason in the journal line of an on_fail drain alone",
     [
-      on('answer', ['resumed/summary', 'resumed/hosts'], `${HOST_ENTRY}.state`, '"error"', '"ok"'),
-      on('answer', ['resumed/hosts'], `${HOST_ENTRY}.slurm_state`, '"idle*"', '"idle"'),
       on(
         'answer',
         ['resumed/summary', 'resumed/hosts'],
         `${HOST_ENTRY}.text`,
         `"idle* (not responding): ${WHY}"`,
-        '"idle"'
+        '"idle* (not responding)"'
       ),
-    ]
-  ),
-  ...because(
-    "Slurm 23.11 to 25.11 without accounting, BlueBanquise's default, keeps the reason of a drain and its time after the resume: read in its source, not checked on a Slurm that runs. The other versions, and accounting, clear them, as the lab does. BBUI shows a kept reason in the journal line of an on_fail drain, and on a node just resumed (#311)",
-    [
       on('answer', ['resumed/hosts', 'resumed/settled'], `${HOST_ENTRY}.reason`, `"${WHY}"`, '""'),
       on('answer', ['ctld/hosts'], `${HOST_ENTRY}.reason`, `"${LOST}"`, '""'),
       // Of the drain by Supervision's last situation.
@@ -629,27 +621,6 @@ export const SLURM: Exception[] = [
         `${HOST_ENTRY}.reason_time`,
         'string',
         'empty string'
-      ),
-    ]
-  ),
-  ...because(
-    'Slurm marks a drained node that stops answering, in its state and after its reason, and gives it a new time. The simulator keeps it as it was: #315',
-    [
-      on(
-        'answer',
-        ['lost/summary', 'lost/hosts'],
-        `${HOST_ENTRY}.state`,
-        '"error"',
-        '"maintenance"'
-      ),
-      on('answer', ['lost/hosts'], `${HOST_ENTRY}.slurm_state`, '"drained*"', '"drained"'),
-      on('answer', ['lost/hosts'], `${HOST_ENTRY}.reason`, `"${LOST}"`, `"${WHY}"`),
-      on(
-        'answer',
-        ['lost/summary', 'lost/hosts'],
-        `${HOST_ENTRY}.text`,
-        `"drained* (not responding): ${LOST}"`,
-        `"drained: ${WHY}"`
       ),
     ]
   ),

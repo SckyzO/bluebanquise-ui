@@ -76,7 +76,8 @@ function slurmWord(text: string): { state: string; base: string } {
 /** Slurm hears nothing from the node: sinfo ends its state with `*`. */
 const isSilent = (state: string) => state.endsWith('*');
 
-export function slurmOf(text: string): SlurmState {
+/** The state that the text alone gives: `slurmNodeOf` tells a node just resumed from one that is down. */
+export function slurmOf(text: string): Exclude<SlurmState, 'resuming'> {
   const { state, base } = slurmWord(text);
   if (SLURM_ERROR.includes(base)) return 'down';
   // Someone drained it: it stays so when it stops answering, though Slurm marks it down as well.

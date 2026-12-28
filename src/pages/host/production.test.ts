@@ -285,6 +285,16 @@ describe('the run reducer', () => {
     expect(move(r, jobStep, [slurmJob], 10_000 + 99 * 60_000)).toEqual({ move: 'advance' });
   });
 
+  it('waits, as long as it takes, for the slurmd of a node that is resuming', () => {
+    const resuming = back({}, {}, {}, { stop: 'Waiting for its slurmd to answer.', waits: true });
+    const slurmJob = job({ pack: 'slurm', action: 'resume', state: 'success', ended: 10_000 });
+    const after = run({ index: 3, job: sent });
+    expect(move(after, resuming, [slurmJob], 10_000 + 5 * 60_000)).toEqual({ move: 'wait' });
+    // Somebody else resumed it: a second resume would be refused.
+    expect(move(run({ index: 3 }), resuming, [])).toEqual({ move: 'wait' });
+    expect(move(run({ index: 3, stopping: true }), resuming, [])).toMatchObject({ move: 'stop' });
+  });
+
   it('stops on a job running for two minutes', () => {
     const running = job();
     expect(move(run({ job: sent }), back(), [running], 1000 + RUN_JOB_LIMIT_MS - 1)).toEqual({

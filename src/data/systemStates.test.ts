@@ -496,6 +496,16 @@ describe('systemStates', () => {
         });
       });
 
+      it('waits for the slurmd of a node just resumed', () => {
+        expect(run(draining({ slurm: 'resuming', draining: false })).slurm).toMatchObject({
+          value: 'Resuming',
+          intent: 'warning',
+          mark: 'resuming',
+          reason: 'Waiting for its slurmd to answer',
+          detail: null,
+        });
+      });
+
       it('says that Slurm no longer hears the node, after the jobs left', () => {
         expect(run(draining({ notResponding: true }), [job(1)]).slurm).toMatchObject({
           value: 'Draining',

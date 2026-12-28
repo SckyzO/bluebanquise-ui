@@ -230,13 +230,39 @@ describe('resume', () => {
     for (const name of ['c145', 'c098']) {
       expect(host(w, name).slurm).toMatchObject({ drain: false, down: false, reason: '' });
     }
-    expect(snapshot(w).hosts.find((h) => h.name === 'c098')).toMatchObject({
-      slurm: 'idle',
-      packs: { slurm: 'ok' },
-    });
     expect(w.journal[0].line).toContain(
       `action="resume" hosts="c[098,145]" result="ok" job="" message="Job ${job.id}"`
     );
+  });
+
+  it('leaves the node without an answer, and without a job, for the 10 s its slurmd takes to register', () => {
+    const w = createWorld(NOW);
+    const c098 = () => snapshot(w).hosts.find((h) => h.name === 'c098')!;
+    resume(w, ['c098'], 'jdoe');
+    advance(w, NOW + 160);
+    expect(slurmText(w, 'c098')).toBe('idle* (not responding)');
+    expect(c098()).toMatchObject({ slurm: 'resuming', slurmReason: '', packs: { slurm: 'error' } });
+
+    for (let t = 1000; t <= 10_000; t += 1000) tick(w, NOW + t, STEPS);
+    expect(host(w, 'c098').slurm!.jobs).toEqual([]);
+    expect(c098().slurm).toBe('resuming');
+    tick(w, NOW + 11_000, STEPS);
+    expect(slurmText(w, 'c098')).not.toContain('*');
+    expect(c098().packs.slurm).toBe('ok');
+  });
+
+  it('keeps the jobs of a node resumed while it drains, and reads as resuming too', () => {
+    const w = createWorld(NOW);
+    const h = slurmNodes(w).find((n) => n.slurm!.jobs.length > 0 && n.sup.maintenance === null)!;
+    const { name } = h.inv;
+    const jobs = [...h.slurm!.jobs];
+    drain(w, [name], 'why', 'jdoe');
+    advance(w, NOW + 160);
+    resume(w, [name], 'jdoe');
+    advance(w, NOW + 320);
+    expect(slurmText(w, name)).toMatch(/^(mixed|allocated)\* \(not responding\)$/);
+    expect(snapshot(w).hosts.find((x) => x.name === name)!.slurm).toBe('resuming');
+    expect(h.slurm!.jobs).toEqual(jobs);
   });
 
   it('refuses a node in production as Slurm does, and resumes the others of the job', () => {
@@ -303,7 +329,7 @@ describe('resume', () => {
       reason: '',
     });
     expect(snapshot(w).hosts.find((h) => h.name === 'c145')).toMatchObject({
-      slurm: 'down',
+      slurm: 'resuming',
       packs: { slurm: 'error' },
     });
   });
@@ -393,7 +419,7 @@ describe('resume', () => {
     });
     expect(snapshot(w).hosts.find((h) => h.name === 'c001')).toMatchObject({
       power: 'off',
-      slurm: 'down',
+      slurm: 'resuming',
       packs: { slurm: 'error' },
     });
   });
@@ -647,17 +673,13 @@ describe('an on_fail drain', () => {
       gpuAlloc,
     });
     expect(w.pending.map((p) => p.id)).toEqual(queue);
-    expect(slurmText(w, name)).toBe(
-      'draining* (not responding): [supervision] ssh_check_services'
-    );
+    expect(slurmText(w, name)).toBe('draining* (not responding): [supervision] ssh_check_services');
 
     endJob(w, w.running.get(ids[0])!);
     for (let i = 1; i <= 120; i++) tick(w, NOW + i * 1000, STEPS);
     expect(ids).toEqual(expect.arrayContaining(h.slurm!.jobs));
     for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
-    expect(slurmText(w, name)).toBe(
-      'drained* (not responding): [supervision] ssh_check_services'
-    );
+    expect(slurmText(w, name)).toBe('drained* (not responding): [supervision] ssh_check_services');
   });
 });
 

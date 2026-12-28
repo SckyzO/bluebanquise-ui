@@ -48,6 +48,7 @@ describe('LAYER_STATES', () => {
       ['Idle', 'OK'],
       ['Mixed', 'OK'],
       ['Allocated', 'OK'],
+      ['Resuming', 'INFO'],
       ['Drained', 'WARN'],
       ['Down', 'CRIT'],
       ['Unknown or old data', 'UNKNOWN'],

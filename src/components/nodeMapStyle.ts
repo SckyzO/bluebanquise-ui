@@ -136,6 +136,12 @@ const PRESET_TABLE: Record<PublicLayer, Record<string, Row>> = {
       m('neutral', 'solid', 'square'),
       m('neutral', 'solid', 'square'),
     ],
+    resuming: [
+      m('warning', 'hollow', 'circle'),
+      m('warning', 'hollow', 'circle'),
+      m('warning', 'hollow', 'circle'),
+      m('neutral', 'hollow', 'circle'),
+    ],
     drain: [
       m('warning', 'hatched', 'square'),
       m('warning', 'hatched', 'square'),

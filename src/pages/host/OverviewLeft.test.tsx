@@ -326,6 +326,15 @@ describe('JobsCard', () => {
   });
 
   // With no job, one line of text, as the mockup has it; the Jobs tab keeps its empty state.
+  it('says why a node just resumed has no job', () => {
+    const { detail, ...rest } = hostFixture('c017');
+    const host = { ...detail.host, slurm: 'resuming' as const };
+    render(<JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} now={now} />);
+    expect(
+      screen.getByText('No job runs on c017. Waiting for its slurmd to answer.')
+    ).toBeInTheDocument();
+  });
+
   it('says "No job: c017 is drained, Slurm sends it none." in one line, with no meta', () => {
     render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} />);
     expect(screen.getByText('No job: c017 is drained, Slurm sends it none.')).toBeInTheDocument();

@@ -206,6 +206,7 @@ function slurmState(
     return say('danger', SLURM_LOOKS.down.label, `Down${since}${because}`);
   }
   const look = SLURM_LOOKS[host.slurm];
+  if (host.slurm === 'resuming') return say('warning', look.label, look.text);
   if (SLURM_UP.includes(host.slurm) && productionOf(input).state === 'out') {
     return say('warning', look.label, 'Not drained: new jobs can still start');
   }

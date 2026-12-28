@@ -83,6 +83,8 @@ function outWhy(input: HostInput, running: SlurmJob[] | null, when: (t: number) 
       parts.push(host.notResponding ? `${state}, ${NOT_RESPONDING}` : state);
     } else if (host.slurm === 'down') {
       parts.push('down');
+    } else if (host.slurm === 'resuming') {
+      parts.push('resuming');
     } else if (takesJobs(input)) {
       parts.push('still takes jobs');
     }

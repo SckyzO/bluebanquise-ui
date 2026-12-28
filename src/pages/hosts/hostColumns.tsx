@@ -68,6 +68,7 @@ const SLURM_ORDER: ReturnType<typeof slurmCellState>[] = [
   'down',
   'unknown',
   'drain',
+  'resuming',
   'alloc',
   'mix',
   'idle',

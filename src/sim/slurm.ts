@@ -70,7 +70,7 @@ const QUEUE_DEPTH = 12;
 const INITIAL_PENDING = 46;
 
 /** The state Slurm reports for a node; a node out of production hides what it runs, a drain a down. */
-export function slurmState(node: SlurmNode): SlurmState {
+export function slurmState(node: SlurmNode): Exclude<SlurmState, 'resuming'> {
   if (node.drain) return 'drain';
   if (node.down) return 'down';
   if (node.alloc === 0) return 'idle';
@@ -300,11 +300,17 @@ function slurmdFails(h: SimHost): boolean {
   );
 }
 
-// Slurm hears from the node's slurmd: its host runs (powered, not booting: its slurmd registers
-// once the boot ends), and its slurmd does not fail.
-function slurmdAnswers(w: World, h: SimHost): boolean {
-  return hostRuns(w, h) && !slurmdFails(h);
-}
+// The slurmd of the node can answer Slurm: its host runs (powered, not booting: its slurmd registers
+// once the boot ends), and it does not fail.
+const slurmdRuns = (w: World, h: SimHost): boolean => hostRuns(w, h) && !slurmdFails(h);
+
+// How long a slurmd that runs takes to register after a resume: slurmctld asks it at once, and Slurm
+// says that the node does not respond until then.
+const REGISTER_MS = 10_000;
+
+// Slurm hears from the node's slurmd: it runs, and has registered since the last resume.
+const slurmdAnswers = (w: World, h: SimHost): boolean =>
+  slurmdRuns(w, h) && w.now >= (h.slurm!.registersAt ?? 0);
 
 // slurm.conf SlurmdTimeout: how long slurmctld waits for the slurmd of a node to answer before it
 // sets the node DOWN. 300 s is Slurm's default.
@@ -312,23 +318,24 @@ const SLURMD_TIMEOUT_MS = 300_000;
 
 /**
  * Slurm hears nothing from the node, as sinfo marks it with `*`: it is down, or its slurmd does not
- * answer (a node resumed that never registered: its slurmd fails, or its host is off or without
- * power; or a node whose host boots), drained or not.
+ * answer (a node resumed that has not registered yet, or never will: its slurmd fails, or its host is
+ * off or without power; or a node whose host boots), drained or not.
  */
 export function notResponding(w: World, h: SimHost): boolean {
   return h.slurm!.down || !slurmdAnswers(w, h);
 }
 
 /**
- * A resume asks the node's slurmd to register (scontrol: RESUME gives IDLE and NoResp until it
- * does). A slurmd that fails, or a host that is off or without power, never answers: once
+ * A resume asks the node's slurmd to register: the node does not respond until it does, and takes no
+ * job (update_node, slurmctld/node_mgr.c: _require_node_reg). It takes a few seconds. A slurmd that fails, or a host that is off or without power, never answers: once
  * SlurmdTimeout has passed, Slurm sets the node down, not responding, drained again or not, unless it
  * is already down by then, or its slurmd answers (its host was powered on and booted, or its slurmd
  * came back). Each resume waits on its own: the first wait to end with the node still silent sets it
  * down.
  */
 export function waitForSlurmd(w: World, h: SimHost): void {
-  if (slurmdAnswers(w, h)) return;
+  h.slurm!.registersAt = w.now + REGISTER_MS;
+  if (slurmdRuns(w, h)) return;
   after(w, SLURMD_TIMEOUT_MS, () => {
     if (!h.slurm!.down && !slurmdAnswers(w, h)) loseNode(w, h);
   });

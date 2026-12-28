@@ -77,6 +77,8 @@ export interface RunStep {
   done: boolean;
   /** Why the step cannot be sent: a blocked or unknown step's reason. */
   stop: string | null;
+  /** What stops it ends by itself: the run waits. */
+  waits?: true;
   /** Probe now: the checks the last pass found failing, by label. */
   failing?: string[];
 }
@@ -109,6 +111,7 @@ export function runStepsOf(steps: ProductionStep[], when: (t: number) => string)
       after: 'state',
       done: s.state === 'done',
       stop,
+      ...(s.waits && { waits: true }),
       ...(s.failing !== undefined && s.failing.length > 0
         ? { failing: s.failing.map((p) => `${p.label} (${checkShort(p.id)})`) }
         : {}),
@@ -207,6 +210,7 @@ export function nextRunMove(
         ? { move: 'stop', message: 'Stopped by you.' }
         : byYou(previous);
     }
+    if (step.waits) return { move: 'wait' };
     return step.stop !== null ? stop(step.stop) : { move: 'send', step: id };
   }
 
@@ -222,6 +226,7 @@ export function nextRunMove(
   }
   if (run.stopping) return byYou(id);
   if (step.after === 'job') return { move: 'advance' };
+  if (step.waits) return { move: 'wait' };
   const endedAt = job.ended ?? job.started;
   if (now - endedAt <= 3 * refresh[step.pack] * 1000) return { move: 'wait' };
   return stop(`The job succeeded, but ${PACK_NAMES[step.pack]} does not show it yet.`);

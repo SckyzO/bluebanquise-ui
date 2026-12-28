@@ -11,7 +11,14 @@ export function slurmGroups(snapshot: Snapshot): string[] {
 
 /** The Slurm nodes among `hosts`, counted by state. */
 export function countSlurm(hosts: Host[]): Record<SlurmState, number> {
-  const counts: Record<SlurmState, number> = { idle: 0, mix: 0, alloc: 0, drain: 0, down: 0 };
+  const counts: Record<SlurmState, number> = {
+    idle: 0,
+    mix: 0,
+    alloc: 0,
+    resuming: 0,
+    drain: 0,
+    down: 0,
+  };
   for (const h of hosts) if (h.slurm !== null) counts[h.slurm]++;
   return counts;
 }

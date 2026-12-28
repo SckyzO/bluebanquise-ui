@@ -744,7 +744,7 @@ describe('the rack scenario', () => {
       const c130 = () => source.getSnapshot().hosts.find((h) => h.name === 'c130')!;
       const nodeDown = () =>
         source.getSnapshot().alerts.find((a) => a.name === 'NodeDown' && a.host === 'c130');
-      expect(c130()).toMatchObject({ power: 'bmc', slurm: 'down', packs: { slurm: 'error' } });
+      expect(c130()).toMatchObject({ power: 'bmc', slurm: 'resuming', packs: { slurm: 'error' } });
       expect(nodeDown()?.state).toBe('firing');
       expect(nodeExporterMetrics(world, 'c130')).toBeNull();
       // Slurm's SlurmdTimeout, 300 s, sets it down again.
@@ -766,7 +766,7 @@ describe('the rack scenario', () => {
       }
       for (const name of ['c129', 'c160']) expect(host(name).slurm).not.toMatch(/drain|down/);
       // Resumed, c145 is idle* (not responding) until Slurm's SlurmdTimeout, 300 s, sets it down.
-      expect(host('c145')).toMatchObject({ slurm: 'down', slurmReason: '' });
+      expect(host('c145')).toMatchObject({ slurm: 'resuming', slurmReason: '' });
       vi.advanceTimersByTime(300_000);
       expect(host('c145')).toMatchObject({ slurm: 'down', slurmReason: 'Not responding' });
       for (const name of ['c129', 'c160']) expect(host(name).slurm).not.toMatch(/drain|down/);
