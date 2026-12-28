@@ -4,9 +4,11 @@
 // only that. All its state lives in the world, so Reset cluster rebuilds it. It draws no random
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
+import { checksOfError } from '../data/checks';
 import type { ActionJob } from '../data/model';
 import { ownReason } from '../data/normalize/slurmNodes';
 import { drainFrom, type PlanInput } from '../data/plans';
+import { RECORD_WINDOW_MS } from '../data/production';
 import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
 import { NO_FIELDS } from '../store/entries';
 import { StoreError } from '../store/errors';
@@ -118,21 +120,42 @@ function sendToSlurm(
   );
 }
 
-// A node back from its probe: every check passes, and no error is latched.
-const passes = (h: SimHost) => Object.keys(h.sup.failed).length === 0 && !h.sup.latched;
+// Whether an error of this outage, or of the days before it, names a probe that the last pass could
+// not check: nothing says that its fault is over. The rule of the host's page (data/production.ts).
+function awaitsCheck(w: World, h: SimHost): boolean {
+  const { notChecked, maintenance } = h.sup;
+  if (Object.keys(notChecked).length === 0) return false;
+  const from = (maintenance?.since ?? w.now) - RECORD_WINDOW_MS;
+  return w.events.some(
+    (e) =>
+      e.host === h.inv.name &&
+      e.src === 'supervision' &&
+      e.kind === 'Error' &&
+      e.ts >= from &&
+      checksOfError(e.text).some((id) => id in notChecked)
+  );
+}
+
+// A node back from its probe: no check fails, one passes at least, and no error is latched, nor one
+// left to check again.
+const passes = (w: World, h: SimHost) =>
+  Object.keys(h.sup.failed).length === 0 &&
+  Object.keys(h.sup.notChecked).length < h.checks.probes.length &&
+  !h.sup.latched &&
+  !awaitsCheck(w, h);
 
 // What a step reads of a host: its maintenance, its drain reason and whether its checks pass.
-function planNode(h: SimHost): PlanNode {
+function planNode(w: World, h: SimHost): PlanNode {
   return {
     maintenance: h.sup.maintenance,
     // A node the plan drained is still its own once Slurm no longer hears it.
     drain: h.slurm?.drain === true ? ownReason(h.slurm.reason) : null,
-    passes: passes(h),
+    passes: passes(w, h),
   };
 }
 
 // The world's nodes as a step reads them, each read off its host when asked.
-const nodesOf = (w: World) => (name: string) => planNode(host(w, name));
+const nodesOf = (w: World) => (name: string) => planNode(w, host(w, name));
 
 // The drain: the plan's Slurm nodes, as bbui.
 function drainStep(w: World, plan: SimPlan): void {
@@ -179,7 +202,9 @@ function startStep(w: World, plan: SimPlan): void {
 // and the plan's drain have ended. A node whose probe was refused fails.
 function endStep(w: World, plan: SimPlan): void {
   const failures: Failures = new Map();
-  const probed = plan.maintained.filter((name) => inPlanMaintenance(planNode(host(w, name)), plan));
+  const probed = plan.maintained.filter((name) =>
+    inPlanMaintenance(planNode(w, host(w, name)), plan)
+  );
   plan.probeJob = send(probed, (names) => probe(w, names, PLAN_USER), failures).job?.id ?? null;
   plan.failed.push(...failedOn(failures));
   returnWhenIdle(w, plan, failures);

@@ -4,6 +4,7 @@ import { wholeDetail } from '../../data/fixtures/hosts';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
+import { NODE_TEMPERATURE } from '../../data/promql';
 import { DataSourceProvider } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { Probes } from './Probes';
@@ -122,6 +123,7 @@ describe('Probes', () => {
       'ssh_check_fs_usage / 95',
       'ssh',
       'check_bmc',
+      `check_prometheus@node_temperature '${NODE_TEMPERATURE}' above 95`,
       'ssh_check_dmesg_errors crit',
       'ssh_check_gpu_nvidia 85',
       'ssh_check_pcie_aer_errors',
@@ -153,7 +155,7 @@ describe('Probes', () => {
         'Matches the inventory',
         'BMC answers',
         'SSH reachable',
-        'Disk health (SMART)',
+        'Node temperature',
       ]);
       // The words of the others are Cosmos's.
       for (const [i, word] of ['Critical', 'Not checked', 'Unknown', 'OK'].entries()) {
@@ -191,7 +193,7 @@ describe('Probes', () => {
   });
 
   it('says how many checks come from how many groups', () => {
-    expect(renderProbes('g042')).toHaveTextContent(/, 10 checks from 4 groups/);
+    expect(renderProbes('g042')).toHaveTextContent(/, 11 checks from 4 groups/);
   });
 
   it('a single group reads "from 1 group"', () => {
@@ -201,7 +203,7 @@ describe('Probes', () => {
       page('g042', { ...supervision, config: { ...config, groups: config.groups.slice(0, 1) } })
     );
     expect(screen.getByRole('region', { name: 'Probes' })).toHaveTextContent(
-      /10 checks from 1 group(?!s)/
+      /11 checks from 1 group(?!s)/
     );
   });
 
@@ -246,6 +248,7 @@ describe('Probes', () => {
       .map((mark) => mark.textContent);
 
   const OF_GPU = [
+    'Node temperature',
     'Kernel errors',
     'NVIDIA GPUs',
     'InfiniBand errors',

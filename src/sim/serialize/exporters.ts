@@ -315,13 +315,17 @@ export function slurmExporterMetrics(w: World): string {
 
 const SUPERVISION_STATES = ['ok', 'error', 'maintenance', 'unknown'] as const;
 
-/** The view of bluebanquise-supervision-exporter: the five metrics of the Supervision README. */
+/**
+ * The view of bluebanquise-supervision-exporter: the five metrics of the Supervision README, and the
+ * one proposed for a probe that could not check, which has no result.
+ */
 export function supervisionExporterMetrics(w: World): string {
   const state: Sample[] = [];
   const latched: Sample[] = [];
   const maintenance: Sample[] = [];
   const last: Sample[] = [];
   const probes: Sample[] = [];
+  const notChecked: Sample[] = [];
   for (const h of w.hosts) {
     const id = { host: h.inv.name, group: h.inv.group };
     const now = supervisionState(h);
@@ -330,7 +334,9 @@ export function supervisionExporterMetrics(w: World): string {
     maintenance.push([id, h.sup.maintenance !== null ? 1 : 0]);
     if (h.sup.probed) last.push([id, Math.floor(h.sup.last / 1000)]);
     for (const p of h.checks.probes) {
-      probes.push([{ ...id, probe: p.id }, h.sup.failed[p.id] !== undefined ? 0 : 1]);
+      const labels = { ...id, probe: p.id };
+      if (p.id in h.sup.notChecked) notChecked.push([labels, 1]);
+      else probes.push([labels, p.id in h.sup.failed ? 0 : 1]);
     }
   }
   return text([
@@ -363,6 +369,12 @@ export function supervisionExporterMetrics(w: World): string {
       'A probe passed in the last pass.',
       'gauge',
       probes
+    ),
+    family(
+      'bluebanquise_supervision_probe_not_checked',
+      'A probe could not check in the last pass.',
+      'gauge',
+      notChecked
     ),
   ]);
 }

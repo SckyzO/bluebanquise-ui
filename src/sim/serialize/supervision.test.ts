@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { NODE_TEMPERATURE } from '../../data/promql';
 import { probePass } from '../supervision';
-import { createWorld, host } from '../world';
-import { supervisionConfig, supervisionGroups, supervisionHost } from './supervision';
+import { createWorld, host, stopPrometheus } from '../world';
+import {
+  supervisionConfig,
+  supervisionGroups,
+  supervisionHost,
+  supervisionHosts,
+  supervisionSummary,
+} from './supervision';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const ON_FAIL =
@@ -28,6 +35,7 @@ describe('supervisionConfig', () => {
         },
         ssh_check_services: from('fn_gpu', 'sshd,slurmd,nvidia-persistenced'),
         ssh_check_gpu_nvidia: from('fn_gpu', '85'),
+        'check_prometheus@node_temperature': from('fn_gpu', `'${NODE_TEMPERATURE}' above 95`),
         ssh_check_ib_errors: from('fn_gpu', null),
         check_bmc: from('hw_dell_xe8640', null),
         ssh_check_pcie_aer_errors: from('hw_dell_xe8640', null),
@@ -120,6 +128,53 @@ describe('the drift check of a pass', () => {
       findings: ['kernel differs'],
       stderr: '',
     });
+  });
+});
+
+describe('a probe that could not check', () => {
+  const ID = 'check_prometheus@node_temperature';
+  const silent = () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g001');
+    stopPrometheus(w, true);
+    return { w, h, pass: () => probePass(w, h, w.now) };
+  };
+  const listed = (w: ReturnType<typeof createWorld>) =>
+    supervisionHosts(w).hosts.find(({ host }) => host === 'g001')!;
+  const textOf = (w: ReturnType<typeof createWorld>) =>
+    supervisionSummary(w, supervisionHosts(w), w.now).hosts.g001;
+
+  it('ends with 3 and no error, and is in the lists of the host', () => {
+    const { w, pass } = silent();
+    pass();
+    const { summary, probes } = supervisionHost(w, 'g001');
+    expect(probes!.probes[ID]).toEqual({
+      args: `'${NODE_TEMPERATURE}' above 95`,
+      exit_code: 3,
+      error: false,
+      duration: 0,
+      stdout: '',
+      stderr: 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)',
+    });
+    expect(probes!.failed).toEqual([]);
+    expect(summary).toMatchObject({ state: 'ok', failed: [], not_checked: [ID] });
+    expect(listed(w)).toEqual(summary);
+    expect(textOf(w)).toMatchObject({ state: 'ok', text: 'ok' });
+  });
+
+  it('gives an empty list where every probe was checked', () => {
+    const w = createWorld(NOW);
+    expect(supervisionHosts(w).hosts.every((h) => h.not_checked?.length === 0)).toBe(true);
+    expect(supervisionHost(w, 'c001').summary.not_checked).toEqual([]);
+  });
+
+  it('is what the summary says of a host with nothing else, and not "never probed"', () => {
+    const { w, h, pass } = silent();
+    h.checks = { ...h.checks, probes: h.checks.probes.filter(({ id }) => id === ID) };
+    pass();
+    expect(textOf(w)).toMatchObject({ state: 'unknown', text: '1 not checked' });
+    h.sup.probed = false;
+    expect(textOf(w)).toMatchObject({ state: 'unknown', text: 'never probed' });
   });
 });
 

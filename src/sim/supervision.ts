@@ -6,9 +6,11 @@ import { fold } from '../data/nodeset';
 import type { PackState } from '../data/wire';
 import { validateReason } from '../data/validate';
 import { xidLine } from './gpus';
+import type { SimProbe } from './checks';
 import { audit, startJob } from './jobs';
 import { gpuSample } from './metrics';
 import { powered } from './power';
+import { demoValues } from './promEval';
 import { after, host, pushEvent, type SimHost, type World } from './world';
 
 // The pack API limit for a reason.
@@ -19,12 +21,14 @@ const SSH_FAILED = 'SSH connection to the host failed';
 
 /**
  * The state of a host in the pack (lib/common.py host_summary): maintenance wins, then an error
- * (failed or latched), then never probed.
+ * (failed or latched), then never probed. A pass that could check nothing says nothing either.
  */
 export function supervisionState(h: SimHost): PackState {
   if (h.sup.maintenance !== null) return 'maintenance';
   if (h.sup.latched || Object.keys(h.sup.failed).length > 0) return 'error';
-  return h.sup.probed ? 'ok' : 'unknown';
+  const notChecked = Object.keys(h.sup.notChecked).length;
+  const nothingChecked = notChecked > 0 && notChecked === h.checks.probes.length;
+  return h.sup.probed && !nothingChecked ? 'ok' : 'unknown';
 }
 
 // ─── The probe pass ──────────────────────────────────────────────────────────────
@@ -54,15 +58,36 @@ function hotGpus(w: World, h: SimHost, now: number): string | null {
     : `GPU temperature too high (${hot.join(', ')}, threshold ${max}C)`;
 }
 
-// What fails in a pass, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
+type Outcome = 'failed' | 'notChecked';
+
+// What check_prometheus finds on `h`, null when it passes. A value it cannot have is no failure.
+function askPrometheus(
+  w: World,
+  h: SimHost,
+  { query, above }: NonNullable<SimProbe['onQuery']>,
+  now: number
+): [Outcome, string] | null {
+  if (w.prometheusDown) {
+    return ['notChecked', 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)'];
+  }
+  const { name } = h.inv;
+  const values = demoValues(w, query, now, [h]).get(name);
+  if (values === undefined) return ['notChecked', `No value for ${name} in Prometheus`];
+  const highest = Math.max(...values);
+  return highest > above
+    ? ['failed', `Value too high (${Math.round(highest * 10) / 10}, threshold ${above})`]
+    : null;
+}
+
+// What fails in a pass and what could not be checked, in the order of the pack's "Failed: …" text: the SSH gate, the probes by
 // id, then the drift check. The gate fails when the host has no power (`powered`: off, or lost
 // with its rack), and every via-SSH probe, the drift check included, behind it; check_bmc fails
 // when the BMC does not answer; then the faults of the host. ssh_check_gpu_nvidia fails on an Xid,
 // and stops there, or on a GPU too hot, which its script reads after. A host that boots passes
 // the gate: otherwise a probe during a reset outside maintenance would latch an error and drain the
 // node, and the rack scenario's probe right after its power returns would fail, leaving the rack in
-// error after its acknowledge.
-function failures(w: World, h: SimHost, now: number): Record<string, string> {
+// error after its acknowledge. A probe on a query runs on the management host, whatever the gate says.
+function results(w: World, h: SimHost, now: number): Record<Outcome, Record<string, string>> {
   const name = h.inv.name;
   const sshDown = !powered(h);
   const ids = h.checks.probes.map((p) => p.id);
@@ -72,9 +97,15 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
     ...ids.filter((p) => p === 'drift'),
   ];
   const viaSsh = new Set(h.checks.probes.filter((p) => p.viaSsh).map((p) => p.id));
+  const onQuery = new Map(h.checks.probes.map((p) => [p.id, p.onQuery]));
   const failed: Record<string, string> = {};
+  const notChecked: Record<string, string> = {};
   for (const probe of ordered) {
-    if (probe === 'ssh' && sshDown) {
+    const question = onQuery.get(probe);
+    if (question !== undefined) {
+      const found = askPrometheus(w, h, question, now);
+      if (found !== null) (found[0] === 'failed' ? failed : notChecked)[probe] = found[1];
+    } else if (probe === 'ssh' && sshDown) {
       failed[probe] = SSH_FAILED;
     } else if (viaSsh.has(probe) && sshDown) {
       failed[probe] = `Skipped: ${SSH_FAILED}`;
@@ -88,7 +119,7 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
       if (output !== null) failed[probe] = output;
     }
   }
-  return failed;
+  return { failed, notChecked };
 }
 
 // on_fail of a Slurm node: drain it with the failed probes as the reason, as the pack's command
@@ -113,8 +144,9 @@ function runOnFail(w: World, h: SimHost, probes: string[]): void {
 export type Defer = (ms: number, run: (w: World) => void) => void;
 
 /**
- * Probes a host at `now`; true when every probe passed. A failure on a host in maintenance changes
- * nothing but the probe results. Otherwise a failure writes an Error event, only when the error is
+ * Probes a host at `now`; true when no probe failed. One that could not check is no failure: it
+ * writes nothing, and leaves an error as it was. A failure on a host in maintenance changes nothing
+ * but the probe results. Otherwise a failure writes an Error event, only when the error is
  * not latched yet: it stays latched, whatever the next passes say, until someone acknowledges it.
  * The on_fail it starts is a world timer, or `defer`'s when a scenario step owns the effect.
  */
@@ -124,9 +156,10 @@ export function probePass(
   now: number,
   defer: Defer = (ms, run) => after(w, ms, run)
 ): boolean {
-  const failed = failures(w, h, now);
+  const { failed, notChecked } = results(w, h, now);
   const probes = Object.keys(failed);
   h.sup.failed = failed;
+  h.sup.notChecked = notChecked;
   h.sup.last = now;
   h.sup.probed = true;
   if (probes.length > 0 && !h.sup.latched && h.sup.maintenance === null) {
@@ -287,6 +320,16 @@ export function maintStop(w: World, hosts: string[], reason: string, user: strin
   });
 }
 
+// What the job of a probe says of a host.
+function probeDetail(h: SimHost): string {
+  const failed = Object.keys(h.sup.failed);
+  if (failed.length > 0) return `failed: ${failed.join(', ')}`;
+  const notChecked = Object.keys(h.sup.notChecked).length;
+  if (notChecked === 0) return 'every probe passed';
+  const all = h.checks.probes.length;
+  return `${all - notChecked} of ${all} passed, ${notChecked} not checked`;
+}
+
 /**
  * Probes `hosts` now, as a job: one host takes 2.6 s, a set is probed 4 hosts at a time, a batch
  * every 90 ms. It runs on a host in maintenance too, but never writes an event nor runs on_fail.
@@ -302,10 +345,7 @@ export function probe(w: World, hosts: string[], user: string) {
     parallel: list.length > 1 ? 4 : 1,
     perHost: (h) => {
       const ok = probePass(w, h, w.now);
-      return {
-        ok,
-        detail: ok ? 'every probe passed' : `failed: ${Object.keys(h.sup.failed).join(', ')}`,
-      };
+      return { ok, detail: probeDetail(h) };
     },
   });
   audit(w, {

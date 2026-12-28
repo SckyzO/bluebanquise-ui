@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { filterInput } from '../../app/shortcuts';
 import type { ProbeGroup } from '../../data/model';
+import { NODE_TEMPERATURE } from '../../data/promql';
 import { createSimulatorSource } from '../../sim';
 import { setWindowWidth } from '../../test-window';
 import { GroupsTab, type GroupsView } from './GroupsTab';
@@ -115,6 +116,7 @@ describe('the rows', () => {
       'ssh_check_services sshd,slurmd,nvidia-persistenced',
       'ssh_check_gpu_nvidia 85',
       'ssh_check_ib_errors',
+      `check_prometheus@node_temperature '${NODE_TEMPERATURE}' above 95, runs on the management host`,
     ]);
   });
 

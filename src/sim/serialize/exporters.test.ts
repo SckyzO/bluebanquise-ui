@@ -5,7 +5,8 @@ import { gpuSample, hostSample, sampleMetrics } from '../metrics';
 import { power } from '../operation';
 import { mulberry32 } from '../rng';
 import { STEPS } from '../steps';
-import { advance, createWorld, host, tick, type World } from '../world';
+import { probePass } from '../supervision';
+import { advance, createWorld, host, stopPrometheus, tick, type World } from '../world';
 import { slurmHosts } from './slurm';
 import {
   bmcName,
@@ -479,6 +480,7 @@ describe('slurm_exporter view', () => {
 });
 
 describe('Supervision exporter view', () => {
+  const NOT_CHECKED = 'bluebanquise_supervision_probe_not_checked';
   const w = createWorld(NOW);
   const m = samples(supervisionExporterMetrics(w));
   const state = (h: string, g: string, s: string) =>
@@ -505,6 +507,19 @@ describe('Supervision exporter view', () => {
     const gpuProbe =
       'bluebanquise_supervision_probe_ok{host="g042",group="fn_gpu",probe="ssh_check_gpu_nvidia"}';
     expect(m.get(gpuProbe)).toBe(1);
+  });
+
+  it('gives no result for a probe that was not checked, and says so of that probe alone', () => {
+    const silent = createWorld(NOW);
+    stopPrometheus(silent, true);
+    probePass(silent, host(silent, 'g042'), NOW);
+    const text = supervisionExporterMetrics(silent);
+    const labels = 'host="g042",group="fn_gpu",probe="check_prometheus@node_temperature"';
+    expect(samples(text).has(`bluebanquise_supervision_probe_ok{${labels}}`)).toBe(false);
+    expect(text.split('\n').filter((l) => l.startsWith(`${NOT_CHECKED}{`))).toEqual([
+      `${NOT_CHECKED}{${labels}} 1`,
+    ]);
+    expect(supervisionExporterMetrics(w)).not.toContain(NOT_CHECKED);
   });
 
   it('gives the time of the last probe', () => {

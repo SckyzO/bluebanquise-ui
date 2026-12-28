@@ -274,10 +274,10 @@ const gpu: Scenario = {
       },
     },
     {
-      label: 'Probe now: every probe passes',
+      label: 'Probe now: no probe fails',
       view: `/hosts/${GPU_HOST}`,
       expect: {
-        text: `Every probe of ${GPU_HOST} passes in Supervision.`,
+        text: `Every probe of ${GPU_HOST} passes in Supervision, or none fails while it still boots: its temperature is then not checked.`,
       },
       run: ({ run }) => {
         run(probeRequest([GPU_HOST]), PRESENTER);

@@ -25,12 +25,14 @@ export function supervisionHosts(w: World): SupervisionHosts {
       maintenance: h.sup.maintenance !== null,
       last_probe: h.sup.probed ? new Date(h.sup.last).toISOString() : null,
       failed: Object.keys(h.sup.failed),
+      not_checked: Object.keys(h.sup.notChecked),
     };
   });
   return { hosts, counts: c };
 }
 
-// bluebanquise-supervision-api contract_host: a host in maintenance or never probed is read now.
+// bluebanquise-supervision-api contract_host: a host in maintenance or never probed is read now. The
+// pack has no "not checked" yet: that text is of a proposal.
 export function supervisionSummary(w: World, list: SupervisionHosts, now: number): SummaryV1 {
   const hosts: SummaryV1['hosts'] = {};
   for (const s of list.hosts) {
@@ -43,7 +45,9 @@ export function supervisionSummary(w: World, list: SupervisionHosts, now: number
             : 'error not acknowledged'
           : s.state === 'maintenance'
             ? 'maintenance'
-            : 'never probed';
+            : s.last_probe === null
+              ? 'never probed'
+              : `${s.not_checked?.length ?? 0} not checked`;
     const asOf =
       s.state === 'maintenance' || s.last_probe === null ? now : Date.parse(s.last_probe);
     hosts[s.host] = { state: s.state, text, url: `hosts/${s.host}`, as_of: seconds(asOf) };
@@ -62,14 +66,15 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
   const iso = (t: number) => new Date(t).toISOString();
   const state = supervisionState(h);
   const result = (probe: string, args: string) => {
-    const output = h.sup.failed[probe];
+    const failed = h.sup.failed[probe];
+    const notChecked = h.sup.notChecked[probe];
     return {
       args,
-      exit_code: output === undefined ? 0 : 1,
-      error: output !== undefined,
+      exit_code: failed !== undefined ? 1 : notChecked !== undefined ? 3 : 0,
+      error: failed !== undefined,
       duration: 0,
       stdout: '',
-      stderr: output ?? '',
+      stderr: failed ?? notChecked ?? '',
     };
   };
   // The SSH gate and the drift check have a field of their own.
@@ -85,6 +90,7 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
       maintenance: h.sup.maintenance !== null,
       last_probe: h.sup.probed ? iso(h.sup.last) : null,
       failed: Object.keys(h.sup.failed),
+      not_checked: Object.keys(h.sup.notChecked),
     },
     maintenance: {
       active: h.sup.maintenance !== null,

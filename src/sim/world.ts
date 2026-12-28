@@ -53,6 +53,8 @@ export interface SimHost {
     last: number;
     /** Probes that failed in the last pass, with their output. */
     failed: Record<string, string>;
+    /** Probes that could not check anything in the last pass, with why. */
+    notChecked: Record<string, string>;
     /** An error not acknowledged yet. */
     latched: boolean;
     maintenance: Maintenance | null;
@@ -240,6 +242,11 @@ export interface World {
   logs: SimLog[];
   /** The series Prometheus holds: bounded rings, see metrics.ts. */
   metrics: MetricStore;
+  /**
+   * Prometheus answers no question: not those of the pages, nor those of the probes. The alerts go on
+   * as they were.
+   */
+  prometheusDown: boolean;
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
 }
@@ -330,6 +337,11 @@ export function freezeOperation(w: World, frozen: boolean): void {
   p.frozen = frozen;
 }
 
+/** Stops Prometheus, or starts it again. */
+export function stopPrometheus(w: World, down: boolean): void {
+  w.prometheusDown = down;
+}
+
 /** A new world at `now`: the inventory in the baseline state. The same seed gives the same world. */
 export const DEFAULT_SEED = 20261211;
 
@@ -350,6 +362,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
         probed: true,
         last: now - int(rand, 20, 1700) * 1000,
         failed: {},
+        notChecked: {},
         latched: false,
         maintenance: null,
       },
@@ -417,6 +430,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
       revision: 0,
     },
     metrics: createMetricStore(hosts),
+    prometheusDown: false,
     timers: [],
   };
   baseline(w, now);
