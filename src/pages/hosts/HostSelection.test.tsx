@@ -88,9 +88,16 @@ const search = (text: string) =>
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 /** "4 selected", or null when there is no bar. */
-const count = () => screen.queryByText(/^\d+ selected$/)?.textContent ?? null;
-const bar = () => within(document.querySelector<HTMLElement>('[data-selection-bar]')!);
-const hidden = () => screen.queryByText(/not in this list$/)?.textContent ?? null;
+const count = () => inBar(/^\d+ selected$/);
+const barBox = () => document.querySelector<HTMLElement>('[data-selection-bar]');
+const bar = () => within(barBox()!);
+const inBar = (text: RegExp) => {
+  const el = barBox();
+  return el && (within(el).queryByText(text)?.textContent ?? null);
+};
+const hidden = () => inBar(/not in this list$/);
+/** What a screen reader is told of the selection, or null with no place to say it. */
+const said = () => screen.queryByRole('status', { name: 'Selected hosts' })?.textContent ?? null;
 /** Picks a value in the filter of a column, and closes it. */
 const filter = (column: string, value: string) => {
   fireEvent.click(button(`Filter ${column}`));
@@ -117,8 +124,11 @@ describe('the boxes of the hosts', () => {
   it('are there on a source that has its store alone', async () => {
     await open({ can: CAN_STORE });
     tick('c145');
-    expect(button('Actions')).toBeEnabled();
     expect(bar().queryByRole('button', { name: 'Power' })).toBeNull();
+    expect(bar().queryByRole('button', { name: 'Probe now' })).toBeNull();
+    fireEvent.click(button('Actions'));
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    expect(screen.getByRole('menuitem', { name: /^Add note…/ })).toBeEnabled();
   });
 
   it.each([
@@ -226,6 +236,26 @@ describe('the bar of the selected hosts', () => {
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
     expect(count()).toBe('4 selected');
     expect(hidden()).toBeNull();
+  });
+});
+
+describe('what a screen reader is told of the selection', () => {
+  it('is how many hosts are selected, and how many of them the list hides', async () => {
+    await open();
+    const status = screen.getByRole('status', { name: 'Selected hosts' });
+    expect(said()).toBe('');
+    // It outlives the bar and the table.
+    expect(barBox()).toBeNull();
+    expect(screen.getByRole('table').parentElement).not.toContainElement(status);
+    tick(...FOUR);
+    expect(said()).toBe('4 selected');
+    search('c0');
+    expect(said()).toBe('4 selected, 2 not in this list');
+    search('');
+    expect(said()).toBe('4 selected');
+    fireEvent.click(button('Clear'));
+    expect(said()).toBe('');
+    expect(screen.getByRole('status', { name: 'Selected hosts' })).toBe(status);
   });
 });
 
@@ -361,7 +391,7 @@ describe('an action on the selected hosts', () => {
     fireEvent.click(screen.getByText('Pick a group'));
     await act(async () => refuse(new Error('The groups are away.')));
     expect(screen.getByText('The groups are away.')).toBeInTheDocument();
-    expect(screen.queryByText('1 selected')).toBeNull();
+    expect(count()).toBeNull();
     const dialog = screen.getByRole('dialog', { name: 'Drain c001' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();

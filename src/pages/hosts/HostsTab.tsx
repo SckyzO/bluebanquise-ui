@@ -291,6 +291,11 @@ export function HostsTab({
           </div>
         )}
       </div>
+      {/* The bar comes, changes and goes with no word to a screen reader. */}
+      <p role="status" aria-label="Selected hosts" className="sr-only">
+        {selectedHosts.length > 0 &&
+          `${selectedHosts.length} selected${hidden > 0 ? `, ${hidden} not in this list` : ''}`}
+      </p>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
       {/* The banner says that its last data shows: true of its column, not of the state. */}
       {leftOut !== null && waitingHosts === null && (

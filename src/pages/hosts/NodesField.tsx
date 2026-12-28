@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { Snapshot } from '../../data/model';
 import { fold, readNodeset } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
+import { inInventory, parseNodesParam } from './hostRows';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectListRead = (s: Snapshot) => s.reads.inventory.asOf !== null;
@@ -18,11 +19,11 @@ const shorten = (reason: string) =>
     word.length <= SAID_MAX ? word : `${word.slice(0, SAID_MAX)}…${word.endsWith('"') ? '"' : ''}`
   );
 
-function missingText(missing: string[]): string {
-  const all = fold(missing);
-  return all.length <= SAID_MAX || missing.length <= NAMED
+function namesText(names: string[]): string {
+  const all = fold(names);
+  return all.length <= SAID_MAX || names.length <= NAMED
     ? all
-    : `${fold(missing.slice(0, NAMED))} and ${missing.length - NAMED} more`;
+    : `${fold(names.slice(0, NAMED))} and ${names.length - NAMED} more`;
 }
 
 /** Why the list cannot be filtered on this set. `known` is null before the host list is read. */
@@ -33,15 +34,23 @@ function problemOf(
   if ('error' in read) return shorten(read.error);
   if (known === null) return undefined;
   const missing = [...new Set(read.hosts)].filter((name) => !known.has(name));
-  return missing.length === 0
-    ? undefined
-    : shorten(`Not in the inventory: ${missingText(missing)}`);
+  return missing.length === 0 ? undefined : shorten(`Not in the inventory: ${namesText(missing)}`);
 }
+
+/** The hosts of a set that the list is filtered on, or null when it filters nothing. */
+function appliedOf(set: string, known: ReadonlySet<string> | null): string[] | null {
+  return known === null ? null : inInventory(parseNodesParam(set), known);
+}
+
+/** `problem`, and the set that still filters the list, which the field no longer shows. */
+const withApplied = (problem: string, applied: string[]) =>
+  `${problem}${problem.endsWith('…') ? '' : '.'} The list still shows ${namesText(applied)}.`;
 
 /**
  * The node set that the list is filtered on. It is applied on Enter and on leaving the field, as a
- * set half typed reads as an error. One that is wrong is kept in the field with the reason under it,
- * and `onChange` is not called; so is a wrong `value`, which a link may carry.
+ * set half typed reads as an error. One that is wrong is kept in the field with the reason under it
+ * and the set that the list still shows, and `onChange` is not called. So is a wrong `value`, which
+ * a link may carry: the list then shows every host.
  */
 export function NodesField({
   value,
@@ -62,7 +71,11 @@ export function NodesField({
   if (field.value !== value) setField({ value, text: value, tried: value });
   // Read apart: a new host list does not read the set again.
   const tried = useMemo(() => readNodeset(field.tried), [field.tried]);
-  const problem = useMemo(() => problemOf(tried, known), [tried, known]);
+  const problem = useMemo(() => {
+    const why = problemOf(tried, known);
+    const applied = why === undefined ? null : appliedOf(value, known);
+    return why !== undefined && applied !== null ? withApplied(why, applied) : why;
+  }, [tried, known, value]);
   const reason = field.text === field.tried ? problem : undefined;
 
   const apply = () => {
@@ -72,8 +85,9 @@ export function NodesField({
   };
 
   return (
-    // The reason may have long words, as a set has no space, and Cosmos draws it with no class of ours.
-    <div className="w-65 wrap-anywhere [&_[id$='-msg']]:line-clamp-3" title={reason}>
+    // The reason may have long words, as a set has no space. It shows whole: what it takes from the
+    // sets is bounded.
+    <div className="w-65 wrap-anywhere" title={reason}>
       <Input
         aria-label="Nodes"
         className="font-mono"

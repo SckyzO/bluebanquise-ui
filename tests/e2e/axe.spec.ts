@@ -85,8 +85,9 @@ for (const viewport of VIEWPORTS) {
             .click();
         }
         await page.getByRole('searchbox').fill('c017');
-        await expect(page.getByText('2 selected')).toBeVisible();
-        await expect(page.getByText('1 not in this list')).toBeVisible();
+        const bar = page.locator('[data-selection-bar]');
+        await expect(bar.getByText('2 selected')).toBeVisible();
+        await expect(bar.getByText('1 not in this list')).toBeVisible();
         await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
         expect(await axeViolations(page)).toEqual([]);
       });

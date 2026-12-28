@@ -75,7 +75,7 @@ test('a viewer has no box to select hosts, and what an operator selected is drop
   await expect(boxes).toHaveCount(51);
   // Its label: the box that Cosmos draws lies over the input.
   await page.getByRole('checkbox', { name: 'Select row c017' }).locator('xpath=..').click();
-  const selected = page.getByText('1 selected');
+  const selected = page.locator('[data-selection-bar]').getByText('1 selected');
   await expect(selected).toBeVisible();
 
   await setRole(page, 'Viewer');

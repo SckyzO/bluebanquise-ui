@@ -1127,6 +1127,15 @@ describe('the Nodes field', () => {
   const enter = () => fireEvent.keyDown(nodesField(), { key: 'Enter' });
   const goBack = () => fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
 
+  /** Takes the focus to the search. */
+  const leave = () => act(() => screen.getByRole('searchbox').focus());
+  /** What a screen reader is told, wherever the focus is. */
+  const said = () =>
+    screen
+      .getAllByRole('status')
+      .filter((el) => el !== location() && el.getAttribute('aria-label') !== 'Selected hosts')
+      .map((el) => el.textContent);
+
   it.each(['operator', 'viewer'] as const)('lists the hosts of its set on Enter, as %s', (role) => {
     renderHosts('/hosts', role);
     type('c[001-032]');
@@ -1165,10 +1174,16 @@ describe('the Nodes field', () => {
   });
 
   it.each([
-    ['does not parse', 'c[001-', '"[" not closed in "c[001-"'],
-    ['names hosts that are not there', 'c[001-003],c[998-999]', 'Not in the inventory: c[998-999]'],
-    ['is too long', `c[${'001,'.repeat(600)}001]`, 'A node set is at most 2048 characters'],
-  ])('says why a set that %s is not applied, and leaves the list as it was', (_, set, reason) => {
+    ['does not parse', 'c[001-', '"[" not closed in "c[001-".'],
+    [
+      'names hosts that are not there',
+      'c[001-003],c[998-999]',
+      'Not in the inventory: c[998-999].',
+    ],
+    ['is too long', `c[${'001,'.repeat(600)}001]`, 'A node set is at most 2048 characters.'],
+    ['is cut in its reason', 'x'.repeat(61), `Not in the inventory: ${'x'.repeat(60)}…`],
+  ])('says why a set that %s is not applied, and leaves the list as it was', (_, set, why) => {
+    const reason = `${why} The list still shows c[001-004].`;
     renderHosts('/hosts?nodes=c[001-004]');
     const before = location().textContent;
     type(set);
@@ -1176,6 +1191,8 @@ describe('the Nodes field', () => {
     enter();
     expect(nodesField()).toBeInvalid();
     expect(nodesField()).toHaveAccessibleDescription(reason);
+    expect(screen.getByTitle(reason)).toContainElement(nodesField());
+    expect(said()).toEqual([reason]);
     expect(nodesField()).toHaveValue(set);
     expect(location().textContent).toBe(before);
     expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003', 'c004']);
@@ -1201,28 +1218,38 @@ describe('the Nodes field', () => {
     expect(location()).toHaveTextContent(/^\/hosts$/);
   });
 
-  /** Takes the focus to the search. */
-  const leave = () => act(() => screen.getByRole('searchbox').focus());
-  /** What a screen reader is told, wherever the focus is. */
-  const said = () =>
-    screen
-      .getAllByRole('status')
-      .filter((el) => el !== location())
-      .map((el) => el.textContent);
-
   it('tells whoever has left it why its set is not applied', () => {
     renderHosts('/hosts?nodes=c[001-004]');
     expect(said()).toEqual(['']);
     nodesField().focus();
     type('c999');
     leave();
-    expect(said()).toEqual(['Not in the inventory: c999']);
+    expect(said()).toEqual(['Not in the inventory: c999. The list still shows c[001-004].']);
     expect(nodesField()).toBeInvalid();
     expect(nodesField()).toHaveValue('c999');
     expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]');
     expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003', 'c004']);
     type('c99');
     expect(said()).toEqual(['']);
+  });
+
+  it('says a long set that the list still shows as short as the missing hosts', () => {
+    const odd = Array.from({ length: 60 }, (_, i) => String(i * 2 + 1).padStart(3, '0'));
+    renderHosts(`/hosts?nodes=c[${odd.join(',')}]`);
+    setNodes('c999');
+    expect(nodesField()).toHaveAccessibleDescription(
+      'Not in the inventory: c999. The list still shows c[001,003,005] and 57 more.'
+    );
+  });
+
+  it.each([
+    ['no set is applied', '/hosts'],
+    ["the address's own set is refused", '/hosts?nodes=c[480-500]'],
+  ])('says nothing of the list when %s', (_, path) => {
+    renderHosts(path);
+    setNodes('c999');
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(nodesField()).toHaveAccessibleDescription('Not in the inventory: c999');
   });
 
   it.each(['c[480-500]', 'c[001-004]'])('writes nothing when left as a link gave it, %s', (set) => {
@@ -1262,7 +1289,6 @@ describe('the Nodes field', () => {
     renderHosts(`/hosts?nodes=${encodeURIComponent(set)}`);
     expect(nodesField()).toHaveAccessibleDescription(reason);
     expect(said()).toEqual([reason]);
-    // Three lines of it may show: the pointer has the rest.
     expect(screen.getByTitle(reason)).toContainElement(nodesField());
   });
 
