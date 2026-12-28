@@ -276,6 +276,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               section,
               input,
               jobs: running,
+              jobsRead: reads.jobs,
               actions,
               paused,
               gpus,

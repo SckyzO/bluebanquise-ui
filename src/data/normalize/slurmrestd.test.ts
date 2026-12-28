@@ -41,10 +41,10 @@ describe('fromSlurmrestd', () => {
   });
 
   it('a start time that is unset or 0 is null', () => {
-    const [resources, requeued] = fromSlurmrestd(jobs).pending;
+    const [resources, begins] = fromSlurmrestd(jobs).pending;
     expect(resources.start).toBeNull();
-    expect(requeued.start).toBeNull();
-    expect(requeued.reason).toBe('Requeued');
-    expect(requeued.submit).toBe(1_794_746_600_000);
+    expect(begins.start).toBeNull();
+    expect(begins.reason).toBe('BeginTime');
+    expect(begins.submit).toBe(1_794_746_600_000);
   });
 });

@@ -1,13 +1,16 @@
 import { SegmentedControl } from '@sckyzo/cosmos-react';
 import { useMemo, useState } from 'react';
+import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
 import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
 import { useWindow } from '../../components/table/widths';
+import { knownJobs } from '../../data/jobsOnHosts';
 import type { SlurmJob, Snapshot } from '../../data/model';
+import { SLURMRESTD } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
 
-const selectJobs = (s: Snapshot) => s.jobs;
+const selectRead = (s: Snapshot) => s.reads.jobs;
 const selectNow = (s: Snapshot) => s.now;
 
 type View = 'running' | 'pending';
@@ -24,12 +27,20 @@ const LABELS = {
 const idOf = (j: SlurmJob) => j.id;
 
 export function Jobs() {
-  const jobs = useSnapshot(selectJobs);
+  const jobs = useSnapshot(knownJobs);
+  const read = useSnapshot(selectRead);
   const now = useSnapshot(selectNow);
   const [view, setView] = useState<View>('running');
   const { roomy } = useWindow();
   const columns = useMemo(() => jobColumns(view, now, !roomy), [view, now, roomy]);
   const phone = useMemo(() => jobPhone(view, now), [view, now]);
+  if (jobs === null) {
+    return (
+      <Panel title="Jobs">
+        <NoDataYet waiting={{ read, source: SLURMRESTD }} />
+      </Panel>
+    );
+  }
   const rows = jobs[view];
   const none = rows.length === 0;
   return (

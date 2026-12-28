@@ -24,6 +24,7 @@ import {
   useTimeZone,
 } from '../../app/time';
 import { useConfig } from '../../config';
+import { knownJobs } from '../../data/jobsOnHosts';
 import type { Alert, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
@@ -54,7 +55,6 @@ const NO_TIME = 'Enter a date and a time.';
 const EVERY = '';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const selectJobs = (s: Snapshot) => s.jobs;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
 const selectNow = (s: Snapshot) => s.now;
@@ -244,7 +244,7 @@ export function SilenceDialog({
   const createButton = useRef<HTMLButtonElement>(null);
   const { sending, storeWrite } = useFormWrite(createButton);
   const inventory = useSnapshot(selectHosts);
-  const jobs = useSnapshot(selectJobs);
+  const jobs = useSnapshot(knownJobs);
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
   const now = useSnapshot(selectNow);

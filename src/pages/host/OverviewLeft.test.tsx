@@ -274,7 +274,7 @@ describe('JobsCard', () => {
   it("draws g042's jobs in a table: Job, Name, User, Partition, CPUs and Runtime, at most three rows", () => {
     const jobs = jobsOn(snap.jobs.running, 'g042');
     expect(jobs.length).toBeGreaterThan(0);
-    render(<JobsCard input={g042} jobs={jobs} now={now} />);
+    render(<JobsCard input={g042} jobs={jobs} read={READ} now={now} />);
     const table = screen.getByRole('table', { name: 'Jobs on g042' });
     expect(
       within(table)
@@ -312,7 +312,7 @@ describe('JobsCard', () => {
       start: null,
       cpus: null,
     };
-    render(<JobsCard input={g042} jobs={[job]} now={now} />);
+    render(<JobsCard input={g042} jobs={[job]} read={READ} now={now} />);
     const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell');
     expect(cells[4]).toHaveTextContent('—');
     expect(cells[5]).toHaveTextContent('—');
@@ -321,7 +321,7 @@ describe('JobsCard', () => {
   it('caps the table at three jobs', () => {
     const base = snap.jobs.running[0]!;
     const jobs = [1, 2, 3, 4].map((id) => ({ ...base, id, start: now - id * 60_000 }));
-    render(<JobsCard input={g042} jobs={jobs} now={now} />);
+    render(<JobsCard input={g042} jobs={jobs} read={READ} now={now} />);
     expect(screen.getAllByRole('row')).toHaveLength(4);
   });
 
@@ -329,14 +329,16 @@ describe('JobsCard', () => {
   it('says why a node just resumed has no job', () => {
     const { detail, ...rest } = hostFixture('c017');
     const host = { ...detail.host, slurm: 'resuming' as const };
-    render(<JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} now={now} />);
+    render(
+      <JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} read={READ} now={now} />
+    );
     expect(
       screen.getByText('No job runs on c017. Waiting for its slurmd to answer.')
     ).toBeInTheDocument();
   });
 
   it('says "No job: c017 is drained, Slurm sends it none." in one line, with no meta', () => {
-    render(<JobsCard input={hostFixture('c017')} jobs={[]} now={now} />);
+    render(<JobsCard input={hostFixture('c017')} jobs={[]} read={READ} now={now} />);
     expect(screen.getByText('No job: c017 is drained, Slurm sends it none.')).toBeInTheDocument();
     expect(screen.queryByText(/^running on/)).toBeNull();
   });
@@ -344,20 +346,22 @@ describe('JobsCard', () => {
   it('says draining, not drained, while Slurm still runs jobs on the node', () => {
     const { detail, ...rest } = hostFixture('c017');
     const host = { ...detail.host, draining: true };
-    render(<JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} now={now} />);
+    render(
+      <JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} read={READ} now={now} />
+    );
     expect(screen.getByText('No job: c017 is draining, Slurm sends it none.')).toBeInTheDocument();
     expect(screen.queryByText(/drained/)).toBeNull();
   });
 
   it("says io01's sentence: not a Slurm node", () => {
-    render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} />);
+    render(<JobsCard input={hostFixture('io01')} jobs={[]} read={READ} now={now} />);
     expect(
       screen.getByText('No job runs on io01. Not a Slurm node: no job runs here.')
     ).toBeInTheDocument();
   });
 
   it('says "No data yet from Slurm", not "Not a Slurm node", when Slurm never answered', () => {
-    render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} now={now} />);
+    render(<JobsCard input={hostFixture('never-slurm')} jobs={[]} read={READ} now={now} />);
     expect(screen.getByText('No job runs on c001. No data yet from Slurm.')).toBeInTheDocument();
     expect(screen.queryByText(/Not a Slurm node/)).toBeNull();
   });
@@ -365,7 +369,7 @@ describe('JobsCard', () => {
   it('gives no last state of a stale Slurm: no fresh data since, not drained', () => {
     const input = hostFixture('stale-slurm');
     expect(input.detail.host.slurm).toBe('drain');
-    render(<JobsCard input={input} jobs={[]} now={now} />);
+    render(<JobsCard input={input} jobs={[]} read={READ} now={now} />);
     expect(
       screen.getByText(/^No job runs on \w+\. No fresh data from Slurm since .+\.$/)
     ).toBeInTheDocument();
@@ -532,6 +536,7 @@ describe('the 2 x 2 block of the Overview', () => {
               input={inputOf(name)}
               known={new Set(['rack', 'hw', 'os'])}
               jobs={[]}
+              jobsRead={READ}
               paused={false}
               onLogbook={() => {}}
               gpus={gpus}

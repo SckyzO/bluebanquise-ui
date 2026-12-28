@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
+import { knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
@@ -46,7 +47,6 @@ interface FormStart {
 }
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const selectJobs = (s: Snapshot) => s.jobs;
 const selectAlerts = (s: Snapshot) => s.alerts;
 const selectSilences = (s: Snapshot) => s.silences;
 
@@ -250,7 +250,7 @@ function ActionForm({
   const [reason, setReason] = useState(start.reason);
   const [typed, setTyped] = useState('');
   const inventory = useSnapshot(selectHosts);
-  const jobs = useSnapshot(selectJobs);
+  const jobs = useSnapshot(knownJobs);
   const alerts = useSnapshot(selectAlerts);
   const silences = useSnapshot(selectSilences);
   const countField = useRef<HTMLInputElement>(null);

@@ -26,24 +26,36 @@ function subject(names: string[], one: string, many: string): string {
   return `${fold(names)} ${names.length === 1 ? one : many}`;
 }
 
+/** What an action's lines are read from. `jobs` is null while nothing has given them (`knownJobs`). */
+type ImpactInput = Pick<Snapshot, 'hosts' | 'alerts' | 'silences'> & {
+  jobs: Snapshot['jobs'] | null;
+};
+
+/** In the place of a count, and of "No job runs", while nothing has given the jobs. */
+const jobsNotKnown = (hosts: string[]) =>
+  `The jobs of ${said(hosts, 'this host', 'these hosts')} are not known.`;
+
 /** "6 running jobs of 4 users", or null when no running job is on the nodes. */
-function jobsText(hosts: string[], s: Pick<Snapshot, 'jobs'>): string | null {
-  const { jobs, users } = jobsOnHosts(s.jobs.running, hosts);
+function jobsText(hosts: string[], running: Snapshot['jobs']['running']): string | null {
+  const { jobs, users } = jobsOnHosts(running, hosts);
   return jobs.length === 0
     ? null
     : `${count(jobs.length, 'running job')} of ${count(users.length, 'user')}`;
 }
 
-function drainLines(hosts: string[], s: Pick<Snapshot, 'hosts' | 'jobs'>): ImpactLine[] {
-  const jobs = jobsText(hosts, s);
+/** The first line of a drain: the jobs that keep running, and that no other starts. */
+function drainText(hosts: string[], jobs: ImpactInput['jobs']): string {
   const where = said(hosts, 'this node', 'these nodes');
-  const lines = [
-    line(
-      jobs === null
-        ? `No job runs on ${where}, and no new job starts on ${said(hosts, 'it', 'them')}.`
-        : `${jobs} ${/^1 /.test(jobs) ? 'keeps' : 'keep'} running. No new job starts on ${where}.`
-    ),
-  ];
+  const them = said(hosts, 'it', 'them');
+  if (jobs === null) return `${jobsNotKnown(hosts)} No new job starts on ${them}.`;
+  const running = jobsText(hosts, jobs.running);
+  return running === null
+    ? `No job runs on ${where}, and no new job starts on ${them}.`
+    : `${running} ${/^1 /.test(running) ? 'keeps' : 'keep'} running. No new job starts on ${where}.`;
+}
+
+function drainLines(hosts: string[], s: Pick<ImpactInput, 'hosts' | 'jobs'>): ImpactLine[] {
+  const lines = [line(drainText(hosts, s.jobs))];
   const idle = inSet(hosts, s)
     .filter((h) => h.slurm === 'idle')
     .map((h) => h.name);
@@ -163,7 +175,7 @@ function expireLines(
 export function impactOf(
   key: NodeActionKey,
   hosts: string[],
-  s: Pick<Snapshot, 'hosts' | 'jobs' | 'alerts' | 'silences'>,
+  s: ImpactInput,
   scope: SilenceScope | null = null
 ): ImpactLine[] {
   const nodes = inSet(hosts, s);
@@ -249,7 +261,8 @@ export function impactOf(
     }
     case 'powerOff':
     case 'powerReset': {
-      const jobs = jobsText(hosts, s);
+      if (s.jobs === null) return [line(jobsNotKnown(hosts))];
+      const jobs = jobsText(hosts, s.jobs.running);
       return [
         line(
           jobs === null

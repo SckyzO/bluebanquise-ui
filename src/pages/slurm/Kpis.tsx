@@ -9,9 +9,11 @@ import {
   Hourglass,
   TriangleAlert,
 } from 'lucide-react';
-import { useContext, useMemo } from 'react';
-import { MissingContext } from '../../app/site';
+import { useMemo } from 'react';
+import { usePartState } from '../../app/site';
+import { knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
+import { noDataText, SLURMRESTD } from '../../data/noData';
 import { useSnapshot } from '../../data/source';
 import { MetricKpi } from '../overview/MetricKpi';
 import { useTile } from '../overview/useTile';
@@ -19,10 +21,24 @@ import { selectNodesState, STALE } from './selectors';
 import { countSlurm } from './stats';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const selectJobs = (s: Snapshot) => s.jobs;
+const selectJobsRead = (s: Snapshot) => s.reads.jobs;
 
 function JobsKpi() {
-  const jobs = useSnapshot(selectJobs);
+  const jobs = useSnapshot(knownJobs);
+  const read = useSnapshot(selectJobsRead);
+  if (usePartState('slurmrestd') !== 'read') {
+    return <KpiCard label="Jobs" icon={Activity} value="Not configured" />;
+  }
+  if (jobs === null) {
+    return (
+      <KpiCard
+        label="Jobs"
+        icon={Activity}
+        value="No data yet"
+        sub={noDataText({ read, source: SLURMRESTD })}
+      />
+    );
+  }
   return (
     <KpiCard
       label="Jobs"
@@ -46,8 +62,6 @@ export function Kpis() {
   const why = waiting ?? notRead ?? (stale ? STALE : null);
   // Amber is for a source that answered and went quiet: no data yet reads neutral.
   const old = none === 'Stale';
-  // Asked here: the grid keeps a cell for a child that draws nothing.
-  const hasJobs = !useContext(MissingContext).includes('slurmrestd');
   return (
     <KpiGrid>
       <KpiCard
@@ -99,7 +113,7 @@ export function Kpis() {
           sub="of the Slurm GPUs"
         />
       )}
-      {hasJobs && <JobsKpi />}
+      <JobsKpi />
     </KpiGrid>
   );
 }

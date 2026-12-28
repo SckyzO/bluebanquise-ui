@@ -211,6 +211,30 @@ describe('impactOf', () => {
     ]);
   });
 
+  it.each<[NodeActionKey, string[], string[]]>([
+    ['drain', ['c001'], ['The jobs of this host are not known. No new job starts on it.']],
+    [
+      'drain',
+      ['c001', 'c303'],
+      [
+        'The jobs of these hosts are not known. No new job starts on them.',
+        'c303 is idle: it is drained at once.',
+      ],
+    ],
+    [
+      'takeOut',
+      ['c001'],
+      [
+        'The jobs of this host are not known. No new job starts on it.',
+        'Then maintenance starts if the drain succeeds: the probe loop skips it.',
+      ],
+    ],
+    ['powerOff', ['c001'], ['The jobs of this host are not known.']],
+    ['powerReset', four, ['The jobs of these hosts are not known.']],
+  ])('says of %s on %j that the jobs are not known, not that none runs', (key, names, lines) => {
+    expect(impactOf(key, names, { ...snapshot, jobs: null })).toEqual(lines.map(info));
+  });
+
   it('counts the seeded cluster’s running jobs for every host', () => {
     const s = createSimulatorSource().getSnapshot();
     const names = s.hosts.map((h) => h.name);

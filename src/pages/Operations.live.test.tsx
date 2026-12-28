@@ -9,6 +9,7 @@ import {
   absent,
   ALERTS,
   amAlert,
+  BATCH_JOBS,
   down,
   hang,
   hostDetail,
@@ -953,7 +954,20 @@ describe.each([
         [SUMMARIES.slurm]: absent,
         [SUMMARIES.operation]: absent,
       });
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Jobs', 'Who']);
+      // slurmrestd answers, but no pack says that the host is a Slurm node.
+      expect(columns()).toEqual(['', 'Node', 'Cause', 'Who']);
+      expect(panel()).not.toHaveTextContent(/running job/);
+    });
+
+    it('counts no job before slurmrestd has answered', async () => {
+      const { answers } = await open('/operations?issue=c017', { [BATCH_JOBS]: hang });
+      expect(columns()).not.toContain('Jobs');
+      expect(panel()).not.toHaveTextContent(/running job/);
+      answers[BATCH_JOBS] = () => json({ jobs: [] });
+      // The read that hangs ends after 35 s, and the next one goes 30 s later.
+      await pass(70 * SECOND);
+      expect(columns()).toContain('Jobs');
+      expect(panel()).toHaveTextContent('No running job');
     });
 
     it('does not call a node out of Slurm while Slurm has not answered', async () => {

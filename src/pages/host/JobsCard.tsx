@@ -2,9 +2,13 @@ import { EmptyState, type ColumnDef } from '@sckyzo/cosmos-react';
 import { Briefcase } from 'lucide-react';
 import { useMemo } from 'react';
 import { formatWhen, useTimeZone } from '../../app/time';
+import { NoDataYet } from '../../components/NoDataYet';
+import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
 import { jobColumns, jobPhone } from '../../components/table/jobColumns';
-import type { SlurmJob } from '../../data/model';
+import type { ReadState, SlurmJob } from '../../data/model';
+import { SLURMRESTD } from '../../data/noData';
+import { readRefreshError } from '../../data/refreshError';
 import { SLURM_LOOKS } from '../../data/slurmLooks';
 import { CardMeta, OverviewCard } from './OverviewCard';
 import { dataAt, isStale, noFreshData, type PackInput } from './production';
@@ -89,11 +93,14 @@ function NoJobLine({ input, now }: { input: PackInput; now: number }) {
 export function JobsCard({
   input,
   jobs,
+  read,
   now,
 }: {
   input: PackInput;
   /** The running jobs on the host, newest start first (`createJobsOn`). */
   jobs: SlurmJob[];
+  /** The read that gives `jobs`. */
+  read: ReadState;
   now: number;
 }) {
   const { name } = input.detail.host;
@@ -101,10 +108,16 @@ export function JobsCard({
   const columns = useMemo(() => cardColumns(now), [now]);
   const phone = useMemo(() => jobPhone('host', now), [now]);
   const action = <SectionLink section="jobs">Jobs</SectionLink>;
+  const old = <RefreshError error={readRefreshError(read, SLURMRESTD)} className="mb-1" />;
   if (jobs.length === 0) {
     return (
       <OverviewCard title="Jobs" icon={SECTION_ICONS.jobs} action={action} fill>
-        <NoJobLine input={input} now={now} />
+        {old}
+        {read.asOf === null ? (
+          <NoDataYet waiting={{ read, source: SLURMRESTD }} />
+        ) : (
+          <NoJobLine input={input} now={now} />
+        )}
       </OverviewCard>
     );
   }
@@ -116,6 +129,7 @@ export function JobsCard({
       action={action}
       fill
     >
+      {old}
       <AppTable
         place="card"
         aria-label={`Jobs on ${name}`}

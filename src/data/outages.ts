@@ -1,7 +1,7 @@
 // The sources that have gone quiet, in the words of the banner over every page.
 import { durationWords } from './age';
 import type { ReadFailure, ReadId, ReadState, Snapshot, SourceId } from './model';
-import { STORE_NAME } from './noData';
+import { SLURMRESTD, STORE_NAME } from './noData';
 import { holds, isSilence } from './normalize/parts';
 import { joinNames } from './joinNames';
 import { SOURCE_NAMES } from './sourceNames';
@@ -64,7 +64,7 @@ export function outagesOf({ sources, reads }: Pick<Snapshot, 'sources' | 'reads'
     { name: "The cluster's host list", ...ofReads([reads.inventory]) },
     ...SOURCE_NAMES.map(({ id, name }) => ({ name, ...ofReads(readsOf(id)) })),
     // Not one of `SOURCE_NAMES`, which have a tile each. Never asked, as for a viewer, it says nothing.
-    { name: 'slurmrestd', ...ofReads([reads.jobs]) },
+    { name: SLURMRESTD, ...ofReads([reads.jobs]) },
     { name: STORE_NAME, ...ofReads([reads.board]) },
   ];
   const quiet = all.flatMap(({ name, answered, lastAnswer, failures }) => {

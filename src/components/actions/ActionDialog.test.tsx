@@ -234,6 +234,27 @@ describe('ActionDialog', () => {
     expect(screen.getByRole('dialog', { name: `Resume ${name}` })).toHaveTextContent('Slurm');
   });
 
+  it.each([
+    ['drain', 'The jobs of this host are not known. No new job starts on it.'],
+    ['powerOff', 'The jobs of this host are not known.'],
+  ] as const)('says before %s that the jobs of the host are not known', (key, text) => {
+    const { source, wrap } = dialogSource();
+    const seen = source.getSnapshot();
+    vi.spyOn(source, 'getSnapshot').mockReturnValue({
+      ...seen,
+      reads: { ...seen.reads, jobs: { asOf: null, failure: null } },
+      jobs: { running: [], pending: [] },
+    });
+    render(
+      wrap(
+        <ActionDialog item={itemOf(key, ['c001'])} context={null} prefill="" onClose={() => {}} />
+      )
+    );
+    const impact = screen.getByRole('list', { name: 'Impact' });
+    expect(impact).toHaveTextContent(text);
+    expect(impact).not.toHaveTextContent('No job runs');
+  });
+
   it('the first impact line leads, in a heavier weight; a warning keeps its amber', () => {
     const { source, wrap } = dialogSource();
     const name = source.getSnapshot().hosts.find((h) => h.latched)!.name;
