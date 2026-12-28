@@ -4,11 +4,10 @@
 // only that. All its state lives in the world, so Reset cluster rebuilds it. It draws no random
 // number until a step calls a pack, which draws its job id.
 import { actionName } from '../data/actionNames';
-import { checksOfError } from '../data/checks';
 import type { ActionJob } from '../data/model';
 import { ownReason } from '../data/normalize/slurmNodes';
 import { drainFrom, type PlanInput } from '../data/plans';
-import { RECORD_WINDOW_MS } from '../data/production';
+import { uncheckedErrors } from '../data/production';
 import { checkPlan, checkPlanChange, planConflictError } from '../store/checks';
 import { NO_FIELDS } from '../store/entries';
 import { StoreError } from '../store/errors';
@@ -120,20 +119,19 @@ function sendToSlurm(
   );
 }
 
-// Whether an error of this outage, or of the days before it, names a probe that the last pass could
-// not check: nothing says that its fault is over. The rule of the host's page (data/production.ts).
+// Whether one of its errors holds a node for a probe that the last pass could not check: nothing says
+// that its fault is over. The rule of the host's page.
 function awaitsCheck(w: World, h: SimHost): boolean {
-  const { notChecked, maintenance } = h.sup;
-  if (Object.keys(notChecked).length === 0) return false;
-  const from = (maintenance?.since ?? w.now) - RECORD_WINDOW_MS;
-  return w.events.some(
-    (e) =>
-      e.host === h.inv.name &&
-      e.src === 'supervision' &&
-      e.kind === 'Error' &&
-      e.ts >= from &&
-      checksOfError(e.text).some((id) => id in notChecked)
-  );
+  const notChecked = Object.keys(h.sup.notChecked);
+  if (notChecked.length === 0) return false;
+  const isOut = h.slurm !== null && (h.slurm.drain || h.slurm.down);
+  return uncheckedErrors({
+    events: w.events.filter((e) => e.host === h.inv.name),
+    notChecked,
+    latched: h.sup.latched,
+    outSince: [h.sup.maintenance?.since ?? null, isOut ? h.slurm!.reasonAt : null],
+    now: w.now,
+  }).waits;
 }
 
 // A node back from its probe: no check fails, one passes at least, and no error is latched, nor one

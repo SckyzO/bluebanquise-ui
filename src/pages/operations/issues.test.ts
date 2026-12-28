@@ -1075,6 +1075,22 @@ describe('a held plan', () => {
     ).toEqual([['c066', 'maintenance', 'Plan ended: still fails', 'In maintenance']]);
   });
 
+  it('reads "Plan ended: not checked" when no check fails and one was not checked', () => {
+    const NOT_CHECKED = { notChecked: ['check_prometheus@node_temperature'] };
+    const titled = (over: Partial<Host>) =>
+      titles({
+        hosts: [makeHost('c066', { ...NOT_CHECKED, ...over })],
+        maintenance: { c066: inPlan },
+        board: makeBoard({ plans: [plan()] }),
+      })[0][2];
+    expect(titled({})).toBe('Plan ended: not checked');
+    // An error that nobody acknowledged holds it too.
+    expect(titled({ latched: true })).toBe('Plan ended: still fails');
+    expect(titled({ failed: ['ssh_check_dmesg_errors'] })).toBe(
+      'Plan ended: still fails Kernel errors (dmesg)'
+    );
+  });
+
   it('keeps the reason while the plan runs, and on a maintenance someone started since on a held node', () => {
     const failing = { failed: ['ssh_check_dmesg_errors'] };
     // Running: its nodes are in its maintenance, nothing is held yet.

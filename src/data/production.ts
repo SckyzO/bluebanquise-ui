@@ -79,8 +79,11 @@ export function isStale({ detail, sources, reads }: ProductionInput, pack: PackI
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
+/** The part of an event that says which error it is, or that one was acknowledged. */
+type ErrorEvent = Pick<ClusterEvent, 'ts' | 'src' | 'kind' | 'text'>;
+
 /** When the host's latched error was written: its newest Supervision error, null when none is left. */
-export function latchedAt(events: ClusterEvent[]): number | null {
+export function latchedAt(events: readonly ErrorEvent[]): number | null {
   const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
   return errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
 }
@@ -349,11 +352,51 @@ function hasSlurmStep(input: HostInput): boolean {
 }
 
 /**
- * Whether one of these probes, which the last pass could not check, holds the host: it is in the
- * latched error, or in one from the last `RECORD_WINDOW_MS` before the host was taken out, or since.
- * So does an error that BBUI cannot read, or events that it has not. `hint` names the probes that
- * stopped the host, as far as BBUI can tell: of the latched error, or of one that nobody had
- * acknowledged when the host was taken out. `eventsUnread` when only the events still to come hold it.
+ * What the Supervision events of a host say of its probes that the last pass could not check. One
+ * holds it back when it is in the latched error, or in one from the last `RECORD_WINDOW_MS` before
+ * the host was taken out, or since; so does an error that BBUI cannot read. `stoppedBy` has those
+ * that stopped it, as far as BBUI can tell: of the latched error, or of one that nobody had
+ * acknowledged when the host was taken out. The host's page and the simulated planner share it.
+ */
+export function uncheckedErrors({
+  events,
+  notChecked,
+  latched,
+  outSince,
+  now,
+}: {
+  events: readonly ErrorEvent[];
+  notChecked: readonly string[];
+  latched: boolean;
+  /** When its maintenance began, and when Slurm got its reason: null for one it is not in, or not known. */
+  outSince: readonly (number | null)[];
+  now: number;
+}): { waits: boolean; stoppedBy: string[] } {
+  // The latest that the host can have been taken out: now, when no start is known.
+  const outAt = Math.min(now, ...outSince.filter((t) => t !== null));
+  const own = events.filter((e) => e.src === 'supervision');
+  const newest = latched ? latchedAt(own) : null;
+  const errors = own.filter(
+    (e) => e.kind === 'Error' && (e.ts === newest || e.ts >= outAt - RECORD_WINDOW_MS)
+  );
+  const isOfThisOutage = ({ ts }: ErrorEvent) =>
+    ts === newest ||
+    ts >= outAt ||
+    !own.some((e) => e.kind === 'Acknowledge' && e.ts >= ts && e.ts < outAt);
+  const namedIn = (list: ErrorEvent[]) => {
+    const checks = new Set(list.flatMap((e) => checksOfError(e.text)));
+    return notChecked.filter((id) => checks.has(id));
+  };
+  return {
+    waits: namedIn(errors).length > 0 || errors.some((e) => checksOfError(e.text).length === 0),
+    stoppedBy: namedIn(errors.filter(isOfThisOutage)),
+  };
+}
+
+/**
+ * Whether one of these probes, which the last pass could not check, holds the host
+ * (`uncheckedErrors`). So do events that BBUI has not read: `eventsUnread` when only those still to
+ * come hold it. `hint` names the probes that stopped the host.
  */
 function recheckOf(
   { detail, sources, reads, events, now }: HostInput,
@@ -367,39 +410,25 @@ function recheckOf(
   const held = latched || maintained || drained || isStale({ detail, sources, reads }, 'slurm');
   if (notChecked.length === 0 || !held) return { waits: false };
 
-  // The latest that the host can have been taken out: now, when no start is known.
-  const outAt = Math.min(
+  const { waits, stoppedBy } = uncheckedErrors({
+    events,
+    notChecked: notChecked.map((p) => p.id),
+    latched,
+    outSince: [
+      maintained ? (supervision?.maintenance?.since ?? null) : null,
+      drained ? host.slurmReasonAt : null,
+    ],
     now,
-    (maintained ? supervision?.maintenance?.since : null) ?? now,
-    (drained ? host.slurmReasonAt : null) ?? now
-  );
-  const own = events.filter((e) => e.src === 'supervision');
-  const newest = latched ? latchedAt(own) : null;
-  const errors = own.filter(
-    (e) => e.kind === 'Error' && (e.ts === newest || e.ts >= outAt - RECORD_WINDOW_MS)
-  );
-  const isOfThisOutage = ({ ts }: ClusterEvent) =>
-    ts === newest ||
-    ts >= outAt ||
-    !own.some((e) => e.kind === 'Acknowledge' && e.ts >= ts && e.ts < outAt);
-  const namedIn = (list: ClusterEvent[]) => {
-    const checks = new Set(list.flatMap((e) => checksOfError(e.text)));
-    return notChecked.filter((p) => checks.has(p.id));
-  };
-
-  const stoppedBy = namedIn(errors.filter(isOfThisOutage));
+  });
   if (stoppedBy.length > 0) {
-    const names = joinNames(stoppedBy.map((p) => checkLabel(p.id)));
     const them = stoppedBy.length === 1 ? 'it' : 'them';
     return {
       waits: true,
-      hint: `${names} stopped this host, and the last pass did not check ${them}.`,
+      hint: `${joinNames(stoppedBy.map(checkLabel))} stopped this host, and the last pass did not check ${them}.`,
     };
   }
-  if (namedIn(errors).length > 0 || errors.some((e) => checksOfError(e.text).length === 0)) {
-    return { waits: true };
-  }
-  if (hasOwnEvents(detail)) return { waits: latched && newest === null };
+  if (waits) return { waits };
+  if (hasOwnEvents(detail)) return { waits: latched && latchedAt(events) === null };
   const { asOf, failure } = detail.reads.events;
   return { waits: true, ...(asOf === null && failure === null && { eventsUnread: true }) };
 }

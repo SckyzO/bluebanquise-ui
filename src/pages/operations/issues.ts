@@ -357,7 +357,8 @@ function alsoOf(nodes: Node[]): Item['also'] {
 /**
  * The title of the nodes a plan held at its end (spec section 9): still in its maintenance, signed
  * with its id, and in its `held`. "Plan ended: still fails Kernel errors (dmesg)", by the first
- * check that fails on them, or "Plan ended: still fails" with none failing now. Null for any other
+ * check that fails on them, or "Plan ended: still fails" with none failing now. "Plan ended: not
+ * checked" when the last pass left a probe unchecked and nothing else holds them. Null for any other
  * maintenance: one someone started on a held node since is theirs, and keeps its reason.
  */
 function heldTitle(
@@ -372,9 +373,10 @@ function heldTitle(
   );
   if (plan === undefined) return null;
   const check = nodes.map((n) => n.host.failed.at(0)).find((id) => id !== undefined);
-  return check === undefined
-    ? 'Plan ended: still fails'
-    : `Plan ended: still fails ${checkTitle(check)}`;
+  if (check !== undefined) return `Plan ended: still fails ${checkTitle(check)}`;
+  const isUnchecked =
+    nodes.some((n) => n.host.notChecked.length > 0) && !nodes.some((n) => n.host.latched);
+  return isUnchecked ? 'Plan ended: not checked' : 'Plan ended: still fails';
 }
 
 /**

@@ -341,6 +341,34 @@ describe('the planner', () => {
   );
 
   it(
+    'counts the errors of a node from its drain, as the page of the host does',
+    () => {
+      const w = createWorld(NOW);
+      const window = {
+        drainAt: NOW + HOUR,
+        startsAt: NOW + 4 * HOUR,
+        endsAt: NOW + 6 * HOUR,
+      };
+      const plan = createPlan(w, input({ hosts: ['g001'], ...window }), 'alice');
+      pushEvent(w, {
+        ts: NOW - 7 * DAY + HOUR + MIN,
+        host: 'g001',
+        src: 'supervision',
+        kind: 'Error',
+        text: 'Failed: check_prometheus@node_temperature',
+        user: 'supervision',
+      });
+      to(w, NOW + HOUR + MIN);
+      expect(drained(w, 'g001')).toBe(true);
+      to(w, NOW + 4 * HOUR);
+      stopPrometheus(w, true);
+      for (const at of [0, 1000, 3000]) to(w, NOW + 6 * HOUR + at);
+      expect(plan).toMatchObject({ state: 'held', held: ['g001'] });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
     'a node whose probes could not check anything stays in maintenance',
     () => {
       const w = createWorld(NOW);
