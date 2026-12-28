@@ -220,6 +220,12 @@ describe('the Shell of a live site', () => {
     expect(main()).not.toHaveTextContent('This page needs the Slurm pack.');
   });
 
+  it('opens the logs to an operator of a site with Loki', () => {
+    live(JDOE, '/logs');
+    expect(within(main()).getByRole('heading', { level: 1, name: 'Logs' })).toBeVisible();
+    expect(main()).not.toHaveTextContent('Page not found');
+  });
+
   it('says in a banner that the login is refused, and leaves the rest as it was', () => {
     const { refuse } = live(JDOE, '/slurm');
     expect(screen.queryByRole('alert')).toBeNull();
