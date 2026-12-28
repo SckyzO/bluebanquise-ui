@@ -39,6 +39,8 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
     chmod g+r /etc/bluebanquise/webui/users.yml
     ```
 
+    Do the same for the directory `users.d` beside it and its files, if you have one. If a tool such as Ansible writes these files on your site, make the change there.
+
 3. **Make the two directories of BBUI:** one for its database, which belongs to uid 1000, and one for the files you will give it later.
 
     ```bash

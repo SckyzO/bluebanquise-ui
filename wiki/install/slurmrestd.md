@@ -55,13 +55,14 @@ set -euo pipefail
 file=/etc/bluebanquise-ui/slurmrestd.token
 umask 077
 token=$(/usr/bin/scontrol token username=bbui-reader lifespan=3600)
+[ -n "${token#SLURM_JWT=}" ]
 echo "${token#SLURM_JWT=}" > "$file.new"
 chgrp bbui-token "$file.new"
 chmod 0640 "$file.new"
 mv "$file.new" "$file"
 ```
 
-`command -v scontrol` gives the path of yours: write it in full, since cron looks in few directories. `scontrol token` prints `SLURM_JWT=` before the token, and the script takes it off. Only root and Slurm's own user can ask for the token of another account.
+`command -v scontrol` gives the path of yours: write it in full, since cron looks in few directories. `scontrol token` prints `SLURM_JWT=` before the token, and the script takes it off. If the answer is empty, the script stops and the old token stays. Only root and Slurm's own user can ask for the token of another account.
 
 Run it, and look at the result:
 
@@ -89,17 +90,19 @@ Make the group on BBUI's machine, `mgmt1` here: `--group-add` needs its number t
 #!/bin/bash
 set -euo pipefail
 token=$(/usr/bin/scontrol token username=bbui-reader lifespan=3600)
+[ -n "${token#SLURM_JWT=}" ]
 echo "${token#SLURM_JWT=}" | ssh root@mgmt1.example.org '
   set -e
   umask 077
   file=/etc/bluebanquise-ui/slurmrestd.token
   cat > "$file.new"
+  [ -s "$file.new" ]
   chgrp bbui-token "$file.new"
   chmod 0640 "$file.new"
   mv "$file.new" "$file"'
 ```
 
-root needs an ssh key that works with no password from one machine to the other. Run the script by hand once, then look at the file on `mgmt1`.
+root needs an ssh key that works with no password from one machine to the other. With this key, root of the Slurm machine is also root on `mgmt1`. Run the script by hand once, then look at the file on `mgmt1`.
 
 ## 4. Start BBUI with it
 
