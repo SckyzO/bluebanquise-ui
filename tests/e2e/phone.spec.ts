@@ -130,7 +130,7 @@ const visits: Visit[] = [
     url: '/alerts?tab=rules',
     ready: async (page) => {
       // Exact: the link to its alerts has the name too.
-      const rules = page.getByRole('table', { name: 'Rules' });
+      const rules = page.getByRole('list', { name: 'Rules' });
       await expect(rules.getByText('NodeDown', { exact: true })).toBeVisible();
     },
   },
@@ -221,16 +221,16 @@ test('a source tile shows its summary whole at 390 px', async ({ page }) => {
   expect(cutTitles).toEqual([]);
 });
 
-// The table scrolls in its own box, so the test above does not see an expression that is too wide.
-test('a long expression of the Rules tab wraps in its column at 390 px', async ({ page }) => {
+// A card hides what is too wide for it, so the test above does not see it.
+test('a long expression of the Rules tab wraps in its card at 390 px', async ({ page }) => {
   await page.goto('/alerts?tab=rules&q=HostInstanceFlapping');
-  const measure = page.getByRole('cell', { name: /^changes\(/ });
-  await expect(measure).toBeVisible();
-  const { width, cut, lines } = await measure.evaluate((td) => {
-    const text = td.querySelector('span')!;
+  const rule = page.getByRole('list', { name: 'Rules' }).getByRole('listitem');
+  await expect(rule).toHaveCount(1);
+  const { width, cut, lines } = await rule.getByText(/^changes\(/).evaluate((text) => {
+    const card = text.closest('li')!;
     return {
-      width: td.clientWidth,
-      cut: td.scrollWidth > td.clientWidth,
+      width: card.clientWidth,
+      cut: card.scrollWidth > card.clientWidth,
       lines: text.getClientRects().length,
     };
   });
@@ -368,7 +368,9 @@ test('a long drain reason wraps on the host page at 390 px', async ({ page }) =>
   await shoot(page, 'Operator', 'host-c129-rack-journal');
 });
 
-test('a long drain reason wraps in the items of Operations at 390 px', async ({ page }) => {
+test('a long drain reason is cut in the items of Operations at 390 px, and whole in the panel', async ({
+  page,
+}) => {
   // Power is back and the rack is probed. c129 is acknowledged and not resumed: what is left of it
   // is its state in Slurm, with the reason Supervision drained it for.
   await playRack(page, 4);
@@ -390,10 +392,15 @@ test('a long drain reason wraps in the items of Operations at 390 px', async ({ 
   // The cards of a phone; the table is in the page too, hidden.
   const items = page.getByRole('list', { name: 'Items' });
   const title = /^Slurm: (down|drained), ssh,check_bmc,/;
-  await expectReadIn(items.getByText(title), items);
+  const cut = items.getByText(title);
+  await expect(cut).toBeVisible();
+  expect(await cut.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await scrollWidths(page, WIDTH)).toEqual([]);
   expect(await misfits(page, 'main')).toEqual([]);
   await shoot(page, 'Operator', 'operations-rack');
+  await cut.click();
+  const panel = page.getByRole('dialog');
+  await expectReadIn(panel.getByRole('heading', { name: title }), panel);
 });
 
 /** Goes to `url` in the app: a load would start a new cluster. */
