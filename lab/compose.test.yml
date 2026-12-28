@@ -15,6 +15,9 @@ services:
   # BBUI's database. An override adds to a list: /tmp, which compose.yml gives, stays.
   bbui:
     tmpfs: [/var/lib/bluebanquise-ui:mode=1777]
+    # Grafana does not run here: a test reads the address of the link to its Explore, and no more.
+    environment:
+      BBUI_EXPLORE_URL: http://grafana:3000/explore
 
   runner:
     image: bluebanquise-ui-dev:latest

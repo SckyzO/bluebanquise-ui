@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { expand, fold } from '../../../src/data/nodeset';
+import type { SlurmHosts } from '../../../src/data/wire';
 import { amPost, call, control, HTTP, PASSWORDS } from '../lab';
 
 /** The accounts the browser logs in with. */
@@ -77,6 +79,47 @@ export async function endMaintenance(host: string): Promise<void> {
   });
   if (!res.ok && res.status !== 409) throw new Error(`${path}: ${res.status} ${await res.text()}`);
 }
+
+/**
+ * The last `count` nodes that are in production and that no job of the Slurm pack has named yet:
+ * what a page says of them can only come from the test.
+ */
+export async function unnamedNodes(count: number): Promise<string[]> {
+  const { jobs } = await read<{ jobs: { hosts: string }[] }>('slurm/api/jobs');
+  const named = new Set(jobs.flatMap(({ hosts }) => expand(hosts)));
+  const { hosts } = await read<SlurmHosts>('slurm/api/hosts');
+  const nodes = hosts
+    .filter(({ host, state }) => state === 'ok' && !named.has(host))
+    .map(({ host }) => host);
+  expect(nodes.length).toBeGreaterThanOrEqual(count);
+  return nodes.slice(-count);
+}
+
+/** Drains nodes as jdoe, through Slurm. */
+export const drain = (hosts: string[], reason: string) =>
+  send('slurm/api/drain', { hosts: fold(hosts), reason });
+
+/**
+ * Puts them back in production, and waits until they are. The pack takes a node that is not
+ * drained too, and its job fails.
+ */
+export async function resume(hosts: string[]): Promise<void> {
+  if (hosts.length === 0) return;
+  await send('slurm/api/resume', { hosts: fold(hosts) });
+  const left = async () =>
+    (await read<SlurmHosts>('slurm/api/hosts')).hosts
+      .filter(({ host, state }) => hosts.includes(host) && state !== 'ok')
+      .map(({ host }) => host);
+  await expect.poll(left, { timeout: 20_000 }).toEqual([]);
+}
+
+/** The lines a log viewer draws, those in its view: what each says, and its level. */
+export const drawnLines = (log: Locator) =>
+  log
+    .locator(':scope > div:not([aria-hidden]) > [data-index]')
+    .evaluateAll((rows) =>
+      (rows as HTMLElement[]).map((row) => ({ text: row.textContent, level: row.dataset.level }))
+    );
 
 /** Writes a note on a host in BBUI's store, as jdoe. */
 export const addNote = (host: string, text: string) =>

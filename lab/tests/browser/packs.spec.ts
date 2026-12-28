@@ -1,9 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expand } from '../../../src/data/nodeset';
 import { ownReason } from '../../../src/data/normalize/slurmNodes';
 import { isDrainSilent, slurmOf } from '../../../src/data/normalize/summaries';
 import type { FederatorHosts, SlurmHosts, SupervisionHosts } from '../../../src/data/wire';
-import { AKIM, JDOE, propose, read, send } from './helpers';
+import { AKIM, drain, JDOE, propose, read, resume, unnamedNodes } from './helpers';
 
 // What a live site shows of the packs and the federator, against what the lab's answer.
 
@@ -92,25 +91,16 @@ test.describe('an operator', () => {
   test.describe('far from the zone of Slurm', () => {
     test.use({ timezoneId: 'Asia/Tokyo' });
 
-    let drained: string | null = null;
-    const stateOf = async (name: string) =>
-      (await slurmNodes()).find(({ host }) => host === name)!.state;
-
+    let drained: string[] = [];
     test.afterEach(async () => {
-      if (drained === null) return;
-      await send('slurm/api/resume', { hosts: drained });
-      await expect.poll(() => stateOf(drained!), { timeout: 20_000 }).toBe('ok');
-      drained = null;
+      await resume(drained);
+      drained = [];
     });
 
     test('sees a drain sent to the pack, with its author and its age', async ({ page }) => {
       test.setTimeout(120_000);
-      // A node in production that no job has named yet: its row can only be the drain's.
-      const { jobs } = await read<{ jobs: { hosts: string }[] }>('slurm/api/jobs');
-      const named = new Set(jobs.flatMap(({ hosts }) => expand(hosts)));
-      const node = (await slurmNodes())
-        .filter(({ host, state }) => state === 'ok' && !named.has(host))
-        .at(-1)!.host;
+      const nodes = await unnamedNodes(1);
+      const [node] = nodes as [string];
       await page.goto('');
       const actions = rowsOf(page, 'Recent actions');
       const row = actions.filter({ hasText: node });
@@ -119,10 +109,9 @@ test.describe('an operator', () => {
       await expect(row).toHaveCount(0);
 
       const reason = 'read by the lab test';
-      // Before it is sent: a lost answer must not leave the node drained. The pack accepts the
-      // resume of a node that is not, and its job fails.
-      drained = node;
-      await send('slurm/api/drain', { hosts: node, reason });
+      // Before it is sent: a lost answer must not leave the node drained.
+      drained = nodes;
+      await drain(nodes, reason);
       // The pack's jobs are read every 30 s.
       await expect(row).toHaveCount(1, { timeout: 45_000 });
       await expect(row).toContainText('Slurm: Drain');
@@ -188,6 +177,9 @@ test.describe('a viewer', () => {
     });
     await page.goto('');
     await expect.poll(async () => (await drawn(page)).length).toBe(488);
+    // Each tile of a source is an item of the list.
+    const loki = page.getByRole('listitem').filter({ hasText: /^Loki/ });
+    await expect(loki).toHaveText(/^LokiFor operators only$/);
     await nav(page, 'Hosts');
     await expect(page.getByText(/^488 hosts, \d+ need a look\./)).toBeVisible();
     await expect(column(page, 'Supervision')).toBeVisible();
@@ -197,7 +189,8 @@ test.describe('a viewer', () => {
     for (const pack of ['supervision', 'operation', 'slurm']) {
       await expect.poll(() => answers(pack), { timeout: 45_000 }).toBeGreaterThan(1);
     }
-    const operators = /^\/webui\/(supervision|operation|slurm)\/api\/(hosts|jobs|groups)/;
+    const operators =
+      /^\/webui\/((supervision|operation|slurm)\/api\/(hosts|jobs|groups)|bbui\/relay\/(loki|slurmrestd)\/)/;
     expect(requests.filter((path) => operators.test(path))).toEqual([]);
   });
 });
