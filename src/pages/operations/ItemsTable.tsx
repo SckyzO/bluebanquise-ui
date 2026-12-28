@@ -510,7 +510,9 @@ export function ItemsTable({
         // The card opens the panel, which links to the nodes.
         second: (
           <span title={`${stage} · ${nodes}${count && ` ${count}`} · ${age}${end}`}>
-            {stage} · <span className="font-mono">{nodes}</span>
+            {stage}
+            {row.who.mine && <span className="sr-only">, yours</span>} ·{' '}
+            <span className="font-mono">{nodes}</span>
             {count && ` ${count}`} · {late ? <LateAge ms={ms} config={config} /> : age}
             {end}
           </span>

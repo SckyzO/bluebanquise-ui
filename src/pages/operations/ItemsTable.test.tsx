@@ -595,6 +595,21 @@ describe('ItemsTable', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(26);
   });
 
+  it('on a phone, a card says "yours" where Who does not come to me', () => {
+    setWindowWidth(390);
+    const hosts = expand('c[001-003]');
+    renderTable(
+      rowsOf({
+        items: [makeItem({ hosts })],
+        board: makeBoard({
+          claims: ['alice', 'mlefevre', 'jdoe'].map((by, i) => makeClaim(by, [hosts[i]!], by)),
+        }),
+      })
+    );
+    const card = within(screen.getByRole('list', { name: 'Items' })).getByRole('listitem');
+    expect(card).toHaveTextContent(/Taken, yours · c\[001-003\] \(3\) · .+ and 1 more$/);
+  });
+
   it('on a phone, a row is what is wrong and its button, then its stage, nodes, age and who', () => {
     setWindowWidth(390);
     const { rows, snapshot } = seeded(true);
@@ -605,8 +620,10 @@ describe('ItemsTable', () => {
     expect(card('c330')).toHaveTextContent(
       /^ErrorBMC answers \(bmc\)Detected · c330 · 2 h 12 · nobody\s*Take it$/
     );
-    expect(card('io11')).toHaveTextContent(/Taken · io11 · 7 h · you$/);
-    expect(card('c[211-212]')).toHaveTextContent(/Maintenance · c\[211-212\] \(2\) · 2 h · you$/);
+    expect(card('io11')).toHaveTextContent(/Taken, yours · io11 · 7 h · you$/);
+    expect(card('c[211-212]')).toHaveTextContent(
+      /Maintenance, yours · c\[211-212\] \(2\) · 2 h · you$/
+    );
     expect(card('c088')).toHaveTextContent(/^Fan replaced\s*Back · c088 · 3 h 12 · alice$/);
     // The card opens the panel: its nodes are no link of their own.
     expect(within(card('c330')).queryByRole('link')).toBeNull();
