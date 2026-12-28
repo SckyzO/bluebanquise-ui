@@ -67,7 +67,8 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   // can take BBUI 10 s.
   await expect(banner).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('Showing its last data.')).toBeVisible();
-  await expect(cpu).toContainText('Could not refresh');
+  // The tile asks every 15 s too, at times of its own.
+  await expect(cpu).toContainText('Could not refresh', { timeout: 30_000 });
   await expect(cpu).toContainText(/\d+\.\d %/);
   // Not of what fired before the page opened.
   expect(await told()).toEqual([DURING]);
