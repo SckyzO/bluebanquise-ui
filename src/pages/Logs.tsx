@@ -23,6 +23,7 @@ import { logQueries } from '../data/logql';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { waitingForHosts } from '../data/noData';
+import { isQuiet } from '../data/outages';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
 import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
@@ -132,6 +133,9 @@ export function Logs() {
   if (!isSure && fresh === 0) missed = 'there may be new lines since';
   else if (!isSure && fresh < LOG_QUERY_LIMIT) missed = `at least ${newLines}`;
   else if (!isSure) missed = `more than ${LOG_QUERY_LIMIT} new lines since`;
+  // The banner says when Loki goes silent, before the lines have failed.
+  const { failure } = reads.audit;
+  const isSilent = failure !== null && isQuiet(failure);
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
     oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;
@@ -235,7 +239,9 @@ export function Logs() {
                   `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
                   ? `Stopped, ${missed}.`
-                  : stale === null && 'Following: new lines come in as Loki gets them.'}
+                  : stale === null &&
+                    !isSilent &&
+                    'Following: new lines come in as Loki gets them.'}
               </span>
             )}
             <span>Click a line to open it, and filter on its host from there.</span>

@@ -13,10 +13,8 @@ import {
 } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
-import { knownJobs } from '../../data/jobsOnHosts';
-import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
-import { useSnapshot } from '../../data/source';
+import { selectSnapshot, useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
 import { TypedCount } from '../TypedCount';
 import {
@@ -45,10 +43,6 @@ interface FormStart {
   /** A new form for each start: what was typed in the last one does not carry. */
   n: number;
 }
-
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectSilences = (s: Snapshot) => s.silences;
 
 const COUNT_HINT = `Asked above ${TYPED_COUNT_ABOVE} nodes, for every action.`;
 
@@ -249,10 +243,8 @@ function ActionForm({
   const [hosts, setHosts] = useState(start.hosts);
   const [reason, setReason] = useState(start.reason);
   const [typed, setTyped] = useState('');
-  const inventory = useSnapshot(selectHosts);
-  const jobs = useSnapshot(knownJobs);
-  const alerts = useSnapshot(selectAlerts);
-  const silences = useSnapshot(selectSilences);
+  const snapshot = useSnapshot(selectSnapshot);
+  const { hosts: inventory } = snapshot;
   const countField = useRef<HTMLInputElement>(null);
   const refusedId = useId();
 
@@ -275,7 +267,7 @@ function ActionForm({
   const countOk = typed.trim() === String(hosts.length);
   const ready = error === null && (!asksCount || countOk);
   const batches = batchesOf(key, hosts, order).length;
-  const lines = impactOf(key, hosts, { hosts: inventory, jobs, alerts, silences });
+  const lines = impactOf(key, hosts, snapshot);
 
   const remove = (host: string) => {
     setHosts((now) => now.filter((h) => h !== host));

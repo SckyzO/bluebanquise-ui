@@ -65,7 +65,22 @@ const jobs = [
   job(6, 'dave', 'c[003-004]'),
   job(7, 'erin', 'c900'),
 ];
-const snapshot = { hosts, jobs: { running: jobs, pending: [] }, alerts: [], silences: [] };
+const { sources, reads } = createSimulatorSource().getSnapshot();
+const snapshot = {
+  hosts,
+  jobs: { running: jobs, pending: [] },
+  alerts: [],
+  silences: [],
+  sources,
+  reads,
+};
+const NEVER = { asOf: null, failure: null };
+/** Nothing has given the jobs. */
+const unknown = {
+  ...snapshot,
+  jobs: { running: [], pending: [] },
+  reads: { ...reads, jobs: NEVER },
+};
 const four = ['c001', 'c002', 'c003', 'c004'];
 const info = (text: string) => ({ text, warning: false });
 
@@ -232,7 +247,43 @@ describe('impactOf', () => {
     ['powerOff', ['c001'], ['The jobs of this host are not known.']],
     ['powerReset', four, ['The jobs of these hosts are not known.']],
   ])('says of %s on %j that the jobs are not known, not that none runs', (key, names, lines) => {
-    expect(impactOf(key, names, { ...snapshot, jobs: null })).toEqual(lines.map(info));
+    expect(impactOf(key, names, unknown)).toEqual(lines.map(info));
+  });
+
+  describe('of a host that is not a Slurm node, while the jobs are not known', () => {
+    const withIo01 = { ...unknown, hosts: [...hosts, node('io01', { slurm: null })] };
+    const NOT_KNOWN = 'The jobs of this host are not known.';
+    const said = (names: string[], s: typeof withIo01) =>
+      impactOf('powerOff', names, s).map((l) => l.text);
+
+    it('says that no job runs on it, once Slurm has answered', () => {
+      expect(said(['io01'], withIo01)).toEqual(['No job runs on this node.']);
+    });
+
+    it('says that they are not known beside a Slurm node', () => {
+      expect(said(['c001', 'io01'], withIo01)).toEqual(['The jobs of these hosts are not known.']);
+    });
+
+    it('says that they are not known while nothing tells the Slurm nodes', () => {
+      const unread = { ...withIo01.reads, slurmSummary: NEVER };
+      expect(said(['io01'], { ...withIo01, reads: unread })).toEqual([NOT_KNOWN]);
+    });
+
+    it('says that no job runs on it on a site without the Slurm pack', () => {
+      const failure = {
+        kind: 'absent' as const,
+        message: '',
+        since: 0,
+        count: 2,
+        refusedLogin: false,
+      };
+      const noSlurm = {
+        ...withIo01,
+        reads: { ...withIo01.reads, slurmSummary: { asOf: null, failure } },
+        sources: { ...sources, slurm: { ...sources.slurm, asOf: 0, failure } },
+      };
+      expect(said(['io01'], noSlurm)).toEqual(['No job runs on this node.']);
+    });
   });
 
   it('counts the seeded cluster’s running jobs for every host', () => {

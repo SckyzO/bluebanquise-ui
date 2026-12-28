@@ -37,9 +37,10 @@ import { formatDuration } from '../../data/age';
 import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
-import { noDataText, waitingForStore } from '../../data/noData';
+import { noDataText, SLURMRESTD, waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
+import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot, useSource } from '../../data/source';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
@@ -628,6 +629,10 @@ export function IssuePanel({
                     </span>
                   </p>
                   <RefreshError error={oldDetails(hosts, ops.details)} />
+                  {/* The panel shows the jobs on a site with the Slurm pack alone. */}
+                  {hasSlurm(snapshot) && (
+                    <RefreshError error={readRefreshError(snapshot.reads.jobs, SLURMRESTD)} />
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     {item !== null && !awaited && (
                       <span ref={claimBox} className="contents">

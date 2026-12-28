@@ -43,30 +43,35 @@ const cardColumns = (now: number): ColumnDef<SlurmJob>[] =>
 
 const idOf = (j: SlurmJob) => j.id;
 
-/** Slurm's word for a node it drains: "draining" until the last job ends, as the Slurm tile says. */
-const drainWord = (draining: boolean) => (draining ? 'draining' : 'drained');
+/**
+ * Whether Slurm says that jobs still run on the host, which it drains, as the Slurm tile does: the
+ * list of the jobs may have none, but no line may then say that none runs.
+ */
+const isDraining = (input: PackInput) => input.detail.host.draining && !isStale(input, 'slurm');
 
 /**
  * Why no job runs on the host, past that none does; undefined when there is no more to say. With no
  * fresh Slurm data it gives no last state: it says so, as the Slurm tile does.
  */
 function whyNoJob(input: PackInput, when: (t: number) => string): string | undefined {
-  const { slurm, draining } = input.detail.host;
+  const { slurm } = input.detail.host;
   if (isStale(input, 'slurm')) return noFreshData('slurm', dataAt(input, 'slurm'), when);
   if (slurm === null) return 'Not a Slurm node: no job runs here.';
-  if (slurm === 'drain') return `It is ${drainWord(draining)}: no new job starts.`;
+  if (isDraining(input)) return 'It is draining: no new job starts.';
+  if (slurm === 'drain') return 'It is drained: no new job starts.';
   if (slurm === 'resuming') return `${SLURM_LOOKS.resuming.text}.`;
   return undefined;
 }
 
-/** The empty state of the Jobs section: no job runs on the host, and why. */
+/** The empty state of the Jobs section: no job runs on the host, or none is listed, and why. */
 export function NoJobs({ input, now }: { input: PackInput; now: number }) {
   const timeZone = useTimeZone();
+  const { name } = input.detail.host;
   return (
     <EmptyState
       compact
       icon={Briefcase}
-      title={`No job runs on ${input.detail.host.name}.`}
+      title={isDraining(input) ? `No job listed on ${name}.` : `No job runs on ${name}.`}
       description={whyNoJob(input, (t) => formatWhen(t, now, timeZone))}
     />
   );
@@ -78,11 +83,12 @@ export function NoJobs({ input, now }: { input: PackInput; now: number }) {
  */
 function NoJobLine({ input, now }: { input: PackInput; now: number }) {
   const timeZone = useTimeZone();
-  const { name, slurm, draining } = input.detail.host;
+  const { name, slurm } = input.detail.host;
   const why = whyNoJob(input, (t) => formatWhen(t, now, timeZone));
-  const text =
-    !isStale(input, 'slurm') && slurm === 'drain'
-      ? `No job: ${name} is ${drainWord(draining)}, Slurm sends it none.`
+  const text = isDraining(input)
+    ? `No job listed: ${name} is draining, Slurm sends it none.`
+    : !isStale(input, 'slurm') && slurm === 'drain'
+      ? `No job: ${name} is drained, Slurm sends it none.`
       : why === undefined
         ? `No job runs on ${name}.`
         : `No job runs on ${name}. ${why.endsWith('.') ? why : `${why}.`}`;

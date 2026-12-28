@@ -110,6 +110,8 @@ describe('JobsTab', () => {
         <JobsTab input={{ ...rest, detail: { ...detail, host } }} jobs={[]} read={ANSWERED} />
       </WithSource>
     );
+    // Slurm says that jobs still run on it.
+    expect(screen.getByText('No job listed on c017.')).toBeInTheDocument();
     expect(screen.getByText('It is draining: no new job starts.')).toBeInTheDocument();
     expect(screen.queryByText(/drained/)).toBeNull();
   });

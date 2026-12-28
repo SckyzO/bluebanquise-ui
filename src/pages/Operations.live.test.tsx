@@ -26,6 +26,7 @@ import {
 } from '../live/fixtures/site';
 import slurmHosts from '../live/fixtures/slurm-hosts.json';
 import { API, BOARD, JOURNAL, THREAD } from '../live/fixtures/store';
+import { setWindowWidth } from '../test-window';
 import {
   ALERTMANAGER_DOWN,
   forbidden,
@@ -957,6 +958,29 @@ describe.each([
       // slurmrestd answers, but no pack says that the host is a Slurm node.
       expect(columns()).toEqual(['', 'Node', 'Cause', 'Who']);
       expect(panel()).not.toHaveTextContent(/running job/);
+      act(() => setWindowWidth(390));
+      const cards = within(panel()).getByRole('list', { name: 'Nodes' });
+      expect(cards).toHaveTextContent('c330');
+      expect(cards).not.toHaveTextContent(/\d+ jobs?/);
+    });
+
+    it.each([
+      ['refuses them', forbidden, 'Your account cannot read slurmrestd.'],
+      ['is no longer there', absent, 'slurmrestd answered HTTP 404.'],
+    ])('says that its jobs are old once slurmrestd %s', async (_, answer, why) => {
+      const { answers } = await open('/operations?issue=c017');
+      expect(panel()).not.toHaveTextContent('Could not refresh');
+      answers[BATCH_JOBS] = answer;
+      await pass(62 * SECOND);
+      expect(columns()).toContain('Jobs');
+      expect(within(panel()).getByText(`Could not refresh: ${why}`)).toBeVisible();
+    });
+
+    it('says nothing of a refused slurmrestd whose jobs it does not show', async () => {
+      const { answers } = await open('/operations?issue=c330', { [SUMMARIES.slurm]: absent });
+      answers[BATCH_JOBS] = forbidden;
+      await pass(62 * SECOND);
+      expect(panel()).not.toHaveTextContent('slurmrestd');
     });
 
     it('counts no job before slurmrestd has answered', async () => {

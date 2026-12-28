@@ -349,7 +349,9 @@ describe('JobsCard', () => {
     render(
       <JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} read={READ} now={now} />
     );
-    expect(screen.getByText('No job: c017 is draining, Slurm sends it none.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No job listed: c017 is draining, Slurm sends it none.')
+    ).toBeInTheDocument();
     expect(screen.queryByText(/drained/)).toBeNull();
   });
 
