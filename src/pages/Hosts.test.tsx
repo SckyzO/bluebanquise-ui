@@ -1196,6 +1196,71 @@ describe('the Nodes field', () => {
     expect(location()).toHaveTextContent(/^\/hosts$/);
   });
 
+  /** Takes the focus to the search. */
+  const leave = () => act(() => screen.getByRole('searchbox').focus());
+  /** What a screen reader is told, wherever the focus is. */
+  const said = () =>
+    screen
+      .getAllByRole('status')
+      .filter((el) => el !== location())
+      .map((el) => el.textContent);
+
+  it('tells whoever has left it why its set is not applied', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(said()).toEqual(['']);
+    nodesField().focus();
+    type('c999');
+    leave();
+    expect(said()).toEqual(['Not in the inventory: c999']);
+    expect(nodesField()).toBeInvalid();
+    expect(nodesField()).toHaveValue('c999');
+    expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]');
+    expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003', 'c004']);
+    type('c99');
+    expect(said()).toEqual(['']);
+  });
+
+  it.each(['c[480-500]', 'c[001-004]'])('writes nothing when left as a link gave it, %s', (set) => {
+    renderHosts(`/hosts?nodes=${set}`);
+    nodesField().focus();
+    leave();
+    // Written, it would have its brackets encoded.
+    expect(location()).toHaveTextContent(`/hosts?nodes=${set}`);
+    expect(nodesField()).toHaveValue(set);
+  });
+
+  it('keeps the focus on Enter, whether the set is applied or not', () => {
+    renderHosts();
+    nodesField().focus();
+    for (const set of ['c[001-003]', 'c999', '']) {
+      type(set);
+      enter();
+      expect(nodesField()).toHaveFocus();
+    }
+  });
+
+  it.each([
+    ['many names', '[1-10000]x', 'Not in the inventory: 1x,2x,3x and 9997 more'],
+    [
+      'many numbers',
+      `x[${Array.from({ length: 40 }, (_, i) => i * 2 + 10).join(',')}]`,
+      'Not in the inventory: x[10,12,14] and 37 more',
+    ],
+    ['a long name', 'x'.repeat(2000), `Not in the inventory: ${'x'.repeat(60)}…`],
+    ['a long text', `c[${'1'.repeat(2000)}`, `"[" not closed in "c[${'1'.repeat(57)}…"`],
+    [
+      'a long part',
+      `c[${'x'.repeat(2000)}]`,
+      `"${'x'.repeat(59)}…" is not a number or a range in "c[${'x'.repeat(57)}…"`,
+    ],
+  ])('keeps the reason short for a link with %s', (_, set, reason) => {
+    renderHosts(`/hosts?nodes=${encodeURIComponent(set)}`);
+    expect(nodesField()).toHaveAccessibleDescription(reason);
+    expect(said()).toEqual([reason]);
+    // Three lines of it may show: the pointer has the rest.
+    expect(screen.getByTitle(reason)).toContainElement(nodesField());
+  });
+
   it('takes the place of the tag', () => {
     renderHosts('/hosts?nodes=c[001-004]');
     expect(nodesField()).toHaveValue('c[001-004]');
