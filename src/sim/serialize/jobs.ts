@@ -10,7 +10,9 @@ import { failureSeen } from './proposed';
 const isProbeJob = (j: ActionJob) =>
   j.pack === 'supervision' && j.action === 'probe' && j.hosts.length === 1;
 
-// The job of a probe as today's pack ends it: a probe on a query was neither failed nor not checked.
+// The job of a probe as today's pack ends it, without the probe on a query. One that failed for that
+// probe alone keeps its text, as `failureSeen` does: its state is still failed, and "every probe
+// passed" would contradict it. In maintenance too, where a probe puts no host in error.
 function withoutProposed(j: ActionJob): ActionJob {
   if (j.pack !== 'supervision' || j.action !== 'probe') return j;
   const seen = (detail: string) =>
