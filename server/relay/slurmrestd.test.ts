@@ -401,33 +401,6 @@ describe('the shared answer', () => {
     expect(asked).toHaveLength(2);
   });
 
-  it.each([400, 404, 422, 429, 500, 503])(
-    'is passed on but not kept when it is a %i',
-    async (status) => {
-      answer = (_req, res) => {
-        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end('{"errors":[]}');
-      };
-      const jobs = slurmJobs();
-      for (const got of await Promise.all([jobs(), jobs()])) {
-        expect(got.status).toBe(status);
-        expect(got.type).toBe('application/json; charset=utf-8');
-        expect(text(got)).toBe('{"errors":[]}');
-      }
-      expect(asked).toHaveLength(1);
-      await jobs();
-      expect(asked).toHaveLength(2);
-      expect(logs).toEqual([]);
-    }
-  );
-
-  it('has the bytes of an error as they are', async () => {
-    // A byte order mark, then a byte that is not UTF-8.
-    const bytes = Buffer.from([0xef, 0xbb, 0xbf, 0x7b, 0xe9, 0x7d]);
-    answer = (_req, res) => void res.writeHead(500).end(bytes);
-    expect((await slurmJobs()()).body).toEqual(bytes);
-  });
-
   it('does not stop for a reader who leaves', async () => {
     let give = () => {};
     const arrived = new Promise<void>((resolve) => {
@@ -508,6 +481,29 @@ describe('a failure', () => {
     };
     await shared(slurmJobs(), 502, "refused BBUI's request");
     expect(logs).toEqual([`slurmrestd refused BBUI's request (${status})`]);
+  });
+
+  // slurmrestd can fail while it writes the jobs, and sends those it has with the error.
+  it.each([400, 404, 422, 429, 500, 503])(
+    'is a %i of slurmrestd, and nothing of its body shows',
+    async (status) => {
+      const body = JSON.stringify({ jobs: [job()], errors: [{ error: SECRET }] });
+      answer = (_req, res) => void res.writeHead(status).end(body);
+      await shared(slurmJobs(), status, `gave an unexpected answer (${status})`);
+      expect(logs).toEqual([`slurmrestd gave an unexpected answer (${status})`]);
+    }
+  );
+
+  it('is an error whose body does not end, which is not read', async () => {
+    const left = new Promise<void>((resolve) => {
+      answer = (_req, res) => {
+        res.once('close', resolve);
+        res.writeHead(500).write('{"jobs":[');
+      };
+    });
+    const got = await slurmJobs()();
+    expect(got.status).toBe(500);
+    await left;
   });
 
   it('is a redirect, which would take the token elsewhere', async () => {

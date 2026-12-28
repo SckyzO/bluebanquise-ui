@@ -194,13 +194,20 @@ export function createSlurmJobs(deps: {
       headers: { 'X-SLURM-USER-NAME': user, [TOKEN_HEADER]: token },
       reader: stop,
     });
+    const { status, body } = answer;
+    if (status >= 400) {
+      // The relay's own.
+      if (Buffer.isBuffer(body)) return answer;
+      // slurmrestd's: its body may hold jobs, whole, written before what failed.
+      body.cancel().catch(() => {});
+      const what = `gave an unexpected answer (${status})`;
+      log(`slurmrestd ${what}`);
+      return { ...failed('slurmrestd', 502, what), status };
+    }
     let text: string;
     try {
       // Whole before anyone gets it: several readers cannot share a stream.
-      const whole = new Response(answer.body);
-      // An error goes on byte for byte: text() would drop a byte order mark and change odd bytes.
-      if (answer.status >= 400) return { ...answer, body: Buffer.from(await whole.arrayBuffer()) };
-      text = await whole.text();
+      text = await new Response(body).text();
     } catch (error) {
       // The server stops: the tool did not fail.
       if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
