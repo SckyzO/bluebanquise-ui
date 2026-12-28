@@ -48,6 +48,7 @@ features = [
   "content.code.copy",
   "navigation.tabs",
   "navigation.indexes",
+  "navigation.footer",
 ]
 
 # Follows the system, until the reader picks light or dark.
