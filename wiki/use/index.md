@@ -1,6 +1,6 @@
 # The screens
 
-This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
+This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. Click a picture to see it at full size. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
 
 A live site cannot send actions or plan maintenances yet. It lacks some buttons of these pictures, the Planned tab of Operations, and the tiles "Back in production today" and "Planned, next 7 days". See [what works on a live site](../install/live-site.md).
 
@@ -8,66 +8,66 @@ A live site cannot send actions or plan maintenances yet. It lacks some buttons 
 
 The whole cluster at a glance: how many hosts are OK, what is firing, and a map with one mark per host. The switch above the map shows it by Supervision, power, Slurm or alerts. Operators also see the latest activity.
 
-![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-light.png#only-light)
-![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-dark.png#only-dark)
+[![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-light.png#only-light)](../images/readme/overview-light.png)
+[![The Overview: the hosts that are OK, the firing alerts, the use of the cluster, and what is new since the last visit](../images/readme/overview-dark.png#only-dark)](../images/readme/overview-dark.png)
 
 Lower on the page, the map:
 
-![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)
-![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)
+[![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-light.png#only-light)](../images/shots/map-light.png)
+[![The cluster map, with one mark for each host and the legend of the states](../images/shots/map-dark.png#only-dark)](../images/shots/map-dark.png)
 
 ## Operations
 
 What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it, or "Take over…" when somebody already is. The Journal tab keeps what the team did and wrote, for operators.
 
-![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)
-![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)
+[![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)](../images/readme/operations-light.png)
+[![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)](../images/readme/operations-dark.png)
 
 ## Hosts
 
 Every host, with its state and the reason when it is not OK. Search, filter by state, or type a set such as `c[001-032]` in the Nodes field and press `Enter`. Operators can select several hosts and act on them together.
 
-![The list of hosts, with the state of each one and the reason](../images/shots/hosts-light.png#only-light)
-![The list of hosts, with the state of each one and the reason](../images/shots/hosts-dark.png#only-dark)
+[![The list of hosts, with the state of each one and the reason](../images/shots/hosts-light.png#only-light)](../images/shots/hosts-light.png)
+[![The list of hosts, with the state of each one and the reason](../images/shots/hosts-dark.png#only-dark)](../images/shots/hosts-dark.png)
 
 ## A host's page
 
 Everything about one host: its probes, charts, jobs, logs, console and journal. When it is out of production, "Back to production" lists the steps left. For [operators](roles.md).
 
-![The page of g042, out of production, with the steps to bring it back](../images/readme/host-light.png#only-light)
-![The page of g042, out of production, with the steps to bring it back](../images/readme/host-dark.png#only-dark)
+[![The page of g042, out of production, with the steps to bring it back](../images/readme/host-light.png#only-light)](../images/readme/host-light.png)
+[![The page of g042, out of production, with the steps to bring it back](../images/readme/host-dark.png#only-dark)](../images/readme/host-dark.png)
 
 ## Slurm
 
 The partitions, the nodes out of production with their reason, and the jobs, running and pending. For [operators](roles.md).
 
-![The Slurm page, with its counters and the partitions](../images/shots/slurm-light.png#only-light)
-![The Slurm page, with its counters and the partitions](../images/shots/slurm-dark.png#only-dark)
+[![The Slurm page, with its counters and the partitions](../images/shots/slurm-light.png#only-light)](../images/shots/slurm-light.png)
+[![The Slurm page, with its counters and the partitions](../images/shots/slurm-dark.png#only-dark)](../images/shots/slurm-dark.png)
 
 ## Alerts
 
 The alerts, grouped by name, and the silences. Click an alert to see its details and the alerts related to it. The Rules tab lists the alert rules that Prometheus runs.
 
-![The Alerts page, with the alerts grouped by name](../images/shots/alerts-light.png#only-light)
-![The Alerts page, with the alerts grouped by name](../images/shots/alerts-dark.png#only-dark)
+[![The Alerts page, with the alerts grouped by name](../images/shots/alerts-light.png#only-light)](../images/shots/alerts-light.png)
+[![The Alerts page, with the alerts grouped by name](../images/shots/alerts-dark.png#only-dark)](../images/shots/alerts-dark.png)
 
 ## Logs
 
 The logs of every host, filtered by host, group, unit, level or text. New lines come in while you watch. For [operators](roles.md), on a site with Loki.
 
-![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)
-![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)
+[![The Logs page, with the filters above the newest lines](../images/shots/logs-light.png#only-light)](../images/shots/logs-light.png)
+[![The Logs page, with the filters above the newest lines](../images/shots/logs-dark.png#only-dark)](../images/shots/logs-dark.png)
 
 ## Profile
 
 Your own preferences: theme, time zone, notifications, keyboard, map style and saved filters. Open it from the user menu, at the top right. This browser keeps them.
 
-![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)
-![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)
+[![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-light.png#only-light)](../images/shots/profile-light.png)
+[![The Profile page, on the Appearance tab, with the themes to choose from](../images/shots/profile-dark.png#only-dark)](../images/shots/profile-dark.png)
 
 ## Settings
 
 The configuration of the site, for [admins](roles.md). You can try changes in the demo. On a live site the page is read only, and the values come from the [configuration](../configure/index.md).
 
-![The Settings page, open as an admin](../images/shots/settings-light.png#only-light)
-![The Settings page, open as an admin](../images/shots/settings-dark.png#only-dark)
+[![The Settings page, open as an admin](../images/shots/settings-light.png#only-light)](../images/shots/settings-light.png)
+[![The Settings page, open as an admin](../images/shots/settings-dark.png#only-dark)](../images/shots/settings-dark.png)

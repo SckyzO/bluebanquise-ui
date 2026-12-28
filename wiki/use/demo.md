@@ -20,8 +20,8 @@ You are `jdoe`, an operator. The user menu, at the top right, switches to anothe
 
 The Director is the panel at the bottom right. It makes things happen on the cluster, one step at a time. Without `?director=1` in the address, `Shift` + `D` opens it.
 
-![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-light.png#only-light)
-![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-dark.png#only-dark)
+[![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-light.png#only-light)](../images/shots/director-light.png)
+[![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-dark.png#only-dark)](../images/shots/director-dark.png)
 
 1. Pick a scenario.
 2. Choose "Start", then "Next step" for each step. "Autoplay" runs them for you, 7 seconds apart.
