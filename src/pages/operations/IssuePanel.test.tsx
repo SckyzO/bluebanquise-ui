@@ -528,23 +528,6 @@ describe('IssuePanel', () => {
       expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are no longer on c145');
     });
 
-    it("I'm done that is refused gives the focus to the button now in its place", async () => {
-      const { world, source, release } = renderHeld();
-      claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
-      await act(async () => void source.store.markRead('alice'));
-      const held = heldAnswer<void>();
-      release.mockReturnValueOnce(held.answer);
-      const done = within(panel()).getByRole('button', { name: "I'm done" });
-      act(() => done.focus());
-      await click(done);
-      // The board of a conflict comes before the refusal.
-      claimHosts(world, RACK, 'alice', true, AT);
-      await act(async () => void source.store.markRead('alice'));
-      expect(done).not.toBeInTheDocument();
-      await act(async () => held.reject(new Error('alice is on c[301-304], not jdoe.')));
-      expect(within(panel()).getByRole('button', { name: 'Take over…' })).toHaveFocus();
-    });
-
     it("I'm done that fails and stays moves no focus, on it or not", async () => {
       const { world, source, release } = renderHeld();
       claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
@@ -558,6 +541,84 @@ describe('IssuePanel', () => {
         expect(focused).toHaveFocus();
       }
       expect(toast.error).toHaveBeenCalledTimes(2);
+    });
+
+    // A write with no clear answer may have been kept: the board says so before the failure, or after.
+    describe.each(['before', 'after'] as const)('a failure whose board comes %s it', (order) => {
+      const play = async (board: () => Promise<void>, failure: () => Promise<void>) => {
+        if (order === 'before') await board();
+        await failure();
+        if (order === 'after') await board();
+      };
+
+      it("Take it that was kept all the same gives the focus to I'm done", async () => {
+        const { world, source, claims } = renderHeld();
+        const take = within(panel()).getByRole('button', { name: 'Take it' });
+        act(() => take.focus());
+        await click(take);
+        await play(
+          async () => {
+            claimHosts(world, RACK, 'jdoe', false, AT);
+            await act(async () => void source.store.markRead('alice'));
+          },
+          () => act(async () => claims[0]!.reject(new Error('No clear answer')))
+        );
+        expect(take).not.toBeInTheDocument();
+        expect(within(panel()).getByRole('button', { name: "I'm done" })).toHaveFocus();
+      });
+
+      it("Take over… that was kept all the same gives the focus to I'm done", async () => {
+        const { world, source, claims } = renderHeld();
+        claimHosts(world, RACK, 'alice', false, AT - HOUR);
+        await act(async () => void source.store.markRead('alice'));
+        const over = within(panel()).getByRole('button', { name: 'Take over…' });
+        act(() => over.focus());
+        await click(over);
+        const ask = screen.getByRole('alertdialog');
+        await click(within(ask).getByRole('button', { name: 'Take over' }));
+        await play(
+          async () => {
+            claimHosts(world, RACK, 'jdoe', true, AT);
+            await act(async () => void source.store.markRead('alice'));
+          },
+          () => act(async () => claims[0]!.reject(new Error('No clear answer')))
+        );
+        expect(within(panel()).getByRole('button', { name: "I'm done" })).toHaveFocus();
+      });
+
+      it("I'm done that is refused gives the focus to Take over…", async () => {
+        const { world, source, release } = renderHeld();
+        claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
+        await act(async () => void source.store.markRead('alice'));
+        const held = heldAnswer<void>();
+        release.mockReturnValueOnce(held.answer);
+        const done = within(panel()).getByRole('button', { name: "I'm done" });
+        act(() => done.focus());
+        await click(done);
+        await play(
+          async () => {
+            claimHosts(world, RACK, 'alice', true, AT);
+            await act(async () => void source.store.markRead('alice'));
+          },
+          () => act(async () => held.reject(new Error('alice is on c[301-304], not jdoe.')))
+        );
+        expect(within(panel()).getByRole('button', { name: 'Take over…' })).toHaveFocus();
+      });
+    });
+
+    it('a claim button that goes takes no focus the user has put elsewhere', async () => {
+      const { world, source } = renderHeld();
+      const search = screen.getByLabelText('Filter nodes, causes, people');
+      for (const focused of [search, null]) {
+        claimHosts(world, RACK, 'alice', true, AT);
+        await act(async () => void source.store.markRead('alice'));
+        act(() => (focused === null ? search.blur() : focused.focus()));
+        claimHosts(world, RACK, 'mlefevre', true, AT);
+        claimHosts(world, RACK, 'jdoe', true, AT);
+        await act(async () => void source.store.markRead('alice'));
+        expect(within(panel()).getByRole('button', { name: "I'm done" })).not.toHaveFocus();
+        expect(document.activeElement).toBe(focused ?? document.body);
+      }
     });
 
     it('Take it takes no focus from the dialog or the field the user went to', async () => {
