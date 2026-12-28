@@ -472,6 +472,16 @@ describe('a site that does not give everything', () => {
 });
 
 describe('a copy', () => {
+  it('leaves its button as wide as it was', async () => {
+    await renderPanel({ probe: 'check_bmc', hosts: ['c001'] });
+    const pressed = button('Copy the lines');
+    const written = pressed.textContent;
+    await click(pressed);
+    expect(pressed).toHaveAccessibleName('Copied');
+    // Both labels are there all along, one over the other: the wider one gives the width.
+    expect(pressed).toHaveTextContent(written);
+  });
+
   it('works over http, where the page has no clipboard', async () => {
     setClipboard(undefined);
     let copied: string | undefined;

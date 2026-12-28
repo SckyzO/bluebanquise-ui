@@ -88,7 +88,21 @@ export function CopyButton({
         onCopy(done);
       }}
     >
-      {copies > 0 ? 'Copied' : label}
+      {/* One over the other: a button that changed its width would move the next one under the pointer. */}
+      <span className="inline-grid justify-items-start">
+        {[label, 'Copied'].map((text, i) => {
+          const shown = copies > 0 === (i === 1);
+          return (
+            <span
+              key={i}
+              aria-hidden={!shown}
+              className={`col-start-1 row-start-1 ${shown ? '' : 'invisible'}`}
+            >
+              {text}
+            </span>
+          );
+        })}
+      </span>
     </Button>
   );
 }
