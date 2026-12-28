@@ -51,7 +51,7 @@ import {
   type StepId,
 } from './production';
 import { StepProgress } from './StepProgress';
-import { STEP_TITLES } from './stepWords';
+import { stepTitle } from './stepWords';
 import { RunLine } from './RunLine';
 import type { RunView } from './useStepRun';
 
@@ -402,7 +402,7 @@ export function TodoCard({
             const lineId = `${reasonBase}-${step.id}`;
             return {
               id: step.id,
-              title: STEP_TITLES[step.id],
+              title: stepTitle(step),
               status:
                 step.state === 'done'
                   ? 'done'

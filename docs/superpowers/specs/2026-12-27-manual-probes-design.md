@@ -16,7 +16,7 @@ The mockup is in `.superpowers/sdd/2026-12-27-manual-probes/shots/` of the batch
 | Order | The panel, then the one-off test, then the help for a script |
 | What Copy gives | Both: the lines to add, and the whole block |
 | The unit of a query | None: the number alone |
-| A probe not checked, and the way back to production | It holds a node back only if it is the one that stopped it |
+| A probe not checked, and the way back to production | It holds a node back only if an error names it: the latched one, or one from the seven days before the node was taken out, or since (decided on 2026-12-28) |
 | The number to type above 16 hosts | Asked too when nothing could be tried |
 
 Decided before, and kept: BBUI shows the lines and the site applies them, #138 will write them; the probe on a Prometheus query is a probe of the pack, proposed to BlueBanquise, which stops a host like any other; a high load and a full memory are normal on nodes that run jobs.
