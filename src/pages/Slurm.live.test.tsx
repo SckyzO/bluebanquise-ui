@@ -436,7 +436,8 @@ describe('a tile with no chart, on a live Slurm page', () => {
       Number(query.get('end')) - Number(query.get('start')) > 30 === (hangs === 'range')
         ? hang(query, signal)
         : flat(0.5)(query, signal);
-    await openLive('/slurm', { [RANGE]: answer });
+    // With Loki or slurmrestd, the two ranges that hang would hold both connections of Prometheus.
+    await openLive('/slurm', { [RANGE]: answer }, 'operator', LIVE_DEFAULTS, []);
     for (const label of LABELS) {
       // The skeleton of a card that loads hides its figure, which stays in the page.
       expect(tile(label).querySelector('[aria-busy="true"]') !== null).toBe(busy);

@@ -132,6 +132,39 @@ describe('an answer', () => {
     });
   });
 
+  describe('of status 400 in plain text', () => {
+    const plain = (text: string, type = 'text/plain; charset=utf-8') =>
+      setup(() => new Response(text, { status: 400, headers: { 'Content-Type': type } }));
+
+    it.each([
+      ['its only line', 'parse error at line 1, col 7: unexpected }\n'],
+      ['its first line', '\r\nparse error at line 1, col 7: unexpected }\r\nmore\n'],
+    ])('gives %s as the message', async (_, text) => {
+      await expect(plain(text).read(ALERTS)).rejects.toMatchObject({
+        kind: 'rejected',
+        message: 'parse error at line 1, col 7: unexpected }',
+      });
+    });
+
+    it('gives 300 characters at most', async () => {
+      await expect(plain('x'.repeat(301)).read(ALERTS)).rejects.toMatchObject({
+        message: 'x'.repeat(300),
+      });
+    });
+
+    it.each([
+      ['a page', '\n<!DOCTYPE HTML><title>400 Bad Request</title>', undefined],
+      ['a page that starts with text', 'Bad Request<br>', 'text/html'],
+      ['blank lines', ' \n\n', undefined],
+      ['JSON with no error', '"bad matcher"', undefined],
+    ])('gives the status alone for %s', async (_, text, type) => {
+      await expect(plain(text, type).read(ALERTS)).rejects.toMatchObject({
+        kind: 'rejected',
+        message: 'Prometheus answered HTTP 400.',
+      });
+    });
+  });
+
   it.each<[string, () => Response]>([
     ['another shape', () => json({ status: 'success' })],
     ['a page', () => new Response('<!doctype html>')],

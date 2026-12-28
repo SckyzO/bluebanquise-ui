@@ -25,3 +25,7 @@ export class ReadError extends Error {
     this.unasked = unasked;
   }
 }
+
+/** What a viewer gets who asks for `what`, which operators alone may read. */
+export const notForViewers = (what: string) =>
+  new ReadError('refused', `Your account cannot read ${what}.`);

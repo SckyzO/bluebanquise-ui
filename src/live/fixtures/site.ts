@@ -3,8 +3,10 @@
 // Supervision says of one host, which is the real pack's (lab/packs/recorded/supervision.real.json).
 import { vi } from 'vitest';
 import { blockageOf, type Blockage } from '../../app/blockage';
+import type { OptionalTool } from '../../app/mode';
 import type { Me, Session } from '../../app/session';
 import { LIVE_DEFAULTS } from '../../config';
+import lokiLines from '../../data/fixtures/loki-query-range.json';
 import type { PackId, Snapshot } from '../../data/model';
 import type {
   AmAlertV2,
@@ -52,6 +54,8 @@ export const PENDING = `${RELAY}prometheus/api/v1/alerts`;
 export const RULES = `${RELAY}prometheus/api/v1/rules`;
 export const QUERY = `${RELAY}prometheus/api/v1/query`;
 export const RANGE = `${RELAY}prometheus/api/v1/query_range`;
+export const LOG_LINES = `${RELAY}loki/loki/api/v1/query_range`;
+export const LOG_UNITS = `${RELAY}loki/loki/api/v1/label/app/values`;
 
 const summaryUrl = (pack: PackId) => `/webui/${pack}/api/summary`;
 export const SUMMARIES: Record<PackId, string> = {
@@ -199,12 +203,14 @@ export const together = (a: PromAlertsResponse, b: PromAlertsResponse): PromAler
  * The site and its source, which reads nothing before someone listens. It answers for any host on
  * the routes of one (`routesOf`) and has BBUI's own `store`, unless `answers` says otherwise. `asked`
  * is every request, in order, without the parameters of a query, and `requests` the same with the
- * time of each and all that is out then. `clock` holds the waits and the ticks of the source.
+ * time of each and all that is out then. `clock` holds the waits and the ticks of the source, and
+ * `tools` is what the site has set up of the optional ones.
  */
 export function liveSite(
   config = LIVE_DEFAULTS,
   clock: Clock = browserClock,
-  store = standInStore()
+  store = standInStore(),
+  tools: ReadonlySet<OptionalTool> = new Set()
 ) {
   const answers: Record<string, Answer> = {
     [HOSTS]: () => json(hosts),
@@ -213,6 +219,8 @@ export function liveSite(
     [PENDING]: () => json(promAlerts),
     [QUERY]: () => json(gpuInventory),
     [RULES]: () => json(rulesAnswer()),
+    [LOG_LINES]: () => json(lokiLines),
+    [LOG_UNITS]: () => json({ status: 'success', data: ['sshd', 'kernel'] }),
     [SUMMARIES.supervision]: () => json(summaryNow('supervision')),
     [SUMMARIES.operation]: () => json(summaryNow('operation')),
     [SUMMARIES.slurm]: () => json(summaryNow('slurm')),
@@ -293,6 +301,7 @@ export function liveSite(
     clock,
     now: time.now,
     hidden,
+    tools,
   });
   return {
     source,

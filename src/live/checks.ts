@@ -1,5 +1,6 @@
 // Whether the body of an answer can be read: what its normalizer reads first, then a trial of it.
 import type { PackId } from '../data/model';
+import type { LokiLabelValues } from '../data/wire';
 
 /** What a body holds under these names, one in the other; undefined when one is missing. */
 const at = (body: unknown, ...names: string[]): unknown =>
@@ -26,11 +27,18 @@ export const isConsole = (body: unknown) =>
   typeof at(body, 'offset') === 'number' &&
   typeof at(body, 'inode') === 'number';
 
-/** An answer of Prometheus' query API with results of this type. */
-export const resultOf = (type: 'vector' | 'matrix') => (body: unknown) =>
+/** An answer of the query API of Prometheus, or of Loki, with results of this type. */
+export const resultOf = (type: 'vector' | 'matrix' | 'streams') => (body: unknown) =>
   at(body, 'status') === 'success' &&
   at(body, 'data', 'resultType') === type &&
   listAt('data', 'result')(body);
+
+/** The values of a label in Loki. */
+export function isLabelValues(body: unknown): body is LokiLabelValues {
+  const data = at(body, 'data');
+  const isList = Array.isArray(data) && data.every((value) => typeof value === 'string');
+  return at(body, 'status') === 'success' && (data === undefined || isList);
+}
 
 /** The summary of this pack, in the version of the contract that BBUI knows. */
 export const summaryOf = (pack: PackId) => (body: unknown) =>

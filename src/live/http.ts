@@ -87,6 +87,17 @@ function errorOf(body: unknown): string | null {
   return typeof error === 'string' && error !== '' ? error : null;
 }
 
+/** How much of a tool's plain text a message holds. */
+const PLAIN_MAX = 300;
+
+/** Loki says what is wrong with a question in plain text: its first line, null for a page. */
+function plainErrorOf(text: string, headers: Headers): string | null {
+  const said = text.trim();
+  const isPage = said.startsWith('<') || headers.get('content-type')?.includes('html');
+  const [first = ''] = said.split(/[\r\n]/, 1);
+  return isPage || first === '' ? null : first.slice(0, PLAIN_MAX);
+}
+
 export function createHttp({
   fetch,
   clock,
@@ -227,7 +238,8 @@ export function createHttp({
       const body = parse(text);
       if (!ok) {
         if (ofBbui && toldBlock(status, body, headers)) throw blockage();
-        const message = errorOf(body) ?? `${name} answered HTTP ${status}.`;
+        const plain = status === 400 && body === undefined ? plainErrorOf(text, headers) : null;
+        const message = errorOf(body) ?? plain ?? `${name} answered HTTP ${status}.`;
         throw new ReadError(kindOf(status), message);
       }
       if (body === undefined || !check(body)) {

@@ -1,6 +1,7 @@
-// The DataSource of a live site. It reads the packs, Alertmanager, Prometheus, the list of hosts and
-// BBUI's own store, the one it writes to; what the other sources give is empty.
+// The DataSource of a live site. It reads the packs, Alertmanager, Prometheus, the list of hosts,
+// the lines of Loki and BBUI's own store, the one it writes to; what the other sources give is empty.
 import type { Hidden } from '../app/hidden';
+import type { OptionalTool } from '../app/mode';
 import { LOGIN_REFUSED, LoginRefused, type Session } from '../app/session';
 import type { Config } from '../config';
 import { createFeed } from '../data/feed';
@@ -17,9 +18,9 @@ import {
 import { addressesOf } from '../data/normalize/federator';
 import { isSilence, NO_PARTS, stateOf, type Part } from '../data/normalize/parts';
 import { isAbsent } from '../data/normalize/summaries';
-import { STORE_NAME } from '../data/noData';
+import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
 import { isSilent } from '../data/packs';
-import { ReadError } from '../data/readError';
+import { notForViewers, ReadError } from '../data/readError';
 import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
@@ -29,6 +30,7 @@ import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
+import { createLoki } from './loki';
 import { createPacks, hostsChanged } from './packs';
 import { createPoller, type Poller } from './poller';
 import { createProbeGroups, createQueries } from './queries';
@@ -61,12 +63,7 @@ const ACT: Actions = {
   expireSilence: refuse,
 };
 
-const notConnected = () => Promise.reject(new Error('Not connected yet'));
-
-const notForViewers = (what: string) =>
-  new ReadError('refused', `Your account cannot read ${what}.`);
-
-// In seconds. Nothing reads Loki yet, and its tile has no age.
+// In seconds. The snapshot has nothing of Loki yet, and its tile has no age.
 const REFRESH: Refresh = {
   alertmanager: ALERTMANAGER_PERIOD_MS / 1000,
   prometheus: PROMETHEUS_PERIOD_MS / 1000,
@@ -105,7 +102,8 @@ const ASLEEP_MS = 30_000;
  * federator have two (packs.ts), and one is left: the alerts and the silences of Alertmanager,
  * which leave together, BBUI's own `/me` and the reads of its store, one at a time (store.ts), take
  * turns on it. The writes, the reads that follow one and the first-seen reports go around that queue
- * of the store: they are few, and short.
+ * of the store: they are few, and short. On a site with Loki or slurmrestd, those two share one of
+ * Prometheus' three.
  */
 const AT_ONCE = 3;
 
@@ -150,6 +148,7 @@ export function createLiveSource({
   clock,
   now,
   hidden,
+  tools,
 }: {
   basePath: string;
   /** Read once, here. */
@@ -161,6 +160,8 @@ export function createLiveSource({
   /** The site's time: it dates the snapshot and the answers. */
   now(): number;
   hidden: Hidden;
+  /** The optional tools that the site has set up. */
+  tools: ReadonlySet<OptionalTool>;
 }): DataSource {
   const rules: AlertRules = {
     labels: config.hosts.labels,
@@ -186,7 +187,7 @@ export function createLiveSource({
       changed,
     });
   const reads = readsOf(basePath, rules);
-  const gate = createGate(AT_ONCE, { together: true });
+  const gate = createGate(tools.size > 0 ? AT_ONCE - 1 : AT_ONCE, { together: true });
   // Before the charts that wait: a page of them would hold the alerts back.
   const fromPrometheus: HttpReader = {
     json: (name, url, check, signal) =>
@@ -627,8 +628,9 @@ export function createLiveSource({
   const mayOperate = () => session.get().role !== 'viewer';
   let operates = mayOperate();
   let blocked = false;
-  /** Aborted when the login is refused, or is a viewer's from now on. */
+  /** Aborted when the login is refused, and for as long as it is a viewer's. */
   let operator = new AbortController();
+  if (!operates) operator.abort();
   /**
    * Asks for `what`, which a viewer may not read: with no request for one. `left` is the reader's own
    * signal, who may go before the answer.
@@ -685,6 +687,21 @@ export function createLiveSource({
     http: packs('supervision'),
     clock,
     read: reads.probeGroups,
+  });
+
+  const loki = createLoki({
+    http,
+    gate: createGate(1, { together: false }),
+    clock,
+    basePath,
+    logs: config.logs,
+    hostsOf(group) {
+      const waiting = waitingForHosts(snapshot.reads);
+      // Not a group with no host, which has no line.
+      if (waiting !== null) throw new ReadError('down', noDataText(waiting));
+      return snapshot.hosts.filter((h) => h.group === group).map((h) => h.name);
+    },
+    operator: () => operator.signal,
   });
 
   /**
@@ -767,8 +784,8 @@ export function createLiveSource({
       return leave;
     },
     tailConsole: (host, onChange) => follow(consoles.tail(host, onChange)),
-    queryLogs: notConnected,
-    queryLogUnits: notConnected,
+    queryLogs: loki.query,
+    queryLogUnits: loki.units,
     tailLogs: () => () => {},
     ...createQueries({ http, basePath, config, signal: over.signal, gate, hasHost }),
     rules: {

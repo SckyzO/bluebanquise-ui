@@ -158,7 +158,7 @@ export async function openLive(
   limit = TestRunner.getCurrentTest()!.context.signal;
   limit.throwIfAborted();
   limit.addEventListener('abort', () => vi.clearAllTimers());
-  const site = liveSite(config);
+  const site = liveSite(config, undefined, undefined, new Set(tools));
   Object.assign(site.answers, { [RANGE]: figures }, first);
   site.become({ user: 'jdoe', role });
   const router = createMemoryRouter(routes, { initialEntries: [path] });

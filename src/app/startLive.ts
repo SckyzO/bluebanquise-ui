@@ -34,6 +34,7 @@ export async function startLive(
   const { send } = httpThrough(globalThis.fetch);
   const writes = createWrites({ send, clock: browserClock });
   const http: HttpWithWrites = { ...httpThrough(fetch), writes };
+  const tools = readTools(document);
   // The reads and the writes end first: one sent after the browser has forgotten the login would
   // open its login window, and the late answer to an earlier one could have it keep the login.
   const logOut = async () => {
@@ -54,11 +55,12 @@ export async function startLive(
       clock: browserClock,
       now: time.now,
       hidden: hiddenTab,
+      tools,
     }),
     director: null,
     session,
     logOut,
     missing: MISSING,
-    tools: readTools(document),
+    tools,
   };
 }

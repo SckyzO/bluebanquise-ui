@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OptionalTool } from '../app/mode';
+import type { Role } from '../app/role';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
@@ -24,6 +26,8 @@ import {
   HOSTS,
   json,
   liveSite,
+  LOG_LINES,
+  LOG_UNITS,
   opened,
   PENDING,
   pending,
@@ -1806,14 +1810,164 @@ describe('a login that is refused', () => {
   });
 });
 
-describe('what the source cannot do yet', () => {
-  it('rejects the logs and the names of their units', async () => {
-    const { source } = liveSite();
-    const { signal } = new AbortController();
-    await expect(source.queryLogs({} as never, signal)).rejects.toThrow('Not connected yet');
-    await expect(source.queryLogUnits(signal)).rejects.toThrow('Not connected yet');
+describe('the logs', () => {
+  const ALL = {
+    host: '',
+    group: '',
+    unit: '',
+    levels: [],
+    contains: '',
+    windowMs: 30 * MINUTE,
+    limit: 1000,
+  };
+  const REFUSED = 'Your account cannot read Loki.';
+  const never = new AbortController().signal;
+  const siteWith = (...tools: OptionalTool[]) =>
+    liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(tools));
+  function openedBy(role: Role, first: Record<string, Answer> = {}, site = siteWith('loki')) {
+    site.become({ user: 'jdoe', role });
+    return opened(first, site);
+  }
+  const asksLoki = (urls: string[]) => urls.filter((url) => url.includes('relay/loki/'));
+
+  it('are read for an operator, with the names of their units', async () => {
+    const { source, urls } = openedBy('operator');
+    const lines = await source.queryLogs(ALL, never);
+    expect(lines.map(({ host, unit }) => [host, unit])).toEqual([
+      ['c017', 'kernel'],
+      ['mg1', 'slurmctld'],
+      ['c017', 'kernel'],
+      ['mg1', 'slurmctld'],
+    ]);
+    expect(await source.queryLogUnits(never)).toEqual(['kernel', 'sshd']);
+    expect(asksLoki(urls())).toEqual([
+      `${LOG_LINES}?query=%7Bjob%3D%22syslog%22%7D&since=1800s&limit=1000`,
+      `${LOG_UNITS}?query=%7Bjob%3D%22syslog%22%7D&since=604800s`,
+    ]);
   });
 
+  it('of a group are those of its hosts, once the host list has answered', async () => {
+    const { source, urls } = openedBy('operator');
+    const group = { ...ALL, group: 'fn_compute' };
+    await expect(source.queryLogs(group, never)).rejects.toThrow(
+      'No answer yet from the host list.'
+    );
+    expect(asksLoki(urls())).toEqual([]);
+    await pass(SECOND);
+    await source.queryLogs(group, never);
+    const [asked] = asksLoki(urls());
+    const names = hosts.hosts.filter((h) => h.group === 'fn_compute').map((h) => h.host);
+    expect(names).toHaveLength(4);
+    expect(new URLSearchParams(asked!.split('?')[1]).get('query')).toBe(
+      `{job="syslog", host=~"${names.join('|')}"}`
+    );
+  });
+
+  it("give Loki's own words for a query it refuses", async () => {
+    const said = 'the query time range exceeds the limit (query length: 1000h, limit: 721h)';
+    const { source } = openedBy('operator', {
+      [LOG_LINES]: () => new Response(`${said}\n`, { status: 400 }),
+    });
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(
+      expect.objectContaining({ kind: 'rejected', message: said })
+    );
+  });
+
+  it('are refused to a viewer, and nothing is sent', async () => {
+    const { source, urls } = openedBy('viewer');
+    await pass(MINUTE);
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(REFUSED);
+    await expect(source.queryLogUnits(never)).rejects.toThrow(REFUSED);
+    expect(asksLoki(urls())).toEqual([]);
+  });
+
+  it("stop with a login that becomes a viewer's, and are back with an operator's", async () => {
+    const { source, answers, become, requests } = openedBy('operator', { [LOG_LINES]: hang });
+    const ended = expect(source.queryLogs(ALL, never)).rejects.toThrow(REFUSED);
+    await pass(SECOND);
+    become({ user: 'jdoe', role: 'viewer' });
+    await ended;
+    await pass(SECOND);
+    expect(requests.at(-1)!.out).not.toContain(LOG_LINES);
+    answers[LOG_LINES] = () =>
+      json({ status: 'success', data: { resultType: 'streams', result: [] } });
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(REFUSED);
+    become({ user: 'jdoe', role: 'operator' });
+    expect(await source.queryLogs(ALL, never)).toEqual([]);
+  });
+
+  it('end when the login is refused', async () => {
+    const { source, session } = openedBy('operator', { [LOG_LINES]: hang });
+    const ended = expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
+    await pass(SECOND);
+    session.refuse();
+    await ended;
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
+  });
+
+  /** Counts the requests out at once to these, none of which answers. */
+  function silent(site: ReturnType<typeof liveSite>, paths: string[]) {
+    let out = 0;
+    let most = 0;
+    for (const path of paths) {
+      site.answers[path] = async (query, signal) => {
+        most = Math.max(most, ++out);
+        try {
+          return await hang(query, signal);
+        } finally {
+          out -= 1;
+        }
+      };
+    }
+    return () => most;
+  }
+  const CHART = { metric: 'cpu', host: 'c017', start: 0, end: MINUTE, stepMs: 5_000 } as const;
+  const OF_PROMETHEUS = [PENDING, QUERY, RANGE, RULES];
+  /** Everything that several pages could ask of Prometheus. */
+  function askPrometheus({ source }: ReturnType<typeof liveSite>) {
+    source.rules.subscribe(() => {});
+    for (let i = 0; i < 6; i++) source.queryRange({ ...CHART, start: i }).catch(() => {});
+  }
+
+  it.each<[number, OptionalTool[]]>([
+    [3, []],
+    [2, ['loki']],
+    [2, ['slurmrestd']],
+    [2, ['loki', 'slurmrestd']],
+  ])('leave Prometheus %i requests at once on a site with %j', async (limit, tools) => {
+    const site = siteWith(...tools);
+    const most = silent(site, OF_PROMETHEUS);
+    openedBy('operator', {}, site);
+    askPrometheus(site);
+    await pass(3 * MINUTE);
+    expect(most()).toBe(limit);
+  });
+
+  it('that hang, with Prometheus and the packs, leave a connection to the alerts', async () => {
+    const site = siteWith('loki');
+    // A browser keeps six connections to a site.
+    const most = silent(site, [
+      ...OF_PROMETHEUS,
+      LOG_LINES,
+      LOG_UNITS,
+      HOSTS,
+      ...Object.values(SUMMARIES),
+    ]);
+    const { source, requests } = openedBy('operator', {}, site);
+    askPrometheus(site);
+    for (const unit of ['', 'sshd', 'kernel']) {
+      source.queryLogs({ ...ALL, unit }, never).catch(() => {});
+    }
+    source.queryLogUnits(never).catch(() => {});
+    await pass(MINUTE);
+    expect(most()).toBe(5);
+    expect(requests.at(-1)!.out).toContain(LOG_LINES);
+    const alertsAt = requests.filter(({ path }) => path === ALERTS).map(({ at }) => at - START);
+    expect(alertsAt).toEqual([0, 10, 20, 30, 40, 50, 60].map((s) => s * SECOND));
+  });
+});
+
+describe('what the source cannot do yet', () => {
   it('gives what the lists say of a host once they answer, and null for one they do not have', async () => {
     const { source, leave } = opened();
     expect(source.hostDetail('c017')).toEqual({ status: 'loading' });
