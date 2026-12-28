@@ -378,6 +378,89 @@ describe('the jobs', () => {
   });
 });
 
+describe('an answer that comes in pieces', () => {
+  // One quote alone: two would leave the brackets in a text even for a reader who ignores escapes.
+  const NAME = '\\ a" é€😀 }]{[ \\';
+  const more = { name: NAME, job_resources: [[1, [{}]], { nodes: [{ cores: ['}'] }] }] };
+  const states = [['RUNNING'], ['COMPLETED'], ['PENDING']];
+  const beside = { meta: { slurm: { version: [{ major: '26' }] } }, warnings: [[SECRET], {}] };
+  const whole = (errors: unknown) =>
+    Buffer.from(
+      JSON.stringify({
+        ...beside,
+        errors,
+        jobs: states.map((job_state) => job({ ...more, job_state })),
+        last_update: { set: true },
+      })
+    );
+  const good = whole([]);
+
+  /** What the reader gets of these pieces. */
+  async function read(...pieces: Uint8Array[]) {
+    const body = ReadableStream.from(pieces);
+    const got = await slurmJobs({ fetch: () => Promise.resolve(new Response(body)) })();
+    return got.status === 200 ? jobsIn(got) : got.status;
+  }
+  const kept = [['RUNNING'], ['PENDING']].map((job_state) => ({
+    ...PAGE_JOB,
+    name: NAME,
+    job_state,
+  }));
+  const bytesOf = (bytes: Buffer) => Array.from(bytes, (_, at) => bytes.subarray(at, at + 1));
+
+  it('is the same wherever it is cut', async () => {
+    for (let at = 0; at <= good.length; at++) {
+      expect(await read(good.subarray(0, at), good.subarray(at)), `cut at ${at}`).toEqual(kept);
+    }
+    expect(await read(...bytesOf(good))).toEqual(kept);
+    expect(logs).toEqual([]);
+  });
+
+  it.each([
+    ['a list', [{ error: '{' }]],
+    ['an object', { error: { a: 1 } }],
+  ])('has its errors seen in %s wherever it is cut', async (_name, errors) => {
+    const bad = whole(errors);
+    for (let at = 0; at <= bad.length; at++) {
+      expect(await read(bad.subarray(0, at), bad.subarray(at)), `cut at ${at}`).toBe(502);
+    }
+    expect(await read(...bytesOf(bad))).toBe(502);
+    expect(new Set(logs)).toEqual(
+      new Set(['slurmrestd gave an answer BBUI cannot read: its errors are not empty'])
+    );
+  });
+
+  it('is refused when it stops anywhere before its end', async () => {
+    for (let at = 0; at < good.length; at++) {
+      expect(await read(good.subarray(0, at)), `stops at ${at}`).toBe(502);
+    }
+  });
+
+  it.each(['{}', ']', '}', '"', 'null', '{"jobs":[]}'])(
+    'is refused with %s after its end',
+    async (after) => {
+      expect(await read(good, Buffer.from(after))).toBe(502);
+    }
+  );
+
+  it('is refused with a piece of a character after its end', async () => {
+    expect(await read(good, Buffer.from('é').subarray(0, 1))).toBe(502);
+  });
+
+  it('is refused as soon as a job is no JSON, and the rest is not awaited', async () => {
+    const left = new Promise<void>((resolve) => {
+      answer = (_req, res) => {
+        res.once('close', resolve);
+        res.write('{"jobs":[{"job_id":x}');
+      };
+    });
+    const got = await slurmJobs()();
+    expect(text(got)).toBe('{"error":"slurmrestd gave an answer BBUI cannot read"}');
+    expect(logs).toEqual(['slurmrestd gave an answer BBUI cannot read: SyntaxError']);
+    await left;
+  });
+});
+
 describe('the shared answer', () => {
   it('is one request for ten readers together, then none for 15 seconds', async () => {
     const jobs = slurmJobs();
@@ -532,6 +615,7 @@ describe('a failure', () => {
     ['has errors', 'its errors are not empty', { jobs: [job()], errors: [{ error: SECRET }] }],
     ['has odd errors', 'its errors are not empty', { jobs: [job()], errors: { error: SECRET } }],
     ['has a job that is null', 'a job is not an object', { jobs: [job(), null] }],
+    ['has a job that is a list', 'a job is not an object', { jobs: [[SECRET], job()] }],
     ['has a job with no state', 'job_state of a job', { jobs: [without('job_state')] }],
     ['has a job of an empty state', 'job_state of a job', { jobs: [job({ job_state: [] })] }],
     ['has an odd state', 'job_state of a job', { jobs: [job({ job_state: [{ a: SECRET }] })] }],
@@ -540,6 +624,7 @@ describe('a failure', () => {
     ['has a job with no number', 'job_id of a job', { jobs: [without('job_id')] }],
     ['has a name that is no text', 'name of a job', { jobs: [job({ name: { a: SECRET } })] }],
     ['has CPUs that are a number', 'cpus of a job', { jobs: [job({ cpus: 96 })] }],
+    ['has CPUs that are a list', 'cpus of a job', { jobs: [job({ cpus: [] })] }],
     [
       'has a time in text',
       'start_time of a job',

@@ -132,26 +132,90 @@ function fieldOf(job: Record<string, unknown>, field: JobField): unknown {
   throw new UnreadableAnswer(`${field} of a job`);
 }
 
+/** A running or pending job in JSON, with the fields the pages read; null for one that is over. */
+function cutJob(job: unknown): string | null {
+  if (!isObject(job)) throw new UnreadableAnswer('a job is not an object');
+  if (jobListOf(fieldOf(job, 'job_state') as string[]) === null) return null;
+  return JSON.stringify(Object.fromEntries(FIELDS.map((field) => [field, fieldOf(job, field)])));
+}
+
 /**
  * The running and pending jobs of slurmrestd's answer, with the fields the pages read. A job has
  * about 170, its working directory and its command line among them. Throws when any of it cannot be
  * read: half a list would look whole.
+ *
+ * The answer is never held whole, and the server serves others between two chunks. An object or a
+ * list two levels down, as a job is, is parsed alone once it has come, and `{"at":n}` takes its
+ * place. What that leaves is parsed at the end, so the answer is as checked as in one piece.
  */
-function cutJobs(text: string): Buffer {
-  const answer: unknown = JSON.parse(text);
+async function cutJobs(body: AsyncIterable<Uint8Array> | Uint8Array[]): Promise<Buffer> {
+  const decoder = new TextDecoder();
+  /** What `n` stands for: `cutJob`'s answer, or why it gave none, in case it was a job. */
+  const cuts: (string | null | UnreadableAnswer)[] = [];
+  let rest = '';
+  /** The start of what is being read two levels down, from the chunks before. */
+  let start = '';
+  let depth = 0;
+  let isInText = false;
+  let isEscaped = false;
+
+  function cut(json: string): string {
+    const value: unknown = JSON.parse(json);
+    try {
+      cuts.push(cutJob(value));
+    } catch (error) {
+      if (!(error instanceof UnreadableAnswer)) throw error;
+      cuts.push(error);
+    }
+    return `{"at":${cuts.length - 1}}`;
+  }
+
+  for await (const bytes of body) {
+    const text = decoder.decode(bytes, { stream: true });
+    let from = 0;
+    for (let at = 0; at < text.length; at++) {
+      const char = text[at];
+      if (isEscaped) {
+        isEscaped = false;
+      } else if (isInText) {
+        if (char === '\\') isEscaped = true;
+        else if (char === '"') isInText = false;
+      } else if (char === '"') {
+        isInText = true;
+      } else if (char === '{' || char === '[') {
+        if (depth === 2) {
+          rest += text.slice(from, at);
+          from = at;
+        }
+        depth += 1;
+      } else if (char === '}' || char === ']') {
+        depth -= 1;
+        if (depth === 2) {
+          rest += cut(start + text.slice(from, at + 1));
+          start = '';
+          from = at + 1;
+        }
+      }
+    }
+    if (depth > 2) start += text.slice(from);
+    else rest += text.slice(from);
+  }
+  // One that stops inside a job is no JSON without it either: the lists around it are still open.
+  const answer: unknown = JSON.parse(rest + decoder.decode());
   if (!isObject(answer)) throw new UnreadableAnswer('it is not an object');
   const { errors, jobs } = answer;
   if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
     throw new UnreadableAnswer('its errors are not empty');
   }
   if (!Array.isArray(jobs)) throw new UnreadableAnswer('it has no list of jobs');
-  const kept: Record<string, unknown>[] = [];
+  const kept: string[] = [];
   for (const job of jobs as unknown[]) {
     if (!isObject(job)) throw new UnreadableAnswer('a job is not an object');
-    if (jobListOf(fieldOf(job, 'job_state') as string[]) === null) continue;
-    kept.push(Object.fromEntries(FIELDS.map((field) => [field, fieldOf(job, field)])));
+    const found = cuts[job.at as number]!;
+    if (found instanceof UnreadableAnswer) throw found;
+    if (found !== null) kept.push(found);
   }
-  return Buffer.from(JSON.stringify({ jobs: kept }));
+  return Buffer.from(`{"jobs":[${kept.join(',')}]}`);
 }
 
 /**
@@ -204,22 +268,18 @@ export function createSlurmJobs(deps: {
       log(`slurmrestd ${what}`);
       return { ...failed('slurmrestd', 502, what), status };
     }
-    let text: string;
     try {
-      // Whole before anyone gets it: several readers cannot share a stream.
-      text = await new Response(body).text();
+      const jobs = await cutJobs(Buffer.isBuffer(body) ? [body] : body);
+      return { status: 200, type: 'application/json', body: jobs };
     } catch (error) {
       // The server stops: the tool did not fail.
       if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
-      const broken = error instanceof BrokenAnswer ? error : null;
-      log(broken?.message ?? `slurmrestd's answer could not be read: ${errorCode(error)}`);
-      return broken?.late
-        ? failed('slurmrestd', 504, TOO_SLOW)
-        : failed('slurmrestd', 502, NO_ANSWER);
-    }
-    try {
-      return { status: 200, type: 'application/json', body: cutJobs(text) };
-    } catch (error) {
+      if (error instanceof BrokenAnswer) {
+        log(error.message);
+        return error.late
+          ? failed('slurmrestd', 504, TOO_SLOW)
+          : failed('slurmrestd', 502, NO_ANSWER);
+      }
       // The message of a JSON error quotes the answer: its name alone goes to the log.
       const why = error instanceof UnreadableAnswer ? error.message : errorCode(error);
       log(`slurmrestd ${CANNOT_READ}: ${why}`);
