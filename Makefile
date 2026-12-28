@@ -34,7 +34,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs docs-serve deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -77,6 +77,14 @@ test-make: ## Check that make run passes only the BBUI_* variables that are set,
 	tests/make/compose-user.sh
 	tests/make/help-targets.sh
 
+# The host has no Node: the check runs in the dev image, which cannot run git in a worktree, so the
+# host lists the files, those not yet added included. sh takes a pipe's status from its right side:
+# git ls-files runs once alone first, so that its failure fails the target. The cases run first.
+test-docs: ## Check the links to the wiki's pages, the table of variables, the nav and the JSON examples (dev image)
+	$(DOCKER_RUN) --network none $(DEV_IMAGE) node --test tests/docs/docs.test.mjs
+	git ls-files -z --cached --others --exclude-standard > /dev/null
+	git ls-files -z --cached --others --exclude-standard | $(DOCKER_RUN) -i --network none $(DEV_IMAGE) node tests/docs/docs.mjs
+
 test-e2e: ## Playwright e2e against the dev server (compose network, no host port needed)
 	tests/e2e-lock.sh tests/e2e-dev.sh
 
@@ -99,12 +107,12 @@ deps:
 	@cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml || { echo "deps: node_modules does not match pnpm-lock.yaml, running make install"; $(PNPM_INSTALL); }
 
 # check's steps, in this order, under the lock make check holds: none of them takes it again.
-check-steps: deps lint format-check typecheck test test-make build test-build
+check-steps: deps lint format-check typecheck test test-make test-docs build test-build
 
 # -j1: the steps run one after the other even under make -j, deps before anything reads node_modules
 # and test-build after build. The line starts make again, so make -n check runs it too: a dry run
 # also waits for the lock.
-check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + build + test-build
+check: ## Under the machine lock: make install if node_modules is behind pnpm-lock.yaml, then lint + format-check + typecheck + test + test-make + test-docs + build + test-build
 	tests/e2e-lock.sh $(MAKE) -j1 --no-print-directory check-steps
 
 image: ## Build the runtime image (bluebanquise-ui:latest)

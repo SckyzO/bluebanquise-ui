@@ -319,6 +319,8 @@ unset FAKE_STATUS
 # 12. Under make -j too, make check runs its steps one after the other, node_modules first: an install
 #     that runs while vitest or tsc read node_modules brings "Cannot find module" back. In the copy,
 #     node_modules is behind (11 removed it), and the scripts check runs are stand-ins that pass.
+#     The copy is a repository: test-docs asks git for its files.
+git init -q "$copy"
 mkdir -p "$copy/tests"
 ln -s "$(pwd -P)/tests/e2e-lock.sh" "$copy/tests/e2e-lock.sh"
 for script in $(cd "$copy" && mk -n test-make test-build); do
