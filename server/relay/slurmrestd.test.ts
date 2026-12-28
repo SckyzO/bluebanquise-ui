@@ -500,7 +500,7 @@ describe('the shared answer', () => {
       log: (line) => void logs.push(line),
     });
     const leaving = new AbortController();
-    const route = { tool: 'slurmrestd', path: 'jobs' } as const;
+    const route = { tool: 'slurmrestd', path: 'jobs', reader: 'operator' } as const;
     const first = relay(route, '', leaving.signal);
     const second = relay(route, '', new AbortController().signal);
     await arrived;

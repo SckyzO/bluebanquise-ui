@@ -25,11 +25,11 @@ The person can log in at once, without a restart. If BBUI does not see the chang
 
 The packs use this file too, so keep its owner and its mode. If a tool such as Ansible writes the file on your site, make the change there.
 
-| Role       | What it opens                                                                                                  |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| `viewer`   | Overview, Operations, Hosts and Alerts, without the text of the notes                                          |
-| `operator` | Also the Slurm and Logs pages, the page of each host and the journal. Writes notes, claims and logbook entries |
-| `admin`    | Also Settings, and [removing a text](remove-a-secret.md)                                                       |
+| Role       | What it opens                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| `viewer`   | Overview, Operations, Hosts and Alerts, without the text of the notes, nor the comment and the author of a silence |
+| `operator` | Also the Slurm and Logs pages, the page of each host and the journal. Writes notes, claims and logbook entries     |
+| `admin`    | Also Settings, and [removing a text](remove-a-secret.md)                                                           |
 
 Accounts can also be in `.yml` files under `/etc/bluebanquise/webui/users.d/`. When a name is there twice, the first one counts: `users.yml`, then the others in alphabetical order. The name `logout` is reserved.
 

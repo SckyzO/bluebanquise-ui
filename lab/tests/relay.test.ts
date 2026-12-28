@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JOB_FIELDS } from '../../src/data/normalize/slurmrestd';
-import type { SlurmrestdJobs } from '../../src/data/wire';
-import { call, HTTP, PASSWORDS, query } from './lab';
+import type { AmSilenceV2, SlurmrestdJobs } from '../../src/data/wire';
+import { ALERTMANAGER, call, HTTP, PASSWORDS, query } from './lab';
 
 // BBUI in live mode behind Apache: its login, the levels of its relay, and the tools behind it.
 
@@ -81,6 +81,37 @@ describe('BBUI behind Apache', () => {
     for (const path of [...viewerPaths(), ...operatorPaths()]) {
       expect((await call(`${BBUI}relay/${path}`, jdoe)).status, path).toBe(200);
     }
+  });
+
+  it('gives the author and the comment of a silence to an operator, not to a viewer', async () => {
+    const minute = 60_000;
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const made = await call(`${ALERTMANAGER}/api/v2/silences`, {
+      method: 'POST',
+      json: {
+        matchers: [{ name: 'host', value: 'relay-test', isRegex: false, isEqual: true }],
+        startsAt: at(0),
+        endsAt: at(minute),
+        createdBy: 'jdoe',
+        comment: 'DIMM swap',
+      },
+    });
+    expect(made.status).toBe(200);
+    const { silenceID } = (await made.json()) as { silenceID: string };
+    const seenBy = async (who: typeof akim) => {
+      const res = await call(`${BBUI}relay/alertmanager/api/v2/silences`, who);
+      const silences = (await res.json()) as AmSilenceV2[];
+      return silences.find(({ id }) => id === silenceID)!;
+    };
+    expect(await seenBy(jdoe)).toMatchObject({ createdBy: 'jdoe', comment: 'DIMM swap' });
+    expect(Object.keys(await seenBy(akim)).sort()).toEqual([
+      'endsAt',
+      'id',
+      'matchers',
+      'startsAt',
+      'status',
+      'updatedAt',
+    ]);
   });
 
   it('gives as many series as Prometheus asked directly', async () => {

@@ -448,6 +448,10 @@ describe('impactOf', () => {
       expect(impactOf('expireSilence', ['c002'], { ...state, alerts: [] })[0]).toEqual(
         info('No alert notifies again: none is muted by these silences alone.')
       );
+      const unsigned = { ...other, createdBy: null, comment: null };
+      expect(impactOf('expireSilence', ['c002'], { ...state, silences: [unsigned] })[1]).toEqual(
+        info('Ends silence 9b1c0000… on c002: every alert.')
+      );
     });
   });
 });

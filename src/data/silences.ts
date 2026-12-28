@@ -3,6 +3,7 @@
 // through a regex engine: anyone with Alertmanager access writes it, and a pattern such as `(a+)+$`
 // would hang every page that reads it.
 import type { Silence } from './model';
+import type { AmSilenceV2 } from './wire';
 
 /**
  * Alertmanager has no end at a maintenance's end: a silence "until the maintenance ends" gets an
@@ -10,6 +11,24 @@ import type { Silence } from './model';
  * expires it once none of its nodes is in maintenance.
  */
 export const SILENCE_UNTIL_MAINTENANCE_MS = 7 * 24 * 3600e3;
+
+/**
+ * A silence as BBUI gives it to who reads no text: what is silenced and until when. No comment, no
+ * author and no annotation, nor any field that BBUI does not know. BBUI's server imports this too.
+ */
+export const unsignedSilence = (s: AmSilenceV2): AmSilenceV2 => ({
+  id: s.id,
+  status: { state: s.status.state },
+  updatedAt: s.updatedAt,
+  matchers: s.matchers.map(({ name, value, isRegex, isEqual }) => ({
+    name,
+    value,
+    isRegex,
+    isEqual,
+  })),
+  startsAt: s.startsAt,
+  endsAt: s.endsAt,
+});
 
 type Matcher = Silence['matchers'][number];
 

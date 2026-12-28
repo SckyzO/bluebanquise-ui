@@ -4,14 +4,14 @@ import { JOB_FIELDS, jobListOf } from '../../src/data/normalize/slurmrestd';
 import type { SlurmrestdSettings } from '../settings';
 import {
   askTool,
-  BrokenAnswer,
+  cutAnswer,
   errorCode,
   failed,
-  NO_ANSWER,
   REFUSED,
-  TOO_SLOW,
+  unreadable,
   type RelayAnswer,
 } from './relay';
+import { isObject, UnreadableAnswer } from './unreadable';
 
 /** How long an answer serves every reader, from the moment it is whole. */
 export const SLURM_SHARE_MS = 15_000;
@@ -75,21 +75,11 @@ function tokenFault(token: string): string | null {
   }
 }
 
-const CANNOT_READ = 'gave an answer BBUI cannot read';
-/**
- * A 500, since slurmrestd did answer: the pages read a 502 as a tool that does not. It is the one
- * failure that is kept: `askAndKeep` knows it by its identity.
- */
-const UNREADABLE = failed('slurmrestd', 500, CANNOT_READ);
-
-/** Why an answer cannot be read. The message goes to the log: it holds nothing of the answer. */
-class UnreadableAnswer extends Error {}
+/** The one failure that is kept: `askAndKeep` knows it by its identity. */
+const UNREADABLE = unreadable('slurmrestd');
 
 type JobField = keyof typeof JOB_FIELDS;
 const FIELDS = Object.keys(JOB_FIELDS) as JobField[];
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** One of slurmrestd's number objects, with its three keys alone, or null when it is not one. */
 function numberOf(value: unknown): object | null {
@@ -272,23 +262,7 @@ export function createSlurmJobs(deps: {
       log(`slurmrestd ${what}`);
       return { ...failed('slurmrestd', 502, what), status };
     }
-    try {
-      const jobs = await cutJobs(Buffer.isBuffer(body) ? [body] : body);
-      return { status: 200, type: 'application/json', body: jobs };
-    } catch (error) {
-      // The server stops: the tool did not fail.
-      if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
-      if (error instanceof BrokenAnswer) {
-        log(error.message);
-        return error.late
-          ? failed('slurmrestd', 504, TOO_SLOW)
-          : failed('slurmrestd', 502, NO_ANSWER);
-      }
-      // The message of a JSON error quotes the answer: its name alone goes to the log.
-      const why = error instanceof UnreadableAnswer ? error.message : errorCode(error);
-      log(`slurmrestd ${CANNOT_READ}: ${why}`);
-      return UNREADABLE;
-    }
+    return cutAnswer('slurmrestd', answer, cutJobs, { stop, log }, UNREADABLE);
   }
 
   async function askAndKeep(): Promise<RelayAnswer> {
