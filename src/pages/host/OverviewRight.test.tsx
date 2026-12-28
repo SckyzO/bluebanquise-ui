@@ -285,13 +285,13 @@ describe('JournalCard', () => {
     render(<InUtc now={NOW}>{site(<JournalCard input={input} onLogbook={() => {}} />)}</InUtc>);
     return { region: within(screen.getByRole('region', { name: 'Journal' })) };
   };
-  const noStore = (i: WholeInput): WholeInput => ({
+  const noEntry = (i: WholeInput): WholeInput => ({
     ...i,
     detail: { ...i.detail, store: { ...i.detail.store, notes: [], logbook: [] } },
   });
 
   it('says what it holds, with the Demo badge', () => {
-    const { region } = card(lines(1), noStore);
+    const { region } = card(lines(1), noEntry);
     expect(region.getByRole('heading', { level: 2, name: 'Journal' })).toBeInTheDocument();
     expect(region.getByText('notes, logbook, events · 24 h')).toBeInTheDocument();
     expect(region.getByText('Demo')).toBeInTheDocument();
@@ -299,7 +299,7 @@ describe('JournalCard', () => {
   });
 
   it('writes an event as its source in capitals, then its words', () => {
-    const { region } = card(lines(1), noStore);
+    const { region } = card(lines(1), noEntry);
     const item = region.getByRole('listitem');
     expect(within(item).getByText('SUPERVISION')).toBeInTheDocument();
     expect(within(item).getByText('Error: event number 1')).toBeInTheDocument();
@@ -307,7 +307,7 @@ describe('JournalCard', () => {
 
   it('lists the newest 8 of 10 lines of the last 24 h, newest first', () => {
     // Oldest first: the card puts them in order itself.
-    const { region } = card(lines(10).reverse(), noStore);
+    const { region } = card(lines(10).reverse(), noEntry);
     const items = region.getAllByRole('listitem');
     expect(items.map((item) => within(item).getByText(/^Error: /).textContent)).toEqual(
       Array.from({ length: 8 }, (_, i) => `Error: event number ${i + 1}`)
@@ -347,7 +347,7 @@ describe('JournalCard', () => {
 
   it('says "Nothing happened in 24 h" when 24 h hold no line', () => {
     const old = lines(2).map((e) => ({ ...e, ts: AGO(30) }));
-    const { region } = card(old, noStore);
+    const { region } = card(old, noEntry);
     expect(region.getByText('Nothing happened in 24 h')).toBeInTheDocument();
     expect(region.queryAllByRole('listitem')).toHaveLength(0);
   });
@@ -389,49 +389,12 @@ describe('JournalCard', () => {
     expect(region.queryByText(/No answer yet/)).toBeNull();
   });
 
-  describe('without a store', () => {
-    const events = (reads: HostDetail['reads']['events'], list = lines(1)) => {
-      const base = hostFixture('c017');
-      const detail = {
-        ...base.detail,
-        store: null,
-        reads: { ...base.detail.reads, events: reads },
-      };
-      const input = { ...base, detail, events: list, now: NOW };
-      render(
-        <InUtc now={NOW}>
-          <JournalCard input={input} onLogbook={() => {}} />
-        </InUtc>
-      );
-      return screen.getByRole('region', { name: 'Events' });
-    };
-
-    it('is named Events, from the packs, with no badge', () => {
-      const region = within(events(READ));
-      expect(region.getByText('from the packs · 24 h')).toBeInTheDocument();
-      expect(region.queryByText('Demo')).toBeNull();
-      expect(region.getByRole('list', { name: 'Events of c017' })).toBeInTheDocument();
-      expect(region.getByRole('link', { name: 'All events' })).toHaveAttribute(
-        'href',
-        '/hosts/c017/journal'
-      );
-    });
-
-    it('says that nothing happened only once Supervision has answered', () => {
-      expect(events({ asOf: null, failure: null }, [])).toHaveTextContent(
-        'No data yet from Supervision'
-      );
-      cleanup();
-      expect(events(READ, [])).toHaveTextContent('Supervision has no event of it in 24 h');
-    });
-  });
-
   describe('on a site without Loki, which has the audit of the packs', () => {
     const noLoki = (ui: ReactElement) => <ToolsContext value={new Set()}>{ui}</ToolsContext>;
-    const alone = (i: WholeInput) => withoutSupervision(noStore(i));
+    const alone = (i: WholeInput) => withoutSupervision(noEntry(i));
 
     it.each([
-      ['with Supervision', noStore, 'No note, logbook entry or Supervision event in 24 h'],
+      ['with Supervision', noEntry, 'No note, logbook entry or Supervision event in 24 h'],
       ['without Supervision', alone, 'No note or logbook entry in 24 h'],
     ])('says what it has none of, %s', (_, over, said) => {
       const { region } = card([], over, noLoki);
@@ -441,7 +404,7 @@ describe('JournalCard', () => {
     });
 
     it('lists what it has, and says nothing more', () => {
-      const { region } = card(lines(1), noStore, noLoki);
+      const { region } = card(lines(1), noEntry, noLoki);
       expect(region.getAllByRole('listitem')).toHaveLength(1);
       expect(region.queryByText(/^No /)).toBeNull();
     });
@@ -451,7 +414,7 @@ describe('JournalCard', () => {
         const reads = { ...i.detail.reads, events: { asOf: null, failure: null } };
         return { ...i, detail: { ...i.detail, reads } };
       };
-      const { region } = card([], (i) => silent(noStore(i)), noLoki);
+      const { region } = card([], (i) => silent(noEntry(i)), noLoki);
       expect(region.getByText('No data yet from Supervision')).toBeInTheDocument();
       expect(region.queryByText(/^No note/)).toBeNull();
       cleanup();
@@ -462,7 +425,7 @@ describe('JournalCard', () => {
   });
 
   it('All journal lines links to the Journal section', () => {
-    const { region } = card(lines(1), noStore);
+    const { region } = card(lines(1), noEntry);
     const link = region.getByRole('link', { name: 'All journal lines' });
     expect(link).toHaveAttribute('href', '/hosts/c017/journal');
     expect(link).toHaveTextContent(/^All/);

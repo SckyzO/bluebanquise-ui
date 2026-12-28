@@ -67,7 +67,7 @@ function eventText(
 export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events'>): JournalLine[] {
   const lastDrain = Math.max(...events.filter(isOnFailDrain).map((e) => e.ts));
   const lines: JournalLine[] = [
-    ...(detail.store?.notes ?? []).map((n): JournalLine => ({
+    ...detail.store.notes.map((n): JournalLine => ({
       id: `note:${n.id}`,
       source: 'note',
       text: n.text,
@@ -76,7 +76,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
       set: n.hosts.length > 1 ? fold(n.hosts) : null,
       stored: { id: n.id, hosts: n.hosts, removed: n.removed },
     })),
-    ...(detail.store?.logbook ?? []).map((l): JournalLine => ({
+    ...detail.store.logbook.map((l): JournalLine => ({
       id: `logbook:${l.id}`,
       source: 'logbook',
       text: l.text,
@@ -112,13 +112,6 @@ export function eventsSilence({
   return noHostDataText(detail.host, detail.reads.events);
 }
 
-/**
- * Whether the events wait for Loki, which has the audit of the packs: without Supervision, whose
- * events come host by host, nothing else gives one.
- */
-export const needsAudit = ({ detail, sources }: Pick<HostInput, 'detail' | 'sources'>): boolean =>
-  detail.store === null && !isInstalled(sources.supervision);
-
 /** By where the journal shows: the last 24 h on the card, all of it on its page. */
 const NO_LINE = {
   card: {
@@ -143,7 +136,7 @@ export const onlySupervisionEvents = (
 ): boolean => !hasAudit && isInstalled(sources.supervision);
 
 /**
- * What a journal with a store says with no line to show. Without the audit of the packs, which Loki
+ * What a journal says with no line to show. Without the audit of the packs, which Loki
  * has, it names what BBUI does read: an action of Slurm or Operation may have happened.
  * Supervision's events come without the audit.
  */

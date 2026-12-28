@@ -15,7 +15,6 @@ function show(over: Partial<Parameters<typeof SectionLinks>[0]> = {}) {
         journal={0}
         gpus={null}
         absent={new Set(['gpus'])}
-        store
         {...over}
       />
     </MemoryRouter>
@@ -67,13 +66,6 @@ describe('SectionLinks', () => {
     cleanup();
     // Nothing has given them: no count rather than 0.
     expect(show({ running: null }).getByRole('link', { name: 'Jobs' })).toBeInTheDocument();
-  });
-
-  it('names the Journal Events on a site with no store, at the same address', () => {
-    const link = show({ store: false, journal: 2 }).getByRole('link', {
-      name: 'Events: 2 in 24 h',
-    });
-    expect(link).toHaveAttribute('href', '/hosts/c017/journal');
   });
 
   it('has no link to a section that is not there', () => {

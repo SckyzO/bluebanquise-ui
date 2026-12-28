@@ -139,7 +139,7 @@ describe('outagesOf', () => {
     expect(outagesOf(site({}, { jobs }))).toBeNull();
   });
 
-  it('says nothing of a store that was never asked, as on a site that has none', () => {
+  it('says nothing of a store that was never asked', () => {
     const board: ReadState = { asOf: null, failure: null };
     expect(outagesOf(site({}, { board }))).toBeNull();
     expect(outagesOf(site({ loki: { failure: failure() } }, { board }))).toMatchObject({
