@@ -494,7 +494,7 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 - Host transitions go with the alert history (my call): both are history, both feed the stats, and both grow with time.
 
 **Technical data purges itself** (my call):
-- first-seen keys not sent for a day;
+- first-seen keys not sent for a day (one whose failure is over goes at once, with the report that says so);
 - expired silence links older than 7 days;
 - SQLite copies from section 11 beyond the last three.
 

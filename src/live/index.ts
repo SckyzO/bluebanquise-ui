@@ -800,8 +800,8 @@ export function createLiveSource({
     store: {
       ...store.actions,
       // Every open page reports, by itself: the server would refuse a viewer each time.
-      async reportFirstSeen(at, keys) {
-        if (operates) await store.actions.reportFirstSeen(at, keys);
+      async reportFirstSeen(at, keys, ended, heldOnly) {
+        if (operates) await store.actions.reportFirstSeen(at, keys, ended, heldOnly);
       },
     },
   };

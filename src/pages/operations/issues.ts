@@ -14,8 +14,9 @@ import type {
   Plan,
   Snapshot,
 } from '../../data/model';
-import { inMaintenance, isStale, slurmReasonParts } from '../../data/production';
+import { inMaintenance, isStale, slurmOut, slurmReasonParts } from '../../data/production';
 import { planSuffix } from '../../data/validate';
+import type { EndedKey } from '../../store/firstSeen';
 import type { Chip, Item, Signal } from './types';
 
 const MINUTE = 60_000;
@@ -536,6 +537,59 @@ export function untimedKeys(snapshot: Snapshot): string[] {
     }
   }
   return keys.sort();
+}
+
+// The check a pass runs first: when it fails, the others that go over SSH are not run.
+const GATE = 'ssh';
+
+/** Whether Supervision says that the failure of `cause` is over: the check was run, and passed. */
+function isCheckOver(h: Host, cause: string, errors: readonly SupervisionError[]): boolean {
+  const state = h.packs.supervision;
+  // Under a maintenance, the checks that fail are not always read.
+  if ((state !== 'ok' && state !== 'error') || h.neverProbed) return false;
+  if (cause === LATCHED) return !h.latched;
+  const id = cause.slice(CHECK.length);
+  if (h.failed.includes(id) || h.failed.includes(GATE)) return false;
+  // One that passes again may be what latched the error: that one waits for an acknowledge.
+  return !h.latched || (errors.length > 0 && latchedOn(id, errors) === undefined);
+}
+
+/**
+ * The keys of the board whose failure is over, sorted, for the store to forget them: the next failure
+ * is then not as old. Only what a pack says ends one: a check it did not run, a host it does not name
+ * or a pack with no fresh data ends none. Slurm ends a drain or a down when the node is back, whatever
+ * its reason has become.
+ *
+ * What is not stale is at most three refresh periods old: that is `at`, and a key first seen since is
+ * left out, as another page may have seen it fail after this one read the pack.
+ */
+export function endedKeys(snapshot: Snapshot): EndedKey[] {
+  const { board, sources, reads, now } = snapshot;
+  // Most often there is none, and this runs at every snapshot.
+  if (board.firstSeen.size === 0) return [];
+  const hosts = new Map(snapshot.hosts.map((h) => [h.name, h]));
+  const r = readsOf(snapshot, new Map(), () => false);
+  const ended: EndedKey[] = [];
+  for (const [key, seen] of board.firstSeen) {
+    const bar = key.indexOf('|');
+    const h = hosts.get(key.slice(0, bar));
+    const cause = key.slice(bar + 1);
+    if (h === undefined) continue;
+    const pack = cause.startsWith(CHECK) ? 'supervision' : 'slurm';
+    const { refresh, judgedAt = now } = sources[pack];
+    if (isStale({ detail: { host: h }, sources }, pack) || refresh === null) continue;
+    const at = judgedAt - 3 * refresh * 1000;
+    if (seen >= at) continue;
+    // Of a host with a check that fails, only Supervision's list says whether an error is latched.
+    const listed = reads.supervisionHosts.asOf ?? -Infinity;
+    if (pack === 'supervision' && h.failed.length > 0 && seen >= listed) continue;
+    const over =
+      pack === 'supervision'
+        ? isCheckOver(h, cause, r.errors.get(h.name) ?? [])
+        : h.slurm !== null && !slurmOut(h);
+    if (over) ended.push({ key, at });
+  }
+  return ended.sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
 /** The item a node is in: one at most, so `?issue=<node>` finds it after any regrouping. */

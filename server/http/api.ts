@@ -14,6 +14,7 @@ import type { BbuiLogbookEntry, BbuiNote } from '../../src/data/wire';
 import { iso } from '../../src/store/board';
 import { ENTRY_ID, type StoreEntry } from '../../src/store/entries';
 import { StoreError, type RefusalKind } from '../../src/store/errors';
+import type { EndedKey } from '../../src/store/firstSeen';
 import { entryToWire } from '../../src/store/reads';
 import type { AuditFields } from '../auth/audit';
 import type { Level } from '../auth/users';
@@ -244,8 +245,7 @@ function actionOf(fields: Fields): ActionRecord {
   return record;
 }
 
-function keysOf(fields: Fields): string[] {
-  const keys = field(fields, 'keys', isStrings, 'a list of strings');
+function needKeys(keys: string[]): void {
   if (keys.length > FIRST_SEEN_MAX_KEYS) {
     throw invalid(`A report has at most ${FIRST_SEEN_MAX_KEYS} keys: this one has ${keys.length}.`);
   }
@@ -254,7 +254,25 @@ function keysOf(fields: Fields): string[] {
       `A key is at most ${FIRST_SEEN_KEY_MAX} characters and ${FIRST_SEEN_KEY_BYTES} bytes in UTF-8.`
     );
   }
+}
+
+function keysOf(fields: Fields): string[] {
+  const keys = field(fields, 'keys', isStrings, 'a list of strings');
+  needKeys(keys);
   return keys;
+}
+
+type WireEnded = { key: string; at: string };
+const isEndedList = (value: unknown): value is WireEnded[] =>
+  Array.isArray(value) &&
+  value.every((one: Partial<WireEnded> | null) => isString(one?.key) && isString(one.at));
+
+/** The keys that ended. A page opened before BBUI was upgraded says nothing of them. */
+function endedOf(fields: Fields): EndedKey[] {
+  if (fields.ended === undefined) return [];
+  const ended = field(fields, 'ended', isEndedList, 'a list of {"key", "at"}, two strings');
+  needKeys(ended.map(({ key }) => key));
+  return ended.map(({ key, at }) => ({ key, at: timeOf(at, 'at') }));
 }
 
 /** The filters of a request, by name: null for one that filters nothing. */
@@ -542,7 +560,9 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   async function reportFirstSeen(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
     const at = timeOf(textIn(fields, 'at'), 'at');
-    await store.reportFirstSeen(request.who, at, keysOf(fields));
+    const heldOnly =
+      fields.held_only !== undefined && field(fields, 'held_only', isBoolean, 'true or false');
+    await store.reportFirstSeen(request.who, at, keysOf(fields), endedOf(fields), heldOnly);
     return { status: 204 };
   }
 
