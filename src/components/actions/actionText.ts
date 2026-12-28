@@ -8,7 +8,9 @@ import {
   DIRECT_ASKS,
   EXPIRE_SILENCE_ASK,
   REASON_ASKS,
+  SILENCE_ASK,
   TAKE_OUT_ASK,
+  actionToast,
   askOf,
   type ConfirmKey,
   type DirectKey,
@@ -17,6 +19,7 @@ import {
 } from '../actionAsks';
 import { TYPED_COUNT_ABOVE } from './guards';
 import type { MenuItem } from './menuItems';
+import type { SendKey } from './useBatches';
 
 /**
  * What the dialog sends: every node action but Add note, a store write with its own dialog,
@@ -40,8 +43,17 @@ export const shortId = (id: string) => (id.length > 8 ? `${id.slice(0, 8)}…` :
 export const nodesText = (hosts: readonly string[]) =>
   hosts.length === 1 ? hosts[0]! : `${hosts.length} nodes`;
 
+/** The name of what `key` sends, as the notices and the journal say it. */
+export function nameOf(key: SendKey): string {
+  if (key === 'takeOut') return TAKE_OUT_ASK.name;
+  if (key === 'silence') return SILENCE_ASK.name;
+  if (key === 'expireSilence') return EXPIRE_SILENCE_ASK.name;
+  return askOf(key).name;
+}
+
 /** The actions whose name takes its nodes after "on", as the asks' titles do. */
-const ON = new Set<DialogKey>([
+const ON = new Set<SendKey>([
+  'probe',
   'ack',
   'maintStart',
   'maintStop',
@@ -55,12 +67,18 @@ const ON = new Set<DialogKey>([
  * "Drain 4 nodes", "Acknowledge error on c017", "Take c017 out of production", "Expire silence on
  * 4 nodes".
  */
-export function actionTitle(key: DialogKey, hosts: readonly string[]): string {
+export function actionTitle(key: SendKey, hosts: readonly string[]): string {
   const nodes = nodesText(hosts);
   if (key === 'takeOut') return `Take ${nodes} out of production`;
-  const name = key === 'expireSilence' ? EXPIRE_SILENCE_ASK.name : askOf(key).name;
-  return `${name}${ON.has(key) ? ' on' : ''} ${nodes}`;
+  return `${nameOf(key)}${ON.has(key) ? ' on' : ''} ${nodes}`;
 }
+
+/**
+ * The title of an action's notice: "Drain c017", "Acknowledge error c017", and past one node the
+ * dialog's, "Acknowledge error on 147 nodes", which stays short whatever the set.
+ */
+export const noticeTitle = (key: SendKey, hosts: string[]): string =>
+  hosts.length === 1 ? actionToast(nameOf(key), hosts) : actionTitle(key, hosts);
 
 /** Confirm reads like the title; Take out keeps its own word: "Take out 4 nodes". */
 export function confirmLabel(key: DialogKey, hosts: readonly string[]): string {

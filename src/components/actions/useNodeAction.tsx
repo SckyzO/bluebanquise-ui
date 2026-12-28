@@ -6,17 +6,10 @@ import type { Silence } from '../../data/model';
 import type { ActionRequest } from '../../data/runAction';
 import { hostsOf, silencesOn } from '../../data/silences';
 import { useSource } from '../../data/source';
-import {
-  EXPIRE_SILENCE_ASK,
-  REASON_ASKS,
-  SILENCE_ASK,
-  TAKE_OUT_ASK,
-  actionToast,
-  askOf,
-  requestOf,
-} from '../actionAsks';
+import { EXPIRE_SILENCE_ASK, REASON_ASKS, SILENCE_ASK, askOf, requestOf } from '../actionAsks';
+import { noticeText } from '../noticeText';
 import { useRunAction } from '../useRunAction';
-import { shortId } from './actionText';
+import { noticeTitle, shortId } from './actionText';
 import { BATCH_SIZE, batchesOf, isPowerChange, roleRefusal } from './guards';
 import { NO_SILENCE } from './menuItems';
 import { useBatches, type SendKey, type SentAction } from './useBatches';
@@ -37,14 +30,6 @@ export interface SendOptions {
    * and its end on the world clock. Silence takes nothing else, and throws without it.
    */
   silence?: { alertname: string | null; endsAt: number };
-}
-
-/** The name of what `key` sends, as the toasts and the journal say it. */
-function nameOf(key: SendKey): string {
-  if (key === 'takeOut') return TAKE_OUT_ASK.name;
-  if (key === 'silence') return SILENCE_ASK.name;
-  if (key === 'expireSilence') return EXPIRE_SILENCE_ASK.name;
-  return askOf(key).name;
 }
 
 /** "Silence 3f2a1b2c… expired", "Silences 3f2a1b2c…, 9b1c0000… expired". */
@@ -88,10 +73,11 @@ export function useNodeAction(): SendNodeAction {
 
   return useCallback<SendNodeAction>(
     (key, hosts, reason, { onRefused, checked = hosts.length, silence } = {}) => {
-      const title = actionToast(nameOf(key), hosts);
+      const title = noticeTitle(key, hosts);
       const refuse = (message: string) => {
-        if (onRefused === undefined) toast.error(`${title}: refused`, { description: message });
-        else onRefused(message);
+        if (onRefused === undefined) {
+          toast.error(`${title}: refused`, { description: noticeText(hosts, message) });
+        } else onRefused(message);
         return null;
       };
       // The checked nodes count, and never fewer than the nodes sent.

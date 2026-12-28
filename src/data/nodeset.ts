@@ -167,3 +167,36 @@ export function fold(names: string[]): string {
     })
     .join(',');
 }
+
+/** The most characters of a set that a sentence says: a link can hold 2048, and name 10,000 hosts. */
+export const SAID_MAX = 60;
+/** The names it says when it cannot say them all. */
+const NAMED = 3;
+
+/** A set for a sentence: folded, or "c[003,007,012] and 144 more" when that is long. */
+export function namesText(names: string[]): string {
+  const all = fold(names);
+  return all.length <= SAID_MAX || names.length <= NAMED
+    ? all
+    : `${fold(names.slice(0, NAMED))} and ${names.length - NAMED} more`;
+}
+
+/** "c017", "4 nodes (c[301-304])", "147 nodes (c[003,007,012] and 144 more)". */
+export const countedNames = (names: string[]): string =>
+  names.length === 1 ? names[0]! : `${names.length} nodes (${namesText(names)})`;
+
+/**
+ * `text` with its long sets as `namesText` says them. A set has no space: any other word that long,
+ * or a set too long to read, is cut.
+ */
+export function shortSets(text: string): string {
+  return text.replace(/\S+/g, (word) => {
+    if (word.length <= SAID_MAX) return word;
+    // The comma after a set, before what comes next in the sentence.
+    const end = word.endsWith(',') ? ',' : '';
+    const read = readNodeset(word.slice(0, word.length - end.length));
+    // Any word reads as one name.
+    const isSet = 'hosts' in read && read.hosts.length > NAMED;
+    return (isSet ? namesText(read.hosts) : `${word.slice(0, SAID_MAX)}…`) + end;
+  });
+}

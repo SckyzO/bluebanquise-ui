@@ -299,7 +299,7 @@ describe('the command palette', () => {
     }
     fireEvent.click(item('Probe now'));
     expect(acts.probe).toHaveBeenCalledWith(['c001', 'c002', 'c003', 'c004'], 'jdoe');
-    expect(toast.success).toHaveBeenCalledWith('Probe now c[001-004]', expect.anything());
+    expect(toast.success).toHaveBeenCalledWith('Probe now on 4 nodes', expect.anything());
   });
 
   it('keeps a disabled set action in its place, after the enabled ones', async () => {

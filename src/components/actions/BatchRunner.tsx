@@ -5,8 +5,10 @@ import { notSentName } from '../../data/actionNames';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { refusalOf, type ActionRequest } from '../../data/runAction';
 import { useSnapshot, useSource } from '../../data/source';
-import { REASON_ASKS, actionToast, askOf, requestOf } from '../actionAsks';
+import { REASON_ASKS, askOf, requestOf } from '../actionAsks';
+import { noticeText } from '../noticeText';
 import { useRunAction, warnNotJournaled } from '../useRunAction';
+import { noticeTitle } from './actionText';
 import { BATCH_GAP_MS, roleRefusal } from './guards';
 import { takeOutNext } from './takeOut';
 import {
@@ -24,8 +26,10 @@ const ROLE_CHANGED = 'the role changed';
 const selectActions = (s: Snapshot) => s.actions;
 
 /** The toast of the hosts a role change left unsent: the dialog that sent them may be closed. */
-function toastRoleLost(name: string, hosts: string[]) {
-  toast.error(`${actionToast(name, hosts)}: not sent`, { description: 'Your role changed.' });
+function toastRoleLost(key: SendKey, hosts: string[]) {
+  toast.error(`${noticeTitle(key, hosts)}: not sent`, {
+    description: noticeText(hosts, 'Your role changed.'),
+  });
 }
 
 /**
@@ -112,12 +116,12 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       const ask = askOf(key);
       const hosts = batches.flat();
       const count = batches.length;
-      // The first toast names the whole action: refused, nothing at all is sent. The others say
+      // The first toast counts the whole action's nodes: refused, nothing at all is sent. The others say
       // their batch.
       const title = (i: number) =>
         i === 0
-          ? actionToast(ask.name, hosts)
-          : `${actionToast(ask.name, batches[i]!)}, batch ${i + 1} of ${count}`;
+          ? noticeTitle(key, hosts)
+          : `${noticeTitle(key, batches[i]!)}, batch ${i + 1} of ${count}`;
       // The one entry of the action: every host, and in how many batches.
       const first = run(
         title(0),
@@ -166,7 +170,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       };
 
       const roleLost = (from: number) => {
-        toastRoleLost(ask.name, leaveUnsent(from, count, NOT_SENT_ROLE, ROLE_CHANGED));
+        toastRoleLost(key, leaveUnsent(from, count, NOT_SENT_ROLE, ROLE_CHANGED));
       };
 
       const send = (i: number) => {
@@ -186,7 +190,9 @@ export function BatchRunner({ children }: { children: ReactNode }) {
         } else {
           leaveUnsent(i, i + 1, step.refused, step.refused);
           // The dialog that sent the action may be closed by now: the toast says which batch.
-          toast.error(`${title(i)}: refused`, { description: step.refused });
+          toast.error(`${title(i)}: refused`, {
+            description: noticeText(batches[i]!, step.refused),
+          });
         }
         if (i + 1 < count) later(i + 1);
       };
@@ -222,7 +228,7 @@ export function BatchRunner({ children }: { children: ReactNode }) {
   const startMaintenance = useCallback(
     (takeOut: SentAction, hosts: string[]) => {
       const ask = REASON_ASKS.maintStart;
-      const title = actionToast(ask.name, hosts);
+      const title = noticeTitle('maintStart', hosts);
       // Signed by who took the nodes out, whoever the session's user is once the drain ends.
       const request = requestOf(ask, hosts, takeOut.by, takeOut.reason);
       const step = sendStep('maintStart', hosts.length, title, request);
@@ -240,10 +246,10 @@ export function BatchRunner({ children }: { children: ReactNode }) {
       if ('job' in step) return;
       if (step.refused === null) {
         recordNotSent(ask.name, hosts, ROLE_CHANGED, takeOut.by);
-        toastRoleLost(ask.name, hosts);
+        toastRoleLost('maintStart', hosts);
       } else {
         recordNotSent(ask.name, hosts, step.refused, takeOut.by);
-        toast.error(`${title}: refused`, { description: step.refused });
+        toast.error(`${title}: refused`, { description: noticeText(hosts, step.refused) });
       }
     },
     [sendStep, recordNotSent]

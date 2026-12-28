@@ -9,6 +9,7 @@ import { inMaintenance } from '../../data/production';
 import { DataSourceProvider, type Actions, type Can, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { createWorld } from '../../sim/world';
+import { toastsOf } from '../../test-toast';
 import { askOf } from '../actionAsks';
 import { BatchRunner } from './BatchRunner';
 import { dialogSource, jobOf } from './fixtures/dialog';
@@ -97,9 +98,9 @@ describe('useNodeAction', () => {
     // The caller says it: no toast besides. With no caller to take it, a toast does.
     expect(toast.error).not.toHaveBeenCalled();
     expect(send('powerOn', ['c001', 'c002'], 'rack back')).toBeNull();
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Power on c[001-002]: refused', {
-      description: 'Admin only on more than one node.',
-    });
+    expect(toastsOf(toast.error)).toEqual([
+      ['Power on 2 nodes: refused', 'c[001-002] Admin only on more than one node.'],
+    ]);
   });
 
   it('the admin rule counts the checked nodes, as the menu does', () => {
@@ -434,7 +435,7 @@ describe('take-outs', () => {
       jobs: ['j-drain-1'],
     });
     expect(toast.success).toHaveBeenCalledExactlyOnceWith(
-      'Take out of production c[301-304]',
+      'Take 4 nodes out of production',
       expect.anything()
     );
 
@@ -445,7 +446,7 @@ describe('take-outs', () => {
     publishNow([jobOf('j-drain-1', FOUR, DRAIN_ENDED)]);
     expect(packs.maintStart).toHaveBeenCalledExactlyOnceWith(TAKEN, 'cooling', 'jdoe');
     expect(toast.success).toHaveBeenLastCalledWith(
-      'Start maintenance c[301,303-304]',
+      'Start maintenance on 3 nodes',
       expect.anything()
     );
     expect(now('j-drain-1')).toMatchObject({
@@ -518,12 +519,9 @@ describe('take-outs', () => {
       { hosts: TAKEN, action: 'Start maintenance not sent', text: 'the role changed' },
       'alice'
     );
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      'Start maintenance c[301,303-304]: not sent',
-      {
-        description: 'Your role changed.',
-      }
-    );
+    expect(toastsOf(toast.error)).toEqual([
+      ['Start maintenance on 3 nodes: not sent', 'c[301,303-304] Your role changed.'],
+    ]);
   });
 
   it('a maintenance the pack refuses is not sent, and the journal and a toast say why', () => {
@@ -550,12 +548,12 @@ describe('take-outs', () => {
       },
       'alice'
     );
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      'Start maintenance c[301,303-304]: refused',
-      {
-        description: 'Already in a running job, wait for its end: c303',
-      }
-    );
+    expect(toastsOf(toast.error)).toEqual([
+      [
+        'Start maintenance on 3 nodes: refused',
+        'c[301,303-304] Already in a running job, wait for its end: c303',
+      ],
+    ]);
   });
 
   it("a take-out's maintenance is signed by who took the nodes out", () => {

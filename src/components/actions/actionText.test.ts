@@ -5,6 +5,7 @@ import {
   confirmLabel,
   journalLead,
   leftOutText,
+  noticeTitle,
   nodesText,
   reasonHint,
   reasonRuleOf,
@@ -40,6 +41,16 @@ describe('actionText', () => {
       expect(actionTitle(key, ['c017']), key).toBe(one);
       expect(actionTitle(key, four), key).toBe(many);
     }
+  });
+
+  it('a notice has the title of the dialog past one node, and names one after the action', () => {
+    expect(noticeTitle('ack', ['c017'])).toBe('Acknowledge error c017');
+    expect(noticeTitle('takeOut', ['c017'])).toBe('Take out of production c017');
+    expect(noticeTitle('silence', ['c017'])).toBe('Silence c017');
+    expect(noticeTitle('ack', four)).toBe('Acknowledge error on 4 nodes');
+    expect(noticeTitle('takeOut', four)).toBe('Take 4 nodes out of production');
+    expect(noticeTitle('silence', four)).toBe('Silence 4 nodes');
+    expect(noticeTitle('probe', four)).toBe('Probe now on 4 nodes');
   });
 
   it('Confirm reads like the title; Take out keeps its own word', () => {

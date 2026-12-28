@@ -539,6 +539,17 @@ describe('IssuePanel', () => {
       expect(toast.success).toHaveBeenLastCalledWith('You are no longer on c301');
     });
 
+    it("I'm done on several nodes counts them", async () => {
+      const { world, source, release } = renderHeld();
+      claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
+      await act(async () => void source.store.markRead('alice'));
+      release.mockResolvedValueOnce(undefined);
+      await click(screen.getByRole('button', { name: "I'm done" }));
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+        'You are no longer on 4 nodes (c[301-304])'
+      );
+    });
+
     it("I'm done on one item, then on another, goes for both, a refusal in the middle or not", async () => {
       const { world, source, release } = renderHeld();
       claimHosts(world, RACK, 'jdoe', false, AT - HOUR);
@@ -665,7 +676,7 @@ describe('IssuePanel', () => {
       );
       expect(reason).toHaveFocus();
       await answer(0, RACK);
-      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on c[301-304]');
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('You are on 4 nodes (c[301-304])');
       expect(reason).toHaveFocus();
       fireEvent.keyDown(reason, { key: 'Escape' });
 
@@ -745,7 +756,7 @@ describe('IssuePanel', () => {
     expect(added).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(field, { key: 'Enter' }));
     expect(added).toHaveBeenCalledExactlyOnceWith(RACK, 'cooling back\nat 11:25', 'jdoe');
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to 4 nodes (c[301-304])');
     expect(field).toHaveValue('');
     await waitFor(() => expect(said()).toHaveLength(3));
     expect(said()[2]).toMatch(/jdoe11:20 UTCc\[301-304\] cooling back\nat 11:25$/);
@@ -840,7 +851,7 @@ describe('IssuePanel', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(addNote).toHaveBeenCalledOnce();
     await act(async () => resolve('n-1'));
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to c[301-304]');
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Note added to 4 nodes (c[301-304])');
     expect(field).toHaveValue('');
     expect(field).not.toHaveAttribute('readonly');
   });
