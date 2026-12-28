@@ -4,11 +4,11 @@
       "host": "c017",
       "group": "fn_compute",
       "slurm_state": "drained",
-      "reason": "[supervision] ssh_check_dmesg_errors",
+      "reason": "supervision: ssh_check_dmesg_errors",
       "reason_time": "2026-12-23T07:00:02",
       "partitions": ["cpu", "interactive", "preempt"],
       "state": "maintenance",
-      "text": "drained: [supervision] ssh_check_dmesg_errors",
+      "text": "drained: supervision: ssh_check_dmesg_errors",
       "drained": true,
       "as_of": 1798019991
     },

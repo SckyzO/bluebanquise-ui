@@ -4,6 +4,7 @@ import type { ClusterEvent, Host, Removed, SourceId } from './model';
 import { fold } from './nodeset';
 import { isInstalled } from './packs';
 import { noHostDataText, type HostInput } from './production';
+import { supervisionReason } from './slurmReason';
 
 export type JournalSource = 'note' | 'logbook' | SourceId;
 
@@ -40,11 +41,14 @@ export type JournalFilter = 'all' | 'notes' | 'logbook' | 'events';
 export const JOURNAL_DAY_MS = 24 * 3600 * 1000;
 export const JOURNAL_CARD_MAX = 8;
 
-// Supervision's on_fail drain that worked.
+// Supervision's on_fail drain that worked. The pack adds the first line the command prints: nothing
+// from `scontrol`, `<host> drained` from the Slurm pack's own command.
 const ON_FAIL_DRAINED = 'on_fail exited with code 0';
 
-const isOnFailDrain = ({ src, kind, text }: ClusterEvent): boolean =>
-  src === 'supervision' && kind === 'Action' && text === ON_FAIL_DRAINED;
+const isOnFailDrain = ({ src, kind, host, text }: ClusterEvent): boolean =>
+  src === 'supervision' &&
+  kind === 'Action' &&
+  (text === ON_FAIL_DRAINED || text === `${ON_FAIL_DRAINED}: ${host} drained`);
 
 /** `lastDrain` is the time of the newest of these events that is an on_fail drain. */
 function eventText(
@@ -55,11 +59,8 @@ function eventText(
   if (!isOnFailDrain(event)) return `${kindLabel(event.kind)}: ${event.text}`;
   // Slurm's reason, when it was written by then and is still Supervision's. One whose time is lost,
   // since the node stopped answering, is of the last drain: each one writes over the reason.
-  const reason =
-    (slurmReasonAt ?? lastDrain) <= event.ts && slurmReason.startsWith('[supervision]')
-      ? slurmReason
-      : null;
-  return reason === null ? `drained ${name} in Slurm` : `drained ${name} in Slurm: ${reason}`;
+  const checks = (slurmReasonAt ?? lastDrain) <= event.ts ? supervisionReason(slurmReason) : null;
+  return checks ? `drained ${name} in Slurm: ${checks}` : `drained ${name} in Slurm`;
 }
 
 /** A host's notes, logbook entries and events as one list, newest first. */

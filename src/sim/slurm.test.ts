@@ -550,7 +550,7 @@ describe('the scheduler', () => {
     expect(seen.jobs.running).toHaveLength(w.running.size);
     expect(seen.jobs.running.find((j) => j.id === 48107)).toMatchObject({ nodes: 'g042' });
     expect(seen.jobs.pending.length).toBeGreaterThan(20);
-    expect(slurmText(w, 'c017')).toBe('drained: [supervision] ssh_check_dmesg_errors');
+    expect(slurmText(w, 'c017')).toBe('drained: supervision: ssh_check_dmesg_errors');
   });
 
   it('allocation stays within 0.70–0.85 over 600 ticks, and matches the running jobs', () => {
@@ -730,19 +730,19 @@ describe('an on_fail drain', () => {
 
     expect(h.slurm).toMatchObject({
       drain: true,
-      reason: '[supervision] ssh_check_services',
+      reason: 'supervision: ssh_check_services',
       jobs: ids,
       alloc,
       gpuAlloc,
     });
     expect(w.pending.map((p) => p.id)).toEqual(queue);
-    expect(slurmText(w, name)).toBe('draining* (not responding): [supervision] ssh_check_services');
+    expect(slurmText(w, name)).toBe('draining* (not responding): supervision: ssh_check_services');
 
     endJob(w, w.running.get(ids[0])!);
     for (let i = 1; i <= 120; i++) tick(w, NOW + i * 1000, STEPS);
     expect(ids).toEqual(expect.arrayContaining(h.slurm!.jobs));
     for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
-    expect(slurmText(w, name)).toBe('drained* (not responding): [supervision] ssh_check_services');
+    expect(slurmText(w, name)).toBe('drained* (not responding): supervision: ssh_check_services');
   });
 });
 
@@ -875,7 +875,7 @@ describe('the time of the reason', () => {
     h.faults = { ssh_check_services: 'slurmd inactive (failed)' };
     probePass(w, h, NOW);
     advance(w, NOW + 1600);
-    expect(h.slurm!.reason).toBe('[supervision] ssh_check_services');
+    expect(h.slurm!.reason).toBe('supervision: ssh_check_services');
     expect(reasonAt(w, 'c098')).toBeGreaterThan(before!);
     expect(reasonAt(w, 'c098')).toBe(sec(h.slurm!.reasonAt!));
   });

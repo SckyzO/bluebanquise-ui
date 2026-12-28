@@ -127,7 +127,7 @@ describe.each([
   });
 
   it('says that a drained node still runs jobs, with no count while nothing lists them', async () => {
-    const text = 'draining: [supervision] ssh_check_dmesg_errors';
+    const text = 'draining: supervision: ssh_check_dmesg_errors';
     await open('c017', {
       [SUMMARIES.slurm]: () => json(summaryNow('slurm', { c017: { state: 'maintenance', text } })),
     });

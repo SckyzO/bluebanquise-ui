@@ -284,13 +284,13 @@ describe('the GPU scenario', () => {
     RACK_PLAY_TIMEOUT
   );
 
-  it('step 4 latches g042 and drains it with "[supervision] ssh_check_gpu_nvidia,drift"', () => {
+  it('step 4 latches g042 and drains it with "supervision: ssh_check_gpu_nvidia,drift"', () => {
     const { source, host, step, unsubscribe } = demo('gpu');
     step(4);
     expect(host('g042')).toMatchObject({
       latched: true,
       slurm: 'drain',
-      slurmReason: '[supervision] ssh_check_gpu_nvidia,drift',
+      slurmReason: 'supervision: ssh_check_gpu_nvidia,drift',
     });
     expect(
       source.getSnapshot().events.find((e) => e.host === 'g042' && e.kind === 'Error')
@@ -340,7 +340,7 @@ describe('the GPU scenario', () => {
     expect(host('g042')).toMatchObject({
       latched: true,
       slurm: 'drain',
-      slurmReason: '[supervision] ssh_check_gpu_nvidia',
+      slurmReason: 'supervision: ssh_check_gpu_nvidia',
     });
     expect(source.getSnapshot().alerts.some((a) => a.name === 'GPUXidError')).toBe(false);
     unsubscribe();
@@ -385,7 +385,7 @@ describe('the GPU scenario', () => {
       expect(g042()).toMatchObject({
         latched: true,
         slurm: 'drain',
-        slurmReason: '[supervision] ssh_check_gpu_nvidia',
+        slurmReason: 'supervision: ssh_check_gpu_nvidia',
       });
 
       // Step 5: acknowledged, in maintenance. Steps 6 to 8: swapped, probed, back in production.
@@ -665,7 +665,7 @@ describe('the rack scenario', () => {
     const { host, step, unsubscribe } = demo('rack');
     step(1, 20);
     expect(host('c129').slurmReason).toBe(
-      '[supervision] ssh,check_bmc,ssh_check_disk_smart,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift'
+      'supervision: ssh,check_bmc,ssh_check_disk_smart,ssh_check_dmesg_errors,ssh_check_fs_usage,ssh_check_ib_errors,ssh_check_mce_errors,ssh_check_ram_ecc_errors,ssh_check_services,drift'
     );
     unsubscribe();
   });

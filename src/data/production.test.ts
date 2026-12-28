@@ -221,6 +221,13 @@ describe('slurmReasonParts', () => {
     });
     expect(slurmReasonParts('Not responding')).toEqual({ by: null, reason: 'Not responding' });
   });
+
+  it.each(['supervision: ssh,check_bmc', '[supervision] ssh,check_bmc'])(
+    'reads Supervision as the author of %j',
+    (reason) => {
+      expect(slurmReasonParts(reason)).toEqual({ by: 'supervision', reason: 'ssh,check_bmc' });
+    }
+  );
 });
 
 describe('noFreshData', () => {
