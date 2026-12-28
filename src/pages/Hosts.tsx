@@ -248,6 +248,7 @@ export function Hosts() {
           <Tabs.Panel value="groups">
             <GroupsTab
               groups={groups}
+              hosts={hosts}
               error={problem}
               onRetry={retry}
               view={groupsView}

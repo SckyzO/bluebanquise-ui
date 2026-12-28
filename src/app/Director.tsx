@@ -11,6 +11,7 @@ import {
   SkipBack,
   SkipForward,
   Snowflake,
+  Unplug,
   X,
 } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
@@ -35,7 +36,7 @@ export function Director({
   onCollapse: (collapsed: boolean) => void;
   onClose: () => void;
 }) {
-  const { scenario, step, auto, follow, frozen } = useDirectorState(director);
+  const { scenario, step, auto, follow, frozen, prometheusDown } = useDirectorState(director);
   const last = scenario === null ? -1 : scenario.steps.length - 1;
   const done = scenario === null || step >= last;
   const lost = useId();
@@ -225,6 +226,15 @@ export function Director({
                   onClick={() => director.freezeOperation(!frozen)}
                 >
                   {frozen ? 'Unfreeze Operation' : 'Freeze Operation data'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={Unplug}
+                  aria-pressed={prometheusDown}
+                  onClick={() => director.stopPrometheus(!prometheusDown)}
+                >
+                  {prometheusDown ? 'Start Prometheus' : 'Stop Prometheus'}
                 </Button>
                 <Button
                   ref={reset}

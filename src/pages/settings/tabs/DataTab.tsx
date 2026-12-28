@@ -32,9 +32,12 @@ export function DataTab({
   headingRef: Ref<HTMLHeadingElement>;
   dirty: boolean;
   backToDeployed: () => void;
-  /** The last Test result of each source, cleared by the page once its field is edited. */
-  latencies: Partial<Record<SourceKey, number>>;
-  onTested: (key: SourceKey, latencyMs: number) => void;
+  /**
+   * The last Test result of each source, null for one that did not answer. The page clears it once
+   * the field is edited.
+   */
+  latencies: Partial<Record<SourceKey, number | null>>;
+  onTested: (key: SourceKey, latencyMs: number | null) => void;
 }) {
   const director = useDirector();
   const { draft, errors, text } = fields;
@@ -80,7 +83,9 @@ export function DataTab({
                         disabled={errors[field] !== undefined}
                         onClick={() => {
                           // The value in the field, saved or not: an admin checks a URL before saving it.
-                          onTested(key, director.testSource(draft[field].trim()).latencyMs);
+                          const { latencyMs } = director.testSource(draft[field].trim());
+                          const isDown = key === 'prometheus' && director.getState().prometheusDown;
+                          onTested(key, isDown ? null : latencyMs);
                         }}
                       >
                         Test
@@ -91,7 +96,9 @@ export function DataTab({
                 {director !== null && (
                   // The line is kept when empty, so that a result shifts nothing.
                   <p className="mt-1 min-h-5 text-sm text-(--color-text-secondary)" role="status">
-                    {latencies[key] !== undefined && `${latencies[key]} ms, simulated`}
+                    {latencies[key] === null
+                      ? 'Prometheus does not answer, simulated'
+                      : latencies[key] !== undefined && `${latencies[key]} ms, simulated`}
                   </p>
                 )}
               </div>

@@ -17,6 +17,7 @@ import {
   type FixtureName,
   type WholeInput,
 } from '../../data/fixtures/hosts';
+import type { ProbeResult } from '../../data/model';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
 import { TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
@@ -372,6 +373,65 @@ describe('TodoCard', () => {
     expect(onProbe).not.toHaveBeenCalled();
   });
 
+  it('the folded line names the probes that the last pass could not check', () => {
+    const input = hostFixture('c211');
+    const [first, second] = input.detail.supervision.probes;
+    const stepsWith = (probes: ProbeResult[]) =>
+      productionSteps(input).map((s) =>
+        s.id === 'probe'
+          ? { ...s, state: 'done' as const, notChecked: { probes, at: input.now } }
+          : s
+      );
+    const { again } = show('c211', { input, steps: stepsWith([first!]) });
+    expect(doneLine()).toHaveTextContent(/Last pass .* ago: SSH reachable was not checked/);
+    expect(doneLine()).not.toHaveTextContent('every check passed');
+    again(stepsWith([first!, second!]));
+    expect(doneLine()).toHaveTextContent(`: ${first!.label} and ${second!.label} were not checked`);
+  });
+
+  it.each([
+    ['a last pass', 0, 0],
+    ['a last pass at another time', -60_000, 0],
+    ['no last pass', null, 0],
+    ['no last pass, and a step without its time', null, NaN],
+  ])('the folded line says that a probe was not checked, with %s', (_, pass, at) => {
+    const base = hostFixture('c211');
+    const { supervision } = base.detail;
+    const lastProbe = pass === null ? null : base.now + pass;
+    const input = {
+      ...base,
+      detail: { ...base.detail, supervision: { ...supervision, lastProbe } },
+    };
+    const id = 'check_prometheus@node_temperature';
+    const probes = [{ ...supervision.probes[0]!, id, ok: null, notChecked: true }];
+    const steps = productionSteps(base).map((s) =>
+      s.id === 'probe'
+        ? { id: s.id, state: 'done' as const, notChecked: { probes, at: base.now + at } }
+        : s
+    );
+    show('c211', { input, steps });
+    expect(doneLine()).toHaveTextContent('Node temperature was not checked');
+    expect(doneLine()).not.toHaveTextContent(/every (probe passes|check passed)/i);
+  });
+
+  it('a probe step to do always says which probes were not checked', () => {
+    const input = hostFixture('c017');
+    const probes = input.detail.supervision.probes.slice(0, 2);
+    const hint = 'SSH reachable stopped this host, and the last pass did not check it.';
+    const stepsWith = (over: Partial<ProductionStep>) =>
+      productionSteps(input).map((s) =>
+        s.id === 'probe'
+          ? { id: s.id, state: 'todo' as const, notChecked: { probes, at: input.now }, ...over }
+          : s
+      );
+    const { again } = show('c017', { input, steps: stepsWith({}) });
+    expect(row(3)).toHaveTextContent(`SSH reachable and ${probes[1]!.label} were not checked`);
+    expect(within(row(3)).getByRole('button', { name: 'Probe now' })).toBeEnabled();
+    again(stepsWith({ hint }));
+    expect(row(3)).toHaveTextContent(hint);
+    expect(row(3)).not.toHaveTextContent('were not checked');
+  });
+
   it('says what made a step done in the folded line, and draws no row or button for it', () => {
     const base = hostFixture('c017');
     const input: HostInput = {
@@ -605,7 +665,9 @@ describe('TodoCard', () => {
         ...input.detail,
         supervision: {
           ...input.detail.supervision,
-          probes: [{ id: 'check_bmc', label: 'BMC', args: '', ok: false, output: '' }],
+          probes: [
+            { id: 'check_bmc', label: 'BMC', args: '', ok: false, notChecked: false, output: '' },
+          ],
         },
       },
     };

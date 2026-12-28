@@ -1,7 +1,7 @@
 // The host page's side of the way back to production: the runs of its steps. The production state
 // and the steps themselves are computed in `src/data/production.ts`.
 import { PACK_NAMES, actionName } from '../../data/actionNames';
-import { checkShort } from '../../data/checks';
+import { checkShort, notCheckedText } from '../../data/checks';
 import type { ActionJob } from '../../data/model';
 import { joinNames } from '../../data/joinNames';
 import { noFreshData, staleName, type ProductionStep, type StepId } from '../../data/production';
@@ -82,6 +82,11 @@ export interface RunStep {
   waits?: true;
   /** Probe now: the checks the last pass found failing, by label. */
   failing?: string[];
+  /**
+   * Probe now, not done: why the pass that ended at `at` does not do it, a probe not checked.
+   * `eventsUnread` when only the host's events, which have not come yet, keep it to do.
+   */
+  notChecked?: { text: string; at: number; eventsUnread?: true };
 }
 
 const RUN_ACTIONS: Record<RunStepId, { pack: RunStep['pack']; action: string }> = {
@@ -116,6 +121,14 @@ export function runStepsOf(steps: ProductionStep[], when: (t: number) => string)
       ...(s.failing !== undefined && s.failing.length > 0
         ? { failing: s.failing.map((p) => `${p.label} (${checkShort(p.id)})`) }
         : {}),
+      ...(s.state === 'todo' &&
+        s.notChecked !== undefined && {
+          notChecked: {
+            text: s.hint ?? `${notCheckedText(s.notChecked.probes.map((p) => p.id))}.`,
+            at: s.notChecked.at,
+            ...(s.notChecked.eventsUnread && { eventsUnread: true }),
+          },
+        }),
     });
   });
   return out;
@@ -228,6 +241,12 @@ export function nextRunMove(
   if (step.after === 'job') return { move: 'advance' };
   if (step.waits) return { move: 'wait' };
   const endedAt = job.ended ?? job.started;
-  if (now - endedAt <= 3 * refresh[step.pack] * 1000) return { move: 'wait' };
+  const isEarly = now - endedAt <= 3 * refresh[step.pack] * 1000;
+  // The pass of this job is there: only the host's events, not read yet, can still do the step.
+  const { notChecked } = step;
+  if (notChecked && notChecked.at >= job.started && !(notChecked.eventsUnread && isEarly)) {
+    return stop(notChecked.text);
+  }
+  if (isEarly) return { move: 'wait' };
   return stop(`The job succeeded, but ${PACK_NAMES[step.pack]} does not show it yet.`);
 }

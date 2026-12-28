@@ -16,7 +16,7 @@ The mockup is in `.superpowers/sdd/2026-12-27-manual-probes/shots/` of the batch
 | Order | The panel, then the one-off test, then the help for a script |
 | What Copy gives | Both: the lines to add, and the whole block |
 | The unit of a query | None: the number alone |
-| A probe not checked, and the way back to production | It holds a node back only if it is the one that stopped it |
+| A probe not checked, and the way back to production | It holds a node back only if an error names it: the latched one, or one from the seven days before the node was taken out, or since (decided on 2026-12-28) |
 | The number to type above 16 hosts | Asked too when nothing could be tried |
 
 Decided before, and kept: BBUI shows the lines and the site applies them, #138 will write them; the probe on a Prometheus query is a probe of the pack, proposed to BlueBanquise, which stops a host like any other; a high load and a full memory are normal on nodes that run jobs.
@@ -50,7 +50,7 @@ Three facts of the pack shape the design:
 
 ## The panel
 
-A drawer, "Add a probe", with the subtitle "BBUI prepares it and tries it. The inventory holds it." It is 80rem wide with two columns, one column under 1100 px, and the whole screen on a phone. It has four numbered steps, all in view. It closes on Close, Escape and the cross, and the focus goes back to the button. What was typed is lost with it (my call: it is a form of a minute, and nothing was sent).
+A drawer, "Add a probe", with the subtitle "BBUI prepares it and tries it. The inventory holds it." where the panel can try the probe, and "BBUI prepares it. The inventory holds it." where it cannot: the trial of a query comes with the third pull request, that of a probe of the pack with the one-off test ("Build order"). It is 80rem wide with two columns, one column under 1100 px, and the whole screen on a phone. It has four numbered steps, all in view. It closes on Close, Escape and the cross, and the focus goes back to the button. What was typed is lost with it (my call: it is a form of a minute, and nothing was sent).
 
 It opens from two places:
 
@@ -209,7 +209,7 @@ A third result, beside passed and failed. `check_prometheus` gives it when Prome
 | The Groups tab | On the probe's chip, "Not checked on 64 hosts" |
 
 - A pass with a probe not checked and none failed is no error. A host that has nothing but probes not checked stays `unknown`. An error that is already there stays, since nothing said it is over.
-- **Back to production:** a pass with one probe passed at least and none failed ends the "probe" step, as the pack itself finds nothing wrong. The step then says "Node temperature was not checked". Blocking it would keep nodes out of production for as long as Prometheus is down. One exception: a probe that is in the host's last error has to be checked again. A GPU node that has just started has no temperature yet, and the fault that stopped it would go unseen. The step then waits, with "Node temperature stopped this host, and has not been checked since."
+- **Back to production:** a pass with one probe passed at least and none failed ends the "probe" step, as the pack itself finds nothing wrong. The step then says "Node temperature was not checked". Blocking it would keep nodes out of production for as long as Prometheus is down. One exception: while the host is held (a latched error, a maintenance, a drain or a down), a probe not checked holds the step when it is in the latched error, or in any Supervision error from the seven days before the host was taken out, or since. A GPU node that has just started has no temperature yet, and the fault that stopped it would go unseen. The step then says "Node temperature stopped this host, and the last pass did not check it.", or only "Node temperature was not checked" when that error was acknowledged before the host was taken out. BBUI also waits when it cannot tell: the host's events are not read, an error does not say which probes failed, or Slurm has no fresh data and may still hold the host. The steps that such a probe alone keeps greyed, the acknowledge and Resume, say "Once the probe is checked."
 - A probe that has never run stays `Unknown`, "not run yet". The two are not the same.
 - With today's pack an exit code 3 is a failure, and BBUI shows it as one: it reads `error`, and looks at the code only when `error` is false.
 
@@ -287,6 +287,7 @@ Each is said where it applies, and none changes the layout.
 
 | Picture | Here |
 |---|---|
+| "BBUI prepares it and tries it." in every picture | "BBUI prepares it.", where the panel has no trial of the probe |
 | `Copy` on the block, and `Copy the lines` | `Copy the lines` and `Copy the whole block`, in the footer (`foot-2560`, `foot-390-end`) |
 | "The hottest now is g002, at 57 °C" | "The highest now is g002, at 57" |
 | No example under Query | Two, in a line of links |

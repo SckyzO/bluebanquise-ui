@@ -26,7 +26,10 @@ export interface SummaryV1 {
 /** One probe of `probes.yml`, as written by bluebanquise-supervision-probe. */
 interface SupervisionProbeResult {
   args: string | number | null;
-  /** null when the probe could not run or timed out. */
+  /**
+   * null when the probe could not run or timed out. 3 with no `error`: it ran and could not check, as
+   * BBUI proposes to the pack. Today's calls any code but 0 an error.
+   */
   exit_code: number | null;
   error: boolean;
   duration: number;
@@ -44,6 +47,8 @@ export interface SupervisionHostDetail {
     maintenance: boolean;
     last_probe: string | null;
     failed: string[];
+    /** The probes that ran and could not check. Today's packs have no such field. */
+    not_checked?: string[];
   };
   maintenance: {
     active: boolean;

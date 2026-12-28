@@ -36,7 +36,7 @@ import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { menuLabel } from '../../components/actionAsks';
-import { checkShort } from '../../data/checks';
+import { checkShort, notCheckedText } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { staleText } from '../../data/production';
 import { useSnapshot } from '../../data/source';
@@ -86,6 +86,9 @@ const BUTTONS: Record<StepId, StepButton[]> = {
 
 // What a step's button does, to tell step 1's two apart.
 const actionOf = (button: StepButton): string => ('dialog' in button ? button.dialog : 'probe');
+
+const notCheckedLine = ({ notChecked }: ProductionStep): string | null =>
+  notChecked === undefined ? null : notCheckedText(notChecked.probes.map((p) => p.id));
 
 // What a screen reader hears of a step's state, in its title: the mark only draws it.
 const STATE_WORDS: Record<ProductionStep['state'], string> = {
@@ -285,9 +288,11 @@ export function TodoCard({
         );
       case 'probe':
         return lastProbe === null ? (
-          'Every check passed'
+          (notCheckedLine(step) ?? 'Every check passed')
         ) : (
-          <>Last pass {ago(lastProbe)}: every check passed</>
+          <>
+            Last pass {ago(lastProbe)}: {notCheckedLine(step) ?? 'every check passed'}
+          </>
         );
       case 'ack':
         return 'No latched error';
@@ -331,7 +336,7 @@ export function TodoCard({
             ? 'Still takes jobs: drain it before you touch the BMC'
             : 'Still takes jobs: drain it before the repair';
         }
-        return step.hint ?? (step.id === 'record' ? RECORD_LINE : null);
+        return step.hint ?? (step.id === 'record' ? RECORD_LINE : notCheckedLine(step));
       case 'done':
         return null;
     }

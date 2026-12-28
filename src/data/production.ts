@@ -2,6 +2,9 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
+import { checkLabel, checksOfError, nothingFailed, notCheckedCount } from './checks';
+import { hasOwnEvents } from './hostEvents';
+import { joinNames } from './joinNames';
 import type {
   Alert,
   ClusterEvent,
@@ -66,16 +69,21 @@ export type Production =
  * A pack says nothing fresh of the host: it answers `unknown` for it (its data is older than three
  * refresh periods), or it never answered, so a tile with asOf 0 and, but for Supervision, no key on
  * the host. A Slurm that never answered, or whose summary names no host yet, is stale on every host:
- * nothing tells its nodes apart. A pack the site does not have is never stale.
+ * nothing tells its nodes apart. A pack the site does not have is never stale, nor is a Supervision
+ * that calls the host unknown since its last pass could check no probe.
  */
 export function isStale({ detail, sources, reads }: ProductionInput, pack: PackId): boolean {
   if (!isInstalled(sources[pack])) return false;
   if (pack === 'slurm' && reads?.slurmSummary.asOf === null) return true;
+  if (pack === 'supervision' && detail.host.noneChecked) return false;
   return detail.host.packs[pack] === 'unknown' || sources[pack].asOf === 0;
 }
 
+/** The part of an event that says which error it is, or that one was acknowledged. */
+type ErrorEvent = Pick<ClusterEvent, 'ts' | 'src' | 'kind' | 'text'>;
+
 /** When the host's latched error was written: its newest Supervision error, null when none is left. */
-export function latchedAt(events: ClusterEvent[]): number | null {
+export function latchedAt(events: readonly ErrorEvent[]): number | null {
   const errors = events.filter((e) => e.kind === 'Error' && e.src === 'supervision');
   return errors.length === 0 ? null : Math.max(...errors.map((e) => e.ts));
 }
@@ -244,7 +252,7 @@ export function noFreshData(
 /**
  * Why a pack with no fresh data says nothing of the host. With nothing of what Supervision says of
  * it, the read that gave nothing says why: "Your account cannot read Supervision." So does the
- * store's.
+ * store's. A Supervision whose last pass could check no probe has fresh data: it says that.
  */
 export function staleText(
   { host, supervision, reads }: HostDetail,
@@ -252,8 +260,11 @@ export function staleText(
   when: (t: number) => string
 ): string {
   if (pack === 'store') return noDataText({ read: reads.store, source: STORE_NAME });
-  return pack === 'supervision' && supervision === null
-    ? noHostDataText(host, reads.supervision)
+  if (pack === 'supervision' && supervision === null) {
+    return noHostDataText(host, reads.supervision);
+  }
+  return pack === 'supervision' && host.noneChecked
+    ? notCheckedCount(host.notChecked)
     : noFreshData(pack, since, when);
 }
 
@@ -282,7 +293,15 @@ export interface ProductionStep {
   record?: ProductionRecord;
   /** The probe step failed: the checks the last pass found failing. */
   failing?: ProbeResult[];
-  /** The record step only, when it is not done and no start time is known. */
+  /**
+   * The probe step, to do or done: what the last pass, which ended at `at`, could not check.
+   * `eventsUnread` when only the host's events, which have not come yet, keep the step to do.
+   */
+  notChecked?: { probes: ProbeResult[]; at: number; eventsUnread?: true };
+  /**
+   * What a step to do waits for: a record, when no start time is known; a check of the probes that
+   * stopped the host.
+   */
   hint?: string;
 }
 
@@ -290,6 +309,7 @@ export interface ProductionStep {
 export const RECORD_WINDOW_MS = 7 * 24 * 3600 * 1000;
 const NO_START_TIME =
   'No start time is known: a note or logbook entry from the last 7 days counts.';
+const ONCE_CHECKED = 'Once the probe is checked.';
 /** The Slurm states of a node that takes jobs. */
 export const SLURM_UP = ['idle', 'mix', 'alloc'];
 
@@ -340,6 +360,97 @@ function hasSlurmStep(input: HostInput): boolean {
 }
 
 /**
+ * What the Supervision events of a host say of its probes that the last pass could not check. One
+ * holds it back when it is in the latched error, or in one from the last `RECORD_WINDOW_MS` before
+ * the host was taken out, or since; so does an error that BBUI cannot read, and the drain that
+ * Supervision sent for that probe, whose time Slurm may have lost. `stoppedBy` has those that
+ * stopped it, as far as BBUI can tell: of that drain, of the latched error, or of one that nobody
+ * had acknowledged when the host was taken out. The host's page and the simulated planner share it.
+ */
+export function uncheckedErrors({
+  events,
+  notChecked,
+  latched,
+  slurmReason,
+  outSince,
+  now,
+}: {
+  events: readonly ErrorEvent[];
+  notChecked: readonly string[];
+  latched: boolean;
+  /** Why Slurm holds it out, empty when it does not. */
+  slurmReason: string;
+  /** When its maintenance began, and when Slurm got its reason: null for one it is not in, or not known. */
+  outSince: readonly (number | null)[];
+  now: number;
+}): { waits: boolean; stoppedBy: string[] } {
+  // The latest that the host can have been taken out: now, when no start is known.
+  const outAt = Math.min(now, ...outSince.filter((t) => t !== null));
+  const own = events.filter((e) => e.src === 'supervision');
+  const newest = latched ? latchedAt(own) : null;
+  const errors = own.filter(
+    (e) => e.kind === 'Error' && (e.ts === newest || e.ts >= outAt - RECORD_WINDOW_MS)
+  );
+  const isOfThisOutage = ({ ts }: ErrorEvent) =>
+    ts === newest ||
+    ts >= outAt ||
+    !own.some((e) => e.kind === 'Acknowledge' && e.ts >= ts && e.ts < outAt);
+  const drainedFor = (supervisionReason(slurmReason) ?? '').split(',').map((id) => id.trim());
+  const namedIn = (list: ErrorEvent[]) => {
+    const checks = new Set([...drainedFor, ...list.flatMap((e) => checksOfError(e.text))]);
+    return notChecked.filter((id) => checks.has(id));
+  };
+  return {
+    waits: namedIn(errors).length > 0 || errors.some((e) => checksOfError(e.text).length === 0),
+    stoppedBy: namedIn(errors.filter(isOfThisOutage)),
+  };
+}
+
+/**
+ * Whether one of these probes, which the last pass could not check, holds the host
+ * (`uncheckedErrors`). So do events that BBUI has not read: `eventsUnread` when only those still to
+ * come hold it. `hint` names the probes that stopped the host.
+ */
+function recheckOf(
+  { detail, sources, reads, events, now }: HostInput,
+  notChecked: readonly ProbeResult[]
+): { waits: boolean; hint?: string; eventsUnread?: true } {
+  const { host, supervision } = detail;
+  const { latched } = host;
+  const maintained = inMaintenance(host);
+  const drained = slurmOut(host);
+  // A Slurm with no fresh data may well hold it.
+  const held = latched || maintained || drained || isStale({ detail, sources, reads }, 'slurm');
+  if (notChecked.length === 0 || !held) return { waits: false };
+
+  const { waits, stoppedBy } = uncheckedErrors({
+    events,
+    notChecked: notChecked.map((p) => p.id),
+    latched,
+    slurmReason: drained ? host.slurmReason : '',
+    outSince: [
+      maintained ? (supervision?.maintenance?.since ?? null) : null,
+      drained ? host.slurmReasonAt : null,
+    ],
+    now,
+  });
+  if (stoppedBy.length > 0) {
+    const them = stoppedBy.length === 1 ? 'it' : 'them';
+    return {
+      waits: true,
+      hint: `${joinNames(stoppedBy.map(checkLabel))} stopped this host, and the last pass did not check ${them}.`,
+    };
+  }
+  if (waits) return { waits };
+  const { asOf, failure } = detail.reads.events;
+  // The events it had say nothing of an error since then.
+  if (hasOwnEvents(detail) && !holds(failure)) {
+    return { waits: latched && latchedAt(events) === null };
+  }
+  return { waits: true, ...(asOf === null && failure === null && { eventsUnread: true }) };
+}
+
+/**
  * The steps of the way back, each computed from the state: done when its target holds. Drain, the
  * record, the probes, the acknowledge, the end of maintenance and Resume, less what the host does
  * not have: Drain and Resume outside Slurm, the record on a source without a store, the three in the
@@ -379,10 +490,14 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     );
   }
 
+  // Whether what keeps the probe step to do is a probe that was not checked, and nothing else.
+  let onlyNotChecked = false;
   if (hasSupervisionStep(input)) {
     // Nothing read passes nothing.
     const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
-    const passing = probes.length > 0 && probes.every((p) => p.ok === true);
+    const notChecked = probes.filter((p) => p.notChecked);
+    const { waits, hint, eventsUnread } = recheckOf(input, notChecked);
+    const allows = nothingFailed(probes);
     // A pass from before the repair proves nothing: from before the record, or, on a source without
     // a store, from before the maintenance, during which the loop probes nothing. No pass is later
     // than a start that Supervision has not said.
@@ -392,22 +507,45 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const from = unrecorded ? (start ?? Infinity) : (record?.at ?? -Infinity);
     const counts = lastProbe !== null && lastProbe > from;
     const failing = probes.filter((p) => p.ok === false);
+    const isOldFailure = !counts && failing.length > 0;
+    const unchecked =
+      lastProbe === null || notChecked.length === 0 || isOldFailure
+        ? {}
+        : {
+            notChecked: {
+              probes: notChecked,
+              at: lastProbe,
+              ...(allows && counts && eventsUnread && { eventsUnread }),
+            },
+          };
     steps.push(
       unknown('probe', 'supervision') ??
         (unrecorded && start === null
           ? { id: 'probe', state: 'unknown' }
-          : passing && counts
-            ? { id: 'probe', state: 'done' }
+          : allows && !waits && counts
+            ? { id: 'probe', state: 'done', ...unchecked }
             : counts && failing.length > 0
               ? { id: 'probe', state: 'failed', failing }
-              : { id: 'probe', state: 'todo' })
+              : {
+                  id: 'probe',
+                  state: 'todo',
+                  ...unchecked,
+                  ...(hint !== undefined && !isOldFailure && { hint }),
+                })
     );
 
-    // Without a store a pass may be too old to count while nothing of it fails.
+    onlyNotChecked =
+      (waits || notChecked.length === probes.length) &&
+      notChecked.length > 0 &&
+      probes.every((p) => p.ok === true || p.notChecked);
+    // A pass may do nothing for the step while no probe fails: one was not checked, or it is too old
+    // to count, which any new pass ends.
     const why =
-      noStore && failing.length === 0
-        ? {}
-        : { blockedBy: 'Probes still fail: acknowledge once they pass.' };
+      failing.length > 0 || (!noStore && notChecked.length === 0)
+        ? { blockedBy: 'Probes still fail: acknowledge once they pass.' }
+        : onlyNotChecked
+          ? { blockedBy: ONCE_CHECKED }
+          : {};
 
     steps.push(
       unknown('ack', 'supervision') ??
@@ -435,6 +573,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 
   if (hasSlurmStep(input)) {
     const clear = noneLeft(steps, 'probe', 'ack', 'endMaint');
+    const isProbeAlone = onlyNotChecked && noneLeft(steps, 'ack', 'endMaint');
     steps.push(
       unknown('resume', 'slurm') ??
         // Resumed already: Slurm refuses a second one.
@@ -449,7 +588,11 @@ export function productionSteps(input: HostInput): ProductionStep[] {
             ? host.slurm !== null && SLURM_UP.includes(host.slurm)
               ? { id: 'resume', state: 'done' }
               : { id: 'resume', state: 'todo' }
-            : { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' })
+            : {
+                id: 'resume',
+                state: 'blocked',
+                blockedBy: isProbeAlone ? ONCE_CHECKED : 'Once Supervision is clear.',
+              })
     );
   }
   return steps;

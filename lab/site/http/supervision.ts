@@ -16,7 +16,8 @@ import type { Ctx, Reply, Route } from './router';
 // the inventory does not have is a 404, before the body is looked at. Acknowledge and maintenance
 // are done at once and answer 200 or 409 (`result()` in the pack): only the probe has a job to
 // follow. The configuration of a host and of the groups are two routes proposed to the pack
-// (proposal 6 of lab/reference/README.md): with the proposals off, the pack does not have them.
+// (proposal 6 of lab/reference/README.md): with the proposals off, the pack does not have them. The
+// probe on a Prometheus query, and what was not checked (proposals 9 and 10), leave its answers then.
 
 const NO_REASON = 'A reason is needed (one line of text, at most 1000 characters)';
 
@@ -57,37 +58,39 @@ function change(action: typeof ack, done: (host: string) => string): (ctx: Ctx) 
   });
 }
 
-const TODAY: readonly Route[] = [
+const routes = (proposed: boolean): readonly Route[] => [
   {
     method: 'GET',
     path: 'api/summary',
     level: 'viewer',
-    run: ({ world }) => ok(supervisionSummary(world, supervisionHosts(world), world.now)),
+    run: ({ world }) => ok(supervisionSummary(world, supervisionHosts(world, proposed), world.now)),
   },
   {
     method: 'GET',
     path: 'api/hosts',
     level: 'operator',
-    run: ({ world }) => ok(supervisionHosts(world)),
+    run: ({ world }) => ok(supervisionHosts(world, proposed)),
   },
   {
     method: 'GET',
     path: 'api/hosts/:host',
     level: 'operator',
-    run: onHost(({ world }, host) => ok(supervisionHost(world, host))),
+    run: onHost(({ world }, host) => ok(supervisionHost(world, host, proposed))),
   },
   {
     method: 'GET',
     path: 'api/hosts/:host/events',
     level: 'operator',
-    run: onHost(({ world }, host) => ok(supervisionEvents(world)[host] ?? { events: [] })),
+    run: onHost(({ world }, host) =>
+      ok(supervisionEvents(world, proposed)[host] ?? { events: [] })
+    ),
   },
   {
     method: 'GET',
     path: 'api/jobs/:job',
     level: 'operator',
     run: ({ world, params }) => {
-      const job = packJobs(world).supervision.find((j) => j.job === params.job);
+      const job = packJobs(world, proposed).supervision.find((j) => j.job === params.job);
       return job ? ok(job) : { status: 404, body: { error: `No job ${params.job}` } };
     },
   },
@@ -126,8 +129,10 @@ const TODAY: readonly Route[] = [
   },
 ];
 
+const TODAY = routes(false);
+
 const WITH_PROPOSED: readonly Route[] = [
-  ...TODAY,
+  ...routes(true),
   {
     method: 'GET',
     path: 'api/hosts/:host/config',

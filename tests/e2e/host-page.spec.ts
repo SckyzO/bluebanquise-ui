@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { boxes } from './helpers';
+import { axeViolations } from './axe';
+import { boxes, scrollWidths } from './helpers';
 
 // The new host page at /hosts/:name. What the unit tests cannot say: a reload, real widths, and
 // where the focus lands in a real browser.
@@ -1243,3 +1244,49 @@ test.describe('the Journal line at 1920 px', () => {
     });
   }
 });
+
+for (const theme of ['deep-blue', 'light']) {
+  test(`a probe that Prometheus did not answer reads "Not checked", in the ${theme} theme`, async ({
+    page,
+  }) => {
+    await page.addInitScript((theme) => {
+      localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+    }, theme);
+    await page.goto('/hosts/g001?director=1');
+    await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+    const director = page.getByRole('region', { name: 'Director' });
+    await director.getByRole('button', { name: 'Stop Prometheus' }).click();
+    await expect(director.getByRole('button', { name: 'Start Prometheus' })).toBeVisible();
+    await director.getByRole('button', { name: 'Close' }).click();
+
+    await header(page, 'g001').getByRole('button', { name: 'Probe now' }).click();
+    await expect(tileOf(page, 'Supervision')).toContainText('10 of 11 passed, 1 not checked');
+
+    await tab(page, 'Probes').click();
+    const row = page
+      .getByRole('region', { name: 'Probes', exact: true })
+      .getByRole('listitem')
+      .filter({ hasText: 'Node temperature' });
+    await expect(row.getByText('Not checked', { exact: true })).toBeVisible();
+    await expect(row).toContainText('Prometheus did not answer (http://mg1:9090');
+    expect(await axeViolations(page)).toEqual([]);
+
+    // The query is one long word to a browser: it wraps, here and in "Where the probes come from".
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByText('Where the probes come from')).toBeVisible();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+
+    // On its group too, counted. A link of the page: a new load would start another world.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('navigation').getByRole('link', { name: 'Hosts', exact: true }).click();
+    await page.getByRole('tab', { name: /^Groups/ }).click();
+    const countIn = (role: 'table' | 'list') =>
+      page.getByRole(role, { name: 'Groups' }).getByText(/^Not checked on \d+ hosts?$/);
+    await expect(countIn('table')).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(countIn('list')).toBeVisible();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}

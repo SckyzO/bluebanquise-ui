@@ -18,6 +18,8 @@ function node(name: string, over: Partial<Host> = {}): Host {
     hiddenError: false,
     latched: false,
     failed: [],
+    notChecked: [],
+    noneChecked: false,
     neverProbed: false,
     power: 'on',
     slurm: 'alloc',

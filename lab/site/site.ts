@@ -100,6 +100,7 @@ async function listen(
 export async function startSite(deps: SiteDeps): Promise<Site> {
   const { world, users, proposed, log, print, afterWrite } = deps;
   const pack = { world, users, log, print, afterWrite };
+  const exporter = { world, proposed, log };
   const federatorRoutes = FEDERATOR_ROUTES(proposed);
   const handlers: Record<keyof SitePorts, RequestListener> = {
     federator: createPackHandler({ ...pack, pack: 'cluster', routes: () => federatorRoutes }),
@@ -111,11 +112,11 @@ export async function startSite(deps: SiteDeps): Promise<Site> {
     operation: createPackHandler({ ...pack, pack: 'operation', routes: () => OPERATION_ROUTES }),
     slurm: createPackHandler({ ...pack, pack: 'slurm', routes: () => SLURM_ROUTES }),
     slurmrestd: createSlurmrestdHandler({ world, login: deps.slurmrestd, log }),
-    node: createExporterHandler('node', { world, log }),
-    dcgm: createExporterHandler('dcgm', { world, log }),
-    ipmi: createExporterHandler('ipmi', { world, log }),
-    slurmExporter: createExporterHandler('slurm', { world, log }),
-    supervisionExporter: createExporterHandler('supervision', { world, log }),
+    node: createExporterHandler('node', exporter),
+    dcgm: createExporterHandler('dcgm', exporter),
+    ipmi: createExporterHandler('ipmi', exporter),
+    slurmExporter: createExporterHandler('slurm', exporter),
+    supervisionExporter: createExporterHandler('supervision', exporter),
     control: deps.control,
   };
   const open: Server[] = [];

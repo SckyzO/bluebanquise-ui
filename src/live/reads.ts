@@ -126,6 +126,13 @@ function trySummary(pack: PackId, summary: SummaryV1) {
   }
 }
 
+/** The names of a list that a pack may not give; throws on anything else. */
+function textsOf(list: string[] | undefined): string[] {
+  if (list === undefined) return [];
+  if (Array.isArray(list) && list.every((name) => typeof name === 'string')) return list;
+  throw new Error(`Not a list of names: ${JSON.stringify(list)}`);
+}
+
 const summaryRead = (pack: PackId): Read<SummaryV1> => ({
   name: nameOf(pack),
   url: `${apiOf(pack)}summary`,
@@ -165,7 +172,12 @@ export function readsOf(basePath: string, rules: AlertRules): Reads {
       periodMs: SUPERVISION_HOSTS_PERIOD_MS,
       // It has no normalizer of its own: this is what `fromWire` reads of a host.
       check: readable(listAt('hosts'), ({ hosts }: SupervisionHosts) =>
-        hosts.map(({ host, latched, failed }) => ({ host, latched, failed: [...failed] }))
+        hosts.map(({ host, latched, failed, not_checked }) => ({
+          host,
+          latched,
+          failed: [...failed],
+          notChecked: textsOf(not_checked),
+        }))
       ),
     },
     slurmHosts: {

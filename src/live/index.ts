@@ -324,7 +324,9 @@ export function createLiveSource({
       const listed = probed()?.get(host);
       return {
         ...(state && { state }),
-        ...(listed && { checks: JSON.stringify([listed.latched, listed.failed]) }),
+        ...(listed && {
+          checks: JSON.stringify([listed.latched, listed.failed, listed.not_checked]),
+        }),
       };
     },
   });

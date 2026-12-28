@@ -5,6 +5,7 @@ import { useRole } from '../../app/role';
 import { POWER_LABEL, powerCellState, slurmCellState } from '../../components/mapLayers';
 import { useConfig } from '../../config';
 import { PACK_NAMES } from '../../data/actionNames';
+import { notCheckedCount } from '../../data/checks';
 import type { Host, PackId, Snapshot } from '../../data/model';
 import { isInstalled, isLeftOut, PACKS } from '../../data/packs';
 import { selectSnapshot, useSnapshot } from '../../data/source';
@@ -29,6 +30,7 @@ function unnamedReason(host: Host, { sources, reads }: States): string | null {
   if (counts('supervision') && reads.supervisionSummary.asOf === null) {
     return `No data yet from ${PACK_NAMES.supervision}`;
   }
+  if (counts('supervision') && host.noneChecked) return notCheckedCount(host.notChecked);
   if (host.neverProbed) return 'Never probed';
   if (counts('slurm') && slurmCellState(host) === 'resuming') return 'Slurm: resuming';
   if (host.fed !== 'unknown') return null;

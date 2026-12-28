@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
 import type { ProbeConfig } from '../../data/model';
+import { NODE_TEMPERATURE } from '../../data/promql';
 import { createSimulatorSource } from '../../sim';
 import { ProbeSources } from './ProbeSources';
 
@@ -69,7 +70,14 @@ describe('ProbeSources', () => {
     const [gpu, , , rack] = blocks(card);
     expect(within(gpu).getByText('rack_g03 wins')).toBeInTheDocument();
     expect(within(rack).getByText('overrides fn_gpu')).toBeInTheDocument();
-    expect(within(card).getAllByText('on the management host')).toHaveLength(1);
+    expect(within(card).getAllByText('on the management host')).toHaveLength(2);
+  });
+
+  it('gives a query whole, and wraps it anywhere rather than widen the page', () => {
+    const { card } = renderCard('g042');
+    const args = within(card).getByText(`'${NODE_TEMPERATURE}' above 95`);
+    expect(args.parentElement).toHaveTextContent(/^check_prometheus@node_temperature 'max by/);
+    expect(args.parentElement).toHaveClass('min-w-0', 'wrap-anywhere');
   });
 
   it('says it of any probe that does not run over SSH, once it wins', () => {
@@ -88,7 +96,7 @@ describe('ProbeSources', () => {
       within(block)
         .queryAllByText('on the management host')
         .map((e) => e.closest('li')!.textContent);
-    expect(where(gpu)).toEqual([]);
+    expect(where(gpu)).toEqual([expect.stringMatching(/^check_prometheus@node_temperature/)]);
     expect(where(hw)).toEqual([expect.stringMatching(/^check_bmc/)]);
     expect(where(rack)).toEqual([expect.stringMatching(/^check_switch_port/)]);
   });
@@ -102,7 +110,7 @@ describe('ProbeSources', () => {
 
   it('sums up the result, each setting with its group', () => {
     const { card } = renderCard('g042');
-    expect(result(card, 'Result')).toHaveTextContent(/^10 checks$/);
+    expect(result(card, 'Result')).toHaveTextContent(/^11 checks$/);
     expect(result(card, 'Drift check')).toHaveTextContent(/^On, from fn_gpu$/);
     expect(result(card, 'On fail')).toHaveTextContent(/^drain, from fn_gpu$/);
     expect(result(card, 'SSH user')).toHaveTextContent(/^root, from os_rocky9$/);

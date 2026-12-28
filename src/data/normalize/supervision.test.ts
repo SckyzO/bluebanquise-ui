@@ -248,12 +248,13 @@ describe('fromSupervisionHost', () => {
     const { probes: list, lastProbe } = fromSupervisionHost(detail(), config);
     expect(lastProbe).toBe(Date.UTC(2026, 10, 5, 9, 15, 0));
     expect(list).toEqual([
-      { id: 'ssh', label: 'SSH reachable', args: '', ok: true, output: '' },
+      { id: 'ssh', label: 'SSH reachable', args: '', ok: true, notChecked: false, output: '' },
       {
         id: 'ssh_check_services',
         label: 'Services running',
         args: 'sshd',
         ok: false,
+        notChecked: false,
         output: 'sshd inactive',
       },
       {
@@ -261,6 +262,7 @@ describe('fromSupervisionHost', () => {
         label: 'Matches the inventory',
         args: '',
         ok: false,
+        notChecked: false,
         output: 'kernel differs',
       },
     ]);
@@ -319,6 +321,30 @@ describe('fromSupervisionHost', () => {
     expect(outputOf(true, null)).toBe('');
   });
 
+  describe('a probe that ends with', () => {
+    const SILENT = 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)';
+    const resultOf = (result: Partial<typeof ok>) => {
+      const read = detail();
+      Object.assign(read.probes!.probes.ssh_check_services, { stdout: '', stderr: '', ...result });
+      return fromSupervisionHost(read, config).probes[1];
+    };
+
+    it('code 3 and no error is not checked, with what it wrote', () => {
+      const found = { ok: null, notChecked: true, output: SILENT };
+      expect(resultOf({ exit_code: 3, error: false, stderr: SILENT })).toMatchObject(found);
+      expect(resultOf({ exit_code: 3, error: false, stdout: SILENT })).toMatchObject(found);
+    });
+
+    // Today's pack calls any code but 0 an error.
+    it.each([3, null])('code %s and an error failed', (exit_code) => {
+      expect(resultOf({ exit_code, error: true, stderr: 'inactive' } as never)).toMatchObject({
+        ok: false,
+        notChecked: false,
+        output: 'inactive',
+      });
+    });
+  });
+
   it('gives no gate to a host with check_bmc only', () => {
     const bmc = fromSupervisionConfig(wireConfig({ probes: { check_bmc: set(null) } }));
     expect(fromSupervisionHost(detail(), bmc).probes.map((p) => p.id)).toEqual(['check_bmc']);
@@ -328,6 +354,7 @@ describe('fromSupervisionHost', () => {
     const more = fromSupervisionConfig(wireConfig({ probes: { ssh_check_mce_errors: set(null) } }));
     expect(fromSupervisionHost(detail(), more).probes[1]).toMatchObject({
       id: 'ssh_check_mce_errors',
+      notChecked: false,
       ok: null,
       output: '',
     });
@@ -421,6 +448,7 @@ describe('fromSupervisionHost, on a site that does not give the configuration', 
         label: 'NVIDIA GPUs',
         args: '85',
         ok: false,
+        notChecked: false,
         output: expect.stringContaining('CRITICAL: Xid GPU errors detected in dmesg') as string,
       },
     ]);

@@ -1,5 +1,6 @@
 // The checks of the Supervision pack, by the name its `probes.yml` gives them.
 
+import { joinNames } from './joinNames';
 import { runsOverSsh } from './rules';
 
 type Check = readonly [
@@ -84,18 +85,76 @@ export function whatItChecks(name: string): string | null {
   return Object.hasOwn(CHECKS, name) ? (CHECKS[name][2] ?? null) : null;
 }
 
+// The probe on a Prometheus query. It has no label of its own: the site names each one.
+const ON_QUERY = 'check_prometheus';
+const CAPITALS = new Set(['gpu', 'cpu', 'bmc', 'ib', 'ssh']);
+
+/**
+ * The script of a probe and the name given after it, to run a script twice or to name a query:
+ * `ssh_check_fs_usage@var`. null for an id without one.
+ */
+function namedOf(id: string): { script: string; name: string } | null {
+  const at = id.indexOf('@');
+  return at < 0 || at === id.length - 1
+    ? null
+    : { script: id.slice(0, at), name: id.slice(at + 1) };
+}
+
+/** A name as a site writes it, `gpu_memory_temperature`, as a label: "GPU memory temperature". */
+function nameLabel(name: string): string {
+  const words = name.split('_').map((w) => (CAPITALS.has(w) ? w.toUpperCase() : w));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** The label of a check; the id as written for one this table does not know. */
 export function checkLabel(id: string): string {
-  return Object.hasOwn(CHECKS, id) ? CHECKS[id][1] : id;
+  if (Object.hasOwn(CHECKS, id)) return CHECKS[id][1];
+  const named = namedOf(id);
+  if (named?.script === ON_QUERY) return nameLabel(named.name);
+  return named !== null && Object.hasOwn(CHECKS, named.script)
+    ? `${CHECKS[named.script][1]} (${named.name})`
+    : id;
 }
 
 /**
  * What the UI writes beside a label, "Kernel errors (dmesg)"; the id as written for an unknown one.
  */
 export function checkShort(id: string): string {
-  return Object.hasOwn(CHECKS, id) ? CHECKS[id][0] : id;
+  if (Object.hasOwn(CHECKS, id)) return CHECKS[id][0];
+  const named = namedOf(id);
+  if (named?.script === ON_QUERY) return 'prometheus';
+  return named !== null && Object.hasOwn(CHECKS, named.script)
+    ? `${CHECKS[named.script][0]}@${named.name}`
+    : id;
 }
+
+const FAILED = /^Failed:(.*)$/s;
+
+/** The checks that Supervision's Error event names, "Failed: ssh, drift"; none for another text. */
+export const checksOfError = (text: string): string[] =>
+  (FAILED.exec(text)?.[1] ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== '');
 
 /** Whether a pass found nothing wrong: it ran one check at least, and each of them passed. */
 export const allPassed = (probes: readonly { ok: boolean | null }[]): boolean =>
   probes.length > 0 && probes.every((p) => p.ok === true);
+
+/**
+ * Whether a pass found nothing wrong, though it could not check everything: one check passed at
+ * least, none failed, and each other one was not checked. One that never ran says nothing yet.
+ */
+export const nothingFailed = (
+  probes: readonly { ok: boolean | null; notChecked: boolean }[]
+): boolean =>
+  probes.some((p) => p.ok === true) && probes.every((p) => p.ok === true || p.notChecked);
+
+/** The probes not checked by their names: "Node temperature and GPU health were not checked". */
+export const notCheckedText = (ids: readonly string[]): string =>
+  `${joinNames(ids.map(checkLabel))} ${ids.length === 1 ? 'was' : 'were'} not checked`;
+
+/** What is said of a host for its probes not checked: names one, and counts them from two. */
+export const notCheckedCount = (ids: readonly string[]): string =>
+  ids.length === 1 ? notCheckedText(ids) : `${ids.length} probes were not checked`;

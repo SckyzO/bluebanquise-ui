@@ -293,6 +293,20 @@ describe('the hosts in error', () => {
     expect(askedOfHosts(site)).toEqual([events, events]);
   });
 
+  it('are read again when a probe of one is not checked any more', async () => {
+    let not_checked = ['check_prometheus@node_temperature'];
+    const site = openedBy('operator', {
+      [SUPERVISION_HOSTS]: () => json(supervisionList({ c017: { not_checked } })),
+    });
+    site.source.watchHosts(['c017'], 'error');
+    await pass(10 * SECOND);
+    const { events } = routesOf('c017');
+    expect(askedOfHosts(site)).toEqual([events]);
+    not_checked = [];
+    await pass(3 * MINUTE);
+    expect(askedOfHosts(site)).toEqual([events, events]);
+  });
+
   it('have their turn, though those in maintenance take longer than their period', async () => {
     const { names, answers } = inMaintenance(100, 2 * SECOND);
     const site = openedBy('operator', answers);
