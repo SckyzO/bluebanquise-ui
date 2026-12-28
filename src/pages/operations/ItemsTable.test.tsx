@@ -243,6 +243,22 @@ describe('ItemsTable', () => {
     ).toHaveTextContent(/^25 min ago: note by jdoe$/);
   });
 
+  it('Last update names an entry whose text was removed by its kind and its author', () => {
+    const lastUpdates = {
+      c001: makeEntry({ at: NOW - 25 * MINUTE, by: 'mlefevre', text: null }),
+    };
+    const rows = rowsOf({
+      items: [makeItem({ hosts: ['c001'], title: 'Kernel errors (dmesg)' })],
+      board: makeBoard({ lastUpdates }),
+      snapshot: makeSnapshot({ hosts: [makeHost('c001')] }),
+      details: new Map(),
+      canRead: true,
+    });
+    expect(renderTable(rows).cellOf('c001', 'Last update')).toHaveTextContent(
+      /^25 min ago: note by mlefevre$/
+    );
+  });
+
   it('a viewer reads the public title in What, and no free text anywhere', () => {
     const viewer = seeded(false);
     const { cellOf } = renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });

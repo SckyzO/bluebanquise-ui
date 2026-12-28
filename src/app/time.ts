@@ -94,8 +94,7 @@ const dayOf = (t: number, timeZone: string | undefined) =>
 export function formatWhen(t: number, now: number, timeZone: string | undefined): string {
   const same = (type: DayPart) => dayPart(t, type, timeZone) === dayPart(now, type, timeZone);
   const sameDay = same('day') && same('month') && same('year');
-  const when = sameDay ? clockOf(t, timeZone) : `${dayOf(t, timeZone)} ${clockOf(t, timeZone)}`;
-  return when + zoneSuffix(timeZone);
+  return sameDay ? clockOf(t, timeZone) + zoneSuffix(timeZone) : formatDayTime(t, timeZone);
 }
 
 /** The calendar day of `t` in `timeZone`, as a count of days, to tell how many days apart two are. */
@@ -116,6 +115,11 @@ export function formatWithinWeek(t: number, now: number, timeZone: string | unde
   if (ahead <= 0) return formatWhen(t, now, timeZone);
   if (ahead < 7) return formatAxis(t, 7 * 86_400_000, timeZone) + zoneSuffix(timeZone);
   return formatWhen(t, now, timeZone);
+}
+
+/** An absolute time within the last months, the day whatever it is: `11 Dec 08:59`, UTC says so. */
+export function formatDayTime(t: number, timeZone: string | undefined): string {
+  return `${dayOf(t, timeZone)} ${clockOf(t, timeZone)}${zoneSuffix(timeZone)}`;
 }
 
 /**

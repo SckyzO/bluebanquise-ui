@@ -728,6 +728,64 @@ describe('IssuePanel', () => {
     expect(added).toHaveBeenCalledOnce();
   });
 
+  it('an admin removes the text of a note from the thread, over the panel', async () => {
+    const world = rackWorld();
+    addNote(world, ['c301'], 'its password is Winter26!', 'alice', AT - 10 * MINUTE);
+    // The simulator refuses it to any other role than the one the page shows.
+    const asAdmin = (source: DataSource) => {
+      (source as ReturnType<typeof createSimulatorSource>).director.setIdentity({
+        user: 'jdoe',
+        role: 'admin',
+      });
+      return source;
+    };
+    renderAt('/operations?issue=c301', { world, role: 'admin', wrap: asAdmin });
+    const dialog = panel();
+    const thread = await within(dialog).findByRole('list', { name: 'Thread' });
+    const more = () => within(thread).getByRole('button', { name: /^More on/ });
+    expect(more()).toHaveAccessibleName('More on the note by alice, 11:10 UTC');
+    const ask = async () => {
+      act(() => more().focus());
+      fireEvent.click(more());
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove text…' }));
+      return screen.findByRole('dialog', { name: 'Remove the text of this note' });
+    };
+    // Escape closes the question, not the panel under it.
+    fireEvent.keyDown(within(await ask()).getByRole('textbox'), { key: 'Escape' });
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toEqual([dialog]));
+    expect(more()).toHaveFocus();
+
+    fireEvent.change(within(await ask()).getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'it held a password' },
+    });
+    await click(screen.getByRole('button', { name: 'Remove text' }));
+    await waitFor(() =>
+      expect(
+        within(thread)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent)
+      ).toEqual([
+        expect.stringMatching(
+          /alice11:10 UTCc301 Text removed by jdoe, 11:20 UTC: it held a password$/
+        ),
+        expect.stringMatching(
+          /jdoe11:20 UTCc301 Removed the text of a note by alice: it held a password$/
+        ),
+      ])
+    );
+    expect(within(thread).queryByRole('button')).toBeNull();
+    expect(panel()).toBe(dialog);
+    expect(within(dialog).getByRole('heading', { name: 'Thread' })).toHaveFocus();
+  });
+
+  it('an operator has no "…" in the thread', async () => {
+    const world = rackWorld();
+    addNote(world, ['c301'], 'fans at full speed', 'alice', AT - 10 * MINUTE);
+    renderAt('/operations?issue=c301', { world });
+    await within(panel()).findByText('fans at full speed');
+    expect(within(panel()).queryByRole('button', { name: /^More on/ })).toBeNull();
+  });
+
   const commentButton = () => within(panel()).getByRole('button', { name: /Comment/ });
   /** A comment sent from the panel to a store that has not answered. */
   const commentHeld = (text: string) => {
