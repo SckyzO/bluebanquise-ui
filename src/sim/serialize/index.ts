@@ -13,7 +13,7 @@ import { supervisionEvents, supervisionHosts, supervisionSummary } from './super
 
 /** What every source would answer at `now`, but the board, whose answer depends on who asks (`boardOf`). */
 export function serialize(w: World, now: number): WireBundle {
-  const supervisionList = supervisionHosts(w);
+  const supervisionList = supervisionHosts(w, true);
   return {
     summaries: [
       supervisionSummary(w, supervisionList, now),
@@ -27,7 +27,7 @@ export function serialize(w: World, now: number): WireBundle {
     pending: promAlerts(w),
     jobs: slurmrestdJobs(w),
     audit: audit(w),
-    supervisionEvents: supervisionEvents(w),
-    packJobs: packJobs(w),
+    supervisionEvents: supervisionEvents(w, true),
+    packJobs: packJobs(w, true),
   };
 }

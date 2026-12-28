@@ -83,7 +83,10 @@ export interface PlanNode {
    * drained or not a Slurm node.
    */
   drain: string | null;
-  /** Every check passes, and no error is latched. */
+  /**
+   * No check fails and one passes at least, no error is latched, and what stopped the node was
+   * checked again.
+   */
   passes: boolean;
 }
 

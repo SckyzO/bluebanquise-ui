@@ -89,7 +89,9 @@ export function maintenanceNode(
         ...base.supervision,
         lastProbe: probed ?? null,
         probes:
-          probed === undefined ? [] : [{ id: 'ssh', label: 'SSH', args: '', ok: true, output: '' }],
+          probed === undefined
+            ? []
+            : [{ id: 'ssh', label: 'SSH', args: '', ok: true, notChecked: false, output: '' }],
       },
       store: {
         ...base.store,

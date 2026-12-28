@@ -123,6 +123,9 @@ const checksOfPass = (pass: NonNullable<SupervisionHostDetail['probes']>): Check
     pass.drift !== undefined
   );
 
+/** The exit code of a probe that could not check, when the pack does not call it an error. */
+const NOT_CHECKED = 3;
+
 const SSH_FAILED = 'SSH connection to the host failed';
 
 /** A time that the pack may not give, or not as a time. */
@@ -136,8 +139,9 @@ function timeOf(text: string | null): number | null {
  * fixes the checks, their order and their arguments; the pack answers the last pass of each. The
  * SSH gate and the drift check have fields of their own. A failed gate gives its reason in the packs
  * of user_interface only: without one, it takes the words the pack writes on the probes it then
- * skips. A check the last pass did not run has not answered: its result is unknown. With no `config`,
- * the checks are those the last pass ran, and there is none for a host never probed.
+ * skips. A check the last pass did not run has not answered: its result is unknown. So is that of a
+ * probe that could not check, which says why. With no `config`, the checks are those the last pass
+ * ran, and there is none for a host never probed.
  */
 export function fromSupervisionHost(
   detail: SupervisionHostDetail,
@@ -152,7 +156,8 @@ export function fromSupervisionHost(
     latched: detail.summary.latched,
     probes: checks.map(({ id, args }) => {
       const label = checkLabel(id);
-      if (pass === null) return { id, label, args, ok: null, output: '' };
+      const unknown = { id, label, args, ok: null, notChecked: false, output: '' };
+      if (pass === null) return unknown;
       const found =
         id === 'ssh'
           ? pass.ssh !== null && { error: !pass.ssh, output: pass.ssh_error || SSH_FAILED }
@@ -164,14 +169,20 @@ export function fromSupervisionHost(
               }
             : pass.probes[id] && {
                 error: pass.probes[id].error,
+                // `error` first: today's pack calls any code but 0 a failure.
+                notChecked: !pass.probes[id].error && pass.probes[id].exit_code === NOT_CHECKED,
                 output: pass.probes[id].stderr || pass.probes[id].stdout,
               };
-      if (!found) return { id, label, args, ok: null, output: '' };
+      if (!found) return unknown;
+      if ('notChecked' in found && found.notChecked) {
+        return { ...unknown, notChecked: true, output: found.output };
+      }
       return {
         id,
         label,
         args,
         ok: !found.error,
+        notChecked: false,
         output: found.error ? found.output : '',
         ...('notCompared' in found && found.notCompared && { notCompared: true as const }),
       };

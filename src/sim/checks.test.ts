@@ -171,10 +171,10 @@ describe('the simulated site', () => {
     }
   });
 
-  it('compute and GPU nodes have 10 checks, a storage host 7, a login host 6, a management or service host 5', () => {
+  it('a GPU node has 11 checks, a compute node 10, a storage host 7, a login host 6, a management or service host 5', () => {
     const checks = (name: string) => passOf(merged(name)).length;
     expect(['c001', 'g001', 'io01', 'login1', 'mg1', 'svc1'].map(checks)).toEqual([
-      10, 10, 7, 6, 5, 5,
+      10, 11, 7, 6, 5, 5,
     ]);
   });
 });

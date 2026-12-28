@@ -3,7 +3,7 @@ import { formatWhen } from '../app/time';
 import { hostFixture, type WholeInput } from './fixtures/hosts';
 import { readsAt } from './fixtures/snapshot';
 import { durationText } from './age';
-import type { Alert, Host, SlurmJob } from './model';
+import type { Alert, Host, ProbeResult, SlurmJob } from './model';
 import { dataAt, noFreshData, type HostInput } from './production';
 import { systemStates } from './systemStates';
 
@@ -371,6 +371,57 @@ describe('systemStates', () => {
       expect(all.supervision.reason).toBe(
         `Every probe passed (${probes.length} of ${probes.length})`
       );
+    });
+
+    describe('with probes that were not checked', () => {
+      const skip = { ok: null, notChecked: true, output: 'Prometheus did not answer' };
+      const total = base().detail.supervision.probes.length;
+      const { packs } = base().detail.host;
+      const said = (changes: Partial<ProbeResult>[], host: Partial<Host> = {}) => {
+        const input = withHost(base(), host);
+        const { probes } = input.detail.supervision;
+        return run(withSup(input, { probes: probes.map((p, i) => ({ ...p, ...changes[i] })) }))
+          .supervision;
+      };
+
+      it('stays green, and counts them apart', () => {
+        expect(said([skip])).toMatchObject({
+          value: 'OK',
+          intent: 'success',
+          reason: `${total - 1} of ${total} passed, 1 not checked`,
+        });
+      });
+
+      it('counts one that never ran in neither', () => {
+        expect(said([skip, { ok: null }]).reason).toBe(
+          `${total - 2} of ${total} passed, 1 not checked`
+        );
+      });
+
+      it('says of a host in error what failed, and no more', () => {
+        const failed = { ok: false, output: 'oops' };
+        const error = { packs: { ...packs, supervision: 'error' as const } };
+        expect(said([failed], error).reason).toMatch(/ failed .* ago$/);
+        expect(said([failed, skip], error).reason).toBe(said([failed], error).reason);
+      });
+
+      it('says that none was, on fresh data that gives nothing else', () => {
+        const none = (notChecked: string[], noneChecked = true) =>
+          said(
+            Array.from({ length: total }, () => skip),
+            { packs: { ...packs, supervision: 'unknown' }, notChecked, noneChecked }
+          );
+        const TEMPERATURE = 'check_prometheus@node_temperature';
+        expect(none([TEMPERATURE])).toMatchObject({
+          value: 'Unknown',
+          intent: 'neutral',
+          mark: 'unknown',
+          reason: 'Node temperature was not checked',
+        });
+        expect(none([TEMPERATURE, 'check_bmc']).reason).toBe('2 probes were not checked');
+        // Its data is old, whatever the list still says.
+        expect(none([TEMPERATURE], false).reason).toMatch(/^No fresh data from Supervision/);
+      });
     });
 
     it('slurm drain and down with an empty reason leave no trailing colon', () => {

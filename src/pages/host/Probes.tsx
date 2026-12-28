@@ -1,9 +1,15 @@
-import { Badge, HealthCheckList, RelativeTime, type HealthCheck } from '@sckyzo/cosmos-react';
+import {
+  Badge,
+  HealthCheckList,
+  LabelsProvider,
+  RelativeTime,
+  type HealthCheck,
+} from '@sckyzo/cosmos-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from '../../components/Panel';
 import { AddProbeButton } from '../../components/probes/AddProbeButton';
 import { RefreshError } from '../../components/RefreshError';
-import type { Host, HostDetail, ReadState } from '../../data/model';
+import type { Host, HostDetail, ProbeResult, ReadState } from '../../data/model';
 import { causeOf } from '../../data/probeOutput';
 import { allPassed } from '../../data/checks';
 import { heldError } from '../../data/refreshError';
@@ -11,16 +17,24 @@ import { NeverProbed, NoHostData } from './NoHostData';
 import { ProbeSources } from './ProbeSources';
 import { groupBlocks } from './probeSources';
 
-// Failed, then unknown, then passed: the order of Cosmos's `sort="severity"`.
-const rank = (ok: boolean | null) => (ok === false ? 0 : ok === null ? 1 : 2);
+/** A probe's status in the list. Its one warning is a probe that was not checked. */
+const statusOf = ({ ok, notChecked }: ProbeResult) =>
+  ok === null ? (notChecked ? 'WARN' : 'UNKNOWN') : ok ? 'OK' : 'CRIT';
+
+// Failed, then not checked, then unknown, then passed: the order of Cosmos's `sort="severity"`.
+const ORDER = ['CRIT', 'WARN', 'UNKNOWN', 'OK'];
+const rank = (probe: ProbeResult) => ORDER.indexOf(statusOf(probe));
+
+// The other statuses keep the words of Cosmos.
+const LABELS = { healthStatus: { WARN: 'Not checked' } };
 
 /** Before Supervision has given anything of the host, or once it has nothing of it any more. */
 const NOTHING = { config: null, lastProbe: null, probes: [], maintenance: null };
 
 /**
- * The probes of a host, with the output of the failed ones, and the groups that set them. The card
- * stays while there is nothing to list, and says why: its header holds the panel that adds a probe,
- * and what is typed there.
+ * The probes of a host, with the output of those that failed or could not check, and the groups that
+ * set them. The card stays while there is nothing to list, and says why: its header holds the panel
+ * that adds a probe, and what is typed there.
  */
 export function Probes({
   host,
@@ -38,16 +52,19 @@ export function Probes({
   const checks = useMemo<HealthCheck[]>(
     () =>
       [...probes]
-        .sort((a, b) => rank(a.ok) - rank(b.ok))
-        .map(({ id, label, args, ok, output }) => ({
-          id,
-          name: label,
-          status: ok === null ? 'UNKNOWN' : ok ? 'OK' : 'CRIT',
-          target: args === '' ? id : `${id} ${args}`,
-          message: ok === null ? 'not run yet' : ok ? 'passed' : causeOf(output),
-          checkedAt: lastProbe ?? undefined,
-          output: ok === false && output !== '' ? output : undefined,
-        })),
+        .sort((a, b) => rank(a) - rank(b))
+        .map((probe) => {
+          const { id, label, args, ok, notChecked, output } = probe;
+          return {
+            id,
+            name: label,
+            status: statusOf(probe),
+            target: args === '' ? id : `${id} ${args}`,
+            message: ok ? 'passed' : ok === null && !notChecked ? 'not run yet' : causeOf(output),
+            checkedAt: lastProbe ?? undefined,
+            output: ok !== true && output !== '' ? output : undefined,
+          };
+        }),
     [probes, lastProbe]
   );
   const [litGroup, setLitGroup] = useState<string | null>(null);
@@ -61,6 +78,7 @@ export function Probes({
     checks.forEach(({ id }, i) => rows[i]?.toggleAttribute('data-lit', lit.includes(id)));
   }, [checks, config, litGroup]);
   const failed = probes.filter((p) => p.ok === false).length;
+  const notChecked = probes.filter((p) => p.notChecked).length;
   const groups = config?.groups.length ?? null;
   return (
     <div className="@container/probes">
@@ -91,8 +109,11 @@ export function Probes({
           action={
             // On a phone one over the other: side by side they leave the text a few words a line.
             <div className="flex items-center gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-2">
-              {failed > 0 ? (
-                <Badge intent="danger">{failed} failed</Badge>
+              {failed + notChecked > 0 ? (
+                <div className="flex items-center gap-2">
+                  {failed > 0 && <Badge intent="danger">{failed} failed</Badge>}
+                  {notChecked > 0 && <Badge intent="warning">{notChecked} not checked</Badge>}
+                </div>
               ) : (
                 lastProbe !== null &&
                 allPassed(probes) && <Badge intent="success">All passed</Badge>
@@ -116,14 +137,16 @@ export function Probes({
             ) : lastProbe === null && checks.length === 0 ? (
               <NeverProbed />
             ) : (
-              <HealthCheckList
-                ariaLabel="Probes"
-                checks={checks}
-                now={now}
-                nameWidth="14rem"
-                sort="none"
-                card={false}
-              />
+              <LabelsProvider labels={LABELS}>
+                <HealthCheckList
+                  ariaLabel="Probes"
+                  checks={checks}
+                  now={now}
+                  nameWidth="14rem"
+                  sort="none"
+                  card={false}
+                />
+              </LabelsProvider>
             )}
           </div>
         </Panel>

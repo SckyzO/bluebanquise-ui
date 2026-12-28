@@ -4,10 +4,22 @@ import { fold } from '../../data/nodeset';
 import type { PackJob, PackJobs } from '../../data/wire';
 import type { World } from '../world';
 import { seconds } from './common';
+import { failureSeen } from './proposed';
 
 // A probe of one host is the job of the pack: no results, the state and the message say it all.
 const isProbeJob = (j: ActionJob) =>
   j.pack === 'supervision' && j.action === 'probe' && j.hosts.length === 1;
+
+// The job of a probe as today's pack ends it, without the probe on a query. One that failed for that
+// probe alone keeps its text, as `failureSeen` does: its state is still failed, and "every probe
+// passed" would contradict it. In maintenance too, where a probe puts no host in error.
+function withoutProposed(j: ActionJob): ActionJob {
+  if (j.pack !== 'supervision' || j.action !== 'probe') return j;
+  const seen = (detail: string) =>
+    detail.endsWith(' not checked') ? 'every probe passed' : failureSeen(detail, false);
+  const results = Object.entries(j.results).map(([h, r]) => [h, { ...r, detail: seen(r.detail) }]);
+  return { ...j, results: Object.fromEntries(results) as ActionJob['results'] };
+}
 
 // The message of the Slurm pack worker (bluebanquise-slurm-worker start_request).
 function slurmMessage(j: ActionJob): string {
@@ -41,9 +53,11 @@ function jobMessage(j: ActionJob): string {
   return failed.length === 0 ? `${hosts}: done` : `${hosts}: failed on ${fold(failed)}`;
 }
 
-export function packJobs(w: World): PackJobs {
+/** The jobs of each pack. `proposed` changes those of Supervision alone, as `hostSeen` says. */
+export function packJobs(w: World, proposed: boolean): PackJobs {
   const jobs: PackJobs = { supervision: [], operation: [], slurm: [] };
-  for (const j of w.actions) {
+  for (const kept of w.actions) {
+    const j = proposed ? kept : withoutProposed(kept);
     // An Operation job is an action (power, boot) and its parameter (off, pxe).
     const [action, parameter] = j.pack === 'operation' ? j.action.split(' ') : [j.action];
     const job: PackJob = {

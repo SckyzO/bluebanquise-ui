@@ -6,7 +6,7 @@ import type { Identity } from '../data/source';
 import { measuredSince } from './history';
 import { SCENARIOS, type Scenario, type ScenarioStore } from './scenarios';
 import { int, mulberry32 } from './rng';
-import { DEFAULT_SEED, after, freezeOperation, type World } from './world';
+import { DEFAULT_SEED, after, freezeOperation, stopPrometheus, type World } from './world';
 
 /** The time between two steps on autoplay, on the world clock. */
 export const AUTOPLAY_MS = 7000;
@@ -28,6 +28,8 @@ export interface DirectorState {
   follow: boolean;
   /** The Operation worker reads nothing: its data ages. */
   frozen: boolean;
+  /** Prometheus answers nothing, neither the pages nor the probes. */
+  prometheusDown: boolean;
   /** Why the last step did not run (a pack refused it); null otherwise. */
   error: string | null;
 }
@@ -42,14 +44,15 @@ export interface Director {
   next(): void;
   /**
    * Back to the step before, as it was when it had just run: a new world, on which the run is
-   * played again up to that step, waits and freezes of the Operation data included. What was done by
-   * hand since the start is lost, as with a reset. It stops autoplay, and does nothing before the
-   * first step.
+   * played again up to that step, waits, freezes of the Operation data and stops of Prometheus
+   * included. What was done by hand since the start is lost, as with a reset. It stops autoplay, and
+   * does nothing before the first step.
    */
   previous(): void;
   autoplay(on: boolean): void;
   setFollow(on: boolean): void;
   freezeOperation(on: boolean): void;
+  stopPrometheus(on: boolean): void;
   /** The cluster back to its baseline: a new world from the same seed. */
   reset(): void;
   /** When the run started on the world clock, ms since 1970: before it, the history is generated. */
@@ -100,7 +103,11 @@ type Move = { at: number } & (
   /** `auto`: autoplay ran it, in a timer of the world. */
   | { kind: 'step'; step: Step; auto: boolean }
   | { kind: 'freeze'; on: boolean }
+  | { kind: 'prometheus'; on: boolean }
 );
+
+// A switch of the panel, which is no step of the script.
+const isSwitch = (move: Move | undefined) => move?.kind === 'freeze' || move?.kind === 'prometheus';
 
 // The moves with no wait longer than MAX_WAIT_MS.
 function shorten(moves: Move[]): Move[] {
@@ -119,6 +126,7 @@ const INITIAL: DirectorState = {
   auto: false,
   follow: true,
   frozen: false,
+  prometheusDown: false,
   error: null,
 };
 
@@ -222,13 +230,14 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
     cancel();
     // Without the last step, and what came after the move before it.
     const past = [...moves];
-    while (past.at(-1)?.kind === 'freeze') past.pop();
+    while (isSwitch(past.at(-1))) past.pop();
     past.pop();
-    while (past.at(-1)?.kind === 'freeze') past.pop();
+    while (isSwitch(past.at(-1))) past.pop();
     const kept = shorten(past);
     moves = [];
     let step = -1;
     let frozen = false;
+    let prometheusDown = false;
     let error: string | null = null;
     const playMove = (i: number) => {
       const move = kept[i];
@@ -239,6 +248,9 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
       } else if (move.kind === 'freeze') {
         frozen = move.on;
         freezeOperation(env.world(), frozen);
+      } else if (move.kind === 'prometheus') {
+        prometheusDown = move.on;
+        stopPrometheus(env.world(), prometheusDown);
       } else {
         // The rest of a scenario is skipped once a step is refused: it ran before, but maybe thanks
         // to something done by hand, which is lost.
@@ -249,7 +261,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
         step++;
         // Autoplay runs the next step in a timer set now, before the rest of the tick: the order is
         // part of the seed.
-        const j = kept.findIndex((m, k) => k > i && m.kind !== 'freeze');
+        const j = kept.findIndex((m, k) => k > i && !isSwitch(m));
         const then = kept[j];
         if (then?.kind === 'step' && then.auto) {
           after(env.world(), then.at - move.at, () => playMove(j));
@@ -263,7 +275,7 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
         if (move.kind !== 'step' || !move.auto) playMove(i);
       });
     });
-    set({ step, auto: false, frozen, error });
+    set({ step, auto: false, frozen, prometheusDown, error });
     env.publish();
   }
 
@@ -297,6 +309,12 @@ export function createDirector(env: DirectorEnv, autoplayMs = AUTOPLAY_MS): Dire
       freezeOperation(env.world(), on);
       moves.push({ at: sinceStart(), kind: 'freeze', on });
       set({ frozen: on });
+      env.publish();
+    },
+    stopPrometheus(on) {
+      stopPrometheus(env.world(), on);
+      moves.push({ at: sinceStart(), kind: 'prometheus', on });
+      set({ prometheusDown: on });
       env.publish();
     },
     testSource(url) {

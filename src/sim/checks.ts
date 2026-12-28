@@ -2,6 +2,7 @@
 // for each host (`templates/hosts.yml.j2` of the pack).
 import { required } from '../data/inventoryFacts';
 import type { InventoryHost } from '../data/model';
+import { NODE_TEMPERATURE } from '../data/promql';
 import type { SupervisionHostConfig, SupervisionSetting } from '../data/wire';
 
 /** The block of one group in the variable. */
@@ -46,6 +47,7 @@ export const GROUP_CHECKS: ReadonlyMap<string, GroupChecks> = new Map<string, Gr
         ...base('sshd,slurmd,nvidia-persistenced'),
         ssh_check_gpu_nvidia: '85',
         ssh_check_ib_errors: null,
+        'check_prometheus@node_temperature': `'${NODE_TEMPERATURE}' above 95`,
       },
       drift_check: true,
       actions: { on_fail: ON_FAIL },
@@ -129,17 +131,34 @@ export interface SimProbe {
   args: string;
   /** True when it runs over SSH, so the SSH gate must pass first. */
   viaSsh: boolean;
+  /** What a probe on a Prometheus query asks, and the value above which it fails. */
+  onQuery?: { query: string; above: number };
+}
+
+const ON_QUERY = 'check_prometheus';
+
+/** Whether a probe asks Prometheus, whatever name the site gives it after the script's. */
+export const isOnQuery = (id: string): boolean => id === ON_QUERY || id.startsWith(`${ON_QUERY}@`);
+
+const QUERY_ARGS = /^'([^']+)' above (\d+(?:\.\d+)?)$/;
+
+// The arguments of a probe on a query, split once for all its passes. Throws for others than those of
+// the simulated site: a query in single quotes, then `above` and a number.
+function questionOf(id: string, args: string): Pick<SimProbe, 'onQuery'> {
+  if (!isOnQuery(id)) return {};
+  const [, query, above] = QUERY_ARGS.exec(args) ?? [];
+  if (query === undefined) throw new Error(`${id} has arguments the demo cannot read: ${args}`);
+  return { onQuery: { query, above: Number(above) } };
 }
 
 /** What a pass runs: the SSH gate when needed, the probes by name, the drift check. */
 export function passOf(merged: ReturnType<typeof mergeChecks>): SimProbe[] {
   const probes = Object.keys(merged.probes)
     .sort()
-    .map((id) => ({
-      id,
-      args: String(merged.probes[id].value ?? ''),
-      viaSsh: id.startsWith('ssh_'),
-    }));
+    .map((id): SimProbe => {
+      const args = String(merged.probes[id].value ?? '');
+      return { id, args, viaSsh: id.startsWith('ssh_'), ...questionOf(id, args) };
+    });
   const drift = merged.drift_check.value;
   const gate = drift || probes.some((p) => p.viaSsh);
   return [

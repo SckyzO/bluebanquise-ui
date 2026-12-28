@@ -10,6 +10,7 @@ import {
   TEXT_FORMAT,
 } from '../../../src/sim/serialize/exporters';
 import type { World } from '../../../src/sim/world';
+import type { Proposed } from '../proposed';
 
 // The exporters of the site, as Prometheus scrapes them: one listener per kind. node_exporter and
 // dcgm-exporter run on each host, so the host is told by the Host header, as a scrape of
@@ -22,6 +23,8 @@ export type ExporterKind = 'node' | 'dcgm' | 'ipmi' | 'slurm' | 'supervision';
 export type ExporterDeps = {
   /** The world, read once by each request as it starts: a reset may renew it between two. */
   world(): World;
+  /** Read by each request too: Supervision's exporter answers as today's pack without them. */
+  proposed: Proposed;
   log(line: string): void;
 };
 
@@ -50,7 +53,13 @@ function hostOf(req: IncomingMessage): string {
   return name.toLowerCase();
 }
 
-function answer(kind: ExporterKind, req: IncomingMessage, res: ServerResponse, w: World): void {
+function answer(
+  kind: ExporterKind,
+  req: IncomingMessage,
+  res: ServerResponse,
+  w: World,
+  proposed: boolean
+): void {
   if (req.method !== 'GET') {
     send(res, 405, { ...TEXT_TYPE, Allow: 'GET' }, 'Method not allowed\n');
     return;
@@ -87,7 +96,7 @@ function answer(kind: ExporterKind, req: IncomingMessage, res: ServerResponse, w
     }
     body = ipmiMetrics(w, target);
   } else {
-    body = kind === 'slurm' ? slurmExporterMetrics(w) : supervisionExporterMetrics(w);
+    body = kind === 'slurm' ? slurmExporterMetrics(w) : supervisionExporterMetrics(w, proposed);
   }
   send(res, 200, { 'Content-Type': TEXT_FORMAT }, body);
 }
@@ -95,7 +104,7 @@ function answer(kind: ExporterKind, req: IncomingMessage, res: ServerResponse, w
 export function createExporterHandler(kind: ExporterKind, deps: ExporterDeps): RequestListener {
   return (req, res) => {
     try {
-      answer(kind, req, res, deps.world());
+      answer(kind, req, res, deps.world(), deps.proposed.on());
     } catch (error) {
       // A throw in a request listener ends the process.
       if (!res.headersSent) text(res, 500, 'Internal error\n');

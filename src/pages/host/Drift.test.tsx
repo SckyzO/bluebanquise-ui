@@ -20,7 +20,17 @@ const supervision = (drift?: Partial<ProbeResult>): NonNullable<HostDetail['supe
   probes:
     drift === undefined
       ? []
-      : [{ id: 'drift', label: 'Matches the inventory', args: '', ok: true, output: '', ...drift }],
+      : [
+          {
+            id: 'drift',
+            label: 'Matches the inventory',
+            args: '',
+            ok: true,
+            notChecked: false,
+            output: '',
+            ...drift,
+          },
+        ],
 });
 
 const READ: ReadState = { asOf: 1, failure: null };

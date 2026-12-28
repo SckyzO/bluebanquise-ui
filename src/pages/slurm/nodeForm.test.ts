@@ -14,6 +14,8 @@ const host = (name: string, slurm: Host['slurm']): Host => ({
   hiddenError: false,
   latched: false,
   failed: [],
+  notChecked: [],
+  noneChecked: false,
   neverProbed: false,
   power: 'on',
   slurm,

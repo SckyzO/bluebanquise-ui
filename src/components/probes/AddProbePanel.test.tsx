@@ -73,9 +73,7 @@ const marked = (el: HTMLElement) =>
 describe('a probe of the pack on a group', () => {
   it('says what it checks and does, then gives the lines once the count is typed', async () => {
     await renderPanel();
-    expect(panel()).toHaveAccessibleDescription(
-      'BBUI prepares it and tries it. The inventory holds it.'
-    );
+    expect(panel()).toHaveAccessibleDescription('BBUI prepares it. The inventory holds it.');
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
       'What it checks',
       'Where',

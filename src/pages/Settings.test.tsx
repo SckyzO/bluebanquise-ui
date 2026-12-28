@@ -11,7 +11,7 @@ import {
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigOverridesProvider } from '../app/ConfigOverridesProvider';
-import { DirectorProvider } from '../app/directorContext';
+import { DirectorProvider, useDirector } from '../app/directorContext';
 import { Palette } from '../app/Palette';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useGlobalShortcuts } from '../app/shortcuts';
@@ -93,9 +93,11 @@ function RoleButtons() {
   );
 }
 
-// The ways the tests move: open the page under test, Back, and two links within Settings.
+// The ways the tests move: open the page under test, Back, and two links within Settings. And the
+// Director's switch of Prometheus.
 function Links({ path }: { path: string }) {
   const navigate = useNavigate();
+  const director = useDirector();
   return (
     <>
       <button type="button" onClick={() => void navigate(path)}>
@@ -109,6 +111,9 @@ function Links({ path }: { path: string }) {
       </button>
       <button type="button" onClick={() => void navigate('/settings?tab=general&x=1')}>
         go to x=1
+      </button>
+      <button type="button" onClick={() => director?.stopPrometheus(true)}>
+        stop Prometheus
       </button>
     </>
   );
@@ -685,6 +690,17 @@ describe('the Settings page', () => {
     expect(localStorage.getItem('bbui.sources')).toBeNull();
     type('Prometheus API', 'nope');
     expect(test).toBeDisabled();
+  });
+
+  it('Test says that a stopped Prometheus does not answer, and still times the others', () => {
+    show('admin', '/settings?tab=data');
+    fireEvent.click(screen.getByRole('button', { name: 'stop Prometheus' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test Prometheus API' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test Loki API' }));
+    expect(within(sourceRow('Prometheus API')).getByRole('status')).toHaveTextContent(
+      /^Prometheus does not answer, simulated$/
+    );
+    expect(within(sourceRow('Loki API')).getByRole('status')).toHaveTextContent(/ms, simulated/);
   });
 
   it('clears a Test result once the field is edited', () => {

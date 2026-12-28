@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSimulatorSource } from '../sim';
 import type { Host, ProbeGroup } from './model';
 import {
+  notCheckedIn,
   reachOf,
   reachText,
   setterTexts,
@@ -669,5 +670,34 @@ describe('setterTexts', () => {
 
   it('writes nothing when nobody sets the probe', () => {
     expect(setterTexts([], '')).toEqual([]);
+  });
+});
+
+describe('notCheckedIn', () => {
+  const PROBE = 'check_prometheus@node_temperature';
+  const blocks = (list: [string, string[]][]) =>
+    list.map(([name, members]) => group(name, members, { probes: [{ id: PROBE, args: '' }] }));
+  const silent = (...list: string[]) => list.map((name) => host(name, { notChecked: [PROBE] }));
+
+  it('counts the hosts of a group that say so, for the probe they name', () => {
+    const [gpu, other] = [...blocks([['fn_gpu', ['g001', 'g002', 'g003']]]), sets('os', ['g001'])];
+    const counts = notCheckedIn([...silent('g001', 'g002'), host('g003')], [gpu, other]);
+    expect(counts.get(gpu)?.get(PROBE)).toBe(2);
+    expect(counts.get(gpu)?.size).toBe(1);
+    expect(counts.has(other)).toBe(false);
+  });
+
+  it('counts a host in the last group that sets the probe on it, and in no other', () => {
+    const groups = blocks([
+      ['fn_gpu', ['g001', 'g002']],
+      ['rack_g01', ['g002', 'g003']],
+      ['rack_g02', ['g009']],
+    ]);
+    const counts = notCheckedIn(silent('g001', 'g002', 'g003'), groups);
+    expect(groups.map((g) => counts.get(g)?.get(PROBE))).toEqual([1, 2, undefined]);
+  });
+
+  it('leaves out a probe that no group sets on the host any more', () => {
+    expect(notCheckedIn(silent('g001'), blocks([['fn_gpu', ['g002']]])).size).toBe(0);
   });
 });

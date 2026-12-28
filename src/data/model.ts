@@ -114,6 +114,16 @@ export interface Host {
   latched: boolean;
   /** The checks that failed at Supervision's last pass, in the pack's order, by their id. */
   failed: string[];
+  /**
+   * The probes that Supervision's last pass ran and could not check, by their id: neither passed nor
+   * failed. Empty when the site does not say.
+   */
+  notChecked: string[];
+  /**
+   * Supervision has fresh data of the host and still calls it unknown: its last pass could check no
+   * probe. `packs` alone would read as old data.
+   */
+  noneChecked: boolean;
   /** Supervision's summary says that it has never probed the host. */
   neverProbed: boolean;
   power: PowerState;
@@ -262,9 +272,14 @@ export interface ProbeResult {
   /** What the UI calls the check, from `checkLabel`. */
   label: string;
   args: string;
-  /** null when the host was never probed. */
+  /**
+   * null when nothing says: the host was never probed, its last pass did not run the probe, or the
+   * probe could not check (`notChecked`).
+   */
   ok: boolean | null;
-  /** What the probe printed when it failed; empty otherwise. */
+  /** The probe ran and could not check, its Prometheus being silent for one: `ok` is null. */
+  notChecked: boolean;
+  /** What the probe printed when it failed or could not check; empty otherwise. */
   output: string;
   /** The drift check only: it failed before it compared anything, and `output` says why. */
   notCompared?: true;

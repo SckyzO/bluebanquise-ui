@@ -75,7 +75,14 @@ function supervisionWith(probes: ProbeResult[]): HostDetail['supervision'] {
   return { ...detailOf('c098').supervision, probes };
 }
 
-const DRIFT = { id: 'drift', label: 'Inventory drift', args: '', ok: true, output: '' } as const;
+const DRIFT = {
+  id: 'drift',
+  label: 'Inventory drift',
+  args: '',
+  ok: true,
+  notChecked: false,
+  output: '',
+} as const;
 
 /** A read that answered. */
 const READ: ReadState = { asOf: 1, failure: null };

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
@@ -76,6 +76,16 @@ const tile = (name: string) =>
     .find((li) => li.textContent?.startsWith(name)) as HTMLElement;
 
 describe('the source tiles', () => {
+  it('says that a stopped Prometheus does not answer, and nothing else of the other sources', () => {
+    const source = createSimulatorSource();
+    mount(source);
+    expect(tile('Prometheus')).not.toHaveTextContent('No answer');
+    act(() => source.director.stopPrometheus(true));
+    expect(tile('Prometheus')).toHaveTextContent('No answer');
+    expect(tile('Prometheus')).toHaveTextContent(/Does not answer\. \d+ pending/);
+    expect(tile('Alertmanager')).not.toHaveTextContent(/answer/);
+  });
+
   it('has no "data … ago" line and no version in the tile body', () => {
     mount();
     for (const li of within(screen.getByRole('list', { name: 'Data sources' })).getAllByRole(

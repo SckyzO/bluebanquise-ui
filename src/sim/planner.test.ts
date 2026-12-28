@@ -19,7 +19,7 @@ import { power } from './operation';
 import { drain, resume } from './slurm-actions';
 import { STEPS } from './steps';
 import { maintStart, maintStop } from './supervision';
-import { advance, createWorld, host, tick, type World } from './world';
+import { advance, createWorld, host, pushEvent, stopPrometheus, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const MIN = 60_000;
@@ -311,6 +311,74 @@ describe('the planner', () => {
         ['Resume', 'c[033,035-036]', 'bbui'],
         ['held', 'c034', 'bbui'],
       ]);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a node comes back with a probe that could not check, unless that probe had stopped it',
+    () => {
+      const w = createWorld(NOW);
+      const nodes = ['g001', 'g002'];
+      const plan = createPlan(w, input({ hosts: nodes }), 'alice');
+      // Acknowledged since: nothing is latched.
+      pushEvent(w, {
+        ts: NOW,
+        host: 'g002',
+        src: 'supervision',
+        kind: 'Error',
+        text: 'Failed: check_prometheus@node_temperature',
+        user: 'supervision',
+      });
+      to(w, START);
+      stopPrometheus(w, true);
+      for (const at of [END, END + 1000, END + 2000]) to(w, at);
+      expect(nodes.map((name) => host(w, name).sup.latched)).toEqual([false, false]);
+      expect(plan).toMatchObject({ state: 'held', held: ['g002'] });
+      expect(nodes.map((name) => maintenanceBy(w, name))).toEqual([null, 'bbui']);
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'counts the errors of a node from its drain, as the page of the host does',
+    () => {
+      const w = createWorld(NOW);
+      const window = {
+        drainAt: NOW + HOUR,
+        startsAt: NOW + 4 * HOUR,
+        endsAt: NOW + 6 * HOUR,
+      };
+      const plan = createPlan(w, input({ hosts: ['g001'], ...window }), 'alice');
+      pushEvent(w, {
+        ts: NOW - 7 * DAY + HOUR + MIN,
+        host: 'g001',
+        src: 'supervision',
+        kind: 'Error',
+        text: 'Failed: check_prometheus@node_temperature',
+        user: 'supervision',
+      });
+      to(w, NOW + HOUR + MIN);
+      expect(drained(w, 'g001')).toBe(true);
+      to(w, NOW + 4 * HOUR);
+      stopPrometheus(w, true);
+      for (const at of [0, 1000, 3000]) to(w, NOW + 6 * HOUR + at);
+      expect(plan).toMatchObject({ state: 'held', held: ['g001'] });
+    },
+    PLAN_TIMEOUT
+  );
+
+  it(
+    'a node whose probes could not check anything stays in maintenance',
+    () => {
+      const w = createWorld(NOW);
+      const plan = createPlan(w, input({ hosts: ['g001'] }), 'alice');
+      const h = host(w, 'g001');
+      h.checks = { ...h.checks, probes: h.checks.probes.filter((p) => p.onQuery !== undefined) };
+      to(w, START);
+      stopPrometheus(w, true);
+      for (const at of [END, END + 1000, END + 3000]) to(w, at);
+      expect(plan).toMatchObject({ state: 'held', held: ['g001'] });
     },
     PLAN_TIMEOUT
   );

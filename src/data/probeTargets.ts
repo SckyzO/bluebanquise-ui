@@ -174,6 +174,33 @@ export function settersOf(
   return sharing.length > 0 ? sharing : setters;
 }
 
+/**
+ * How many hosts could not check a probe at their last pass, by group and by probe. A host counts for
+ * the last group that sets the probe on it, whose arguments it ran with. `groups` are all those of
+ * the site, in the order written; one with nothing to count is not there.
+ */
+export function notCheckedIn(
+  hosts: readonly Pick<Host, 'name' | 'notChecked'>[],
+  groups: readonly ProbeGroup[]
+): Map<ProbeGroup, Map<string, number>> {
+  // For each such probe, the group that sets it on a host.
+  const setters = new Map<string, Map<string, ProbeGroup>>();
+  for (const id of new Set(hosts.flatMap((h) => h.notChecked))) {
+    const setting = groups.filter((g) => g.probes.some((p) => p.id === id));
+    setters.set(id, new Map(setting.flatMap((g) => g.hosts.map((name) => [name, g] as const))));
+  }
+  const counts = new Map<ProbeGroup, Map<string, number>>();
+  for (const { name, notChecked } of hosts) {
+    for (const id of notChecked) {
+      const group = setters.get(id)!.get(name);
+      if (!group) continue;
+      const own = counts.get(group) ?? new Map<string, number>();
+      counts.set(group, own.set(id, (own.get(id) ?? 0) + 1));
+    }
+  }
+  return counts;
+}
+
 function fewNames(groups: string[]): string {
   return groups.length <= 3
     ? joinNames(groups)
