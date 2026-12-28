@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   HOST_SECTIONS,
   SECTION_ICONS,
+  SECTION_LABELS,
   redirectOf,
   sectionHref,
-  sectionLabel,
   sectionOf,
   sectionOfTab,
   sectionTitle,
@@ -26,7 +26,7 @@ describe('the host sections', () => {
       'console',
       'inventory',
     ]);
-    expect(HOST_SECTIONS.map((s) => sectionLabel(s, true))).toEqual([
+    expect(HOST_SECTIONS.map((s) => SECTION_LABELS[s])).toEqual([
       'Overview',
       'Probes',
       'Metrics',
@@ -38,12 +38,6 @@ describe('the host sections', () => {
       'Inventory',
     ]);
     expect(SECTION_ICONS.gpus).toBe(Gpu);
-  });
-
-  it('name the Journal Events where no store keeps notes and a logbook', () => {
-    const changed = HOST_SECTIONS.filter((s) => sectionLabel(s, false) !== sectionLabel(s, true));
-    expect(changed).toEqual(['journal']);
-    expect(sectionLabel('journal', false)).toBe('Events');
   });
 
   it('sectionOf reads the rest of the URL: none is the Overview, a sub-page is itself, else null', () => {

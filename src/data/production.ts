@@ -320,7 +320,7 @@ export const SLURM_UP = ['idle', 'mix', 'alloc'];
  */
 export function productionRecord(input: HostInput): ProductionRecord | null {
   const left = leftProductionAt(input) ?? input.now - RECORD_WINDOW_MS;
-  const { notes, logbook } = input.detail.store ?? { notes: [], logbook: [] };
+  const { notes, logbook } = input.detail.store;
   const records: ProductionRecord[] = [
     ...notes.map(({ text, by, at, removed }) => ({ kind: 'note' as const, text, by, at, removed })),
     ...logbook.map(({ text, by, at, removed }) => ({
@@ -453,8 +453,8 @@ function recheckOf(
 /**
  * The steps of the way back, each computed from the state: done when its target holds. Drain, the
  * record, the probes, the acknowledge, the end of maintenance and Resume, less what the host does
- * not have: Drain and Resume outside Slurm, the record on a source without a store, the three in the
- * middle where Supervision does not watch the host. Neither Drain nor the record gates another step.
+ * not have: Drain and Resume outside Slurm, the three in the middle where Supervision does not
+ * watch the host. Neither Drain nor the record gates another step.
  */
 export function productionSteps(input: HostInput): ProductionStep[] {
   const { host, supervision } = input.detail;
@@ -474,21 +474,18 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     steps.push(unknown('drain', 'slurm') ?? { id: 'drain', state: out ? 'done' : 'todo' });
   }
 
-  // No record on a source without a store: nothing could write it.
-  if (input.detail.store !== null) {
-    steps.push(
-      // Nothing read is not nothing written.
-      waitingForRecord(input.detail) !== null
-        ? { id: 'record', state: 'unknown', stale: { pack: 'store', since: null } }
-        : record !== null
-          ? { id: 'record', state: 'done', record }
-          : {
-              id: 'record',
-              state: 'todo',
-              ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
-            }
-    );
-  }
+  steps.push(
+    // Nothing read is not nothing written.
+    waitingForRecord(input.detail) !== null
+      ? { id: 'record', state: 'unknown', stale: { pack: 'store', since: null } }
+      : record !== null
+        ? { id: 'record', state: 'done', record }
+        : {
+            id: 'record',
+            state: 'todo',
+            ...(leftProductionAt(input) === null ? { hint: NO_START_TIME } : {}),
+          }
+  );
 
   // Whether what keeps the probe step to do is a probe that was not checked, and nothing else.
   let onlyNotChecked = false;
@@ -498,14 +495,8 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     const notChecked = probes.filter((p) => p.notChecked);
     const { waits, hint, eventsUnread } = recheckOf(input, notChecked);
     const allows = nothingFailed(probes);
-    // A pass from before the repair proves nothing: from before the record, or, on a source without
-    // a store, from before the maintenance, during which the loop probes nothing. No pass is later
-    // than a start that Supervision has not said.
-    const noStore = input.detail.store === null;
-    const unrecorded = noStore && inMaintenance(host);
-    const start = supervision?.maintenance?.since ?? null;
-    const from = unrecorded ? (start ?? Infinity) : (record?.at ?? -Infinity);
-    const counts = lastProbe !== null && lastProbe > from;
+    // A pass from before the repair proves nothing: from before the record.
+    const counts = lastProbe !== null && lastProbe > (record?.at ?? -Infinity);
     const failing = probes.filter((p) => p.ok === false);
     const isOldFailure = !counts && failing.length > 0;
     const unchecked =
@@ -520,18 +511,16 @@ export function productionSteps(input: HostInput): ProductionStep[] {
           };
     steps.push(
       unknown('probe', 'supervision') ??
-        (unrecorded && start === null
-          ? { id: 'probe', state: 'unknown' }
-          : allows && !waits && counts
-            ? { id: 'probe', state: 'done', ...unchecked }
-            : counts && failing.length > 0
-              ? { id: 'probe', state: 'failed', failing }
-              : {
-                  id: 'probe',
-                  state: 'todo',
-                  ...unchecked,
-                  ...(hint !== undefined && !isOldFailure && { hint }),
-                })
+        (allows && !waits && counts
+          ? { id: 'probe', state: 'done', ...unchecked }
+          : counts && failing.length > 0
+            ? { id: 'probe', state: 'failed', failing }
+            : {
+                id: 'probe',
+                state: 'todo',
+                ...unchecked,
+                ...(hint !== undefined && !isOldFailure && { hint }),
+              })
     );
 
     onlyNotChecked =
@@ -541,7 +530,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     // A pass may do nothing for the step while no probe fails: one was not checked, or it is too old
     // to count, which any new pass ends.
     const why =
-      failing.length > 0 || (!noStore && notChecked.length === 0)
+      failing.length > 0 || notChecked.length === 0
         ? { blockedBy: 'Probes still fail: acknowledge once they pass.' }
         : onlyNotChecked
           ? { blockedBy: ONCE_CHECKED }

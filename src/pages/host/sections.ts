@@ -25,7 +25,7 @@ export const HOST_SECTIONS = [
 
 export type HostSection = (typeof HOST_SECTIONS)[number];
 
-const SECTION_LABELS: Record<HostSection, string> = {
+export const SECTION_LABELS: Record<HostSection, string> = {
   overview: 'Overview',
   probes: 'Probes',
   metrics: 'Metrics',
@@ -36,10 +36,6 @@ const SECTION_LABELS: Record<HostSection, string> = {
   console: 'Console',
   inventory: 'Inventory',
 };
-
-/** Without a store, the Journal has the events of the packs alone, and their name. */
-export const sectionLabel = (section: HostSection, store: boolean): string =>
-  section === 'journal' && !store ? 'Events' : SECTION_LABELS[section];
 
 /** The icon of each section, in the links row and before the title of its card. */
 export const SECTION_ICONS: Record<HostSection, LucideIcon> = {

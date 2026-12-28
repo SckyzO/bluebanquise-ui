@@ -47,13 +47,8 @@ export function waitingForStore({ board }: Pick<Snapshot['reads'], 'board'>): Un
 }
 
 /** The same of what the store keeps of one host: its notes and its logbook. */
-export function waitingForRecord({
-  store,
-  reads,
-}: Pick<HostDetail, 'store' | 'reads'>): Unanswered | null {
-  return store !== null && reads.store.asOf === null
-    ? { read: reads.store, source: STORE_NAME }
-    : null;
+export function waitingForRecord({ reads }: Pick<HostDetail, 'reads'>): Unanswered | null {
+  return reads.store.asOf === null ? { read: reads.store, source: STORE_NAME } : null;
 }
 
 /** How a sentence names the source of the Slurm jobs. */

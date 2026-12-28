@@ -5,8 +5,8 @@ import type { GpuPresence } from './gpus';
 import {
   HOST_SECTIONS,
   SECTION_ICONS,
+  SECTION_LABELS,
   sectionHref,
-  sectionLabel,
   type HostSection,
 } from './sections';
 
@@ -43,7 +43,6 @@ export function SectionLinks({
   journal,
   gpus,
   absent,
-  store,
   ref,
 }: {
   current: HostSection;
@@ -57,8 +56,6 @@ export function SectionLinks({
   /** The host's GPUs, null for a host with none. */
   gpus: GpuPresence | null;
   absent: ReadonlySet<HostSection>;
-  /** Whether the site has BBUI's store, for the name of the Journal. */
-  store: boolean;
   ref?: Ref<HTMLDivElement>;
 }) {
   const host = useMatch('/hosts/:name/*')?.params.name;
@@ -100,7 +97,7 @@ export function SectionLinks({
               href={sectionHref(host, section, params)}
               icon={SECTION_ICONS[section]}
             >
-              {sectionLabel(section, store)}
+              {SECTION_LABELS[section]}
               {counts[section]}
             </Tabs.Trigger>
           ))}
