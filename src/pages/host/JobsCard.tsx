@@ -94,7 +94,7 @@ export function JobsCard({
   const { name } = input.detail.host;
   const rows = useMemo(() => jobs.slice(0, SHOWN), [jobs]);
   const columns = useMemo(() => cardColumns(now), [now]);
-  const phone = useMemo(() => jobPhone(now), [now]);
+  const phone = useMemo(() => jobPhone('host', now), [now]);
   const action = <SectionLink section="jobs">Jobs</SectionLink>;
   if (jobs.length === 0) {
     return (

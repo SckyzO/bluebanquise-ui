@@ -48,10 +48,10 @@ export function OutOfProduction() {
     [hosts]
   );
   // A Resume takes its node out of the table, and the button it was pressed with goes with it: the
-  // focus moves to the Resume of the row that takes its place, in the order the reader has put them
-  // in, or to the heading of the panel if there is none.
+  // focus moves to the Resume of the first row after it that is still there, in the order the reader
+  // has put them in, else to the last one, or to the heading of the panel if there is none.
   const panel = useRef<HTMLDivElement>(null);
-  const resumed = useRef<{ at: number; button: HTMLElement; list: Element } | null>(null);
+  const resumed = useRef<{ after: string[]; button: HTMLElement; list: Element } | null>(null);
   useEffect(() => {
     const pending = resumed.current;
     if (pending === null || panel.current === null) return;
@@ -63,7 +63,9 @@ export function OutOfProduction() {
     resumed.current = null;
     if (document.activeElement !== document.body) return;
     const left = pending.list.isConnected ? resumesIn(pending.list) : [];
-    const button = left[Math.min(pending.at, left.length - 1)];
+    const byName = new Map(left.map((b) => [b.getAttribute('aria-label'), b]));
+    const next = pending.after.find((name) => byName.has(name));
+    const button = next === undefined ? left.at(-1) : byName.get(next);
     if (button) button.focus();
     else focusHeading(panel.current.querySelector('h2'));
   }, [rows]);
@@ -79,7 +81,12 @@ export function OutOfProduction() {
         onClick={({ currentTarget: button }) => {
           if (!run(`Resume ${name}`, requestOf(DIRECT_ASKS.resume, [name], user))) return;
           const list = button.closest('table, ul');
-          if (list) resumed.current = { at: resumesIn(list).indexOf(button), button, list };
+          if (!list) return;
+          const drawn = resumesIn(list);
+          const after = drawn
+            .slice(drawn.indexOf(button) + 1)
+            .map((b) => b.getAttribute('aria-label')!);
+          resumed.current = { after, button, list };
         }}
       >
         Resume

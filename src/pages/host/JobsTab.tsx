@@ -16,7 +16,7 @@ export function JobsTab({ input, jobs }: { input: PackInput; jobs: SlurmJob[] })
   const now = useSnapshot(selectNow);
   const { wide } = useWindow();
   const columns = useMemo(() => jobColumns('host', now, !wide), [now, wide]);
-  const phone = useMemo(() => jobPhone(now), [now]);
+  const phone = useMemo(() => jobPhone('host', now), [now]);
   if (jobs.length === 0) {
     return (
       <Panel title="Jobs">

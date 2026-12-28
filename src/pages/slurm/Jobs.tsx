@@ -16,7 +16,11 @@ const OPTIONS = [
   { value: 'pending' as const, label: 'Pending' },
 ];
 
-const LABELS = { searchPlaceholder: 'Search a job, a user or a node' };
+const LABELS = {
+  running: { searchPlaceholder: 'Search a job, a user or a node' },
+  // On no node yet.
+  pending: { searchPlaceholder: 'Search a job or a user' },
+};
 const idOf = (j: SlurmJob) => j.id;
 
 export function Jobs() {
@@ -25,7 +29,7 @@ export function Jobs() {
   const [view, setView] = useState<View>('running');
   const { roomy } = useWindow();
   const columns = useMemo(() => jobColumns(view, now, !roomy), [view, now, roomy]);
-  const phone = useMemo(() => jobPhone(now), [now]);
+  const phone = useMemo(() => jobPhone(view, now), [view, now]);
   const rows = jobs[view];
   const none = rows.length === 0;
   return (
@@ -53,7 +57,7 @@ export function Jobs() {
         phone={phone}
         rowKey={idOf}
         defaultSearchValue=""
-        labels={LABELS}
+        labels={LABELS[view]}
         emptyTitle={
           none ? (view === 'running' ? 'No running job' : 'No pending job') : 'No job matches'
         }

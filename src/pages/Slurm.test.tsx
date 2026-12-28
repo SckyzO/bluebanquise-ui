@@ -326,6 +326,27 @@ describe('the tables', () => {
     }
   });
 
+  it('moves the focus to the row after the last of several Resumes', () => {
+    vi.useFakeTimers();
+    try {
+      renderSlurm({}, undefined, answering);
+      const table = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
+      const resumes = () => table().getAllByRole('button', { name: /^Resume / });
+      const [first, second, third, ...rest] = resumes();
+      const next = third.getAttribute('aria-label')!;
+      expect(rest.length).toBeGreaterThan(0);
+      for (const button of [first, second]) {
+        act(() => button.focus());
+        fireEvent.click(button);
+      }
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(resumes()).toHaveLength(1 + rest.length);
+      expect(table().getByRole('button', { name: next })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps to the order the reader has put the rows in when a Resume removes one', () => {
     vi.useFakeTimers();
     try {
@@ -549,8 +570,11 @@ describe('the Jobs table', () => {
     sort('Name');
     filter('User', 'cnguyen');
     expect(names()).toEqual(['train_llm']);
+    expect(panel().getByPlaceholderText('Search a job, a user or a node')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Pending' }));
     expect(names('Pending jobs')).toEqual(['later']);
+    // No node to find: a pending job has none yet.
+    expect(panel().getByPlaceholderText('Search a job or a user')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Running' }));
     expect(names()).toEqual(['train_llm', 'wrf_run', 'namd_sim']);
     expect(panel().getByRole('searchbox')).toHaveValue('');

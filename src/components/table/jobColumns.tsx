@@ -6,20 +6,23 @@ import { NodesetError, expand } from '../../data/nodeset';
 import type { AppTableProps } from './AppTable';
 import { Cut, Duration, Moment, NodeSet, Nothing } from './cells';
 
-// A snapshot repeats the same jobs: each one's set is expanded once.
-const expanded = new WeakMap<SlurmJob, readonly string[] | null>();
+// The jobs of each snapshot are new objects, whose sets are those of the one before: a set is read
+// once. The sets of the jobs that have ended go when there are many.
+const MOST_SETS = 5000;
+const read = new Map<string, readonly string[] | null>();
 
 /** The nodes of a job, or null for a set that does not read. */
-function nodesOf(job: SlurmJob): readonly string[] | null {
-  let nodes = expanded.get(job);
+function nodesOf({ nodes: set }: SlurmJob): readonly string[] | null {
+  let nodes = read.get(set);
   if (nodes === undefined) {
     try {
-      nodes = job.nodes === '' ? [] : expand(job.nodes);
+      nodes = set === '' ? [] : expand(set);
     } catch (e) {
       if (!(e instanceof NodesetError)) throw e;
       nodes = null;
     }
-    expanded.set(job, nodes);
+    if (read.size >= MOST_SETS) read.clear();
+    read.set(set, nodes);
   }
   return nodes;
 }
@@ -32,6 +35,9 @@ function nodeSet(job: SlurmJob) {
     <NodeSet hosts={nodes} />
   );
 }
+
+const reasonOf = (job: SlurmJob) =>
+  job.reason === '' ? <Nothing word="unknown" /> : <Cut text={job.reason} />;
 
 const since = (at: number | null, now: number) => (at === null ? null : now - at);
 
@@ -51,16 +57,14 @@ const WIDTHS = {
   duration: ['7.5rem', '6.625rem'],
 } as const;
 
+type Kind = 'running' | 'pending' | 'host';
+
 /**
  * `running` and `pending`: the two lists of the Slurm page. `host`: the running jobs of one host,
  * with their account. Every column has a width but the last, which takes the rest. `tight`: for a
  * window that the wide columns would make the table scroll sideways in.
  */
-export function jobColumns(
-  kind: 'running' | 'pending' | 'host',
-  now: number,
-  tight = false
-): ColumnDef<SlurmJob>[] {
+export function jobColumns(kind: Kind, now: number, tight = false): ColumnDef<SlurmJob>[] {
   const widthOf = (column: keyof typeof WIDTHS) => WIDTHS[column][tight ? 1 : 0];
   const text = (
     key: 'name' | 'user' | 'account' | 'partition',
@@ -139,8 +143,7 @@ export function jobColumns(
             key: 'reason',
             label: 'Reason',
             minWidth: '8rem',
-            render: (j: SlurmJob) =>
-              j.reason === '' ? <Nothing word="unknown" /> : <Cut text={j.reason} />,
+            render: reasonOf,
             sortable: true,
             sortValue: (j: SlurmJob) => j.reason || null,
           },
@@ -164,22 +167,23 @@ export function jobColumns(
 
 /**
  * A job on a phone: its name and how long it has run, or waited, then its user, its partition and
- * its nodes, or why it waits.
+ * its nodes, or why it waits. Slurm may give a pending job the start it plans.
  */
-export function jobPhone(now: number): NonNullable<AppTableProps<SlurmJob>['phone']> {
+export function jobPhone(kind: Kind, now: number): NonNullable<AppTableProps<SlurmJob>['phone']> {
+  const pending = kind === 'pending';
   return (j) => ({
     first: (
       <>
         <Cut text={j.name} className="font-medium" />
         <span>
-          <Duration ms={since(j.start ?? j.submit, now)} />
+          <Duration ms={since(pending ? j.submit : j.start, now)} />
         </span>
       </>
     ),
     second: (
       <span className="flex min-w-0 whitespace-pre">
         <span className="shrink-0">{`${j.user} · ${j.partition} · `}</span>
-        {j.nodes === '' ? <Cut text={j.reason} /> : nodeSet(j)}
+        {pending ? reasonOf(j) : nodeSet(j)}
       </span>
     ),
   });

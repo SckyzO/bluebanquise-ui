@@ -1,12 +1,18 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { SlurmJob } from '../../data/model';
+import * as nodeset from '../../data/nodeset';
 import { setWindowWidth } from '../../test-window';
 import { AppTable } from './AppTable';
 import { jobColumns, jobPhone } from './jobColumns';
+
+vi.mock('../../data/nodeset', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../data/nodeset')>();
+  return { ...actual, expand: vi.fn(actual.expand) };
+});
 
 const at = (hours: number, minutes: number) => new Date(2026, 11, 11, hours, minutes).getTime();
 const NOW = at(9, 0);
@@ -34,7 +40,7 @@ function renderJobs(kind: Parameters<typeof jobColumns>[0], rows: SlurmJob[]) {
           aria-label="Jobs"
           rows={rows}
           columns={jobColumns(kind, NOW)}
-          phone={jobPhone(NOW)}
+          phone={jobPhone(kind, NOW)}
           rowKey={(j) => j.id}
         />
       </MemoryRouter>
@@ -167,6 +173,17 @@ describe('jobColumns', () => {
   });
 });
 
+describe('the search of the jobs', () => {
+  it('reads a set of nodes once, though each snapshot has new jobs', () => {
+    const spy = vi.mocked(nodeset.expand);
+    spy.mockClear();
+    const search = jobColumns('running', NOW).find((c) => c.key === 'nodes')!.searchValue!;
+    expect(search(job({ nodes: 'c[301-303]' }))).toBe('c[301-303]\nc301\nc302\nc303');
+    expect(search(job({ nodes: 'c[301-303]' }))).toBe('c[301-303]\nc301\nc302\nc303');
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('jobPhone', () => {
   const card = () => within(screen.getByRole('list')).getByRole('listitem');
 
@@ -188,5 +205,23 @@ describe('jobPhone', () => {
     setWindowWidth(390);
     renderJobs('pending', [job({ nodes: '', start: null, reason: 'Priority' })]);
     expect(card()).toHaveTextContent(/^train_llm\s*5 h\s*cnguyen · gpu · Priority$/);
+  });
+
+  it('counts the wait of a pending one from its submission, though Slurm has planned its start', () => {
+    setWindowWidth(390);
+    renderJobs('pending', [job({ nodes: '', start: at(11, 0), reason: 'Priority' })]);
+    expect(card()).toHaveTextContent(/^train_llm\s*5 h\s*/);
+  });
+
+  it('says what Slurm does not', () => {
+    setWindowWidth(390);
+    renderJobs('running', [job({ start: null, nodes: '', reason: 'None' })]);
+    expect(card()).toHaveTextContent(/^train_llm\s*—unknown\s*cnguyen · gpu · —none$/);
+  });
+
+  it('says that a pending one has no reason', () => {
+    setWindowWidth(390);
+    renderJobs('pending', [job({ nodes: '', start: null })]);
+    expect(card()).toHaveTextContent(/cnguyen · gpu · —unknown$/);
   });
 });
