@@ -25,10 +25,13 @@ const VARIABLE = 'bluebanquise_supervision_checks:';
 const PLAIN_KEY = /^[A-Za-z_][\w.@-]*$/;
 const YAML_WORD = /^(y|n|yes|no|on|off|true|false|null)$/i;
 
-// JSON.stringify leaves DEL and the C1 controls as they are: PyYAML refuses the file, or reads
-// another value.
+// JSON.stringify leaves DEL, the C1 controls and the Unicode line breaks as they are: PyYAML
+// refuses the file, or reads another value.
 const quoted = (text: string): string =>
-  JSON.stringify(text).replace(/[\u007f-\u009f]/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`);
+  JSON.stringify(text).replace(
+    /[\u007f-\u009f\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
 
 const yamlKey = (text: string): string =>
   PLAIN_KEY.test(text) && !YAML_WORD.test(text) ? text : quoted(text);

@@ -52,7 +52,7 @@ const CHECKS: Readonly<Record<string, Check>> = {
   drift: ['drift', 'Matches the inventory'],
 };
 
-/** A probe script; `onHost` when it runs over SSH, `usage` null when it takes no argument. */
+/** A probe script; `onHost` when it runs over SSH, `usage` null when the script gives no usage. */
 export type ProbeScript = { name: string; onHost: boolean; usage: string | null };
 
 /** The scripts the pack ships, `ssh` and `drift` aside: those are not scripts. */

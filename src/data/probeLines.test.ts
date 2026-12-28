@@ -106,15 +106,18 @@ describe('probePiece', () => {
   );
 
   // PyYAML, which Ansible uses, refuses these characters as they are, or reads another value.
-  it.each([0x7f, 0x85, 0x9f])('escapes the character %i in a key and in arguments', (code) => {
-    const text = `a${String.fromCharCode(code)}b`;
-    const piece = probePiece({ key: text, args: text }, text, 'none');
-    expect(piece.code).not.toContain(String.fromCharCode(code));
-    expect(piece.code).toContain(`"a\\u00${code.toString(16)}b"`);
-    expect(parse(piece.code, { version: '1.1' })).toEqual({
-      bluebanquise_supervision_checks: { [text]: { probes: { [text]: text } } },
-    });
-  });
+  it.each([0x7f, 0x85, 0x9f, 0x2028, 0x2029])(
+    'escapes the character %i in a key and in arguments',
+    (code) => {
+      const text = `a${String.fromCharCode(code)}b`;
+      const piece = probePiece({ key: text, args: text }, text, 'none');
+      expect(piece.code).not.toContain(String.fromCharCode(code));
+      expect(piece.code).toContain(`"a\\u${code.toString(16).padStart(4, '0')}b"`);
+      expect(parse(piece.code, { version: '1.1' })).toEqual({
+        bluebanquise_supervision_checks: { [text]: { probes: { [text]: text } } },
+      });
+    }
+  );
 
   it.each(['1.1', '1.2'] as const)('writes any typed key so that YAML %s reads it', (version) => {
     const names = ['check_prometheus@gpu', 'y', 'N', 'Yes', 'no', 'ON', 'off', 'True', 'false'];

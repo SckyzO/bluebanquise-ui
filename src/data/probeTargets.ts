@@ -52,6 +52,8 @@ export function siteGroup(
 
 export type Reach = {
   hosts: string[];
+  /** Those the host list lacks: `nodes` and `drained` are of the others. */
+  missing: string[];
   /** The Slurm nodes among them. null: BBUI cannot see. */
   nodes: string[] | null;
   /**
@@ -61,7 +63,11 @@ export type Reach = {
   drained: { hosts: string[]; by: string[]; unread: string[] } | null;
 };
 
-/** `slurmKnown` is false until the Slurm pack has answered: no host reads as a node then. */
+/**
+ * `slurmKnown` is false until the Slurm pack has answered: no host reads as a node then. Do not pass
+ * an empty `names`, nor the hosts of a group whose hosts are unknown: the answer would read as that of
+ * hosts no probe drains.
+ */
 export function reachOf(
   names: string[],
   hosts: readonly Host[],
@@ -70,14 +76,15 @@ export function reachOf(
 ): Reach {
   const reached = [...new Set(names)];
   const byName = new Map(hosts.map((h) => [h.name, h]));
-  // A host the list lacks may be a node all the same.
-  const known = slurmKnown && reached.every((name) => byName.has(name));
-  const nodes = known ? reached.filter((name) => byName.get(name)!.slurm !== null) : null;
-  if (nodes === null) return { hosts: reached, nodes, drained: null };
-  if (nodes.length === 0) {
-    return { hosts: reached, nodes, drained: { hosts: [], by: [], unread: [] } };
-  }
-  if (groups === null) return { hosts: reached, nodes, drained: null };
+  // A host the list lacks may be a node all the same: nothing is said of it.
+  const missing = reached.filter((name) => !byName.has(name));
+  const listed = reached.filter((name) => byName.has(name));
+  const known = slurmKnown && (listed.length > 0 || missing.length === 0);
+  const nodes = known ? listed.filter((name) => byName.get(name)!.slurm !== null) : null;
+  const reach = { hosts: reached, missing, nodes };
+  if (nodes === null) return { ...reach, drained: null };
+  if (nodes.length === 0) return { ...reach, drained: { hosts: [], by: [], unread: [] } };
+  if (groups === null) return { ...reach, drained: null };
 
   // The on_fail of a host is that of the last of its groups that sets one.
   const lastOnFail = new Map<string, ProbeGroup>();
@@ -91,15 +98,13 @@ export function reachOf(
     const group = lastOnFail.get(name);
     if (!group) return false;
     const drains = drainsNode(group.onFail!);
-    (drains ? by : unread).add(group);
+    // An empty on_fail overrides the earlier ones, and runs nothing.
+    if (drains) by.add(group);
+    else if (group.onFail!.trim() !== '') unread.add(group);
     return drains;
   });
   const inOrder = (set: Set<ProbeGroup>) => groups.filter((g) => set.has(g)).map((g) => g.name);
-  return {
-    hosts: reached,
-    nodes,
-    drained: { hosts: drained, by: inOrder(by), unread: inOrder(unread) },
-  };
+  return { ...reach, drained: { hosts: drained, by: inOrder(by), unread: inOrder(unread) } };
 }
 
 export type Setter = {
@@ -109,7 +114,7 @@ export type Setter = {
   shared: string[];
   /** Those of `shared` where it is the last of all the groups that set the probe, chosen or not. */
   wins: string[];
-  /** Those of `shared` where a chosen group comes after it. */
+  /** Those of `shared` where a chosen group is the last of all the groups that set the probe. */
   loses: string[];
   /** How many hosts are chosen. */
   total: number;
@@ -118,7 +123,8 @@ export type Setter = {
 /**
  * The other groups that set `key` and share a host with the choice; only when none does, all the
  * others, `shared` empty. `at` is a chosen group's place in the order written, Infinity for a new
- * block.
+ * block. Do not pass a choice of no host, nor a group whose hosts are unknown: it would read as one
+ * that shares no host with any group.
  */
 export function settersOf(
   key: string,
@@ -143,7 +149,7 @@ export function settersOf(
   const setters = others.map(({ group, args, at }): Setter => {
     const shared = group.hosts.filter((h) => last.has(h));
     const wins = shared.filter((h) => at > last.get(h)! && at === lastOther.get(h));
-    const loses = shared.filter((h) => at < last.get(h)!);
+    const loses = shared.filter((h) => last.get(h)! > lastOther.get(h)!);
     return { group: group.name, args, shared, wins, loses, total: last.size };
   });
   const sharing = setters.filter((s) => s.shared.length > 0);
@@ -166,18 +172,36 @@ function unreadText(unread: string[]): string {
   return ` ${fewNames(unread)} ${runs} ${commands} on a failure: BBUI cannot see whether ${they}.`;
 }
 
-/** What a failed probe does to the hosts. The count of hosts is the caller's to write. */
-export function reachText(reach: Reach): string {
-  return drainText(reach) + unreadText(reach.drained?.unread ?? []);
+function missingText(count: number): string {
+  if (count === 0) return '';
+  const why = count === 1 ? 'it is' : 'they are';
+  return ` BBUI cannot see what a failure does to ${count} of them: ${why} not in the host list.`;
 }
 
-function drainText({ hosts, nodes, drained }: Reach): string {
-  const one = hosts.length === 1;
-  const them = one ? 'it' : 'them';
+/** What a failed probe does to the hosts. The count of hosts is the caller's to write. */
+export function reachText({ hosts, missing, nodes, drained }: Reach): string {
   if (nodes === null || drained === null) {
-    return `BBUI cannot see whether a failed probe drains ${one ? 'this node' : 'these nodes'}.`;
+    const these = hosts.length === 1 ? 'this node' : 'these nodes';
+    return `BBUI cannot see whether a failed probe drains ${these}.`;
   }
-  if (nodes.length === 0) {
+  const listed = hosts.length - missing.length;
+  return (
+    drainText(listed, missing.length === 0, nodes.length, drained) +
+    unreadText(drained.unread) +
+    missingText(missing.length)
+  );
+}
+
+// What it does to the `listed` hosts, those of the host list; `all` when they are all the hosts.
+function drainText(
+  listed: number,
+  all: boolean,
+  nodes: number,
+  drained: NonNullable<Reach['drained']>
+): string {
+  const one = listed === 1;
+  const them = one ? 'it' : 'them';
+  if (nodes === 0) {
     const what = one
       ? 'This host is not drained: it is not a Slurm node.'
       : 'These hosts are not drained: they are not Slurm nodes.';
@@ -191,9 +215,10 @@ function drainText({ hosts, nodes, drained }: Reach): string {
 
   const verb = drained.by.length === 1 ? 'drains' : 'drain';
   const by = `${fewNames(drained.by)} ${verb}`;
-  if (count < hosts.length) {
+  if (count < listed || !all) {
     const whose = count === 1 ? 'its' : 'their';
-    return `${by} ${count} of them on ${whose} first failed probe. A failed probe puts the others in error.`;
+    const some = `${by} ${count} of them on ${whose} first failed probe.`;
+    return count < listed ? `${some} A failed probe puts the others in error.` : some;
   }
   return one
     ? `It is a Slurm node, and ${by} it on its first failed probe.`
@@ -226,10 +251,12 @@ export function setterTexts(setters: Setter[], args: string): string[] {
     const sets = `${group} sets this probe ${on} ${withArgs(setter.args, args)}.`;
     // With the same arguments the result is the same, whoever wins.
     if (setter.args === args) return sets;
-    if (loses.length === shared.length) return `${sets} Yours wins, because its lines come after.`;
-    // A later group beats it: neither it nor yours wins.
-    if (wins.length === 0) return sets;
+    const after = 'because its lines come after.';
+    if (loses.length === shared.length) return `${sets} Yours wins, ${after}`;
+    // Where neither wins, a later group beats both: nothing is said of those hosts.
     const where = wins.length === shared.length ? 'there' : `on ${wins.length} of those`;
-    return `${sets} It wins ${where}, because its lines come after.`;
+    const its = wins.length > 0 ? ` It wins ${where}, ${after}` : '';
+    const yours = loses.length > 0 ? ` Yours wins on ${loses.length} of those, ${after}` : '';
+    return sets + its + yours;
   });
 }

@@ -120,6 +120,7 @@ describe('reachOf', () => {
     expect(reachOf(['c1', 'login1', 'c1'], two, groups, true)).toEqual({
       hosts: ['c1', 'login1'],
       nodes: ['c1'],
+      missing: [],
       drained: { hosts: ['c1'], by: ['fn_compute'], unread: [] },
     });
   });
@@ -161,6 +162,7 @@ describe('reachOf', () => {
     expect(reachOf(['login1'], two, groups, true)).toEqual({
       hosts: ['login1'],
       nodes: [],
+      missing: [],
       drained: { hosts: [], by: [], unread: [] },
     });
   });
@@ -169,6 +171,7 @@ describe('reachOf', () => {
     expect(reachOf(['c1'], two, null, true)).toEqual({
       hosts: ['c1'],
       nodes: ['c1'],
+      missing: [],
       drained: null,
     });
     // No Slurm node, so nothing to drain, whatever the groups say.
@@ -184,15 +187,35 @@ describe('reachOf', () => {
     expect(reachOf(['c1'], unread, [drains('fn_compute', ['c1'])], false)).toEqual({
       hosts: ['c1'],
       nodes: null,
+      missing: [],
       drained: null,
     });
   });
 
-  it('does not take a host the list lacks for one that is no node', () => {
-    expect(reachOf(['c1', 'c9'], two, [], true)).toEqual({
+  it('keeps what it knows of the others when the list lacks a host', () => {
+    expect(reachOf(['c1', 'c9'], two, [drains('fn_compute', ['c1', 'c9'])], true)).toEqual({
       hosts: ['c1', 'c9'],
+      missing: ['c9'],
+      nodes: ['c1'],
+      drained: { hosts: ['c1'], by: ['fn_compute'], unread: [] },
+    });
+  });
+
+  it('cannot say anything when the list lacks every host', () => {
+    expect(reachOf(['c8', 'c9'], two, [], true)).toEqual({
+      hosts: ['c8', 'c9'],
+      missing: ['c8', 'c9'],
       nodes: null,
       drained: null,
+    });
+  });
+
+  it('lets an empty on_fail override, and takes it for no command', () => {
+    const groups = [drains('fn_compute', ['c1']), group('rack_a', ['c1'], { onFail: '' })];
+    expect(reachOf(['c1'], two, groups, true).drained).toEqual({
+      hosts: [],
+      by: [],
+      unread: [],
     });
   });
 
@@ -285,6 +308,37 @@ describe('settersOf', () => {
     expect(last).toMatchObject({ group: 'last', wins: ['c2'], loses: [] });
   });
 
+  // A (/ 90), mine, then C (/ 95) on n1 only.
+  const around = [
+    sets('a', ['n1', 'n2'], '/ 90'),
+    group('mine', ['n1', 'n2']),
+    sets('c', ['n1'], '/ 95'),
+  ];
+  const mine = [{ group: 'mine', hosts: ['n1', 'n2'], at: 1 }];
+
+  it('says yours wins only where no later group sets the probe', () => {
+    const setters = settersOf('ssh_check_fs_usage', mine, around);
+    expect(setters.map((s) => [s.group, s.wins, s.loses])).toEqual([
+      ['a', [], ['n2']],
+      ['c', ['n1'], []],
+    ]);
+    expect(setterTexts(setters, '/ 80')).toEqual([
+      'a sets this probe on them with / 90. Yours wins on 1 of those, because its lines come after.',
+      'c sets this probe on 1 of them with / 95. It wins there, because its lines come after.',
+    ]);
+  });
+
+  it('does not say yours wins on the hosts of the demo that a later group takes', () => {
+    const setters = settersOf('ssh_check_fs_usage', [demoGroup('os_rocky9')], demo);
+    const gpu = setters.find((s) => s.group === 'fn_gpu')!;
+    const rack = setters.find((s) => s.group === 'rack_g03')!;
+    expect(gpu.loses).toEqual(gpu.shared.filter((h) => !rack.shared.includes(h)));
+    expect(gpu.loses.length).toBeLessThan(gpu.shared.length);
+    expect(setterTexts([gpu], '/ 80')).toEqual([
+      `fn_gpu sets this probe on ${gpu.shared.length} of them with / 90. Yours wins on ${gpu.loses.length} of those, because its lines come after.`,
+    ]);
+  });
+
   it('never names a chosen group', () => {
     const groups = [sets('a', ['c1']), sets('b', ['c1'])];
     const chosen = [
@@ -306,6 +360,7 @@ describe('reachText', () => {
     const list = Array.from({ length: count }, (_, i) => `n${i}`);
     return {
       hosts: list,
+      missing: [],
       nodes: list.slice(0, nodes),
       drained:
         drained === null
@@ -370,10 +425,42 @@ describe('reachText', () => {
     [of(4, 4, null), 'BBUI cannot see whether a failed probe drains these nodes.'],
     [of(1, 1, null), 'BBUI cannot see whether a failed probe drains this node.'],
     [
-      { hosts: ['n0', 'n1'], nodes: null, drained: null },
+      { hosts: ['n0', 'n1'], missing: [], nodes: null, drained: null },
       'BBUI cannot see whether a failed probe drains these nodes.',
     ],
   ])('says it: %j', (reach, text) => {
+    expect(reachText(reach)).toBe(text);
+  });
+
+  // The last `lacking` hosts are not in the list: the others are as `of` has them.
+  const lacking = (count: number, others: Reach): Reach => {
+    const missing = Array.from({ length: count }, (_, i) => `m${i}`);
+    return { ...others, hosts: [...others.hosts, ...missing], missing };
+  };
+  const ONE = ' BBUI cannot see what a failure does to 1 of them: it is not in the host list.';
+  const THREE = ' BBUI cannot see what a failure does to 3 of them: they are not in the host list.';
+
+  it.each<[Reach, string]>([
+    [lacking(1, of(4, 4, 4)), `fn_gpu drains 4 of them on their first failed probe.${ONE}`],
+    [lacking(3, of(1, 1, 1)), `fn_gpu drains 1 of them on its first failed probe.${THREE}`],
+    [
+      lacking(1, of(4, 4, 1)),
+      `fn_gpu drains 1 of them on its first failed probe. A failed probe puts the others in error.${ONE}`,
+    ],
+    [
+      lacking(1, of(4, 4, 0, [], ['fn_x'])),
+      `BBUI sees no group that drains them. A failed probe puts them in error. fn_x runs a command of its own on a failure: BBUI cannot see whether it drains.${ONE}`,
+    ],
+    [
+      lacking(3, of(2, 0, 0)),
+      `These hosts are not drained: they are not Slurm nodes. A failed probe puts them in error.${THREE}`,
+    ],
+    [lacking(1, of(4, 4, null)), 'BBUI cannot see whether a failed probe drains these nodes.'],
+    [
+      { hosts: ['m0'], missing: ['m0'], nodes: null, drained: null },
+      'BBUI cannot see whether a failed probe drains this node.',
+    ],
+  ])('says what it cannot see of the hosts the list lacks: %j', (reach, text) => {
     expect(reachText(reach)).toBe(text);
   });
 });
@@ -425,11 +512,15 @@ describe('setterTexts', () => {
     [
       setter(16, 4, 16),
       '/ 80',
-      'fn_storage sets this probe on them with / 90. It wins on 4 of those, because its lines come after.',
+      'fn_storage sets this probe on them with / 90. It wins on 4 of those, because its lines come after. Yours wins on 12 of those, because its lines come after.',
     ],
-    // A later group beats it on some or all of the hosts, so neither it nor yours wins there.
+    // A later group beats it on the hosts, so neither it nor yours wins there.
     [setter(8, 0, 8, '/ 90', 0), '/ 80', 'fn_storage sets this probe on them with / 90.'],
-    [setter(8, 0, 8, '/ 90', 3), '/ 80', 'fn_storage sets this probe on them with / 90.'],
+    [
+      setter(8, 0, 8, '/ 90', 3),
+      '/ 80',
+      'fn_storage sets this probe on them with / 90. Yours wins on 3 of those, because its lines come after.',
+    ],
     [setter(8, 0, 8), '/ 90', 'fn_storage sets this probe on them with the same arguments.'],
     [setter(8, 8, 8, ''), '', 'fn_storage sets this probe on them with the same arguments.'],
     [
@@ -459,6 +550,13 @@ describe('setterTexts', () => {
     const chosen = [{ group: 'fn_new', hosts: [], at: Infinity }];
     expect(setterTexts(settersOf('ssh_check_dmesg_errors', chosen, demo), 'crit')).toEqual([
       'fn_compute and 5 more groups set this probe too. No host is in both.',
+    ]);
+  });
+
+  it('counts the other group when two set the probe and none shares a host', () => {
+    const other = { ...setter(0, 0, 8), group: 'rack_g03' };
+    expect(setterTexts([{ ...setter(0, 0, 8), group: 'fn_login' }, other], '/ 80')).toEqual([
+      'fn_login and 1 more group set this probe too. No host is in both.',
     ]);
   });
 
