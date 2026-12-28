@@ -31,10 +31,12 @@ import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
 import { HANDS_ON, TAKES_THE_REST } from './frame';
+import { GoneNote } from './GoneNote';
 import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';
 import { HostSelection } from './HostSelection';
 import { NodesField } from './NodesField';
+import { linkText, namesText, shorten } from './nodesText';
 import { shownBy } from './shownBy';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
@@ -62,7 +64,8 @@ const pageOf = (h: Host) => `/hosts/${h.name}`;
 /**
  * The state chips, the field of the node set and the table of the hosts, which sorts, searches and
  * filters, and whose bar acts on the selected ones. On a phone, which has no such field, the node
- * set of a link shows as a tag. A viewer gets no link to the host pages.
+ * set of a link shows as a tag, and a sentence names those of its hosts that are not in the
+ * inventory. A viewer gets no link to the host pages.
  */
 export function HostsTab({
   hosts,
@@ -70,6 +73,7 @@ export function HostsTab({
   states,
   group,
   nodes,
+  asked,
   narrowing,
   reads,
   waiting,
@@ -95,7 +99,10 @@ export function HostsTab({
   shown: Host[] | null;
   states: Set<PackState>;
   group: string | null;
+  /** The hosts of the node set that are in the inventory, or null with no set to filter on. */
   nodes: string[] | null;
+  /** Every host that the node set names, or null with no set. */
+  asked: string[] | null;
   /** The state, the group and the node set of the URL, in one text: a new one lists other hosts. */
   narrowing: string;
   reads: Snapshot['reads'];
@@ -226,6 +233,16 @@ export function HostsTab({
     focusList();
   };
 
+  // The set of a link may have no host of the inventory: no pack or filter then has a say.
+  const allGone = nodes !== null && nodes.length === 0;
+  const linkNotice = useMemo(
+    () =>
+      onPhone && nodes !== null && asked !== null
+        ? linkText(asked, new Set(hosts.map((h) => h.name)))
+        : null,
+    [onPhone, nodes, asked, hosts]
+  );
+
   // What an empty table may still be waiting for. A state that no host is in yet: the packs waited
   // for may still put one in it. A filter on the column of a pack that has never answered.
   const unread = columnKeys
@@ -280,8 +297,10 @@ export function HostsTab({
                 Group <span className="font-mono">{group}</span>
               </Tag>
             )}
-            {onPhone && nodes !== null && (
-              <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>
+            {onPhone && nodes !== null && asked !== null && (
+              <Tag onRemove={() => drop('nodes')}>
+                Nodes {allGone ? shorten(namesText(asked)) : fold(nodes)}
+              </Tag>
             )}
             {group !== null && shown !== null && waitingHosts === null && (
               <span className="text-sm text-(--color-text-secondary)">
@@ -297,6 +316,7 @@ export function HostsTab({
           `${selectedHosts.length} selected${hidden > 0 ? `, ${hidden} not in this list` : ''}`}
       </p>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
+      {linkNotice !== null && <GoneNote text={linkNotice} className="text-sm" />}
       {/* The banner says that its last data shows: true of its column, not of the state. */}
       {leftOut !== null && waitingHosts === null && (
         <p className="text-sm">{`State without ${leftOut}`}</p>
@@ -345,11 +365,19 @@ export function HostsTab({
             onSelectionChange={select}
             bulkActions={bulkActions}
             loading={shown === null}
-            emptyTitle={awaited === null ? 'No host matches these filters' : 'No data yet'}
+            emptyTitle={
+              allGone
+                ? 'None of these hosts is in the inventory'
+                : awaited === null
+                  ? 'No host matches these filters'
+                  : 'No data yet'
+            }
             emptyDescription={
-              awaited === null
-                ? `Clear the search, ${group === null ? '' : 'the group, '}the node set${noPack ? '' : ', the state chips'} or the column filters to see more.`
-                : noDataText(awaited)
+              allGone
+                ? 'Clear the node set to see other hosts.'
+                : awaited === null
+                  ? `Clear the search, ${group === null ? '' : 'the group, '}the node set${noPack ? '' : ', the state chips'} or the column filters to see more.`
+                  : noDataText(awaited)
             }
           />
         )}

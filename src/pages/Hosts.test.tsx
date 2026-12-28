@@ -1304,19 +1304,58 @@ describe('the Nodes field', () => {
     expect(cellsOf('Host')).toEqual(['c001', 'c002']);
   });
 
-  it.each([
-    ['c[001-', '"[" not closed in "c[001-"'],
-    ['c[480-500]', 'Not in the inventory: c[480-500]'],
-    ['nope', 'Not in the inventory: nope'],
-  ])('says why the set of a link (%s) lists every host', (set, reason) => {
-    renderHosts(`/hosts?nodes=${encodeURIComponent(set)}`);
+  it('says why the set of a link that does not parse lists every host', () => {
+    renderHosts(`/hosts?nodes=${encodeURIComponent('c[001-')}`);
     expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
-    expect(nodesField()).toHaveValue(set);
-    expect(nodesField()).toHaveAccessibleDescription(reason);
+    expect(nodesField()).toHaveValue('c[001-');
+    expect(nodesField()).toHaveAccessibleDescription('"[" not closed in "c[001-"');
     setNodes('');
     expect(nodesField()).not.toBeInvalid();
     expect(location()).toHaveTextContent(/^\/hosts$/);
   });
+
+  /** The sentence on the hosts that left has a warning sign, which a screen reader does not hear. */
+  const expectWarned = (text: string) =>
+    expect(
+      screen.getByText(text, { selector: 'p:not(.sr-only) *' }).closest('p')?.querySelector('svg')
+    ).toHaveAttribute('aria-hidden', 'true');
+
+  it('lists the hosts of a link that are still in the inventory, and names the others', () => {
+    renderHosts('/hosts?nodes=c[001-003],c[998-999]');
+    const said999 = 'Not in the inventory: c[998-999]. The list shows the others.';
+    expect(screen.getByText(/^3 of 488 hosts/)).toBeInTheDocument();
+    expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003']);
+    expect(nodesField()).toHaveValue('c[001-003],c[998-999]');
+    // The set filters the list: it is no error.
+    expect(nodesField()).not.toBeInvalid();
+    expect(nodesField()).toHaveAccessibleDescription(said999);
+    expect(said()).toEqual([said999]);
+    expectWarned(said999);
+    setNodes('c997');
+    expect(nodesField()).toBeInvalid();
+    expect(nodesField()).toHaveAccessibleDescription(
+      'Not in the inventory: c997. The list still shows c[001-003].'
+    );
+  });
+
+  it.each(['c[480-500]', 'nope'])(
+    'lists no host for a link with none of the inventory (%s), and says so',
+    (set) => {
+      renderHosts(`/hosts?state=error&nodes=${encodeURIComponent(set)}`);
+      expect(screen.getByText(/^0 of 488 hosts/)).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /^Select row / })).toBeNull();
+      expect(screen.getByText('None of these hosts is in the inventory')).toBeInTheDocument();
+      expect(screen.getByText('Clear the node set to see other hosts.')).toBeInTheDocument();
+      expect(screen.queryByText('No host matches these filters')).toBeNull();
+      expect(nodesField()).toHaveValue(set);
+      expect(nodesField()).toBeInvalid();
+      expect(nodesField()).toHaveAccessibleDescription(`Not in the inventory: ${set}`);
+      setNodes('');
+      expect(nodesField()).not.toBeInvalid();
+      expect(location()).toHaveTextContent(/^\/hosts\?state=error$/);
+      expect(cellsOf('State')).toContain('Error');
+    }
+  );
 
   it('tells whoever has left it why its set is not applied', () => {
     renderHosts('/hosts?nodes=c[001-004]');
@@ -1342,14 +1381,20 @@ describe('the Nodes field', () => {
     );
   });
 
-  it.each([
-    ['no set is applied', '/hosts'],
-    ["the address's own set is refused", '/hosts?nodes=c[480-500]'],
-  ])('says nothing of the list when %s', (_, path) => {
-    renderHosts(path);
+  it('says nothing of the list when no set is applied', () => {
+    renderHosts('/hosts');
     setNodes('c999');
     expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
     expect(nodesField()).toHaveAccessibleDescription('Not in the inventory: c999');
+  });
+
+  it('says that the list still shows no host when the set of the address has none', () => {
+    renderHosts('/hosts?nodes=c[480-500]');
+    setNodes('c999');
+    expect(screen.getByText(/^0 of 488 hosts/)).toBeInTheDocument();
+    expect(nodesField()).toHaveAccessibleDescription(
+      'Not in the inventory: c999. The list still shows no host.'
+    );
   });
 
   it.each(['c[480-500]', 'c[001-004]'])('writes nothing when left as a link gave it, %s', (set) => {
@@ -1415,8 +1460,30 @@ describe('the Nodes field', () => {
 
   it('says nothing of a set it cannot read on a phone, and lists every host', () => {
     setWindowWidth(390);
-    renderHosts('/hosts?nodes=nope');
+    renderHosts('/hosts?nodes=c[001-');
     expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
-    expect(screen.queryByText(/nope/, { ignore: 'output' })).toBeNull();
+    expect(screen.queryByText(/c\[001-/, { ignore: 'output' })).toBeNull();
+  });
+
+  it('names on a phone the hosts of a link that are not in the inventory', () => {
+    setWindowWidth(390);
+    renderHosts('/hosts?nodes=c[001-003],c[998-999]');
+    expect(cards()).toHaveLength(3);
+    expect(screen.getByText('Nodes c[001-003]')).toBeInTheDocument();
+    expectWarned('Not in the inventory: c[998-999]. The list shows the others.');
+  });
+
+  it('lists no host on a phone for a link with none of the inventory, and its tag clears it', () => {
+    setWindowWidth(390);
+    renderHosts('/hosts?nodes=c[480-500]');
+    expect(screen.getByText(/^0 of 488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /^Select row / })).toBeNull();
+    // Cosmos says it once more, to a screen reader.
+    expect(screen.getAllByText('None of these hosts is in the inventory')[0]).toBeVisible();
+    expectWarned('Not in the inventory: c[480-500]');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Nodes c[480-500]' }));
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    expect(screen.queryByText(/Not in the inventory/)).toBeNull();
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
   });
 });

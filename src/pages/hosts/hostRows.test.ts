@@ -69,8 +69,10 @@ describe('parseNodesParam', () => {
     expect(inInventory(parseNodesParam('c[001-003]'), known)).toEqual(['c001', 'c002', 'c003']);
   });
 
-  it('reads a set that names a host the inventory lacks as no set', () => {
-    expect(inInventory(parseNodesParam('c[003-005]'), known)).toBeNull();
+  it('keeps the hosts of a set that are still in the inventory, none when they all left', () => {
+    expect(inInventory(parseNodesParam('c[003-005]'), known)).toEqual(['c003', 'c004']);
+    expect(inInventory(parseNodesParam('c[005-009]'), known)).toEqual([]);
+    expect(inInventory(null, known)).toBeNull();
   });
 
   it('reads a value over 2048 characters as no set, without expanding it', () => {

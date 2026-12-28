@@ -147,6 +147,13 @@ describe('the boxes of the hosts', () => {
     expect(count()).toBeNull();
   });
 
+  it('the one of the header takes the hosts of a link that are still there, not the cluster', async () => {
+    await open({ path: '/hosts?nodes=c[001-004],c[998-999]' });
+    fireEvent.click(everyBox());
+    expect(count()).toBe('4 selected');
+    expect(screen.getByTitle('c[001-004]')).toBeInTheDocument();
+  });
+
   it('are on the cards of a phone, beside their link', async () => {
     setWindowWidth(390);
     await open();

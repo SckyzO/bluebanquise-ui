@@ -23,6 +23,7 @@ import {
   pass,
   SECOND,
 } from './fixtures/livePage';
+import { setWindowWidth } from '../test-window';
 
 // jsdom has no scrollIntoView: Cosmos Tabs keeps the selected tab in view with it.
 const realScrollIntoView = Element.prototype.scrollIntoView;
@@ -290,6 +291,15 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
       expect(screen.queryByRole('tab', { name: /^Hosts\d/ })).toBeNull();
     }
   );
+});
+
+describe('the node set of a link on a phone', () => {
+  it('names no host as gone before the host list answers', async () => {
+    setWindowWidth(390);
+    await openLive('/hosts?nodes=c[017-018]', { [HOSTS]: hang });
+    expect(main()).toHaveTextContent('No data yetNo answer yet from the host list.');
+    expect(main()).not.toHaveTextContent('Not in the inventory');
+  });
 });
 
 describe('the probe groups of a live site', () => {

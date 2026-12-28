@@ -20,9 +20,12 @@ export function parseNodesParam(param: string | null): string[] | null {
   return [...new Set(read.hosts)];
 }
 
-/** The set when the inventory has every host of it, else none (a hand-edited link, an old bookmark). */
+/**
+ * The hosts of the set that are in the inventory: none of them may be (an old link, a saved filter),
+ * which is not the same as no set.
+ */
 export function inInventory(names: string[] | null, known: ReadonlySet<string>): string[] | null {
-  return names !== null && names.every((name) => known.has(name)) ? names : null;
+  return names === null ? null : names.filter((name) => known.has(name));
 }
 
 /**
