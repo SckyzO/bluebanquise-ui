@@ -81,9 +81,8 @@ function eventsOf({ stream, values }: Stream, known: ReadonlySet<string>): Clust
 /**
  * The AUDIT lines of the pack APIs, as events, newest first. A line that is not a valid AUDIT line
  * is skipped. The event is on a host when the action was on one host, and its `audit` names those
- * of `known`, the hosts of the site: whoever can write to the journal of a machine can write such a
- * line, and its node set may be large and name anything. The id is the stream, the time and the raw
- * line, as for `fromLoki`.
+ * of `known`, the hosts of the site: the line comes from outside BBUI, so its node set is bounded
+ * and checked. The id is the stream, the time and the raw line, as for `fromLoki`.
  */
 export function fromAudit(r: LokiQueryResponse, known: ReadonlySet<string>): ClusterEvent[] {
   if (!isSame(kept.known, known)) kept = { known, events: new WeakMap() };

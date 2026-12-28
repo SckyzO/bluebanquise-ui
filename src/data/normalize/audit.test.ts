@@ -110,7 +110,7 @@ describe('fromAudit', () => {
     expect(new Set(events.map((e) => e.id)).size).toBe(2);
   });
 
-  // Whoever can write to the journal of a machine can write such a line: its node set is anyone's.
+  // The line comes from outside BBUI: its node set is bounded and checked.
   describe('on a node set that no pack would write', () => {
     const on = (hosts: string) =>
       fromAudit(audit([['1', line('jdoe', 'slurm', 'drain', hosts, 'ok', 'fan')]]))[0]!;
