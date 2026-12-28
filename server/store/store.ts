@@ -60,8 +60,10 @@ export type ServerStore = {
   addNote(who: Caller, hosts: string[], text: string): Promise<StoreEntry>;
   addLogbookEntry(who: Caller, host: string, entry: BbuiLogbookPost): Promise<StoreEntry>;
   recordAction(who: Caller, record: ActionRecord): Promise<StoreEntry>;
-  /** The entry, without its text. */
+  /** The entry, without its text, whose bytes stay in the files until `forgetRemoved`. */
   removeText(who: Caller, id: string, reason: string): Promise<StoreEntry>;
+  /** `Database.forgetOverwritten`, to call after a removal: it can take long, or be killed. */
+  forgetRemoved(): Promise<void>;
   /** The new claim, or null when nothing was left to take. */
   claim(who: Caller, hosts: string[], takeOver: boolean): Promise<StoreClaim | null>;
   /** The hosts let go of. */
@@ -235,16 +237,16 @@ export function createServerStore(deps: {
     // Not through `writeOn`: a secret must go though the packs are down, or its node has left them.
     async removeText(who, id, reason) {
       needAdmin(who);
-      const left = await repository.write(async (rows) => {
+      return repository.write(async (rows) => {
         const { entry, reason: kept } = checkRemoval(await rows.entry(id), id, reason);
         const removed = { by: who.user, at: now(), reason: kept };
         await rows.removeText(id, removed);
         await add(rows, removalEvent(entry, kept, who.user, removed.at));
         return { ...entry, text: '', removed };
       });
-      await repository.forgetOverwritten();
-      return left;
     },
+
+    forgetRemoved: () => repository.forgetOverwritten(),
 
     claim: (who, hosts, takeOver) =>
       writeOn(who, hosts, async (rows, known, at) => {

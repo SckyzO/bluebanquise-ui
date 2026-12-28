@@ -902,6 +902,22 @@ describe('forgetOverwritten', () => {
     ]);
   });
 
+  it('a setting that fails is held back too, and tried again', async () => {
+    const db = await open(STORE);
+    await add(db, MARKER);
+    const exec = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(() => {
+      throw new Error('out of memory');
+    });
+    await expect(db.forgetOverwritten()).resolves.toBeUndefined();
+    expect(logs).toEqual([
+      expect.stringMatching(/^a removed text may still be in .*out of memory\. BBUI tries again/),
+    ]);
+    exec.mockRestore();
+    await minutes(1);
+    expect(logs.slice(1)).toEqual([GONE]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('closing ends the retries', async () => {
     const db = await open(STORE);
     await add(db, MARKER);

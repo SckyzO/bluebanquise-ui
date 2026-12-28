@@ -559,7 +559,8 @@ describe('main in live mode', () => {
       await serving({}, async () => {
         await expect.poll(inFile).toBe(false);
       });
-      expect(err).toEqual([]);
+      // Said first: a start that lacks the memory for it would otherwise end with an empty log.
+      expect(err).toEqual([expect.stringContaining('texts were removed from the database')]);
     });
 
     it('does not rewrite the file when no text was ever removed', async () => {

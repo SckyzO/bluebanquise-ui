@@ -128,7 +128,7 @@ export function showRevision(
 }
 
 /**
- * Clears from the database's files the texts that were removed before a stop that left no time for
+ * Clears from the files of a SQLite database the texts that were removed before a stop that left no time for
  * it. BBUI serves all the same when it cannot tell whether there is one.
  */
 export async function dropRemovedTexts(
@@ -136,7 +136,10 @@ export async function dropRemovedTexts(
   log: (line: string) => void
 ): Promise<void> {
   try {
-    if (await repository.hasRemovedText()) await repository.forgetOverwritten();
+    if (!(await repository.hasRemovedText())) return;
+    // Before it, not after: the rewrite takes the memory of the whole database.
+    log('texts were removed from the database: writing it again, so that its files hold none');
+    await repository.forgetOverwritten();
   } catch (error) {
     // The repository has logged an outage.
     if (error instanceof Outage) return;
@@ -174,7 +177,7 @@ async function liveHandler(
       stop,
     });
   const repository = showRevision(createRepository(database, log), served.metrics, stop, log);
-  await dropRemovedTexts(repository, log);
+  if (database.engine === 'sqlite') await dropRemovedTexts(repository, log);
   const inventory = createInventory({ packsUrl, fetch, now, log, stop: closed });
   const timeOfDay = () => Date.now();
   return createLiveHandler({

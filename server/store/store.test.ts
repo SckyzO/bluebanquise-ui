@@ -470,25 +470,14 @@ describe('createServerStore on a SQLite file', () => {
     expect(entries.map((entry) => entry.kind)).toEqual(['removal', 'note']);
   });
 
-  it('drops the bytes once the removal is committed, and for no refusal', async () => {
+  it('leaves the bytes to its caller, who has its audit line to print first', async () => {
     const { id } = await store.addNote(JDOE, ['c001'], 'hunter2');
-    /** Whether the removal could be read by all when the bytes were dropped. */
-    const seen: boolean[] = [];
-    const forgetOverwritten = vi.fn(async () => {
-      seen.push(await repository.hasRemovedText());
-    });
+    const forgetOverwritten = vi.fn(async () => {});
     const spied = storeOn({ ...repository, forgetOverwritten });
-    for (const [who, target, reason] of [
-      [JDOE, id, 'A password'],
-      [ADMIN, 'n-99', 'A password'],
-      [ADMIN, id, ' '],
-    ] as const) {
-      await expect(spied.removeText(who, target, reason)).rejects.toThrow();
-    }
-    expect(forgetOverwritten).not.toHaveBeenCalled();
     await spied.removeText(ADMIN, id, 'A password');
-    expect(seen).toEqual([true]);
-    await expect(spied.removeText(ADMIN, id, 'A password')).rejects.toThrow('Already removed');
+    expect(await repository.hasRemovedText()).toBe(true);
+    expect(forgetOverwritten).not.toHaveBeenCalled();
+    await spied.forgetRemoved();
     expect(forgetOverwritten).toHaveBeenCalledTimes(1);
   });
 
@@ -498,6 +487,7 @@ describe('createServerStore on a SQLite file', () => {
     const { id } = await store.addNote(JDOE, nodes(300), 'hunter2 '.repeat(100));
     expect(isInFiles()).toBe(true);
     await store.removeText(ADMIN, id, 'A password');
+    await store.forgetRemoved();
     expect(isInFiles()).toBe(false);
     expect(logs).toEqual([]);
   });

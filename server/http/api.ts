@@ -39,6 +39,8 @@ export type ApiAnswer = {
   headers?: Record<string, string>;
   /** What a write did, or lost. Never a text: an id and a length. */
   audit?: Pick<AuditFields, 'action' | 'hosts' | 'result' | 'message'>;
+  /** What is left to do before the answer goes, once the audit line is printed. */
+  after?: () => Promise<void>;
 };
 
 type Run = (request: ApiRequest) => Promise<ApiAnswer>;
@@ -499,7 +501,8 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
       const entry = await store.removeText(request.who, id, reason);
       const body = entry.kind === 'note' ? noteOf(entry) : logbookOf(entry);
       const message = `${entry.id}, ${lengthOf(entry.removed?.reason ?? '')}`;
-      return { answer: { status: 200, body }, hosts: entry.hosts, message };
+      const answer = { status: 200, body, after: () => store.forgetRemoved() };
+      return { answer, hosts: entry.hosts, message };
     };
     // A path may hold anything that was typed.
     return audited(request.who, 'entry.redact', [], remove, ENTRY_ID.test(id) ? `${id}, ` : '');

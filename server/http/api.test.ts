@@ -54,6 +54,7 @@ const makeStore = () => ({
   removeText: vi.fn<ServerStore['removeText']>(async () =>
     entry({ text: '', removed: { by: 'alice', at: NOW, reason: 'It held a key' } })
   ),
+  forgetRemoved: vi.fn<ServerStore['forgetRemoved']>(async () => {}),
   claim: vi.fn<ServerStore['claim']>(async () => ({
     id: 'c-5',
     hosts: ['c001', 'c002'],
@@ -584,6 +585,7 @@ describe('the writes', () => {
         created_at: AT,
       },
       audit,
+      after: expect.any(Function),
     });
     expect(store.removeText.mock.calls).toEqual([[JDOE, 'n-412', REMOVAL.reason]]);
 
@@ -604,7 +606,10 @@ describe('the writes', () => {
         created_at: AT,
       },
       audit: { ...audit, hosts: 'c001', message: 'l-3, 13 characters' },
+      after: expect.any(Function),
     });
+    // Its bytes are for whoever prints the line.
+    expect(store.forgetRemoved).not.toHaveBeenCalled();
   });
 
   it('PUT /claims', async () => {

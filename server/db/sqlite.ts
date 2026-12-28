@@ -335,7 +335,12 @@ function serve(
     if (!db.isOpen) return;
     const wasHeldBack = retry !== null;
     stopRetrying();
-    const cause = dropOverwritten(db);
+    let cause: string | null;
+    try {
+      cause = dropOverwritten(db);
+    } catch (error) {
+      cause = reason(error);
+    }
     const files = [basename(path), `${basename(path)}-wal`] as const;
     if (cause === null) {
       if (wasHeldBack) log(`the removed texts have left ${files.join(' and ')}`);
