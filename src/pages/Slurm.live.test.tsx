@@ -437,7 +437,8 @@ describe('a tile with no chart, on a live Slurm page', () => {
       Number(query.get('end')) - Number(query.get('start')) > 30 === (hangs === 'range')
         ? hang(query, signal)
         : flat(0.5)(query, signal);
-    // With neither Loki nor slurmrestd, Prometheus has three connections: a range leaves one.
+    // With neither Loki nor slurmrestd, Prometheus has three connections: the two ranges that hang
+    // leave one.
     await openLive('/slurm', { [RANGE]: answer }, 'operator', LIVE_DEFAULTS, []);
     for (const label of LABELS) {
       // The skeleton of a card that loads hides its figure, which stays in the page.
@@ -456,21 +457,25 @@ describe('a tile with no chart, on a live Slurm page', () => {
         },
       });
 
-    it('gives its figure once a range has ended, when both hang', async () => {
-      await openedWhere(() => true);
-      const gpus = () => tile('GPUs allocated');
-      // The page has been open for a second.
-      for (let ms = SECOND; ms < READ_TIMEOUT_MS; ms += SECOND) {
-        expect(gpus().querySelector('[aria-busy="true"]')).not.toBeNull();
-        for (const label of LABELS) expect(tile(label)).not.toHaveTextContent('The query failed');
-        await pass(SECOND);
-      }
-      for (let s = 0; s < 40; s++) {
-        expect(gpus().querySelector('[aria-busy="true"]')).toBeNull();
-        for (const label of LABELS) expect(tile(label)).toHaveTextContent('50.0 %');
-        await pass(SECOND);
-      }
-    });
+    it(
+      'gives its figure once a range has ended, when both hang',
+      async () => {
+        await openedWhere(() => true);
+        const gpus = () => tile('GPUs allocated');
+        // The page has been open for a second.
+        for (let ms = SECOND; ms < READ_TIMEOUT_MS; ms += SECOND) {
+          expect(gpus().querySelector('[aria-busy="true"]')).not.toBeNull();
+          for (const label of LABELS) expect(tile(label)).not.toHaveTextContent('The query failed');
+          await pass(SECOND);
+        }
+        for (let s = 0; s < 40; s++) {
+          expect(gpus().querySelector('[aria-busy="true"]')).toBeNull();
+          for (const label of LABELS) expect(tile(label)).toHaveTextContent('50.0 %');
+          await pass(SECOND);
+        }
+      },
+      OUTAGE_TIMEOUT
+    );
 
     it.each([
       ['CPUs', false],
