@@ -296,6 +296,14 @@ describe('IssuePanel', () => {
     expect(panel('DIMM B2 swap')).toHaveTextContent('On the checked node: c212.');
   });
 
+  it('on a phone, a viewer reads no free text in the panel', () => {
+    setWindowWidth(390);
+    renderAt('/operations?issue=c098', { role: 'viewer' });
+    const nodes = within(screen.getByRole('dialog')).getByRole('list', { name: 'Nodes' });
+    expect(nodes).toHaveTextContent(/^c098\s*Drained\s*Slurm: drained · \d+ jobs? · /);
+    expect(document.body.innerHTML).not.toContain('IB link');
+  });
+
   it('a node that leaves the item leaves the selection; one that joins starts checked', () => {
     const world = rackWorld();
     const source = renderAt('/operations?issue=c301', { world });
