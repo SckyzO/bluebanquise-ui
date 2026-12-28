@@ -1,1 +1,43 @@
 # Roles
+
+There are three roles. An operator can do all that a viewer can, and an admin all that an operator can.
+
+|                                         | Viewer        | Operator      | Admin |
+| --------------------------------------- | ------------- | ------------- | ----- |
+| Overview, Operations, Hosts, Alerts     | Yes, in short | Yes           | Yes   |
+| Profile                                 | Yes           | Yes           | Yes   |
+| The page of a host, Slurm, Logs         | No            | Yes           | Yes   |
+| Notes, reasons and the Journal          | No            | Yes           | Yes   |
+| Take an issue, write a note             | No            | Yes           | Yes   |
+| Act on the hosts, silence alerts (demo) | No            | Yes           | Yes   |
+| Power several hosts at once (demo)      | No            | One at a time | Yes   |
+| Remove the text of a note               | No            | No            | Yes   |
+| Settings                                | No            | No            | Yes   |
+
+The rows marked "demo" do not exist on a live site yet: there, BBUI sends no action to the cluster for any role. See [what works on a live site](../install/live-site.md).
+
+## Viewer
+
+A viewer sees how the cluster is doing, without the notes and the reasons:
+
+- **Overview** has the counters, the map and the firing alerts, but not the activity or the recent actions.
+- **Operations** says what needs someone and who is on it, without notes or reasons. The Journal is locked, and buttons such as "Take it" are disabled: "Operator role needed." "Mark as read" works.
+- **Hosts** is the list alone. There are no boxes to select hosts, no Groups tab and no "Add a probe".
+- **Alerts** has the alerts, the silences with their comments, and the rules, without the buttons to silence.
+
+Slurm and Logs are not in the menu. A link to one of them, or to a host, opens a page that says it needs the operator level.
+
+## Operator
+
+An operator opens every page but Settings. They can take an issue, write notes and logbook entries, and prepare the lines of a new probe with "Add a probe".
+
+In the demo, an operator also probes, acknowledges, drains, resumes, starts maintenances, plans them and silences alerts. Power on, off and reset work on one host at a time: on more, the menu says "Admin only on more than one node."
+
+## Admin
+
+An admin also opens Settings and can [remove the text](../run/remove-a-secret.md) of a note or a logbook entry. In the demo, an admin can change the power of several hosts at once. "Edit inventory" is in the menu there too, but it does nothing yet: "Coming next".
+
+## Where the role comes from
+
+- **In the demo**, you are `jdoe`, an operator. Change the role in the user menu, at the top right, to see what each one sees. A reload makes you an operator again.
+- **On a live site**, the role is the one of [your account](../run/logins.md), and you cannot change it in BBUI. Settings is read only. A viewer does not see who started a maintenance, nor when.
