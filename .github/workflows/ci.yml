@@ -71,6 +71,8 @@ jobs:
       # docs-pictures has just taken those in git again: any difference is a page that changed since.
       - name: The pictures in git show the pages as they are
         run: |
+          # Chromium draws in software: if the bytes ever differ from one runner to another, this says which.
+          grep -m1 'model name' /proc/cpuinfo || true
           changed=$(git status --porcelain -- wiki/images/readme)
           if [ -n "$changed" ]; then
             echo "$changed"
