@@ -87,7 +87,7 @@ export function usePolledQuery<T>(
     /** The question in flight. */
     let asking: AbortController | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
-    /** The question after a failure, when it is due before the next one. */
+    /** The question after a failure: the next one drops it when it comes first. */
     let retry: ReturnType<typeof setTimeout> | undefined;
     const stepMs = stepFor(rangeMs);
     const show = (next: Answer<T>) => {
@@ -119,9 +119,7 @@ export function usePolledQuery<T>(
         (e: unknown) => {
           if (mine.signal.aborted) return;
           asking = null;
-          if (!paused && refreshMs > RETRY_MS && refreshMs <= RETRIED_MS) {
-            retry = setTimeout(poll, RETRY_MS);
-          }
+          if (!paused && refreshMs <= RETRIED_MS) retry = setTimeout(poll, RETRY_MS);
           const error =
             e instanceof LoginRefused ? null : e instanceof Error ? e.message : String(e);
           const last = shown.current;

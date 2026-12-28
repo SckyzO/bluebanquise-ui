@@ -57,6 +57,12 @@ describe('in a minute, Prometheus is asked', () => {
     expect(await minuteOf('/hosts/g042')).toEqual({ curves: 24, bmc: 2, numbers: 80 });
   });
 
+  // Six curves, the power of the GPUs among them: it comes from dcgm-exporter. The value of the BMC,
+  // and the numbers of the GPUs twice, for the link and for the table.
+  it('for the GPUs of a host', OUTAGE, async () => {
+    expect(await minuteOf('/hosts/g042/gpus')).toEqual({ curves: 24, bmc: 1, numbers: 80 });
+  });
+
   // The allocated CPUs and GPUs, then the power of the cluster.
   it('for the Overview', OUTAGE, async () => {
     expect(await minuteOf('/')).toEqual({ curves: 16, bmc: 2, numbers: 0 });

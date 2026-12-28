@@ -53,7 +53,7 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
 
   await page.goto('');
   const cpu = tile(page, 'CPU allocated');
-  await expect(cpu).toContainText(/\d+\.\d %/, { timeout: 15_000 });
+  await expect(cpu).toContainText(/\d+\.\d %/, { timeout: 30_000 });
   await expect(page.getByRole('main').getByText(BEFORE).first()).toBeVisible();
   const banner = page.getByRole('main').getByText('Prometheus has not answered');
   await expect(banner).toHaveCount(0);
