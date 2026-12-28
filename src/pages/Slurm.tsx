@@ -1,6 +1,6 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
 import { useCallback, useState } from 'react';
-import { Needs } from '../app/notConnected';
+import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
 import { ClusterMap } from '../components/ClusterMap';
 import { every } from '../components/freshness';
@@ -8,7 +8,7 @@ import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
 import type { Snapshot } from '../data/model';
-import { HOST_LIST } from '../data/noData';
+import { HOST_LIST, SLURMRESTD } from '../data/noData';
 import { readRefreshError } from '../data/refreshError';
 import { DrainForm } from './slurm/DrainForm';
 import { Jobs } from './slurm/Jobs';
@@ -30,6 +30,7 @@ function OldData() {
     ...[reads.slurmSummary, reads.slurmHosts, reads.slurmJobs].map((r) =>
       readRefreshError(r, 'Slurm')
     ),
+    readRefreshError(reads.jobs, SLURMRESTD),
   ]);
   return [...errors].map((error) => <RefreshError key={error} error={error} />);
 }

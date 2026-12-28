@@ -30,7 +30,7 @@ export class BrokenAnswer extends Error {
 }
 
 /** An answer of the relay's own. `what` follows the tool's name. */
-export function failed(tool: Tool, status: 502 | 504 | 404, what: string): RelayAnswer {
+export function failed(tool: Tool, status: 500 | 502 | 504 | 404, what: string): RelayAnswer {
   const body = Buffer.from(JSON.stringify({ error: `${TOOL_NAMES[tool]} ${what}` }));
   return { status, type: 'application/json', body };
 }

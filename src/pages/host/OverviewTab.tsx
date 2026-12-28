@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Needs } from '../../app/notConnected';
+import { Needs } from '../../app/Needs';
 import type { InventoryFact } from '../../data/inventoryFacts';
-import type { SlurmJob, Snapshot } from '../../data/model';
+import type { ReadState, SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import type { GpuPresence } from './gpus';
 import { GpusCard } from './GpusCard';
@@ -44,6 +44,7 @@ export function OverviewTab({
   input,
   known,
   jobs,
+  jobsRead,
   paused,
   gpus,
   absent,
@@ -55,6 +56,8 @@ export function OverviewTab({
   known: ReadonlySet<InventoryFact>;
   /** The running jobs on the host, newest start first, as the page holds them for the Jobs section. */
   jobs: SlurmJob[];
+  /** The read that gives `jobs`. */
+  jobsRead: ReadState;
   paused: boolean;
   /** The host's GPUs, as the page found them: null for a host with none, and no card. */
   gpus: GpuPresence | null;
@@ -83,14 +86,10 @@ export function OverviewTab({
   );
   const jobsCard = !absent.has('jobs') && (
     <Needs part="slurmrestd" title="Jobs">
-      <JobsCard input={input} jobs={jobs} now={now} />
+      <JobsCard input={input} jobs={jobs} read={jobsRead} now={now} />
     </Needs>
   );
-  const latest = !absent.has('logs') && (
-    <Needs part="loki" title="Logs">
-      <LatestLogs host={name} now={now} />
-    </Needs>
-  );
+  const latest = !absent.has('logs') && <LatestLogs host={name} now={now} />;
   const left = [probes, metrics, gpusCard, jobsCard, latest].filter((card) => card !== false);
   return (
     <div className="@container/overview flex flex-col gap-4">

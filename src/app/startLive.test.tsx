@@ -7,7 +7,6 @@ import { CAN_ALL } from '../data/fixtures/can';
 import type { DataSource } from '../data/source';
 import { createLiveSource } from '../live';
 import { LOG_OUT_WAIT_MS } from '../live/writes';
-import { NOT_READ } from '../pages/fixtures/livePage';
 import type { Blockage } from './blockage';
 import { RoleContext, roleValue } from './role';
 import { start } from './start';
@@ -152,7 +151,6 @@ describe('a live site that starts', () => {
         expect.objectContaining({ tools: started.tools })
       );
       expect(started.director).toBeNull();
-      expect(started.missing).toEqual(NOT_READ);
       expect(started.session?.get()).toEqual({ user: 'akim', role: 'viewer' });
     } finally {
       meta.remove();

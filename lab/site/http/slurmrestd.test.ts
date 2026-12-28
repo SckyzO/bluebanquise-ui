@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { send } from '../../../server/testing/http';
+import type { SlurmrestdJobs } from '../../../src/data/wire';
 import { slurmrestdJobs } from '../../../src/sim/serialize/slurmrestd';
 import { createWorld, type World } from '../../../src/sim/world';
 import { createSlurmrestdHandler, readSlurmrestdLogin } from './slurmrestd';
@@ -32,12 +33,29 @@ afterEach(() => {
   return new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
+type Job = SlurmrestdJobs['jobs'][number] & { current_working_directory: string };
+const jobsOf = (body: Buffer) => (JSON.parse(body.toString('utf8')) as { jobs: Job[] }).jobs;
+/** The simulator's part of the answer: without what the handler adds. */
+const simulated = (body: Buffer) => ({
+  jobs: jobsOf(body)
+    .filter((j) => !j.job_state.includes('COMPLETED'))
+    .map(({ current_working_directory: _, ...job }) => job),
+});
+
 describe('the jobs', () => {
   it('answers the right headers with the jobs', async () => {
     const res = await send(server, PATH, { headers: RIGHT });
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/json');
-    expect(JSON.parse(res.body.toString('utf8'))).toEqual(slurmrestdJobs(w));
+    expect(simulated(res.body)).toEqual(slurmrestdJobs(w));
+  });
+
+  it('gives what BBUI keeps back: a job that is over, and the directory of each', async () => {
+    const jobs = jobsOf((await send(server, PATH, { headers: RIGHT })).body);
+    expect(jobs.filter((j) => j.job_state.includes('COMPLETED'))).toHaveLength(1);
+    for (const job of jobs) {
+      expect(job.current_working_directory).toBe(`/home/${job.user_name}/${job.name}`);
+    }
   });
 
   it('answers the jobs of the world a reset renewed', async () => {
@@ -46,8 +64,8 @@ describe('the jobs', () => {
     await listen(ref.get);
     const renewed = ref.renew(NOW + 5000);
     const res = await send(server, PATH, { headers: RIGHT });
-    expect(JSON.parse(res.body.toString('utf8'))).toEqual(slurmrestdJobs(renewed));
-    expect(JSON.parse(res.body.toString('utf8'))).not.toEqual(slurmrestdJobs(w));
+    expect(simulated(res.body)).toEqual(slurmrestdJobs(renewed));
+    expect(simulated(res.body)).not.toEqual(slurmrestdJobs(w));
   });
 
   it.each([

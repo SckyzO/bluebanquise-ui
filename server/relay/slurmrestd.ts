@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { validateHeaderValue } from 'node:http';
+import { JOB_FIELDS, jobListOf } from '../../src/data/normalize/slurmrestd';
 import type { SlurmrestdSettings } from '../settings';
 import {
   askTool,
@@ -74,6 +75,153 @@ function tokenFault(token: string): string | null {
   }
 }
 
+const CANNOT_READ = 'gave an answer BBUI cannot read';
+/**
+ * A 500, since slurmrestd did answer: the pages read a 502 as a tool that does not. It is the one
+ * failure that is kept: `askAndKeep` knows it by its identity.
+ */
+const UNREADABLE = failed('slurmrestd', 500, CANNOT_READ);
+
+/** Why an answer cannot be read. The message goes to the log: it holds nothing of the answer. */
+class UnreadableAnswer extends Error {}
+
+type JobField = keyof typeof JOB_FIELDS;
+const FIELDS = Object.keys(JOB_FIELDS) as JobField[];
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** One of slurmrestd's number objects, with its three keys alone, or null when it is not one. */
+function numberOf(value: unknown): object | null {
+  if (!isObject(value)) return null;
+  const { set, infinite, number } = value;
+  const isFlag = (flag: unknown) => flag === undefined || typeof flag === 'boolean';
+  if (!isFlag(set) || !isFlag(infinite)) return null;
+  return number === undefined || typeof number === 'number' ? { set, infinite, number } : null;
+}
+
+/**
+ * A field as the pages read it, which check nothing. Every field is optional in slurmrestd's schema:
+ * one left out reads as Slurm writes one it has no value for. One of another type is not a job BBUI
+ * knows.
+ */
+function fieldOf(job: Record<string, unknown>, field: JobField): unknown {
+  const value = job[field];
+  switch (field) {
+    case 'job_id':
+      if (typeof value === 'number') return value;
+      break;
+    case 'job_state':
+      if (
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((state) => typeof state === 'string')
+      ) {
+        return value;
+      }
+      break;
+    case 'cpus':
+    case 'start_time':
+    case 'submit_time': {
+      if (value === undefined || value === null) return { set: false };
+      const number = numberOf(value);
+      if (number !== null) return number;
+      break;
+    }
+    default:
+      if (value === undefined || value === null) return '';
+      if (typeof value === 'string') return value;
+  }
+  throw new UnreadableAnswer(`${field} of a job`);
+}
+
+/** A running or pending job in JSON, with the fields the pages read; null for any other. */
+function cutJob(job: unknown): string | null {
+  if (!isObject(job)) throw new UnreadableAnswer('a job is not an object');
+  if (jobListOf(fieldOf(job, 'job_state') as string[]) === null) return null;
+  return JSON.stringify(Object.fromEntries(FIELDS.map((field) => [field, fieldOf(job, field)])));
+}
+
+/**
+ * The running and pending jobs of slurmrestd's answer, with the fields the pages read. A job has
+ * about 170, its working directory and its command line among them. Throws when any of it cannot be
+ * read: half a list would look whole.
+ *
+ * The answer is never held whole, and the server serves others between two chunks. An object or a
+ * list two levels down, as a job is, is parsed alone once it has come, and `{"at":n}` takes its
+ * place. What that leaves is parsed at the end, so the answer is as checked as in one piece. One
+ * that is refused waits for the end: only then is it known to be in `jobs`.
+ */
+async function cutJobs(body: AsyncIterable<Uint8Array> | Uint8Array[]): Promise<Buffer> {
+  const decoder = new TextDecoder();
+  /** What `n` stands for: `cutJob`'s answer, or why it gave none, in case it was a job. */
+  const cuts: (string | null | UnreadableAnswer)[] = [];
+  let rest = '';
+  /** The start of what is being read two levels down, from the chunks before. */
+  let start = '';
+  let depth = 0;
+  let isInText = false;
+  let isEscaped = false;
+
+  function cut(json: string): string {
+    const value: unknown = JSON.parse(json);
+    try {
+      cuts.push(cutJob(value));
+    } catch (error) {
+      if (!(error instanceof UnreadableAnswer)) throw error;
+      cuts.push(error);
+    }
+    return `{"at":${cuts.length - 1}}`;
+  }
+
+  for await (const bytes of body) {
+    const text = decoder.decode(bytes, { stream: true });
+    let from = 0;
+    for (let at = 0; at < text.length; at++) {
+      const char = text[at];
+      if (isEscaped) {
+        isEscaped = false;
+      } else if (isInText) {
+        if (char === '\\') isEscaped = true;
+        else if (char === '"') isInText = false;
+      } else if (char === '"') {
+        isInText = true;
+      } else if (char === '{' || char === '[') {
+        if (depth === 2) {
+          rest += text.slice(from, at);
+          from = at;
+        }
+        depth += 1;
+      } else if (char === '}' || char === ']') {
+        depth -= 1;
+        if (depth === 2) {
+          rest += cut(start + text.slice(from, at + 1));
+          start = '';
+          from = at + 1;
+        }
+      }
+    }
+    if (depth > 2) start += text.slice(from);
+    else rest += text.slice(from);
+  }
+  // One that stops inside a job is no JSON without it either: the lists around it are still open.
+  const answer: unknown = JSON.parse(rest + decoder.decode());
+  if (!isObject(answer)) throw new UnreadableAnswer('it is not an object');
+  const { errors, jobs } = answer;
+  if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
+    throw new UnreadableAnswer('its errors are not empty');
+  }
+  if (!Array.isArray(jobs)) throw new UnreadableAnswer('it has no list of jobs');
+  const kept: string[] = [];
+  for (const job of jobs as unknown[]) {
+    if (!isObject(job)) throw new UnreadableAnswer('a job is not an object');
+    const found = cuts[job.at as number]!;
+    if (found instanceof UnreadableAnswer) throw found;
+    if (found !== null) kept.push(found);
+  }
+  return Buffer.from(`{"jobs":[${kept.join(',')}]}`);
+}
+
 /**
  * Slurm's jobs, asked once for every reader. The function never rejects, and it takes no signal: a
  * reader who leaves does not stop the request the others wait for. Only the server's stop does.
@@ -114,25 +262,41 @@ export function createSlurmJobs(deps: {
       headers: { 'X-SLURM-USER-NAME': user, [TOKEN_HEADER]: token },
       reader: stop,
     });
-    if (Buffer.isBuffer(answer.body)) return answer;
+    const { status, body } = answer;
+    if (status >= 400) {
+      // The relay's own.
+      if (Buffer.isBuffer(body)) return answer;
+      // slurmrestd's: its body may hold jobs, whole, written before what failed.
+      body.cancel().catch(() => {});
+      const what = `gave an unexpected answer (${status})`;
+      log(`slurmrestd ${what}`);
+      return { ...failed('slurmrestd', 502, what), status };
+    }
     try {
-      // Whole before anyone gets it: several readers cannot share a stream.
-      return { ...answer, body: Buffer.from(await new Response(answer.body).arrayBuffer()) };
+      const jobs = await cutJobs(Buffer.isBuffer(body) ? [body] : body);
+      return { status: 200, type: 'application/json', body: jobs };
     } catch (error) {
       // The server stops: the tool did not fail.
       if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
-      const broken = error instanceof BrokenAnswer ? error : null;
-      log(broken?.message ?? `slurmrestd's answer could not be read: ${errorCode(error)}`);
-      return broken?.late
-        ? failed('slurmrestd', 504, TOO_SLOW)
-        : failed('slurmrestd', 502, NO_ANSWER);
+      if (error instanceof BrokenAnswer) {
+        log(error.message);
+        return error.late
+          ? failed('slurmrestd', 504, TOO_SLOW)
+          : failed('slurmrestd', 502, NO_ANSWER);
+      }
+      // The message of a JSON error quotes the answer: its name alone goes to the log.
+      const why = error instanceof UnreadableAnswer ? error.message : errorCode(error);
+      log(`slurmrestd ${CANNOT_READ}: ${why}`);
+      return UNREADABLE;
     }
   }
 
   async function askAndKeep(): Promise<RelayAnswer> {
     const answer = await ask();
-    // A failure is not kept, whether it is the tool's or the relay's: the next reader asks again.
-    kept = answer.status < 400 ? { answer, at: now() } : null;
+    // An answer BBUI cannot read is kept as a good one is: finding out takes a whole fetch and parse.
+    // No other failure is, whether it is the tool's or the relay's: the next reader asks again.
+    const keep = answer.status < 400 || answer === UNREADABLE;
+    kept = keep ? { answer, at: now() } : null;
     return answer;
   }
 
