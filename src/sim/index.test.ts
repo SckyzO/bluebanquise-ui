@@ -1527,6 +1527,15 @@ describe('a Prometheus that is stopped', () => {
     unsubscribe();
   });
 
+  it('reads the rules again as soon as it is started, before their next read is due', () => {
+    const { source, unsubscribe } = stopped();
+    expect(source.rules.get().failure).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    source.director.stopPrometheus(false);
+    expect(source.rules.get()).toMatchObject({ at: NOW + 6000, failure: null });
+    unsubscribe();
+  });
+
   it('says so of the source, and leaves the alerts and Alertmanager as they are', () => {
     const { source, unsubscribe } = stopped();
     const other = createSimulatorSource(createWorld(NOW));

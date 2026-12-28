@@ -1084,6 +1084,7 @@ describe('a held plan', () => {
         board: makeBoard({ plans: [plan()] }),
       })[0][2];
     expect(titled({})).toBe('Plan ended: not checked');
+    expect(titled({ noneChecked: true })).toBe('Plan ended: not checked');
     // An error that nobody acknowledged holds it too.
     expect(titled({ latched: true })).toBe('Plan ended: still fails');
     expect(titled({ failed: ['ssh_check_dmesg_errors'] })).toBe(

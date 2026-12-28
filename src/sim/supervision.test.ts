@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
+import { NODE_TEMPERATURE } from '../data/promql';
 import { passOf } from './checks';
 import { gpuSample } from './metrics';
 import { NO_BMC } from './operation';
+import { demoValues } from './promEval';
 import { serialize } from './serialize';
 import { ack, maintStart, maintStop, probe, probePass, supervisionState } from './supervision';
 import { STEPS } from './steps';
@@ -249,6 +251,14 @@ describe('a probe on a Prometheus query', () => {
       probePass(w, h, NOW);
       expect(h.sup, h.inv.name).toMatchObject({ failed: {}, notChecked: {}, latched: false });
     }
+  });
+
+  it('passes at its threshold', () => {
+    const w = createWorld(NOW);
+    const read = demoValues(w, NODE_TEMPERATURE, NOW, [host(w, 'g001')]).get('g001')!;
+    const h = above(w, Math.max(...read));
+    expect(probePass(w, h, NOW)).toBe(true);
+    expect(h.sup).toMatchObject({ failed: {}, notChecked: {} });
   });
 
   it('above its threshold, latches one error and drains the node, by its whole name', () => {
