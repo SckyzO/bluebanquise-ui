@@ -28,10 +28,12 @@ const ROWS = 30;
 function eventRow(ev: GroupedEvent, now: number): ReactElement {
   const { icon, intent } = EVENT_LOOKS[ev.kind];
   const many = ev.hosts.length > 1;
+  // As long as the set is scattered, here and in the text of a group: both break anywhere.
+  const set = fold(ev.hosts);
   const who = `${SOURCES[ev.src]}${AUTOMATIC.has(ev.user) ? '' : ` by ${ev.user}`}`;
   // The text names the first host: for a group, it names the node set of the group instead, so the
   // sentence stays whole ("BMC of c[001-003] does not answer"); the badge counts the hosts.
-  const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, fold(ev.hosts)) : ev.text;
+  const text = many && ev.host !== null ? ev.text.replaceAll(ev.host, set) : ev.text;
   return (
     <ActivityFeed.Item
       key={ev.id}
@@ -47,12 +49,17 @@ function eventRow(ev: GroupedEvent, now: number): ReactElement {
               {ev.hosts[0]}
             </Link>
           ) : (
-            <span className="font-mono text-sm">{fold(ev.hosts)}</span>
+            <span className="line-clamp-2 font-mono text-sm wrap-anywhere" title={set}>
+              {set}
+            </span>
           ))}
         {many && <Badge size="sm">{ev.hosts.length} hosts</Badge>}{' '}
         <span className="text-xs text-(--color-text-secondary)">{who}</span>
       </span>
-      <span className="line-clamp-2 text-xs break-words text-(--color-text-secondary)" title={text}>
+      <span
+        className="line-clamp-2 text-xs wrap-anywhere text-(--color-text-secondary)"
+        title={text}
+      >
         {text}
       </span>
     </ActivityFeed.Item>

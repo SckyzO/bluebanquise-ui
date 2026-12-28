@@ -79,7 +79,8 @@ describe('Feed', () => {
 
     it('names them and counts them, and leaves its text as it is', () => {
       const { getByText, getByTitle, queryByRole } = row(['c017', 'c018']);
-      expect(getByText('c[017-018]')).toBeInTheDocument();
+      // The whole set a hover away: the card cuts a long one.
+      expect(getByText('c[017-018]')).toHaveAttribute('title', 'c[017-018]');
       expect(getByText('2 hosts')).toBeInTheDocument();
       expect(getByTitle('drain: DIMM')).toHaveTextContent(/^drain: DIMM$/);
       expect(queryByRole('link')).toBeNull();
