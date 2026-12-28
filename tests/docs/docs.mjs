@@ -1,0 +1,303 @@
+// What the strict build of the site (make docs) cannot see:
+// - in the tracked files outside the pages, each address of the site and each path of a page names a
+//   page that is there, and its anchor a heading of that page;
+// - wiki/configure/variables.md names every BBUI_* variable that the server reads, and no other;
+// - the nav of zensical.toml has every page, and no other;
+// - every json and jsonc block of the pages parses.
+// Run by make test-docs: node docs.mjs [root], the files of the repository on standard input, each
+// ended by a NUL byte (git ls-files -z). Prints "FAIL: <file>:<line>: <reason>" and exits 1.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const root = process.argv[2] ?? process.cwd();
+const PAGES = 'wiki';
+const VARIABLES = 'wiki/configure/variables.md';
+const CONFIG = 'zensical.toml';
+const SOURCES = ['server/settings.ts', 'server/http/configJson.ts'];
+// The specs and the mockup are records, which may name a page of their time.
+const LEFT_OUT = [`${PAGES}/`, 'docs/superpowers/', 'mockup/'];
+
+let failures = 0;
+function fail(file, line, reason) {
+  console.error(`FAIL: ${file}:${line}: ${reason}`);
+  failures++;
+}
+
+/** A file under the root, or null when there is none. */
+function read(file) {
+  try {
+    return readFileSync(join(root, file), 'utf8');
+  } catch (error) {
+    // git also lists a deleted file, and a repository inside this one as a directory.
+    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) return null;
+    throw error;
+  }
+}
+
+/**
+ * The lines of a page that are not in a fenced block or a comment, and its fenced blocks. A fence
+ * may be indented or quoted, as in an admonition.
+ */
+function parsePage(text) {
+  const prose = [];
+  const blocks = [];
+  let block = null;
+  let comment = false;
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    if (block) {
+      const end = /^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(line);
+      if (end && end[1].startsWith(block.fence)) {
+        block.closed = true;
+        block = null;
+      } else {
+        block.lines.push(line.startsWith(block.prefix) ? line.slice(block.prefix.length) : line);
+      }
+      prose.push('');
+      continue;
+    }
+    let rest = line;
+    if (comment) {
+      const end = rest.indexOf('-->');
+      comment = end < 0;
+      rest = comment ? '' : rest.slice(end + 3);
+    }
+    const open = /^((?:[ \t]*>)*[ \t]*)(`{3,}|~{3,})([^`]*)$/.exec(rest);
+    if (open) {
+      const [, prefix, fence, info] = open;
+      // "json", 'json title="x"' or "{ .json }".
+      const language = /^\s*(?:\{[^}]*?\.)?([\w+-]*)/.exec(info)[1].toLowerCase();
+      block = { fence, prefix, language, line: index + 1, lines: [], closed: false };
+      blocks.push(block);
+      prose.push('');
+      continue;
+    }
+    // A comment written as code is text.
+    rest = rest.replace(/(`+).*?\1|<!--.*?-->/g, (match) => (match.startsWith('`') ? match : ''));
+    const start = rest.replace(/(`+).*?\1/g, (code) => ' '.repeat(code.length)).indexOf('<!--');
+    if (start >= 0) {
+      comment = true;
+      rest = rest.slice(0, start);
+    }
+    prose.push(rest);
+  }
+  return { prose, blocks };
+}
+
+/** The text of a heading, its Markdown removed. What is written as code stays as it is. */
+function headingText(source) {
+  return source
+    .split(/(`+[^`]*`+)/)
+    .map((part, index) =>
+      index % 2
+        ? part.replace(/^`+|`+$/g, '')
+        : part
+            // An escaped _ is text, not emphasis.
+            .replace(/\\_/g, '\0')
+            .replace(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])/g, '')
+            .replace(/\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+            .replace(/<[^>]*>|&#?\w+;/g, '')
+            .replace(/(?<!\w)(_{1,2})(.+?)\1(?!\w)/g, '$2')
+            .replace(/\0/g, '_')
+    )
+    .join('');
+}
+
+// The anchors, as Python-Markdown's toc makes them.
+function slug(text) {
+  return text
+    .normalize('NFKD')
+    .replace(/\P{ASCII}/gu, '')
+    .replace(/[^\w\s-]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, '-');
+}
+
+function anchorsOf(text) {
+  // The front matter of a page holds no heading.
+  const { prose } = parsePage(text.replace(/^---\r?\n[\s\S]*?\n---\r?\n/, ''));
+  const headings = [];
+  for (let i = 0; i < prose.length; i++) {
+    // In a quote a heading follows ">", and in an admonition or a tab, four spaces a level.
+    const atx = /^(?:> ?)*(?: {4}|\t)*#{1,6}(?!#)(.*?)#*[ \t]*$/.exec(prose[i]);
+    if (atx) headings.push(atx[1]);
+    else if (
+      /^(=+|-+)[ \t]*$/.test(prose[i + 1] ?? '') &&
+      /^[^\s|]/.test(prose[i]) &&
+      /^(#.*|[ \t]*)$/.test(prose[i - 1] ?? '')
+    ) {
+      headings.push(prose[i]);
+    }
+  }
+  const attributes = /[ \t]*\{:?([^{}]*)\}[ \t]*$/;
+  const given = headings.map((heading) => /#([^\s}]+)/.exec(attributes.exec(heading)?.[1])?.[1]);
+  const anchors = new Set(given.filter(Boolean));
+  headings.forEach((heading, index) => {
+    if (given[index]) return;
+    let id = slug(headingText(heading.replace(attributes, '').trim()));
+    // A repeated heading gets _1, then _2.
+    while (!id || anchors.has(id)) {
+      const numbered = /^(.*)_(\d+)$/.exec(id);
+      id = numbered ? `${numbered[1]}_${Number(numbered[2]) + 1}` : `${id}_1`;
+    }
+    anchors.add(id);
+  });
+  return anchors;
+}
+
+// An address of the site, or a path of a page: by itself, relative, or in an address of a file of
+// this repository. The path of another repository's wiki is not one.
+const ADDRESS = /https:\/\/sckyzo\.github\.io\/bluebanquise-ui(?![\w-])([^\s"'`<>()[\]{}|\\]*)/g;
+const REPOSITORY =
+  '(?:github\\.com/SckyzO/bluebanquise-ui/(?:blob|tree|edit|raw)|raw\\.githubusercontent\\.com/SckyzO/bluebanquise-ui)/[\\w.-]+/';
+const PATH = new RegExp(
+  `(?:(?<![\\w./-])(?:\\.{1,2}/)*|${REPOSITORY})(${PAGES}/[\\w./-]*?\\.md)(?![\\w-])(#[\\w-]+)?`,
+  'g'
+);
+
+/** The page an address of the site shows, or null. */
+function pageAt(path) {
+  const name = path.replace(/^\/+|\/+$/g, '').replace(/(^|\/)index\.html$/, '');
+  const candidates = [name ? `${PAGES}/${name}/index.md` : `${PAGES}/index.md`];
+  if (name && !/(^|\/)index$/.test(name)) candidates.push(`${PAGES}/${name}.md`);
+  return candidates.find((file) => existsSync(join(root, file))) ?? null;
+}
+
+function checkTarget(file, line, link, target, anchor) {
+  if (target === null || read(target) === null) {
+    fail(file, line, `${link} names no page of ${PAGES}/`);
+  } else if (anchor && !anchorsOf(read(target)).has(anchor)) {
+    fail(file, line, `${link}: no heading of ${target} has the anchor #${anchor}`);
+  }
+}
+
+function checkLinks() {
+  const listed = readFileSync(0, 'utf8').split('\0').filter(Boolean);
+  let found = 0;
+  for (const file of listed) {
+    const text = read(file);
+    if (text === null) continue;
+    found++;
+    if (LEFT_OUT.some((folder) => file.startsWith(folder))) continue;
+    for (const [index, line] of text.split('\n').entries()) {
+      for (const match of line.matchAll(ADDRESS)) {
+        // The punctuation of a sentence is not part of the address.
+        const link = match[0].replace(/[.,;:!?*_]+$/, '');
+        const rest = link.slice(link.indexOf('/bluebanquise-ui') + '/bluebanquise-ui'.length);
+        const [path, anchor] = rest.split('#');
+        checkTarget(file, index + 1, link, pageAt(path.split('?')[0]), anchor);
+      }
+      for (const [, path, anchor] of line.matchAll(PATH)) {
+        checkTarget(file, index + 1, path + (anchor ?? ''), path, anchor?.slice(1));
+      }
+    }
+  }
+  if (found === 0) fail('(standard input)', 0, 'no file to check: pipe git ls-files -z');
+}
+
+/** The BBUI_* names of a text, each with the line it is first on. BBUI_* itself is none. */
+function variablesOf(text) {
+  const names = new Map();
+  for (const [index, line] of text.split('\n').entries()) {
+    for (const [name] of line.matchAll(/(?<!\w)BBUI_(?:[A-Z0-9]+_)*[A-Z0-9]+(?![\w*])/g)) {
+      if (!names.has(name)) names.set(name, index + 1);
+    }
+  }
+  return names;
+}
+
+function checkVariables() {
+  const page = read(VARIABLES);
+  if (page === null) fail(VARIABLES, 0, 'not found');
+  const documented = variablesOf(page ?? '');
+  const readNames = new Set();
+  let whole = true;
+  for (const source of SOURCES) {
+    const text = read(source);
+    const names = variablesOf(text ?? '');
+    if (names.size === 0) {
+      fail(source, 0, text === null ? 'not found' : 'no BBUI_* variable is read here');
+      whole = false;
+    }
+    for (const [name, line] of names) {
+      if (page !== null && !readNames.has(name) && !documented.has(name)) {
+        fail(source, line, `${name} is not in ${VARIABLES}`);
+      }
+      readNames.add(name);
+    }
+  }
+  // Without every source, what one of them reads would be taken for unknown.
+  if (!whole) return;
+  for (const [name, line] of documented) {
+    if (!readNames.has(name)) fail(VARIABLES, line, `${name} is not read by the server`);
+  }
+}
+
+/** The pages, by their paths under wiki/. */
+function listPages() {
+  if (!existsSync(join(root, PAGES))) return [];
+  const names = readdirSync(join(root, PAGES), { recursive: true });
+  return names.filter((name) => name.endsWith('.md')).sort();
+}
+
+// The strict build passes a page that the nav leaves out, and a nav entry that names no page.
+// The host has no TOML parser: the entries are the quoted .md paths between the nav's brackets.
+function checkNav(pages) {
+  const text = read(CONFIG);
+  if (text === null) return fail(CONFIG, 0, 'not found');
+  const start = /^[ \t]*nav[ \t]*=[ \t]*\[/m.exec(text);
+  if (!start) return fail(CONFIG, 0, 'no nav = [ … ] block found');
+  const entries = new Map();
+  // Strings and comments are read whole, so that their brackets do not count.
+  const tokens = /"([^"\n]*)"|'([^'\n]*)'|#.*|[[\]\n]/g;
+  tokens.lastIndex = start.index;
+  let line = text.slice(0, start.index).split('\n').length;
+  let depth = 0;
+  let closed = false;
+  for (let match; !closed && (match = tokens.exec(text)); ) {
+    const [token, double, single] = match;
+    const value = double ?? single;
+    if (token === '\n') line++;
+    else if (token === '[') depth++;
+    else if (token === ']') closed = --depth === 0;
+    else if (value?.endsWith('.md')) entries.set(value, line);
+  }
+  if (!closed) return fail(CONFIG, 0, 'no nav = [ … ] block found: it is not closed');
+  if (entries.size === 0) return fail(CONFIG, 0, 'the nav names no page');
+  for (const [name, at] of entries) {
+    if (!pages.includes(name)) fail(CONFIG, at, `the nav has ${name}, which is not in ${PAGES}/`);
+  }
+  for (const name of pages) {
+    if (!entries.has(name)) fail(`${PAGES}/${name}`, 1, `this page is not in the nav of ${CONFIG}`);
+  }
+}
+
+function checkExamples(pages) {
+  if (pages.length === 0) fail(PAGES, 0, 'no page found');
+  for (const name of pages) {
+    const file = `${PAGES}/${name}`;
+    for (const block of parsePage(read(file)).blocks) {
+      if (!block.closed) {
+        fail(file, block.line, 'this fenced block is not closed');
+        continue;
+      }
+      if (block.language !== 'json' && block.language !== 'jsonc') continue;
+      let lines = block.lines;
+      if (block.language === 'jsonc') lines = lines.filter((line) => !/^\s*\/\//.test(line));
+      try {
+        JSON.parse(lines.join('\n'));
+      } catch (error) {
+        const reason = error.message.replace(/\s+/g, ' ');
+        fail(file, block.line, `this ${block.language} block does not parse: ${reason}`);
+      }
+    }
+  }
+}
+
+checkLinks();
+checkVariables();
+const pages = listPages();
+checkNav(pages);
+checkExamples(pages);
+if (failures > 0) process.exit(1);
+console.log('ok: the links to the pages, the table of variables, the nav and the examples hold');

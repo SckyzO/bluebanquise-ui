@@ -1,0 +1,241 @@
+// The cases of docs.mjs, each on a small tree made in a temporary directory. make test-docs runs
+// them before it checks the repository, so that the checker cannot stop checking unnoticed.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, test } from 'node:test';
+
+const script = join(import.meta.dirname, 'docs.mjs');
+const roots = [];
+after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+// Put together: written out, the addresses and the paths of pages that only the cases have would
+// fail the check of this very file.
+const site = (rest) => ['https://sckyzo.github.io', 'bluebanquise-ui', rest].join('/');
+const page = (rest) => ['wiki', rest].join('/');
+
+const variables = page('configure/variables.md');
+const settings = 'server/settings.ts';
+const configJson = 'server/http/configJson.ts';
+const toml = 'zensical.toml';
+
+/** A zensical.toml whose nav has these pages, one a line from the second. */
+const nav = (...pages) =>
+  ['nav = [', ...pages.map((name) => `  { "Part" = ["${name}"] },`), ']', '[project.theme]'].join(
+    '\n'
+  );
+
+/** A tree that passes, with `files` written over it (null removes one). */
+function tree(files = {}) {
+  return {
+    'README.md': 'A UI.\n',
+    [page('index.md')]: '# Home\n',
+    [variables]: '# All the variables\n\n`BBUI_MODE` and `BBUI_GRAFANA_URL`.\n',
+    [settings]: 'const mode = env.BBUI_MODE;\n',
+    [configJson]: "export const DEMO_ENV = { BBUI_GRAFANA_URL: '' };\n",
+    ...files,
+  };
+}
+
+/** Runs the check on a tree, its files listed on standard input as git ls-files -z lists them. */
+function check(files, list) {
+  const root = mkdtempSync(join(tmpdir(), 'docs-'));
+  roots.push(root);
+  const names = Object.keys(files).filter((name) => files[name] !== null);
+  // A tree that says nothing of the nav has all its pages in it.
+  if (files[toml] === undefined) {
+    const pages = names.filter((name) => /^wiki\/.*\.md$/.test(name));
+    files = { ...files, [toml]: nav(...pages.map((name) => name.slice('wiki/'.length))) };
+    names.push(toml);
+  }
+  for (const name of names) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), files[name]);
+  }
+  const input = (list ?? names).map((name) => `${name}\0`).join('');
+  const run = spawnSync(process.execPath, [script, root], { input, encoding: 'utf8' });
+  return { status: run.status, out: run.stdout + run.stderr };
+}
+
+function passes(files, list) {
+  const { status, out } = check(files, list);
+  assert.equal(status, 0, out);
+}
+
+/** The check exits 1 and prints one FAIL line, for `where` (a file and a line). */
+function fails(files, where, reason, list) {
+  const { status, out } = check(files, list);
+  assert.equal(status, 1, out);
+  const lines = out.split('\n').filter((line) => line.startsWith('FAIL: '));
+  assert.equal(lines.length, 1, out);
+  assert.ok(lines[0].startsWith(`FAIL: ${where}: `), out);
+  assert.match(lines[0], reason);
+}
+
+const guide = tree({
+  [page('install/index.md')]: '# Install\n',
+  [page('install/start.md')]: [
+    '# Start the server',
+    '## With `BBUI_MODE=live`, _really_?',
+    '## Logs',
+    '## Logs',
+    '## Old name {#kept}',
+    'Underlined',
+    '----------',
+    '## The \\_one\\_ set',
+    '',
+    '- item',
+    '---',
+    '',
+  ].join('\n'),
+});
+
+test('passes addresses and paths of pages and headings that exist', () => {
+  const links = [
+    site(''),
+    `(${site('install/')}).`,
+    `<${site('install/start/#with-bbui_modelive-really')}>`,
+    site('install/start#logs_1'),
+    site('install/start/#the-_one_-set'),
+    site('install/start/#-item'),
+    `[x](${page('install/start.md#kept')})`,
+    `../${page('install/start.md#underlined')}.`,
+    `https://github.com/SckyzO/bluebanquise-ui/blob/main/${page('install/start.md')}`,
+    'https://github.com/example/other/blob/main/' + page('nowhere.md'),
+  ];
+  passes({ ...guide, 'README.md': links.join('\n') });
+});
+
+test('fails on a dead address', () => {
+  fails({ ...guide, 'README.md': `A UI.\n${site('install/nowhere/')}\n` }, 'README.md:2', /nowhere/);
+});
+
+test('fails on a path that does not exist', () => {
+  fails({ ...guide, 'CLAUDE.md': `See ${page('nowhere.md')}.\n` }, 'CLAUDE.md:1', /nowhere/);
+});
+
+for (const anchor of ['nowhere', 'logs_2', 'old-name']) {
+  test(`fails on the anchor #${anchor}, which no heading has`, () => {
+    const link = site(`install/start/#${anchor}`);
+    fails({ ...guide, 'README.md': link }, 'README.md:1', new RegExp(`#${anchor}`));
+  });
+}
+
+test('takes no heading from a fenced block or a comment', () => {
+  const body = [
+    ...['---', '# front', '---', '# Title', '', '```sh', '# Fenced', '```', ''],
+    ...['<!--', '## Hidden', '-->', '', ' ## Shifted'],
+  ].join('\n');
+  for (const anchor of ['front', 'fenced', 'hidden', 'shifted']) {
+    const files = tree({ [page('a.md')]: body, 'README.md': page(`a.md#${anchor}`) });
+    fails(files, 'README.md:1', new RegExp(`#${anchor}`));
+  }
+});
+
+test('leaves out the pages, the specs and the mockup', () => {
+  const dead = site('nowhere/');
+  passes(tree({ [page('a.md')]: dead, 'docs/superpowers/a.md': dead, 'mockup/a.html': dead }));
+});
+
+test('fails when standard input lists no file', () => {
+  fails(tree(), '(standard input):0', /no file to check/, []);
+});
+
+test('fails when none of the listed files is there', () => {
+  fails(tree(), '(standard input):0', /no file to check/, ['gone.md']);
+});
+
+test('passes over a listed file that was deleted', () => {
+  passes(tree(), ['README.md', 'gone.md']);
+});
+
+test('passes over a listed directory, as git lists a repository inside this one', () => {
+  passes(tree(), ['README.md', 'server/']);
+});
+
+test('passes a nav that has every page and no other', () => {
+  const files = { [page('run/watch.md')]: '# Watch\n' };
+  // A comment is not an entry.
+  const text = nav('index.md', 'configure/variables.md', 'run/watch.md') + '\n# "old.md"\n';
+  passes(tree({ ...files, [toml]: `# nav = ["gone.md"]\n${text}` }));
+});
+
+test('fails on a nav entry that names no page', () => {
+  const text = nav('index.md', 'configure/variables.md', 'run/watched.md');
+  fails(tree({ [toml]: text }), `${toml}:4`, /run\/watched\.md/);
+});
+
+test('fails on a page that is not in the nav', () => {
+  const text = nav('index.md', 'configure/variables.md');
+  const files = tree({ [page('run/watch.md')]: '# Watch\n', [toml]: text });
+  fails(files, 'wiki/run/watch.md:1', /not in the nav/);
+});
+
+for (const [name, text, reason] of [
+  ['no zensical.toml', null, /not found/],
+  ['a zensical.toml with no nav', '[project]\n', /no nav/],
+  ['an empty nav', 'nav = [\n]\n', /no page/],
+]) {
+  test(`fails on ${name}`, () => {
+    fails(tree({ [toml]: text }), `${toml}:0`, reason);
+  });
+}
+
+test('passes a page that has every variable and no other', () => {
+  passes(tree({ [variables]: '# All\n\nBBUI_MODE, BBUI_GRAFANA_URL and the `BBUI_*` others.\n' }));
+});
+
+test('fails on a variable the page does not have', () => {
+  const source = '// The mode.\nconst mode = env.BBUI_MODE;\nenv.BBUI_LOKI_API;\n';
+  fails(tree({ [settings]: source }), `${settings}:3`, /BBUI_LOKI_API/);
+});
+
+test('fails on a variable the code does not read', () => {
+  const text = '# All\n\nBBUI_MODE BBUI_GRAFANA_URL\nBBUI_GONE\n';
+  fails(tree({ [variables]: text }), `${variables}:4`, /BBUI_GONE/);
+});
+
+test('fails without the page of variables', () => {
+  fails(tree({ [variables]: null }), `${variables}:0`, /not found/);
+});
+
+test('fails on a source that is gone, or that reads no variable', () => {
+  const text = '# All\n\nBBUI_MODE\n';
+  fails(tree({ [configJson]: null, [variables]: text }), `${configJson}:0`, /not found/);
+  fails(tree({ [configJson]: '\n', [variables]: text }), `${configJson}:0`, /no BBUI_/);
+});
+
+test('passes json blocks, and jsonc ones with comment lines', () => {
+  const body = [
+    '# A',
+    '```json title="config.json"',
+    '{ "url": "https://example.org" }',
+    '```',
+    '!!! note',
+    '',
+    '    ``` { .jsonc }',
+    '    // A comment.',
+    '    [1]',
+    '    ```',
+    '````markdown',
+    '```json',
+    'not checked: it is the text of a markdown block',
+    '```',
+    '````',
+  ];
+  passes(tree({ [page('a.md')]: body.join('\n') }));
+});
+
+for (const [name, block] of [
+  ['a trailing comma', ['```json', '{ "a": 1, }', '```']],
+  ['a comment in json', ['```json', '// no', '{}', '```']],
+  ['an indented block', ['    ~~~jsonc', '    {', '    ~~~']],
+  ['a block that is not closed', ['```json', '{}']],
+]) {
+  test(`fails on ${name}`, () => {
+    const files = tree({ [page('a/b.md')]: ['# B', '', ...block].join('\n') });
+    fails(files, `${page('a/b.md')}:3`, /json|closed/i);
+  });
+}
