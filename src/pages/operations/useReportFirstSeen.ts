@@ -9,18 +9,20 @@ import { endedKeys, untimedKeys } from './issues';
 
 const RESEND_MS = 10 * 60_000;
 
+// Whether a pack is judged at an earlier time, as in a hidden tab, which reads none: its hosts are as
+// they were then, and what they failed may have ended since.
+const isFrozen = ({ sources: { supervision, slurm } }: Snapshot) =>
+  supervision.judgedAt !== undefined || slurm.judgedAt !== undefined;
+
 // What calls for a report: the user the board is read for, the board's revision, the ten-minute slot,
 // the key set and the keys that ended, without their times, which move with the clock. One string,
 // equal between their changes, so a tick that moves none of them renders nothing and sends nothing.
 // Null before the board has answered: a live site that has just opened has read nothing yet, and the
-// set would be empty. Null too while a pack is judged at an earlier time, in a hidden tab: its hosts
-// are as they were then, and a report would bring back what has ended since.
+// set would be empty.
 function selectReport(s: Snapshot): string | null {
-  const { supervision, slurm } = s.sources;
   if (s.reads.board.asOf === null) return null;
-  if (supervision.judgedAt !== undefined || slurm.judgedAt !== undefined) return null;
   const shown = untimedKeys(s).join(' ');
-  const ended = endedKeys(s).map(({ key }) => key);
+  const ended = isFrozen(s) ? ['frozen'] : endedKeys(s).map(({ key }) => key);
   return `${s.board.me.user}|${s.board.revision}|${Math.floor(s.now / RESEND_MS)}|${shown}|${ended.join(' ')}`;
 }
 
@@ -32,6 +34,7 @@ function selectReport(s: Snapshot): string | null {
  * The switch back to an operator sends at once. A set with no key goes too: the store then drops the
  * keys that nobody has sent for a day, which would else date the same failure, until its own report.
  * The keys whose failure is over go with it, for the store to forget them at once (`endedKeys`).
+ * A hidden tab goes on: it keeps the times that the store holds, and adds none.
  */
 export function useReportFirstSeen(): void {
   const source = useSource();
@@ -42,8 +45,10 @@ export function useReportFirstSeen(): void {
     const snapshot = source.getSnapshot();
     // A report that fails is dropped, with no toast: nobody asked for it, and the next one sends the
     // whole set again.
+    const heldOnly = isFrozen(snapshot);
+    const ended = heldOnly ? [] : endedKeys(snapshot);
     source.store
-      .reportFirstSeen(snapshot.now, untimedKeys(snapshot), endedKeys(snapshot))
+      .reportFirstSeen(snapshot.now, untimedKeys(snapshot), ended, heldOnly)
       .catch(() => {});
   }, [source, report, canWrite]);
 }

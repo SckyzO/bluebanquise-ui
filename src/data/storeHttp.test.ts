@@ -446,6 +446,7 @@ describe('what is sent', () => {
       at: '2026-12-24T00:00:00.000Z',
       keys: ['k'],
       ended: [{ key: 'over', at: '2026-12-24T00:00:00.000Z' }],
+      held_only: false,
     });
   });
 

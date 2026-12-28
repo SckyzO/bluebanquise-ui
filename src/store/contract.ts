@@ -488,6 +488,18 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       expect(await revision()).toBe(before);
     });
 
+    it('a report of held keys only keeps their times, and brings none back', async () => {
+      const now = h.now();
+      const [lasts, ended] = [`${a}|check:ssh`, `${b}|check:ssh`];
+      await op.reportFirstSeen(now - HOUR, [lasts, ended]);
+      await op.reportFirstSeen(now, [lasts], [{ key: ended, at: now }]);
+      const before = await revision();
+      await op.reportFirstSeen(now, [lasts, ended], [], true);
+      const seen = (await boardOf(op)).first_seen;
+      expect([seen[lasts], seen[ended]]).toEqual([iso(now - HOUR), undefined]);
+      expect(await revision()).toBe(before);
+    });
+
     it('a signal that is not sent, and not said to have ended, keeps its time', async () => {
       const now = h.now();
       const key = `${a}|check:ssh`;

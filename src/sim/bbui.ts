@@ -277,11 +277,18 @@ export function reportFirstSeen(
   w: World,
   at: number,
   keys: string[],
-  ended: EndedKey[] = []
+  ended: EndedKey[] = [],
+  heldOnly?: boolean
 ): void {
   const since = checkFirstSeen(at, keys, w.now);
   const { firstSeen } = w.bbui;
-  const { gone, fresh, kept } = firstSeenChange(firstSeen, keys, checkEnded(ended, w.now), w.now);
+  const { gone, fresh, kept } = firstSeenChange(
+    firstSeen,
+    keys,
+    checkEnded(ended, w.now),
+    w.now,
+    heldOnly
+  );
   for (const key of gone) firstSeen.delete(key);
   for (const key of fresh) firstSeen.set(key, { at: since, lastSent: w.now });
   for (const key of kept) firstSeen.get(key)!.lastSent = w.now;

@@ -51,6 +51,15 @@ describe('firstSeenChange', () => {
     expect(firstSeenChange(store, [], ended, NOW)).toEqual({ gone: ['a'], fresh: [], kept: [] });
   });
 
+  it('a report of held keys only sends those that stay, and adds none', () => {
+    const store = held({ young: DAY - 1, old: DAY });
+    expect(firstSeenChange(store, ['young', 'old', 'new'], [], NOW, true)).toEqual({
+      gone: ['old'],
+      fresh: [],
+      kept: ['young'],
+    });
+  });
+
   it('a key sent too does not end, and one that is not held is nothing', () => {
     const ended = ['a', 'unknown'].map((key) => ({ key, at: NOW }));
     expect(firstSeenChange(held({ a: 0 }), ['a'], ended, NOW)).toEqual({

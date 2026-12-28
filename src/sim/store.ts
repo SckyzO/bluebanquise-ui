@@ -66,9 +66,9 @@ export function simStore(w: World, who: Identity) {
     },
     // A viewer has a last visit too.
     markRead: () => markRead(w, who.user),
-    reportFirstSeen(at, keys, ended) {
+    reportFirstSeen(at, keys, ended, heldOnly) {
       needWriter(who);
-      reportFirstSeen(w, at, keys, ended);
+      reportFirstSeen(w, at, keys, ended, heldOnly);
     },
     plan(input) {
       needWriter(who);

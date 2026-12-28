@@ -71,7 +71,13 @@ export type ServerStore = {
   release(who: Caller, hosts: string[]): Promise<string[]>;
   /** The time of the visit, ms. */
   markRead(who: Caller): Promise<number>;
-  reportFirstSeen(who: Caller, at: number, keys: string[], ended: EndedKey[]): Promise<void>;
+  reportFirstSeen(
+    who: Caller,
+    at: number,
+    keys: string[],
+    ended: EndedKey[],
+    heldOnly?: boolean
+  ): Promise<void>;
 };
 
 type Rows = Reads & Writes;
@@ -290,7 +296,7 @@ export function createServerStore(deps: {
       });
     },
 
-    async reportFirstSeen(who, at, keys, ended) {
+    async reportFirstSeen(who, at, keys, ended, heldOnly) {
       needWriter(who);
       // As the database keeps them: a key it changed would look new in every report.
       const sent = keys.map((key) => key.toWellFormed());
@@ -302,7 +308,8 @@ export function createServerStore(deps: {
           await rows.firstSeen(),
           sent,
           checkEnded(over, time),
-          time
+          time,
+          heldOnly
         );
         await rows.dropFirstSeen(gone);
         await rows.sendFirstSeen([...fresh, ...kept], since, time);

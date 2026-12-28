@@ -121,10 +121,16 @@ export interface StoreActions {
   markRead(user: string): Promise<number>;
   /**
    * The keys (`<host>|<cause>`) of the signals shown that have no time of their own, seen at `at`:
-   * the store keeps the first time of each, until it is among the `ended`, whose failure is over. A
+   * the store keeps the first time of each, until it is among the `ended`, whose failure is over.
+   * `heldOnly`: it keeps those it has, and takes no new one. A
    * viewer's report changes nothing (phase 2: 403).
    */
-  reportFirstSeen(at: number, keys: string[], ended?: EndedKey[]): Promise<void>;
+  reportFirstSeen(
+    at: number,
+    keys: string[],
+    ended?: EndedKey[],
+    heldOnly?: boolean
+  ): Promise<void>;
   /**
    * `POST /api/v1/plans`: plans a maintenance by `user`, its author; gives the id of the plan. Rejects,
    * and changes nothing, for no node, an unknown one, a text or a window the checks refuse (phase 2's

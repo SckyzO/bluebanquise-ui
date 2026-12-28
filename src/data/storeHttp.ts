@@ -254,7 +254,7 @@ export function createStoreHttp(send: Send): StoreHttp {
         return at;
       }),
 
-    reportFirstSeen(at, keys, ended = []) {
+    reportFirstSeen(at, keys, ended = [], heldOnly = false) {
       const room = { bytes: MAX_KEYS_BYTES };
       return done('PUT', 'first-seen', {
         at: time(at),
@@ -264,6 +264,7 @@ export function createStoreHttp(send: Send): StoreHttp {
           ended.map((one) => ({ key: one.key, at: time(one.at) })),
           room
         ),
+        held_only: heldOnly,
       });
     },
   };

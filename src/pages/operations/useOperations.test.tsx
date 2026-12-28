@@ -64,7 +64,7 @@ describe('useReportFirstSeen', () => {
     for (const said of [toast.error, toast.warning]) expect(said).not.toHaveBeenCalled();
     act(() => publish(makeSnapshot({ hosts, now: NOW + 10 * MINUTE })));
     expect(sent).toHaveLength(2);
-    expect(sent[1]).toEqual([NOW + 10 * MINUTE, ['c001|check:ssh_check_dmesg_errors'], []]);
+    expect(sent[1]).toEqual([NOW + 10 * MINUTE, ['c001|check:ssh_check_dmesg_errors'], [], false]);
   });
 
   it('reports the untimed keys on a change, a new revision and every 10 minutes, not every tick', () => {
@@ -75,7 +75,8 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).toHaveBeenLastCalledWith(
       NOW,
       ['c001|check:ssh_check_dmesg_errors'],
-      []
+      [],
+      false
     );
 
     const at = (ms: number, over: Partial<Snapshot> = {}) =>
@@ -91,7 +92,8 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).toHaveBeenLastCalledWith(
       NOW + 31_000,
       ['c001|check:ssh_check_dmesg_errors', 'c002|check:ssh_check_dmesg_errors'],
-      []
+      [],
+      false
     );
 
     // Another write to the store: the keys go again.
@@ -107,7 +109,8 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).toHaveBeenLastCalledWith(
       NOW + 10 * MINUTE,
       ['c001|check:ssh_check_dmesg_errors', 'c002|check:ssh_check_dmesg_errors'],
-      []
+      [],
+      false
     );
   });
 
@@ -141,7 +144,8 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).toHaveBeenLastCalledWith(
       NOW,
       ['c001|check:ssh_check_dmesg_errors', 'c002|check:ssh_check_dmesg_errors'],
-      []
+      [],
+      false
     );
     rerender();
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
@@ -162,11 +166,13 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).not.toHaveBeenCalled();
     // The board that comes is the same: its read alone tells that it was read.
     act(() => publish(read));
-    expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors'], []]]);
+    expect(reportFirstSeen.mock.calls).toEqual([
+      [NOW, ['c001|check:ssh_check_dmesg_errors'], [], false],
+    ]);
   });
 
   it.each(['supervision', 'slurm'] as const)(
-    'sends nothing while %s is not read, in a hidden tab, then the keys as they are',
+    'adds no key while %s is not read, in a hidden tab, then sends them as they are',
     (pack) => {
       const first = makeSnapshot({ hosts: [failing('c001')] });
       const { source, reportFirstSeen, publish } = fakeSource(first);
@@ -180,9 +186,13 @@ describe('useReportFirstSeen', () => {
       };
       act(() => publish(frozen(NOW + 10 * MINUTE)));
       act(() => publish(frozen(NOW + 20 * MINUTE)));
-      expect(reportFirstSeen).not.toHaveBeenCalled();
       act(() => publish(makeSnapshot({ hosts: [makeHost('c001')], now: NOW + 21 * MINUTE })));
-      expect(reportFirstSeen.mock.calls).toEqual([[NOW + 21 * MINUTE, [], []]]);
+      const keys = ['c001|check:ssh_check_dmesg_errors'];
+      expect(reportFirstSeen.mock.calls).toEqual([
+        [NOW + 10 * MINUTE, keys, [], true],
+        [NOW + 20 * MINUTE, keys, [], true],
+        [NOW + 21 * MINUTE, [], [], false],
+      ]);
     }
   );
 
@@ -199,11 +209,16 @@ describe('useReportFirstSeen', () => {
     repaired(NOW + 10_000);
     repaired(NOW + 90_000);
     expect(reportFirstSeen).toHaveBeenCalledTimes(2);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 10_000, [], []);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 10_000, [], [], false);
     repaired(NOW + 91_000);
     repaired(NOW + 92_000);
     expect(reportFirstSeen).toHaveBeenCalledTimes(3);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 91_000, [], [{ key, at: NOW + 1000 }]);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(
+      NOW + 91_000,
+      [],
+      [{ key, at: NOW + 1000 }],
+      false
+    );
   });
 
   it('sends nothing for an operator on a source without a store', () => {

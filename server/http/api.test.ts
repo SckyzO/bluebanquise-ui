@@ -648,14 +648,16 @@ describe('the writes', () => {
   });
 
   it('PUT /first-seen, with no line', async () => {
-    const body = { ...FIRST_SEEN, ended: [{ key: 'c002|down', at: AT }] };
+    const body = { ...FIRST_SEEN, ended: [{ key: 'c002|down', at: AT }], held_only: true };
     expect(await call('PUT /first-seen', { body })).toEqual({ status: 204 });
-    // A page opened before an upgrade sends no `ended`.
+    // A page opened before an upgrade sends neither.
     expect(await call('PUT /first-seen', { body: FIRST_SEEN })).toEqual({ status: 204 });
     expect(store.reportFirstSeen.mock.calls).toEqual([
-      [JDOE, NOW, ['c001|down'], [{ key: 'c002|down', at: NOW }]],
-      [JDOE, NOW, ['c001|down'], []],
+      [JDOE, NOW, ['c001|down'], [{ key: 'c002|down', at: NOW }], true],
+      [JDOE, NOW, ['c001|down'], [], false],
     ]);
+    const wrong = await call('PUT /first-seen', { body: { ...body, held_only: 'yes' } });
+    expect(wrong).toEqual(invalid('"held_only" must be true or false.'));
   });
 });
 

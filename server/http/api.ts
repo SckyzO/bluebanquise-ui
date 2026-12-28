@@ -560,7 +560,9 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
   async function reportFirstSeen(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
     const at = timeOf(textIn(fields, 'at'), 'at');
-    await store.reportFirstSeen(request.who, at, keysOf(fields), endedOf(fields));
+    const heldOnly =
+      fields.held_only !== undefined && field(fields, 'held_only', isBoolean, 'true or false');
+    await store.reportFirstSeen(request.who, at, keysOf(fields), endedOf(fields), heldOnly);
     return { status: 204 };
   }
 

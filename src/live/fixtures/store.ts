@@ -93,7 +93,7 @@ export function standInStore() {
         case 'PUT first-seen': {
           const over = body.ended as { key: string; at: string }[] | undefined;
           const ended = over?.map(({ key, at }) => ({ key, at: time(at) }));
-          store.reportFirstSeen(time(body.at!), body.keys!, ended);
+          store.reportFirstSeen(time(body.at!), body.keys!, ended, body.held_only);
           return say(204);
         }
         default:
