@@ -12,3 +12,5 @@ dist-lab
 dist-wiki
 .superpowers/
 lab/.render/
+# make docs-pictures takes them; those of wiki/images/readme/ are in git.
+wiki/images/shots/

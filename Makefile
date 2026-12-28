@@ -34,7 +34,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs docs-serve deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-docs test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs-pictures docs docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -67,12 +67,13 @@ typecheck: ## tsc --noEmit
 test: ## Vitest
 	$(DOCKER_RUN) $(DEV_IMAGE) pnpm test
 
-test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container behind, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
+test-make: ## Check that make run passes only the BBUI_* variables that are set, that the e2e lock makes runs take turns, that make lab-test and make lab-packs tear their containers down, that a stopped e2e run leaves no container behind, that make docs-pictures replaces the wiki's pictures by a whole set or not at all, that each worktree's e2e image has its own tag, that the compose services never run as root, and that make help lists every documented target (no docker)
 	tests/make/run-env.sh
 	tests/make/e2e-lock.sh
 	tests/make/lab.sh
 	tests/make/lab-packs.sh
 	tests/make/e2e-teardown.sh
+	tests/make/docs-pictures.sh
 	tests/make/image-tags.sh
 	tests/make/compose-user.sh
 	tests/make/help-targets.sh
@@ -208,7 +209,13 @@ clean-lab-packs: ## Remove the images of the real packs and of their nodes (no e
 # empty cache and needs no --clean, which would empty it. mkdir, or docker makes .cache/ as root.
 DOCS_RUN := $(DOCKER_RUN) -e HOME=/tmp --tmpfs $(WORKSPACE)/.cache:uid=$(HOST_UID),gid=$(HOST_GID)
 
-docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link
+# One take of the lock for the build and the browser, as for test-screens. Its image is tagged after
+# E2E_IMAGE and removed when it ends.
+docs-pictures: ## Take the pictures of the wiki from the demo, light and dark, into wiki/images/ (under the machine lock)
+	tests/e2e-lock.sh tests/pictures/pictures.sh $(E2E_IMAGE)
+
+docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link or a missing picture (make docs-pictures takes them)
+	@tests/pictures/missing.sh
 	@mkdir -p .cache
 	$(DOCS_RUN) --network none $(DOCS_IMAGE) build --strict
 	@if grep -rq --include='*.html' 'data-md-component="source"' dist-wiki; then echo "docs: the theme's own repository link is in dist-wiki/, which asks api.github.com from each reader's browser: check overrides/partials/source.html" >&2; exit 1; fi
