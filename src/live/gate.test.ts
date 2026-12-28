@@ -1,22 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGate, createSharedGate, type Gate } from './gate';
+import { createGate } from './gate';
 import { ReadError } from '../data/readError';
 
-/** A gate of two, and questions that end when the test says so. */
-function setup(together = true) {
-  return askingOf(createGate(2, { together }));
-}
-
-/** The questions of a test, through `pass` unless it names another gate. */
-function askingOf(pass: Gate) {
+/** A gate of two, or the one given, and questions that end when the test says so. */
+function setup(together = true, pass = createGate(2, { together })) {
   const ends: Record<string, { answer(): void; fail(error: Error): void }> = {};
   const question = (
     name: string,
     signal = new AbortController().signal,
-    options?: { first: boolean },
-    gate = pass
+    options?: { first: boolean }
   ) => {
-    const asked = gate(
+    const asked = pass(
       signal,
       () =>
         new Promise<string>((resolve, reject) => {
@@ -164,73 +158,68 @@ describe('createGate', () => {
   });
 });
 
-describe('createSharedGate', () => {
-  const down = new ReadError('down', 'Loki does not answer.');
-  /** One place for two tools. */
-  function shared() {
-    const gateOf = createSharedGate(1);
-    const [loki, slurm] = [gateOf({ together: true }), gateOf({ together: true })];
-    const { question, ends, out } = askingOf(loki);
+describe('a gate where two at most pass those that wait', () => {
+  /** One place, taken by `a`, and what leaves after it. */
+  async function busy() {
+    const site = setup(false, createGate(1, { together: false, passes: 2 }));
+    const { question, ends, out } = site;
+    question('a');
+    await settle();
     return {
-      ends,
+      question,
+      /** One that goes before those that wait. */
+      first: (name: string) => question(name, undefined, { first: true }),
+      /** Ends the one that is out. */
+      async end(error?: Error) {
+        const { answer, fail } = ends[out().at(-1)!]!;
+        if (error) fail(error);
+        else answer();
+        await settle();
+      },
       out,
-      loki: (name: string, options?: { first: boolean }) => question(name, undefined, options),
-      slurm: (name: string, options?: { first: boolean }) =>
-        question(name, undefined, options, slurm),
     };
   }
 
-  it('lets the questions of its tools out in their order, those that go first before', async () => {
-    const { loki, slurm, ends, out } = shared();
-    loki('a');
-    slurm('b');
-    loki('c');
-    slurm('x', { first: true });
-    for (const name of ['a', 'x', 'b', 'c']) {
-      await settle();
-      expect(out().at(-1)).toBe(name);
-      ends[name]!.answer();
-    }
+  it('lets the oldest go once two that go first have passed it, then two more', async () => {
+    const { question, first, end, out } = await busy();
+    for (const name of ['b', 'c']) question(name);
+    for (const name of ['v', 'w', 'x', 'y', 'z']) first(name);
+    for (let i = 0; i < 7; i++) await end();
+    expect(out()).toEqual(['a', 'v', 'w', 'b', 'x', 'y', 'c', 'z']);
   });
 
-  it('ends those that wait for the tool that is down, and leaves the others', async () => {
-    const { loki, slurm, ends, out } = shared();
-    const first = loki('a');
-    const [second, third] = [loki('b'), loki('c')];
-    const other = slurm('s');
-    loki('x', { first: true });
-    await settle();
-    ends.a!.fail(down);
-    for (const asked of [first, second, third]) await expect(asked).rejects.toBe(down);
-    await settle();
-    expect(out()).toEqual(['a', 'x']);
-    // One that goes first ends those that wait too.
-    const last = loki('d');
-    ends.x!.fail(down);
-    await expect(last).rejects.toBe(down);
-    await settle();
-    ends.s!.answer();
-    expect(await other).toBe('s');
-    expect(out()).toEqual(['a', 'x', 's']);
+  it('counts from none again once none waits', async () => {
+    const { question, first, end, out } = await busy();
+    const left = new AbortController();
+    question('b', left.signal);
+    for (const name of ['v', 'w', 'x', 'y', 'z']) first(name);
+    await end();
+    await end();
+    expect(out()).toEqual(['a', 'v', 'w']);
+    left.abort(new Error('The page is left'));
+    question('c');
+    for (let i = 0; i < 4; i++) await end();
+    expect(out()).toEqual(['a', 'v', 'w', 'x', 'y', 'c', 'z']);
   });
 
-  it.each([
-    ['its own tool answered', 'loki', ['b']],
-    ['another tool answered', 'slurm', []],
-  ] as const)('counts the answers of each tool: %s meanwhile', async (_, tool, left) => {
-    const gateOf = createSharedGate(2);
-    const gates = { loki: gateOf({ together: true }), slurm: gateOf({ together: true }) };
-    const { question, ends, out } = askingOf(gates.loki);
-    question('a');
-    question('quick', undefined, undefined, gates[tool]);
-    question('hold', undefined, { first: true }, gates.slurm);
+  it('counts none that goes while none waits', async () => {
+    const { question, first, end, out } = await busy();
+    for (const name of ['v', 'w', 'x', 'y', 'z']) first(name);
+    await end();
+    await end();
+    question('b');
+    for (let i = 0; i < 4; i++) await end();
+    expect(out()).toEqual(['a', 'v', 'w', 'x', 'y', 'b', 'z']);
+  });
+
+  it('fails nobody with one that finds its tool down', async () => {
+    const { question, first, end, out } = await busy();
     const waits = question('b');
-    await settle();
-    ends.quick!.answer();
-    await settle();
-    ends.a!.fail(down);
-    if (left.length === 0) await expect(waits).rejects.toBe(down);
-    await settle();
-    expect(out()).toEqual(['a', 'quick', 'hold', ...left]);
+    first('x');
+    await end(new ReadError('down', 'Loki does not answer.'));
+    await end(new ReadError('down', 'slurmrestd does not answer.'));
+    await end();
+    expect(await waits).toBe('b');
+    expect(out()).toEqual(['a', 'x', 'b']);
   });
 });

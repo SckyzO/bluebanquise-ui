@@ -241,6 +241,11 @@ export function createLoki({
         said = message;
         onError(message);
       };
+      /**
+       * How many rounds in a row failed while the tab was shown. The poller's own count begins again
+       * after three minutes, as if nobody had asked: here a round can wait that long for its turn.
+       */
+      let failures = 0;
 
       const poller = createPoller({
         async read(signal) {
@@ -263,9 +268,13 @@ export function createLoki({
         now,
         changed() {
           const { data, failure } = poller.part();
-          if (holds(failure)) say(failure.message);
-          if (failure !== null) overlap.failed();
-          if (failure !== null || data === null) return;
+          failures = failure === null ? 0 : failures + 1;
+          if (failure !== null) {
+            if (holds(failure) || failures > 1) say(failure.message);
+            overlap.failed();
+            return;
+          }
+          if (data === null) return;
           say(null);
           // Nothing was asked: the next round goes back over this one.
           if (data.parts.length === 0) return;
@@ -276,7 +285,11 @@ export function createLoki({
         },
       });
 
-      const run = () => (hidden.now() ? poller.stop() : poller.start());
+      const run = () => {
+        if (!hidden.now()) return poller.start();
+        poller.stop();
+        failures = 0;
+      };
       const cancelFirst = clock.after(TAIL_PERIOD_MS, run);
       const unwatch = hidden.subscribe(run);
       const end = () => {

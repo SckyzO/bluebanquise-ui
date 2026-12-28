@@ -2019,11 +2019,9 @@ describe('the logs', () => {
       source.queryLogs({ ...ALL, unit }, never).catch(() => {});
     }
     source.queryLogUnits(never).catch(() => {});
-    // Before the time limit of the first one, which ends the others.
-    await pass(30 * SECOND);
-    expect(requests.at(-1)!.out).toContain(LOG_LINES);
-    await pass(30 * SECOND);
+    await pass(MINUTE);
     expect(most()).toBe(5);
+    expect(requests.at(-1)!.out).toContain(LOG_LINES);
     const alertsAt = requests.filter(({ path }) => path === ALERTS).map(({ at }) => at - START);
     expect(alertsAt).toEqual([0, 10, 20, 30, 40, 50, 60].map((s) => s * SECOND));
   });
@@ -2443,18 +2441,17 @@ describe('Loki and slurmrestd, on their one connection', () => {
     await new Promise((resolve) => setTimeout(resolve, 30 * SECOND + 50));
     return down(query, signal);
   };
-  function openedWith(slow: Answer, paths: string[]) {
-    const site = liveSite(
-      LIVE_DEFAULTS,
-      browserClock,
-      undefined,
-      new Set<OptionalTool>(['loki', 'slurmrestd'])
-    );
+  function openedWith(
+    slow: Answer,
+    paths: string[],
+    tools: OptionalTool[] = ['loki', 'slurmrestd']
+  ) {
+    const site = liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(tools));
     site.become({ user: 'jdoe', role: 'operator' });
     return opened(Object.fromEntries(paths.map((path) => [path, slow])), site);
   }
   type Source = ReturnType<typeof openedWith>['source'];
-  /** Asks again as soon as it is told, and notes how long each answer or failure took. */
+  /** Asks again 30 s after each answer or failure, as the Logs page, and notes how long it took. */
   function askAgain(ask: () => Promise<unknown>) {
     const waits: number[] = [];
     const said = new Set<string>();
@@ -2468,7 +2465,7 @@ describe('Loki and slurmrestd, on their one connection', () => {
           )
         );
         waits.push(Date.now() - at);
-        await new Promise((resolve) => setTimeout(resolve, SECOND));
+        await new Promise((resolve) => setTimeout(resolve, 30 * SECOND));
       }
     };
     void run();
@@ -2496,35 +2493,79 @@ describe('Loki and slurmrestd, on their one connection', () => {
     ['give nothing', hang, 'Loki took more than 35 seconds.'],
     ['get a 504 from the relay', late, 'The tool does not answer'],
   ])('when both %s', (_, slow, why) => {
-    it('has every log question told within 70 s, and the page that follows', async () => {
+    it('has every log question told, and the page that follows, though three wait', async () => {
       const { source } = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
       const { lines, units, told, toldAt } = pages(source);
-      await pass(10 * MINUTE);
+      await pass(HOUR);
       for (const { waits, said } of [lines, units]) {
-        expect(waits.length).toBeGreaterThan(7);
-        expect(Math.max(...waits)).toBeLessThanOrEqual(70 * SECOND);
+        expect(waits.length).toBeGreaterThan(10);
+        expect(Math.max(...waits)).toBeLessThanOrEqual(285 * SECOND);
         expect([...said]).toEqual([why]);
       }
       // At the second failure in a row, as for a Loki that hangs alone.
       expect(told).toEqual([why]);
-      expect(toldAt[0]).toBeLessThanOrEqual(140 * SECOND);
+      expect(toldAt[0]).toBeLessThanOrEqual(665 * SECOND);
+    });
+
+    it('has one log question told within 140 s, and a page that follows alone within 280 s', async () => {
+      const one = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const { waits } = askAgain(() => one.source.queryLogs(LOGS, never));
+      const followed = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const toldAt: number[] = [];
+      followed.source.tailLogs(LOGS, {
+        onLines: () => {},
+        onError: () => toldAt.push(Date.now() - START),
+      });
+      await pass(20 * MINUTE);
+      expect(waits.length).toBeGreaterThan(5);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(140 * SECOND);
+      expect(toldAt).toHaveLength(1);
+      expect(toldAt[0]).toBeLessThanOrEqual(280 * SECOND);
     });
 
     it('asks Loki again by itself, and has the lines once it is back', async () => {
       const { source, answers, snapshot, asked } = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
       const given = liveSite().answers;
       const { told, heard } = pages(source);
-      await pass(5 * MINUTE);
+      await pass(20 * MINUTE);
       expect(outagesOf(snapshot())?.names).toEqual(['Loki', 'slurmrestd']);
       for (const path of OF_LOKI) answers[path] = given[path]!;
       asked.length = 0;
-      await pass(2 * MINUTE);
+      await pass(3 * MINUTE);
       expect(told).toEqual([why, null]);
       expect(heard).toHaveBeenCalled();
       expect(times(asked, AUDIT_LINES)).toBeGreaterThan(0);
       expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
       expect(await source.queryLogUnits(never)).toEqual(['kernel', 'sshd']);
     });
+  });
+
+  it.each<[string, OptionalTool[]]>([
+    ['Loki alone', ['loki']],
+    ['both tools', ['loki', 'slurmrestd']],
+  ])(
+    "gives the lines and the units though the packs' actions are too slow, with %s",
+    async (_, tools) => {
+      const { source, snapshot } = openedWith(hang, [AUDIT_LINES], tools);
+      const { lines, units, told } = pages(source);
+      await pass(10 * MINUTE);
+      for (const { waits, said } of [lines, units]) {
+        expect([...said]).toEqual(['answered']);
+        expect(waits.length).toBeGreaterThan(5);
+        expect(Math.max(...waits)).toBeLessThanOrEqual(35 * SECOND);
+      }
+      expect(told).toEqual([]);
+      expect(snapshot().reads.audit.failure?.message).toBe('Loki took more than 35 seconds.');
+    }
+  );
+
+  it('gives the units that wait behind a log query that is too slow', async () => {
+    const { source } = openedWith(hang, [LOG_LINES], ['loki']);
+    const heavy = expect(source.queryLogs(LOGS, never)).rejects.toThrow('more than 35 seconds');
+    const units = source.queryLogUnits(never);
+    await pass(36 * SECOND);
+    await heavy;
+    expect(await units).toEqual(['kernel', 'sshd']);
   });
 
   it('has the jobs read on while Loki alone hangs, and nothing of slurmrestd fails', async () => {
