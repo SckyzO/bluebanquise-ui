@@ -6,6 +6,7 @@ import { useMemo, useState, type RefObject } from 'react';
 import { PACK_NAMES } from '../../data/actionNames';
 import { PACK_SCRIPTS } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
+import { joinNames } from '../../data/joinNames';
 import { noDataText, waitingForHosts } from '../../data/noData';
 import { fold } from '../../data/nodeset';
 import {
@@ -98,8 +99,10 @@ function hostsOf(
   return { error: `Not in the inventory: ${fold(unknown.slice(0, NAMED))}${more}.` };
 }
 
+const countOf = (hosts: number) => (hosts === 1 ? '1 host' : `${hosts} hosts`);
+
 const hostsHint = (count: number) =>
-  `${count === 1 ? '1 host' : `${count} hosts`}. Supervision sets probes on groups only, so the lines make a group for ${count === 1 ? 'it' : 'them'}.`;
+  `${countOf(count)}. Supervision sets probes on groups only, so the lines make a group for ${count === 1 ? 'it' : 'them'}.`;
 
 /** A group the lines go to; `hosts` null for one that nobody knows. */
 type Chosen = { name: string; hosts: string[] | null; block: SiteGroup['block'] };
@@ -167,6 +170,7 @@ export function AddProbePanel({
   } else {
     chosen = 'hosts' in picked ? [{ name, hosts: picked.hosts, block: 'none' }] : [];
   }
+  const several = chosen.length > 1;
   const reached = [...new Set(chosen.flatMap((c) => c.hosts ?? []))];
   const complete =
     probe !== '' &&
@@ -181,10 +185,17 @@ export function AddProbePanel({
     const sure = chosen.flatMap(({ name: group, hosts }) =>
       hosts === null ? [] : { group, hosts }
     );
+    const reach = () => reachText(reachOf(reached, inventory, groups, slurmKnown));
     if (sure.length < chosen.length) {
+      const unknown = chosen.flatMap((c) => (c.hosts === null ? c.name : []));
       texts.push(
-        'BBUI does not know which hosts are in this group, so it cannot say how many this probe would stop.'
+        `BBUI does not know which hosts are in ${several ? joinNames(unknown) : 'this group'}, so it cannot say how many this probe would stop.`
       );
+      // Not who sets the probe already: the lines of an unknown group may come after theirs.
+      if (reached.length > 0) {
+        const others = sure.length === 1 ? 'The other group' : 'The other groups';
+        texts.push(`${others}: ${countOf(reached.length)}. ${reach()}`);
+      }
     } else if (reached.length === 0) {
       texts.push(chosen.length === 1 ? 'No host is in this group.' : 'No host is in these groups.');
     } else {
@@ -194,16 +205,14 @@ export function AddProbePanel({
       });
       const others = settersOf(probe, placed, groups ?? []);
       setters.push(...others.map((s) => s.args));
-      const reach = reachText(reachOf(reached, inventory, groups, slurmKnown));
-      const sets = setterTexts(others, entry.args);
+      const sets = setterTexts(others, entry.args, several);
       if (groups === null && probe !== '') {
         sets.push('BBUI cannot see whether another group sets this probe already.');
       }
       if (where === 'groups') {
-        const count = reached.length === 1 ? '1 host' : `${reached.length} hosts`;
-        texts.push(`${count}. ${reach}`, ...sets);
+        texts.push(`${countOf(reached.length)}. ${reach()}`, ...sets);
       } else {
-        texts.push(...sets, reach);
+        texts.push(...sets, reach());
       }
     }
   }
@@ -220,7 +229,6 @@ export function AddProbePanel({
   } else held = waiting;
   const asksCount = held === null && reached.length > TYPED_COUNT_ABOVE;
   const ready = held === null && (!asksCount || form.typed.trim() === String(reached.length));
-  const several = chosen.length > 1;
   const pieces = ready ? chosen.map((c) => probePiece(entry, c.name, c.block)) : [];
   const blocks: LinesBlock[] = pieces.map((piece, i) => ({
     name: chosen[i]!.name,
@@ -283,10 +291,8 @@ export function AddProbePanel({
                 }}
                 newGroup={{
                   value: name,
-                  hint:
-                    groupsError === null
-                      ? undefined
-                      : 'BBUI cannot see every group of the site: check that this name is free.',
+                  // Whatever the site gives: a group with no block is in no list.
+                  hint: 'BBUI cannot see every group of the site: check that this name is free.',
                   error: refusedName,
                   onChange: (name) => change({ name }),
                 }}

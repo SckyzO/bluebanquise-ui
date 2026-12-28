@@ -213,11 +213,38 @@ describe('a probe of the pack on a group', () => {
     expect(marked(block('rack_z99'))).toEqual(['  rack_z99:', '    probes:', '      check_site:']);
   });
 
+  it('names the groups nobody knows among several, and says what it knows of the others', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    addGroup('rack_z99');
+    addGroup('rack_z98');
+    const unknown = (names: string) =>
+      `BBUI does not know which hosts are in ${names}, so it cannot say how many this probe would stop.`;
+    expect(panel()).toHaveTextContent(unknown('rack_z99 and rack_z98'));
+    expect(panel()).not.toHaveTextContent('The other group');
+    expect(screen.getByText('rack_z98', { selector: 'p span' })).toHaveClass('font-mono');
+    addGroup('fn_gpu');
+    expect(panel()).toHaveTextContent(unknown('rack_z99 and rack_z98'));
+    expect(panel()).toHaveTextContent(
+      'The other group: 64 hosts. All of them are Slurm nodes, and fn_gpu drains a node on its first failed probe.'
+    );
+    addGroup('fn_storage');
+    expect(panel()).toHaveTextContent('The other groups: 90 hosts. fn_gpu drains 64 of them');
+  });
+
+  it('says whose hosts are not shared when several groups are chosen', async () => {
+    await renderPanel({ probe: 'ssh_check_fs_mount', args: MOUNT });
+    addGroup('fn_compute');
+    addGroup('fn_gpu');
+    expect(panel()).toHaveTextContent(
+      'fn_login sets this probe too, with the same arguments. It shares no host with yours.'
+    );
+  });
+
   it('still asks the count of the hosts it knows beside a group nobody knows', async () => {
     await renderPanel({ probe: 'check_bmc' });
     addGroup('rack_z99');
     addGroup('fn_compute');
-    expect(panel()).not.toHaveTextContent('384 hosts. ');
+    expect(panel()).toHaveTextContent('The other group: 384 hosts. ');
     expect(panel()).not.toHaveTextContent('sets this probe');
     expect(count()).toHaveAccessibleName('Type 384 to see the lines');
     expect(blocks()).toEqual([]);
@@ -419,6 +446,10 @@ describe('a probe of the pack on some hosts', () => {
     );
     expect(newName()).toHaveValue('');
     expect(newName()).toBeValid();
+    // Even here, where the site gives its groups: one with no block is in no list.
+    expect(newName()).toHaveAccessibleDescription(
+      'BBUI cannot see every group of the site: check that this name is free.'
+    );
   });
 
   it.each([
@@ -433,7 +464,7 @@ describe('a probe of the pack on some hosts', () => {
     expect(blocks()).toHaveLength(2);
     type(newName(), name);
     expect(newName()).toBeInvalid();
-    expect(newName()).toHaveAccessibleDescription(why);
+    expect(newName()).toHaveAccessibleDescription(expect.stringContaining(why));
     expect(blocks()).toEqual([]);
   });
 

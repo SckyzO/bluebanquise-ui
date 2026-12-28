@@ -630,6 +630,17 @@ describe('setterTexts', () => {
     ]);
   });
 
+  it('speaks of yours, not of both, when several groups are chosen', () => {
+    const one = { ...setter(0, 0, 8), group: 'fn_login' };
+    expect(setterTexts([one], '/ 90', true)).toEqual([
+      'fn_login sets this probe too, with the same arguments. It shares no host with yours.',
+    ]);
+    const others = ['rack_g03', 'rack_g04'].map((group) => ({ ...one, group }));
+    expect(setterTexts([one, ...others], '/ 90', true)).toEqual([
+      'fn_login and 2 more groups set this probe too. They share no host with yours.',
+    ]);
+  });
+
   it('writes nothing when nobody sets the probe', () => {
     expect(setterTexts([], '')).toEqual([]);
   });

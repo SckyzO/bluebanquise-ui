@@ -90,7 +90,7 @@ export function WhereFields({
   };
   newGroup: {
     value: string;
-    hint: string | undefined;
+    hint: string;
     error: string | null;
     onChange(name: string): void;
   };

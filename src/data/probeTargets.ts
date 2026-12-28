@@ -246,19 +246,22 @@ const withArgs = (args: string, form: string): string => {
   return args === '' ? 'with no arguments' : `with ${args}`;
 };
 
-/** A sentence for each that shares a host, or one for all when none does. `args` are those of the form. */
-export function setterTexts(setters: Setter[], args: string): string[] {
+/**
+ * A sentence for each that shares a host, or one for all when none does. `args` are those of the form,
+ * and `several` is true when more than one group is chosen.
+ */
+export function setterTexts(setters: Setter[], args: string, several = false): string[] {
   const sharing = setters.filter((s) => s.shared.length > 0);
   if (sharing.length === 0) {
     const [first, ...others] = setters;
     if (!first) return [];
     if (others.length === 0) {
-      return [
-        `${first.group} sets this probe too, ${withArgs(first.args, args)}. No host is in both groups.`,
-      ];
+      const apart = several ? 'It shares no host with yours.' : 'No host is in both groups.';
+      return [`${first.group} sets this probe too, ${withArgs(first.args, args)}. ${apart}`];
     }
     const more = `${others.length} more ${others.length === 1 ? 'group' : 'groups'}`;
-    return [`${first.group} and ${more} set this probe too. No host is in both.`];
+    const apart = several ? 'They share no host with yours.' : 'No host is in both.';
+    return [`${first.group} and ${more} set this probe too. ${apart}`];
   }
   return sharing.map((setter) => {
     const { group, shared, wins, loses, total } = setter;
