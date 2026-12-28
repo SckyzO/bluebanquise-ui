@@ -184,8 +184,9 @@ describe('a probe that could not check', () => {
   it('is on the probes not checked alone', () => {
     const { w, pass } = silent();
     pass();
-    const { [ID]: _, ...others } = supervisionHost(w, 'g001', true).probes!.probes;
-    for (const result of Object.values(others)) expect(result).not.toHaveProperty('last_checked');
+    const { probes } = supervisionHost(w, 'g001', true).probes!;
+    const having = Object.keys(probes).filter((id) => 'last_checked' in probes[id]);
+    expect(having).toEqual([ID]);
   });
 
   it('gives an empty list where every probe was checked', () => {
