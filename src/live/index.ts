@@ -35,7 +35,7 @@ import type { PackJob, SummaryV1 } from '../data/wire';
 import { asOperator } from './asOperator';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
-import { createGate, type Gate } from './gate';
+import { createGate, createSharedGate, type Gate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
 import { withLatched } from './latched';
@@ -198,8 +198,10 @@ export function createLiveSource({
     });
   const reads = readsOf(basePath, rules);
   const gate = createGate(tools.size > 0 ? AT_ONCE - 1 : AT_ONCE, { together: true });
-  /** For Loki and slurmrestd: one of them down says nothing of the other. */
-  const sharedGate = createGate(1, { together: false });
+  /** The connection of Loki and slurmrestd: one of them down fails its own questions alone. */
+  const sharedGate = createSharedGate(1);
+  const lokiGate = sharedGate({ together: true });
+  const slurmrestdGate = sharedGate({ together: true });
   // Before the charts that wait, or the log queries: a page of them would hold the alerts back, or
   // the jobs.
   const aheadIn = (line: Gate): HttpReader => ({
@@ -294,7 +296,7 @@ export function createLiveSource({
     changed: answered,
   });
   /** Slurm's own jobs: `slurmJobs` are the actions of its pack. */
-  const batchJobs = poll(reads.batchJobs, aheadIn(sharedGate));
+  const batchJobs = poll(reads.batchJobs, aheadIn(slurmrestdGate));
   const pollers: Poller<unknown>[] = [
     ...always,
     ...whileShown,
@@ -723,7 +725,7 @@ export function createLiveSource({
 
   const loki = createLoki({
     http,
-    gate: sharedGate,
+    gate: lokiGate,
     clock,
     now,
     basePath,

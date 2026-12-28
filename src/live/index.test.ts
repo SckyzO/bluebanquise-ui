@@ -2018,9 +2018,11 @@ describe('the logs', () => {
       source.queryLogs({ ...ALL, unit }, never).catch(() => {});
     }
     source.queryLogUnits(never).catch(() => {});
-    await pass(MINUTE);
-    expect(most()).toBe(5);
+    // Before the time limit of the first one, which ends the others.
+    await pass(30 * SECOND);
     expect(requests.at(-1)!.out).toContain(LOG_LINES);
+    await pass(30 * SECOND);
+    expect(most()).toBe(5);
     const alertsAt = requests.filter(({ path }) => path === ALERTS).map(({ at }) => at - START);
     expect(alertsAt).toEqual([0, 10, 20, 30, 40, 50, 60].map((s) => s * SECOND));
   });
@@ -2362,6 +2364,161 @@ describe('the jobs of Slurm', () => {
     expect(mostOf([...HUNG, ...SHARED])).toBe(5);
     expect(mostOf(SHARED)).toBe(1);
     expect(requests.map(({ path }) => path)).toContain(BATCH_JOBS);
+  });
+});
+
+describe('Loki and slurmrestd, on their one connection', () => {
+  const never = new AbortController().signal;
+  const LOGS = {
+    host: '',
+    group: '',
+    unit: '',
+    levels: [],
+    contains: '',
+    windowMs: 30 * MINUTE,
+    limit: 1000,
+  };
+  const OF_LOKI = [LOG_LINES, AUDIT_LINES, LOG_UNITS];
+  /** What the relay says of a tool that hangs, after the time it takes on a real network. */
+  const late: Answer = async (query, signal) => {
+    await new Promise((resolve) => setTimeout(resolve, 30 * SECOND + 50));
+    return down(query, signal);
+  };
+  function openedWith(slow: Answer, paths: string[]) {
+    const site = liveSite(
+      LIVE_DEFAULTS,
+      browserClock,
+      undefined,
+      new Set<OptionalTool>(['loki', 'slurmrestd'])
+    );
+    site.become({ user: 'jdoe', role: 'operator' });
+    return opened(Object.fromEntries(paths.map((path) => [path, slow])), site);
+  }
+  type Source = ReturnType<typeof openedWith>['source'];
+  /** Asks again as soon as it is told, and notes how long each answer or failure took. */
+  function askAgain(ask: () => Promise<unknown>) {
+    const waits: number[] = [];
+    const said = new Set<string>();
+    const run = async () => {
+      for (;;) {
+        const at = Date.now();
+        said.add(
+          await ask().then(
+            () => 'answered',
+            (error: unknown) => (error as Error).message
+          )
+        );
+        waits.push(Date.now() - at);
+        await new Promise((resolve) => setTimeout(resolve, SECOND));
+      }
+    };
+    void run();
+    return { waits, said };
+  }
+  const pages = (source: Source) => {
+    const told: (string | null)[] = [];
+    const toldAt: number[] = [];
+    const onError = (message: string | null) => {
+      told.push(message);
+      toldAt.push(Date.now() - START);
+    };
+    const heard = vi.fn();
+    source.tailLogs(LOGS, { onLines: heard, onError });
+    return {
+      lines: askAgain(() => source.queryLogs(LOGS, never)),
+      units: askAgain(() => source.queryLogUnits(never)),
+      told,
+      toldAt,
+      heard,
+    };
+  };
+
+  describe.each([
+    ['give nothing', hang, 'Loki took more than 35 seconds.'],
+    ['get a 504 from the relay', late, 'The tool does not answer'],
+  ])('when both %s', (_, slow, why) => {
+    it('has every log question told within 70 s, and the page that follows', async () => {
+      const { source } = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const { lines, units, told, toldAt } = pages(source);
+      await pass(10 * MINUTE);
+      for (const { waits, said } of [lines, units]) {
+        expect(waits.length).toBeGreaterThan(7);
+        expect(Math.max(...waits)).toBeLessThanOrEqual(70 * SECOND);
+        expect([...said]).toEqual([why]);
+      }
+      // At the second failure in a row, as for a Loki that hangs alone.
+      expect(told).toEqual([why]);
+      expect(toldAt[0]).toBeLessThanOrEqual(140 * SECOND);
+    });
+
+    it('asks Loki again by itself, and has the lines once it is back', async () => {
+      const { source, answers, snapshot, asked } = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const given = liveSite().answers;
+      const { told, heard } = pages(source);
+      await pass(5 * MINUTE);
+      expect(outagesOf(snapshot())?.names).toEqual(['Loki', 'slurmrestd']);
+      for (const path of OF_LOKI) answers[path] = given[path]!;
+      asked.length = 0;
+      await pass(2 * MINUTE);
+      expect(told).toEqual([why, null]);
+      expect(heard).toHaveBeenCalled();
+      expect(times(asked, AUDIT_LINES)).toBeGreaterThan(0);
+      expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+      expect(await source.queryLogUnits(never)).toEqual(['kernel', 'sshd']);
+    });
+  });
+
+  it('has the jobs read on while Loki alone hangs, and nothing of slurmrestd fails', async () => {
+    const { source, asked, snapshots, snapshot } = openedWith(hang, OF_LOKI);
+    pages(source);
+    await pass(10 * MINUTE);
+    // Every 30 s, and the time that a question of Loki holds the connection.
+    expect(times(asked, BATCH_JOBS)).toBeGreaterThanOrEqual(8);
+    expect(snapshots.filter(({ reads }) => reads.jobs.failure !== null)).toEqual([]);
+    expect(snapshot().reads.jobs.asOf).toBeGreaterThan(Date.now() - 2 * MINUTE);
+    expect(outagesOf(snapshot())?.names).toEqual(['Loki']);
+  });
+
+  it('has the log questions answered between the reads of a slurmrestd that hangs', async () => {
+    const { source, snapshot, snapshots } = openedWith(hang, [BATCH_JOBS]);
+    const { lines, units, told, heard } = pages(source);
+    await pass(10 * MINUTE);
+    for (const { waits, said } of [lines, units]) {
+      expect([...said]).toEqual(['answered']);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(35 * SECOND);
+    }
+    expect(told).toEqual([]);
+    expect(heard).toHaveBeenCalled();
+    expect(snapshots.filter(({ reads }) => reads.audit.failure !== null)).toEqual([]);
+    expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+  });
+
+  it.each<[string, (site: ReturnType<typeof openedWith>) => void, string | typeof LoginRefused]>([
+    [
+      "becomes a viewer's",
+      ({ become }) => become({ user: 'jdoe', role: 'viewer' }),
+      'Your account cannot read Loki.',
+    ],
+    ['is refused', ({ session }) => session.refuse(), LoginRefused],
+  ])('ends what waits for a login that %s, for that reason', async (_, lose, why) => {
+    const site = openedWith(hang, [...OF_LOKI, BATCH_JOBS]);
+    const { source, requests } = site;
+    const heard = vi.fn();
+    source.tailLogs(LOGS, { onLines: heard, onError: heard });
+    const ended = [source.queryLogs(LOGS, never), source.queryLogUnits(never)].map((asking) =>
+      expect(asking).rejects.toThrow(why)
+    );
+    await pass(10 * SECOND);
+    const shared = [...OF_LOKI, BATCH_JOBS];
+    // The jobs are out: every question of Loki waits.
+    expect(requests.filter(({ path }) => shared.includes(path)).map(({ path }) => path)).toEqual([
+      BATCH_JOBS,
+    ]);
+    lose(site);
+    await Promise.all(ended);
+    await pass(5 * MINUTE);
+    expect(requests.filter(({ path }) => shared.includes(path))).toHaveLength(1);
+    expect(heard).not.toHaveBeenCalled();
   });
 });
 

@@ -58,7 +58,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [])
     },
   };
   let operator = new AbortController();
-  const gate = createGate(1, { together: false });
+  const gate = createGate(1, { together: true });
   let isHidden = false;
   const tabListeners = new Set<() => void>();
   const loki = createLoki({
