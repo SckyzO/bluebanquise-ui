@@ -33,17 +33,19 @@ The answer starts with `{"contract":1,"pack":"supervision"`. Replace `supervisio
 
 ## What Prometheus must have
 
-| Exporter                          | Series                                                                         | What it feeds                                     |
-| --------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- |
-| node_exporter, on every host      | `node_load1`, `node_hwmon_temp_celsius`                                        | The load and the temperature of a host            |
-| The recording rule below          | `instance:node_memory_used:percent`                                            | The memory of a host                              |
-| ipmi_exporter, one target per BMC | `ipmi_dcmi_power_consumption_watts`                                            | The BMC power of a host, the power of the cluster |
-| slurm_exporter                    | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPU and GPU tiles                             |
-| dcgm-exporter, on the GPU nodes   | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                |
+| Exporter                                 | Series                                                                         | What it feeds                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- |
+| node_exporter, on every host             | `node_load1`, `node_hwmon_temp_celsius`                                        | The load and the temperature of a host            |
+| A [recording rule](#the-recording-rules) | `instance:node_memory_used:percent`                                            | The memory of a host                              |
+| ipmi_exporter, one target per BMC        | `ipmi_dcmi_power_consumption_watts`                                            | The BMC power of a host, the power of the cluster |
+| slurm_exporter                           | `slurm_cpus_alloc`, `slurm_cpus_total`, `slurm_gpus_alloc`, `slurm_gpus_total` | The CPU and GPU tiles                             |
+| dcgm-exporter, on the GPU nodes          | `DCGM_FI_DEV_GPU_TEMP_CELSIUS` and [the others](#the-gpu-series)               | The GPUs of a host                                |
 
 A chart with no series stays empty, and the rest of BBUI works. For the CPU and GPU tiles and the power of the cluster, you can [change the expressions](../configure/tiles.md).
 
-Add this rule to Prometheus for the memory chart:
+### The recording rules
+
+Your Prometheus must record the memory of the hosts, in percent. No exporter gives these two series: add the rules to its rule files, unless it has them already.
 
 ```yaml
 groups:
@@ -51,7 +53,14 @@ groups:
     rules:
       - record: instance:node_memory_used:percent
         expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+      - record: instance:node_memory_available:percent
+        expr: 100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
 ```
+
+- Without `instance:node_memory_used:percent`, the Memory used chart of every host is empty.
+- `instance:node_memory_available:percent` is for [your alert rules](../configure/alert-rules.md). Without it, a rule that compares it never fires, and the chart does not have its line.
+
+BBUI reads no other recorded series.
 
 ### The GPU series
 
