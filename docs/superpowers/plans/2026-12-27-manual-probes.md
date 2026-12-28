@@ -38,7 +38,6 @@ I settled those of the spec's first table, the first two here among them. The ot
 5. **The query is asked as typed first.** Prometheus judges it alone before BBUI puts it inside another.
 6. **`GET /api/probes` comes with M3 and not with the script,** since it is how BBUI knows that a site has `check_prometheus`.
 7. **The test of a probe is not one of `Actions`.** It has no job on the Operations page and no entry in the journal: only the panel has its result.
-
 8. **The subtitle says "and tries it" where there is a trial only.** Until M3 it is "BBUI prepares it. The inventory holds it."; from M3 on it follows the kind chosen, and what the site can test.
 
 ## Global Constraints
