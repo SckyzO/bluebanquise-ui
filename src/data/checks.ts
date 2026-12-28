@@ -1,21 +1,70 @@
 // The checks of the Supervision pack, by the name its `probes.yml` gives them.
 
-// Each check the pack ships: the short form of its name, and its label.
-const CHECKS: Readonly<Record<string, readonly [short: string, label: string]>> = {
+import { runsOverSsh } from './rules';
+
+type Check = readonly [short: string, label: string, what?: string, usage?: string];
+
+// Each check the pack ships: the short form of its name, and its label. A check that is a script
+// also says what it checks, and takes the arguments of the script's "# Usage:" line. Those carry no
+// quotes: the panel refuses a quote in an argument.
+const CHECKS: Readonly<Record<string, Check>> = {
   ssh: ['ssh', 'SSH reachable'],
-  check_bmc: ['bmc', 'BMC answers'],
-  ssh_check_dmesg_errors: ['dmesg', 'Kernel errors'],
-  ssh_check_fs_usage: ['fs_usage', 'Filesystem usage'],
-  ssh_check_fs_mount: ['fs_mount', 'Filesystem mounted'],
-  ssh_check_services: ['services', 'Services running'],
-  ssh_check_ib_errors: ['ib_errors', 'InfiniBand errors'],
-  ssh_check_mce_errors: ['mce', 'Machine check errors'],
-  ssh_check_ram_ecc_errors: ['ram_ecc', 'Memory ECC errors'],
-  ssh_check_gpu_nvidia: ['gpu_nvidia', 'NVIDIA GPUs'],
-  ssh_check_pcie_aer_errors: ['pcie_aer', 'PCIe errors'],
-  ssh_check_disk_smart: ['disk_smart', 'Disk health (SMART)'],
+  check_bmc: ['bmc', 'BMC answers', 'The BMC answers, and reports no fault.'],
+  ssh_check_dmesg_errors: [
+    'dmesg',
+    'Kernel errors',
+    'No kernel log entry at the level given.',
+    'err',
+  ],
+  ssh_check_fs_usage: [
+    'fs_usage',
+    'Filesystem usage',
+    'The file system is not too full.',
+    '/path 80',
+  ],
+  ssh_check_fs_mount: [
+    'fs_mount',
+    'Filesystem mounted',
+    'The file system is mounted, from the expected source.',
+    '/mount/point expected_source',
+  ],
+  ssh_check_services: [
+    'services',
+    'Services running',
+    'Each service of the list is running.',
+    'sshd,cron,slurmctld',
+  ],
+  ssh_check_ib_errors: ['ib_errors', 'InfiniBand errors', 'No error on the InfiniBand counters.'],
+  ssh_check_mce_errors: [
+    'mce',
+    'Machine check errors',
+    'No machine check error in the kernel log.',
+  ],
+  ssh_check_ram_ecc_errors: ['ram_ecc', 'Memory ECC errors', 'No memory ECC error.'],
+  ssh_check_gpu_nvidia: [
+    'gpu_nvidia',
+    'NVIDIA GPUs',
+    'The GPUs answer, with no Xid or ECC error, and are not too hot.',
+    '[max_temp_celsius]',
+  ],
+  ssh_check_pcie_aer_errors: ['pcie_aer', 'PCIe errors', 'No PCIe error in the kernel log.'],
+  ssh_check_disk_smart: ['disk_smart', 'Disk health (SMART)', 'The disks report good health.'],
   drift: ['drift', 'Matches the inventory'],
 };
+
+/** A probe script; `onHost` when it runs over SSH, `usage` null when it takes no argument. */
+export type ProbeScript = { name: string; onHost: boolean; usage: string | null };
+
+/** The scripts the pack ships, `ssh` and `drift` aside: those are not scripts. */
+export const PACK_SCRIPTS: readonly ProbeScript[] = Object.entries(CHECKS).flatMap(
+  ([name, [, , what, usage = null]]) =>
+    what === undefined ? [] : [{ name, onHost: runsOverSsh(name), usage }]
+);
+
+/** "The file system is mounted, from the expected source.", or null for a script BBUI does not know. */
+export function whatItChecks(name: string): string | null {
+  return Object.hasOwn(CHECKS, name) ? (CHECKS[name][2] ?? null) : null;
+}
 
 /** The label of a check; the id as written for one this table does not know. */
 export function checkLabel(id: string): string {

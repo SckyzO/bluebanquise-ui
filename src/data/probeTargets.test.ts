@@ -1,0 +1,383 @@
+import { describe, expect, it } from 'vitest';
+import { createSimulatorSource } from '../sim';
+import type { Host, ProbeGroup } from './model';
+import {
+  reachOf,
+  reachText,
+  setterTexts,
+  settersOf,
+  siteGroup,
+  siteGroups,
+  type Reach,
+  type Setter,
+} from './probeTargets';
+
+const source = createSimulatorSource();
+const { hosts } = source.getSnapshot();
+const demo = await source.queryProbeGroups();
+
+const names = (prefix: string) => hosts.filter((h) => h.name.startsWith(prefix)).map((h) => h.name);
+
+const demoGroup = (name: string) => {
+  const at = demo.findIndex((g) => g.name === name);
+  if (at < 0) throw new Error(`The demo has no group ${name}`);
+  return { group: name, hosts: demo[at].hosts, at };
+};
+
+const host = (name: string, over: Partial<Host> = {}): Host => ({
+  ...hosts[0],
+  name,
+  group: 'fn_compute',
+  hw: null,
+  os: null,
+  slurm: 'idle',
+  ...over,
+});
+const login = (name: string) => host(name, { group: 'fn_login', slurm: null });
+
+const group = (name: string, list: string[], over: Partial<ProbeGroup> = {}): ProbeGroup => ({
+  name,
+  kind: 'custom',
+  hosts: list,
+  probes: [],
+  driftCheck: null,
+  onFail: null,
+  sshUser: null,
+  ...over,
+});
+
+const DRAIN = 'scontrol update nodename=$SUPERVISION_HOST state=drain';
+const drains = (name: string, list: string[]) => group(name, list, { onFail: DRAIN });
+const mails = (name: string, list: string[]) => group(name, list, { onFail: 'mail root' });
+const sets = (name: string, list: string[], args = '') =>
+  group(name, list, { probes: [{ id: 'ssh_check_fs_usage', args }] });
+
+describe('siteGroups', () => {
+  const inventory = [
+    host('c1', { group: 'fn_compute', hw: 'hw_b', os: 'os_rocky9' }),
+    host('a1', { group: 'fn_admin', hw: 'hw_a', os: 'os_rocky9' }),
+  ];
+
+  it('gives the groups of Supervision in the order written, then those with no block', () => {
+    const rack = group('rack_g03', ['c1']);
+    const compute = group('fn_compute', ['c1']);
+    expect(siteGroups(inventory, [rack, compute])).toEqual([
+      { name: 'rack_g03', hosts: ['c1'], block: rack },
+      { name: 'fn_compute', hosts: ['c1'], block: compute },
+      { name: 'fn_admin', hosts: ['a1'], block: 'none' },
+      { name: 'hw_a', hosts: ['a1'], block: 'none' },
+      { name: 'hw_b', hosts: ['c1'], block: 'none' },
+      { name: 'os_rocky9', hosts: ['c1', 'a1'], block: 'none' },
+    ]);
+  });
+
+  it('cannot say what a group sets when the site does not give its groups', () => {
+    const list = siteGroups(inventory, null);
+    expect(list.map((g) => g.name)).toEqual([
+      'fn_admin',
+      'fn_compute',
+      'hw_a',
+      'hw_b',
+      'os_rocky9',
+    ]);
+    expect(list.every((g) => g.block === null)).toBe(true);
+  });
+});
+
+describe('siteGroup', () => {
+  const inventory = [host('c1'), login('login1')];
+
+  it('finds a group of the list, and none that nobody knows', () => {
+    const list = siteGroups(inventory, []);
+    expect(siteGroup('fn_login', list, inventory)).toEqual({
+      name: 'fn_login',
+      hosts: ['login1'],
+      block: 'none',
+    });
+    expect(siteGroup('gpu_old', list, inventory)).toBeNull();
+  });
+
+  it('gives every host for all, which Ansible has everywhere', () => {
+    expect(siteGroup('all', siteGroups(inventory, []), inventory)).toEqual({
+      name: 'all',
+      hosts: ['c1', 'login1'],
+      block: 'none',
+    });
+    expect(siteGroup('all', siteGroups(inventory, null), inventory)?.block).toBeNull();
+  });
+
+  it('keeps the block of all when Supervision has one', () => {
+    const all = group('all', ['c1']);
+    expect(siteGroup('all', siteGroups(inventory, [all]), inventory)?.block).toBe(all);
+  });
+});
+
+describe('reachOf', () => {
+  const two = [host('c1'), host('c2'), login('login1')];
+
+  it('tells the Slurm nodes and who drains them, each host once', () => {
+    const groups = [drains('fn_compute', ['c1', 'c2']), group('fn_login', ['login1'])];
+    expect(reachOf(['c1', 'login1', 'c1'], two, groups, true)).toEqual({
+      hosts: ['c1', 'login1'],
+      nodes: ['c1'],
+      drained: { hosts: ['c1'], by: ['fn_compute'] },
+    });
+  });
+
+  it('takes the on_fail of the last group of a host that sets one', () => {
+    const groups = [
+      drains('fn_gpu', ['c1', 'c2']),
+      mails('rack_a', ['c1']),
+      group('rack_b', ['c2']),
+    ];
+    expect(reachOf(['c1', 'c2'], two, groups, true).drained).toEqual({
+      hosts: ['c2'],
+      by: ['fn_gpu'],
+    });
+  });
+
+  it('names the groups that drain in the order written, not in that of the hosts', () => {
+    const groups = [drains('fn_b', ['c2']), drains('fn_a', ['c1'])];
+    expect(reachOf(['c1', 'c2'], two, groups, true).drained?.by).toEqual(['fn_b', 'fn_a']);
+  });
+
+  it('drains no host that is not a Slurm node', () => {
+    const groups = [drains('fn_login', ['login1'])];
+    expect(reachOf(['login1'], two, groups, true)).toEqual({
+      hosts: ['login1'],
+      nodes: [],
+      drained: { hosts: [], by: [] },
+    });
+  });
+
+  it('cannot say what is drained when the site does not give its groups', () => {
+    expect(reachOf(['c1'], two, null, true)).toEqual({
+      hosts: ['c1'],
+      nodes: ['c1'],
+      drained: null,
+    });
+    // No Slurm node, so nothing to drain, whatever the groups say.
+    expect(reachOf(['login1'], two, null, true).drained).toEqual({ hosts: [], by: [] });
+  });
+
+  it('knows no node before the Slurm pack has answered', () => {
+    const unread = two.map((h) => ({ ...h, slurm: null }));
+    expect(reachOf(['c1'], unread, [drains('fn_compute', ['c1'])], false)).toEqual({
+      hosts: ['c1'],
+      nodes: null,
+      drained: null,
+    });
+  });
+
+  it('does not take a host the list lacks for one that is no node', () => {
+    expect(reachOf(['c1', 'c9'], two, [], true)).toEqual({
+      hosts: ['c1', 'c9'],
+      nodes: null,
+      drained: null,
+    });
+  });
+
+  it('reads the demo: every GPU node drains, no storage server does', () => {
+    const gpus = demoGroup('fn_gpu').hosts;
+    expect(reachOf(gpus, hosts, demo, true).drained).toEqual({ hosts: gpus, by: ['fn_gpu'] });
+    expect(reachOf(names('io'), hosts, demo, true).nodes).toEqual([]);
+  });
+});
+
+describe('settersOf', () => {
+  const newBlock = (list: string[]) => [{ group: 'probes_x', hosts: list, at: Infinity }];
+
+  it('finds the group of the demo that sets the probe on the chosen hosts, and loses', () => {
+    expect(settersOf('ssh_check_fs_usage', newBlock(['io07', 'io08']), demo)).toEqual([
+      { group: 'fn_storage', args: '/ 90', shared: ['io07', 'io08'], wins: [], total: 2 },
+    ]);
+  });
+
+  it('finds the later group of the demo that wins on its hosts', () => {
+    const setters = settersOf('ssh_check_fs_usage', [demoGroup('fn_gpu')], demo);
+    expect(setters).toHaveLength(1);
+    expect(setters[0].group).toBe('rack_g03');
+    expect(setters[0].args).toBe('/ 95');
+    expect(setters[0].shared).toHaveLength(16);
+    expect(setters[0].wins).toEqual(setters[0].shared);
+    expect(setters[0].total).toBe(demoGroup('fn_gpu').hosts.length);
+  });
+
+  it('gives all the others when none shares a host, the chosen group apart', () => {
+    const compute = demoGroup('fn_compute');
+    expect(settersOf('ssh_check_fs_mount', [compute], demo)).toEqual([
+      {
+        group: 'fn_login',
+        args: '/scratch 10.20.5.1@o2ib:/scratch',
+        shared: [],
+        wins: [],
+        total: compute.hosts.length,
+      },
+    ]);
+  });
+
+  it('wins on a host only after every chosen group that holds it', () => {
+    const groups = [
+      group('first', ['c1', 'c2']),
+      sets('middle', ['c1', 'c2', 'c3']),
+      group('last', ['c2']),
+    ];
+    const chosen = [
+      { group: 'first', hosts: ['c1', 'c2'], at: 0 },
+      { group: 'last', hosts: ['c2'], at: 2 },
+    ];
+    expect(settersOf('ssh_check_fs_usage', chosen, groups)).toEqual([
+      { group: 'middle', args: '', shared: ['c1', 'c2'], wins: ['c1'], total: 2 },
+    ]);
+  });
+
+  it('never names a chosen group', () => {
+    const groups = [sets('a', ['c1']), sets('b', ['c1'])];
+    const chosen = [
+      { group: 'a', hosts: ['c1'], at: 0 },
+      { group: 'b', hosts: ['c1'], at: 1 },
+    ];
+    expect(settersOf('ssh_check_fs_usage', chosen, groups)).toEqual([]);
+  });
+});
+
+describe('reachText', () => {
+  const of = (count: number, nodes: number, drained: number | null, by = ['fn_gpu']): Reach => {
+    const list = Array.from({ length: count }, (_, i) => `n${i}`);
+    return {
+      hosts: list,
+      nodes: list.slice(0, nodes),
+      drained:
+        drained === null ? null : { hosts: list.slice(0, drained), by: drained > 0 ? by : [] },
+    };
+  };
+
+  it.each<[Reach, string]>([
+    [
+      of(64, 64, 64),
+      'All of them are Slurm nodes, and fn_gpu drains a node on its first failed probe.',
+    ],
+    [
+      of(64, 64, 64, ['fn_a', 'fn_b']),
+      'All of them are Slurm nodes, and fn_a and fn_b drain a node on its first failed probe.',
+    ],
+    [
+      of(64, 64, 64, ['fn_a', 'fn_b', 'fn_c']),
+      'All of them are Slurm nodes, and fn_a, fn_b and fn_c drain a node on its first failed probe.',
+    ],
+    [
+      of(64, 64, 64, ['fn_a', 'fn_b', 'fn_c', 'fn_d']),
+      'All of them are Slurm nodes, and fn_a and 3 more groups drain a node on its first failed probe.',
+    ],
+    [of(1, 1, 1), 'It is a Slurm node, and fn_gpu drains it on its first failed probe.'],
+    [
+      of(64, 64, 12),
+      'fn_gpu drains 12 of them on their first failed probe. A failed probe puts the others in error.',
+    ],
+    [
+      of(14, 12, 12, ['fn_a', 'fn_b']),
+      'fn_a and fn_b drain 12 of them on their first failed probe. A failed probe puts the others in error.',
+    ],
+    [
+      of(4, 4, 1),
+      'fn_gpu drains 1 of them on its first failed probe. A failed probe puts the others in error.',
+    ],
+    [of(4, 4, 0), 'No group drains them. A failed probe puts them in error.'],
+    [of(4, 2, 0), 'No group drains them. A failed probe puts them in error.'],
+    [of(1, 1, 0), 'No group drains it. A failed probe puts it in error.'],
+    [
+      of(4, 0, 0),
+      'These hosts are not drained: they are not Slurm nodes. A failed probe puts them in error.',
+    ],
+    [
+      of(1, 0, 0),
+      'This host is not drained: it is not a Slurm node. A failed probe puts it in error.',
+    ],
+    [of(4, 4, null), 'BBUI cannot see whether a failed probe drains these nodes.'],
+    [of(1, 1, null), 'BBUI cannot see whether a failed probe drains this node.'],
+    [
+      { hosts: ['n0', 'n1'], nodes: null, drained: null },
+      'BBUI cannot see whether a failed probe drains these nodes.',
+    ],
+  ])('says it: %j', (reach, text) => {
+    expect(reachText(reach)).toBe(text);
+  });
+});
+
+describe('setterTexts', () => {
+  const list = (count: number) => Array.from({ length: count }, (_, i) => `n${i}`);
+  const setter = (shared: number, wins: number, total: number, args = '/ 90'): Setter => ({
+    group: 'fn_storage',
+    args,
+    shared: list(shared),
+    wins: list(wins),
+    total,
+  });
+
+  it.each<[Setter, string, string]>([
+    [
+      setter(8, 0, 8),
+      '/ 80',
+      'fn_storage sets this probe on them with / 90. Yours wins, because its lines come after.',
+    ],
+    [
+      setter(4, 0, 8, ''),
+      '/ 80',
+      'fn_storage sets this probe on 4 of them with no arguments. Yours wins, because its lines come after.',
+    ],
+    [
+      setter(1, 0, 1),
+      '/ 80',
+      'fn_storage sets this probe on it with / 90. Yours wins, because its lines come after.',
+    ],
+    [
+      setter(16, 16, 64, '/ 95'),
+      '/ 80',
+      'fn_storage sets this probe on 16 of them with / 95. It wins there, because its lines come after.',
+    ],
+    [
+      setter(1, 1, 1),
+      '/ 80',
+      'fn_storage sets this probe on it with / 90. It wins there, because its lines come after.',
+    ],
+    [
+      setter(16, 4, 16),
+      '/ 80',
+      'fn_storage sets this probe on them with / 90. It wins on 4 of those, because its lines come after.',
+    ],
+    [setter(8, 0, 8), '/ 90', 'fn_storage sets this probe on them with the same arguments.'],
+    [setter(8, 8, 8, ''), '', 'fn_storage sets this probe on them with the same arguments.'],
+    [
+      setter(0, 0, 8),
+      '/ 90',
+      'fn_storage sets this probe too, with the same arguments. No host is in both groups.',
+    ],
+    [
+      setter(0, 0, 8),
+      '/ 80',
+      'fn_storage sets this probe too, with / 90. No host is in both groups.',
+    ],
+  ])('says it: %j, the form with "%s"', (one, args, text) => {
+    expect(setterTexts([one], args)).toEqual([text]);
+  });
+
+  it('writes a sentence for each group that shares a host', () => {
+    const other = { ...setter(2, 2, 8, '/ 95'), group: 'rack_g03' };
+    expect(setterTexts([setter(8, 0, 8), other], '/ 80')).toEqual([
+      'fn_storage sets this probe on them with / 90. Yours wins, because its lines come after.',
+      'rack_g03 sets this probe on 2 of them with / 95. It wins there, because its lines come after.',
+    ]);
+  });
+
+  it('writes one for all the groups when none shares a host', () => {
+    // A group of no supervised host, as the demo has none.
+    const chosen = [{ group: 'fn_new', hosts: [], at: Infinity }];
+    expect(setterTexts(settersOf('ssh_check_dmesg_errors', chosen, demo), 'crit')).toEqual([
+      'fn_compute and 5 more groups set this probe too. No host is in both.',
+    ]);
+  });
+
+  it('writes nothing when nobody sets the probe', () => {
+    expect(setterTexts([], '')).toEqual([]);
+  });
+});
