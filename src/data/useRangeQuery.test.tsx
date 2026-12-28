@@ -391,6 +391,16 @@ describe('useRangeQuery, after a failure', () => {
     expect(asked).toEqual([0, 30, 90, 210, 450, 930, 1680, 3360, 5040, 6720, 8400, 10_080]);
   });
 
+  it('keeps its usual pace through a long outage: the wait never passes what a timer holds', async () => {
+    const { source, queryRange } = fakeSource(
+      () => Promise.reject(new Error('Prometheus does not answer.')),
+      15_000
+    );
+    render(source, { rangeMs: HALF_HOUR, paused: false });
+    await pass(20 * 60_000);
+    expect(queryRange).toHaveBeenCalledTimes(81);
+  });
+
   it('starts from 30 s again once a question was answered', async () => {
     const asked: number[] = [];
     const from = Date.now();
@@ -652,6 +662,15 @@ describe('useRangeQuery, when the machine slept with the tab shown', () => {
     expect(queryRange).toHaveBeenCalledTimes(1);
     await pass(1);
     expect(queryRange).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks at once too when the clock was set back', async () => {
+    const { source, queryRange, advance, publish } = fakeSource(ok);
+    render(source, { rangeMs: WEEK, paused: false });
+    await pass(1_000);
+    sleep(-HOUR, advance);
+    await publish();
+    expect(queryRange.mock.calls.map(([q]) => q.end)).toEqual([10_000_000, 10_000_000 - HOUR]);
   });
 
   it('gives up the question that the sleep cut', async () => {
