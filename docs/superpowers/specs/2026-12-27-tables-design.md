@@ -56,14 +56,15 @@ I left two other ways out. Conventions written down and no code: nothing stops t
 
 A pack the site does not have gives no column, and a site with no pack has no State, For or Reason. Groups, the Journal, the issue panel, the plan panel, the host's Jobs card and Drift keep their columns. The GPU table keeps Cosmos's `Table`, for its row of totals.
 
-### Below 1600 px
+### The width of the window
 
-Two widths of the window change the columns. They are the same constants for every table. With the boxed container of Customize, which caps the app at 1440 px, a wider window counts as 1440.
+Three widths of the window change the columns, 1920, 1600 and 1400 px. They are the same constants for every table. With the boxed container of Customize, which caps the app at 1440 px, a wider window counts as 1440.
 
 | Window | Hosts | Now | Rules |
 |---|---|---|---|
-| 1600 px and more | All nine columns | One line per row, its facts at the end of What | Nodes has its own column |
-| Below 1600 px | Supervision leaves, with its filter | What wraps under its chip, as today, and the facts stay in the panel | The nodes stay in the Now cell, as today |
+| 1920 px and more | All nine columns | One line per row, its facts at the end of What, and Nodes at 12rem | Nodes has its own column |
+| 1600 to 1919 px | Same | One line per row, no facts, as the panel has them, and Nodes at 9rem | Same |
+| Below 1600 px | Supervision leaves, with its filter | What wraps under its chip, as today, the facts stay in the panel, and Nodes is at 9rem | The nodes stay in the Now cell, as today |
 | Below 1400 px | Group leaves too, with its filter | Same | Same |
 
 - State and Reason say what Supervision says in most cases, and the host page says the rest. For whoever has the Groups tab, it still filters on a group, as `?group=` does.
@@ -71,6 +72,7 @@ Two widths of the window change the columns. They are the same constants for eve
 - The search does not depend on the width: it finds a host by its group and by its Supervision state when their columns are not there, so a saved filter gives one list on every screen.
 - Reason has 254 px at 1280, 294 at 1440, 286 at 1600 and 1246 at 2560, with the sidebar open and the demo's names. The checkboxes of section 10 take 44 px of it. "Kernel errors (dmesg)" fits everywhere. A longer reason is cut, and its title has it whole.
 - Reason is never under 12rem. When the columns need more than the frame, as below 1260 px or with long names, Hosts scrolls sideways in it, as today.
+- On Now, the facts and the 12rem of Nodes started at 1600 px until 2026-12-28 (#408). They cut the titles there, so they start at 1920 px. A title too long for its line is still cut, and its title has it whole.
 - On Now, "New" shows at every width, and so does the line that says a host's details are old, under the title.
 - On a phone all the columns count as present, so every filter is in the Filters button.
 
@@ -146,7 +148,7 @@ Below 640 px a row becomes a card of two lines, about 68 px high, with `mobileLa
 
 ## 7. What this changes in approved designs
 
-- **Operations spec, section 5.** Nodes and Age come before What. From 1600 px a row is one line: "Also: …" and "Silenced until …" move to its end, muted; below, the panel has them. The count comes before the rack: "(32, r05)". The nodes are a link to them, while the rest of the row still opens the panel. The colours of Age and its limits stay as the maintainer set them. Age is always a duration, and sorts on it:
+- **Operations spec, section 5.** Nodes and Age come before What. From 1600 px a row is one line. From 1920 px "Also: …" and "Silenced until …" are at its end, muted; below, the panel has them. The count comes before the rack: "(32, r05)". The nodes are a link to them, while the rest of the row still opens the panel. The colours of Age and its limits stay as the maintainer set them. Age is always a duration, and sorts on it:
 
 | Stage | Age | Last update |
 |---|---|---|
