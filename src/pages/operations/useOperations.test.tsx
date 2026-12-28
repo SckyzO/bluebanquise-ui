@@ -7,7 +7,11 @@ import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
 import { ConfigContext, validateConfig } from '../../config';
 import type { Host, HostDetail, ReadState, Snapshot } from '../../data/model';
 import { MAINTENANCE_MAX } from '../../data/production';
-import { DataSourceProvider, type Can } from '../../data/source';
+import { fromBbuiBoard } from '../../data/normalize/bbui';
+import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
+import { boardOf } from '../../sim/serialize/bbui';
+import { simStore } from '../../sim/store';
+import { createWorld } from '../../sim/world';
 import { makeReturn } from './fixtures/back';
 import {
   HOUR,
@@ -47,9 +51,9 @@ describe('useReportFirstSeen', () => {
   it('drops a report that fails, with no toast, and sends the next one at its time', async () => {
     const hosts = [failing('c001')];
     const { source, publish } = fakeSource(makeSnapshot({ hosts }));
-    const sent: [number, string[]][] = [];
+    const sent: unknown[][] = [];
     // No spy, which would handle the rejection itself: left alone, it fails the run.
-    const reportFirstSeen = (...report: [number, string[]]) => {
+    const reportFirstSeen = (...report: unknown[]) => {
       sent.push(report);
       return Promise.reject(new Error('The store does not answer'));
     };
@@ -60,7 +64,7 @@ describe('useReportFirstSeen', () => {
     for (const said of [toast.error, toast.warning]) expect(said).not.toHaveBeenCalled();
     act(() => publish(makeSnapshot({ hosts, now: NOW + 10 * MINUTE })));
     expect(sent).toHaveLength(2);
-    expect(sent[1]).toEqual([NOW + 10 * MINUTE, ['c001|check:ssh_check_dmesg_errors']]);
+    expect(sent[1]).toEqual([NOW + 10 * MINUTE, ['c001|check:ssh_check_dmesg_errors'], []]);
   });
 
   it('reports the untimed keys on a change, a new revision and every 10 minutes, not every tick', () => {
@@ -68,7 +72,11 @@ describe('useReportFirstSeen', () => {
     const { source, reportFirstSeen, publish } = fakeSource(first);
     renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, ['c001|check:ssh_check_dmesg_errors']);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(
+      NOW,
+      ['c001|check:ssh_check_dmesg_errors'],
+      []
+    );
 
     const at = (ms: number, over: Partial<Snapshot> = {}) =>
       makeSnapshot({ hosts: first.hosts, board: first.board, now: NOW + ms, ...over });
@@ -80,10 +88,11 @@ describe('useReportFirstSeen', () => {
     const both = [failing('c001'), failing('c002')];
     act(() => publish(at(31_000, { hosts: both })));
     expect(reportFirstSeen).toHaveBeenCalledTimes(2);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 31_000, [
-      'c001|check:ssh_check_dmesg_errors',
-      'c002|check:ssh_check_dmesg_errors',
-    ]);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(
+      NOW + 31_000,
+      ['c001|check:ssh_check_dmesg_errors', 'c002|check:ssh_check_dmesg_errors'],
+      []
+    );
 
     // Another write to the store: the keys go again.
     const board = makeBoard({ revision: 2 });
@@ -95,10 +104,11 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).toHaveBeenCalledTimes(3);
     act(() => publish(at(10 * MINUTE, { hosts: both, board })));
     expect(reportFirstSeen).toHaveBeenCalledTimes(4);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 10 * MINUTE, [
-      'c001|check:ssh_check_dmesg_errors',
-      'c002|check:ssh_check_dmesg_errors',
-    ]);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(
+      NOW + 10 * MINUTE,
+      ['c001|check:ssh_check_dmesg_errors', 'c002|check:ssh_check_dmesg_errors'],
+      []
+    );
   });
 
   it('sends nothing for a viewer; reports at once for an operator, and for another user', () => {
@@ -128,10 +138,11 @@ describe('useReportFirstSeen', () => {
     role = 'operator';
     rerender();
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
-    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW, [
-      'c001|check:ssh_check_dmesg_errors',
-      'c002|check:ssh_check_dmesg_errors',
-    ]);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(
+      NOW,
+      ['c001|check:ssh_check_dmesg_errors', 'c002|check:ssh_check_dmesg_errors'],
+      []
+    );
     rerender();
     expect(reportFirstSeen).toHaveBeenCalledTimes(1);
 
@@ -151,7 +162,7 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen).not.toHaveBeenCalled();
     // The board that comes is the same: its read alone tells that it was read.
     act(() => publish(read));
-    expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors']]]);
+    expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors'], []]]);
   });
 
   it('sends nothing for an operator on a source without a store', () => {
@@ -160,6 +171,77 @@ describe('useReportFirstSeen', () => {
       wrapper: nowWrapper({ ...source, can: CAN_NOTHING }),
     });
     expect(reportFirstSeen).not.toHaveBeenCalled();
+  });
+});
+
+/** A store that keeps what the pages report, its clock at `ms` after NOW, and pages of Now on it. */
+function storeOfPages() {
+  const world = createWorld(NOW);
+  const jdoe = { user: 'jdoe', role: 'operator' } as const;
+  const board = () => fromBbuiBoard(boardOf(world, jdoe, NOW));
+  function open() {
+    const { source, publish } = fakeSource(makeSnapshot({ board: board() }));
+    const reportFirstSeen = vi.fn<DataSource['store']['reportFirstSeen']>(async (...report) =>
+      simStore(world, jdoe).reportFirstSeen(...report)
+    );
+    const { result } = renderHook(
+      () => {
+        useReportFirstSeen();
+        return useOperations('today', 'cause').items;
+      },
+      { wrapper: nowWrapper({ ...source, store: { ...source.store, reportFirstSeen } }) }
+    );
+    /** The nodes and the start of each line, once the store has the report and the page its board. */
+    const at = (ms: number, hosts: Host[]) => {
+      world.now = NOW + ms;
+      const show = () => publish(makeSnapshot({ hosts, now: world.now, board: board() }));
+      act(show);
+      act(show);
+      return result.current.map((i) => [i.hosts, i.start - NOW, i.startIsFallback]);
+    };
+    return { at, reportFirstSeen };
+  }
+  return { open, revision: () => world.bbui.revision, board };
+}
+
+describe('a failure with no time of its own', () => {
+  const ok = (name: string) => makeHost(name);
+  // Supervision has no fresh data on it.
+  const silent = (name: string) =>
+    makeHost(name, { packs: { supervision: 'unknown', operation: 'ok', slurm: 'ok' } });
+
+  it('starts over once the check was repaired: two nodes that fail together are one line', () => {
+    const { at } = storeOfPages().open();
+    expect(at(0, [failing('c001'), ok('c002')])).toEqual([[['c001'], 0, false]]);
+    expect(at(HOUR, [ok('c001'), ok('c002')])).toEqual([]);
+    expect(at(7 * HOUR, [failing('c001'), failing('c002')])).toEqual([
+      [['c001', 'c002'], 7 * HOUR, false],
+    ]);
+  });
+
+  it('keeps its age while its pack does not answer', () => {
+    const { at } = storeOfPages().open();
+    at(0, [failing('c001')]);
+    expect(at(HOUR, [silent('c001')])).toEqual([]);
+    expect(at(2 * HOUR, [failing('c001')])).toEqual([[['c001'], 0, false]]);
+  });
+
+  it('is settled between two pages, one of which has lost its pack', () => {
+    const store = storeOfPages();
+    const [fresh, late] = [store.open(), store.open()];
+    for (const page of [fresh, late]) page.at(0, [failing('c001')]);
+    const pages = [fresh, late].map((page) => page.reportFirstSeen);
+    const before = store.revision();
+    for (const report of pages) report.mockClear();
+    // Repaired after an hour. What the late page read last says that it fails, for three refreshes.
+    for (let s = 0; s <= 600; s += 10) {
+      fresh.at(HOUR + s * 1000, [ok('c001')]);
+      late.at(HOUR + s * 1000, [s <= 90 ? failing('c001') : silent('c001')]);
+    }
+    expect(store.board().firstSeen.size).toBe(0);
+    // It ends, the late page brings it back, it ends again.
+    expect(store.revision() - before).toBe(3);
+    for (const report of pages) expect(report.mock.calls.length).toBeLessThan(10);
   });
 });
 
