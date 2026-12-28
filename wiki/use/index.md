@@ -1,8 +1,8 @@
 # The screens
 
-This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later.
+This page is a quick look at each screen, taken from the [demo](demo.md). A fuller guide comes later. For the rest, see [what the states mean](states.md) and [the shortcuts and filters](shortcuts.md).
 
-A live site cannot send actions to the cluster yet, so some buttons on these pictures are not there. See [what works on a live site](../install/live-site.md).
+A live site cannot send actions or plan maintenances yet. It lacks some buttons of these pictures, the Planned tab of Operations, and the tiles "Back in production today" and "Planned, next 7 days". See [what works on a live site](../install/live-site.md).
 
 ## Overview
 
@@ -18,7 +18,7 @@ Lower on the page, the map:
 
 ## Operations
 
-What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it. The Journal tab keeps what the team did and wrote, for operators.
+What needs someone, and who is on it. Click a row to open its panel, then "Take it" to tell the others you are on it, or "Take over…" when somebody already is. The Journal tab keeps what the team did and wrote, for operators.
 
 ![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-light.png#only-light)
 ![Operations, on the Now tab, with the panel of an issue open beside the list](../images/readme/operations-dark.png#only-dark)

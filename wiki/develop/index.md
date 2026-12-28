@@ -41,7 +41,7 @@ For a command that has no target, `./devctl run <command>` runs it in the develo
 | `tests/`  | The tests in a browser, and those of the build, the Makefile and this wiki          |
 | `wiki/`   | These pages                                                                         |
 
-[How it is built](architecture.md) says how they fit together.
+[How it is built](architecture.md) says how they fit together, [The BlueBanquise rules](rules.md) what the states follow, and [Cosmos gaps](cosmos.md) what is missing in the design system.
 
 ## Send a change
 

@@ -19,6 +19,7 @@ Merge the latest `main` into your branch, then run what your change calls for. A
 | `lab/`, `server/`, `src/sim/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md)                                                         |
 | The alert rules or the tools' configuration of the lab                   | `make lab-check` and `make lab-test-slow`                                                                       |
 | What the lab's packs answer                                              | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                           |
+| A page of the UI                                                         | `make docs-pictures`, and commit what changes in `wiki/images/readme/`                                          |
 | Code only, and no page must change                                       | `make test-screens`: every pixel, against `main`                                                                |
 | `wiki/`                                                                  | `make docs`, [below](#this-wiki)                                                                                |
 
@@ -64,7 +65,7 @@ GitHub runs these on each pull request to `main`, and again after the merge:
 - `make image`
 - `make test-e2e-image`
 - `make test-pg`
-- `make docs`
+- `make docs-pictures`, then `make docs`
 
 It does not run `make test-e2e`, `make test-screens` or anything of the lab: run them yourself.
 
