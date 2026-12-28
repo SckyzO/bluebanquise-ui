@@ -98,7 +98,12 @@ const ALL_COLUMNS = [
   'Group',
   'Rack',
 ];
-const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+/** The names of the columns, without the one of the boxes, which has none. */
+const headers = () =>
+  screen
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent)
+    .filter((name) => name !== '');
 /** The hosts of a phone. */
 const cards = () => screen.getAllByRole('listitem').filter((li) => li.dataset.rowKey !== undefined);
 const nodesField = () => screen.getByRole('textbox', { name: 'Nodes' });
@@ -133,10 +138,9 @@ describe('Hosts', () => {
     expect(chip('Error')).toHaveAttribute('aria-pressed', 'true');
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText(/^\d+ of 488 hosts/)).toBeInTheDocument();
-    // The State column, the second: a pack column may still say OK for a host that is not.
-    const stateOf = (row: HTMLElement) => within(row).getAllByRole('cell')[1]?.textContent;
-    expect(stateOf(bodyRows()[0] as HTMLElement)).toBe('Error');
-    expect(bodyRows().map(stateOf)).not.toContain('OK');
+    // The State column: a pack column may still say OK for a host that is not.
+    expect(cellsOf('State')[0]).toBe('Error');
+    expect(cellsOf('State')).not.toContain('OK');
   });
 
   it('applies nodes, state and q together, and an emptied Nodes field leaves state and q alone', () => {
@@ -199,7 +203,7 @@ describe('Hosts', () => {
   it('links each host to its page for an operator', () => {
     renderHosts('/hosts?state=error');
     const [row] = bodyRows();
-    const name = within(row!).getAllByRole('cell')[0]!.textContent;
+    const name = cellsOf('Host')[0]!;
     expect(name).toMatch(/^[a-z]+\d+$/);
     expect(within(row!).getByRole('link', { name })).toHaveAttribute('href', `/hosts/${name}`);
   });
@@ -214,7 +218,7 @@ describe('Hosts', () => {
 describe('the tabs and the group filter', () => {
   const location = () => screen.getByRole('status', { name: 'Location' });
   const tab = (name: RegExp) => screen.getByRole('tab', { name });
-  const names = () => bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+  const names = () => cellsOf('Host');
   const groupTag = () => screen.queryByRole('button', { name: /^Remove Group / });
 
   /** The simulator, whose groups come when the test says: `answer` gives them, `refuse` an error. */
@@ -429,7 +433,7 @@ describe('the tabs and the group filter', () => {
 
 describe('the table across the tabs, the filters and an error', () => {
   const tab = (name: RegExp) => screen.getByRole('tab', { name });
-  const names = () => bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+  const names = () => cellsOf('Host');
   const page = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Page )?${n}$`) });
   const sortOn = (label: string) =>
     fireEvent.click(
@@ -501,18 +505,19 @@ describe('the table across the tabs, the filters and an error', () => {
   });
 
   it('gives the Groups tab back its kind, its search and its sort, after a group or a tab', async () => {
+    const groupNames = () => cellsOf('Group');
     await open('/hosts?tab=groups');
     fireEvent.click(chip('Function'));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fn_' } });
     sortOn('Group');
     sortOn('Group');
-    const before = names();
+    const before = groupNames();
     expect(before).toHaveLength(6);
     expect(before).toEqual([...before].sort().reverse());
     const kept = () => {
       expect(chip('Function')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('searchbox')).toHaveValue('fn_');
-      expect(names()).toEqual(before);
+      expect(groupNames()).toEqual(before);
     };
     fireEvent.click(tab(/^Hosts/));
     // The search of the hosts is another one.
