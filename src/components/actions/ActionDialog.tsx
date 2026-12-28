@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
+import { useHasTool } from '../../app/site';
 import { fold } from '../../data/nodeset';
 import { selectSnapshot, useSnapshot } from '../../data/source';
 import { validateReason } from '../../data/validate';
@@ -244,6 +245,7 @@ function ActionForm({
   const [reason, setReason] = useState(start.reason);
   const [typed, setTyped] = useState('');
   const snapshot = useSnapshot(selectSnapshot);
+  const hasSlurmrestd = useHasTool('slurmrestd');
   const { hosts: inventory } = snapshot;
   const countField = useRef<HTMLInputElement>(null);
   const refusedId = useId();
@@ -267,7 +269,7 @@ function ActionForm({
   const countOk = typed.trim() === String(hosts.length);
   const ready = error === null && (!asksCount || countOk);
   const batches = batchesOf(key, hosts, order).length;
-  const lines = impactOf(key, hosts, snapshot);
+  const lines = impactOf(key, hosts, { ...snapshot, hasSlurmrestd });
 
   const remove = (host: string) => {
     setHosts((now) => now.filter((h) => h !== host));

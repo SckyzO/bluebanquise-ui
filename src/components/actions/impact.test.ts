@@ -73,6 +73,7 @@ const snapshot = {
   silences: [],
   sources,
   reads,
+  hasSlurmrestd: true,
 };
 const NEVER = { asOf: null, failure: null };
 /** Nothing has given the jobs. */
@@ -253,7 +254,7 @@ describe('impactOf', () => {
   describe('of a host that is not a Slurm node, while the jobs are not known', () => {
     const withIo01 = { ...unknown, hosts: [...hosts, node('io01', { slurm: null })] };
     const NOT_KNOWN = 'The jobs of this host are not known.';
-    const said = (names: string[], s: typeof withIo01) =>
+    const said = (names: string[], s: Parameters<typeof impactOf>[2]) =>
       impactOf('powerOff', names, s).map((l) => l.text);
 
     it('says that no job runs on it, once Slurm has answered', () => {
@@ -269,7 +270,7 @@ describe('impactOf', () => {
       expect(said(['io01'], { ...withIo01, reads: unread })).toEqual([NOT_KNOWN]);
     });
 
-    it('says that no job runs on it on a site without the Slurm pack', () => {
+    describe('on a site without the Slurm pack', () => {
       const failure = {
         kind: 'absent' as const,
         message: '',
@@ -282,12 +283,22 @@ describe('impactOf', () => {
         reads: { ...withIo01.reads, slurmSummary: { asOf: null, failure } },
         sources: { ...sources, slurm: { ...sources.slurm, asOf: 0, failure } },
       };
-      expect(said(['io01'], noSlurm)).toEqual(['No job runs on this node.']);
+
+      it('says that no job runs on it without slurmrestd either', () => {
+        const nothing = { ...noSlurm, hasSlurmrestd: false };
+        expect(said(['io01'], nothing)).toEqual(['No job runs on this node.']);
+      });
+
+      it('says that they are not known until slurmrestd answers', () => {
+        expect(said(['io01'], noSlurm)).toEqual([NOT_KNOWN]);
+        const answered = { ...noSlurm, reads: { ...noSlurm.reads, jobs: reads.jobs } };
+        expect(said(['io01'], answered)).toEqual(['No job runs on this node.']);
+      });
     });
   });
 
   it('counts the seeded cluster’s running jobs for every host', () => {
-    const s = createSimulatorSource().getSnapshot();
+    const s = { ...createSimulatorSource().getSnapshot(), hasSlurmrestd: true };
     const names = s.hosts.map((h) => h.name);
     const text = impactOf('powerOff', names, s)[0].text;
     expect(s.jobs.running.length).toBeGreaterThan(0);

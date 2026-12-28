@@ -402,6 +402,15 @@ describe('the logs page', () => {
     expect(status()).not.toHaveTextContent('Following');
     c.actionsFail(null);
     expect(status()).toHaveTextContent(FOLLOWING);
+    // Paused, the count may be too low for the same reason.
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(status()).toHaveTextContent('Stopped, 0 new lines since.');
+    c.actionsFail({ ...down, count: 2 });
+    expect(status()).toHaveTextContent('Stopped, there may be new lines since.');
+    c.feed([line(2)]);
+    expect(status()).toHaveTextContent('Stopped, at least 1 new line since.');
+    c.actionsFail(null);
+    expect(status()).toHaveTextContent('Stopped, 1 new line since.');
   });
 
   it('measures how far back the lines go against the window of a query asked again', async () => {

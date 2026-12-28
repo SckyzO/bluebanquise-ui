@@ -87,9 +87,11 @@ function slurmOf(nodes: readonly Host[], hosts: readonly string[], snapshot: Sna
   if (partitions.length > 0) facts.push({ kind: 'slurm', text: named('Partition', partitions) });
   if (snapshot.reads.jobs.asOf === null) return facts;
   const { jobs, users } = jobsOnHosts(snapshot.jobs.running, hosts);
+  // Slurm says that jobs still run on a draining node, whatever the list has.
+  const none = nodes.some((h) => h.draining) ? 'No job listed' : 'No running job';
   const text =
     jobs.length === 0
-      ? 'No running job'
+      ? none
       : `${count(jobs.length, 'running job')}, ${count(users.length, 'user')}`;
   facts.push({ kind: 'slurm', text });
   return facts;

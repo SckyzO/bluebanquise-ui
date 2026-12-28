@@ -126,16 +126,16 @@ export function Logs() {
   if (runStart.run !== run || runStart.answered !== answered) {
     setRunStart({ run, answered, at: now - rangeMs });
   }
+  // The banner says when Loki goes silent, before the lines have failed.
+  const { failure } = reads.audit;
+  const isSilent = failure !== null && isQuiet(failure);
   // While paused the source may have left lines out, or not answer: the count may then be too low.
-  const isSure = !over && stale === null;
+  const isSure = !over && stale === null && !isSilent;
   const newLines = `${fresh} new line${fresh === 1 ? '' : 's'} since`;
   let missed = newLines;
   if (!isSure && fresh === 0) missed = 'there may be new lines since';
   else if (!isSure && fresh < LOG_QUERY_LIMIT) missed = `at least ${newLines}`;
   else if (!isSure) missed = `more than ${LOG_QUERY_LIMIT} new lines since`;
-  // The banner says when Loki goes silent, before the lines have failed.
-  const { failure } = reads.audit;
-  const isSilent = failure !== null && isQuiet(failure);
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
     oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;

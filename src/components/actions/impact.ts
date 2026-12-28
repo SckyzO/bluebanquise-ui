@@ -27,17 +27,22 @@ function subject(names: string[], one: string, many: string): string {
   return `${fold(names)} ${names.length === 1 ? one : many}`;
 }
 
-type Jobs = Pick<Snapshot, 'hosts' | 'jobs' | 'reads' | 'sources'>;
+type Jobs = Pick<Snapshot, 'hosts' | 'jobs' | 'reads' | 'sources'> & {
+  /** Whether the site has set up slurmrestd, which gives the jobs. */
+  hasSlurmrestd: boolean;
+};
 
 /**
  * The running jobs of the cluster, null when those of `hosts` are not known: nothing has given the
- * jobs, and one of the hosts may be a Slurm node. The others run none.
+ * jobs, and one of the hosts may be a Slurm node.
  */
 function runningJobs(hosts: string[], s: Jobs): readonly SlurmJob[] | null {
   const jobs = knownJobs(s);
   if (jobs !== null) return jobs.running;
-  // Before Slurm's summary, a host with no Slurm state may still be one of its nodes.
-  const unread = isInstalled(s.sources.slurm) && s.reads.slurmSummary.asOf === null;
+  // Without the pack no host has a Slurm state, and slurmrestd alone could tell of a job. With it,
+  // a host with none may still be a Slurm node until its summary is read.
+  if (!isInstalled(s.sources.slurm)) return s.hasSlurmrestd ? null : [];
+  const unread = s.reads.slurmSummary.asOf === null;
   return unread || inSet(hosts, s).some((h) => h.slurm !== null) ? null : [];
 }
 

@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
+import { useHasTool } from '../../app/site';
 import {
   formatPickerDay,
   formatWhen,
@@ -240,6 +241,7 @@ export function SilenceDialog({
   const createButton = useRef<HTMLButtonElement>(null);
   const { sending, storeWrite } = useFormWrite(createButton);
   const snapshot = useSnapshot(selectSnapshot);
+  const hasSlurmrestd = useHasTool('slurmrestd');
   const { hosts: inventory, alerts, now } = snapshot;
   const { hostDown } = useConfig().alerts;
   const timeZone = useTimeZone();
@@ -306,7 +308,7 @@ export function SilenceDialog({
   const lines = impactOf(
     'silence',
     hosts,
-    snapshot,
+    { ...snapshot, hasSlurmrestd },
     scopeName === null ? null : { alertname: scopeName, hostDown }
   );
   const where = hosts.length === 1 ? 'this node' : 'these nodes';
