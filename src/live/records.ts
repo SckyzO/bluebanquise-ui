@@ -73,10 +73,13 @@ function newestByHost({ records }: BbuiRecords): Map<string, Entries> {
   // Read as notes, which have a node set.
   const { notes } = fromBbuiHost({ host: '', notes: records, claim: null, logbook: [] });
   for (const note of notes) {
-    const { id, text, by, at, hosts } = note;
+    const { id, text, removed, by, at, hosts } = note;
     // The list does not give the part, the serial and the ticket, and Now does not show them.
     const entries = repairs.has(id)
-      ? { notes: [], logbook: [{ id, text, by, at, part: null, serial: null, ticket: null }] }
+      ? {
+          notes: [],
+          logbook: [{ id, text, removed, by, at, part: null, serial: null, ticket: null }],
+        }
       : { notes: [note], logbook: [] };
     for (const host of hosts) byHost.set(host, entries);
   }

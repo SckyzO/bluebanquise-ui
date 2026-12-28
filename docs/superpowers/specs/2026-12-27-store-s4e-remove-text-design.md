@@ -164,10 +164,10 @@ An `UPDATE` of PostgreSQL writes a new row and leaves the old one in the table's
 |---|---|---|
 | The removal | Still there | Still there |
 | `VACUUM entries` | **It depends on where the row is.** Gone for a short text; still there for one of 300 bytes that was the last of the table | Still there |
-| `VACUUM FULL entries` | Gone in every case | Still there |
+| `VACUUM FULL entries` | Gone, unless an older transaction still needs the row (`VERBOSE` says so) | Still there |
 
 - **Waiting for autovacuum is not an answer.** By default it takes 50 dead rows and a fifth of the table, and removals are nearly the only updates of `entries`. It is a plain `VACUUM` too.
-- **BBUI does not run `VACUUM FULL` by itself.** It locks the table while it rewrites it, and it would still leave the WAL, its archives and the replicas, which belong to whoever runs PostgreSQL. The README gives the command, `VACUUM FULL entries`, and says what it leaves.
+- **BBUI does not run `VACUUM FULL` by itself.** It locks the table while it rewrites it, and it would still leave the WAL, its archives and the replicas, which belong to whoever runs PostgreSQL. The README gives the command, `VACUUM (FULL, VERBOSE) entries`, and says what it leaves.
 - **PostgreSQL recycles `pg_wal` in its own time.** An archive of it keeps the text for as long as the archive is kept.
 - **A server that logs its statements with their parameters** has the text in its log since the day it was written.
 - **A `pg_dump` made after the removal is clean:** it reads rows, not files.

@@ -20,6 +20,7 @@ const entry = (id: string): JournalEntry => ({
   hosts: ['c017'],
   action: null,
   text: id,
+  removed: null,
   part: null,
   serial: null,
   ticket: null,

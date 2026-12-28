@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { StoreClaim } from './claims';
 import type { StoreEntry } from './entries';
-import { hostRecord, newestRecords } from './reads';
+import type { JournalQuery } from '../data/model';
+import { hostRecord, journalPage, newestRecords, threadOf } from './reads';
 
 // 11 December 2026, 09:00 UTC.
 const NOW = Date.UTC(2026, 11, 11, 9);
@@ -41,14 +42,29 @@ describe('hostRecord', () => {
     expect(hostRecord(store, 'c1', JDOE)).toEqual({
       host: 'c1',
       notes: [
-        { id: 'n-1', hosts: 'c[1-2]', text: 'n-1', author: 'alice', created_at: ISO_NOW },
-        { id: 'n-5', hosts: 'c1', text: 'n-5', author: 'alice', created_at: ISO_NOW },
+        {
+          id: 'n-1',
+          hosts: 'c[1-2]',
+          text: 'n-1',
+          redacted: null,
+          author: 'alice',
+          created_at: ISO_NOW,
+        },
+        {
+          id: 'n-5',
+          hosts: 'c1',
+          text: 'n-5',
+          redacted: null,
+          author: 'alice',
+          created_at: ISO_NOW,
+        },
       ],
       claim: { user: 'alice', since: ISO_NOW },
       logbook: [
         {
           id: 'l-2',
           text: 'l-2',
+          redacted: null,
           part: 'PSU',
           serial: 'S1',
           ticket: 'T1',
@@ -61,14 +77,15 @@ describe('hostRecord', () => {
 
   it('gives a viewer who and when, with null for what was typed', () => {
     const record = hostRecord(store, 'c1', AKIM);
-    expect(record.notes.map((n) => [n.id, n.text, n.author])).toEqual([
-      ['n-1', null, 'alice'],
-      ['n-5', null, 'alice'],
+    expect(record.notes.map((n) => [n.id, n.text, n.redacted, n.author])).toEqual([
+      ['n-1', null, null, 'alice'],
+      ['n-5', null, null, 'alice'],
     ]);
     expect(record.logbook).toEqual([
       {
         id: 'l-2',
         text: null,
+        redacted: null,
         part: null,
         serial: null,
         ticket: null,
@@ -101,5 +118,92 @@ describe('newestRecords', () => {
 
   it('gives a newer logbook entry before an older note', () => {
     expect(ids([logbook, entry('n-1', { at: NOW - 1 })])).toEqual(['l-9']);
+  });
+});
+
+describe('an entry whose text was removed', () => {
+  const removed = { by: 'jdoe', at: NOW + 60_000, reason: 'it held a password' };
+  const redacted = {
+    by: 'jdoe',
+    at: '2026-12-11T09:01:00.000Z',
+    reason: 'it held a password',
+  };
+  const note = entry('n-1', { hosts: ['c1', 'c2'], text: '', removed });
+  const repair = entry('l-2', {
+    kind: 'logbook',
+    text: '',
+    part: 'PSU',
+    serial: 'S1',
+    ticket: 'T1',
+    at: NOW - 1,
+    removed,
+  });
+  const event = entry('j-3', {
+    kind: 'removal',
+    action: 'Removed the text of a note by alice',
+    text: 'it held a password',
+    by: 'jdoe',
+    at: NOW + 60_000,
+  });
+  const entries = [event, note, repair];
+
+  const query = (change: Partial<JournalQuery>): JournalQuery => ({
+    text: '',
+    chip: null,
+    hosts: [],
+    by: null,
+    plan: null,
+    since: 0,
+    offset: 0,
+    limit: 50,
+    ...change,
+  });
+
+  it('stays on the record of its hosts, and says who, when and why', () => {
+    const record = hostRecord({ entries, claims: [] }, 'c1', JDOE);
+    expect(record.notes).toEqual([
+      { id: 'n-1', hosts: 'c[1-2]', text: null, redacted, author: 'alice', created_at: ISO_NOW },
+    ]);
+    expect(record.logbook).toMatchObject([
+      { id: 'l-2', text: null, redacted, part: 'PSU', serial: 'S1', ticket: 'T1' },
+    ]);
+  });
+
+  it('says who and when to a viewer, not why', () => {
+    const record = hostRecord({ entries, claims: [] }, 'c1', AKIM);
+    for (const kept of [...record.notes, ...record.logbook]) {
+      expect(kept).toMatchObject({ text: null, redacted: { ...redacted, reason: null } });
+    }
+  });
+
+  it('is in the journal, the thread and the newest records', () => {
+    const inJournal = journalPage(entries, query({})).entries;
+    expect(inJournal.map((e) => [e.id, e.text, e.redacted])).toEqual([
+      ['j-3', 'it held a password', null],
+      ['n-1', null, redacted],
+      ['l-2', null, redacted],
+    ]);
+    expect(threadOf(entries, ['c2'], 0).entries).toMatchObject([{ id: 'n-1', redacted }]);
+    expect(newestRecords(entries, ['c1']).records).toEqual([
+      {
+        id: 'n-1',
+        kind: 'note',
+        hosts: 'c1',
+        text: null,
+        redacted,
+        author: 'alice',
+        created_at: ISO_NOW,
+      },
+    ]);
+  });
+
+  it('is found by the reason of its removal, and the removal is under Actions', () => {
+    const ids = (change: Partial<JournalQuery>) =>
+      journalPage(entries, query(change)).entries.map((e) => e.id);
+    expect(ids({ text: 'HELD a password' })).toEqual(['j-3', 'n-1', 'l-2']);
+    expect(ids({ chip: 'actions' })).toEqual(['j-3']);
+    expect(ids({ chip: 'notes', text: 'password' })).toEqual(['n-1']);
+    // Not by who removed it: that is the removal's own author.
+    expect(ids({ chip: 'notes', text: 'jdoe' })).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import type {
   PackId,
   ProbeResult,
   ReadState,
+  Removed,
   Snapshot,
 } from './model';
 import { noDataText, refusalText, STORE_NAME, waitingForRecord } from './noData';
@@ -251,6 +252,8 @@ export interface ProductionRecord {
   text: string;
   by: string;
   at: number;
+  /** Who removed its text, which is then empty: the record still counts. */
+  removed: Removed | null;
 }
 
 export interface ProductionStep {
@@ -286,8 +289,14 @@ export function productionRecord(input: HostInput): ProductionRecord | null {
   const left = leftProductionAt(input) ?? input.now - RECORD_WINDOW_MS;
   const { notes, logbook } = input.detail.store ?? { notes: [], logbook: [] };
   const records: ProductionRecord[] = [
-    ...notes.map(({ text, by, at }) => ({ kind: 'note' as const, text, by, at })),
-    ...logbook.map(({ text, by, at }) => ({ kind: 'logbook' as const, text, by, at })),
+    ...notes.map(({ text, by, at, removed }) => ({ kind: 'note' as const, text, by, at, removed })),
+    ...logbook.map(({ text, by, at, removed }) => ({
+      kind: 'logbook' as const,
+      text,
+      by,
+      at,
+      removed,
+    })),
   ];
   let newest: ProductionRecord | null = null;
   for (const record of records) {

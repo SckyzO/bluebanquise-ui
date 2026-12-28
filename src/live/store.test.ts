@@ -45,6 +45,7 @@ const RECORDS: BbuiRecords = {
       kind: 'note',
       hosts: 'c001',
       text: 'Fan',
+      redacted: null,
       author: USER,
       created_at: '2026-12-24T09:00:00Z',
     },
@@ -286,6 +287,9 @@ describe('a failure of the board', () => {
   });
 });
 
+/** The writes that make nothing new to give the id of. */
+const IN_200 = ['claim', 'markRead', 'removeText'];
+
 describe('a write', () => {
   it('ends after the board that follows it, what depends on it, then the snapshot', async () => {
     const { store, log, last, write, dependents } = await running();
@@ -338,11 +342,18 @@ describe('a write', () => {
       { id: 'l-1' },
       'l-1',
     ],
+    [
+      'removeText',
+      (a) => a.removeText('n-1', 'It held a password', USER),
+      'entries/n-1/redact',
+      { id: 'n-1' },
+      undefined,
+    ],
   ])('%s is sent, and shown the same', async (name, call, path, body, given) => {
     const { store, log, last, write, writes } = await running();
     const sent = call(store.actions);
     write(sent);
-    const status = name === 'release' ? 204 : name === 'claim' || name === 'markRead' ? 200 : 201;
+    const status = name === 'release' ? 204 : IN_200.includes(name) ? 200 : 201;
     await last(path).answer(status, body);
     await last('board').answer(200, board(2));
     expect(log).toEqual([path, 'board', 'dependents', 'publish', 'saved']);

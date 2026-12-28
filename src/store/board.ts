@@ -60,8 +60,8 @@ const meets = (a: readonly string[], b: ReadonlySet<string>) => a.some((name) =>
 
 /**
  * What a return is titled: the newest logbook entry on its nodes written while they were out,
- * else the newest note of that time, else its own text. With no time out known, nothing is known to
- * have been written while they were out: its own text.
+ * else the newest note of that time, else its own text. One whose text was removed titles nothing.
+ * With no time out known, nothing is known to have been written while they were out: its own text.
  */
 function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   const { outSince } = back;
@@ -70,7 +70,12 @@ function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   const meanwhile = (kind: StoreEntry['kind']) =>
     // Newest first: the first one found is the newest.
     entries.find(
-      (e) => e.kind === kind && outSince <= e.at && e.at <= back.at && meets(e.hosts, hosts)
+      (e) =>
+        e.kind === kind &&
+        e.removed === undefined &&
+        outSince <= e.at &&
+        e.at <= back.at &&
+        meets(e.hosts, hosts)
     );
   // A title is one line, and prefills the reason of an action, which is one too.
   return onOneLine((meanwhile('logbook') ?? meanwhile('note') ?? back).text);
@@ -133,15 +138,17 @@ export function buildBoard(
     author: e.by,
     created_at: iso(e.at),
     out_since: e.outSince === undefined || e.outSince === null ? null : iso(e.outSince),
-    text: canRead ? e.text : null,
+    text: canRead && e.removed === undefined ? e.text : null,
   });
 
   // The entries are newest first: the first one on a host is its last update. An entry is listed
-  // with those hosts alone, so a host is given once however many entries cover it.
+  // with those hosts alone, so a host is given once however many entries cover it. A removal is no
+  // update: a note of last week that is cleaned says nothing new of its nodes.
   const updated = new Set<string>();
   const lastUpdates: BbuiBoardEntry[] = [];
   for (const e of entries) {
     if (e.at < now - WEEK) break;
+    if (e.kind === 'removal') continue;
     const fresh = e.hosts.filter((name) => !updated.has(name));
     if (fresh.length === 0) continue;
     for (const name of fresh) updated.add(name);

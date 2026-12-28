@@ -560,24 +560,38 @@ export function IssuePanel({
   const [claimed, setClaimed] = useState<{
     node: string;
     from: Element | null;
-    /** Its button may still be there. */
-    failed?: boolean;
   } | null>(null);
   // An answer about the item the panel has left moves nothing in this one.
   if (claimed !== null && claimed.node !== node) setClaimed(null);
+  const focusClaim = useCallback(() => {
+    const button = claimBox.current?.querySelector<HTMLElement>('button:not(:disabled)');
+    if (button) button.focus();
+    else focusHeading(heading());
+  }, [heading]);
   useEffect(() => {
     if (claimed === null) return;
-    // A conflict brings the board that takes the button away; any other failure leaves it.
-    if (claimed.failed && !focusIsLost()) return;
     // Kept where the user put it, in the panel or out of it; the heading is where a dialog left it.
     const active = document.activeElement;
     const inPanel = dialog()?.contains(active) === true;
     const kept = inPanel ? !focusIsLost() : focusMoved(claimed.from);
     if (kept && active !== heading()) return;
-    const button = claimBox.current?.querySelector<HTMLElement>('button:not(:disabled)');
-    if (button) button.focus();
-    else focusHeading(heading());
-  }, [claimed, dialog, heading]);
+    focusClaim();
+  }, [claimed, dialog, heading, focusClaim]);
+  // The board takes the button away with the focus, whatever the write's answer: before it, after a
+  // failure (a claim kept though its answer was lost, a refusal whose board is late), or with no
+  // write at all, when someone else takes the nodes.
+  const claimButtonLost = useRef(false);
+  const claimButton = useCallback((el: HTMLElement | null) => {
+    if (el === null) return;
+    return () => {
+      if (document.activeElement === el) claimButtonLost.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!claimButtonLost.current) return;
+    claimButtonLost.current = false;
+    if (focusIsLost()) focusClaim();
+  });
   const take = async (taking: string[], takeOver: boolean, from = document.activeElement) => {
     if ((await claim(taking, takeOver)) !== null) setClaimed({ node, from });
   };
@@ -585,8 +599,9 @@ export function IssuePanel({
     const from = document.activeElement;
     const set = fold(mine);
     const write = () => store.release(mine, user);
-    const done = await queue(`release ${set}`, `You are no longer on ${set}`, write);
-    if (done !== null) setClaimed({ node, from, failed: !done });
+    if (await queue(`release ${set}`, `You are no longer on ${set}`, write)) {
+      setClaimed({ node, from });
+    }
   };
 
   // The dialogs start from the item's title, which a viewer never reads: a viewer opens none.
@@ -638,6 +653,7 @@ export function IssuePanel({
                           <span ref={claimBox} className="contents">
                             {mine.length > 0 && (
                               <OperatorButton
+                                ref={claimButton}
                                 needs="store"
                                 variant="secondary"
                                 onClick={() => release(mine)}
@@ -646,12 +662,17 @@ export function IssuePanel({
                               </OperatorButton>
                             )}
                             {free.length > 0 && (
-                              <OperatorButton needs="store" onClick={() => take(free, false)}>
+                              <OperatorButton
+                                ref={claimButton}
+                                needs="store"
+                                onClick={() => take(free, false)}
+                              >
                                 Take it
                               </OperatorButton>
                             )}
                             {free.length === 0 && mine.length === 0 && (
                               <OperatorButton
+                                ref={claimButton}
                                 needs="store"
                                 onClick={() => setAskedOver({ from: document.activeElement })}
                               >

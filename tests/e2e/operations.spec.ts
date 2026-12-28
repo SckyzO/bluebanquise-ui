@@ -788,3 +788,81 @@ test.describe('The issue panel', () => {
     await expect(page.locator('[data-alert-fp]').filter({ hasText: 'c145' }).first()).toBeVisible();
   });
 });
+
+// c098 is drained, and mlefevre's note of the day before is in its Journal and in its thread.
+test.describe('Remove text…', () => {
+  const NOTE = 'IB port 1 errors climb, cable to check';
+  const WHY = 'it held a password';
+
+  /** From the "…" of the note to the removal, by keyboard alone, as an admin. */
+  async function removeByKeyboard(page: Page) {
+    const more = page.getByRole('button', { name: /^More on the note by mlefevre, / });
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Remove text…' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Remove the text of this note' });
+    await expect(dialog).toContainText(NOTE);
+    // Escape gives it up, and the focus is where it was.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Remove text…' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('textbox', { name: /^Reason/ })).toBeFocused();
+    await page.keyboard.type(WHY);
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(more).toHaveCount(0);
+  }
+
+  test("in a host's Journal, by keyboard: the line stays, without its text", async ({ page }) => {
+    await page.goto('/hosts/c098/journal');
+    const line = page
+      .getByRole('list', { name: 'Journal of c098' })
+      .getByRole('listitem')
+      .filter({ hasText: 'mlefevre' });
+    await expect(line).toContainText(NOTE);
+    await expect(page.getByRole('button', { name: /^More on/ })).toHaveCount(0);
+    await switchRole(page, 'Admin');
+    await removeByKeyboard(page);
+    await expect(line).toContainText(new RegExp(`Text removed by jdoe, .+: ${WHY}`));
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  });
+
+  test('in a thread, by keyboard: the panel stays, and the removal is in the Journal', async ({
+    page,
+  }) => {
+    // The role first: the panel covers the user menu.
+    await page.goto('/operations?q=c098');
+    await switchRole(page, 'Admin');
+    await page.getByRole('table', { name: 'Items' }).getByText('c098', { exact: true }).click();
+    const panel = page.getByRole('dialog').filter({ hasText: 'Thread' });
+    const thread = panel.getByRole('list', { name: 'Thread' });
+    await expect(thread).toContainText(NOTE);
+    await removeByKeyboard(page);
+    await expect(thread).toContainText(new RegExp(`Text removed by jdoe, .+: ${WHY}`));
+    await expect(thread).toContainText(`Removed the text of a note by mlefevre: ${WHY}`);
+    await expect(panel.getByRole('heading', { name: 'Thread' })).toBeFocused();
+
+    await page.getByRole('tab', { name: 'Journal' }).click();
+    const removal = page
+      .getByRole('table', { name: 'Journal' })
+      .getByRole('row')
+      .filter({ hasText: 'Removed the text of a note by mlefevre' });
+    await expect(removal).toContainText('Removal');
+    await expect(removal).toContainText('c098');
+    await expect(removal).toContainText('jdoe');
+  });
+
+  test("at 390 px, a host's Journal does not scroll sideways for an admin", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/hosts/c098/journal');
+    await switchRole(page, 'Admin');
+    await expect(page.getByRole('button', { name: /^More on the note/ })).toBeVisible();
+    expect(await scrollWidths(page, 390)).toEqual([]);
+  });
+});

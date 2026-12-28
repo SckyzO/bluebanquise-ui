@@ -277,7 +277,10 @@ export function TodoCard({
       case 'record':
         return step.record === undefined ? null : (
           <>
-            Written {ago(step.record.at)} by {step.record.by}: {step.record.text}
+            Written {ago(step.record.at)} by {step.record.by}
+            {step.record.removed === null
+              ? `: ${step.record.text}`
+              : `, text removed by ${step.record.removed.by}`}
           </>
         );
       case 'probe':

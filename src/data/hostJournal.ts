@@ -1,6 +1,6 @@
 import type { PartState } from '../app/site';
 import { kindLabel } from './eventKinds';
-import type { ClusterEvent, Host, SourceId } from './model';
+import type { ClusterEvent, Host, Removed, SourceId } from './model';
 import { fold } from './nodeset';
 import { isInstalled } from './packs';
 import { noHostDataText, type HostInput } from './production';
@@ -29,6 +29,8 @@ export interface JournalLine {
   at: number;
   /** A note on several nodes: the node set it was written on; else null. */
   set: string | null;
+  /** The store's entry of a note or a logbook line, with its whole set; null for an event. */
+  stored: { id: string; hosts: string[]; removed: Removed | null } | null;
   /** A logbook entry's fields. */
   entry?: { part: string | null; serial: string | null; ticket: string | null };
 }
@@ -71,6 +73,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
       by: n.by,
       at: n.at,
       set: n.hosts.length > 1 ? fold(n.hosts) : null,
+      stored: { id: n.id, hosts: n.hosts, removed: n.removed },
     })),
     ...(detail.store?.logbook ?? []).map((l): JournalLine => ({
       id: `logbook:${l.id}`,
@@ -79,6 +82,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
       by: l.by,
       at: l.at,
       set: null,
+      stored: { id: l.id, hosts: [detail.host.name], removed: l.removed },
       entry: { part: l.part, serial: l.serial, ticket: l.ticket },
     })),
     ...events.map((e): JournalLine => ({
@@ -88,6 +92,7 @@ export function journalOf({ detail, events }: Pick<HostInput, 'detail' | 'events
       by: e.user === e.src ? null : e.user,
       at: e.ts,
       set: null,
+      stored: null,
     })),
   ];
   // Stable: at an equal time the notes stay before the logbook, which stays before the events.

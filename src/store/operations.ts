@@ -43,6 +43,11 @@ export interface StoreOperations {
   addLogbookEntry(host: string, entry: BbuiLogbookPost): Awaitable<string>;
   /** `POST /api/v1/journal`: the record of an action sent; gives the entry's id. */
   recordAction(record: ActionRecord): Awaitable<string>;
+  /**
+   * `POST /api/v1/entries/<id>/redact`: takes the text out of a note or a logbook entry, which stays
+   * and says who removed it, when and why. Refused to all but an admin.
+   */
+  removeText(id: string, reason: string): Awaitable<void>;
   /** `PUT /api/v1/claims`: gives the nodes taken, none when nothing was left to take. */
   claim(hosts: string[], takeOver: boolean): Awaitable<string[]>;
   /** `POST /api/v1/claims/release`: the user's nodes among these leave their claims. */

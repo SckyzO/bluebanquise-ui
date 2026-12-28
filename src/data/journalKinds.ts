@@ -31,7 +31,10 @@ const STARTS = new Set([actionName('supervision', 'maintenance start'), TAKE_OUT
 /** Start maintenance or Take out of production: what the band counts as a maintenance started. */
 export const isStart = (action: string | null) => action !== null && STARTS.has(action);
 
-/** The chip an entry goes under; null for a kind this client does not know. Claims are Actions. */
+/**
+ * The chip an entry goes under; null for a kind this client does not know. Claims and the removals
+ * of a text are Actions.
+ */
 export function chipOf(kind: string, action: string | null): JournalChip | null {
   switch (kind) {
     case 'note':
@@ -43,6 +46,7 @@ export function chipOf(kind: string, action: string | null): JournalChip | null 
     case 'action':
       return isMaintenance(action) ? 'maintenances' : 'actions';
     case 'claim':
+    case 'removal':
       return 'actions';
     default:
       return null;
@@ -62,6 +66,8 @@ export function badgeOf(kind: string, action: string | null): string {
       return isMaintenance(action) ? 'Maintenance' : 'Action';
     case 'claim':
       return 'Claim';
+    case 'removal':
+      return 'Removal';
     default:
       return kind.charAt(0).toUpperCase() + kind.slice(1);
   }
@@ -91,14 +97,15 @@ const PLAN_PACK_ACTIONS = new Set([
 ]);
 
 /**
- * What an entry says before its text: a claim event in words, an action by its name; null for a
- * note, a logbook entry or a kind this client does not know, which are their text alone.
+ * What an entry says before its text: a claim event in words, an action or a removal by its name;
+ * null for a note, a logbook entry or a kind this client does not know, which are their text alone.
  */
 export function eventLabel(kind: string, action: string | null): string | null {
   switch (kind) {
     case 'claim':
       return (action !== null && CLAIM_LABELS[action]) || null;
     case 'action':
+    case 'removal':
       return action;
     case 'plan':
       if (action === null) return null;

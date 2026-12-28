@@ -300,7 +300,11 @@ describe('TodoCard', () => {
 
   it('offers no optional maintenance while Supervision has no fresh data', () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
     ];
     show('never-supervision', { steps });
@@ -350,7 +354,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const steps: ProductionStep[] = [
       record,
@@ -399,13 +403,36 @@ describe('TodoCard', () => {
       {
         id: 'record',
         state: 'done',
-        record: { kind: 'note', text: 'DIMM B2 replaced', by: 'jdoe', at: now - 20 * MIN },
+        record: {
+          kind: 'note',
+          text: 'DIMM B2 replaced',
+          by: 'jdoe',
+          at: now - 20 * MIN,
+          removed: null,
+        },
       },
       { id: 'probe', state: 'todo' },
     ];
     show('c017', { steps, now });
     expect(doneLine()).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced');
     expect(hasRow(1)).toBe(false);
+  });
+  it('step 1 is still done once its text was removed, and says by whom', () => {
+    const now = Date.UTC(2026, 11, 15, 10, 0, 0);
+    const removed = { by: 'jdoe', at: now - MIN, reason: 'it held a password' };
+    const steps: ProductionStep[] = [
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: '', by: 'mlefevre', at: now - 25 * MIN, removed },
+      },
+      { id: 'probe', state: 'todo' },
+    ];
+    show('c017', { steps, now });
+    expect(doneLine()).toHaveTextContent(
+      'Written 25 minutes ago by mlefevre, text removed by jdoe'
+    );
+    expect(doneLine()).not.toHaveTextContent('mlefevre:');
   });
   it('the blocked reason comes before Run in the DOM, and Run is described by it', () => {
     show('c017');
@@ -444,7 +471,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const unknown: ProductionStep[] = [
       record,
@@ -463,7 +490,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const steps: ProductionStep[] = [record, { id: 'probe', state: 'todo' }];
     show('c017', { steps, running: { kind: 'takeOut', step: 'drain' } });
@@ -476,7 +503,11 @@ describe('TodoCard', () => {
 
   it("holds the run's one live region, empty before a run, in the tone of how it goes", () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'todo' },
     ];
     // Without this, the check below could pass on two intents Cosmos draws alike.
@@ -495,7 +526,11 @@ describe('TodoCard', () => {
 
   it("keeps Run, with the run's last status in place of its reason, once the run has ended", () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'todo' },
     ];
     const stopped: RunView = {
@@ -530,7 +565,11 @@ describe('TodoCard', () => {
 
   it('runs the remaining steps when it is enabled', () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'todo' },
     ];
     const { onRun } = show('c017', { steps });
@@ -588,7 +627,11 @@ describe('TodoCard', () => {
 
   it('while a run goes, Run turns into Stop and the step in flight shows its spinner', () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'todo' },
       { id: 'ack', state: 'blocked', blockedBy: 'Probes still fail: acknowledge once they pass.' },
     ];
@@ -603,7 +646,11 @@ describe('TodoCard', () => {
 
   it('disables the button of the step in flight, described by what it does', () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'todo' },
       { id: 'ack', state: 'todo' },
     ];
@@ -626,7 +673,11 @@ describe('TodoCard', () => {
   });
   it('says why Run is disabled when Supervision has no fresh data', () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'unknown', stale: { pack: 'supervision', since: null } },
     ];
     show('c017', { steps });
@@ -684,7 +735,11 @@ describe('TodoCard', () => {
     const failing = hostFixture('c017').detail.supervision.probes.filter((p) => p.ok === false);
     show('c017', {
       steps: [
-        { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+        {
+          id: 'record',
+          state: 'done',
+          record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+        },
         { id: 'probe', state: 'failed', failing },
       ],
     });
@@ -701,7 +756,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const before: ProductionStep[] = [
       record,
@@ -764,7 +819,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'logbook', text: 'Fan replaced', by: 'jdoe', at: 1 },
+      record: { kind: 'logbook', text: 'Fan replaced', by: 'jdoe', at: 1, removed: null },
     };
     again(steps.map((step) => (step.id === 'record' ? record : step)));
     expect(hasRow(2)).toBe(false);
@@ -776,7 +831,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const { again } = show('c017', {
       steps: [
@@ -798,7 +853,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const todo: ProductionStep[] = [
       record,
@@ -826,7 +881,7 @@ describe('TodoCard', () => {
     const record: ProductionStep = {
       id: 'record',
       state: 'done',
-      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 },
+      record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
     };
     const going: CardRun = { kind: 'back', step: 'probe' };
     const stop = () => screen.getByRole('button', { name: 'Stop' });
@@ -856,7 +911,11 @@ describe('TodoCard', () => {
 
   it("gives the page's heading the focus when the card goes with it, and takes none it did not have", () => {
     const steps: ProductionStep[] = [
-      { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+      },
       { id: 'probe', state: 'done' },
       { id: 'ack', state: 'done' },
       { id: 'endMaint', state: 'done' },
@@ -880,7 +939,11 @@ describe('TodoCard', () => {
   it('names each step row "Step N, state: title" for a screen reader, with the mark hidden', () => {
     show('c017', {
       steps: [
-        { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+        {
+          id: 'record',
+          state: 'done',
+          record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+        },
         { id: 'probe', state: 'todo' },
         { id: 'ack', state: 'todo' },
       ],
@@ -901,7 +964,11 @@ describe('TodoCard', () => {
   it('says the state of the step in flight as running', () => {
     show('c017', {
       steps: [
-        { id: 'record', state: 'done', record: { kind: 'note', text: 'x', by: 'jdoe', at: 1 } },
+        {
+          id: 'record',
+          state: 'done',
+          record: { kind: 'note', text: 'x', by: 'jdoe', at: 1, removed: null },
+        },
         { id: 'probe', state: 'todo' },
       ],
       running: { kind: 'back', step: 'probe' },

@@ -57,6 +57,7 @@ function fakeSource(answer: (q: RangeQuery & Abandonable) => Promise<Series>) {
       markRead: unused,
       reportFirstSeen: unused,
       addLogbookEntry: unused,
+      removeText: unused,
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,

@@ -144,6 +144,12 @@ export interface StoreActions {
   /** Adds a logbook entry to a host; gives the id of the entry. */
   addLogbookEntry(host: string, entry: BbuiLogbookPost, user: string): Promise<string>;
   /**
+   * Takes the text out of a note or a logbook entry, which stays and says who removed it, when and
+   * why. Rejects, and changes nothing, for a user who is not an admin, an unknown entry, a reason
+   * the store refuses, or a text removed already.
+   */
+  removeText(id: string, reason: string, user: string): Promise<void>;
+  /**
    * `POST /api/v1/silence-links`: the store expires the silence once none of these nodes is in
    * maintenance, and journals it. Rejects, and changes nothing, for no node, an unknown node or an
    * unknown silence. The board shows no link, so it publishes nothing.

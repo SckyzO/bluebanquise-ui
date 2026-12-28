@@ -127,13 +127,33 @@ export function showRevision(
   };
 }
 
-function liveHandler(
+/**
+ * Clears from the files of a SQLite database the texts that were removed before a stop that left no
+ * time for it. BBUI serves all the same when it cannot tell whether there is one.
+ */
+export async function dropRemovedTexts(
+  repository: Repository,
+  log: (line: string) => void
+): Promise<void> {
+  try {
+    if (!(await repository.hasRemovedText())) return;
+    // Before it, not after: the rewrite takes the memory of the whole database.
+    log('texts were removed from the database: writing it again, so that its files hold none');
+    await repository.forgetOverwritten();
+  } catch (error) {
+    // The repository has logged an outage.
+    if (error instanceof Outage) return;
+    log(`cannot tell whether a removed text is still in the files: ${oneLine(error)}`);
+  }
+}
+
+async function liveHandler(
   { basePath, packsUrl, tools, trustedProxies }: LiveSettings,
   parts: { site: Site; config: Asset; metrics: Metrics; users: UsersSource; database: Database },
   /** `closed` comes last: until then, a write under way may still need the packs. */
   { stop, closed }: { stop: AbortSignal; closed: AbortSignal },
   io: Io
-): ReturnType<typeof createLiveHandler> {
+): Promise<ReturnType<typeof createLiveHandler>> {
   const { database, ...served } = parts;
   const log = (line: string) => io.err(line);
   // A clock set back must not make a login, a refusal or Slurm's jobs live longer.
@@ -157,6 +177,7 @@ function liveHandler(
       stop,
     });
   const repository = showRevision(createRepository(database, log), served.metrics, stop, log);
+  if (database.engine === 'sqlite') await dropRemovedTexts(repository, log);
   const inventory = createInventory({ packsUrl, fetch, now, log, stop: closed });
   const timeOfDay = () => Date.now();
   return createLiveHandler({
@@ -245,7 +266,7 @@ async function serveLive(
   const closed = new AbortController();
   const parts = { site, config, metrics, users, database };
   const signals = { stop: stop.signal, closed: closed.signal };
-  const live = liveHandler(settings, parts, signals, io);
+  const live = await liveHandler(settings, parts, signals, io);
   handler = live.handler;
   // With no valid user in it, users.yml is still readable: the number tells why nobody can log in.
   const logins = `${users.users().size} WebUI user(s)`;

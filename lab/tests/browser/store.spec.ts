@@ -3,6 +3,7 @@ import type { BbuiBoard } from '../../../src/data/wire';
 import {
   addNote,
   AKIM,
+  ALICE,
   cellOfNow as cell,
   claim,
   endMaintenance,
@@ -173,6 +174,47 @@ test.describe('an operator', () => {
     await add(page).click();
     await expect(journalOf(page, host).filter({ hasText: text })).toHaveCount(1);
     await expect(noteField(page)).toHaveValue('');
+  });
+});
+
+test.describe('an admin', () => {
+  test.use({ httpCredentials: ALICE });
+
+  test('removes the text of a note, which leaves the page another user has open', async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(90_000);
+    const host = 'c106';
+    const text = `its password is Winter${Date.now()}`;
+    await openIssue(host);
+    await addNote(host, text);
+    const context = await browser.newContext({ httpCredentials: JDOE });
+    const other = await context.newPage();
+    await other.goto(`operations?issue=${host}`);
+    const thread = panel(other).getByRole('list', { name: 'Thread' });
+    await expect(thread).toContainText(text, NEXT_BOARD);
+    await expect(thread.getByRole('button')).toHaveCount(0);
+
+    await page.goto(`hosts/${host}/journal`);
+    const line = journalOf(page, host).filter({ hasText: text });
+    await line.getByRole('button', { name: /^More on the note by jdoe, / }).click();
+    await page.getByRole('menuitem', { name: 'Remove text…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Remove the text of this note' });
+    await expect(dialog).toContainText(text);
+    await dialog.getByRole('textbox', { name: /^Reason/ }).fill('it held a password');
+    await dialog.getByRole('button', { name: 'Remove text' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(toast(page, 'Text removed')).toBeVisible();
+    await expect(page.getByText(text)).toHaveCount(0);
+    const words = /Text removed by alice, .+: it held a password/;
+    await expect(journalOf(page, host).filter({ hasText: words })).toContainText('jdoe');
+
+    // Not a reload: the board's next read tells the other page.
+    await expect(thread).not.toContainText(text, NEXT_BOARD);
+    await expect(thread).toContainText(words);
+    await expect(thread).toContainText('Removed the text of a note by jdoe: it held a password');
+    await context.close();
   });
 });
 

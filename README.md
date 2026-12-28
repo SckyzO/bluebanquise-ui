@@ -24,7 +24,7 @@ Screens, as the demo has them:
   - **Actions**: every action that changes the host asks a reason, prefilled from the first thing left to handle, and the dialog then shows the result per node. The Actions menu has an **Alertmanager** group too: **Silence…** mutes one alert or every alert of the host for a while, or until its maintenance ends, and **Expire silence** ends the silences that match it. **Take out of production** (Actions menu) drains the node in Slurm, then starts maintenance: the next line or the card follows that run, not the dialog.
   - **Back to production**: while the host is out of production, a to-do card opens the Overview, under the row of section links, and folds the steps done into one line and lists the steps left (drain it in Slurm, write down what was done, probe, acknowledge the error, end maintenance, resume). Each step has its own button, or **Run the remaining steps** sends them in order, stops at the first one that fails, and can be stopped from the card or from the next line, on any section.
   - **Logbook**: the repairs of the node, each with what was done, the part, its serial and its ticket or RMA, who wrote it and when. It lives in the Journal, and is written from the Journal's add field with "Logbook entry". The first step of Back to production offers "Logbook entry…" too, where an entry counts as the written record, as a note does.
-- **Operations**: what was done through BBUI. Its header holds Plan a maintenance and Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry and action sent through BBUI (Drain, Power reset, silences, claims), newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
+- **Operations**: what was done through BBUI. Its header holds Plan a maintenance and Add a note, which writes a note on a set of nodes such as `c[001-004]`. The Journal tab, after Now (below), lists every note, maintenance, logbook entry, action (Drain, Power reset, silences, claims) and removed text sent through BBUI, newest first, 25 to a page. Probe now is not written, since it changes nothing. A search covers the action, the text, the part, the serial, the ticket, the author and the nodes. Chips pick All, Notes, Maintenances, Logbook or Actions, and filters narrow it by period (90 days by default), node, group and person. All of it is in the URL. A viewer gets a lock, because notes and reasons are for operators.
   - **Now**, the tab that opens first: what needs someone, by stage (Detected, Taken, In maintenance, Back today), the unclaimed and the worst first. The stage counters filter the table, Mine, Unclaimed and a search narrow it, and Group by splits it by cause, person or rack, all in the URL. **Take it** claims the free nodes of an item, Take over… takes someone else's after asking, and Finish opens the host. A click on a row, or Enter, opens its **issue panel** beside the table, kept in the URL as `?issue=<node>`. The panel lists the item's nodes (cause, Slurm state, jobs, power, who holds each), what they have in common, and a thread of what was done on them since the issue began, or since a node failed when that is earlier, where a comment can be added. Probe now, Power and Actions act on the nodes checked in it, and an action takes the free nodes for you, except Probe now, Silence, Expire silence and Add note. A Back today row opens the same panel, with the time out, and its actions take nothing: its nodes are back in production. A band under the header says what changed since your last visit, until Mark as read.
   - **Planned**: the planned maintenances in a calendar colored by kind (Maintenance, Drain only, Update), in the zone of Profile, Time. It shows a week by default, kept in the URL, and a month or a day on demand; below `md`, a list of the next 7 days. A plan opens its panel: what it holds, its nodes and their state, its journal, and Cancel… while it is scheduled or End now… while it runs, each with a reason. **Plan a maintenance**, from the header or from an empty slot of the calendar, asks the kind, the nodes, a reason, the start and the end, when to drain and who intervenes, and refuses a node another plan holds at that time. At its times the plan drains the Slurm nodes and starts their maintenance, as `bbui`, then probes them at its end and brings back those whose checks pass, on its signed reason (a Drain only plan drains, then resumes). The others stay in maintenance and show in Now as "Plan ended: still fails" and the check. A viewer sees the kind and the nodes of each plan, not its reason, and cannot plan, cancel or end a plan.
 - **Slurm**: partitions, jobs and the nodes out of production. The KPIs include CPUs and GPUs allocated, and the GPU one is hidden on a cluster with no GPU. The nodes out of production say since when and for how long, each with its Resume. The jobs sort on every column and filter by user and partition, and a search finds one by its id, its name, its user or any of its nodes. The nodes of a job open the host, or their list on Hosts.
@@ -316,7 +316,7 @@ With `BBUI_MODE=live`, the same image serves a real site instead of the demo. It
 - **A host's page**, `/hosts/<name>`, for an operator: its verdict, who is on it, the way back to production, with no button on the steps, the four system tiles, its probes, its load, memory, temperature and BMC power, with [the thresholds of your alert rules](#the-thresholds-of-a-hosts-charts), its GPUs when it has some, its Journal, its console and its inventory with its addresses. The Journal holds the notes and the logbook of the host, which you write there, its Supervision events, and the last jobs of Operation and Slurm that name it. Where the probes come from shows only on a site that has [the proposed route](lab/reference/README.md). The Jobs and Logs sections wait for slurmrestd and Loki. A site without Supervision has no probes, and its Journal has no events until BBUI reads Loki. A site without Operation has no console. An alert's host links to the page, and an operator's search finds it.
 - **Operations**: Now and the Journal.
   - Now lists what needs someone, by stage (Detected, Taken, In maintenance), with the stage filters, Mine and Unclaimed, the search, and the rows grouped by cause, by person or by rack where the racks are known. Above it, a band gives what is new since your last visit. An operator takes an issue, takes it over or says "I'm done", and writes comments in the thread of the issue panel. A host in maintenance says who started it, why, since when and its next step.
-  - The Journal tab searches what was written through BBUI, notes, claims and logbook entries, and nothing else.
+  - The Journal tab searches what was written through BBUI, notes, claims, logbook entries and removed texts, and nothing else.
   - A viewer sees who took what, and who wrote last and when. They read no note, no reason and no thread, and the Journal is locked. A maintenance that nobody took has no name for them.
   - Planned comes with the worker of BBUI's server, and Back today with the actions.
 - **Settings**, for an admin only: the values of the site's `config.json` in use, read only. To change one, edit its template or the `BBUI_*` variables on the server, then restart BBUI ([Configuration](#configuration)). "Download config.json" writes them as plain values: once you mount that file as the template, the `BBUI_*` variables no longer apply to them.
@@ -426,7 +426,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - BBUI cannot listen on `BBUI_LISTEN`: the port is taken, or is below 1024 with `--network host`, or the machine does not have the address;
 - the database does not open: the data directory is not mounted or does not belong to uid 1000, PostgreSQL does not answer, a migration fails, or a newer BBUI has already migrated it.
 
-An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 2` the first time, `SQLite database at schema 2` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 3` the first time, `SQLite database at schema 3` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
 
 ### Failed logins
 
@@ -478,7 +478,7 @@ BBUI checks two passwords at once and keeps 200 more waiting, 8 seconds or so fo
 
 While the database does not answer, the pages, the login and the relay still work, and the store answers 503. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
 
-`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":2,"engine":"sqlite"}`, or `postgresql`.
+`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":3,"engine":"sqlite"}`, or `postgresql`.
 
 A connection that stalls is cut after two to four minutes, in the demo too.
 
@@ -562,6 +562,36 @@ Each step runs only when the one before it worked. After a mistyped container na
 
 With PostgreSQL, use `pg_dump` and your site's own restore. `backup` refuses.
 
+#### Removing a text
+
+A password, a token or a person's details can end up in a note. An admin can take the text out of a note or of a logbook entry: "Remove text…", in the "…" at the end of its line, in the Journal of a host, in the Journal tab of Operations and in the thread of an issue. It asks for a reason, which operators read. The entry stays, with its author, its time, its nodes and, for a repair, its part, serial and ticket. In place of the text, it says who removed it, when and why. The journal gets an entry for the removal. There is no way back.
+
+**Change the password all the same.** BBUI removes the text from its pages, its API and its database. It cannot reach what has left it, or what repeats it:
+
+- **The copies made before an upgrade,** `bbui.db.schema-*`, hold the texts as they were. BBUI keeps the three latest. Delete them once you trust the new version: without them you cannot go back to the version before.
+- **Your backups, and what a restore set aside in `aside.*`.** Delete these directories once you trust the restored database. Restoring a backup made before the removal brings the text back to the pages: remove it again. With SQLite, a backup or a copy made while BBUI's log says that a removed text may still be in the files holds it too: wait for the line that says it has left them, make a new backup, and delete that one.
+- **An action whose reason repeats it.** "Back to production" proposes the text of the last note or repair as its reason, so it may have gone to the pack, to its `AUDIT` line and to Slurm. BBUI cannot remove the reason of an action.
+- **The part, the serial and the ticket of a logbook entry.** They stay as they were written.
+- **The reason of the removal,** if someone writes the secret again there. It cannot be removed either.
+- **The address of the Journal tab,** which holds what you search for: it stays in the history of the browser, and in the log of the web server if the page was loaded with it. A script that searches with `GET /api/v1/journal?q=` leaves it in that log too. Look for the note by its node or its author, not by its text.
+- **The blocks of a disk that a file no longer uses.**
+
+BBUI's own log and its `AUDIT` lines never hold a text.
+
+With SQLite, each removal writes the whole database again, since a plain update would leave the text in the free space of the file. BBUI answers nobody meanwhile: about 0.2 s for a database of 90 MB, more on a slow disk. It takes as much free disk as the size of the database, and about as much memory. A full disk or a `bbui backup` under way can hold this back. The text has then left the pages all the same, BBUI's log says that it may still be in `bbui.db` or `bbui.db-wal`, and BBUI tries again every minute, then says when it is done. On a full disk, each try fills it again for a moment: make room.
+
+Once a text has been removed, each start writes the database again too, in case the last stop came too soon, and says so in the log first. If BBUI stops right after that line, give its container more memory.
+
+With PostgreSQL, the old row stays in the files of the table, where no query sees it. When BBUI writes little, as at night, run this as the owner of the database, since it locks the table:
+
+```sql
+VACUUM (FULL, VERBOSE) entries;
+```
+
+If it says that dead row versions cannot be removed yet, an older transaction, a replica or a replication slot still needs the old row, and the text is still in the table: end that transaction, then run it again.
+
+The text is still in PostgreSQL's WAL, its archives and its replicas for as long as you keep them, and in its log if it logs the statements with their parameters. A `pg_dump` made after the removal does not have it.
+
 #### Upgrades
 
 `make image` gives the new image the name of the old one. Keep the old one under another name before you build, to be able to go back:
@@ -572,7 +602,7 @@ docker tag bluebanquise-ui:latest bluebanquise-ui:previous
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
-Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. An image that knows only schema 1 refuses the new database: going back to it means putting that copy back, and losing what was written since.
+Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. Schema 3 adds who [removed the text](#removing-a-text) of a note or a logbook entry, when and why. Its copy is at schema 2, and holds every text written before the upgrade. Going back to it puts the texts removed since on the pages again: they have to be removed again after the next upgrade. An image that knows an older schema only refuses the new database: going back to it means putting that copy back, and losing what was written since.
 
 With SQLite, BBUI first copies the database beside itself, as `bbui.db.schema-<n>.before-<version>`, where `<n>` is the schema the copy holds and `<version>` the new version. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
 
@@ -617,7 +647,7 @@ curl -u jdoe:jdoe-lab -H "$json" -d '{"hosts": "c[017-018]", "text": "Fan 3 nois
 ```
 
 ```text
-{"id":"n-1","hosts":"c[017-018]","text":"Fan 3 noisy, to watch","author":"jdoe","created_at":"2026-12-24T07:44:22.389Z"}
+{"id":"n-1","hosts":"c[017-018]","text":"Fan 3 noisy, to watch","redacted":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.389Z"}
 ```
 
 **A claim** says who is on the nodes:
@@ -647,7 +677,7 @@ curl -u jdoe:jdoe-lab -H "$json" -d '{"text": "GPU 2 swapped", "serial": "1652GP
 ```
 
 ```text
-{"id":"l-4","text":"GPU 2 swapped","part":null,"serial":"1652GPU0042","ticket":"RMA #4471","author":"jdoe","created_at":"2026-12-24T07:44:22.405Z"}
+{"id":"l-4","text":"GPU 2 swapped","redacted":null,"part":null,"serial":"1652GPU0042","ticket":"RMA #4471","author":"jdoe","created_at":"2026-12-24T07:44:22.405Z"}
 ```
 
 **The journal** has all of these, the newest first:
@@ -657,14 +687,14 @@ curl -u jdoe:jdoe-lab -G --data-urlencode "hosts=c[017-018]" -d limit=1 $api/jou
 ```
 
 ```text
-{"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
+{"entries":[{"id":"j-3","kind":"claim","hosts":"c[017-018]","action":"release","text":"","redacted":null,"part":null,"serial":null,"ticket":null,"plan":null,"author":"jdoe","created_at":"2026-12-24T07:44:22.400Z"}],"total":3,"authors":["jdoe"]}
 ```
 
 curl gives a meaning of its own to the brackets of an address, so pass a node set with `--data-urlencode`, as here. The `text` of a note may hold line breaks (`\n`), here and in `GET /hosts/<name>`: a script that writes one line per entry must replace them. `total` counts what was found on all pages: ask for the next one with `offset`. The other filters are `q` (a text), `by` (a user), `chip` (`notes`, `maintenances`, `logbook` or `actions`) and `since` (a time such as `2026-12-24T09:30:00Z`).
 
 `$api/hosts/<name>` gives the notes, the claim and the logbook of one node. A viewer can read it too, without the texts. `$api/status` is for [watching BBUI](#watching-it).
 
-The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null. A viewer gets no text today, and a later BBUI will give null to an operator too, for a text that was removed.
+The calls that this section shows only grow within v1: `POST /notes`, `PUT /claims`, `POST /claims/release`, `POST /hosts/<name>/logbook`, `GET /journal`, `GET /hosts/<name>` and `GET /status`. A later BBUI may add a field to an answer, or a `kind` to the journal. It may also answer with a status that is not in the table below. A script must not fail on a field or a kind it does not know. Nor must it fail on a `text` that is null: a viewer gets no text, and nobody gets one that an admin [removed](#removing-a-text). `redacted` then says who, when and why, with no reason for a viewer; it is null while the text is there. The removal is an entry of its own in the journal, of the kind `removal`.
 
 The other calls, `POST /journal` and the searches among them, are for BBUI's own pages and may change along with them, so a script does not use them. [`src/data/wire.ts`](src/data/wire.ts) describes those of the store.
 
@@ -686,10 +716,10 @@ BBUI says why it refuses in `{"error": "…"}`, except for a 401 and for `BBUI i
 | ------ | --------------------------------------------------------------------------------------------------------- |
 | 400    | The body, a node set, a text or a parameter is not valid                                                  |
 | 401    | No login, or a wrong one                                                                                  |
-| 403    | The login is a viewer's                                                                                   |
-| 404    | The cluster has no such node, or the API no such address                                                  |
+| 403    | The login is a viewer's, or not an admin's to remove a text                                               |
+| 404    | The cluster has no such node, the journal no such entry, or the API no such address                       |
 | 405    | The address does not take this method                                                                     |
-| 409    | A release of nodes that are not yours                                                                     |
+| 409    | A release of nodes that are not yours, or a text already removed                                          |
 | 413    | The body is over 1 MiB                                                                                    |
 | 415    | A write or a search without `Content-Type: application/json`                                              |
 | 429    | Too many failed logins from this address: nothing was read or written. Wait the seconds of `Retry-After`  |
@@ -705,7 +735,7 @@ The messages of a 503:
 - `BBUI is checking too many logins at once. Try again in a few seconds.` Nothing was written. Wait the 5 seconds of its `Retry-After`, then send it again.
 - `BBUI is starting`: wait a few seconds.
 
-A note, a claim, a release, a repair or an action that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. A refused search prints none, since it writes nothing. The report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
+A note, a claim, a release, a repair, an action or a removed text (`entry.redact`) that changes something prints an `AUDIT` line in BBUI's output, as the packs do, with `result="ok"`. So does a last visit (`visit.mark`). Its message is the id of what was written, with the length of the text for a note, a repair or an action, that of the reason for a removed text, and is empty for a release and a visit. A write refused with a 403 or a 415 (`result="refused"`), or lost by the database (`result="failed"`), prints one too, which says why. A refused search prints none, since it writes nothing. The report of when problems were first seen, which every open page sends, prints none when it is written or lost. No line ever holds a text.
 
 ### Hashing a password
 
@@ -795,7 +825,7 @@ Roles (in the demo, switched in the user menu; on a live site, the level in `use
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | viewer   | Overview (summaries, map, firing alerts), Hosts and Alerts, read only. Hosts has no Groups tab and no group filter, and ignores `?tab=` and `?group=`. Host pages and actions are locked, and there is no link to Loki Explore. Slurm and Logs are not in the sidebar nor in the palette, and a direct link to either shows the page-level lock |
 | operator | Everything per host and per node, every action, but power on, off and reset on more than one node                                                                                                                                                                                                                                               |
-| admin    | Same as operator, plus power on, off and reset on more than one node, access to Settings and an "Edit inventory" button that is disabled ("Coming next")                                                                                                                                                                                        |
+| admin    | Same as operator, plus power on, off and reset on more than one node, [removing the text](#removing-a-text) of a note or a logbook entry, access to Settings and an "Edit inventory" button that is disabled ("Coming next")                                                                                                                    |
 
 On Operations, a viewer reads Now's states and names: who, when and the kind of the last update, never a note or a reason. Take it, Take over…, Finish, Plan a maintenance, Cancel…, End now… and Add a note are disabled for a viewer ("Operator role needed."), and the Journal tab is locked; Mark as read works for every role. An operator gets all of it. In the demo, the admin also sets its thresholds in Settings, Operations; on a live site they come from `config.json`. A live site has no Finish and no plan yet, and a viewer reads neither who started a maintenance nor since when, which only an operator's route gives.
 

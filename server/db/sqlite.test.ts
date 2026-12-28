@@ -19,9 +19,10 @@ import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Outage, type Database } from './database';
+import { int, mulberry32 } from '../../src/sim/rng';
+import { Outage, type Database, type Statements } from './database';
 import { SQLITE_MIGRATIONS, type Migration } from './migrations';
-import { backupSqlite, openSqlite } from './sqlite';
+import { backupSqlite, FORGET_RETRY_MS, openSqlite } from './sqlite';
 import {
   counters,
   createOpener,
@@ -93,7 +94,9 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const { open, start, closeAll } = createOpener((at, options) => openSqlite(at ?? path, options));
+const { open, start, closeAll, logs } = createOpener((at, options) =>
+  openSqlite(at ?? path, options)
+);
 
 async function tables(db: Database): Promise<unknown[]> {
   const rows = await db.query(
@@ -572,6 +575,368 @@ describe('write on SQLite', () => {
     if (other) await once(other, 'exit');
     await db.write(increment);
     expect(await readCounters(db)).toEqual([1, 0]);
+  });
+});
+
+describe('forgetOverwritten', () => {
+  /** The store's tables as they were at first: with others, the seed below means nothing. */
+  const STORE = SQLITE_MIGRATIONS.slice(0, 2);
+  const MARKER = 'Winter26!';
+  const HELD_BACK =
+    'a removed text may still be in bbui.db or bbui.db-wal: another program reads the database. BBUI tries again every minute';
+  const GONE = 'the removed texts have left bbui.db and bbui.db-wal';
+
+  const databaseFiles = (at = path) => [at, `${at}-wal`];
+  const walSize = (at = path) => statSync(`${at}-wal`).size;
+  /** Which of the database's files have the marker in their bytes. */
+  const holds = (marker: string, at = path) =>
+    databaseFiles(at)
+      .filter((file) => readFileSync(file).includes(marker))
+      .map((file) => basename(file));
+
+  /** Adds a note, or another entry, and gives its id. */
+  async function add(db: Statements, text: string, hosts = 'c001', kind = 'note'): Promise<number> {
+    const [row] = await db.query(
+      `INSERT INTO entries (kind, hosts, text, author, created_at)
+       VALUES ($1, $2, $3, 'jdoe', 1) RETURNING id`,
+      [kind, hosts, text]
+    );
+    return Number(row?.id);
+  }
+
+  const addRows = (db: Database, count: number, bytes = 60) =>
+    db.query(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $1)
+       INSERT INTO entries (kind, hosts, text, author, created_at)
+       SELECT 'note', 'c002', substr(hex(zeroblob($2)), 1, $2), 'alice', i FROM n`,
+      [count, bytes]
+    );
+
+  const empty = (db: Database, id: number) =>
+    db.write((tx) => tx.query("UPDATE entries SET text = '' WHERE id = $1", [id]));
+
+  /** Another program in the middle of a read, as `sqlite3` left open in a transaction. */
+  function readBeside(at = path): { end(): void } {
+    const reader = new DatabaseSync(at, { readOnly: true });
+    reader.exec('BEGIN');
+    reader.prepare('SELECT count(*) FROM entries').get();
+    let isOver = false;
+    const end = () => {
+      if (!isOver) reader.close();
+      isOver = true;
+    };
+    readers.push(end);
+    return { end };
+  }
+  const readers: (() => void)[] = [];
+
+  /** The retries, a minute each: the timers that Vitest does not fake stay real. */
+  async function minutes(count: number): Promise<void> {
+    for (let minute = 0; minute < count; minute += 1) {
+      await vi.advanceTimersByTimeAsync(FORGET_RETRY_MS);
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    for (const end of readers.splice(0)) end();
+  });
+
+  it.each<[string, string, string, number]>([
+    ['a short text', MARKER, 'c001', 200],
+    ['a text of 990 characters', MARKER.repeat(110), 'c001', 200],
+    ['a text of 1000 characters of four bytes', '💥'.repeat(991) + MARKER, 'c001', 200],
+    ['a short text on a long node set', MARKER, 'c001,'.repeat(1000), 200],
+    ['one of the first entries', MARKER, 'c001', 9],
+  ])('%s leaves both files', async (_, text, hosts, before) => {
+    const db = await open(STORE);
+    await addRows(db, before);
+    const id = await add(db, text, hosts);
+    await addRows(db, 200);
+    expect(holds(MARKER)).not.toEqual([]);
+    await empty(db, id);
+    await db.forgetOverwritten();
+    expect(holds(MARKER)).toEqual([]);
+    expect(walSize()).toBe(0);
+    expect(logs).toEqual([]);
+    expect(await db.query('SELECT count(*) AS n FROM entries')).toEqual([{ n: before + 201 }]);
+    expect(await db.query('PRAGMA quick_check')).toEqual([{ quick_check: 'ok' }]);
+  });
+
+  // 70 is the first seed with which `PRAGMA secure_delete = ON` and the checkpoint alone, in place of
+  // `forgetOverwritten`, leave a text: about one in 40 does.
+  it('after random writes and removals, no removed text is left', async () => {
+    const rand = mulberry32(70);
+    const db = await open(STORE);
+    const live: { id: number; marker: string }[] = [];
+    const removed = new Set<string>();
+    let notes = 0;
+    const addNote = async () => {
+      const marker = `<${String((notes += 1)).padStart(4, '0')}>`;
+      const text = marker.repeat(40).slice(0, int(rand, 8, 240));
+      live.push({ id: await add(db, text, 'c'.repeat(int(rand, 4, 60))), marker });
+    };
+    for (let note = 0; note < 300; note += 1) await addNote();
+    for (let round = 0; round < 400; round += 1) {
+      if (int(rand, 1, 3) === 1) await addNote();
+      const [note] = live.splice(int(rand, 0, live.length - 1), 1);
+      if (!note) break;
+      // The row keeps the reason, as after a removal: without one, no seed leaves anything.
+      const reason = 'r'.repeat(int(rand, 10, 80));
+      await db.write(async (tx) => {
+        await tx.query("UPDATE entries SET text = '', action = $2 WHERE id = $1", [
+          note.id,
+          reason,
+        ]);
+        await add(tx, reason, 'c001', 'removal');
+      });
+      removed.add(note.marker);
+      await db.forgetOverwritten();
+      const left = databaseFiles().flatMap((file) =>
+        [...readFileSync(file, 'latin1').matchAll(/<\d{4}>/g)]
+          .map(([marker]) => marker)
+          .filter((marker) => removed.has(marker))
+      );
+      expect(left, `round ${round}`).toEqual([]);
+    }
+    expect(removed.size).toBe(400);
+  }, 60_000);
+
+  it('a backup made after it does not hold the text', async () => {
+    const db = await open(STORE);
+    const id = await add(db, MARKER);
+    await addRows(db, 200);
+    await empty(db, id);
+    await db.forgetOverwritten();
+    const to = join(dir, 'kept.db');
+    await backupSqlite(path, to);
+    expect(readFileSync(to).includes(MARKER)).toBe(false);
+  });
+
+  it('keeps the settings of the connection', async () => {
+    const db = await open(STORE);
+    const settings = async () => [
+      await db.query('PRAGMA busy_timeout'),
+      await db.query('PRAGMA temp_store'),
+      await db.query('PRAGMA journal_mode'),
+      await db.query('PRAGMA foreign_keys'),
+    ];
+    const before = await settings();
+    await db.forgetOverwritten();
+    expect(await settings()).toEqual(before);
+    readBeside();
+    await add(db, MARKER);
+    await db.forgetOverwritten();
+    expect(await settings()).toEqual(before);
+  });
+
+  it('a reader in the way does not hold up the server', async () => {
+    const db = await open(STORE);
+    const id = await add(db, MARKER);
+    await addRows(db, 5000);
+    const reader = readBeside();
+    await empty(db, id);
+    const started = performance.now();
+    await db.forgetOverwritten();
+    // Less than the wait for a lock of an ordinary statement, 1 s.
+    expect(performance.now() - started).toBeLessThan(900);
+    expect(logs).toEqual([HELD_BACK]);
+    expect(holds(MARKER)).not.toEqual([]);
+    await add(db, 'written meanwhile');
+
+    const size = walSize();
+    await minutes(3);
+    expect(walSize()).toBe(size);
+    expect(logs).toEqual([HELD_BACK]);
+
+    reader.end();
+    await minutes(1);
+    expect(holds(MARKER)).toEqual([]);
+    expect(walSize()).toBe(0);
+    expect(logs).toEqual([HELD_BACK, GONE]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a reader that comes between the two checkpoints holds it back', async () => {
+    const db = await open(STORE);
+    await empty(db, await add(db, MARKER));
+    const { exec } = DatabaseSync.prototype;
+    let reader: { end(): void } | undefined;
+    vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+      this: DatabaseSync,
+      sql: string
+    ) {
+      if (sql === 'VACUUM') reader ??= readBeside();
+      return exec.call(this, sql);
+    });
+    await db.forgetOverwritten();
+    expect(logs).toEqual([HELD_BACK]);
+    expect(vi.getTimerCount()).toBe(1);
+    reader?.end();
+    await minutes(1);
+    expect(walSize()).toBe(0);
+    expect(logs).toEqual([HELD_BACK, GONE]);
+  });
+
+  it('a call and a retry wait for the write under way', async () => {
+    const db = await open(STORE);
+    const id = await add(db, MARKER);
+    /** A write that lasts until it is told to end. */
+    const begin = () => {
+      let end = () => {};
+      const told = new Promise<void>((resolve) => (end = resolve));
+      const written = db.write(async (tx) => {
+        await tx.query("UPDATE entries SET text = '' WHERE id = $1", [id]);
+        await told;
+      });
+      return { end, written };
+    };
+    const first = begin();
+    const called = db.forgetOverwritten();
+    first.end();
+    await Promise.all([first.written, called]);
+    expect(holds(MARKER)).toEqual([]);
+    expect(logs).toEqual([]);
+
+    const reader = readBeside();
+    await add(db, 'written meanwhile');
+    await db.forgetOverwritten();
+    reader.end();
+    const second = begin();
+    await minutes(1);
+    expect(logs).toEqual([HELD_BACK]);
+    second.end();
+    await second.written;
+    // Behind the retry.
+    await db.query('SELECT 1');
+    expect(logs).toEqual([HELD_BACK, GONE]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a second removal while the first is held back', async () => {
+    const db = await open(STORE);
+    const first = await add(db, MARKER);
+    const second = await add(db, 'Summer26!');
+    await addRows(db, 5000);
+    const reader = readBeside();
+    await empty(db, first);
+    await db.forgetOverwritten();
+    const size = walSize();
+    await empty(db, second);
+    await db.forgetOverwritten();
+    expect(vi.getTimerCount()).toBe(1);
+    expect(logs).toEqual([HELD_BACK]);
+    // A few pages for the second write, and no copy of the database.
+    expect(walSize() - size).toBeLessThan(100_000);
+    expect(statSync(path).size).toBeGreaterThan(400_000);
+
+    reader.end();
+    await minutes(1);
+    expect([...holds(MARKER), ...holds('Summer26!')]).toEqual([]);
+    expect(logs).toEqual([HELD_BACK, GONE]);
+  });
+
+  it('a second removal that passes ends the tries for the first', async () => {
+    const db = await open(STORE);
+    const first = await add(db, MARKER);
+    const second = await add(db, 'Summer26!');
+    const reader = readBeside();
+    await empty(db, first);
+    await db.forgetOverwritten();
+    reader.end();
+    await empty(db, second);
+    await db.forgetOverwritten();
+    expect([...holds(MARKER), ...holds('Summer26!')]).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(logs).toEqual([HELD_BACK, GONE]);
+  });
+
+  const unfit = freeSpace() > 100_000_000 || freeSpace() < 30_000_000;
+  it.skipIf(unfit)('a VACUUM that fills the disk gives its room back', async () => {
+    const small = mkdtempSync(join(SMALL_VOLUME, 'bbui-sqlite-'));
+    const at = join(small, 'bbui.db');
+    try {
+      const db = await open(STORE, { at });
+      const id = await add(db, MARKER);
+      await addRows(db, 10_000, 1000);
+      // Room for the start of the next WAL, and not for a copy of the database.
+      await db.query('PRAGMA wal_checkpoint(TRUNCATE)');
+      const ballast = join(small, 'ballast');
+      writeFileSync(ballast, Buffer.alloc(freeSpace() - 3_000_000));
+      await empty(db, id);
+      await db.forgetOverwritten();
+      expect(logs).toEqual([
+        'a removed text may still be in bbui.db or bbui.db-wal: database or disk is full. BBUI tries again every minute',
+      ]);
+      expect(walSize(at)).toBe(0);
+      expect(freeSpace()).toBeGreaterThan(2_000_000);
+      await add(db, 'written meanwhile');
+
+      rmSync(ballast);
+      await minutes(1);
+      expect(holds(MARKER, at)).toEqual([]);
+      expect(logs.slice(1)).toEqual([GONE]);
+      await db.close();
+    } finally {
+      rmSync(small, { recursive: true, force: true });
+    }
+  });
+
+  it('an error is said as such, on one line', async () => {
+    const db = await open(STORE);
+    const { exec } = DatabaseSync.prototype;
+    vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+      this: DatabaseSync,
+      sql: string
+    ) {
+      if (sql === 'VACUUM') throw new Error('disk I/O\nerror');
+      return exec.call(this, sql);
+    });
+    await db.forgetOverwritten();
+    expect(logs).toEqual([
+      'a removed text may still be in bbui.db or bbui.db-wal: disk I/O error. BBUI tries again every minute',
+    ]);
+  });
+
+  it('a setting that fails is held back too, and tried again', async () => {
+    const db = await open(STORE);
+    await add(db, MARKER);
+    const exec = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(() => {
+      throw new Error('out of memory');
+    });
+    await expect(db.forgetOverwritten()).resolves.toBeUndefined();
+    expect(logs).toEqual([
+      expect.stringMatching(/^a removed text may still be in .*out of memory\. BBUI tries again/),
+    ]);
+    exec.mockRestore();
+    await minutes(1);
+    expect(logs.slice(1)).toEqual([GONE]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('closing ends the retries', async () => {
+    const db = await open(STORE);
+    await add(db, MARKER);
+    readBeside();
+    await db.forgetOverwritten();
+    expect(vi.getTimerCount()).toBe(1);
+    await db.close();
+    expect(vi.getTimerCount()).toBe(0);
+    await minutes(2);
+    expect(logs).toEqual([HELD_BACK]);
+  });
+
+  it('a call behind `close` does nothing', async () => {
+    const db = await open(STORE);
+    const closing = db.close();
+    await expect(db.forgetOverwritten()).resolves.toBeUndefined();
+    await closing;
+    expect(logs).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
