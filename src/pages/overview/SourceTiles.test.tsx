@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
 import { RoleContext, roleValue, type Role } from '../../app/role';
-import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
+import { ToolsContext } from '../../app/site';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { ReadFailure, ReadState, Snapshot, SourceTile } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
@@ -12,7 +12,6 @@ import { SourceTiles } from './SourceTiles';
 
 function mount(
   source: DataSource = createSimulatorSource(),
-  missing: readonly SitePart[] = [],
   {
     role = 'operator',
     tools = OPTIONAL_TOOLS,
@@ -22,11 +21,9 @@ function mount(
     <DataSourceProvider source={source}>
       <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
         <ToolsContext value={new Set(tools)}>
-          <MissingContext value={missing}>
-            <MemoryRouter>
-              <SourceTiles />
-            </MemoryRouter>
-          </MissingContext>
+          <MemoryRouter>
+            <SourceTiles />
+          </MemoryRouter>
         </ToolsContext>
       </RoleContext>
     </DataSourceProvider>
@@ -137,17 +134,6 @@ describe('the source tiles', () => {
     expect(within(li).queryByText('UNKNOWN')).toBeNull();
   });
 
-  it('says "Not connected yet" for a source that BBUI has no code for, and nothing of its state', () => {
-    mount(
-      withTiles(() => ({ loki: NEVER })),
-      ['loki', 'slurmrestd']
-    );
-    const li = tile('Loki');
-    expect(within(li).getByText('Not connected yet')).toBeInTheDocument();
-    expect(li).not.toHaveTextContent(/No data yet|Unknown|OK/);
-    expect(screen.getAllByText('Not connected yet')).toHaveLength(1);
-  });
-
   it('counts the events of the packs on the tile of Loki', () => {
     mount();
     expect(tile('Loki')).toHaveTextContent(/(No|\d+) pack events? in 24 h/);
@@ -158,7 +144,6 @@ describe('the source tiles', () => {
     for (const change of [{}, { failure: failure('down'), asOf: 1 }]) {
       const { unmount } = mount(
         withTiles((from) => ({ loki: { ...from.sources.loki, ...change } })),
-        [],
         { role: 'viewer' }
       );
       const li = tile('Loki');
@@ -169,17 +154,13 @@ describe('the source tiles', () => {
     }
   });
 
-  it.each([
-    ['Not configured', 'a site with no Loki', ['loki'], []],
-    ['Not connected yet', 'a site whose Loki BBUI cannot read yet', ['loki'], OPTIONAL_TOOLS],
-  ] as const)('says "%s" on %s, to a viewer too', (said, _, missing, tools) => {
+  it('says "Not configured" on a site with no Loki, to a viewer too', () => {
     for (const role of ['operator', 'viewer'] as const) {
       const { unmount } = mount(
         withTiles(() => ({ loki: NEVER })),
-        missing,
-        { role, tools }
+        { role, tools: [] }
       );
-      expect(within(tile('Loki')).getByText(said)).toBeInTheDocument();
+      expect(within(tile('Loki')).getByText('Not configured')).toBeInTheDocument();
       expect(tile('Loki')).not.toHaveTextContent(/No data yet|Unknown|OK|operators/);
       unmount();
     }
@@ -266,14 +247,6 @@ describe('the source tiles', () => {
       cleanup();
       failed(kind, { asOf: 0, text: '' });
       expectBadge('Prometheus', label);
-    });
-
-    it('has no such badge on a tool that BBUI has no code for', () => {
-      mount(
-        withTiles(() => ({ loki: { ...NEVER, failure: failure('down') } })),
-        ['loki']
-      );
-      expect(within(tile('Loki')).queryByText('No answer')).toBeNull();
     });
 
     it('has no such badge before the failure counts', () => {

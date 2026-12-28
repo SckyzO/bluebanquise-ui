@@ -6,7 +6,7 @@ import { DEFAULT_APPEARANCE } from '../../app/appearance';
 import { DirectorProvider } from '../../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
-import { MissingContext, ToolsContext } from '../../app/site';
+import { ToolsContext } from '../../app/site';
 import type {
   ClusterEvent,
   HostDetail,
@@ -43,10 +43,11 @@ const simulator = createSimulatorSource();
 // The zone is UTC, so "since HH:MM UTC" does not depend on the machine.
 function InUtc({ now, children }: { now: number; children: ReactNode }) {
   // That source, at a fixed time.
+  const { reads } = simulator.getSnapshot();
   const source = {
     ...simulator,
     subscribe: () => () => {},
-    getSnapshot: () => ({ now }),
+    getSnapshot: () => ({ now, reads }),
   } as unknown as DataSource;
   return (
     <PreferencesContext
@@ -418,44 +419,22 @@ describe('JournalCard', () => {
     });
   });
 
-  // A live site with a store, whose audit of the packs, in Loki, BBUI has no code to read yet. These
-  // sentences go once it reads it (#263, part 4b), and so do these tests.
-  describe('while the audit of the packs is not read', () => {
-    const notRead = (ui: ReactElement) => <MissingContext value={['loki']}>{ui}</MissingContext>;
-    const noLoki = (ui: ReactElement) => (
-      <ToolsContext value={new Set()}>{notRead(ui)}</ToolsContext>
-    );
+  describe('on a site without Loki, which has the audit of the packs', () => {
+    const noLoki = (ui: ReactElement) => <ToolsContext value={new Set()}>{ui}</ToolsContext>;
     const alone = (i: WholeInput) => withoutSupervision(noStore(i));
 
     it.each([
-      ['with Supervision', noStore, notRead, 'No note, logbook entry or Supervision event in 24 h'],
-      [
-        'without Supervision',
-        alone,
-        notRead,
-        'No note or logbook entry in 24 h. The events of the packs are not connected yet.',
-      ],
-      [
-        'with Supervision and no Loki on the site',
-        noStore,
-        noLoki,
-        'No note, logbook entry or Supervision event in 24 h',
-      ],
-      [
-        'with neither Supervision nor Loki on the site',
-        alone,
-        noLoki,
-        'No note or logbook entry in 24 h',
-      ],
-    ])('says what it has none of, %s', (_, over, site, said) => {
-      const { region } = card([], over, site);
+      ['with Supervision', noStore, 'No note, logbook entry or Supervision event in 24 h'],
+      ['without Supervision', alone, 'No note or logbook entry in 24 h'],
+    ])('says what it has none of, %s', (_, over, said) => {
+      const { region } = card([], over, noLoki);
       expect(region.getByText(said)).toBeInTheDocument();
       expect(region.queryByText(/Nothing happened/)).toBeNull();
       expect(region.getByRole('textbox', { name: 'Add a note for the team' })).toBeInTheDocument();
     });
 
     it('lists what it has, and says nothing more', () => {
-      const { region } = card(lines(1), noStore, notRead);
+      const { region } = card(lines(1), noStore, noLoki);
       expect(region.getAllByRole('listitem')).toHaveLength(1);
       expect(region.queryByText(/^No /)).toBeNull();
     });
@@ -465,11 +444,11 @@ describe('JournalCard', () => {
         const reads = { ...i.detail.reads, events: { asOf: null, failure: null } };
         return { ...i, detail: { ...i.detail, reads } };
       };
-      const { region } = card([], (i) => silent(noStore(i)), notRead);
+      const { region } = card([], (i) => silent(noStore(i)), noLoki);
       expect(region.getByText('No data yet from Supervision')).toBeInTheDocument();
       expect(region.queryByText(/^No note/)).toBeNull();
       cleanup();
-      const unread = card([], storeUnread, notRead).region;
+      const unread = card([], storeUnread, noLoki).region;
       expect(unread.getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
       expect(unread.queryByText(/^No note/)).toBeNull();
     });

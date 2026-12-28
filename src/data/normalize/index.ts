@@ -156,11 +156,10 @@ function errorsOf(
  * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
  * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
  * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
- * it. Nothing here does so for Supervision's events and the audit. `rules` are the
- * site's: which host an alert is about, and which alerts it leaves out. `slurmTimeZone` is the zone
- * of the Slurm server, null for the browser's own. `judgedAt` is for the states of the hosts, and for
- * what says that they are old: the time a pack's data is judged at, when it is not `now`
- * (live/index.ts).
+ * it. Nothing here does so for Supervision's events. `rules` are the site's: which host an alert is
+ * about, and which alerts it leaves out. `slurmTimeZone` is the zone of the Slurm server, null for
+ * the browser's own. `judgedAt` is for the states of the hosts, and for what says that they are old:
+ * the time a pack's data is judged at, when it is not `now` (live/index.ts).
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
  * own (live/index.ts).
  */

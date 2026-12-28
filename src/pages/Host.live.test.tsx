@@ -11,6 +11,8 @@ import hosts from '../live/fixtures/hosts.json';
 import {
   absent,
   ALERTS,
+  AUDIT_LINES,
+  auditAnswer,
   down,
   hang,
   hostDetail,
@@ -454,10 +456,7 @@ describe.each([
       expect(tile('Supervision')).toHaveTextContent(NOT_INSTALLED);
       expect(card('Probes')).toBeNull();
       expect(linkNames()[1]).toBe('Metrics');
-      // Its events are the only ones BBUI reads: the audit of the packs is in Loki.
-      expect(card('Journal')).toHaveTextContent(
-        'No note or logbook entry in 24 h. The events of the packs are not connected yet.'
-      );
+      expect(card('Journal')).toHaveTextContent('Nothing happened in 24 h');
       fireEvent.click(within(card('Identity')!).getByRole('button', { name: /Toggle/ }));
       expect(card('Identity')).not.toHaveTextContent(/drift/i);
       await act(() => router.navigate('/hosts/c018/inventory'));
@@ -522,7 +521,7 @@ describe.each([
       expect(card('Journal')).toHaveTextContent("No answer yet from BBUI's store.");
       delete answers[recordOf('c018')];
       await pass(MINUTE);
-      expect(card('Journal')).toHaveTextContent('No note, logbook entry or Supervision event yet.');
+      expect(card('Journal')).toHaveTextContent('Nothing in this journal yet.');
     });
 
     it('does not say "none" before Supervision answers', async () => {
@@ -530,24 +529,114 @@ describe.each([
         [routesOf('c018').events]: hang,
       });
       expect(card('Journal')).toHaveTextContent('No data yet from Supervision');
-      expect(main()).not.toHaveTextContent(/No note|No event/);
+      expect(main()).not.toHaveTextContent(/No note|No event|Nothing/);
       answers[routesOf('c018').events] = () => json({ events: [] });
       await pass(5 * MINUTE);
-      expect(card('Journal')).toHaveTextContent('No note, logbook entry or Supervision event yet.');
+      expect(card('Journal')).toHaveTextContent('Nothing in this journal yet.');
       await act(() => router.navigate('/hosts/c018'));
-      expect(card('Journal')).toHaveTextContent(
-        'No note, logbook entry or Supervision event in 24 h'
-      );
-      expect(main()).not.toHaveTextContent('Nothing happened');
+      expect(card('Journal')).toHaveTextContent('Nothing happened in 24 h');
     });
 
-    it('says that no event is read on a site without Supervision', async () => {
-      await open('c018/journal', without('supervision'));
-      expect(card('Journal')).toHaveTextContent(
-        'No note or logbook entry yet. The events of the packs are not connected yet.'
-      );
+    it('has the actions of the other packs on a site without Supervision', async () => {
+      const at = Date.now() - MINUTE;
+      const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c[017-018]', message: 'DIMM' };
+      const { answers } = await open('c018/journal', {
+        ...without('supervision'),
+        [AUDIT_LINES]: () => json(auditAnswer(drain)),
+      });
+      expect(card('Journal')).toHaveTextContent(/SLURMAudit line: drain: DIMMjdoe/);
+      answers[AUDIT_LINES] = () => json(auditAnswer());
       // The jobs of the packs are read.
       expect(card('Actions')).toBeVisible();
+    });
+
+    it("tells once what Supervision's events and its audit both tell", async () => {
+      const at = Date.now() - MINUTE;
+      const time = new Date(at).toISOString();
+      const own = (number: number, kind: string, message: string) => ({
+        ...{ number, kind, message, time },
+        by: 'jdoe',
+      });
+      const line = (action: string, message: string, result: 'ok' | 'failed' = 'ok') => ({
+        ...{ at, pack: 'supervision', hosts: 'c017', action, message, result },
+      });
+      const { answers } = await open('c017/journal', {
+        [routesOf('c017').events]: hang,
+        [AUDIT_LINES]: () =>
+          json(
+            auditAnswer(
+              line('maintenance.start', 'c017 is now in maintenance (fan)'),
+              line('note', 'note added (loud)'),
+              line('maintenance.stop', 'refused', 'failed'),
+              line('probe', 'Probe requested')
+            )
+          ),
+      });
+      const journal = () =>
+        within(card('Journal')!)
+          .getAllByRole('listitem')
+          .map((li) => /SUPERVISION(.*?)jdoe/.exec(li.textContent)![1]);
+      const REST = [
+        'Audit line: maintenance.stop failed: refused',
+        'Audit line: probe: Probe requested',
+      ];
+      expect(journal().sort()).toEqual([
+        'Audit line: maintenance.start: c017 is now in maintenance (fan)',
+        REST[0],
+        'Audit line: note: note added (loud)',
+        REST[1],
+      ]);
+      answers[routesOf('c017').events] = () =>
+        json({ events: [own(1, 'MaintenanceStart', 'fan'), own(2, 'Note', 'loud')] });
+      await pass(5 * MINUTE);
+      expect(journal().sort()).toEqual([...REST, 'Maintenance Start: fan', 'Note: loud']);
+    });
+
+    describe('while Loki has given no action of the packs', () => {
+      const NONE = /Nothing (happened|in this journal)|No event|No note, logbook/;
+      const WAITS = 'No answer yet from Loki.';
+
+      it.each([
+        ['c017', {}],
+        ['c018', { [routesOf('c018').events]: () => json({ events: [] }) }],
+        ['c018', without('supervision')],
+      ])(
+        'says so of %s, under the lines it has, and never that it has none',
+        async (host, given) => {
+          const { router, answers } = await open(host, { ...given, [AUDIT_LINES]: hang });
+          const says = (text: string) => {
+            expect(card('Journal')).toHaveTextContent(
+              new RegExp(`${text.replaceAll('.', '\\.')}$`)
+            );
+            expect(card('Journal')).not.toHaveTextContent(NONE);
+          };
+          says(WAITS);
+          await act(() => router.navigate(`/hosts/${host}/journal`));
+          says(WAITS);
+          answers[AUDIT_LINES] = down;
+          await pass(5 * MINUTE);
+          says('The tool does not answer');
+          await act(() => router.navigate(`/hosts/${host}`));
+          says('The tool does not answer');
+        }
+      );
+
+      it('says it beside the silence of Supervision', async () => {
+        const { router } = await open('c018', {
+          [routesOf('c018').events]: hang,
+          [AUDIT_LINES]: hang,
+        });
+        const both = /No data yet from SupervisionNo answer yet from Loki\.$/;
+        expect(card('Journal')).toHaveTextContent(both);
+        await act(() => router.navigate('/hosts/c018/journal'));
+        expect(card('Journal')).toHaveTextContent(both);
+      });
+
+      it('says nothing of it under the notes alone', async () => {
+        await open('c018/journal', { [AUDIT_LINES]: hang });
+        fireEvent.click(within(card('Journal')!).getByText('Notes'));
+        expect(card('Journal')).toHaveTextContent(/No note yet\.$/);
+      });
     });
 
     it('speaks of no event on a site with neither Loki nor Supervision', async () => {
@@ -684,20 +773,17 @@ describe.each([
   });
 
   describe('what BBUI does not read yet', () => {
-    it('says so of the jobs and the logs, and nothing of their number', async () => {
+    it('says so of the jobs, and nothing of their number', async () => {
       const { router } = await open('c018');
-      const needs = (name: string, tool: string) =>
-        expect(card(name)).toHaveTextContent(
-          `Not connected yetThis card needs ${tool}. It comes with a next version.`
+      const needs = () =>
+        expect(card('Jobs')).toHaveTextContent(
+          'Not connected yetThis card needs slurmrestd. It comes with a next version.'
         );
-      needs('Jobs', 'slurmrestd');
-      needs('Logs', 'Loki');
+      needs();
       expect(linkNames()).toContain('Jobs');
       expect(main()).not.toHaveTextContent(/No job|0 running/);
       await act(() => router.navigate('/hosts/c018/jobs'));
-      needs('Jobs', 'slurmrestd');
-      await act(() => router.navigate('/hosts/c018/logs'));
-      needs('Logs', 'Loki');
+      needs();
     });
   });
 

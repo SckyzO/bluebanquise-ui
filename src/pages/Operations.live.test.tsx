@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OPTIONAL_TOOLS, type OptionalTool } from '../app/mode';
 import { LIVE_DEFAULTS } from '../config';
 import { parseMatchers } from '../data/matchers';
 import type { SlurmHosts, SupervisionHostDetail } from '../data/wire';
@@ -142,10 +143,11 @@ describe.each([
     path = '/operations',
     answers: Record<string, Answer> = {},
     role: Reader = 'operator',
-    config = LIVE_DEFAULTS
+    config = LIVE_DEFAULTS,
+    tools: readonly OptionalTool[] = OPTIONAL_TOOLS
   ) => {
     const first = { ...(proposed ? {} : TODAY), ...BY_JDOE, ...answers };
-    const site = await openLive(path, first, role, config);
+    const site = await openLive(path, first, role, config, tools);
     // The hosts in maintenance are asked for once the summary has named them.
     await pass(SECOND);
     return site;
@@ -617,10 +619,17 @@ describe.each([
       expect(asked).toContain(JOURNAL);
     });
 
-    it('does not send to Logs for the commands of a shell while Loki is not read', async () => {
-      await openJournal('operator');
+    it.each([
+      [
+        'with Loki',
+        OPTIONAL_TOOLS,
+        "What was done through BBUI. Commands run from a shell are in the packs' AUDIT lines, on Logs.",
+      ],
+      ['without Loki', [], 'What was done through BBUI.'],
+    ] as const)('sends to Logs for the commands of a shell %s', async (_, tools, said) => {
+      await open('/operations?tab=journal', {}, 'operator', LIVE_DEFAULTS, tools);
       expect(within(journal()).getByLabelText('Search the journal')).toHaveAccessibleDescription(
-        'What was done through BBUI.'
+        said
       );
     });
 

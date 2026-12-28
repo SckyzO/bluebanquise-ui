@@ -10,12 +10,17 @@ const wire = serialize(createWorld(NOW), NOW);
 
 describe('partsOf', () => {
   it('gives each answer as it is, read now and with no failure', () => {
-    const { summaries, inventory, packJobs, board, ...lists } = partsOf(wire, INVENTORY, NOW + 500);
+    const { summaries, inventory, packJobs, audit, board, ...lists } = partsOf(
+      wire,
+      INVENTORY,
+      NOW + 500
+    );
     const read = (data: unknown) => ({ data, at: NOW + 500, failure: null });
-    const { summaries: packs, packJobs: jobs, ...rest } = wire;
+    const { summaries: packs, packJobs: jobs, audit: lines, ...rest } = wire;
     expect(lists).toEqual(
       Object.fromEntries(Object.entries(rest).map(([key, data]) => [key, read(data)]))
     );
+    expect(audit).toEqual(read({ lines, more: false }));
     expect(inventory.data).toBe(INVENTORY);
     expect(inventory).toEqual(read(INVENTORY));
     expect(summaries).toEqual({

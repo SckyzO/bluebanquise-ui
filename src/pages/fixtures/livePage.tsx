@@ -13,6 +13,7 @@ import type { PromQueryRangeResponse, SummaryV1 } from '../../data/wire';
 import hosts from '../../live/fixtures/hosts.json';
 import {
   ALERTS,
+  AUDIT_LINES,
   down,
   hostDetail,
   HOSTS,
@@ -31,7 +32,7 @@ import {
 } from '../../live/fixtures/site';
 
 /** What a live site has no code to read yet. */
-export const NOT_READ: readonly SitePart[] = ['loki', 'slurmrestd'];
+export const NOT_READ: readonly SitePart[] = ['slurmrestd'];
 
 /**
  * The signal of the test that opened the page, which Vitest aborts when the test passes its limit.
@@ -97,6 +98,7 @@ export const ALL_DOWN = {
   ...PACKS_DOWN,
   ...ALERTMANAGER_DOWN,
   ...PROMETHEUS_DOWN,
+  [AUDIT_LINES]: down,
 };
 
 /**

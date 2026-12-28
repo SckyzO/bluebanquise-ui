@@ -490,7 +490,7 @@ export interface HostDetail {
     /** null when the host is not in maintenance. */
     maintenance: Maintenance | null;
   } | null;
-  /** What the packs' own routes say of this host, newest first. */
+  /** What the packs' own routes say of this host, and on a live site their audit, newest first. */
   events: ClusterEvent[];
   /**
    * What BBUI's own store keeps about the host; null on a site that has no store. Before the read of

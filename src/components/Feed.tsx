@@ -4,6 +4,7 @@ import { useMemo, type ReactElement } from 'react';
 import type { ClusterEvent, SourceId } from '../data/model';
 import { fold } from '../data/nodeset';
 import { EVENT_LOOKS, kindLabel } from './eventLooks';
+import { NoDataYet } from './NoDataYet';
 import { groupEvents, type GroupedEvent } from './groupEvents';
 
 const SOURCES: Record<SourceId, string> = {
@@ -58,10 +59,22 @@ function eventRow(ev: GroupedEvent, now: number): ReactElement {
   );
 }
 
-/** The events of the packs and the audit trail, newest first. A single host links to its page. */
-export function Feed({ events, now }: { events: ClusterEvent[]; now: number }) {
+/**
+ * The events of the packs and the audit trail, newest first. A single host links to its page.
+ * `waiting`: why some may be missing, while a source has not answered.
+ */
+export function Feed({
+  events,
+  now,
+  waiting,
+}: {
+  events: ClusterEvent[];
+  now: number;
+  waiting: string | null;
+}) {
   const rows = useMemo(() => groupEvents(events.slice(0, RAW_EVENTS)).slice(0, ROWS), [events]);
   if (rows.length === 0) {
+    if (waiting !== null) return <NoDataYet waiting={waiting} />;
     return (
       <EmptyState
         compact
@@ -71,5 +84,10 @@ export function Feed({ events, now }: { events: ClusterEvent[]; now: number }) {
       />
     );
   }
-  return <ActivityFeed aria-label="Activity">{rows.map((ev) => eventRow(ev, now))}</ActivityFeed>;
+  return (
+    <>
+      <ActivityFeed aria-label="Activity">{rows.map((ev) => eventRow(ev, now))}</ActivityFeed>
+      {waiting !== null && <p className="mt-3 text-sm text-(--color-text-secondary)">{waiting}</p>}
+    </>
+  );
 }
