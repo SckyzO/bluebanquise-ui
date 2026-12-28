@@ -146,7 +146,8 @@ function cutJob(job: unknown): string | null {
  *
  * The answer is never held whole, and the server serves others between two chunks. An object or a
  * list two levels down, as a job is, is parsed alone once it has come, and `{"at":n}` takes its
- * place. What that leaves is parsed at the end, so the answer is as checked as in one piece.
+ * place. What that leaves is parsed at the end, so the answer is as checked as in one piece. One
+ * that is refused waits for the end: only then is it known to be in `jobs`.
  */
 async function cutJobs(body: AsyncIterable<Uint8Array> | Uint8Array[]): Promise<Buffer> {
   const decoder = new TextDecoder();
