@@ -29,12 +29,12 @@ import { isAbsent } from '../data/normalize/summaries';
 import { byNewest } from '../data/normalize/supervision';
 import { noDataText, STORE_NAME, waitingForHosts } from '../data/noData';
 import { isSilent } from '../data/packs';
-import { notForViewers, ReadError } from '../data/readError';
+import { ReadError } from '../data/readError';
 import type { Actions, DataSource } from '../data/source';
 import type { PackJob, SummaryV1 } from '../data/wire';
+import { asOperator } from './asOperator';
 import type { Clock } from './clock';
 import { createConsoles } from './console';
-import { endsWith } from './endsWith';
 import { createGate } from './gate';
 import { createHosts, type OwnParts } from './hosts';
 import { READ_TIMEOUT_MS, type HttpReader } from './http';
@@ -657,24 +657,6 @@ export function createLiveSource({
   /** Aborted when the login is refused, and for as long as it is a viewer's. */
   let operator = new AbortController();
   if (!operates) operator.abort();
-  /**
-   * Asks for `what`, which a viewer may not read: with no request for one. `left` is the reader's own
-   * signal, who may go before the answer.
-   */
-  async function asOperator<T>(
-    what: string,
-    ask: (signal: AbortSignal) => Promise<T>,
-    left?: AbortSignal
-  ): Promise<T> {
-    over.signal.throwIfAborted();
-    if (!operates) throw notForViewers(what);
-    const { signal } = operator;
-    try {
-      return await (left === undefined ? ask(signal) : endsWith([signal, left], ask));
-    } catch (error) {
-      throw signal.aborted && !over.signal.aborted ? notForViewers(what) : error;
-    }
-  }
 
   function sessionChanged() {
     if (over.signal.aborted) return;
@@ -842,11 +824,11 @@ export function createLiveSource({
       refresh: alertRules.refresh,
     },
     queryJournal: ({ signal: left, ...q }) =>
-      asOperator(STORE_NAME, (signal) => store.journal(q, signal), left),
+      asOperator(operator.signal, STORE_NAME, (signal) => store.journal(q, signal), left),
     queryThread: (names, since, left) =>
-      asOperator(STORE_NAME, (signal) => store.thread(names, since, signal), left),
+      asOperator(operator.signal, STORE_NAME, (signal) => store.thread(names, since, signal), left),
     queryProbeGroups: () =>
-      asOperator("the groups' probes", async (signal) => {
+      asOperator(operator.signal, "the groups' probes", async (signal) => {
         const { failure } = given.supervision;
         // The routes of a pack that is not installed are not asked.
         if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
