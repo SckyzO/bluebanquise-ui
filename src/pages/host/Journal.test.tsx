@@ -2,7 +2,7 @@ import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
-import { RoleContext, roleValue } from '../../app/role';
+import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { JournalLine } from '../../data/hostJournal';
 import { DataSourceProvider, type Can } from '../../data/source';
@@ -218,8 +218,73 @@ describe('JournalLines', () => {
     },
   ];
 
+  function show(role: Role, shown = lines) {
+    render(
+      <DataSourceProvider source={createSimulatorSource()}>
+        <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
+          <JournalLines label="Journal of c017" lines={shown} now={NOW} />
+        </RoleContext>
+      </DataSourceProvider>
+    );
+    return within(screen.getByRole('list', { name: 'Journal of c017' })).getAllByRole('listitem');
+  }
+
+  /** The note and the logbook entry, their text removed. */
+  const removedLines = (reason: string | null) =>
+    lines.map((line) =>
+      line.stored === null
+        ? line
+        : {
+            ...line,
+            text: '',
+            stored: { ...line.stored, removed: { by: 'alice', at: NOW - 60_000, reason } },
+          }
+    );
+
+  it('gives an admin a "…" on each note and logbook line, and none on an event', () => {
+    const items = show('admin');
+    expect(
+      within(items[0]!).getByRole('button', { name: /^More on the note by jdoe, / })
+    ).toBeEnabled();
+    expect(
+      within(items[1]!).getByRole('button', { name: /^More on the logbook entry by mlef/ })
+    ).toBeEnabled();
+    expect(within(items[2]!).queryByRole('button')).toBeNull();
+  });
+
+  it('gives an operator none', () => {
+    show('operator');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says who removed a text, and keeps the author, the nodes and the fields', () => {
+    const items = show('admin', removedLines('it held a password'));
+    const words = 'Text removed by alice, 1 minute ago: it held a password';
+    expect(items[0]).toHaveTextContent(words);
+    expect(within(items[0]!).getByText('jdoe on c[017-018]')).toBeInTheDocument();
+    expect(items[1]).toHaveTextContent(words);
+    expect(within(items[1]!).getByText('mlefevre · part PSU · ticket RMA-1')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says no reason to a viewer', () => {
+    const items = show('viewer', removedLines(null));
+    expect(within(items[0]!).getByText(/^Text removed by alice/)).toHaveTextContent(
+      /^Text removed by alice, 1 minute ago$/
+    );
+  });
+
+  it('removes the text of the line, of every node of the note', async () => {
+    const items = show('admin');
+    fireEvent.click(within(items[0]!).getByRole('button'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove text…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove the text of this note' });
+    expect(dialog).toHaveTextContent('rack swap');
+    expect(dialog).toHaveTextContent('jdoe on c[017-018]');
+  });
+
   it('draws each line', () => {
-    render(<JournalLines label="Journal of c017" lines={lines} now={NOW} />);
+    show('operator');
     const items = within(screen.getByRole('list', { name: 'Journal of c017' })).getAllByRole(
       'listitem'
     );

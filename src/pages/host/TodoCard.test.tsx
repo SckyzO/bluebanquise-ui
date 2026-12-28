@@ -404,6 +404,23 @@ describe('TodoCard', () => {
     expect(doneLine()).toHaveTextContent('Written 20 minutes ago by jdoe: DIMM B2 replaced');
     expect(hasRow(1)).toBe(false);
   });
+  it('step 1 is still done once its text was removed, and says by whom', () => {
+    const now = Date.UTC(2026, 11, 15, 10, 0, 0);
+    const removed = { by: 'jdoe', at: now - MIN, reason: 'it held a password' };
+    const steps: ProductionStep[] = [
+      {
+        id: 'record',
+        state: 'done',
+        record: { kind: 'note', text: '', by: 'mlefevre', at: now - 25 * MIN, removed },
+      },
+      { id: 'probe', state: 'todo' },
+    ];
+    show('c017', { steps, now });
+    expect(doneLine()).toHaveTextContent(
+      'Written 25 minutes ago by mlefevre, text removed by jdoe'
+    );
+    expect(doneLine()).not.toHaveTextContent('mlefevre:');
+  });
   it('the blocked reason comes before Run in the DOM, and Run is described by it', () => {
     show('c017');
     const run = screen.getByRole('button', { name: 'Run the remaining steps' });
