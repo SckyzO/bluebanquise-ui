@@ -156,8 +156,14 @@ describe('shortSets', () => {
     expect(shortSets('failed on c[001-488]')).toBe('failed on c[001-488]');
   });
 
-  it('cuts a long word that is no set, or a set too long to read', () => {
-    expect(shortSets(`see https://${'a'.repeat(100)}`)).toBe(`see https://${'a'.repeat(52)}…`);
-    expect(shortSets(odd(700))).toBe(`${odd(700).slice(0, 60)}…`);
+  it('cuts a set longer than a link can hold', () => {
+    expect(odd(700).length).toBeGreaterThan(NODESET_TEXT_MAX);
+    expect(shortSets(odd(700))).toBe('c[101,103,105] and 697 more');
+  });
+
+  it('leaves a long word that is no set', () => {
+    for (const word of [`https://${'a'.repeat(100)}`, `/var/lib[${'x'.repeat(100)}]`]) {
+      expect(shortSets(`see ${word}`)).toBe(`see ${word}`);
+    }
   });
 });

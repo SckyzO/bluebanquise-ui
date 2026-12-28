@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../data/fixtures/can';
+import { fold } from '../data/nodeset';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
 import { heldAnswer } from '../test-answer';
@@ -91,6 +92,28 @@ describe('useRunAction', () => {
     expect(toastsOf(toast.success)).toEqual([
       ['Drain', 'c[001-002] Job 4f2a1c started'],
       ['Drain', 'c[001,003,005] and 144 more Job 4f2a1c started'],
+    ]);
+  });
+
+  it('cuts the set that a refusal names', () => {
+    const { wrapper } = spied();
+    const { result } = renderHook(() => useRunAction(), { wrapper });
+    const busy = fold(Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`));
+    act(() => {
+      result.current('Resume c101', {
+        name: 'Resume',
+        hosts: ['c101'],
+        reason: '',
+        send: () => {
+          throw new Error(`Already in a running job, wait for its end: ${busy}`);
+        },
+      });
+    });
+    expect(toastsOf(toast.error)).toEqual([
+      [
+        'Resume c101: refused',
+        'Already in a running job, wait for its end: c[101,103,105] and 144 more',
+      ],
     ]);
   });
 

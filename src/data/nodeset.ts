@@ -185,18 +185,17 @@ export function namesText(names: string[]): string {
 export const countedNames = (names: string[]): string =>
   names.length === 1 ? names[0]! : `${names.length} nodes (${namesText(names)})`;
 
-/**
- * `text` with its long sets as `namesText` says them. A set has no space: any other word that long,
- * or a set too long to read, is cut.
- */
+/** `text` with its long sets as `namesText` says them, for a notice. Its other words stay whole. */
 export function shortSets(text: string): string {
-  return text.replace(/\S+/g, (word) => {
-    if (word.length <= SAID_MAX) return word;
-    // The comma after a set, before what comes next in the sentence.
-    const end = word.endsWith(',') ? ',' : '';
-    const read = readNodeset(word.slice(0, word.length - end.length));
-    // Any word reads as one name.
-    const isSet = 'hosts' in read && read.hosts.length > NAMED;
-    return (isSet ? namesText(read.hosts) : `${word.slice(0, SAID_MAX)}…`) + end;
+  // A set has no space; the sentence can go on after it with a mark.
+  return text.replace(/(\S+?)([.,:;]?)(?=\s|$)/g, (all, word: string, mark: string) => {
+    if (word.length <= SAID_MAX) return all;
+    try {
+      // Any word reads as one name: `namesText` gives it back.
+      return namesText(expand(word)) + mark;
+    } catch (e) {
+      if (e instanceof NodesetError) return all;
+      throw e;
+    }
   });
 }

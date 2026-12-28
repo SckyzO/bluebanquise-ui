@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL } from '../data/fixtures/can';
+import { fold } from '../data/nodeset';
 import { Unconfirmed } from '../store/errors';
 import { heldAnswer } from '../test-answer';
 import { useFormWrite, useStoreQueue, useStoreWrite } from './useStoreWrite';
@@ -267,6 +268,16 @@ describe('useStoreQueue', () => {
     expect(await first).toBe(why instanceof Error ? false : why);
     writes.b.resolve('2');
     expect(await ends[1]).toBe(true);
+  });
+
+  it('cuts the long set that a refusal names', async () => {
+    const { writes, ends } = three();
+    const set = fold(Array.from({ length: 147 }, (_, i) => `c${2 * i + 101}`));
+    writes.a.reject(new Error(`There is no claim on ${set}.`));
+    expect(await ends[0]).toBe(false);
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Not saved', {
+      description: 'There is no claim on c[101,103,105] and 144 more.',
+    });
   });
 
   it('gives null for a write under way or waiting already, and takes it again after', async () => {
