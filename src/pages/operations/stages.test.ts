@@ -376,32 +376,6 @@ describe('the counters', () => {
 });
 
 describe('ready to finish', () => {
-  it('needs no record on a source without a store', () => {
-    const since = NOW - 2 * HOUR;
-    const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
-    const probed = maintenanceNode('c220', maintenance, { probed: since + HOUR });
-    // The loop probes no host in maintenance: its last pass is the one from before the work.
-    const waiting = maintenanceNode('c221', maintenance, { probed: since - HOUR });
-    const rowsOf = ({ host, detail }: typeof probed) => {
-      const item = makeItem({ hosts: [host.name], kind: 'maintenance', maintenance });
-      const input = stagesInput({
-        items: [item],
-        board: makeBoard({}),
-        snapshot: makeSnapshot({ hosts: [host] }),
-        details: new Map<string, HostDetail>([[host.name, { ...detail, store: null }]]),
-      });
-      return stagesOf(input).rows[0]!;
-    };
-    expect(rowsOf(probed)).toMatchObject({
-      ready: 1,
-      lastUpdate: { kind: 'step', step: 4, total: 5, text: 'End maintenance' },
-    });
-    expect(rowsOf(waiting)).toMatchObject({
-      ready: 0,
-      lastUpdate: { kind: 'step', step: 2, total: 5, text: 'Probe now' },
-    });
-  });
-
   it('is not known of nodes whose record the store has not said', () => {
     const since = NOW - 2 * HOUR;
     const maintenance = { since, by: 'mlefevre', reason: 'disk swap' };
@@ -511,24 +485,6 @@ describe('ready to finish', () => {
     expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
   });
 
-  it('is not known of nodes that Supervision gave no detail of', () => {
-    const unread = ['c220', 'c221'].map((name) =>
-      maintenanceNode(name, { since: NOW - HOUR, by: 'mlefevre', reason: 'disk swap' })
-    );
-    const rowOf = (names: string[]) =>
-      stagesOf(
-        stagesInput({
-          items: [makeItem({ hosts: names, kind: 'maintenance', startIsFallback: true })],
-          snapshot: makeSnapshot({ hosts: unread.map((n) => n.host) }),
-          details: new Map<string, HostDetail>(
-            unread.map((n) => [n.host.name, { ...n.detail, supervision: null, store: null }])
-          ),
-        })
-      ).rows[0]!;
-    expect(rowOf(['c220'])).toMatchObject({ ready: 0, lastUpdate: null });
-    expect(rowOf(['c220', 'c221'])).toMatchObject({ ready: 0, lastUpdate: null });
-  });
-
   // The store has answered, its record written, and Supervision's detail of one node is not read.
   const stagesWithout = (unread: string, hosts: string[]) => {
     const since = NOW - 2 * HOUR;
@@ -550,7 +506,7 @@ describe('ready to finish', () => {
     );
   };
 
-  it('does not know the steps of a node that Supervision gave no detail of, with a store', () => {
+  it('does not know the steps of a node that Supervision gave no detail of', () => {
     const [row] = stagesWithout('c220', ['c220']).rows;
     expect(row).toMatchObject({ ready: 0, lastUpdate: { kind: 'unknown' } });
   });

@@ -1,6 +1,6 @@
 // Test helper: the hosts the data and host page tests read, taken from the seeded simulator and
 // bent where a case needs it: through the world and the wire formats, never by patching the model.
-import type { HostDetail, HostRead, HostStore, ProbeConfig, ReadFailure, Snapshot } from '../model';
+import type { HostDetail, HostRead, ProbeConfig, ReadFailure, Snapshot } from '../model';
 import { createSimulatorSource } from '../../sim';
 import { serialize } from '../../sim/serialize';
 import { createWorld } from '../../sim/world';
@@ -47,12 +47,12 @@ const HOST_OF: Record<FixtureName, string> = {
 };
 
 /** A host with every part of it, as the simulator gives it. */
-export type WholeDetail = HostDetail & { supervision: { config: ProbeConfig }; store: HostStore };
+export type WholeDetail = HostDetail & { supervision: { config: ProbeConfig } };
 export type WholeInput = HostInput & { detail: WholeDetail };
 
 /** What the simulator says of a host, none of its parts missing. */
 export function wholeDetail(read: HostRead): WholeDetail {
-  if (read?.status !== 'ready' || !read.supervision?.config || !read.store) {
+  if (read?.status !== 'ready' || !read.supervision?.config) {
     throw new Error('A part of this host is missing');
   }
   return read as WholeDetail;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFixture, type WholeInput } from './fixtures/hosts';
+import { hostFixture, storeUnread, type WholeInput } from './fixtures/hosts';
 import { durationText } from './age';
 import type { Alert, Host, SlurmJob } from './model';
 import { latchedAt, toHandle, type HostInput } from './production';
@@ -58,10 +58,10 @@ describe('verdictOf', () => {
 
   it('keeps what the lists say of a host whose own answers are missing', () => {
     const input = hostFixture('c017-mockup');
-    const bare = (of: HostInput): HostInput => ({
-      ...of,
-      detail: { ...of.detail, supervision: null, store: null },
-    });
+    const bare = (of: WholeInput): HostInput => {
+      const unread = storeUnread(unclaimed(of));
+      return { ...unread, detail: { ...unread.detail, supervision: null } };
+    };
     expect(verdictOf(bare(input), [], 'risk', when)).toMatchObject({
       state: 'out',
       text: 'Out of production: 3 to fix',
@@ -77,11 +77,13 @@ describe('verdictOf', () => {
   });
 
   it('names what fails from the summary, before the details of the host', () => {
-    const input = withHost(hostFixture('c330'), { failed: ['check_bmc'], latched: false });
+    const input = storeUnread(
+      withHost(hostFixture('c330'), { failed: ['check_bmc'], latched: false })
+    );
     const bare: HostInput = {
       ...input,
       events: [],
-      detail: { ...input.detail, supervision: null, store: null },
+      detail: { ...input.detail, supervision: null },
     };
     expect(verdictOf(bare, null, 'risk', when).why).toBe(
       'BMC answers (bmc) failed; still takes jobs'

@@ -51,7 +51,7 @@ function outIntent(
   }
   // Only a firing alert counts: a silenced or pending one is muted or not yet real.
   const unattended =
-    (input.detail.store?.claim ?? null) === null &&
+    input.detail.store.claim === null &&
     input.alerts.some((a) => a.severity === 'critical' && a.state === 'firing');
   return takesJobs(input) || unattended ? 'danger' : 'warning';
 }

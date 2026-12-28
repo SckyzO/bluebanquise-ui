@@ -266,7 +266,6 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
         journal={journal}
         gpus={gpus}
         absent={absent}
-        store={detail.store !== null}
       />
       {next}
       <div data-host-section={section}>

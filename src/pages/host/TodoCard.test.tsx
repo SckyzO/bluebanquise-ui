@@ -165,16 +165,14 @@ function bannerTint(intent: 'info' | 'success' | 'danger', part: 'surface' | 'te
 
 describe('TodoCard', () => {
   it('draws no button for who cannot act: the states, the reasons and the count stay', () => {
-    const whole = hostFixture('c017');
-    const input = { ...whole, detail: { ...whole.detail, store: null } };
-    show('c017', { input, can: CAN_NOTHING });
+    show('c017', { can: CAN_NOTHING });
     const card = screen.getByRole('region', { name: 'Back to production' });
     expect(within(card).queryAllByRole('button')).toEqual([]);
     expect(card).not.toHaveTextContent('optional');
-    expect(screen.getByText('2 of 5 done')).toBeInTheDocument();
-    expect(rows().map(numberOf)).toEqual(['2', '3', '5']);
-    expect(row(3)).toHaveTextContent('Probes still fail: acknowledge once they pass.');
-    expect(row(5)).toHaveTextContent('Once Supervision is clear.');
+    expect(screen.getByText('2 of 6 done')).toBeInTheDocument();
+    expect(rows().map(numberOf)).toEqual(['2', '3', '4', '6']);
+    expect(row(4)).toHaveTextContent('Probes still fail: acknowledge once they pass.');
+    expect(row(6)).toHaveTextContent('Once Supervision is clear.');
     for (const li of rows()) expect(li.children).toHaveLength(2);
     expect(doneLine()).toHaveTextContent('Not in maintenance');
   });

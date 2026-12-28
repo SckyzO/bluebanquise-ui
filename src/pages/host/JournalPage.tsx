@@ -10,7 +10,6 @@ import {
   eventsSilence,
   filterLines,
   journalOf,
-  needsAudit,
   noLineText,
   onlySupervisionEvents,
   type JournalFilter,
@@ -25,7 +24,7 @@ import type { OpenLogbook } from './HostActionDialogs';
 import { HostJobs } from './HostJobs';
 import { JournalAdd } from './JournalAdd';
 import { JournalLines } from './JournalLines';
-import { sectionLabel } from './sections';
+import { SECTION_LABELS } from './sections';
 import { useAudit } from './useAudit';
 
 const selectReads = (s: Snapshot) => s.reads;
@@ -78,10 +77,9 @@ function Actions({ input, actions }: { input: HostInput; actions: ActionJob[] })
 
 /**
  * The host's Journal: the add field, every line under a filter, then the actions the packs ran.
- * Without a store, the events of the packs alone, with nothing to filter. While the store has not
- * answered, every filter but Events says so. All and Events say so of Supervision's events, and of
- * the audit of the packs, which has the others and may be cut: with no line, they speak of what the
- * site has.
+ * While the store has not answered, every filter but Events says so. All and Events say so of
+ * Supervision's events, and of the audit of the packs, which has the others and may be cut: with no
+ * line, they speak of what the site has.
  */
 export function JournalPage({
   input,
@@ -92,11 +90,10 @@ export function JournalPage({
   actions: ActionJob[];
   onLogbook: OpenLogbook;
 }) {
-  const [filter, setFilter] = useState<JournalFilter>('all');
+  const [shown, setShown] = useState<JournalFilter>('all');
   const host = input.detail.host.name;
-  const { store, reads } = input.detail;
-  const title = sectionLabel('journal', store !== null);
-  const shown = store === null ? 'events' : filter;
+  const { reads } = input.detail;
+  const title = SECTION_LABELS.journal;
   const lines = filterLines(journalOf(input), shown);
   // The notes and the logbook wait for no pack.
   const ofEvents = shown === 'all' || shown === 'events';
@@ -108,12 +105,10 @@ export function JournalPage({
   const unread = kept ? waitingForRecord(input.detail) : null;
   const unreadText = unread && noDataText(unread);
   const watched = isInstalled(input.sources.supervision);
-  // Without a store, or without the audit of the packs, the events are Supervision's alone.
-  const ofSupervision = store === null || onlySupervisionEvents(input, audit.hasAudit);
   const noLine =
     shown === 'all'
       ? noLineText(input, audit.hasAudit, 'page')
-      : shown === 'events' && ofSupervision
+      : shown === 'events' && onlySupervisionEvents(input, audit.hasAudit)
         ? 'Supervision has no event of it.'
         : EMPTY[shown];
   const why = unreadText ?? silence;
@@ -128,24 +123,18 @@ export function JournalPage({
   const events = (
     <Panel
       title={title}
-      sub={
-        store === null
-          ? 'Events of this host, from the packs'
-          : 'Notes, logbook and events of this host'
-      }
-      help={store === null ? undefined : <DemoBadge what="notes and logbook entries" />}
+      sub="Notes, logbook and events of this host"
+      help={<DemoBadge what="notes and logbook entries" />}
     >
       <div className="space-y-3">
         <JournalAdd host={host} onLogbook={onLogbook} />
-        {store !== null && (
-          <SegmentedControl
-            aria-label="Show"
-            size="sm"
-            options={FILTERS}
-            value={filter}
-            onChange={setFilter}
-          />
-        )}
+        <SegmentedControl
+          aria-label="Show"
+          size="sm"
+          options={FILTERS}
+          value={shown}
+          onChange={setShown}
+        />
         {kept && <RefreshError error={heldError(reads.store, STORE_NAME)} />}
         {silence === null && <RefreshError error={heldError(reads.events, 'Supervision')} />}
         {ofEvents && <RefreshError error={audit.error} />}
@@ -172,13 +161,7 @@ export function JournalPage({
   );
   return (
     <div className="space-y-4">
-      {needsAudit(input) ? (
-        <Needs part="loki" title={title}>
-          {events}
-        </Needs>
-      ) : (
-        events
-      )}
+      {events}
       <Actions input={input} actions={actions} />
     </div>
   );
