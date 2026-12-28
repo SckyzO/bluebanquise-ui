@@ -116,6 +116,9 @@ const setNodes = (text: string) => {
 };
 const hostNamed = (hosts: Host[], name: string) => hosts.find((h) => h.name === name)!;
 
+/** For a test that draws the 488 rows twice: 1.7 s of work, and three times that in the CI. */
+const EVERY_ROW = { timeout: 20_000 };
+
 describe('the filter the / key reaches', () => {
   it('is the search box of the table', () => {
     renderHosts();
@@ -573,7 +576,7 @@ describe('the table across the tabs, the filters and an error', () => {
     expect(names()).toEqual(before);
   });
 
-  it('comes back from the Groups tab with every host still on one page', async () => {
+  it('comes back from the Groups tab with every host still on one page', EVERY_ROW, async () => {
     await open('/hosts');
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(names()).toHaveLength(488);
