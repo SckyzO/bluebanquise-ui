@@ -15,7 +15,7 @@
 | PR | Title | Waits on | Tasks |
 |---|---|---|---|
 | S5a | `feat(worker): end the claims whose nodes are back` | Nothing | 1 to 7 |
-| S5b | `feat(worker): run the planned maintenances` | S5a | 8 to 14 |
+| S5b | `feat(worker): run the planned maintenances` | S5a, #122 M2, #263 4c | 8 to 14 |
 | Mockup | No code: the screens of a plan that did not start | Nothing; can run beside S5a and S5b | 15 |
 | S5c | `feat(live): plan a maintenance on a live site` | S5b, the approved mockup | 16 to 18 |
 | S5d | `feat(worker): keep the first-seen times` | S5a, S5c | 19, 20 |
@@ -38,14 +38,15 @@ Mine, to check while reading:
 7. **One lease, in the `worker` row, on both engines.** The spec had an advisory lock on a connection of its own for PostgreSQL. That connection can be lost while a pack is being called, and nothing would tell the call. With the row, every write of the worker checks in its own transaction that it still holds the lease. It is also one code path to test. The cost: when a server dies, the next one waits 60 s. A clean stop gives the lease back at once.
 8. **`/readyz` does not wait for the packs.** The spec wanted the worker's first read. A pack that is down would then take BBUI out of service while its pages work. `/status` and `/metrics` say how the worker is.
 9. **Two migrations:** `0004_worker` in S5a, `0005_plans` in S5b. A merged migration is never edited, and S5a has no use for the plans' tables.
-10. **A pack that does not answer is not a pack that refuses.** A refusal (a 4xx, or a job that failed on a node) marks the node failed, as #52 decided. With no answer (a timeout, a 5xx, a refused login), the step stays due and is tried at each read, until it is 15 minutes late. The end is tried for as long as it takes.
-11. **A claim ends on a read that started at least 2 minutes after it was taken.** Someone takes a node, then drains it: the drain's job, the pack's 30 s refresh and my 30 s read add up to more than a minute, during which the node still reads "in production". Without this, the claim would end before the drain shows. The server alone needs it: the simulated packs answer at once.
+10. **A pack that does not answer is not a pack that refuses.** A refusal (a 4xx, or a job that failed on a node) marks the node failed, as #52 decided. With no answer (a timeout, a 5xx, a refused login), the step stays due and is tried at each read, until it is 15 minutes late. The end is tried for as long as it takes. A plan is `waiting` only when no node took the step: once one did, the step closes at 15 minutes, and the nodes without an answer have failed (Task 11).
+11. **A claim ends once its nodes have been clear for 2 minutes in a row, on data from at least 2 minutes after it was taken.** Someone takes a node, then drains it: until the drain shows, the node reads "in production". The age is that of Slurm's data (`as_of`), not of my read, since the pack does not read Slurm again during a job. The 2 minutes in a row are for an Alertmanager that has just restarted: it answers an empty list until Prometheus sends its alerts again, every minute by default. The server alone needs both: the simulated packs answer at once.
 12. **`waiting` counts as live:** another plan cannot take its nodes, since "Start now" may still run it.
 13. **"Start now" moves the start to now,** and the drain too when it has not run, then the plan is `scheduled` again. That is what the Director's "The plan starts" does.
 14. **The worker's times in the journal are in UTC, and say so,** as the refusal of an overlapping plan does. The server knows no reader's zone.
 15. **No `BBUI_WORKER_READ_EVERY`.** Nobody has asked for another period, and the tests inject theirs.
 16. **`known_hosts` waits for S7,** which is the first to need the hosts that have left. Writes keep the check of S4, with the writer's login.
 17. **"Back in production today" stays hidden on a live site until #264.** With plans alone it would leave out every node brought back from the packs' pages.
+18. **The account is named `bbui`, with no variable to change it.** The packs sign with the login, and `src/store/plans.ts` and `src/data/validate.ts` know a plan's nodes, and count the length of a reason, with that name. Under another one, a plan would take every node for someone else's and leave it drained. `BBUI_SERVICE_USER` leaves the spec.
 
 ## Read before writing
 
@@ -54,11 +55,14 @@ Mine, to check while reading:
 | `src/data/normalize/`, `src/data/production.ts` and `src/store/` reach no external package (imports followed from each entry). `src/config.ts` imports React | The server calls `fromWire` as it is. Task 1 takes the alert rules out of `src/config.ts` |
 | A write is one transaction that awaits only its rows. PostgreSQL ends a silent one after 3 s, SQLite has one queue for everything (`server/db/`) | No pack is ever called inside `repository.write` |
 | Supervision: `POST` and `DELETE api/hosts/<host>/maintenance` answer 200 or 409 at once; `POST api/hosts/<host>/probe` answers 202 and a job, for one host each. The job waits while the daemon is stopped | One call per node, 8 at a time, and a limit on the wait |
-| Supervision's `loop_interval` is 1800 s by default. `GET api/hosts/<host>` gives `probes.request_id`, the job of an on-demand pass | A pass proves a node only when its `request_id` is the plan's job |
+| Supervision writes the pass, then ends its job. A probe that crashes, or a daemon that restarts, ends the job `failed` with no new pass: the last one is then the old one. `GET api/hosts/<host>` gives `probes.request_id`, the job of an on-demand pass | Once the plan's probe job has ended, the last pass proves the node when it is that job's, or started later: someone may have run Probe now since |
 | Slurm: `drain` and `resume` take a node set of 1000 characters at most and answer 202 and one job. 409 for the whole call when one node is in a running job. `results` is `{}` until the end. A pack restarted during a job ends it `failed` with no result | Split long sets, leave busy nodes out, and read the state again when there is no result |
-| Slurm's pack refreshes its data every 30 s | After a job of the plan, its nodes are read only from data later than the end of that job |
+| Slurm's pack refreshes its data every 30 s, but not while jobs run or wait: 200 nodes can take minutes, and the wrapper gives a node up to 120 s | After a job of the plan, its nodes are read only from an `as_of` later than the `ended` of that job, both on the pack's clock. That time is kept in the database |
+| `GET slurm/api/jobs` gives the 50 newest jobs, or those of a host with `?host=`; a job keeps its `reason`, and its `started` is in whole seconds. Jobs are kept 7 days, then a 404 | Task 13 finds a job by host, and a drain by its signed reason, with no clock. A 404 in JSON is a job with no result |
+| A 404 in HTML is Apache's: the pack is not installed, or not where I ask | It is no answer from the pack. The reads alone take it for "not installed" |
 | slurmctld adds ` : <message>` to the reason of a drained node: "Not responding" when it loses it, "reboot complete" after some reboots (`set_node_reason`, 25.05). The "unexpectedly rebooted" branch, which replaces a reason, leaves out drained nodes | A node is still the plan's when its reason is the plan's, or starts with it followed by ` : ` |
 | The packs of `user_interface` limit failed logins by address, and BBUI's inventory reads come from the same address | After a refused login, the worker waits 5 minutes, or until the password file changes |
+| With #122 M2, a probe that could not check neither fails nor passes, and `uncheckedErrors` (`src/data/production.ts`) says from the host's events whether it holds the node | The return needs that rule too, and the events of such a host |
 | `lab/site/http/` answers in the packs' formats from a simulated world | The tests of the plans play the packs with it, inside the process |
 
 ## Global Constraints
@@ -70,16 +74,16 @@ Mine, to check while reading:
 - **The worker never changes power,** and never retries a node that failed.
 - **No free text in an audit line:** an id and a length.
 - **Shared SQL** on both engines, `STRICT` tables on SQLite, times in ms.
-- **No dead code:** no silence link, history table or purge in S5.
+- **No dead code:** no silence link, history table or purge in S5. S5a only reads the packs: the client's writes come with Task 11.
 - **Containers only,** `make` targets bare. One test file: `./devctl run pnpm vitest run <file>`; several files go under `flock /tmp/bbui-e2e.lock`.
 - A test that fails first for each behaviour, `make check` before every commit, conventional commits in English in my voice, no trailer, `git commit -F <file>`, never amended. The pull requests write "Refs #134"; only S5d closes it.
 
 ## Review Focus
 
 1. **BBUI is stopped in the middle of a drain, or never hears the answer.** Once back, it recognises what it did and does not drain twice, nor forget a node. Test: Task 13, "a stop between the call and its answer".
-2. **A plan is cancelled while its drain runs.** The nodes that get drained afterwards come back too. Test: Task 12, "a cancel during the drain".
+2. **A plan is cancelled while its drain or its start runs.** The nodes that get drained afterwards, and those already in maintenance, come back too. Tests: Task 12, "a cancel during the drain" and "a cancel during the start".
 3. **The service password is wrong or has been changed.** BBUI serves, says it once in the log and in `/status`, does not lock the packs' login, and goes on by itself once the file is right. Test: Task 3, "a refused login".
-4. **Two servers on one database.** One acts. If it is cut off while it calls a pack, it writes nothing afterwards. Test: Task 4, "a lease lost during a call".
+4. **Two servers on one database.** One acts. If it is cut off while it calls a pack, it writes nothing afterwards, and a server that was frozen calls no pack when it wakes. Tests: Task 4, "a lease lost during a call"; Task 11, "a server that was frozen".
 5. **A node goes silent or reboots during its maintenance.** It is still the plan's, and it comes back at the end if its probes pass. Test: Task 8, "a node that Slurm lost, or that rebooted".
 
 ## Files
@@ -158,29 +162,32 @@ export function isClear(facts: ClearFacts): boolean;
 
 ```ts
 // settings.ts, in LiveSettings
-service: { user: string; passwordFile: string } | null; // null without BBUI_SERVICE_PASSWORD_FILE
+service: { passwordFile: string } | null; // null without BBUI_SERVICE_PASSWORD_FILE
 
 // packs.ts
 export type WorkerPack = 'cluster' | 'supervision' | 'slurm';
-/** `silent`: no answer to act on, and why, in one line with no address and no password. */
-export type Answer<T> = { status: number; body: T } | { silent: string };
+/**
+ * `silent`: no answer to act on, and why, in one line with no address and no password. `notFound`: a
+ * 404 that is not the pack's.
+ */
+export type Answer<T> = { status: number; body: T } | { silent: string; notFound?: true };
 export type PackClient = {
   get<T>(pack: WorkerPack, path: string): Promise<Answer<T>>;
-  send<T>(method: 'POST' | 'DELETE', pack: WorkerPack, path: string, body: unknown): Promise<Answer<T>>;
   /** Why the account cannot be used, for /status; null while it can. */
   fault(): string | null;
 };
 export function createPackClient(deps: {
-  packsUrl: string; service: { user: string; passwordFile: string };
+  packsUrl: string; service: { passwordFile: string };
   fetch: typeof globalThis.fetch; readFile(path: string): string;
   now(): number; log(line: string): void; stop: AbortSignal;
 }): PackClient;
 ```
 
 - [ ] **Step 1: Write the failing tests:**
-  - settings: no `BBUI_SERVICE_PASSWORD_FILE` gives `service: null`; with it, the user is `bbui` unless `BBUI_SERVICE_USER` says otherwise; a user with a colon is refused, since Basic cannot carry it;
-  - a call goes to `<packsUrl>/slurm/api/hosts` with the Basic login and `redirect: 'manual'`, a write with `Content-Type: application/json`;
+  - settings: no `BBUI_SERVICE_PASSWORD_FILE` gives `service: null`;
+  - a call goes to `<packsUrl>/slurm/api/hosts` with the Basic login of `bbui` (`PLAN_USER`) and `redirect: 'manual'`;
   - 200, 202, 400, 404 and 409 are answers with their body; a timeout (10 s), a 3xx, a 429, a 5xx and a body that is not JSON are `silent`;
+  - a 404 in HTML is `silent` with `notFound`, one in JSON is an answer: the check of the body comes before the status;
   - "a refused login": a 401 is `silent`, `fault()` is `The packs refused the login of bbui.`, one line is logged, and no pack is asked again for 5 minutes. A new content of the file ends the wait at once. A 403 gives `bbui needs the operator level.`;
   - a file that cannot be read asks nothing, gives a fault that names the variable and the code (`ENOENT`), and is tried again at the next call;
   - neither the log nor `fault()` ever holds the password, nor its Base64 form.
@@ -239,8 +246,13 @@ export function createLease(deps: { repository: Repository; holder: string; now(
 **Interfaces:** Consumes `PackClient`, `AlertRules`. Produces
 
 ```ts
-/** `startedAt`: when the round began. `alerts`: false when Alertmanager did not answer in this round. */
-export type Seen = { snapshot: Omit<Snapshot, 'board'>; startedAt: number; alerts: boolean };
+/**
+ * `startedAt`: when the round began. `slurmAt`: the `as_of` of Slurm's nodes, in ms, null without one.
+ * `alerts`: false when Alertmanager did not answer in this round.
+ */
+export type Seen = {
+  snapshot: Omit<Snapshot, 'board'>; startedAt: number; slurmAt: number | null; alerts: boolean;
+};
 export type Reads = {
   read(): Promise<Seen>;
   /** By pack, the reads that gave nothing since the start. */
@@ -257,7 +269,7 @@ export function clearFactsOf(seen: Seen, host: string): ClearFacts | null;
 - [ ] **Step 1: Write the failing tests,** with the answers of `src/data/fixtures/`:
   - a round asks, side by side, `cluster/api/hosts`, the `api/summary` of Supervision and of Slurm, `supervision/api/hosts`, `slurm/api/hosts` and Alertmanager's `api/v2/alerts`, and nothing else;
   - a read that fails keeps its last answer, which turns stale after three refresh periods, so its hosts are not clear;
-  - a 404 of a summary means "not installed" from the second round in a row: the first leaves the pack as it was;
+  - a 404 of a summary, in JSON or not (`notFound`), means "not installed" from the second round in a row: the first leaves the pack as it was;
   - an alert whose host label is the one `config.json` names is on that host, and an ignored one on none;
   - a silenced alert and an inhibited one both give `alerting: true`; with Alertmanager silent, `alerts` is false;
   - a host missing from the federator's list gives null; one of a site without Supervision gives `supervision: null`; a node whose Slurm data is stale gives `slurm: 'unknown'`.
@@ -276,10 +288,8 @@ export function clearFactsOf(seen: Seen, host: string): ClearFacts | null;
 export type WorkerState = { leader: boolean; lastTick: number | null; fault: string | null };
 export type Worker = {
   start(): void;
-  /** Ticks now, as after a write that made a step due. Does nothing without the lease. */
-  wake(): void;
   state(): WorkerState;
-  /** Starts nothing more, waits 3 s at most for the call under way, gives the lease back. */
+  /** Starts nothing more, waits 3 s at most for the call under way, gives the lease back: 5 s in all. */
   stop(): Promise<void>;
 };
 /** A step of the tick. `seen` is the last round, null before the first. */
@@ -289,6 +299,7 @@ export function createWorker(deps: {
   now(): number; after(ms: number, run: () => void): () => void; log(line: string): void;
 }): Worker;
 /** claims.ts */
+/** How long the nodes of a claim are clear, in a row, and how much later than the claim their data is. */
 export const CLAIM_SETTLE_MS = 120_000;
 export function createClaimStep(deps: { lease: Lease; repository: Repository; now(): number; audit(line: string): void }): WorkerStep;
 ```
@@ -297,15 +308,17 @@ export function createClaimStep(deps: { lease: Lease; repository: Repository; no
   - the tick runs every 10 s, reads every third one, and two ticks never overlap; the lease is renewed every 10 s while a tick waits on a slow pack;
   - without the lease nothing is read. When the lease is lost, the tick under way stops at its next write, and the worker goes on trying to hold it;
   - a step that throws logs one line, and the other steps still run;
-  - claims: a claim whose nodes are all clear ends, with the entry `ended`, "Back in production", by `bbui`, one move of the revision, and the line `AUDIT user="bbui" pack="bbui" action="claim.end" hosts="c017" result="ok" job="" message="c-12"`;
-  - it does not end with one node of two clear, with an unknown node, with a node that left the inventory, in a round where Alertmanager did not answer, or on a round that began less than `CLAIM_SETTLE_MS` after it was taken;
+  - claims: a claim whose nodes were all clear in each round for `CLAIM_SETTLE_MS` ends, with the entry `ended`, "Back in production", by `bbui`, one move of the revision, and the line `AUDIT user="bbui" pack="bbui" action="claim.end" hosts="c017" result="ok" job="" message="c-12"`;
+  - it does not end with one node of two clear, with an unknown node, with a node that left the inventory, or in a round where Alertmanager did not answer; after any of these, the 2 minutes start again;
+  - "a long drain": a claim taken at 0, a drain of its node asked at 1 min whose job lasts 3 min, Slurm's `as_of` staying at 1 min meanwhile: the claim does not end at 2 min, nor after. The data counts from `CLAIM_SETTLE_MS` after the claim: `slurmAt` for a Slurm node, `startedAt` for another host;
+  - "Alertmanager restarts": a claim held by an alert alone, an empty list for 90 s, then the alert again: it does not end;
   - a claim released or taken over between the read and the write is left alone: the step reads the claims again in its transaction;
-  - `stop` during a call resolves within 3 s, and nothing is written after it;
+  - `stop` during a call resolves within 3 s, and within 5 s when the database does not answer the release either; nothing is written after it;
   - `main`: without a password file, one line on stderr, `bbui: BBUI_SERVICE_PASSWORD_FILE is not set: claims do not end by themselves`, and the server serves;
   - `/status` has `worker: { leader, last_tick, gaps_7d, fault }`, and `worker: null` with no service account; `/readyz` is 200 while the packs are down;
   - `/metrics` has `bbui_worker_leader`, `bbui_worker_last_tick_timestamp_seconds` and `bbui_pack_read_errors_total{pack="slurm"}`, and none of them without the account.
 - [ ] **Step 2: Run** each file. Expected: FAIL.
-- [ ] **Step 3: Implement.** In `serveLive`, `worker.stop()` runs beside `running.stop()`, both before `live.idle()` and `database.close()`: the whole stays under Docker's 10 s. The rules come from the rendered `config.json` (`alertRulesOf`), whose problems are logged once.
+- [ ] **Step 3: Implement.** In `serveLive`, `worker.stop()` runs beside `running.stop()`, both before `live.idle()` and `database.close()`: 5 s for the two, then 3 s and 1 s, under Docker's 10 s. The clear rounds of each claim are kept in memory: after a restart, the 2 minutes start again. The rules come from the rendered `config.json` (`alertRulesOf`), whose problems are logged once.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(worker): end the claims whose nodes are back`.
 
@@ -313,11 +326,11 @@ export function createClaimStep(deps: { lease: Lease; repository: Repository; no
 
 **Files:** `lab/users/users.yml`, `lab/users/bbui.password` (new), `lab/compose.yml`, `lab/tests/{store,worker}.test.ts` (the second new), `docker/db-image.sh`, `README.md`, `CLAUDE.md`.
 
-- [ ] **Step 1: Write the failing lab tests,** in `worker.test.ts`: `/status` says `leader: true` and `fault: null`; a claim on a host with a failed check stays, then ends by `bbui` once the check passes and its alert is gone. In `store.test.ts`, the GPU scenario no longer releases its claim by hand.
-- [ ] **Step 2: Run** `make lab-test`. Expected: FAIL.
-- [ ] **Step 3: Add the account** `bbui`, level `operator`, its password file and the two variables. The header of `users.yml` lists its lab password, as for the others. `db-image.sh` starts the image without the account, and checks the line and `/readyz`.
-- [ ] **Step 4: The README:** in "Live mode", the account, how to make its hash (`bbui hash-password`), the file and what BBUI does without it; the variables; `/status` and the metrics, with an example alert on `bbui_worker_last_tick_timestamp_seconds`; "Known limitations" and "Phase 2" lose the line on claims that do not end. CLAUDE.md: `server/worker/` in "Layout".
-- [ ] **Step 5: Run** `make check`, `make test-e2e`, `make test-e2e-image`, `make test-pg`, `make lab-test`. Expected: PASS.
+- [ ] **Step 1: Write the failing lab tests,** in `worker.test.ts`: `/status` says `leader: true` and `fault: null`; a claim on a host with a failed check stays. In `make lab-test-slow`, since it takes more than 2 minutes: it ends by `bbui` once the check passes and its alert is gone, and the GPU scenario ends its claim that way, no longer by hand.
+- [ ] **Step 2: Run** `make lab-test` and `make lab-test-slow`. Expected: FAIL.
+- [ ] **Step 3: Add the account** `bbui`, level `operator`, its password file and the variable. The header of `users.yml` lists its lab password, as for the others. `db-image.sh` starts the image without the account, and checks the line and `/readyz`.
+- [ ] **Step 4: The README:** in "Live mode", the account, whose name is always `bbui`, how to make its hash (`bbui hash-password`), the file and what BBUI does without it; when a claim ends, and that a Prometheus stopped for long lets its alerts expire in Alertmanager, so that a claim held by an alert alone ends; `/status` and the metrics, with an example alert on `bbui_worker_last_tick_timestamp_seconds`; "Known limitations" and "Phase 2" lose the line on claims that do not end. CLAUDE.md: `server/worker/` in "Layout".
+- [ ] **Step 5: Run** `make check`, `make test-e2e`, `make test-e2e-image`, `make test-pg`, `make lab-test`, `make lab-test-slow`. Expected: PASS.
 - [ ] **Step 6: Commit** `docs(worker): describe the service account`.
 
 ---
@@ -337,12 +350,23 @@ export type PlanMove =
   | { type: 'run'; step: PlanStep; late: number }
   | { type: 'wait'; step: 'drain' | 'start'; dueAt: number }
   | { type: 'expire' };
-/** What the worker does with the plan at `now`, or null. */
-export function nextMove(plan: StorePlan, now: number): PlanMove | null;
+/**
+ * What the worker does with the plan at `now`, or null. The start is late from its time or from
+ * `drainEnded`, the later of the two: a drain that ran past the start has missed nothing.
+ */
+export function nextMove(plan: StorePlan, now: number, drainEnded: number | null): PlanMove | null;
 export function startRefusal(plan: StorePlan): string | null;
 /** The plan as "Start now" leaves it. */
 export function startedNow(plan: StorePlan, now: number): Pick<StorePlan, 'state' | 'drainAt' | 'startsAt'>;
 export const NOT_STARTED = 'Not started before its end';
+/** What the last pass of a node says. `events`: Supervision's of the host, null while they are not read. */
+export interface PassFacts {
+  failed: number; passed: number; notChecked: readonly string[]; latched: boolean;
+  events: Parameters<typeof uncheckedErrors>[0]['events'] | null;
+  outSince: readonly (number | null)[]; now: number;
+}
+/** `PlanNode.passes`; null when only the events, not read yet, can tell. */
+export function passes(facts: PassFacts): boolean | null;
 
 // operations.ts: linkSilence leaves PlanOperations
 export interface PlanOperations { plan; cancelPlan; endPlan; startPlan(id: string): Awaitable<void> }
@@ -352,14 +376,15 @@ export interface SilenceLinkOperations { linkSilence }
 ```
 
 - [ ] **Step 1: Write the failing tests:**
-  - `nextMove`: a drain 14 minutes late runs, 15 too, 16 waits, with its `dueAt`; the same for a start whose drain ran; an end runs at any lateness, and gives it; a scheduled or waiting plan whose end has passed expires; a plan that returns has no move;
+  - `nextMove`: a drain 14 minutes late runs, 15 too, 16 waits, with its `dueAt`; the same for a start whose drain ran; an end runs at any lateness, and gives it; a scheduled or waiting plan whose end has passed expires; a plan that returns has no move. A start due at 04:00 whose drain ended at 04:40 runs at 04:54 and waits at 04:56;
+  - `passes`, a row each: nothing failed and one passed is true; one failed, a latched error, or nothing passed is false; a probe not checked with the events not read is null, with an error of this outage that names it false, with events that do not concern it true; with nothing left unchecked, the events are not needed;
   - `startRefusal`: null for `waiting` only, else `Plan p-3 is scheduled: only a waiting plan can be started.`; `cancelRefusal` takes `scheduled` and `waiting`, and says `only a scheduled or waiting plan can be cancelled.`;
   - `startedNow` moves the drain only when it has not run;
   - "a node that Slurm lost, or that rebooted": with the plan's reason followed by ` : Not responding`, then by ` : Not responding : reboot complete`, the node is still the plan's in `stepTargets` and `toResume`. `[bbui] <reason> (plan p-30, alice)` is not that of p-3;
   - `planOverlap` counts a waiting plan; the board keeps one whose end is 8 days old;
   - the contract, for both suites that run it: Start now is refused unless waiting; a plan that was missed is `waiting`, starts, and can be cancelled; its entry is `start now`, by the user.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/store/plans.test.ts`, then `src/sim/store.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `drainedByPlan` compares as "Read before writing" says, and the simulator no longer calls `ownReason` for it. In `planner.ts`, `startPlan(w, id, user)`, and `missPlan(w, id)`, which puts a plan in `waiting` as the worker would, for the harness and the Director. The label is `Not started`.
+- [ ] **Step 3: Implement.** `passes` is the rule that #122 M2 has put in `src/sim/planner.ts` (`passes`, `awaitsCheck`), moved here in a commit of its own; the planner calls it. `drainedByPlan` compares as "Read before writing" says, and the simulator no longer calls `ownReason` for it. In `planner.ts`, `startPlan(w, id, user)`, and `missPlan(w, id)`, which puts a plan in `waiting` as the worker would, for the harness and the Director. The label is `Not started`.
 - [ ] **Step 4: Run** the same, `src/sim/planner.test.ts` and `make test-e2e`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(store): a plan that was missed waits for a person`.
 
@@ -367,7 +392,7 @@ export interface SilenceLinkOperations { linkSilence }
 
 **Files:** Create `server/db/migrations/0005_plans.{sqlite,pg}.sql`. Modify `server/db/{migrations,repository}.ts`, their tests, `server/db/pg/repository.pg.ts`.
 
-- `plans`: `id` (a plain key, not an identity), `kind`, `reason`, `assignee`, `author`, `created_at`, `drain_at`, `starts_at`, `ends_at`, `state`, `cancelled_at`, `drain_ran`, `returning`, `step`, `step_at`.
+- `plans`: `id` (a number and a plain key, not an identity; `p-` is added in code, as for the entries), `kind`, `reason`, `assignee`, `author`, `created_at`, `drain_at`, `starts_at`, `ends_at`, `state`, `cancelled_at`, `drain_ran`, `returning`, `step`, `step_at`, `slurm_until`.
 - `plan_hosts`: `plan_id`, `position`, `host`, `drained`, `maintained`, `failed`, `held`, `job`, `note`; key `(plan_id, host)`.
 - `entries` gains `plan_id`, null but for a plan's entries.
 
@@ -378,6 +403,8 @@ export interface SilenceLinkOperations { linkSilence }
 export type StepName = 'drain' | 'start' | 'probe' | 'stop' | 'resume';
 export type PlanRow = StorePlan & {
   step: { name: StepName; at: number } | null;
+  /** When its last Slurm job ended, on the pack's clock, null before one: older data says nothing of its nodes. */
+  slurmUntil: number | null;
   /** By host: the pack's job under way, and why the host failed or was left, until the step's entry says it. */
   work: Map<string, { job: string | null; note: string | null }>;
 };
@@ -390,7 +417,7 @@ addPlan(plan: StorePlan): Promise<void>;
 savePlan(plan: PlanRow): Promise<void>;
 ```
 
-- [ ] **Step 1: Write the failing tests:** a plan reads back as it was written, its hosts in its order, on both engines; `savePlan` changes only its own hosts; `plans('live')` has a cancelled plan that returns, and not one that has come back; an entry of a plan reads back with its `plan`, one without has no such key; a plan of 5000 hosts goes in parts; `nextPlanId` is `p-1` on a new database.
+- [ ] **Step 1: Write the failing tests:** a plan reads back as it was written, `slurmUntil` included, its hosts in its order, on both engines; `savePlan` changes only its own hosts; `plans('live')` has a cancelled plan that returns, and not one that has come back; an entry of a plan reads back with its `plan`, one without has no such key; a plan of 5000 hosts goes in parts; `nextPlanId` is `p-1` on a new database, and `p-11` after ten plans.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run server/db/repository.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The id is needed before the insert, since `checkPlan` counts it in the length of the drain's reason. Writes run one at a time and no plan is deleted, so the highest plus one is free.
 - [ ] **Step 4: Run** the same, then `make test-pg`. Expected: PASS.
@@ -404,6 +431,7 @@ savePlan(plan: PlanRow): Promise<void>;
 - `ServerStore` gains `plan(who, input)`, `cancelPlan(who, id, reason)`, `endPlan(who, id, reason)` and `startPlan(who, id)`; each gives the `StorePlan`.
 - `createServerStore` takes `plans: { isRun: boolean; slurmNodes(authorization: string): Promise<ReadonlySet<string>> }`; `slurmNodes` rejects with `NoInventory` when Slurm does not answer.
 - `createStoreHttp` gives `StoreOperations & PlanOperations`.
+- `Worker` gains `wake(): void`: it ticks now, as after a write that made a step due, and does nothing without the lease.
 - `server/testing/packs.ts`: `playedPacks(world: World): typeof globalThis.fetch`, on the routes of `lab/site/http/`, with the switches `silence(pack)` and `loseAnswer(path)` for Tasks 11 to 13.
 
 | Route | Body | Answer |
@@ -414,42 +442,68 @@ savePlan(plan: PlanRow): Promise<void>;
 
 - [ ] **Step 1: Write the failing tests:** `planContract` over HTTP, on SQLite and on PostgreSQL; the board, the journal's `plan` filter and a host's record hold the plan and its entries; `POST /plans` with no service account is a 503, `BBUI runs no plan here: its service account is not set.`, and cancel and end still answer; a Drain only plan asks Slurm for its nodes with the writer's login, any other kind does not; the audit line is `plan.add`, `plan.cancel`, `plan.end` or `plan.start`, with `p-3, 9 characters`; a path such as `/plans/x/start` is a 404.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run server/http/store.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** A cancel sets `cancelled`, and `returning` when the drain ran or is under way. End now sets the end to now and `returning`. After each write that makes a step due, the route's `after` wakes the worker. Until Task 13, the harness's `miss` writes `waiting` through the repository; from then on it stops the worker and moves the clock.
+- [ ] **Step 3: Implement.** A cancel sets `cancelled`, and `returning` when the drain ran or a step is under way, which the worker closes first (Task 12). End now sets the end to now and `returning`. After each write that makes a step due, the route's `after` wakes the worker. Until Task 13, the harness's `miss` writes `waiting` through the repository; from then on it stops the worker and moves the clock.
 - [ ] **Step 4: Run** the same, then `make test-pg`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(server): serve the plans`.
 
 ### Task 11: the drain and the start
 
-**Files:** Create `server/worker/{nodes,plans}.ts` and their tests. Modify `server/main.ts`.
+**Files:** Create `server/worker/{nodes,plans}.ts` and their tests. Modify `server/worker/{packs,lease}.ts` and their tests, `server/main.ts`.
 
 **Interfaces:** Produces
 
 ```ts
+// packs.ts, in PackClient; `createPackClient` gains the dependency `mayWrite(): boolean`
+/** `silent`, and nothing sent, when `mayWrite` says no. */
+send<T>(method: 'POST' | 'DELETE', pack: WorkerPack, path: string, body: unknown): Promise<Answer<T>>;
+// lease.ts, in Lease
+/** Whether the last `hold` that succeeded is 30 s old at most, by the time of day: a monotonic clock may stop with the machine. */
+fresh(): boolean;
 // nodes.ts
-/** What the packs say now of the plan's hosts, or why they cannot be read. */
-export type Nodes = { nodeOf(host: string): PlanNode; isSlurm(host: string): boolean; busy: ReadonlySet<string> };
-export function readNodes(packs: PackClient, plan: PlanRow, slurmAfter: number | null): Promise<Nodes | { silent: string }>;
+/** What the packs say now of the plan's hosts. `silent`: those Supervision said nothing of, and why. */
+export type Nodes = {
+  nodeOf(host: string): PlanNode; isSlurm(host: string): boolean;
+  busy: ReadonlySet<string>; silent: ReadonlyMap<string, string>;
+};
+/** `silent` when Slurm does not answer, or Supervision for no host. */
+export function readNodes(packs: PackClient, plan: PlanRow): Promise<Nodes | { silent: string }>;
 // plans.ts
 export function createPlanStep(deps: { lease: Lease; repository: Repository; packs: PackClient; now(): number; audit(line: string): void }): WorkerStep;
 ```
 
-`readNodes` asks `slurm/api/hosts`, `slurm/api/jobs` and, for each host, `supervision/api/hosts/<host>`, 8 at a time. It is `silent` while Slurm's `as_of` is before `slurmAfter`, the end of the plan's last Slurm job. `passes` is true when the last pass is the plan's own probe (`probes.request_id`), with nothing failed and nothing latched.
+`readNodes` asks `slurm/api/hosts`, `slurm/api/jobs` and, for each host, `supervision/api/hosts/<host>`, 8 at a time. It is `silent` while Slurm's `as_of` is not later than `plan.slurmUntil`. `PlanNode.passes` is the shared `passes` (Task 8), on `fromSupervisionHost`; for a host with a probe not checked, it also asks `supervision/api/hosts/<host>/events`. With no answer there, the host is in `silent`: it never passes on events that were not read. With a 404 of the pack, it does not pass.
 
-Every step goes through the same four moves, one plan at a time, at most one pack call per node and per tick:
+Every step goes through the same four moves, one plan at a time. The nodes are read first: while the packs are silent, no step opens.
 
 1. **Open:** in `asLeader`, read the plan again. If `nextMove` or the return still wants the step, write `step` and `step_at`. Else stop here.
-2. **Call,** outside any transaction, for the targets with no `job`. Write each job id as soon as it is known.
+2. **Call,** outside any transaction, for the targets with no `job`. Write each job id as soon as it is known. Before each Slurm job, and before each group of 8 calls to Supervision, read the plan again: a cancel stops the calls that are left (Task 12).
 3. **Follow:** ask each job until it ends, a tick at a time.
-4. **Close:** in `asLeader`, record what the plan took, what failed and why, write the step's one entry with `noted`, clear `step`, move the revision.
+4. **Close:** in `asLeader`, record what the plan took, what failed and why, write the step's one entry with `noted`, set `slurm_until` to the `ended` of its last Slurm job (now, when the job has no result), clear `step`, move the revision.
+
+**A 409 of Slurm is for the whole call,** though one node was busy: a job may start between the read of `api/jobs` and the call. It fails no node by itself. Read the jobs again, fail the busy nodes ("already in a running job"), send the others; after three 409 in a tick, go on at the next one.
+
+**A drain or a start that is open when its 15 minutes pass** (`nextMove` gives the lateness). A job that the pack accepted is followed for as long as it runs. For the nodes without an answer:
+
+| What is known | What the worker does |
+|---|---|
+| One node at least took the step | It closes the step. The others have failed: "Supervision did not answer" |
+| None took it, and the packs were read since the last call | It clears `step`, and the plan is `waiting` |
+| None is known to have taken it, and the packs were not read since the last call | It leaves the step open until they are: a call whose answer was lost may have worked |
 
 - [ ] **Step 1: Write the failing tests,** on `playedPacks`, the world and the worker sharing one clock:
   - the drain takes the plan's Slurm nodes that nobody else holds; its entry is the one the simulator writes for the same plan (compare the two journals, but for ids and times);
   - the start puts every node in maintenance, signed; a Drain only plan starts with no maintenance and no entry;
   - a node drained by jdoe or already in maintenance is left, and the entry says so; a busy node fails with "already in a running job"; a 409 of Supervision fails that node alone; each goes no further;
   - a plan with no Slurm node drains nothing and still starts;
+  - "a job that starts meanwhile": a job on one node of 200 begins after the read of the jobs. The drain is sent again without it, 199 nodes are drained, one has failed;
+  - a start that 197 nodes took and 3 did not answer: at 15 minutes the plan is `running`, the 3 have failed. The same for a drain in two jobs whose second got no answer;
+  - a start whose only answers were lost is not `waiting` before Supervision has been read, and is `running` when it says the nodes are in maintenance;
+  - a drain whose job lasts 40 minutes, past the start: the start runs right after it;
+  - "a server that was frozen": the clock jumps 31 s between Open and the call. `send` is `silent`, no pack is asked, and the step goes on once `hold` has succeeded again;
+  - a write goes with `Content-Type: application/json`, and no log line has the password;
   - a set longer than 1000 characters goes in several jobs;
   - the start waits for the drain's job. A drain due at the same time as the start goes first.
-- [ ] **Step 2: Run** `./devctl run pnpm vitest run server/worker/plans.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run** `./devctl run pnpm vitest run server/worker/plans.test.ts`, then `packs.test.ts` and `lease.test.ts` beside it. Expected: FAIL.
 - [ ] **Step 3: Implement,** the rules from `src/store/plans.ts` only.
 - [ ] **Step 4: Run** the same. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(worker): drain the nodes of a plan and start its maintenance`.
@@ -458,15 +512,21 @@ Every step goes through the same four moves, one plan at a time, at most one pac
 
 **Files:** Modify `server/worker/plans.ts` and its test.
 
-The order: `probe` on the nodes in the plan's maintenance, `stop` (End maintenance) on those that pass, `resume` on those the plan still holds drained, then `finishOf`. A step with no node is skipped, with no entry.
+The order: `probe` on the nodes in the plan's maintenance, `stop` (End maintenance) on those that pass, `resume` on those the plan still holds drained, then `finishOf`. A step with no node is skipped, with no entry. Closing one opens the next in the same write, so a restart knows where the return is.
+
+**A node passes** when the plan's probe job has ended, its last pass is that job's (`probes.request_id`) or started at the job's `started` or later, and `PlanNode.passes` is true. A pass that ended more than 15 minutes ago is made again before `stop`.
+
+**A cancel while a step is open** (the plan is still `scheduled` until its start closes): no call is sent any more, the calls under way end, and the step closes as usual, except that the plan stays `cancelled`. `drained` and `maintained` are written by that close, and the return needs them. A node whose answer was lost is read first. Then the return runs.
 
 - [ ] **Step 1: Write the failing tests:**
   - each row of the table in the spec's section 7, the final state and the entries compared with the simulator's;
-  - "a cancel during the drain": the job goes on, then every node it drained is resumed;
+  - "a cancel during the drain": the job goes on, then every node it drained is resumed; a second job not sent yet never is;
+  - "a cancel during the start", after 16 nodes of 40: the calls stop, 16 nodes are in `maintained`, the plan is never `running`, and the 40 come back. The simulator's start is instant, so the contract cannot see this;
   - a cancelled plan is not `held`, but the nodes that did not come back are in its `held`;
   - a node that fails its probe stays drained and in maintenance, named in `held`; so does one with a latched error, and one whose probe has not ended after 15 minutes, with "its probe did not end in 15 minutes";
-  - a pass that is not the plan's own probe proves nothing;
-  - the resume waits for Slurm data later than the plan's last job: with a drain that has just ended and older data, the node is not forgotten;
+  - a pass older than the plan's probe proves nothing: a job that ends `failed` because the daemon restarted leaves the old pass, which was good, and the node is held. A Probe now of jdoe after the plan's counts;
+  - a node whose faulty probe was not checked is held; one whose events are not read waits, and comes back once they are and allow it;
+  - the resume waits for Slurm data later than the plan's last job: with a drain that has just ended and older data, the node is not forgotten, nor is it when BBUI restarts between the two and the plan is then cancelled;
   - a node that jdoe brought back or drained again is left, and counts as back; one that Supervision drained again is held;
   - a resume whose job ended with no result is judged on the state of the node.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run server/worker/plans.test.ts`. Expected: FAIL.
@@ -477,17 +537,23 @@ The order: `probe` on the nodes in the plan's maintenance, `stop` (End maintenan
 
 **Files:** Modify `server/worker/plans.ts` and its test, `server/testing/store.ts` (`miss` through the worker).
 
-A step found open at a tick, with no call of this process under way, was cut. It is picked up from what the packs say:
+A step found open at a tick, with no call of this process under way, was cut. It is picked up from what the packs say. For a cancelled plan's `drain` or `start`, nothing is sent: "any other" is left.
 
 | Step | A host with a job id | A host without one |
 |---|---|---|
-| `drain`, `resume` | Follow the job | A job of `slurm/api/jobs` by the service user, with the same action, on the host, started at `step_at` or later, is the plan's: follow it. Else judge the node: already as the step wants it is done, any other is sent |
+| `drain` | Follow the job | A job of `slurm/api/jobs?host=<host>` by `bbui` whose `reason` is the plan's signed reason: follow it. Else judge the node: already as the step wants it is done, any other is sent |
+| `resume` | Follow the job | The same, for a `resume` by `bbui` that `started` at `step_at` or later, less 60 s: a resume has no reason, and the job's times are in whole seconds. Else judge the node |
 | `start`, `stop` | None have one | `GET` the host: already as the step wants it is done, any other is sent |
-| `probe` | Follow the job | Probe again: a second pass harms nothing |
+| `probe` | Still running: follow it, its 15 minutes counted from now. Ended, or a 404: probe again, since that pass is from before the cut | Probe again: a second pass harms nothing |
+
+A job that is a 404 (they are kept 7 days) ended with no result: the node is judged on its state.
 
 - [ ] **Step 1: Write the failing tests:**
   - "a stop between the call and its answer", for each of the five steps: the worker is dropped after the call, a new one takes over, and the packs have been asked for one drain and one resume in all;
   - an answer lost on the way (`loseAnswer`) ends the same, with no restart;
+  - a drain asked in the same second as `step_at` is found, and so is one that 50 newer jobs of other hosts follow;
+  - BBUI down for 20 minutes during the plan's probe: a probe that ended meanwhile is made again, one that still runs is followed, and neither has failed for its length;
+  - a cut in the middle of a start, then a cancel: nothing more is put in maintenance, and what was comes back;
   - BBUI down from 03:58 to 05:12 with a drain due at 04:00: the plan is `waiting`, with one entry `not started` by `bbui`, "Not started: due at 2026-12-28 04:00 UTC, BBUI was down from 2026-12-28 03:58 to 2026-12-28 05:12 UTC", and no pack was called;
   - Slurm silent for 16 minutes: the same state, "…, Slurm did not answer";
   - Slurm silent for 10 minutes: the drain runs, once;
@@ -585,7 +651,7 @@ This part is planned to the task. The tests on the looks are written from the ap
 ## Before each pull request
 
 1. Merge `origin/main`.
-2. `make check`, `make test-e2e`, `make test-e2e-image`, `make test-pg`, `make lab-test`; S5b adds `make lab-test-slow`.
+2. `make check`, `make test-e2e`, `make test-e2e-image`, `make test-pg`, `make lab-test`, `make lab-test-slow`.
 3. `dist-server/bbui.js` contains no `react` and no simulator, and `make test-build` passes.
 4. A review of the whole branch, then Base BBUI's. For S5c, the pictures go to the maintainer.
 5. After the merge, rebuild the demo.

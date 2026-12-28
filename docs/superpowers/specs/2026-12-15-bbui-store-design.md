@@ -216,8 +216,7 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 | `BBUI_DATABASE_URL`, or `_FILE` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` | Or `postgresql://bbui@host/bbui`; the `_FILE` form reads it from a secret. Live mode does not start when it cannot open its database (maintainer, 2026-12-23): the line it prints says what to mount, and for which uid |
 | `BBUI_USERS_DIR` | `/etc/bluebanquise/webui` | Holds `users.yml` and `users.d/` |
 | `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where BBUI reads the packs, through Apache: the host list from S4 on, the rest with the worker, which calls them there too |
-| `BBUI_SERVICE_USER` | `bbui` | The worker's account |
-| `BBUI_SERVICE_PASSWORD_FILE` | none | Its password, as a secret. Without it live mode starts and says so (maintainer, 2026-12-28): no claim ends by itself, and a new plan is refused. A file that cannot be read, or a login that the packs refuse, does not stop it either: the worker says why and tries again |
+| `BBUI_SERVICE_PASSWORD_FILE` | none | The password of the worker's account, as a secret. The account is always `bbui`: the packs sign with the login, and the plans know their nodes by that name (corrected on 2026-12-28). Without it live mode starts and says so (maintainer, 2026-12-28): no claim ends by itself, and a new plan is refused. A file that cannot be read, or a login that the packs refuse, does not stop it either: the worker says why and tries again |
 | `BBUI_ALERTMANAGER_API` | `http://127.0.0.1:9093` | For the worker; the relay uses it too later |
 
 The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. Live mode refuses to start, with one clear line, when one of its required variables is missing or invalid. Demo mode reads none of them.
@@ -380,7 +379,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 ### 7. The worker
 
 **One leader** (my call). The worker runs inside the server, and only while it holds the lease: the `worker` row, on both engines (corrected on 2026-12-28: PostgreSQL was to have an advisory lock on a connection of its own, which can be lost during a call to a pack with nothing to tell the call).
-- A server takes the row when it is empty, or when its heartbeat is older than 60 s, and refreshes it every 10 s. A clean stop empties it, so the next server starts at once.
+- A server takes the row when it is empty, or when its heartbeat is older than 60 s, and refreshes it every 10 s. A clean stop empties it, so the next server starts at once. A server that has not refreshed the row for 30 s, frozen for instance, changes nothing on the packs until it has.
 - Every write of the worker checks in its own transaction that the row is still its own. A second container started on the same database by mistake serves the API, but its worker waits.
 
 `/metrics` and `/status` say which instance leads.
@@ -394,7 +393,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 2. **Claims** (#52): it ends a claim whose nodes are all clear (in production, with no alert firing), with its journal entry by `bbui`.
    - A node whose data is unknown is not clear.
    - A node no pack names is not clear either: a pack that stops answering never ends a claim. Neither does a round in which Alertmanager did not answer.
-   - The round must have begun at least 2 minutes after the claim was taken (added on 2026-12-28): a node someone takes and then drains reads as in production until the pack has refreshed its data.
+   - The nodes must have been clear in every round for 2 minutes, on data at least 2 minutes later than the claim (added on 2026-12-28). For a Slurm node, that is the pack's `as_of`: a node someone takes and then drains reads as in production until the pack has read Slurm again, which it does not do during a job. An Alertmanager that has just restarted has no alert until Prometheus sends them again, a minute later by default.
 3. **Silence links** (#52), with #265: it expires, through Alertmanager, a linked silence once the last of its nodes has left maintenance, with its journal entry.
 4. **Plans** (#52, section 9): it runs the steps that are due. The catch-up rule follows.
 5. **Purge,** once a day (section 10), with S7.
@@ -402,7 +401,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 **What a plan takes out, it brings back** (maintainer). For each node, the plan records what it did itself: drained it, put it in maintenance, or nothing, because the node was already drained or in maintenance before the plan (#52 leaves those alone). Every way a plan can finish runs **the return** on the nodes it took out, and only on them:
 
 - a node the plan drained only gets Resume;
-- a node the plan put in maintenance gets Probe now, then End maintenance if its checks pass with no latched error, then Resume once that job ends.
+- a node the plan put in maintenance gets Probe now, then End maintenance if its checks pass with no latched error, then Resume once that job ends. A probe that could not check does not pass by itself: the rule of the host's page (#122) says whether it holds the node.
 
 A node whose probe fails stays in maintenance and drained, and shows in Now, as #52 decided.
 
@@ -412,7 +411,7 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 |---|---|---|---|
 | Its end comes | `running`, at `ends_at` | The return, however late (below) | `ended`, or `held` naming the nodes that did not come back and those a step failed on |
 | End now | `running`, before its end has run | The return, at once | The same |
-| Cancel | `scheduled`, before or after its drain | The return on the nodes already drained; nothing when there are none | `cancelled` |
+| Cancel | `scheduled`, before or after its drain | The return on the nodes already drained; nothing when there are none. During the drain or the start, the calls that are left are not sent, and the return waits for those under way | `cancelled` |
 | Cancel | `waiting` | The same | `cancelled` |
 | Its end passes while `waiting` | At `ends_at` | The same, by the worker, with the reason "Not started before its end" | `cancelled` |
 
@@ -421,14 +420,14 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 
 **Missed plan steps** (maintainer):
 - **The end always runs, however late:** the return above. Its journal entry says how late it ran when that is more than one tick.
-- **The drain and the start run when they are at most 15 minutes late.** Beyond that, the plan goes to `waiting`, with a journal entry by `bbui`: "Not started: due at 2026-12-28 04:00 UTC, BBUI was down from 2026-12-28 03:58 to 2026-12-28 05:12 UTC", or "…, Slurm did not answer". The times are in UTC: the server knows no reader's zone.
+- **The drain and the start run when they are at most 15 minutes late.** The start counts from the end of the drain when that comes after its time. Beyond that, when no node took the step, the plan goes to `waiting`, with a journal entry by `bbui`: "Not started: due at 2026-12-28 04:00 UTC, BBUI was down from 2026-12-28 03:58 to 2026-12-28 05:12 UTC", or "…, Slurm did not answer". The times are in UTC: the server knows no reader's zone.
 - **A waiting plan** shows in Planned and in Now. An operator chooses "Start now" (`POST /plans/<id>/start`), which runs the late steps at once and keeps the planned end, or Cancel. It holds its nodes until then: no other plan can take them.
 - **A plan whose drain ran but whose start of maintenance was missed** is waiting too, with its nodes drained. Cancel brings them back.
 
 **A step's result.** Slurm takes a node set and gives one job; Supervision takes one node per call. The worker writes that a step begins, calls the packs outside any transaction, records the job ids, follows the jobs, then writes the result. A stop in the middle, or an answer that is lost, is picked up from what the packs say: the pack's jobs, and the plan's signed reason on the node.
-- **A pack that does not answer** has refused nothing (added on 2026-12-28): a timeout, a 5xx or a refused login leaves the step due, and the worker tries again at each read, for the 15 minutes above. The return is tried for as long as it takes.
-- **A node that fails.** When the pack refuses the call or the job fails for a node, the worker records the failure on that node and goes no further with it. The other nodes go on. The plan names the node in `held` when it finishes (my call). The worker does not try again on its own.
-- **What proves a node.** At the return, only the pass of the plan's own probe counts, whatever the age of the rest. A probe that has not ended after 15 minutes failed.
+- **A pack that does not answer** has refused nothing (added on 2026-12-28): a timeout, a 5xx or a refused login leaves the step due, and the worker tries again at each read, for the 15 minutes above. If some nodes took the step by then, the plan goes on with them and the others have failed; if none did, it is `waiting`. The return is tried for as long as it takes.
+- **A node that fails.** When the pack refuses the call or the job fails for a node, the worker records the failure on that node and goes no further with it. A 409 of Slurm is for the whole call: the busy nodes have failed, and the others are sent again. The other nodes go on. The plan names the node in `held` when it finishes (my call). The worker does not try again on its own.
+- **What proves a node.** At the return, only the pass of the plan's own probe counts, or a later one. A probe that has not ended after 15 minutes failed.
 - **A node that Slurm lost, or that rebooted.** slurmctld adds " : Not responding" or " : reboot complete" after the reason of the drain. The node is still the plan's.
 
 **Gaps.** When the worker takes the lock and the last heartbeat is older than three ticks, it records a gap from that heartbeat to now. With S7, the history and stats answers include the gaps of their window, so a screen can say "BBUI was not running from 03:58 to 05:12" instead of showing a hole as calm.
