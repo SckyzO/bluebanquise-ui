@@ -111,14 +111,63 @@ describe('after a failure', () => {
     });
   }
 
-  it('is 15 min for the 5 min 30 that follow the next answer', () => {
+  it('is 15 min and the length of the outage for the 5 min 30 that follow the next answer', () => {
     const site = setup();
     answered(site, HOUR);
     expect(failed(site, 4)).toEqual([40, 70, 100, 130]);
     const reaches = answered(site, HOUR);
     expect(reaches[0]).toBe(135);
-    expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 5]));
+    expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 125 + 5]));
     expect(new Set(reaches.slice(66))).toEqual(new Set([15]));
+  });
+
+  it('is an hour and 15 min at most, however long the outage', () => {
+    const site = setup();
+    answered(site, HOUR);
+    failed(site, 8 * 120);
+    const reaches = answered(site, HOUR);
+    expect(reaches[0]).toBe(8 * 3_600 + 15);
+    expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 3_600 + 5]));
+    expect(new Set(reaches.slice(66))).toEqual(new Set([15]));
+  });
+
+  it('takes the longer of two outages, the second in the time of the first', () => {
+    const site = setup();
+    answered(site, HOUR);
+    failed(site, 20);
+    answered(site, 5 * MINUTE);
+    failed(site, 2);
+    // The time starts again.
+    const reaches = answered(site, HOUR);
+    expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 605 + 5]));
+    expect(reaches[66]).toBe(15);
+    failed(site, 2);
+    expect(answered(site, 10 * SECOND)[1]).toBe(WIDE + 65 + 5);
+  });
+
+  it('takes the second one when it is longer, and lasts beyond the time of the first', () => {
+    const site = setup();
+    answered(site, HOUR);
+    failed(site, 2);
+    answered(site, MINUTE);
+    failed(site, 20);
+    expect(answered(site, 10 * SECOND)[1]).toBe(WIDE + 605 + 5);
+  });
+
+  it('gives once the lines of an outage of 25 min, the oldest too', () => {
+    const site = setup();
+    answered(site, HOUR);
+    const before = line('before', HOUR - 14 * MINUTE);
+    site.round([before]);
+    failed(site, 50);
+    const after = line('after', HOUR + 25 * MINUTE);
+    expect(site.round([after]).added).toEqual(['after']);
+    site.pass(5 * MINUTE);
+    const first = line('first', HOUR + SECOND);
+    for (const added of [['first'], []]) {
+      expect(site.round([before, first, after]).added).toEqual(added);
+      site.pass(5 * SECOND);
+    }
   });
 
   it('gives a line that comes late once', () => {
@@ -159,8 +208,8 @@ describe('after a failure', () => {
     answered(site, HOUR);
     failed(site, 1);
     answered(site, MINUTE);
-    expect(failed(site, 4)).toEqual([WIDE + 30, WIDE + 60, 100, 130]);
-    expect(answered(site, 10 * SECOND)).toEqual([135, WIDE + 5]);
+    expect(failed(site, 4)).toEqual([WIDE + 35 + 30, WIDE + 35 + 60, 100, 130]);
+    expect(answered(site, 10 * SECOND)).toEqual([135, WIDE + 125 + 5]);
   });
 
   it('is the same after an answer that took more than 5 s', () => {
@@ -222,7 +271,7 @@ describe('the new lines', () => {
     expect(round(next).added).toEqual([]);
   });
 
-  it('are none of those from before the 15 min', () => {
+  it('are none of those from before the 15 min, with no outage', () => {
     const { round } = setup();
     round([line('a', 0)]);
     round([line('b', 16 * MINUTE)]);
@@ -327,7 +376,7 @@ describe('hours of rounds that wait, fail and stop for a time', () => {
       const lost = new Set(missed.map((l) => l.id));
       kept = kept.filter((l) => !lost.has(l.id) && l.ts > now - DAY / 24 - DAY / 12);
     }
-    expect(most).toBeLessThanOrEqual(15 * 60 + 1);
+    expect(most).toBeLessThanOrEqual(75 * 60 + 1);
     return { given: given.size, mores };
   }
 

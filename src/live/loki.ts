@@ -15,7 +15,7 @@ import type { Clock } from './clock';
 import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
-import { createOverlap, duration, RESENT_MS } from './overlap';
+import { createOverlap, duration, LATEST_MS } from './overlap';
 import { createPoller, RETRY_MS } from './poller';
 
 const NAME = 'Loki';
@@ -158,8 +158,9 @@ export function createLoki({
           async () => {
             const from = dayNow();
             const { askedAt, answeredAt } = from;
-            // Loki may be down and back between two questions, and nothing would say so.
-            const reachMs = answeredAt === null ? DAY_MS : askedAt - answeredAt + RESENT_MS;
+            // Always as far as after an outage: one can fall between two questions, and nothing would
+            // say so.
+            const reachMs = answeredAt === null ? DAY_MS : askedAt - answeredAt + LATEST_MS;
             const params = {
               query: auditQuery(logs),
               since: duration(Math.min(reachMs, DAY_MS)),

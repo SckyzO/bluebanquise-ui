@@ -507,6 +507,52 @@ describe('tail', () => {
     }
   );
 
+  it('gives once the lines of an outage of 25 min that Alloy sends 5 min after it', async () => {
+    const { write, answer } = store();
+    let loki: (asked: Asked) => unknown = answer;
+    const { follow, asked, texts } = followed((q) => loki(q));
+    follow();
+    await pass(60 * MINUTE);
+    write('before');
+    await pass(5 * SECOND);
+    loki = down;
+    await pass(25 * MINUTE);
+    loki = answer;
+    await pass(5 * MINUTE);
+    write('first', START + 60 * MINUTE + 6 * SECOND);
+    write('last', START + 85 * MINUTE);
+    await pass(60 * MINUTE);
+    expect(texts()).toEqual(['before', 'first', 'last']);
+    expect(asked.at(-1)!.query.since).toBe('15s');
+  });
+
+  it('is answered again after an outage of 8 h by a Loki that then fails above 1 h', async () => {
+    const { write, answer } = store();
+    let loki: (asked: Asked) => unknown = answer;
+    const { follow, asked, texts } = followed((q) => loki(q));
+    follow();
+    await pass(2 * 60 * MINUTE);
+    loki = down;
+    await pass(8 * 60 * MINUTE);
+    // The 8 h are answered once.
+    let isFirst = true;
+    loki = (q) => {
+      if (parseInt(q.query.since!) > 3600 && !isFirst) return down();
+      isFirst = false;
+      return answer(q);
+    };
+    await pass(MINUTE);
+    const count = asked.length;
+    for (let i = 0; i < 20; i++) {
+      write(`line ${i}`);
+      await pass(2 * MINUTE);
+      expect(texts().at(-1)).toBe(`line ${i}`);
+    }
+    const sinces = asked.slice(count).map(({ query }) => parseInt(query.since!));
+    // 1 h 15, and the time of the one question that failed before.
+    expect(Math.max(...sinces)).toBeLessThanOrEqual(75 * 60 + 70);
+  });
+
   it('is answered again by a Loki that fails on long windows, after a night hidden', async () => {
     const { write, answer } = store();
     let first = true;
@@ -934,7 +980,7 @@ describe('audit', () => {
     };
   }
 
-  it('asks for the lines of a day, then from 15 min before the last answered one', async () => {
+  it('asks for the lines of a day, then from 1 h 15 before the last answered one', async () => {
     const { read, write, asked } = audited();
     write('old', START - DAY - MINUTE);
     write('a', START - HOUR);
@@ -945,7 +991,7 @@ describe('audit', () => {
     const query = '{job="syslog", app=~"bluebanquise-.*-api"} |= "AUDIT"';
     expect(asked).toEqual([
       { path: LINES, query: { query, since: FIRST, limit: '1000' } },
-      { path: LINES, query: { query, since: '930s', limit: '1000' } },
+      { path: LINES, query: { query, since: '4530s', limit: '1000' } },
     ]);
   });
 
@@ -976,7 +1022,7 @@ describe('audit', () => {
     expect((await read()).texts).toEqual(['b']);
     await pass(HOUR);
     expect((await read()).texts).toEqual([]);
-    expect(sinces()).toEqual([FIRST, '6300s', FIRST]);
+    expect(sinces()).toEqual([FIRST, '9900s', FIRST]);
   });
 
   it('asks for a day at most', async () => {
@@ -999,7 +1045,7 @@ describe('audit', () => {
     fail(false);
     await pass(30 * SECOND);
     expect((await read()).texts).toEqual(['a']);
-    expect(sinces()).toEqual([FIRST, '930s', '960s']);
+    expect(sinces()).toEqual([FIRST, '4530s', '4560s']);
   });
 
   it.each([MINUTE, 5 * MINUTE])(
@@ -1027,9 +1073,30 @@ describe('audit', () => {
       write('drain', written);
       expect(await every30s(30 * SECOND)).toEqual(['before', 'drain']);
       expect(await every30s(HOUR - 10 * MINUTE)).toEqual(['before', 'drain']);
-      expect(sinces().at(-1)).toBe('930s');
+      expect(sinces().at(-1)).toBe('4530s');
     }
   );
+
+  it('gives once an action of an outage of 25 min, resent 5 min after it', async () => {
+    const { read, write, fail } = audited();
+    write('before', START - HOUR);
+    await read();
+    fail(true);
+    for (let i = 0; i < 50; i++) {
+      await pass(30 * SECOND);
+      await expect(read()).rejects.toThrow(DOWN);
+    }
+    fail(false);
+    for (let i = 0; i < 10; i++) {
+      await pass(30 * SECOND);
+      expect((await read()).texts).toEqual(['before']);
+    }
+    write('drain', START + SECOND);
+    for (let i = 0; i < 2; i++) {
+      await pass(30 * SECOND);
+      expect((await read()).texts).toEqual(['before', 'drain']);
+    }
+  });
 
   it('gives an action that comes late after an outage between two questions', async () => {
     const { read, write } = audited();

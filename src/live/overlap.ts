@@ -5,10 +5,15 @@ import type { Clock } from './clock';
 /** How late a line may reach Loki, after its own time, and still be read. */
 const OVERLAP_MS = 10_000;
 /**
- * The same once Loki was down. Alloy sends again what Loki did not take, and gives a batch up after
- * ten tries (`max_backoff_retries`), in about ten minutes.
+ * The same once Loki was down, beside the length of the outage. Alloy sends again what Loki did not
+ * take, and gives a batch up after ten tries (`max_backoff_retries`), in about ten minutes. The
+ * batches that wait behind it can be as old as the outage.
  */
-export const RESENT_MS = 900_000;
+const RESENT_MS = 900_000;
+/** The length of an outage that counts at most. */
+const OUTAGE_MAX_MS = 3_600_000;
+/** How late a line can come at most, after any outage. */
+export const LATEST_MS = RESENT_MS + OUTAGE_MAX_MS;
 /** For how long after Loki is back: Alloy waits 5 min at most between two (`max_backoff_period`). */
 const WIDE_MS = 330_000;
 /** `since` counts from when Loki reads it: a question longer out than that may have missed lines. */
@@ -47,6 +52,8 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
   let failures = 0;
   /** Until when lines may come from before a failure. */
   let wideUntil = -Infinity;
+  /** How late they may be until then. */
+  let wideMs = RESENT_MS;
   /** The time of each line given that a round can bring back, by its id. */
   const given = new Map<string, number>();
   /** By Loki's clock: what is older was given, or is not to be. */
@@ -58,7 +65,7 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
       const startedAt = clock.now();
       // Not for ever: a Loki that fails may do so on long windows.
       const isWide = startedAt < wideUntil && failures < 2;
-      const from = Math.max(firstAt, lastAt - (isWide ? RESENT_MS : OVERLAP_MS));
+      const from = Math.max(firstAt, lastAt - (isWide ? wideMs : OVERLAP_MS));
       const answers: (readonly Dated[])[] = [];
       let leftAt = startedAt;
       let isSlow = false;
@@ -87,6 +94,17 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           const fresh = answers.flat().filter((line) => !isOld(line));
           for (const { id, ts } of fresh) given.set(id, ts);
 
+          // A second outage in the time of the first one takes the longer of the two lengths. A slow
+          // answer to a wide round does not make the next ones wide in turn.
+          if (failures > 0) {
+            wideMs = Math.max(wideMs, RESENT_MS + Math.min(now - lastAt, OUTAGE_MAX_MS));
+          } else if (now >= wideUntil) wideMs = RESENT_MS;
+          if (failures > 0 || (isSlow && !isWide)) wideUntil = now + WIDE_MS;
+          if (isBack) {
+            wideUntil = -Infinity;
+            firstAt = startedAt - OVERLAP_MS;
+          }
+
           // Loki gives no line from after its own time: when the round began, that was the time of
           // the newest one at least, less what the round took. And one question gives the newest
           // lines alone, so none from before as many as it holds.
@@ -94,15 +112,9 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           const [newest = -Infinity] = times;
           const last = answers.length === 1 ? times[LOG_QUERY_LIMIT - 1] : undefined;
           const tookMs = Math.max(0, now - startedAt);
-          floor = Math.max(floor, newest - tookMs - RESENT_MS, last ?? -Infinity);
+          floor = Math.max(floor, newest - tookMs - wideMs, last ?? -Infinity);
           for (const [id, ts] of given) if (ts < floor) given.delete(id);
 
-          // A slow answer to a wide round does not make the next ones wide in turn.
-          if (failures > 0 || (isSlow && !isWide)) wideUntil = now + WIDE_MS;
-          if (isBack) {
-            wideUntil = -Infinity;
-            firstAt = startedAt - OVERLAP_MS;
-          }
           failures = 0;
           lastAt = startedAt;
           return { added: new Set(fresh.map(({ id }) => id)), more };
