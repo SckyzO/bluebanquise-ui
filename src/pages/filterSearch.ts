@@ -3,18 +3,19 @@ import type { FilterPage } from '../app/savedFilters';
 import { alertFilterFromParams, alertFilterToParams } from './alerts/filterParams';
 import { ruleChipOf } from './alerts/ruleRows';
 import { statesParam } from '../app/watchList';
-import { fold, NODESET_TEXT_MAX } from '../data/nodeset';
+import { fold } from '../data/nodeset';
 import { parseNodesParam, parseStates } from './hosts/hostRows';
 import { logFiltersFromParams, logFiltersToParams } from './logs/filterParams';
 
 // The node set of a Hosts link, folded; none when the page would ignore it (it does not parse or is
 // too long). It keeps the hosts that are not in the inventory: without them, a set that has no other
-// would be no filter. One that folds into a text too long to open again stays as it is written.
+// would be no filter. One whose folded text would not open again, being too long, stays as it is
+// written.
 function foldedNodes(param: string | null): string | null {
   const names = parseNodesParam(param);
   if (names === null) return null;
   const folded = fold(names);
-  return folded.length <= NODESET_TEXT_MAX ? folded : param;
+  return parseNodesParam(folded) === null ? param : folded;
 }
 
 /**

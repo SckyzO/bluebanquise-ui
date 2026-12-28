@@ -58,6 +58,11 @@ describe('pageSearch', () => {
     const nodes = 'r[001-600]x';
     const saved = pageSearch('hosts', new URLSearchParams({ nodes }), '1h');
     expect(new URLSearchParams(saved).get('nodes')).toBe(nodes);
+    // Two ranges that fold into one whose names are too many characters.
+    const long = 'p'.repeat(500);
+    const ranges = `${long}[001-200],${long}[201-400]`;
+    const kept = pageSearch('hosts', new URLSearchParams({ nodes: ranges }), '1h');
+    expect(new URLSearchParams(kept).get('nodes')).toBe(ranges);
   });
 
   it('a Logs filter holds the range in effect, the default one too', () => {
