@@ -34,7 +34,7 @@ import { TypedCount } from '../TypedCount';
 import { CopyButton, InventoryLines, type LinesBlock } from './InventoryLines';
 import { PackProbeFields } from './PackProbeFields';
 import { StepTitle } from './StepTitle';
-import { WhereFields, type Where } from './WhereFields';
+import { WhereFields, type PendingGroup, type Where } from './WhereFields';
 
 /** What the panel opens with. With `hosts`, it opens on "Some hosts". */
 export type ProbeDraft = { probe: string; args: string; hosts: string[] | null };
@@ -121,6 +121,7 @@ export function AddProbePanel({
     name: null,
     typed: '',
   }));
+  const [pending, setPending] = useState<PendingGroup | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   // The count was typed for the form as it was: any other change asks it again.
   const change = (part: Partial<Form>) => {
@@ -200,9 +201,16 @@ export function AddProbePanel({
     }
   }
 
-  const asksCount = complete && waiting === null && reached.length > TYPED_COUNT_ABOVE;
-  const ready =
-    complete && waiting === null && (!asksCount || form.typed.trim() === String(reached.length));
+  // Why there are no lines yet, but for the count.
+  let held: string | null;
+  if (pending !== null) {
+    held = pending.refused
+      ? 'Correct the groups to see the lines.'
+      : `Press Enter to add ${pending.text}, or clear the field, to see the lines.`;
+  } else if (!complete) held = 'Fill in the probe and where it goes to see the lines.';
+  else held = waiting;
+  const asksCount = held === null && reached.length > TYPED_COUNT_ABOVE;
+  const ready = held === null && (!asksCount || form.typed.trim() === String(reached.length));
   const several = chosen.length > 1;
   const pieces = ready ? chosen.map((c) => probePiece(entry, c.name, c.block)) : [];
   const blocks: LinesBlock[] = pieces.map((piece, i) => ({
@@ -242,13 +250,21 @@ export function AddProbePanel({
               />
               <WhereFields
                 where={where}
-                onWhere={(where) => change({ where })}
+                onWhere={(where) => {
+                  change({ where });
+                  // The field goes, with what was typed in it.
+                  setPending(null);
+                }}
                 groups={{
                   value: form.groups,
                   known: site.map((g) => g.name),
                   accepts: (group) => NAME.test(group) || site.some((g) => g.name === group),
                   invalid: GROUP_REFUSED,
                   onChange: (groups) => change({ groups }),
+                  onPending: (now) =>
+                    setPending((was) =>
+                      was?.text === now?.text && was?.refused === now?.refused ? was : now
+                    ),
                 }}
                 hosts={{
                   value: form.hosts,
@@ -281,10 +297,8 @@ export function AddProbePanel({
               </div>
               <div className="flex flex-col gap-3">
                 <StepTitle n={4} title="Add it to the inventory" />
-                {!(complete && waiting === null) && (
-                  <p className="text-sm text-(--color-text-secondary)">
-                    {complete ? waiting : 'Fill in the probe and where it goes to see the lines.'}
-                  </p>
+                {held !== null && (
+                  <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{held}</p>
                 )}
                 {asksCount && (
                   <TypedCount

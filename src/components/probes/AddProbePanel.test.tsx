@@ -239,7 +239,67 @@ describe('a probe of the pack on a group', () => {
     expect(groupsField()).toHaveAccessibleDescription(
       /^Only letters, digits, _ - and \. in the name of a group\./
     );
-    expect(panel()).toHaveTextContent(FILL_IN);
+    expect(panel()).toHaveTextContent('Correct the groups to see the lines.');
+  });
+
+  it('holds the lines back while a group is typed and not entered', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    addGroup('fn_login');
+    expect(blocks()).toHaveLength(1);
+    type(groupsField(), 'fn_service');
+    expect(panel()).toHaveTextContent(
+      'Press Enter to add fn_service, or clear the field, to see the lines.'
+    );
+    expect(groupsField()).toHaveAccessibleDescription(/^Press Enter or comma to add a tag\./);
+    expect(blocks()).toEqual([]);
+    expect(button('Copy the lines')).toBeDisabled();
+    expect(button('Copy the whole block')).toBeDisabled();
+    type(groupsField(), '');
+    expect(blocks()).toHaveLength(1);
+    type(groupsField(), 'fn_service');
+    fireEvent.keyDown(groupsField(), { key: 'Enter' });
+    expect(blocks()).toHaveLength(2);
+    // One that is there already only leaves the field.
+    addGroup('fn_service');
+    expect(groupsField()).toHaveValue('');
+    expect(blocks()).toHaveLength(2);
+  });
+
+  it('holds the lines back while a group is refused', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    addGroup('fn_login');
+    addGroup('a/b');
+    expect(panel()).toHaveTextContent('Correct the groups to see the lines.');
+    expect(blocks()).toEqual([]);
+    expect(button('Copy the lines')).toBeDisabled();
+    expect(button('Copy the whole block')).toBeDisabled();
+    type(groupsField(), '');
+    expect(blocks()).toHaveLength(1);
+  });
+
+  it('holds them back too for a group refused in a paste, which leaves the field empty', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    fireEvent.paste(groupsField(), { clipboardData: { getData: () => 'fn_login,a/b' } });
+    expect(groupsField()).toHaveValue('');
+    expect(groupsField()).toBeInvalid();
+    expect(panel()).toHaveTextContent('Correct the groups to see the lines.');
+    fireEvent.keyDown(groupsField(), { key: 'Tab' });
+    expect(blocks()).toEqual([]);
+    addGroup('fn_service');
+    expect(blocks()).toHaveLength(2);
+  });
+
+  it('has nothing pending once a suggestion is picked, or on the way back to Groups', async () => {
+    await renderPanel({ probe: 'check_bmc' });
+    type(groupsField(), 'log');
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'fn_login' }));
+    expect(groupsField()).toHaveValue('');
+    expect(blocks()).toHaveLength(1);
+    type(groupsField(), 'fn_ser');
+    fireEvent.click(screen.getByRole('radio', { name: 'Some hosts' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Groups' }));
+    expect(groupsField()).toHaveValue('');
+    expect(blocks()).toHaveLength(1);
   });
 
   it('refuses a template, then a quote for a probe that runs on the host', async () => {

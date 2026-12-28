@@ -1,5 +1,5 @@
 import { AlertBanner, Button, Input, SegmentedControl, TagInput } from '@sckyzo/cosmos-react';
-import { useRef } from 'react';
+import { useLayoutEffect, useReducer, useRef } from 'react';
 import { focusHeading } from '../../app/focus';
 import { MonoNames } from './InventoryLines';
 import { StepTitle } from './StepTitle';
@@ -10,6 +10,63 @@ const WHERE: { value: Where; label: string }[] = [
   { value: 'groups', label: 'Groups' },
   { value: 'hosts', label: 'Some hosts' },
 ];
+
+type GroupsProps = {
+  value: string[];
+  /** The groups the site is known to have. */
+  known: string[];
+  accepts(name: string): boolean;
+  invalid: string;
+  onChange(groups: string[]): void;
+  /** Hears of the text that is in the field and in no group yet. */
+  onPending(pending: PendingGroup | null): void;
+};
+
+/** A group typed and not entered, or refused: then its text may be gone, after a paste. */
+export type PendingGroup = { text: string; refused: boolean };
+
+function GroupsField({ value, known, accepts, invalid, onChange, onPending }: GroupsProps) {
+  const field = useRef<HTMLInputElement>(null);
+  const pasted = useRef(false);
+  // The groups as a paste left them, when one of its names was refused.
+  const refusedAt = useRef<string[] | null>(null);
+  // TagInput keeps what is typed to itself. Each event that may change it renders this too, in the
+  // same commit, and the effect reads the field as it is then.
+  const [, look] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    const text = field.current!.value.trim();
+    const failing = field.current!.getAttribute('aria-invalid') === 'true';
+    if (text !== '' || !failing) refusedAt.current = null;
+    else if (pasted.current) refusedAt.current = value;
+    pasted.current = false;
+    // TagInput keeps the error of a paste until something is typed: another group ends it here.
+    const refused = failing && (text !== '' || refusedAt.current === value);
+    onPending(text === '' && !refused ? null : { text, refused });
+  });
+  return (
+    <div
+      onChange={look}
+      onKeyDown={look}
+      onMouseDown={look}
+      onPaste={() => {
+        pasted.current = true;
+        look();
+      }}
+    >
+      <TagInput
+        ref={field}
+        label="Groups"
+        // The tags and what is typed, not the label nor the text under the field.
+        className="[&_bdi]:font-mono [&_input]:font-mono"
+        value={value}
+        suggestions={known}
+        validate={accepts}
+        invalidMessage={invalid}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
 
 /** Step 2: the groups, or some hosts and the group made for them; then what the choice means. */
 export function WhereFields({
@@ -24,14 +81,7 @@ export function WhereFields({
 }: {
   where: Where;
   onWhere(where: Where): void;
-  groups: {
-    value: string[];
-    /** The groups the site is known to have. */
-    known: string[];
-    accepts(name: string): boolean;
-    invalid: string;
-    onChange(groups: string[]): void;
-  };
+  groups: GroupsProps;
   hosts: {
     value: string;
     hint: string | undefined;
@@ -80,18 +130,7 @@ export function WhereFields({
         onChange={onWhere}
       />
       {where === 'groups' ? (
-        <TagInput
-          label="Groups"
-          // The tags and what is typed, not the label nor the text under the field.
-          className="[&_bdi]:font-mono [&_input]:font-mono"
-          value={groups.value}
-          suggestions={groups.known}
-          validate={groups.accepts}
-          invalidMessage={groups.invalid}
-          // How to add a group, until one is there.
-          helperText={groups.value.length > 0 ? '' : undefined}
-          onChange={groups.onChange}
-        />
+        <GroupsField {...groups} />
       ) : (
         <>
           <Input
