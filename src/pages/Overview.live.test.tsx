@@ -38,6 +38,7 @@ import {
   notFound,
   oldPass,
   openLive,
+  OUTAGE,
   OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,
@@ -113,7 +114,7 @@ describe('the overview of a live site', () => {
   });
 
   describe('the activity', () => {
-    it('waits for Loki, under the events of the alerts it has', async () => {
+    it('waits for Loki, under the events of the alerts it has', OUTAGE, async () => {
       const { answers } = await openLive('/', { [AUDIT_LINES]: hang });
       expect(activity()).toHaveTextContent('No data yetNo answer yet from Loki.');
       expectNoNone();
@@ -127,7 +128,7 @@ describe('the overview of a live site', () => {
       expect(document.body).toHaveTextContent('Loki has not answered');
     });
 
-    it('says under its events that a later read was refused', async () => {
+    it('says under its events that a later read was refused', OUTAGE, async () => {
       const at = Date.now() - 60_000;
       const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c017', message: 'DIMM' };
       const { answers } = await openLive('/', { [AUDIT_LINES]: () => json(auditAnswer(drain)) });
@@ -139,7 +140,7 @@ describe('the overview of a live site', () => {
       );
     });
 
-    it('leaves to the banner a Loki that goes silent after it answered', async () => {
+    it('leaves to the banner a Loki that goes silent after it answered', OUTAGE, async () => {
       const { answers } = await openLive('/');
       answers[AUDIT_LINES] = down;
       await pass(2 * 60 * SECOND);
@@ -309,7 +310,7 @@ describe('the overview of a live site', () => {
     it.each([
       ['a read of Alertmanager', ALERTS],
       ['a chart', RANGE],
-    ])('by %s, keeps the values and says so in the banner alone', async (_, url) => {
+    ])('by %s, keeps the values and says so in the banner alone', OUTAGE, async (_, url) => {
       const { answers } = await openLive('/', NO_OPERATION);
       expect(within(tile('CPU allocated')).getByText('now')).toBeInTheDocument();
       answers[url] = refuse;
@@ -648,7 +649,7 @@ describe.each(BOTH)('an Operation that refuses the account after it answered, as
     expect(oldLines()).toEqual([REFUSED]);
   });
 
-  it('has it said apart from the curve that could not refresh either', async () => {
+  it('has it said apart from the curve that could not refresh either', OUTAGE, async () => {
     const { answers } = await openLive('/', {}, role);
     answers[RANGE] = () => json(error422, 422);
     await pass(31 * SECOND);
@@ -680,7 +681,7 @@ describe.each(BOTH)('a pack that gives something else than its summary, as %s', 
   });
 });
 
-it('leaves a silence of the packs that answered to the banner', async () => {
+it('leaves a silence of the packs that answered to the banner', OUTAGE, async () => {
   const { answers } = await openLive('/');
   Object.assign(answers, PACKS_DOWN);
   await pass(62 * SECOND);
@@ -768,7 +769,7 @@ describe.each(BOTH)('a site with no pack at all, as %s', (role) => {
 });
 
 describe('the map of a live site', () => {
-  it('falls back to Federated when the pack of the layer picked goes away', async () => {
+  it('falls back to Federated when the pack of the layer picked goes away', OUTAGE, async () => {
     const { answers } = await openLive('/');
     layer('power');
     answers[SUMMARIES.operation] = absent;
@@ -864,7 +865,7 @@ describe('the watch list before the host list has answered', () => {
       json(summaryNow('slurm', { c017: { ...ok, text: 'idle' }, c212: { ...ok, text: 'idle' } })),
   };
 
-  it('says it has no data, and goes once every host is known to be OK', async () => {
+  it('says it has no data, and goes once every host is known to be OK', OUTAGE, async () => {
     const { answers } = await openLive('/', { ...allOk, [HOSTS]: down });
     await pass(40 * SECOND);
     expect(sidebarLink('No host data yet')).toBeInTheDocument();
@@ -1068,7 +1069,7 @@ describe('the tiles of Operations', () => {
     });
   });
 
-  it("do not say that nobody is on an issue before BBUI's store has answered", async () => {
+  it("do not say that nobody is on an issue before BBUI's store has answered", OUTAGE, async () => {
     const { answers } = await openLive('/', { [BOARD]: hang });
     expect(card(ISSUES)).toHaveTextContent(
       /^Issues, nobody on itNo data yet3 issues, oldest 3 h 55 \(c018\)/
