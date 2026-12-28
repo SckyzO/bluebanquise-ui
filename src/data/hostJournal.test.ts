@@ -151,6 +151,22 @@ describe('journalOf', () => {
     }
   );
 
+  it("reads the on_fail of the Slurm pack's own command, which says the node is drained", () => {
+    const base = hostFixture('c017');
+    const text = 'on_fail exited with code 0: c017 drained';
+    const at = base.detail.host.slurmReasonAt!;
+    const [line] = journalOf(
+      inputWith({ events: [{ ...LIVE_ON_FAIL(at), host: 'c017', text }] }, base)
+    );
+    expect(line!.text).toBe('drained c017 in Slurm: ssh_check_dmesg_errors');
+  });
+
+  it('leaves another on_fail as the pack wrote it', () => {
+    const text = 'on_fail exited with code 0: ticket opened';
+    const [line] = journalOf(inputWith({ events: [{ ...LIVE_ON_FAIL(), host: 'c017', text }] }));
+    expect(line!.text).toBe(`Action: ${text}`);
+  });
+
   it('leaves out a reason Slurm no longer holds', () => {
     const base = hostFixture('c017-mockup');
     const [line] = journalOf(
