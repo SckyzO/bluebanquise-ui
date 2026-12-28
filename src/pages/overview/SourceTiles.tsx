@@ -10,13 +10,12 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useContext } from 'react';
 import { useNavigate } from 'react-router';
 import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { usePageAccess } from '../../app/pages';
 import { useRole } from '../../app/role';
-import { MissingContext } from '../../app/site';
+import { usePartState, type PartState } from '../../app/site';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -29,7 +28,7 @@ import { isInstalled } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
 import { useConfig } from '../../config';
-import { toLogQL } from '../logql';
+import { auditQuery } from '../../data/logql';
 import { freshness, refreshNote } from '../../components/freshness';
 
 // A pack gives its own refresh period and version; a tool only answers.
@@ -41,8 +40,6 @@ const LOOKS: Record<SourceId, { icon: LucideIcon; pack?: true }> = {
   prometheus: { icon: Flame },
   loki: { icon: ScrollText },
 };
-
-const NOT_CONNECTED = { never: 'Not connected yet' };
 
 /**
  * What a source says, or why it says nothing. One that no longer gives it keeps its last text, with
@@ -71,6 +68,11 @@ function failureOf(tile: SourceTile, counted: ReadState): ReadFailure | null {
   return refusal ?? failures[0] ?? null;
 }
 
+const NO_LOKI: Partial<Record<PartState, string>> = {
+  unset: 'Not configured',
+  missing: 'Not connected yet',
+};
+
 const selectSources = (s: Snapshot) => s.sources;
 const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
 const selectNow = (s: Snapshot) => s.now;
@@ -80,10 +82,12 @@ export function SourceTiles() {
   const alertsRead = useSnapshot(selectAlertsRead);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const { links } = useConfig();
+  const { links, logs } = useConfig();
   const { canRead } = useRole();
   const access = usePageAccess();
-  const missing: readonly string[] = useContext(MissingContext);
+  const loki = usePartState('loki');
+  // Why the tile of Loki has nothing of it to show: a viewer never reads it, on any site.
+  const noLoki = NO_LOKI[loki] ?? (canRead ? null : 'For operators only');
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
   // Slurm is an operator page: a viewer gets no button there, the footer stays empty. The
@@ -98,7 +102,10 @@ export function SourceTiles() {
   const tools: Partial<Record<SourceId, { label: string; url: string | null }>> = {
     alertmanager: { label: 'Alertmanager', url: alertmanagerUrl(links) },
     prometheus: { label: 'Prometheus', url: links.prometheus },
-    loki: canRead ? { label: 'Open in Loki', url: exploreUrl(links, toLogQL({})) } : undefined,
+    // What the tile counts, over the same day.
+    loki: canRead
+      ? { label: 'Open in Loki', url: exploreUrl(links, logs, [auditQuery(logs)], '24h') }
+      : undefined,
   };
   return (
     <ul
@@ -108,7 +115,8 @@ export function SourceTiles() {
       {SOURCE_NAMES.map(({ id, name: label }) => {
         const { icon: Icon, pack } = LOOKS[id];
         const source = sources[id];
-        const connected = !missing.includes(id);
+        const unread = id === 'loki' ? noLoki : null;
+        const connected = unread === null;
         // A pack that is not there has no state, no age and nothing to lead to.
         const installed = !pack || isInstalled(source);
         const fresh = connected ? freshness(source, now) : 'none';
@@ -162,7 +170,7 @@ export function SourceTiles() {
                     now={now}
                     timeZone={timeZone}
                     tooltip
-                    labels={connected ? STALE_LABELS : NOT_CONNECTED}
+                    labels={unread === null ? STALE_LABELS : { never: unread }}
                   />
                 </div>
               )}

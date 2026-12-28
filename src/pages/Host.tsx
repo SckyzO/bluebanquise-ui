@@ -68,9 +68,6 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   );
   const allEvents = useSnapshot(selectEvents);
   const events = useMemo(() => hostEvents(allEvents, detail), [allEvents, detail]);
-  const logs = useSnapshot(
-    useCallback((s: Snapshot) => s.logs.filter((l) => l.host === name), [name])
-  );
   const actions = useSnapshot(
     useCallback((s: Snapshot) => s.actions.filter((j) => j.hosts.includes(name)), [name])
   );
@@ -278,7 +275,6 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
             {
               section,
               input,
-              logs,
               jobs: running,
               actions,
               paused,

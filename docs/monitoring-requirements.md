@@ -86,37 +86,11 @@ The default slurm_exporter collectors not named above (`queue`, `nodes`, `partit
 
 ## Logs
 
-BBUI reads Loki with `GET /loki/api/v1/query_range` (up to 1000 lines per query, `LOG_QUERY_LIMIT` in `src/data/logQuery.ts`). The POC's live view is written against the websocket `GET /loki/api/v1/tail` (`src/data/wire.ts`). The store's relay, which carries BBUI's reads to Loki, allows `query_range` and `query` only, and the live view polls through it, with no WebSocket (store spec, section 6). The sources spec settles which one BBUI uses.
-
-The Logs page builds this selector (`toLogQL` in `src/pages/logql.ts`):
-
-```logql
-{job="systemd-journal", fn="fn_compute", host=~"c001|c002", unit="sshd"} |~ "(?i)text" | level=~"error|warning"
-```
-
-| Label or field | Meaning                                                | Where the agent gets it                                                                                                                              |
-| -------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `job`          | Always `systemd-journal`                               | A static label of the journal source                                                                                                                 |
-| `host`         | Host name, as in the inventory                         | A static label of the agent on each host                                                                                                             |
-| `unit`         | systemd unit, and `kernel` for the kernel messages     | Relabeled from `__journal__systemd_unit`. For kernel lines, which have no unit, to confirm (the simulator writes `unit="kernel"`).                   |
-| `fn`           | Function group of the host, such as `fn_compute`       | A static label set from the inventory: to confirm how the deployment sets it                                                                         |
-| `level`        | `info`, `warning` or `error`, used as `\| level=~"..."` | From the journal priority: to confirm the relabeling. It can be a stream label or structured metadata.                                              |
-
-Grafana Alloy does the shipping with `loki.source.journal`, with `labels` for `job` and `host` and `relabel_rules` for `unit` (this is the shape of its Promtail migration example). Promtail does the same job. The simulator's serializer (`src/sim/serialize/loki.ts`) emits only `host`, `unit` and `level` per stream, so the first real read will show whether `job` and `fn` are needed on every stream.
-
-The AUDIT lines of the pack APIs are read with this query (`audit` in `src/sim/serialize/journal.ts`, `src/data/normalize/audit.ts`):
-
-```logql
-{unit=~"bluebanquise-.*-api"} |= "AUDIT"
-```
-
-The agent on the host that runs the pack APIs must ship their journal with `unit` set to `bluebanquise-<pack>-api` (`supervision`, `operation`, `slurm`). A line has the form `AUDIT user="..." pack="..." action="..." hosts="..." result="..." job="..." message="..."`.
-
-The kernel messages and syslog feed these probes: `ssh_check_dmesg_errors`, `ssh_check_mce_errors`, `ssh_check_pcie_aer_errors`, and the Xid lines of a failing GPU. The host console (conman) is not in Loki: it comes from the Operation pack.
+BBUI reads Loki with `GET /loki/api/v1/query_range`, up to 1000 lines per query (`LOG_QUERY_LIMIT` in `src/data/logQuery.ts`). The relay opens that path and the values of a label, nothing else.
 
 ### What a BlueBanquise site ships
 
-The labels above are the POC's. A site that runs the `loki` role ships syslog, not the journal. The hosts send to rsyslog on the management host, which forwards RFC 5424 over TCP to Alloy's `loki.source.syslog` on `127.0.0.1:1514`, which pushes to Loki on `127.0.0.1:3100`. The lab runs that path (lab spec, section 6), and its Loki holds these labels:
+A site that runs the `loki` role ships syslog. The hosts send to rsyslog on the management host, which forwards RFC 5424 over TCP to Alloy's `loki.source.syslog` on `127.0.0.1:1514`, which pushes to Loki on `127.0.0.1:3100`. The lab runs that path (lab spec, section 6), and its Loki holds these labels:
 
 | Label          | Value                                                                                                                  | Origin                                            |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -127,9 +101,29 @@ The labels above are the POC's. A site that runs the `loki` role ships syslog, n
 | `fn`           | Function group of the host                                                                                             | Proposed (`lab/reference/README.md`, proposal 4) |
 | `service_name` | The value of `app`                                                                                                     | Loki 3, at ingestion                              |
 
-- The pack APIs' AUDIT lines arrive with `host` set to the management host and `app` to `bluebanquise-<pack>-api`, the program systemd tags them with.
-- A line keeps the line feed that ends rsyslog's template.
-- With the sources spec, BBUI's defaults follow the role (lab spec, section 8). The selector becomes `{job="syslog"}`, with the labels `host`, `app` and `level`. BBUI reads `level` with long or short syslog names, drops one trailing line feed, and reads the audit lines with `{job="syslog", app=~"bluebanquise-.*-api"} |= "AUDIT"`. The group label becomes a setting: without it, BBUI filters a group by its hosts.
+BBUI's defaults are these labels, `fn` apart: without a label for the group, it filters a group by the names of its hosts. A site that ships its logs in another way, the journal with `loki.source.journal` for instance, names its own selector and labels in `config.json` ([README, "The logs of the site"](../README.md#the-logs-of-the-site)).
+
+### What BBUI asks
+
+`src/data/logql.ts` writes every query. With `fn` set as the label of the group, the Logs page asks:
+
+```logql
+{job="syslog", fn="fn_compute", host=~"c001|c002", app="sshd"} |~ "(?i)text" | level=~"(?i)warning|warn"
+```
+
+- BBUI has three levels. `error` stands for `error` and everything above it, `info` for `notice`, `info`, `debug` and `trace`, each in its long and short names and in any case. `fatal`, which syslog does not have, is an `error`.
+- A long list of hosts is cut into 4 queries at most, about 2800 names of 5 characters. Past that BBUI asks nothing and says so.
+- A line may end with the line feed of rsyslog's template: BBUI drops it.
+
+The packs' actions are their AUDIT lines:
+
+```logql
+{job="syslog", app=~"bluebanquise-.*-api"} |= "AUDIT"
+```
+
+They arrive with `host` set to the management host and `app` to `bluebanquise-<pack>-api` (`supervision`, `operation`, `slurm`), the program systemd tags them with. A line has the form `AUDIT user="..." pack="..." action="..." hosts="..." result="..." job="..." message="..."` (`src/data/normalize/audit.ts`).
+
+The kernel messages and syslog feed these probes: `ssh_check_dmesg_errors`, `ssh_check_mce_errors`, `ssh_check_pcie_aer_errors`, and the Xid lines of a failing GPU. The host console (conman) is not in Loki: it comes from the Operation pack.
 
 ## Supervision probes and what measures the same thing
 
@@ -139,7 +133,7 @@ The checks of each group are in `GROUP_CHECKS` in `src/sim/checks.ts`, and a hos
 | -------------------------- | ------------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | SSH reachable, `ssh` (the gate)           | Every host                     | Port 22 answers                   | blackbox_exporter TCP module, `probe_success`. A node_exporter that is down (`up == 0`) says the host is unreachable too. |
 | BMC answers, `check_bmc`                | Every host                     | The BMC answers                   | `ipmi_up` of ipmi_exporter. The simulated probe message says Redfish: whether `ipmi_up` and the Redfish check always agree is to confirm. |
-| Kernel errors, `ssh_check_dmesg_errors`   | Every host                     | Kernel errors (`crit` and above)  | Loki, `{job="systemd-journal", unit="kernel"} \| level=~"error\|critical"`, to confirm the `level` values            |
+| Kernel errors, `ssh_check_dmesg_errors`   | Every host                     | Kernel errors (`crit` and above)  | Loki, `{job="syslog", app="kernel"} \| level=~"emergency\|alert\|critical\|error"` |
 | Filesystem usage, `ssh_check_fs_usage`       | Every host                     | Usage of `/`, threshold 90 %, 95 % in rack g03 | node_exporter `filesystem`, `node_filesystem_avail_bytes` against `node_filesystem_size_bytes`                       |
 | Services running, `ssh_check_services`       | Every host                     | Units are active                  | node_exporter `systemd` (off by default), `node_systemd_unit_state`                                                  |
 | InfiniBand errors, `ssh_check_ib_errors`      | Compute, GPU, storage          | InfiniBand port errors            | node_exporter `infiniband`, counters to confirm                                                                      |

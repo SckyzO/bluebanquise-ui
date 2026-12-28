@@ -816,6 +816,15 @@ describe('createSimulatorSource actions', () => {
       limit: 1000,
       ...over,
     });
+    const NEVER = new AbortController().signal;
+    /** What a tail calls, when only the lines matter: the simulator never fails nor leaves any out. */
+    const onLines = (take: (lines: LogLine[]) => void) => ({
+      onLines: (lines: LogLine[], more: boolean) => {
+        expect(more).toBe(false);
+        take(lines);
+      },
+      onError: () => expect.unreachable(),
+    });
     const minutes = (n: number) => {
       const source = createSimulatorSource();
       const unsubscribe = source.subscribe(() => {});
@@ -883,21 +892,39 @@ describe('createSimulatorSource actions', () => {
     it('queries the last minute of lines, oldest first', async () => {
       const { source, unsubscribe } = minutes(3);
       const now = source.getSnapshot().now;
-      const lines = await source.queryLogs(query());
+      const lines = await source.queryLogs(query(), NEVER);
       expect(lines.length).toBeGreaterThan(50);
       expect(lines.every((l) => l.ts >= now - 60_000 && l.ts <= now)).toBe(true);
       expect(lines.map((l) => l.ts)).toEqual([...lines.map((l) => l.ts)].sort((a, b) => a - b));
-      const wider = await source.queryLogs(query({ windowMs: 120_000 }));
+      const wider = await source.queryLogs(query({ windowMs: 120_000 }), NEVER);
       expect(wider.length).toBeGreaterThan(lines.length);
       unsubscribe();
     });
 
     it('keeps the newest lines under the limit', async () => {
       const { source, unsubscribe } = minutes(3);
-      const all = await source.queryLogs(query());
-      const five = await source.queryLogs(query({ limit: 5 }));
+      const all = await source.queryLogs(query(), NEVER);
+      const five = await source.queryLogs(query({ limit: 5 }), NEVER);
       expect(five).toEqual(all.slice(-5));
-      expect(await source.queryLogs(query({ limit: 0 }))).toEqual([]);
+      expect(await source.queryLogs(query({ limit: 0 }), NEVER)).toEqual([]);
+      unsubscribe();
+    });
+
+    it('gives the oldest lines of the window on request, oldest first', async () => {
+      const { source, unsubscribe } = minutes(3);
+      const all = await source.queryLogs(query(), NEVER);
+      expect(await source.queryLogs(query({ limit: 5, oldest: true }), NEVER)).toEqual(
+        all.slice(0, 5)
+      );
+      unsubscribe();
+    });
+
+    it('names the units of the lines it holds, sorted, each once', async () => {
+      const { source, unsubscribe } = minutes(1);
+      const all = await source.queryLogs(query({ windowMs: 3_600_000, limit: 5000 }), NEVER);
+      const units = await source.queryLogUnits(NEVER);
+      expect(units).toEqual([...new Set(all.map((l) => l.unit))].sort());
+      expect(units).toContain('sshd');
       unsubscribe();
     });
 
@@ -905,12 +932,15 @@ describe('createSimulatorSource actions', () => {
       'filters by host, and gives what it has for a window longer than its buffer',
       async () => {
         const { source, unsubscribe } = minutes(12);
-        const hosts = await source.queryLogs(query({ host: 'c[001-004]', windowMs: 3_600_000 }));
+        const hosts = await source.queryLogs(
+          query({ host: 'c[001-004]', windowMs: 3_600_000 }),
+          NEVER
+        );
         expect(hosts.length).toBeGreaterThan(0);
         expect(hosts.every((l) => ['c001', 'c002', 'c003', 'c004'].includes(l.host ?? ''))).toBe(
           true
         );
-        const all = await source.queryLogs(query({ windowMs: 3_600_000, limit: 5000 }));
+        const all = await source.queryLogs(query({ windowMs: 3_600_000, limit: 5000 }), NEVER);
         expect(all.length).toBeLessThanOrEqual(2000);
         expect(all.length).toBeGreaterThan(1000);
         unsubscribe();
@@ -921,7 +951,10 @@ describe('createSimulatorSource actions', () => {
     it('tails the new matching lines after each tick, each once, nothing after stop', async () => {
       const { source, unsubscribe } = minutes(1);
       const got: LogLine[][] = [];
-      const stopTail = source.tailLogs(query(), (lines) => got.push(lines));
+      const stopTail = source.tailLogs(
+        query(),
+        onLines((lines) => got.push(lines))
+      );
       expect(got).toEqual([]);
 
       const before = source.getSnapshot().now;
@@ -947,8 +980,9 @@ describe('createSimulatorSource actions', () => {
       () => {
         const { source, unsubscribe } = minutes(1);
         const got: LogLine[] = [];
-        const stopTail = source.tailLogs(query({ levels: ['error'] }), (lines) =>
-          got.push(...lines)
+        const stopTail = source.tailLogs(
+          query({ levels: ['error'] }),
+          onLines((lines) => got.push(...lines))
         );
         vi.advanceTimersByTime(600_000);
         expect(got.length).toBeGreaterThan(0);
@@ -962,15 +996,15 @@ describe('createSimulatorSource actions', () => {
     it('includes the line at the start of the window, and not the one before', async () => {
       const { source, unsubscribe } = minutes(1);
       const now = source.getSnapshot().now;
-      const all = await source.queryLogs(query({ windowMs: 60_000 }));
+      const all = await source.queryLogs(query({ windowMs: 60_000 }), NEVER);
       const first = all[0]!;
       const age = now - first.ts;
-      expect((await source.queryLogs(query({ windowMs: age }))).map((l) => l.id)).toContain(
+      expect((await source.queryLogs(query({ windowMs: age }), NEVER)).map((l) => l.id)).toContain(
         first.id
       );
-      expect((await source.queryLogs(query({ windowMs: age - 1 }))).map((l) => l.id)).not.toContain(
-        first.id
-      );
+      expect(
+        (await source.queryLogs(query({ windowMs: age - 1 }), NEVER)).map((l) => l.id)
+      ).not.toContain(first.id);
       unsubscribe();
     });
 
@@ -979,15 +1013,18 @@ describe('createSimulatorSource actions', () => {
       async () => {
         const { source, unsubscribe } = minutes(1);
         const everything = query({ windowMs: 3_600_000, limit: 5000 });
-        const known = new Set((await source.queryLogs(everything)).map((l) => l.id));
+        const known = new Set((await source.queryLogs(everything, NEVER)).map((l) => l.id));
         const got: LogLine[] = [];
-        const stopTail = source.tailLogs(query(), (lines) => got.push(...lines));
+        const stopTail = source.tailLogs(
+          query(),
+          onLines((lines) => got.push(...lines))
+        );
         source.director.select('gpu');
         source.director.next();
         vi.advanceTimersByTime(60_000);
         source.director.next();
         vi.advanceTimersByTime(30_000);
-        const expected = (await source.queryLogs(everything))
+        const expected = (await source.queryLogs(everything, NEVER))
           .map((l) => l.id)
           .filter((id) => !known.has(id));
         expect(expected.length).toBeGreaterThan(100);
@@ -1001,7 +1038,10 @@ describe('createSimulatorSource actions', () => {
     it('keeps the clock running for a tail alone, and stops it with the tail', () => {
       const source = createSimulatorSource();
       const got: LogLine[][] = [];
-      const stopTail = source.tailLogs(query(), (lines) => got.push(lines));
+      const stopTail = source.tailLogs(
+        query(),
+        onLines((lines) => got.push(lines))
+      );
       vi.advanceTimersByTime(3000);
       expect(got.length).toBeGreaterThan(0);
       stopTail();

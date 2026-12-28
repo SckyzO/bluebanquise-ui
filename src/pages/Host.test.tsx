@@ -292,13 +292,13 @@ describe('the host page', () => {
     expect(screen.queryByText('Federated state')).toBeNull();
   });
 
-  it('each sub-page renders at its URL, with its link current and its panel', () => {
+  it('each sub-page renders at its URL, with its link current and its panel', async () => {
     const panels = [
       ['probes', () => screen.getByRole('group', { name: 'Probes' })],
       ['metrics', () => screen.getByRole('heading', { name: 'Metrics' })],
       ['jobs', () => screen.getByRole('region', { name: 'Jobs' })],
       ['journal', () => screen.getByRole('region', { name: 'Actions' })],
-      ['logs', () => screen.getByLabelText('Logs of c017')],
+      ['logs', () => screen.findByRole('log', { name: 'Logs of c017' })],
       ['console', () => screen.getByLabelText('Console of c017')],
       ['inventory', () => screen.getByRole('region', { name: 'Drift' })],
     ] as const;
@@ -307,7 +307,7 @@ describe('the host page', () => {
       expect(selected(), section).toHaveAccessibleName(
         new RegExp(`^${section[0]!.toUpperCase()}${section.slice(1)}`)
       );
-      expect(panel(), section).toBeInTheDocument();
+      expect(await panel(), section).toBeInTheDocument();
       expect(document.querySelector('[data-host-section]')).toHaveAttribute(
         'data-host-section',
         section

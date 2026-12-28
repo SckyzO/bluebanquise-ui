@@ -223,7 +223,6 @@ export function makeSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     ruleAlerts: [],
     unreached: [],
     silences: [],
-    logs: [],
     jobs: { running: [], pending: [] },
     events: [],
     actions: [],

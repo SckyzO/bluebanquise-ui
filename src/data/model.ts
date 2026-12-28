@@ -1,5 +1,6 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
+import type { LogLevel } from './logLevels';
 import type { JournalChip } from './journalKinds';
 import type { PlanKind } from './plans';
 import type { PackState } from './wire';
@@ -60,6 +61,7 @@ export type ReadId =
   | 'slurmHosts'
   | 'operationJobs'
   | 'slurmJobs'
+  | 'audit'
   | 'board';
 
 /**
@@ -580,10 +582,11 @@ export interface LogLine {
   /** Unique in a Loki answer, and the same for the same line from one answer to the next. */
   id: string;
   ts: number;
-  /** Labels of the Loki stream, null when the stream does not have it. */
+  /** From the labels of the stream that the site names, null when it does not have one. */
   host: string | null;
   unit: string | null;
-  level: string | null;
+  /** Null too for a level that `logLevelOf` does not know. */
+  level: LogLevel | null;
   text: string;
 }
 
@@ -664,7 +667,6 @@ export interface Snapshot {
   unreached: { name: string; host: string | null }[];
   /** Every silence Alertmanager keeps, expired ones included. */
   silences: Silence[];
-  logs: LogLine[];
   jobs: { running: SlurmJob[]; pending: SlurmJob[] };
   /** The events of the packs and the audit trail, with the alert transitions (data/feed.ts). */
   events: ClusterEvent[];

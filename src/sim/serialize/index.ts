@@ -4,7 +4,6 @@
 import type { WireBundle } from '../../data/wire';
 import type { World } from '../world';
 import { amAlerts, amSilences, promAlerts } from './alerts';
-import { lokiLogs } from './loki';
 import { packJobs } from './jobs';
 import { audit } from './journal';
 import { operationSummary } from './operation';
@@ -26,7 +25,6 @@ export function serialize(w: World, now: number): WireBundle {
     alerts: amAlerts(w, now),
     silences: amSilences(w, now),
     pending: promAlerts(w),
-    logs: lokiLogs(w),
     jobs: slurmrestdJobs(w),
     audit: audit(w),
     supervisionEvents: supervisionEvents(w),

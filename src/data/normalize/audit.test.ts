@@ -17,7 +17,7 @@ describe('fromAudit', () => {
     status: 'success',
     data: {
       resultType: 'streams',
-      result: [{ stream: { unit: 'bluebanquise-supervision-api' }, values: lines }],
+      result: [{ stream: { app: 'bluebanquise-supervision-api' }, values: lines }],
     },
   });
 

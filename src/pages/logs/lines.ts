@@ -1,4 +1,5 @@
 import type { LogLine as ViewerLine } from '@sckyzo/cosmos-react';
+import type { LogLevel } from '../../data/logLevels';
 import type { LogLine } from '../../data/model';
 import { toViewerLevel } from './levels';
 
@@ -9,8 +10,8 @@ export interface LogFilters {
   host: string;
   group: string;
   unit: string;
-  /** Loki `level` labels to show; every level of `LOKI_LEVELS` is no filter on levels. */
-  levels: ReadonlySet<string>;
+  /** The levels to show; every level of `LOG_LEVELS` is no filter on levels. */
+  levels: ReadonlySet<LogLevel>;
   contains: string;
 }
 

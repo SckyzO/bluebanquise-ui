@@ -170,6 +170,30 @@ There is no `BBUI_*` variable for it: a deployment sets it in its own template, 
 }
 ```
 
+### The logs of the site
+
+BBUI writes its LogQL from these settings of `config.json`. The defaults are what the `loki` role of BlueBanquise ships, so a site that runs it has only the last two to look at:
+
+| Key                 | Default          | What it sets                                                                                                                                                                        |
+| ------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logs.selector`     | `{job="syslog"}` | The streams BBUI reads. Loki wants at least one matcher that does not accept an empty value                                                                                         |
+| `logs.labels.host`  | `host`           | The label that names the host                                                                                                                                                       |
+| `logs.labels.unit`  | `app`            | The label that names the unit, or the program                                                                                                                                       |
+| `logs.labels.level` | `level`          | The label of the level. BBUI reads the long and the short names of syslog, `fatal` and `trace`, in any case                                                                         |
+| `logs.labels.group` | none             | The label of the function group, if your agent sets one. Without it, BBUI filters a group by the names of its hosts, at most about 2800 of 5 characters, fewer when they are longer |
+| `logs.datasource`   | none             | The uid of Loki in your Grafana. Without it, a live site has no link from the logs to Explore. The demo has `loki`                                                                  |
+
+A wrong value shows the warning banner, and the default applies. The demo's own log lines carry the default labels, whatever these keys say. There is no `BBUI_*` variable for them, and no field in Settings: a deployment sets them in its own template, mounted as for `kpis` above, and "Download config.json" writes the values in use. On a live site, Settings shows them.
+
+<!-- prettier-ignore -->
+```jsonc
+{
+  "clusterName": "${BBUI_CLUSTER_NAME}",
+  // The other keys of docker/config.json.template stay, as they are.
+  "logs": { "selector": "{job=\"journal\"}", "labels": { "unit": "unit", "group": "fn" }, "datasource": "P8E80F9AEF21F6940" }
+}
+```
+
 ### Which host an alert is about
 
 BBUI looks for the host of an alert in its labels: `host`, then `node`, then `instance` without its port. When `instance` is the name of a BMC, the host is the one the BMC belongs to. A name that is not in the inventory is no host, and the alert then counts for the whole cluster. Four keys of `config.json` change this for a site that labels its alerts otherwise:
@@ -312,7 +336,7 @@ The browser asks the packs itself, at `/webui/<pack>/api/` on the same address, 
 
 The packs of today work as they are. The groups of each host in the federator's list, and Supervision's `api/groups` and `api/hosts/<host>/config`, are [proposals to BlueBanquise](lab/reference/README.md): without them, Hosts has no Groups tab, no rack, hardware or OS is known, and a host's probes do not say which group set them. Set [`slurm.timeZone`](#the-slurm-servers-time-zone) to the zone of the Slurm server.
 
-BBUI finds a site's hosts, alerts and metrics by their names, so check these settings of `config.json` against yours: [which host an alert is about](#which-host-an-alert-is-about), and [the expressions of the tiles](#tile-expressions). What a site must run is in [docs/monitoring-requirements.md](docs/monitoring-requirements.md).
+BBUI finds a site's hosts, alerts and metrics by their names, so check these settings of `config.json` against yours: [which host an alert is about](#which-host-an-alert-is-about), [the expressions of the tiles](#tile-expressions) and [the labels of the logs](#the-logs-of-the-site). What a site must run is in [docs/monitoring-requirements.md](docs/monitoring-requirements.md).
 
 A live site never loads the simulator, so it has no Director. The settings that a demo saved in the same browser are ignored: the deployed ones apply. A site with no Loki set up has no Logs page.
 
