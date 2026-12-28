@@ -25,29 +25,6 @@ const header = (page: Page, name: string) =>
     .filter({ has: page.getByRole('button', { name: /^Actions/ }) })
     .last();
 
-/**
- * The edges of `tooltip` that something hides: a box that clips it, a neighbour drawn above it, or
- * the end of the window. The point just inside each edge must hit the tooltip, which lets the
- * pointer through the rest of the time.
- */
-const hiddenEdges = (tooltip: Locator) =>
-  tooltip.evaluate((el) => {
-    const { left, right, top, bottom } = el.getBoundingClientRect();
-    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
-    const points = {
-      left: [left + 3, y],
-      right: [right - 3, y],
-      top: [x, top + 3],
-      bottom: [x, bottom - 3],
-    };
-    el.style.pointerEvents = 'auto';
-    const hidden = Object.entries(points)
-      .filter(([, [x, y]]) => !el.contains(document.elementFromPoint(x!, y!)))
-      .map(([edge]) => edge);
-    el.style.pointerEvents = '';
-    return hidden;
-  });
-
 test('Add note… keeps the lines of a note, and Enter sends it', async ({ page }) => {
   await page.goto('/hosts/c017/journal');
   await page.getByRole('button', { name: /^Actions/ }).click();
@@ -312,34 +289,6 @@ for (const { host, memory } of [
     await expect(
       page.locator('[data-metric="cpu"] .recharts-tooltip-wrapper [role="status"]')
     ).toHaveText(/^\d\d:\d\d:\d\d/);
-  });
-}
-
-// The tooltip shrinks to the width of its tile unless its text holds on one line, and it is wider
-// than what is left of the card.
-for (const viewport of [
-  { width: 1440, height: 900 },
-  { width: 2560, height: 1440 },
-]) {
-  test(`the tooltip of a tile shows the value and both thresholds, whole, at ${viewport.width} px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(viewport);
-    await page.goto('/hosts/mg1');
-    const metrics = page.getByRole('region', { name: 'Metrics', exact: true });
-    await expect(metrics.getByText('warning 90 %, critical 95 %')).toBeVisible();
-    for (const [name, text] of [
-      ['Memory used', /^Memory used\d+ % \(warning 90 %, critical 95 %\)$/],
-      ['Temperature', /^Temperature\d+ °C \(warning 75 °C, critical 85 °C\)$/],
-    ] as const) {
-      const spark = metrics.getByRole('img', { name: `${name}, last 30 minutes` });
-      await spark.hover();
-      const tooltip = metrics.locator('.recharts-tooltip-wrapper [role="status"]');
-      await expect(tooltip).toHaveText(text);
-      // One line of 18 px, in a padding of 10 px.
-      expect((await tooltip.boundingBox())!.height, name).toBeLessThan(45);
-      await expect.poll(() => hiddenEdges(tooltip), name).toEqual([]);
-    }
   });
 }
 

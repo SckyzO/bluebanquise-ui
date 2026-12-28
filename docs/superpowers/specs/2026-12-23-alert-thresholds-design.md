@@ -25,7 +25,7 @@ The mockup is `mockup/alert-thresholds.html`, drawn at 2560 × 1440. Its bar swi
 - A line on Load or on Power. The production rules watch the 15-minute load per core and the BMC's power state. Neither is what these charts draw.
 - The GPU temperature line: it stays the argument of the host's `ssh_check_gpu_nvidia` probe, which is what fails the host.
 - Recording rules, and the thresholds of Operations.
-- Thresholds in the tooltip of the large charts, Metrics and GPUs. I want them wherever a threshold is drawn, but Cosmos's tooltip cannot list reference lines yet (SckyzO/cosmos#793). They follow in a step of their own once it is released, and this lot does not wait for it: those charts already write the values in their legend.
+- Thresholds in the tooltip of the large charts, Metrics and GPUs. I want them wherever a threshold is drawn, but Cosmos's tooltip could not list reference lines then (SckyzO/cosmos#793), and those charts already write the values in their legend. Done in a step of their own, on 2026-12-28 (#387).
 
 **Left open, not part of this lot:** whether Settings should have a say in which thresholds show.
 
@@ -172,7 +172,7 @@ Load and Power lose nothing and gain nothing: no line, no text.
 
 The Memory and Temperature tiles draw both lines and write "warning 90 %, critical 95 %". The tile turns amber, then red, like the value.
 
-- **On hover**, the small curve's tooltip gives the value and both thresholds: "93 % (warning 90 %, critical 95 %)". Cosmos's `Sparkline` uses `formatValue` for its tooltip alone, so BBUI writes it there, with no change in Cosmos.
+- **On hover**, the small curve's tooltip gives the value, then a row for each threshold, `Warning` and `Critical`, as on the large charts (since 2026-12-28; it was one line of text before). A threshold keeps its own decimals.
 - The scale of a tile holds its highest line, as `tileScale` does today for temperature.
 - No rule covers the host, or the rules are unknown: the curve alone, no colour, no text.
 
@@ -256,7 +256,7 @@ I first meant to start A after PR 2a. PR 2b edits the same three files of the ho
 - **Unit, `fromRules` and the simple form:** the production files, read from `lab/config/rules/prod/`. `HostOutOfMemory` gives 90 and 95 on Memory, `HostPhysicalComponentTooHot` 75 and 85 on Temperature, and no other rule draws a line. Then a brace or an operator inside a quoted matcher, `and`, `bool`, `1e2`, a reversed comparison, a missing `keepFiringFor`.
 - **Unit, coverage:** the query's whole text, with matchers that need escaping; one query for two severities.
 - **Unit, the host page:** each row of section 3's table; 90.4 % shows "90 %" without amber; the hold, from `keepFiringSince`; two severities at once; the alerts silent while the rules answer; an alert that Prometheus fires and Alertmanager does not have yet; an alert that starts during a pause; a compute node of the demo has no line on Memory and two on Temperature.
-- **Unit, tiles:** both lines, the tooltip's text, no text without a rule.
+- **Unit, tiles:** both lines, the tooltip's rows, no text without a rule.
 - **Unit, Rules tab:** one row for two severities, different `for`, a complex expression, an error, an ignored alert, silent alerts, no rule against no answer, the filters in the address, a viewer.
 - **Simulator:** `g042` stays under the warning line through the GPU scenario; every alert it raises has a rule, along every scenario; the memory alert on `mg1` alone, pending then firing; the demo's counts.
 - **End to end:** the host page of `mg1` from pending to firing, the Rules tab, and the axe scan on both.
