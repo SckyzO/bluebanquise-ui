@@ -321,6 +321,18 @@ describe('ItemsTable', () => {
       canRead: true,
     });
     expect(renderTable(rows).cellOf('c001', 'Last update')).toHaveTextContent(
+  it('a viewer reads no free text in the cards of a phone either', () => {
+    setWindowWidth(390);
+    const viewer = seeded(false);
+    renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
+    const list = screen.getByRole('list', { name: 'Items' });
+    expect(within(list).getByText('Slurm: drained')).toBeInTheDocument();
+    expect(within(list).getAllByText('Back in production')).not.toHaveLength(0);
+    for (const text of ['Purging', 'IB link', 'DIMM', 'Fan replaced', 'GPU firmware']) {
+      expect(document.body.innerHTML).not.toContain(text);
+    }
+  });
+
       /^25 min ago: note by mlefevre$/
     );
   });
