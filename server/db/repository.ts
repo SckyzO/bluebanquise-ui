@@ -1,6 +1,6 @@
 import { expand, fold } from '../../src/data/nodeset';
 import type { StoreClaim } from '../../src/store/claims';
-import { ENTRY_PREFIX, type StoreEntry } from '../../src/store/entries';
+import { ENTRY_ID, ENTRY_PREFIX, type StoreEntry } from '../../src/store/entries';
 import { Outage, type Database, type Row, type Statements, type Value } from './database';
 
 /**
@@ -13,6 +13,7 @@ const CLAIM_PREFIX = 'c-';
 
 const ENTRY_COLUMNS =
   'kind, hosts, action, text, part, serial, ticket, out_since, batches, author, created_at';
+const READ_COLUMNS = `id, ${ENTRY_COLUMNS}, redacted_by, redacted_at, redacted_reason`;
 const NEWEST_FIRST = 'ORDER BY created_at DESC, id DESC';
 
 /** What a page reports of an issue, ms: when it was first seen, and when it was last sent. */
@@ -28,6 +29,10 @@ export type Reads = {
   entriesSince(from: number, to?: number): Promise<StoreEntry[]>;
   /** The entries written at `from` or later on one of the hosts, a node set at most. */
   entriesOn(hosts: readonly string[], from?: number): Promise<StoreEntry[]>;
+  /** The entry with this id, undefined when there is none. */
+  entry(id: string): Promise<StoreEntry | undefined>;
+  /** Whether an entry has had its text removed. */
+  hasRemovedText(): Promise<boolean>;
   claims(): Promise<StoreClaim[]>;
   firstSeen(): Promise<FirstSeen>;
 };
@@ -38,6 +43,8 @@ export type Writes = {
   /** Marks the board as read by the user at this time. */
   setLastVisit(user: string, at: number): Promise<void>;
   addEntry(entry: Omit<StoreEntry, 'id'>): Promise<StoreEntry>;
+  /** Empties the text of an entry there is, and keeps who removed it, when and why. */
+  removeText(id: string, removed: NonNullable<StoreEntry['removed']>): Promise<void>;
   addClaim(claim: Omit<StoreClaim, 'id'>): Promise<StoreClaim>;
   /** Takes the hosts out of their claims, and deletes the claims of `ended`, which hold no other. */
   leaveClaims(hosts: readonly string[], ended: readonly StoreClaim[]): Promise<void>;
@@ -51,6 +58,8 @@ export type Repository = Reads & {
   check(): Promise<void>;
   /** `Database.write`, on the rows: `work` awaits nothing but them. */
   write<T>(work: (rows: Reads & Writes) => Promise<T>): Promise<T>;
+  /** `Database.forgetOverwritten`: after a removal, once it is committed. */
+  forgetOverwritten(): Promise<void>;
 };
 
 /** `$2, $3, $4` for 3 values from the second one on. */
@@ -75,6 +84,9 @@ type EntryRow = Pick<StoreEntry, 'kind' | 'action' | 'text' | 'part' | 'serial' 
   batches: number | null;
   author: string;
   created_at: number;
+  redacted_by: string | null;
+  redacted_at: number;
+  redacted_reason: string;
 };
 
 function toEntry(row: Row): StoreEntry {
@@ -94,6 +106,9 @@ function toEntry(row: Row): StoreEntry {
     outSince: e.out_since,
   };
   if (e.batches !== null) entry.batches = e.batches;
+  if (e.redacted_by !== null) {
+    entry.removed = { by: e.redacted_by, at: e.redacted_at, reason: e.redacted_reason };
+  }
   return entry;
 }
 
@@ -109,7 +124,7 @@ function reads(query: Statements['query']): Reads {
     },
     async entriesSince(from, to = Number.MAX_SAFE_INTEGER) {
       const rows = await query(
-        `SELECT id, ${ENTRY_COLUMNS} FROM entries
+        `SELECT ${READ_COLUMNS} FROM entries
          WHERE created_at >= $1 AND created_at < $2 ${NEWEST_FIRST}`,
         [from, to]
       );
@@ -120,13 +135,27 @@ function reads(query: Statements['query']): Reads {
       const once = [...new Set(hosts)].filter((host) => !host.includes('\0'));
       if (once.length === 0) return [];
       const rows = await query(
-        `SELECT id, ${ENTRY_COLUMNS} FROM entries
+        `SELECT ${READ_COLUMNS} FROM entries
          WHERE created_at >= $1
            AND id IN (SELECT entry_id FROM entry_hosts WHERE host IN (${places(once, 2)}))
          ${NEWEST_FIRST}`,
         [from, ...once]
       );
       return rows.map(toEntry);
+    },
+    async entry(id) {
+      const number = ENTRY_ID.exec(id)?.[1];
+      if (number === undefined) return undefined;
+      const [row] = await query(`SELECT ${READ_COLUMNS} FROM entries WHERE id = $1`, [
+        Number(number),
+      ]);
+      const entry = row && toEntry(row);
+      // Its number alone is the key: the id asked may have another kind's letter.
+      return entry?.id === id ? entry : undefined;
+    },
+    async hasRemovedText() {
+      const rows = await query('SELECT id FROM entries WHERE redacted_by IS NOT NULL LIMIT 1');
+      return rows.length > 0;
     },
     async claims() {
       const rows = await query(
@@ -199,6 +228,13 @@ function writes(query: Statements['query']): Writes {
       );
       return { ...entry, id: `${ENTRY_PREFIX[entry.kind]}-${id}` };
     },
+    async removeText(id, { by, at, reason }) {
+      await query(
+        `UPDATE entries SET text = '', redacted_by = $1, redacted_at = $2, redacted_reason = $3
+         WHERE id = $4`,
+        [by, at, reason, Number(ENTRY_ID.exec(id)![1])]
+      );
+    },
     async addClaim(claim) {
       const [row] = await query('INSERT INTO claims (author, since) VALUES ($1, $2) RETURNING id', [
         claim.by,
@@ -269,5 +305,6 @@ export function createRepository(db: Database, log: (line: string) => void): Rep
       await query('SELECT version FROM schema_migrations LIMIT 1');
     },
     write: (work) => heard(db.write((tx) => work({ ...reads(tx.query), ...writes(tx.query) }))),
+    forgetOverwritten: () => db.forgetOverwritten(),
   };
 }

@@ -22,7 +22,9 @@ const down = () => new ReadError('down', 'BBUI does not answer.');
 /** The whole record of a host: a note and a repair. A viewer has their authors and times alone. */
 const recordOf = (host: string, text: string | null = 'Fan'): BbuiHostRecord => ({
   host,
-  notes: [{ id: `n-${host}`, hosts: host, text, author: 'jdoe', created_at: NOTE_AT }],
+  notes: [
+    { id: `n-${host}`, hosts: host, text, redacted: null, author: 'jdoe', created_at: NOTE_AT },
+  ],
   claim: { user: 'asmith', since: NOTE_AT },
   logbook: [
     {
@@ -31,6 +33,7 @@ const recordOf = (host: string, text: string | null = 'Fan'): BbuiHostRecord => 
       part: text && 'fan',
       serial: text && 'S1',
       ticket: null,
+      redacted: null,
       author: 'asmith',
       created_at: REPAIR_AT,
     },
@@ -43,6 +46,7 @@ const newestOf = (hosts: string[], text = 'Fan'): BbuiRecords => ({
     kind: 'note',
     hosts: host,
     text,
+    redacted: null,
     author: 'jdoe',
     created_at: NOTE_AT,
   })),
@@ -146,7 +150,16 @@ describe('a host watched for its page', () => {
     await pages[0]!.answer(recordOf('c001'));
     expect(changed).toHaveBeenCalledTimes(1);
     expect(records.detail('c001', 'page')).toEqual({
-      notes: [{ id: 'n-c001', hosts: ['c001'], text: 'Fan', by: 'jdoe', at: Date.parse(NOTE_AT) }],
+      notes: [
+        {
+          id: 'n-c001',
+          hosts: ['c001'],
+          text: 'Fan',
+          removed: null,
+          by: 'jdoe',
+          at: Date.parse(NOTE_AT),
+        },
+      ],
       logbook: [
         {
           id: 'l-c001',
@@ -154,6 +167,7 @@ describe('a host watched for its page', () => {
           part: 'fan',
           serial: 'S1',
           ticket: null,
+          removed: null,
           by: 'asmith',
           at: Date.parse(REPAIR_AT),
         },
@@ -346,6 +360,26 @@ describe('the hosts in maintenance', () => {
       logbook: [{ id: 'l-1', text: 'Fan', by: 'jdoe', part: null, serial: null, ticket: null }],
     });
   });
+
+  it.each(['note', 'logbook'] as const)(
+    'have a %s whose text was removed: something was written all the same',
+    async (kind) => {
+      const { records, lists } = await running();
+      records.watch(['c001'], 'maintenance');
+      await pass(0);
+      const [record] = newestOf(['c001']).records;
+      const redacted = { by: 'alice', at: REPAIR_AT, reason: 'it held a password' };
+      await lists[0]!.answer({ records: [{ ...record!, kind, text: null, redacted }] });
+      const { notes, logbook } = records.detail('c001', 'maintenance');
+      expect([...notes, ...logbook]).toMatchObject([
+        {
+          text: '',
+          by: 'jdoe',
+          removed: { by: 'alice', at: Date.parse(REPAIR_AT), reason: 'it held a password' },
+        },
+      ]);
+    }
+  );
 
   it('are all read again for one more, which is unread until then', async () => {
     const { records, lists } = await running();

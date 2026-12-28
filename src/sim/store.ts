@@ -3,7 +3,7 @@
 import type { Identity } from '../data/source';
 import type { PlanOperations, StoreOperations } from '../store/operations';
 import { journalPage, newestRecords, threadOf } from '../store/reads';
-import { needReader, needWriter } from '../store/roles';
+import { needAdmin, needReader, needWriter } from '../store/roles';
 import {
   addLogbookEntry,
   addNote,
@@ -12,6 +12,7 @@ import {
   markRead,
   recordAction,
   releaseHosts,
+  removeText,
   reportFirstSeen,
 } from './bbui';
 import { cancelPlan, createPlan, endPlan } from './planner';
@@ -50,6 +51,10 @@ export function simStore(w: World, who: Identity) {
     recordAction(record) {
       needWriter(who);
       return recordAction(w, record, who.user).id;
+    },
+    removeText(id, reason) {
+      needAdmin(who);
+      removeText(w, id, reason, who.user);
     },
     claim(hosts, takeOver) {
       needWriter(who);

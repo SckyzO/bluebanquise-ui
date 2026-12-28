@@ -2,38 +2,21 @@
 // first, from the store's thread read, not the paged journal; under it, a comment, one note on every
 // node of the item, checked or not. Operators only: it holds notes and reasons.
 import { Comment, CommentComposer, CommentThread, Link } from '@sckyzo/cosmos-react';
+import { useRef } from 'react';
 import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
+import { useRemoveText } from '../../components/useRemoveText';
 import type { StoreQueue } from '../../components/useStoreWrite';
-import { eventLabel } from '../../data/journalKinds';
-import type { JournalEntry, Snapshot } from '../../data/model';
+import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { useSnapshot, useSource } from '../../data/source';
 import { STORE_TEXT_MAX } from '../../data/validate';
+import { EntryWords } from './EntryWords';
+import { removable } from './removable';
 import { useThread } from './useThread';
 
 const selectNow = (s: Snapshot) => s.now;
-
-/**
- * What an entry says after its nodes, as the Journal's What column says it: an action by its name,
- * a claim by what happened, then the text; a note or a logbook entry is its text, with a logbook
- * entry's part, serial and ticket.
- */
-function saidOf(entry: JournalEntry): string {
-  const lead = [eventLabel(entry.kind, entry.action), entry.text]
-    .filter((part) => part !== null && part !== '')
-    .join(': ');
-  return [
-    lead,
-    entry.part === null ? null : `part ${entry.part}`,
-    entry.serial === null ? null : `serial ${entry.serial}`,
-    entry.ticket,
-    entry.batches !== null && entry.batches > 1 ? `in ${entry.batches} batches` : null,
-  ]
-    .filter((part) => part !== null && part !== '')
-    .join(', ');
-}
 
 /**
  * The Journal on these nodes: where the entries the thread left out are, within its 90 days. No
@@ -48,7 +31,7 @@ function journalHref(hosts: readonly string[]): string {
  * The thread of `hosts`, each since its own time (`since`), and its composer where the user can
  * write. Enter sends a comment and Shift+Enter adds a line; on a touch screen Enter adds one, and the
  * button sends. The field counts its 1000 characters at most. A text the store refuses stays in the
- * field, and the toast says why.
+ * field, and the toast says why. An admin has a "…" at the end of each text, to remove it.
  */
 export function Thread({
   hosts,
@@ -67,6 +50,9 @@ export function Thread({
   const { store } = useSource();
   const { user, canWrite } = useRole();
   const set = fold(hosts);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { menuOf, dialog } = useRemoveText(heading);
+  const when = (at: number) => formatWhen(at, now, timeZone);
 
   // The composer keeps the text of a note that did not go through, and gives the field the focus,
   // unless the user has gone to another control meanwhile.
@@ -77,7 +63,9 @@ export function Thread({
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">Thread</h3>
+      <h3 ref={heading} className="text-sm font-semibold">
+        Thread
+      </h3>
       {/* With no entry, the thread says it in their place. */}
       {thread !== null && thread.entries.length > 0 && <RefreshError error={thread.error} />}
       <CommentThread
@@ -103,27 +91,40 @@ export function Thread({
           ) : undefined
         }
       >
-        {thread?.entries.map((entry) => (
-          <Comment
-            key={entry.id}
-            author={entry.by}
-            time={
-              <time dateTime={new Date(entry.at).toISOString()}>
-                {formatWhen(entry.at, now, timeZone)}
-              </time>
-            }
-          >
-            {/* The nodes as text: the panel's nodes are a table of links already. */}
-            <span className="font-mono">{fold(entry.hosts)}</span>{' '}
-            <span className="whitespace-pre-line">{saidOf(entry)}</span>
-          </Comment>
-        ))}
+        {thread?.entries.map((entry) => {
+          // The nodes as text: the panel's nodes are a table of links already.
+          const said = (
+            <>
+              <span className="font-mono">{fold(entry.hosts)}</span>{' '}
+              <EntryWords entry={entry} when={when} />
+            </>
+          );
+          const text = removable(entry);
+          const menu = text === null ? null : menuOf(text);
+          return (
+            <Comment
+              key={entry.id}
+              author={entry.by}
+              time={<time dateTime={new Date(entry.at).toISOString()}>{when(entry.at)}</time>}
+            >
+              {menu === null ? (
+                said
+              ) : (
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">{said}</div>
+                  {menu}
+                </div>
+              )}
+            </Comment>
+          );
+        })}
       </CommentThread>
       {thread?.more === true && (
         <p className="text-sm">
           <Link href={journalHref(hosts)}>Older entries are in the Journal</Link>
         </p>
       )}
+      {dialog}
     </section>
   );
 }

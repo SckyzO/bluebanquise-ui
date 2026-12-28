@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   formatAxis,
   formatClock,
+  formatDayTime,
   formatFull,
   formatWhen,
   formatPickerDay,
@@ -98,6 +99,13 @@ describe('formatWhen', () => {
     expect(formatWhen(Date.UTC(2025, 11, 15, 9, 12), Date.UTC(2026, 11, 15, 12), 'UTC')).toBe(
       '15 Dec 09:12 UTC'
     );
+  });
+});
+
+describe('formatDayTime', () => {
+  it('gives the day and the time whatever the day, in the chosen zone, and UTC after it', () => {
+    expect(formatDayTime(Date.UTC(2026, 11, 11, 8, 59), 'UTC')).toBe('11 Dec 08:59 UTC');
+    expect(formatDayTime(Date.UTC(2026, 11, 11, 23, 50), 'Asia/Tokyo')).toBe('12 Dec 08:50');
   });
 });
 

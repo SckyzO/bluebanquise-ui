@@ -18,6 +18,7 @@ describe('journal kinds', () => {
       ['claim', 'take over', 'actions', 'Claim'],
       ['claim', 'release', 'actions', 'Claim'],
       ['claim', 'ended', 'actions', 'Claim'],
+      ['removal', 'Removed the text of a note by mlefevre', 'actions', 'Removal'],
     ];
     for (const [kind, action, chip, badge] of cases) {
       expect(chipOf(kind, action), `${kind} ${action}`).toBe(chip);
@@ -38,6 +39,7 @@ describe('journal kinds', () => {
       ['claim', 'release', 'Released'],
       ['claim', 'ended', 'Claim ended'],
       ['action', 'Drain', 'Drain'],
+      ['removal', 'Removed the text of a note by jdoe', 'Removed the text of a note by jdoe'],
       ['note', null, null],
       ['logbook', null, null],
       ['future', 'x', null],

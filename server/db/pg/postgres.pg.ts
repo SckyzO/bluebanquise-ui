@@ -183,7 +183,6 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
     let admin: Client;
     let name: string;
     let url: string;
-    let logs: string[];
 
     beforeAll(async () => {
       admin = new Client(server);
@@ -195,7 +194,6 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       name = `test_${randomBytes(6).toString('hex')}`;
       await admin.query(`CREATE DATABASE ${name}`);
       url = to({ pathname: `/${name}` });
-      logs = [];
     });
     afterEach(async () => {
       await closeAll();
@@ -207,8 +205,8 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       return Object.assign(new URL(server), parts).href;
     }
 
-    const { keep, open, start, closeAll } = createOpener((at, options) =>
-      openPostgres(at ?? url, { ...options, log: (line) => logs.push(line) })
+    const { keep, open, start, closeAll, logs } = createOpener((at, options) =>
+      openPostgres(at ?? url, options)
     );
 
     /** Ends every connection to the database, as a server that stops does, and gives their number. */
@@ -235,6 +233,12 @@ describe.each(servers.map((url) => [new URL(url).hostname, url]))(
       expect(await db.query('SELECT * FROM schema_migrations')).toEqual([
         { version: 1, name: 'one', applied_at: 1766000000000, app_version: '0.5.0' },
       ]);
+    });
+
+    it('leaves its own files alone', async () => {
+      const db = await open([one]);
+      await expect(db.forgetOverwritten()).resolves.toBeUndefined();
+      expect(logs).toEqual([]);
     });
 
     it('opens it again without a change', async () => {

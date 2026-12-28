@@ -18,10 +18,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { text } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifyPassword } from './auth/hash';
-import type { Repository } from './db/repository';
+import { openDatabase, Outage } from './db/database';
+import { createRepository, type Repository } from './db/repository';
 import { createMetrics } from './http/metrics';
 import { createStartingHandler } from './http/starting';
-import { describeDatabase, main, showRevision, type Io, type Paths } from './main';
+import {
+  describeDatabase,
+  dropRemovedTexts,
+  main,
+  showRevision,
+  type Io,
+  type Paths,
+} from './main';
 import { send } from './testing/http';
 import { freePort } from './testing/port';
 import { writeFixtureDist } from './testing/site';
@@ -360,6 +368,23 @@ describe('showRevision', () => {
   });
 });
 
+describe('dropRemovedTexts', () => {
+  it('serves all the same when it cannot tell, and says so', async () => {
+    const forgetOverwritten = vi.fn(async () => {});
+    const failing = (error: Error) =>
+      ({ hasRemovedText: () => Promise.reject(error), forgetOverwritten }) as unknown as Repository;
+    const log = (line: string) => void err.push(line);
+    await dropRemovedTexts(failing(new Error('no such column')), log);
+    expect(err).toEqual([
+      'cannot tell whether a removed text is still in the files: Error: no such column',
+    ]);
+    // The repository has logged this one.
+    await dropRemovedTexts(failing(new Outage('gone')), log);
+    expect(err).toHaveLength(1);
+    expect(forgetOverwritten).not.toHaveBeenCalled();
+  });
+});
+
 describe('createStartingHandler', () => {
   it('is alive, not ready, and asks for no login', async () => {
     const server = createHttpServer(createStartingHandler({ metrics: createMetrics() }));
@@ -428,7 +453,7 @@ describe('main in live mode', () => {
       });
       await Promise.race([expect.poll(() => out).toHaveLength(1), refused]);
       expect(out).toEqual([
-        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 2`,
+        `bbui: serving live on 127.0.0.1:${port} under /webui/bbui/, ${users} WebUI user(s), ${found} database at schema 3`,
       ]);
       out = [];
       await during((path, init) => fetch(`http://127.0.0.1:${port}/webui/bbui${path}`, init));
@@ -489,7 +514,7 @@ describe('main in live mode', () => {
         const status = await get('/api/v1/status', { headers });
         expect(await status.json()).toEqual({
           version: expect.stringMatching(/^\d+\.\d+\.\d+/),
-          schema: 2,
+          schema: 3,
           engine: 'sqlite',
         });
         expect(existsSync(`${database}-wal`)).toBe(true);
@@ -497,6 +522,57 @@ describe('main in live mode', () => {
       expect(existsSync(`${database}-wal`)).toBe(false);
     }
     expect(err).toEqual([]);
+  });
+
+  describe('with bytes left in its database by a stop that came too soon', () => {
+    const inFile = () => readFileSync(database).includes('hunter2');
+
+    /** A database with one long note, on which `change` leaves the old bytes. */
+    async function leave(change: (rows: Repository) => Promise<unknown>): Promise<void> {
+      const db = await openDatabase(
+        { engine: 'sqlite', path: database },
+        { appVersion: '0.5.0', now: () => 1, log: (line) => err.push(line) }
+      );
+      const rows = createRepository(db, (line) => err.push(line));
+      await rows.write((tx) =>
+        tx.addEntry({
+          kind: 'note',
+          hosts: ['c001'],
+          action: null,
+          text: 'hunter2 '.repeat(120),
+          part: null,
+          serial: null,
+          ticket: null,
+          by: 'jdoe',
+          at: 1,
+        })
+      );
+      await change(rows);
+      await db.close();
+      expect(inFile()).toBe(true);
+    }
+
+    it('clears a removed text', async () => {
+      await leave((rows) =>
+        rows.write((tx) => tx.removeText('n-1', { by: 'alice', at: 2, reason: 'A password' }))
+      );
+      await serving({}, async () => {
+        await expect.poll(inFile).toBe(false);
+      });
+      // Said first: a start that lacks the memory for it would otherwise end with an empty log.
+      expect(err).toEqual([expect.stringContaining('texts were removed from the database')]);
+    });
+
+    it('does not rewrite the file when no text was ever removed', async () => {
+      await leave(async () => {
+        const db = new DatabaseSync(database);
+        db.exec("UPDATE entries SET text = ''");
+        db.close();
+      });
+      await serving({}, async () => {});
+      expect(inFile()).toBe(true);
+      expect(err).toEqual([]);
+    });
   });
 
   it('keeps its database open for the answers under way when it stops', async () => {

@@ -1,7 +1,7 @@
 // What a role may read and write. A viewer reads no free text: no note, reason, title or first-seen
 // key (Operations spec, section 11), nor an action's name that is not BBUI's own. They write nothing
-// but their last visit. The host record, the board, the journal, the thread and every write ask
-// here, before any other check.
+// but their last visit. An admin alone removes a text. The host record, the board, the journal, the
+// thread and every write ask here, before any other check.
 import type { Identity, StoreRole } from '../data/source';
 import { StoreError } from './errors';
 
@@ -9,12 +9,17 @@ import { StoreError } from './errors';
 export const readsText = (role: StoreRole): boolean => role !== 'viewer';
 
 // In the packs' words.
-const tooLow = ({ user, role }: Identity) =>
-  new StoreError('forbidden', `operator level needed, ${user} is ${role}`);
+const tooLow = ({ user, role }: Identity, needed = 'operator') =>
+  new StoreError('forbidden', `${needed} level needed, ${user} is ${role}`);
 
 /** Throws, `forbidden`, for a role that may not write to the store. */
 export function needWriter(who: Identity): void {
   if (who.role === 'viewer') throw tooLow(who);
+}
+
+/** Throws, `forbidden`, for a role that may not remove a text. */
+export function needAdmin(who: Identity): void {
+  if (who.role !== 'admin') throw tooLow(who, 'admin');
 }
 
 /**

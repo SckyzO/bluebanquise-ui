@@ -228,6 +228,7 @@ export function createLiveHandler(deps: Deps): {
       });
       // Even for a reader who left: what is written is written.
       if (answer.audit) audit(req, { ...answer.audit, user });
+      await answer.after?.();
       if (!res.closed) await reply(req, res, answer);
     } else if (routeOf(rel) !== 'other') {
       json(req, res, routeOf(rel), 404, { error: 'Not found' });

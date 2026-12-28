@@ -198,6 +198,8 @@ export function HostActionDialogs({
   if (request.kind === 'run') {
     // The strictest rule of the steps the run sends: Drain's, when Drain is one of them.
     const drains = left.includes('drain');
+    // A record whose text was removed proposes nothing.
+    const quoted = record?.removed === null ? record : null;
     return (
       <ReasonDialog
         title={`Back to production: ${name}`}
@@ -206,12 +208,12 @@ export function HostActionDialogs({
         noLeadingDash={drains}
         confirmLabel={`Run ${left.length} ${left.length === 1 ? 'step' : 'steps'}`}
         // A reason is one line, where a note may have several.
-        initialValue={record === null ? undefined : onOneLine(record.text)}
+        initialValue={quoted === null ? undefined : onOneLine(quoted.text)}
         hint={
-          record === null ? undefined : (
+          quoted === null ? undefined : (
             <>
-              {`From ${record.by}'s ${record.kind === 'note' ? 'note' : 'logbook entry'}, `}
-              <RelativeTime value={record.at} now={now} />
+              {`From ${quoted.by}'s ${quoted.kind === 'note' ? 'note' : 'logbook entry'}, `}
+              <RelativeTime value={quoted.at} now={now} />
             </>
           )
         }

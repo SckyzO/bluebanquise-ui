@@ -145,6 +145,7 @@ const WRITES: [string, (store: StoreHttp) => unknown][] = [
   ['release', (store) => store.release(['c001'])],
   ['markRead', (store) => store.markRead()],
   ['reportFirstSeen', (store) => store.reportFirstSeen(TODAY, ['k'])],
+  ['removeText', (store) => store.removeText('n-1', 'A password')],
 ];
 
 const REFUSALS = [
@@ -299,6 +300,11 @@ describe('a success that is not the one expected', () => {
   for (const body of [{}, null, [], 'n-1', { id: 3 }]) cases.addNote!.push({ status: 201, body });
   cases.addLogbookEntry = cases.recordAction = cases.addNote!;
   cases.reportFirstSeen = cases.release!;
+  cases.removeText = [
+    { status: 201, body: id },
+    { status: 204 },
+    ...[{}, null, 'n-1', { id: 'n-2' }].map((body) => ({ status: 200, body })),
+  ];
 
   it.each(WRITES)('%s is not confirmed', async (name, write) => {
     for (const answer of cases[name]!) {
@@ -371,6 +377,22 @@ describe('what is sent', () => {
     const { store, sent } = over({ status: 200, body: {} });
     await store.host('a b?');
     expect(sent[0]?.path).toBe('hosts/a%20b%3F');
+  });
+
+  it('removes a text with its reason in the body, the id in the path', async () => {
+    const { store, sent } = over(
+      { status: 200, body: { id: 'n-12' } },
+      { status: 200, body: { id: 'a/b' } }
+    );
+    expect(await store.removeText('n-12', 'A password')).toBeUndefined();
+    await store.removeText('a/b', '');
+    expect(sent[0]).toMatchObject({
+      path: 'entries/n-12/redact',
+      method: 'POST',
+      headers: JSON_TYPE,
+    });
+    expect(bodyOf(sent[0])).toEqual({ reason: 'A password' });
+    expect(sent[1]?.path).toBe('entries/a%2Fb/redact');
   });
 
   it('searches the journal with the filters that are set, all in the body', async () => {

@@ -112,7 +112,16 @@ function bent({ latched, supervision, slurm, repaired }: Bend): HostInput {
       store: {
         ...detail.store,
         notes: repaired
-          ? [{ id: 'n1', hosts: [detail.host.name], text: 'DIMM B2 replaced', by: 'jdoe', at: T }]
+          ? [
+              {
+                id: 'n1',
+                hosts: [detail.host.name],
+                text: 'DIMM B2 replaced',
+                removed: null,
+                by: 'jdoe',
+                at: T,
+              },
+            ]
           : [],
         logbook: [],
       },
