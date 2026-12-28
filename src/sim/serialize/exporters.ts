@@ -10,6 +10,7 @@ import { hostRuns } from '../power';
 import { slurmState } from '../slurm';
 import { supervisionState } from '../supervision';
 import { host, type SimHost, type World } from '../world';
+import { hostSeen } from './proposed';
 import { slurmHosts } from './slurm';
 
 /** The text format of client_golang. */
@@ -317,16 +318,17 @@ const SUPERVISION_STATES = ['ok', 'error', 'maintenance', 'unknown'] as const;
 
 /**
  * The view of bluebanquise-supervision-exporter: the five metrics of the Supervision README, and the
- * one proposed for a probe that could not check, which has no result.
+ * one proposed for a probe that could not check, which has no result (`proposed` as `hostSeen` says).
  */
-export function supervisionExporterMetrics(w: World): string {
+export function supervisionExporterMetrics(w: World, proposed: boolean): string {
   const state: Sample[] = [];
   const latched: Sample[] = [];
   const maintenance: Sample[] = [];
   const last: Sample[] = [];
   const probes: Sample[] = [];
   const notChecked: Sample[] = [];
-  for (const h of w.hosts) {
+  for (const all of w.hosts) {
+    const h = hostSeen(all, proposed);
     const id = { host: h.inv.name, group: h.inv.group };
     const now = supervisionState(h);
     for (const s of SUPERVISION_STATES) state.push([{ ...id, state: s }, s === now ? 1 : 0]);

@@ -136,12 +136,16 @@ export interface SimProbe {
 }
 
 const ON_QUERY = 'check_prometheus';
+
+/** Whether a probe asks Prometheus, whatever name the site gives it after the script's. */
+export const isOnQuery = (id: string): boolean => id === ON_QUERY || id.startsWith(`${ON_QUERY}@`);
+
 const QUERY_ARGS = /^'([^']+)' above (\d+(?:\.\d+)?)$/;
 
 // The arguments of a probe on a query, split once for all its passes. Throws for others than those of
 // the simulated site: a query in single quotes, then `above` and a number.
 function questionOf(id: string, args: string): Pick<SimProbe, 'onQuery'> {
-  if (id !== ON_QUERY && !id.startsWith(`${ON_QUERY}@`)) return {};
+  if (!isOnQuery(id)) return {};
   const [, query, above] = QUERY_ARGS.exec(args) ?? [];
   if (query === undefined) throw new Error(`${id} has arguments the demo cannot read: ${args}`);
   return { onQuery: { query, above: Number(above) } };

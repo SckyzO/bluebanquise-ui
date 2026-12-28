@@ -246,7 +246,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
           ...fromAmAlerts(amAlerts(world, world.now), DEFAULT_ALERT_RULES, NAMES),
           ...fromPromAlerts(promAlerts(world), DEFAULT_ALERT_RULES, NAMES),
         ],
-        actions: fromPackJobs(packJobs(world)),
+        actions: fromPackJobs(packJobs(world, true)),
       });
     }
     if (world.now < to) advance(world, to);
@@ -439,7 +439,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         status: 'ready',
         host,
         inventory,
-        supervision: fromSupervisionHost(supervisionHost(world, name), configOf(name)),
+        supervision: fromSupervisionHost(supervisionHost(world, name, true), configOf(name)),
         events: snapshot.events.filter((e) => e.host === name),
         store: fromBbuiHost(simStore(world, identity).host(name)),
         reads: { supervision: read, events: read, config: read, inventory: read, store: read },

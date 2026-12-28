@@ -11,7 +11,7 @@ import {
   supervisionHosts,
   supervisionSummary,
 } from '../../../src/sim/serialize/supervision';
-import { advance, createWorld, type World } from '../../../src/sim/world';
+import { advance, createWorld, stopPrometheus, type World } from '../../../src/sim/world';
 import { createPackHandler, type PackDeps } from './pack';
 import type { Route } from './router';
 import { supervisionRoutes } from './supervision';
@@ -106,7 +106,7 @@ describe('logins', () => {
     const res = await call('GET', 'api/summary', { as: 'akim' });
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/json');
-    expect(res.json()).toEqual(supervisionSummary(w, supervisionHosts(w), w.now));
+    expect(res.json()).toEqual(supervisionSummary(w, supervisionHosts(w, true), w.now));
   });
 
   it('refuses a viewer the hosts with 403, and writes no line for a read', async () => {
@@ -186,7 +186,7 @@ describe('the probe', () => {
     advance(w, w.now + 2600);
     const done = await call('GET', url, { as: 'jdoe' });
     expect(done.status).toBe(200);
-    expect(done.json()).toEqual(packJobs(w).supervision.find((j) => j.job === job));
+    expect(done.json()).toEqual(packJobs(w, true).supervision.find((j) => j.job === job));
     expect(done.json()).toMatchObject({ job, state: 'success' });
     const host = await call('GET', 'api/hosts/c001', { as: 'jdoe' });
     expect(host.json().summary.last_probe).toBe(new Date(w.now).toISOString());
@@ -336,7 +336,7 @@ describe('404', () => {
 
 describe('events', () => {
   it('gives the events of a host, and none for a host with none', async () => {
-    const events = supervisionEvents(w);
+    const events = supervisionEvents(w, true);
     const res = await call('GET', 'api/hosts/c017/events', { as: 'jdoe' });
     expect(res.status).toBe(200);
     expect(res.json()).toEqual(events.c017);
@@ -395,6 +395,25 @@ describe("today's packs, the proposals off", () => {
     expect(await page()).not.toContain('api/groups');
     proposed.set(true);
     expect(await page()).toContain('api/groups');
+  });
+
+  it('answers as if the probe on a query had never run', async () => {
+    stopPrometheus(w, true);
+    const { url } = (
+      await call('POST', 'api/hosts/g042/probe', { as: 'jdoe', json: {} })
+    ).json() as { url: string };
+    advance(w, w.now + 2600);
+    const paths = ['api/hosts', 'api/hosts/g042', 'api/hosts/g042/events', 'api/summary', url];
+    const read = async () => {
+      const answers = await Promise.all(paths.map((path) => call('GET', path, { as: 'jdoe' })));
+      expect(answers.map((a) => a.status)).toEqual(paths.map(() => 200));
+      return answers.map((a) => a.text).join('\n');
+    };
+    expect(await read()).not.toMatch(/check_prometheus|not.checked/);
+    expect(await read()).toContain('g042: every probe passed');
+    proposed.set(true);
+    expect(await read()).toContain('"not_checked":["check_prometheus@node_temperature"]');
+    expect(await read()).toContain('g042: 10 of 11 passed, 1 not checked');
   });
 
   it('keeps the other routes', async () => {

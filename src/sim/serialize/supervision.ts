@@ -9,12 +9,15 @@ import type {
 } from '../../data/wire';
 import { GROUP_CHECKS } from '../checks';
 import { supervisionState } from '../supervision';
-import { host, type SimHost, type World } from '../world';
+import { host, type World } from '../world';
 import { seconds, summary, counts } from './common';
+import { failureSeen, hostSeen } from './proposed';
 
-export function supervisionHosts(w: World): SupervisionHosts {
+/** GET /webui/supervision/api/hosts; `proposed` as `hostSeen` says, here and below. */
+export function supervisionHosts(w: World, proposed: boolean): SupervisionHosts {
   const c = counts();
-  const hosts = w.hosts.map((h) => {
+  const hosts = w.hosts.map((all) => {
+    const h = hostSeen(all, proposed);
     const state = supervisionState(h);
     c[state]++;
     return {
@@ -25,7 +28,7 @@ export function supervisionHosts(w: World): SupervisionHosts {
       maintenance: h.sup.maintenance !== null,
       last_probe: h.sup.probed ? new Date(h.sup.last).toISOString() : null,
       failed: Object.keys(h.sup.failed),
-      not_checked: Object.keys(h.sup.notChecked),
+      ...(proposed && { not_checked: Object.keys(h.sup.notChecked) }),
     };
   });
   return { hosts, counts: c };
@@ -61,8 +64,8 @@ export function supervisionSummary(w: World, list: SupervisionHosts, now: number
 
 // GET /webui/supervision/api/hosts/<host>: the summary of the host, its maintenance and the probes
 // of its last pass. The drift check has a field of its own. The simulator times no probe.
-export function supervisionHost(w: World, name: string): SupervisionHostDetail {
-  const h: SimHost = host(w, name);
+export function supervisionHost(w: World, name: string, proposed: boolean): SupervisionHostDetail {
+  const h = hostSeen(host(w, name), proposed);
   const iso = (t: number) => new Date(t).toISOString();
   const state = supervisionState(h);
   const result = (probe: string, args: string) => {
@@ -90,7 +93,7 @@ export function supervisionHost(w: World, name: string): SupervisionHostDetail {
       maintenance: h.sup.maintenance !== null,
       last_probe: h.sup.probed ? iso(h.sup.last) : null,
       failed: Object.keys(h.sup.failed),
-      not_checked: Object.keys(h.sup.notChecked),
+      ...(proposed && { not_checked: Object.keys(h.sup.notChecked) }),
     },
     maintenance: {
       active: h.sup.maintenance !== null,
@@ -162,7 +165,7 @@ const WIRE_KINDS: readonly string[] = [
 // events.yml of each host, oldest first. The pack numbers a host's events from 1: the simulator
 // gives the number of the world, which only grows, so a number never moves when the cap drops
 // the oldest events.
-export function supervisionEvents(w: World): Record<string, SupervisionEvents> {
+export function supervisionEvents(w: World, proposed: boolean): Record<string, SupervisionEvents> {
   const byHost: Record<string, SupervisionEvents> = {};
   for (const e of [...w.events].reverse()) {
     if (e.src !== 'supervision' || e.host === null || !WIRE_KINDS.includes(e.kind)) continue;
@@ -172,7 +175,7 @@ export function supervisionEvents(w: World): Record<string, SupervisionEvents> {
       time: new Date(e.ts).toISOString(),
       // The probe daemon's own events have no author.
       ...(e.user !== 'supervision' && { by: e.user }),
-      message: e.text,
+      message: e.kind === 'Error' ? failureSeen(e.text, proposed) : e.text,
     });
   }
   return byHost;

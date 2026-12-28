@@ -8,6 +8,7 @@ import { GROUPS, INVENTORY } from '../../src/sim/inventory';
 import { SCENARIOS } from '../../src/sim/scenarios';
 import { createWorld } from '../../src/sim/world';
 import { createExporterHandler, type ExporterKind } from '../site/http/exporters';
+import { createProposed } from '../site/proposed';
 import { render, type RenderInput } from './render';
 import { readReference, RenderError } from './reference';
 
@@ -169,7 +170,11 @@ describe('render: the render and the site agree', () => {
   beforeAll(async () => {
     for (const kind of ['node', 'dcgm', 'ipmi', 'slurm', 'supervision'] as const) {
       const server = createServer(
-        createExporterHandler(kind, { world: () => world, log: () => {} })
+        createExporterHandler(kind, {
+          world: () => world,
+          proposed: createProposed(true),
+          log: () => {},
+        })
       );
       servers.push(server);
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

@@ -482,7 +482,7 @@ describe('slurm_exporter view', () => {
 describe('Supervision exporter view', () => {
   const NOT_CHECKED = 'bluebanquise_supervision_probe_not_checked';
   const w = createWorld(NOW);
-  const m = samples(supervisionExporterMetrics(w));
+  const m = samples(supervisionExporterMetrics(w, true));
   const state = (h: string, g: string, s: string) =>
     m.get(`bluebanquise_supervision_host_state{host="${h}",group="${g}",state="${s}"}`);
 
@@ -513,13 +513,25 @@ describe('Supervision exporter view', () => {
     const silent = createWorld(NOW);
     stopPrometheus(silent, true);
     probePass(silent, host(silent, 'g042'), NOW);
-    const text = supervisionExporterMetrics(silent);
+    const text = supervisionExporterMetrics(silent, true);
     const labels = 'host="g042",group="fn_gpu",probe="check_prometheus@node_temperature"';
     expect(samples(text).has(`bluebanquise_supervision_probe_ok{${labels}}`)).toBe(false);
     expect(text.split('\n').filter((l) => l.startsWith(`${NOT_CHECKED}{`))).toEqual([
       `${NOT_CHECKED}{${labels}} 1`,
     ]);
-    expect(supervisionExporterMetrics(w)).not.toContain(NOT_CHECKED);
+    expect(supervisionExporterMetrics(w, true)).not.toContain(NOT_CHECKED);
+  });
+
+  it('has neither the probe on a query nor the metric with the proposals off', () => {
+    const silent = createWorld(NOW);
+    stopPrometheus(silent, true);
+    probePass(silent, host(silent, 'g042'), NOW);
+    const today = supervisionExporterMetrics(silent, false);
+    expect(today).not.toMatch(/check_prometheus|not_checked/);
+    // Nothing else moves.
+    const other = (l: string) => !/check_prometheus|not_checked/.test(l);
+    const proposed = supervisionExporterMetrics(silent, true).split('\n').filter(other);
+    expect(today.split('\n')).toEqual(proposed);
   });
 
   it('gives the time of the last probe', () => {
@@ -549,7 +561,7 @@ describe('a scrape', () => {
       else if (view === 1) dcgmMetrics(a, name);
       else if (view === 2) ipmiMetrics(a, bmcName(name));
       else if (view === 3) slurmExporterMetrics(a);
-      else supervisionExporterMetrics(a);
+      else supervisionExporterMetrics(a, true);
     }
     for (let k = 0; k < 5; k++) expect(a.rand()).toBe(b.rand());
     expect(slurmHosts(a)).toEqual(slurmHosts(b));
