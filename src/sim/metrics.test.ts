@@ -281,13 +281,13 @@ describe('the seeded cluster', () => {
       const s = slurmState(h.slurm);
       states[s] = (states[s] ?? 0) + 1;
     }
-    expect(last(clusterSeries(w, 'cpuAllocRatio'))[1]).toBe(0.8192997685185185);
-    expect(states).toEqual({ alloc: 361, idle: 73, drain: 5, mix: 8, down: 1 });
-    expect(w.running.size).toBe(120);
-    expect(w.pending).toHaveLength(29);
+    expect(last(clusterSeries(w, 'cpuAllocRatio'))[1]).toBe(0.8194444444444444);
+    expect(states).toEqual({ alloc: 363, idle: 69, drain: 5, mix: 10, down: 1 });
+    expect(w.running.size).toBe(130);
+    expect(w.pending).toHaveLength(31);
     // The generator is where the journal leaves it: every line draws, and a host that runs writes
     // lines whatever its BMC says (c330), not while it boots.
-    expect(w.rand()).toBe(0.03734625596553087);
+    expect(w.rand()).toBe(0.7921169141773134);
   });
 });
 

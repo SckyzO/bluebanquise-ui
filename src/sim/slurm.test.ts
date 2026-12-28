@@ -595,6 +595,31 @@ describe('the scheduler', () => {
     expect(w.running.has(48107)).toBe(true);
   }, 30_000);
 
+  // The jobs of the GPU nodes wait at the head of the queue, more of them than the scheduler looks at.
+  it.each([
+    ['every GPU node', 0],
+    ['every GPU node but one', 1],
+  ])('keeps the CPU nodes busy with %s off', (_, left) => {
+    const w = createWorld(NOW);
+    const nodes = (partition: string) =>
+      slurmNodes(w).filter((h) => h.group.partition === partition);
+    const busy = () =>
+      nodes('cpu').reduce((a, h) => a + h.slurm!.alloc, 0) /
+      nodes('cpu').reduce((a, h) => a + h.slurm!.cpus, 0);
+    const before = busy();
+    const off = nodes('gpu').slice(left);
+    power(
+      w,
+      off.map((h) => h.inv.name),
+      'off',
+      'jdoe'
+    );
+    play(w, 15 * 60);
+    expect(off.every((h) => h.slurm!.alloc === 0)).toBe(true);
+    expect(w.pending.filter((p) => p.partition === 'gpu').length).toBeGreaterThan(12);
+    expect(busy()).toBeGreaterThan(before - 0.05);
+  });
+
   it('a node that is drained, down, off or in maintenance gets no new job', () => {
     const w = createWorld(NOW);
     const barred = ['c001', 'c002', 'c003', 'c004'];
