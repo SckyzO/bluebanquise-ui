@@ -53,6 +53,6 @@ A wrong value among those that go through the template shows [a banner in the pa
 - `BBUI_TRUSTED_PROXY` is not a list of IP addresses or ranges, or lacks the loopback address when BBUI listens on it.
 - `BBUI_PACKS_URL` or an `..._API` address is not an http or https URL, or it has a query, a fragment or an `@`.
 - `BBUI_SLURMRESTD_API` is set without its user or its token file, or the version does not look like `v0.0.46`.
-- `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address has neither of the two forms of the table. In a password, write `@` as `%40`, `/` as `%2F`, `?` as `%3F` and `#` as `%23`.
+- `BBUI_DATABASE_URL` and `BBUI_DATABASE_URL_FILE` are both set, the file cannot be read, or the address has neither of the two forms of the table. In a password, write `%` as `%25`, `@` as `%40`, `/` as `%2F`, `?` as `%3F` and `#` as `%23`.
 
 In the demo, BBUI checks the first three alone. For what else can stop a start, see [Troubleshooting](../run/troubleshooting.md).
