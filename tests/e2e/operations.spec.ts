@@ -179,6 +179,10 @@ test.describe('the Now tab', () => {
     );
     // Narrower, Nodes puts the count under the set, and cuts neither.
     await page.setViewportSize({ width: 1600, height: 900 });
+    // The title is on one line from 1600 px: the page has drawn that width.
+    await expect(
+      storm.getByRole('cell').nth(COLUMNS.indexOf('What')).locator('.truncate')
+    ).toHaveCount(1);
     await expect
       .poll(() =>
         storm

@@ -171,7 +171,10 @@ function countOf(row: Row): string {
   return parts.length > 0 ? `(${parts.join(', ')})` : '';
 }
 
-/** "c[129-160] (32, r05)", on one line when `oneLine`; otherwise the count goes under the set when short of room. */
+/**
+ * "c[129-160] (32, r05)", on one line when `oneLine`; otherwise the count goes under the set when
+ * short of room.
+ */
 function Nodes({ row, oneLine }: { row: Row; oneLine: boolean }) {
   const count = countOf(row);
   return (
