@@ -6,7 +6,7 @@ A script can leave a note, take nodes, write down a repair and read the journal.
 
 1. Create [an account](../run/logins.md#add-an-account-or-change-a-password) for the script, with the `operator` role. What the script writes carries the name of this account, so use one per script. The examples use `alice`.
 
-2. Make a file that only the user who runs the script can read:
+2. Make a file that only the user who runs the script can read, one for each account. This command empties a file that is already there:
 
     ```bash
     install -m 600 /dev/null ~/.bbui-netrc
@@ -20,7 +20,7 @@ A script can leave a note, take nodes, write down a repair and read the journal.
     password the-password
     ```
 
-    A password with a space goes between double quotes, with curl 7.84 or later.
+    A password with a space, or that starts with `"`, goes between double quotes, with `\` before each `"` and `\`. This needs curl 7.84 or later.
 
 4. Check that BBUI accepts it:
 
@@ -32,6 +32,8 @@ A script can leave a note, take nodes, write down a repair and read the journal.
     ```text
     {"version":"0.2.0","schema":3,"engine":"sqlite"}
     ```
+
+    `engine` is the database that BBUI uses, and `schema` the version of its tables.
 
 Do not write `-u alice:password` in a script or a command: the list of processes can show it to everyone on the machine, and your shell keeps it in its history. Keep `https://` too, since the login goes with each request.
 
@@ -76,6 +78,8 @@ curl --netrc-file ~/.bbui-netrc -H "$json" -X PUT \
 
 Read `hosts` in the answer: it is what you took. BBUI leaves out the nodes that somebody holds already, you included, with no error. When none is left to take, the answer is `null`. With `"take_over": true`, you also take the nodes of the others.
 
+Release the `hosts` of the answer, not those you asked for. Otherwise you also let go of the nodes that your account held before.
+
 A claim stays until you release it or somebody takes it over. The release answers nothing, with the status 204:
 
 ```bash
@@ -112,7 +116,7 @@ Pass a node set with `--data-urlencode`, as here: curl gives brackets in an addr
 
 ## A whole script
 
-curl exits with 0 even when BBUI refuses. `--fail-with-body` (curl 7.76 or later) makes it exit with 22 and still print the reason. This script takes a node, and releases it even when the work fails:
+curl exits with 0 even when BBUI refuses. `--fail-with-body` (curl 7.76 or later) makes it exit with 22 and still print the reason. This script is for one node under repair. It takes the node, and releases it even when the work fails:
 
 ```bash
 #!/usr/bin/env bash
@@ -122,25 +126,41 @@ api=https://mgmt1.example.org/webui/bbui/api/v1
 node=c001
 
 bbui() {
-  curl -sS --fail-with-body --netrc-file ~/.bbui-netrc \
+  curl -sS --fail-with-body --max-time 60 --netrc-file ~/.bbui-netrc \
     -H 'Content-Type: application/json' "$@"
+}
+
+release() {
+  bbui -d "{\"hosts\": \"$node\"}" $api/claims/release >&2 ||
+    printf '\n%s\n' "The release of $node failed: see $api/hosts/$node" >&2
 }
 
 claim=$(bbui -X PUT -d "{\"hosts\": \"$node\", \"take_over\": false}" $api/claims) || {
   echo "$claim" >&2
+  echo "Unless BBUI refused, $node may be taken: see $api/hosts/$node" >&2
   exit 1
 }
 if [ "$claim" = null ]; then
   echo "$node is already taken" >&2
   exit 1
 fi
-trap 'bbui -d "{\"hosts\": \"$node\"}" $api/claims/release' EXIT
+trap release EXIT
 
 # Your work on the node goes here.
 
 bbui -d '{"text": "Fan 3 replaced"}' $api/hosts/$node/logbook
 ```
 
-The script stops when the node is already taken, even by its own account. That happens after a `kill -9` or a power cut, which leave no time for the release: the claim then stays until you release it.
+The exit status is that of the work, even when the release fails. If BBUI refuses the release because somebody took the node over, you have nothing left to release.
 
-curl can also fail after BBUI saved the write. Before your script sends anything twice, see [when a write may have been saved](api.md#when-a-write-may-have-been-saved).
+The claim can stay behind when:
+
+- BBUI does not answer the claim or the release;
+- the script is stopped while it takes the node;
+- a `kill -9` or a power cut leaves no time for the release.
+
+The next run then says that the node is already taken. `GET /hosts/c001` gives who holds it and since when: if it is your script and no run of it is at work, release the node.
+
+`kill` on the script releases the node, but the command that was running goes on. Stop that command too.
+
+The logbook entry can also be saved with its answer lost, and the script then fails. Before you run it again, see [when a write may have been saved](api.md#when-a-write-may-have-been-saved).

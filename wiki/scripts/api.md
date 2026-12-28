@@ -17,6 +17,7 @@ These are the calls a script can count on. [Write from a script](index.md) shows
 - A `POST` and a `PUT` need `Content-Type: application/json`, and a JSON object as their body. Only `part`, `serial` and `ticket` are optional.
 - `hosts` is a node set: `c001`, `c[001-004,010]` or `c001,mgmt1`.
 - The times are in UTC.
+- In the answer of `GET /status`, `engine` is the database that BBUI uses, and `schema` the version of its tables.
 
 BBUI's pages use other calls. They can change with any version, so leave them out of your scripts.
 
@@ -24,9 +25,9 @@ BBUI's pages use other calls. They can change with any version, so leave them ou
 
 **A note** on several nodes is one note, with one `id`.
 
-**A claim** takes the nodes that nobody holds, and with `"take_over": true` those of the others too. `hosts` in the answer is what you took. `null` means that nothing was left to take: others hold the nodes, or you do already. `GET /hosts/<name>` says who.
+**A claim** takes the nodes that nobody holds, and with `"take_over": true` those of the others too. `hosts` in the answer is what you took. `null` means that nothing was left to take: others hold the nodes, you do already, or `hosts` was empty. `GET /hosts/<name>` says who.
 
-BBUI does not end a claim when the nodes are back in production, so release what you take. Do not claim healthy nodes to reserve them: a later version will end a claim once all its nodes are in production with no alert. Your release then gets a 409, which means that nothing is left to release.
+BBUI does not end a claim when the nodes are back in production, so release what you take. Claim the nodes you work on, not healthy ones to reserve them: a later version will end a claim once all its nodes are in production with no alert. Your release then gets a 409, which means that nothing is left to release.
 
 **A release** lets go of your own nodes among `hosts` and leaves the others. When none is yours, the answer is a 409.
 
@@ -65,33 +66,36 @@ BBUI does not end a claim when the nodes are back in production, so release what
 
 `GET /journal` gives the newest entries first. All the filters are optional, and an entry must match each one you give:
 
-| Filter   | What it keeps                                                                                                                                          |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hosts`  | The entries on at least one of these nodes                                                                                                             |
-| `q`      | The entries with this text, in any case. It looks in every field that somebody typed, in the author and in the action. A node's name finds its entries |
-| `by`     | The entries of this user                                                                                                                               |
-| `chip`   | One kind: `notes`, `maintenances`, `logbook` or `actions`. Claims are in `actions`                                                                     |
-| `since`  | The entries from this time on, with its zone, such as `2026-12-24T09:30:00Z`. Send a zone with a `+` through `--data-urlencode`                        |
-| `limit`  | This many entries at most, 50 without it                                                                                                               |
-| `offset` | What follows, once this many entries are skipped                                                                                                       |
+| Filter   | What it keeps                                                                                                                                                              |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hosts`  | The entries on at least one of these nodes                                                                                                                                 |
+| `q`      | The entries with this text, in any case. It looks in every field that somebody typed, in the author and in the action. A node's name finds its entries                     |
+| `by`     | The entries of this user                                                                                                                                                   |
+| `chip`   | One kind: `notes`, `logbook`, `maintenances` (a maintenance started or ended, nodes taken out of production) or `actions` (the other actions, the claims and the removals) |
+| `since`  | The entries from this time on, with its zone, such as `2026-12-24T09:30:00Z`. Send a zone with a `+` through `--data-urlencode`                                            |
+| `limit`  | This many entries at most, 50 without it                                                                                                                                   |
+| `offset` | What follows, once this many entries are skipped                                                                                                                           |
 
-`total` in the answer counts the entries found on all the pages. To read them all, add `limit` to `offset` until you reach it. An entry written meanwhile moves the others down, so you may get one twice: compare the `id`.
+BBUI ignores a filter whose name it does not know, and one with an empty value. `?host=c001`, without the `s`, gives the whole journal.
+
+`authors` in the answer names everyone who wrote since `since`, whatever the other filters. `total` counts the entries found, on all the pages. To read them all, add `limit` to `offset` until you reach it. An entry written meanwhile moves the others down, so you may get one twice: compare the `id`.
 
 The web server's log keeps the address, and `q` with it. Do not search for a secret.
 
 An entry has these fields:
 
-| Field                      | What it holds                                                                                                     |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `id`                       | Its name, such as `n-1`                                                                                           |
-| `kind`                     | `note`, `logbook`, `claim`, `action` (what somebody did through BBUI) or `removal` (a text that an admin removed) |
-| `hosts`                    | Its nodes. Empty for an action on no node                                                                         |
-| `action`                   | `take`, `take over` or `release` for a claim, the name of an action, `null` for a note or a logbook entry         |
-| `text`                     | What was written, or the reason of an action. See [a text that is missing](#a-text-that-is-missing)               |
-| `part`, `serial`, `ticket` | Those of a logbook entry, or `null`                                                                               |
-| `plan`                     | Always `null` for now                                                                                             |
-| `batches`                  | In how many batches a power action went. Absent from the other entries                                            |
-| `author`, `created_at`     | Who wrote it, and when                                                                                            |
+| Field                      | What it holds                                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                       | Its name, such as `n-1`                                                                                                                                      |
+| `kind`                     | `note`, `logbook`, `claim`, `action` (what somebody did through BBUI) or `removal` (a text that an admin removed)                                            |
+| `hosts`                    | Its nodes. Empty for an action on no node                                                                                                                    |
+| `action`                   | `take`, `take over` or `release` for a claim, the name of an action, a sentence for a removal, `null` for a note or a logbook entry                          |
+| `text`                     | What was written, or the reason of an action or a removal. Empty for a claim, and for an action with no reason. It can be [missing](#a-text-that-is-missing) |
+| `redacted`                 | Who removed the text, when and why, or `null`                                                                                                                |
+| `part`, `serial`, `ticket` | Those of a logbook entry, or `null`                                                                                                                          |
+| `plan`                     | Always `null` for now                                                                                                                                        |
+| `batches`                  | In how many batches a power action went. Absent from the other entries                                                                                       |
+| `author`, `created_at`     | Who wrote it, and when                                                                                                                                       |
 
 The `text` of a note may hold line breaks. If your script writes one line for each entry, replace them.
 
@@ -104,17 +108,17 @@ The `text` of a note may hold line breaks. If your script writes one line for ea
   "id": "n-39",
   "hosts": "c002",
   "text": null,
-  "redacted": { "by": "alice", "at": "2026-12-28T16:25:46.014Z", "reason": "A password" },
+  "redacted": { "by": "bob", "at": "2026-12-28T16:25:46.014Z", "reason": "A password" },
   "author": "alice",
   "created_at": "2026-12-28T16:25:45.938Z"
 }
 ```
 
-While the text is there, `redacted` is `null`. A viewer does not get the `reason`.
+While the text is there, `redacted` is `null`. A viewer gets `null` for the `reason` too, and for the `part`, `serial` and `ticket` of a repair.
 
 ## What can change
 
-In v1, these calls keep what they have. A later version of BBUI may add a field to an answer, a `kind` to the journal, or a status to those below. Your script must not fail on one that it does not know.
+In v1, these calls keep what they have. A later version of BBUI may add a field to an answer, a `kind` to the journal, or a status to those below. Your script must not fail on one that it does not know. A change that breaks one of these calls would come under `/api/v2`, with v1 kept for one more release.
 
 ## Limits
 
@@ -176,6 +180,6 @@ Only the first one has `"unconfirmed": true` beside `error`, for a script to tes
 
 After `"unconfirmed": true`, a 500, a 502, a 504 or no answer at all, BBUI may have saved your write. If you send a note or a repair again, it may be there twice. Read the journal first.
 
-For a claim, send a release: a 409 means that you hold none of these nodes.
+For a claim, `GET /hosts/<name>` gives who holds a node, and since when. Do not send a release just to find out: it would also drop a claim that another run of your script holds.
 
 Each write that BBUI saves also leaves [an `AUDIT` line](../run/watch.md#the-log) in its log, without the text.
