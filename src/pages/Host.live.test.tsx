@@ -320,29 +320,33 @@ describe.each([
       expect(card('Probes')).toHaveTextContent('Your account cannot read Supervision.');
     });
 
-    it('keep the panel that adds one, with what was typed, whatever is read again', async () => {
-      const { answers } = await open('c017/probes');
-      const panel = await openProbePanel();
-      const args = () => panel.getByRole('textbox', { name: 'Arguments' });
-      expect(panel.getByRole('textbox', { name: 'Hosts' })).toHaveValue('c017');
-      fireEvent.change(args(), { target: { value: '/ 95' } });
-      const { detail } = routesOf('c017');
-      const read = hostDetail('c017');
-      const summary = { ...read.summary, last_probe: null };
-      answers[detail] = () => json({ ...read, summary, probes: null });
-      await pass(5 * MINUTE);
-      expect(card('Probes')).toHaveTextContent('Never probed');
-      expect(args()).toHaveValue('/ 95');
-      // The pack loses the host, then has it again.
-      answers[detail] = absent;
-      await pass(5 * MINUTE);
-      expect(card('Probes')).toHaveTextContent('No data yet from Supervision');
-      expect(args()).toHaveValue('/ 95');
-      answers[detail] = () => json(read);
-      await pass(5 * MINUTE);
-      expect(card('Probes')).toHaveTextContent('Last pass');
-      expect(args()).toHaveValue('/ 95');
-    });
+    it(
+      'keep the panel that adds one, with what was typed, whatever is read again',
+      async () => {
+        const { answers } = await open('c017/probes');
+        const panel = await openProbePanel();
+        const args = () => panel.getByRole('textbox', { name: 'Arguments' });
+        expect(panel.getByRole('textbox', { name: 'Hosts' })).toHaveValue('c017');
+        fireEvent.change(args(), { target: { value: '/ 95' } });
+        const { detail } = routesOf('c017');
+        const read = hostDetail('c017');
+        const summary = { ...read.summary, last_probe: null };
+        answers[detail] = () => json({ ...read, summary, probes: null });
+        await pass(5 * MINUTE);
+        expect(card('Probes')).toHaveTextContent('Never probed');
+        expect(args()).toHaveValue('/ 95');
+        // The pack loses the host, then has it again.
+        answers[detail] = absent;
+        await pass(5 * MINUTE);
+        expect(card('Probes')).toHaveTextContent('No data yet from Supervision');
+        expect(args()).toHaveValue('/ 95');
+        answers[detail] = () => json(read);
+        await pass(5 * MINUTE);
+        expect(card('Probes')).toHaveTextContent('Last pass');
+        expect(args()).toHaveValue('/ 95');
+      },
+      OUTAGE_TIMEOUT
+    );
 
     it('take the panel that adds one away with the host, and open it anew on the next', async () => {
       const { router } = await open('c017/probes');

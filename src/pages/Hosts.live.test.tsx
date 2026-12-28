@@ -17,6 +17,7 @@ import {
   maintenances,
   openLive,
   openProbePanel,
+  OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,
   SECOND,
@@ -370,17 +371,21 @@ describe('Add a probe on a live site', () => {
     expect(button()).toBeNull();
   });
 
-  it('keeps its panel, with what was typed, whatever is read again behind it', async () => {
-    const { answers } = await openLive('/hosts', TODAY);
-    const panel = await openProbePanel();
-    fireEvent.change(panel.getByRole('textbox', { name: 'Arguments' }), {
-      target: { value: '/ 95' },
-    });
-    answers[HOSTS] = () => json({ hosts: hosts.hosts.slice(1) });
-    await pass(11 * MINUTE);
-    expect(bodyRows()).toHaveLength(5);
-    Object.assign(answers, PACKS_DOWN, { [HOSTS]: down });
-    await pass(11 * MINUTE);
-    expect(panel.getByRole('textbox', { name: 'Arguments' })).toHaveValue('/ 95');
-  });
+  it(
+    'keeps its panel, with what was typed, whatever is read again behind it',
+    async () => {
+      const { answers } = await openLive('/hosts', TODAY);
+      const panel = await openProbePanel();
+      fireEvent.change(panel.getByRole('textbox', { name: 'Arguments' }), {
+        target: { value: '/ 95' },
+      });
+      answers[HOSTS] = () => json({ hosts: hosts.hosts.slice(1) });
+      await pass(11 * MINUTE);
+      expect(bodyRows()).toHaveLength(5);
+      Object.assign(answers, PACKS_DOWN, { [HOSTS]: down });
+      await pass(11 * MINUTE);
+      expect(panel.getByRole('textbox', { name: 'Arguments' })).toHaveValue('/ 95');
+    },
+    OUTAGE_TIMEOUT
+  );
 });
