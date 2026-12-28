@@ -11,10 +11,10 @@ export function LoggingOut({ isUnderWay }: { isUnderWay: boolean }) {
       className="pointer-events-none fixed inset-x-0 top-20 z-[10000] flex justify-center"
     >
       {isUnderWay && (
-        <p className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-900 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+        <div className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-900 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-white">
           <Spinner size="sm" decorative />
           Logging out…
-        </p>
+        </div>
       )}
     </div>
   );
