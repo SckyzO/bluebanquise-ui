@@ -584,13 +584,16 @@ With SQLite, each removal writes the whole database again, since a plain update 
 
 Once a text has been removed, each start writes the database again too, in case the last stop came too soon, and says so in the log first. If BBUI stops right after that line, give its container more memory.
 
-With PostgreSQL, the old row stays in the files of the table, where no query sees it. When BBUI writes little, as at night, run this as the owner of the database, since it locks the table:
+With PostgreSQL, the old text stays in the files of the table, where no query shows it. PostgreSQL may also keep it as a sample value in its statistics, where a query on `pg_stats` does show it. The two commands below lock the tables: run them when BBUI writes little, as at night, in this order and as the owner of the database:
 
 ```sql
-VACUUM (FULL, VERBOSE) entries;
+VACUUM (FULL, ANALYZE, VERBOSE) entries;
+VACUUM (FULL, VERBOSE) pg_statistic;
 ```
 
-If it says that dead row versions cannot be removed yet, an older transaction, a replica or a replication slot still needs the old row, and the text is still in the table: end that transaction, then run it again.
+The second one clears the old statistics from the files. A warning that says it skips a table means that this account does not own the database: nothing was cleared there.
+
+If either says that dead row versions cannot be removed yet, with another number than 0, an older transaction, a replica or a replication slot still needs the old rows, and the text may still be there: end it, then run both commands again.
 
 The text is still in PostgreSQL's WAL, its archives and its replicas for as long as you keep them, and in its log if it logs the statements with their parameters. A `pg_dump` made after the removal does not have it.
 
