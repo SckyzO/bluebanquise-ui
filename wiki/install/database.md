@@ -12,20 +12,19 @@ There is nothing to install or to set. The database is one file, `/var/lib/blueb
 - **Keep it on a local disk,** not on NFS.
 - **Leave it to uid 1000,** which BBUI runs as.
 
-To see that the data is where you think, restart BBUI and look at the end of the start line:
+Once BBUI has started, look for the file on the machine itself:
 
 ```bash
-docker restart bbui
-docker logs --tail 5 bbui
+ls -l /var/lib/bluebanquise-ui/bbui.db
 ```
 
-It says `SQLite database at schema 3`. If it still says `new SQLite database`, the directory is not the right one.
+If it is there, the data stays when the container goes away. If it is not, look at the `-v` options of your command.
 
 Then [plan the backups](../run/backup.md).
 
 ## PostgreSQL
 
-BBUI works with PostgreSQL 15 or later.
+BBUI works with PostgreSQL 15 or later. The server must let BBUI's machine in: `listen_addresses` in `postgresql.conf`, and a line for the user and the database in `pg_hba.conf`.
 
 1. **Create the user and an empty database that belongs to it,** in `psql`, as an administrator of PostgreSQL. The second line asks for the password:
 

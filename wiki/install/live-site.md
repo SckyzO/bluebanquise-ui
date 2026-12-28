@@ -4,16 +4,16 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 
 ## What works
 
-| Page          | What it gives                                                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overview      | The cluster map, the firing alerts, the CPUs, the GPUs and the power, the state of each source, and for an operator the activity of 24 hours     |
-| Operations    | What needs someone, by stage and by cause. You take an issue, comment on it, and say when you are done. The Journal has what was written in BBUI |
-| Hosts         | Every host with its state. An operator can add a note to several at once, and prepare the inventory lines of a new probe                         |
-| A host's page | For an operator: its probes, charts, GPUs, jobs, logs, console, addresses and Journal, and the steps back to production                          |
-| Slurm         | For an operator: the partitions, the nodes out of production with their reason, and the running and pending jobs                                 |
-| Alerts        | The alerts, the silences, and the alerts that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab has your rules  |
-| Logs          | For an operator: the newest 400 lines of the time range, with filters. New lines come in while the page is open                                  |
-| Settings      | For an admin: the configuration in use, read only                                                                                                |
+| Page          | What it gives                                                                                                                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview      | The cluster map, the firing alerts, the CPUs, the GPUs, the power, and the state of each source. For an operator, with Loki: the packs' actions of the last 24 hours, and the alerts since the page was opened |
+| Operations    | What needs someone, by stage and by cause. You take an issue, comment on it, and say when you are done. The Journal has what was written in BBUI                                                               |
+| Hosts         | Every host with its state. An operator can add a note to several at once, and prepare the inventory lines of a new probe                                                                                       |
+| A host's page | For an operator: its probes, charts, GPUs, jobs, logs, console, addresses and Journal, and the steps back to production                                                                                        |
+| Slurm         | For an operator: the partitions, the nodes out of production with their reason, and the running and pending jobs                                                                                               |
+| Alerts        | The alerts, the silences, and the alerts that fire in Prometheus and have not reached Alertmanager after 2 minutes. A second tab has your rules                                                                |
+| Logs          | For an operator: the newest 400 lines of the time range, with filters. New lines come in while the page is open                                                                                                |
+| Settings      | For an admin: the configuration in use, read only                                                                                                                                                              |
 
 [A script](../scripts/index.md) can read and write the notes, the claims and the logbook too. A viewer reads no note and no reason, and has no page of a host.
 
@@ -26,36 +26,44 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 
 ## What depends on your site
 
-- The rack, the hardware and the OS of the hosts show when the cluster's host list gives the groups of each host. The Groups tab of Hosts shows when Supervision gives its groups.
+- The rack, the hardware and the OS of the hosts show when the cluster's host list gives the groups of each host. Operators and admins have a Groups tab on Hosts when Supervision gives its groups.
 - Without [slurmrestd](slurmrestd.md) or Loki, the cards that need it say "Not configured", and the Logs page is not there.
 - A pack that is not installed takes its columns and its page with it.
 
 ## How often BBUI reads
 
-| What                                                                    | Every                                                 |
-| ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| Alertmanager, and who is on what                                        | 10 seconds                                            |
-| The alerts of Prometheus                                                | 15 seconds                                            |
-| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                            |
-| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host |
-| The list of hosts                                                       | 10 minutes                                            |
-| On a host's page: its probes and its events                             | 30 seconds                                            |
-| On a host's page: its console, while you look at it                     | 5 seconds                                             |
-| The new lines of the logs, while you look at them                       | 5 seconds                                             |
+| What                                                                    | Every                                                                   |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Alertmanager, and who is on what                                        | 10 seconds                                                              |
+| The alerts of Prometheus                                                | 15 seconds                                                              |
+| The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                                              |
+| The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host                   |
+| The list of hosts                                                       | 10 minutes                                                              |
+| The charts                                                              | 5 seconds for 30 minutes, more for a longer range: 1 minute for 6 hours |
+| The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                                |
+| On a host's page: its probes and its events                             | 30 seconds                                                              |
+| On a host's page: its console, while you look at it                     | 5 seconds                                                               |
+| The new lines of the logs, while you look at them                       | 5 seconds                                                               |
 
 A tab in the background reads Alertmanager alone, for the notifications.
 
-When a source misses two reads in a row, a banner names it, and the pages keep its last data. Once the data of a pack is older than three of its refresh periods, its hosts turn gray.
+When a source misses two reads in a row, a banner names it, and the pages keep its last data.
+
+The state of the hosts then depends on the pack:
+
+- **Supervision is silent:** its hosts turn gray once its data is older than three of its refresh periods.
+- **Operation or Slurm is silent:** BBUI gives the state without that pack, and the map says so. A node that only Slurm had drained then looks fine. See [Not on the map](../run/troubleshooting.md#not-on-the-map-slurm-unavailable).
+- **A pack answers, with data older than three of its refresh periods:** its hosts turn gray.
 
 ## Known limits
 
-- BBUI gives up a pack's answer after 35 seconds, and then leaves the pack alone for 2 minutes. Its hosts can turn gray meanwhile.
+- BBUI gives up a pack's answer after 35 seconds, and then leaves the pack alone for 2 minutes. When it is Supervision, its hosts can turn gray meanwhile.
 - With a pack that refreshes more often than every 15 seconds, hosts can turn gray between two reads.
 - With more than 100 hosts in maintenance, Operations says who started it, and why, for the first 100 by name.
 - When a maintenance ends and another starts at once on the same host, Operations can show the old author and reason for 5 minutes.
 - The age of a failed check can count from when BBUI first saw it, later than the failure. A viewer can read "unknown".
 - The Journal of Operations has nothing of a command run in a shell.
-- The packs' actions are the newest 1000 of the last 24 hours. They inform and do not prove: the log of each pack's service on the management node is the reference.
+- The packs' actions are the newest 1000 of the last 24 hours.
 - After an outage of Loki, a page left open can lack some lines. Reload it.
 - "Open in Explore", for a list of about 1000 hosts, makes an address of more than 8 KB, which a proxy in front of Grafana may refuse.
 - I have not tested Safari, nor Log out with a Grafana that Apache protects with the packs' login.

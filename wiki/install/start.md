@@ -30,7 +30,14 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
     990 -rw-r----- /etc/bluebanquise/webui/users.yml
     ```
 
-    You must see a number at the start of each line, here 990, and an `r` in the middle three letters, those of the group. Keep the number for step 4. The packs read this file too, so do not change its owner or its mode.
+    You must see a number at the start of each line, here 990, and an `r` in the middle three letters, those of the group. Keep the number for step 4. The packs read this file too, so leave its owner and its group as they are.
+
+    If the group has no `r`, BBUI cannot read the file. Give it to the group, whose members can then read the password hashes:
+
+    ```bash
+    chmod g+rx /etc/bluebanquise/webui
+    chmod g+r /etc/bluebanquise/webui/users.yml
+    ```
 
 3. **Make the two directories of BBUI:** one for its database, which belongs to uid 1000, and one for the files you will give it later.
 
@@ -40,7 +47,13 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
     ls -ldn /var/lib/bluebanquise-ui
     ```
 
-    You must see `drwx------` and `1000 1000`.
+    You must see `drwx------` and `1000 1000`. Then see whether somebody has this number on the machine:
+
+    ```bash
+    getent passwd 1000
+    ```
+
+    If it prints an account, whoever has it can read the whole database.
 
 4. **Start it.** Put this in a file, such as `/root/bbui.sh`: an upgrade runs the same command again.
 
@@ -56,10 +69,12 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
       -e BBUI_CLUSTER_NAME=zephyr \
       -e BBUI_PACKS_URL=https://mgmt1.example.org/webui \
       -e BBUI_LOKI_API=http://127.0.0.1:3100 \
-      bluebanquise-ui:latest
+      ghcr.io/sckyzo/bluebanquise-ui:vX.Y.Z
     ```
 
-    Change four things: the number after `--group-add` (write the option twice if step 2 gave two numbers), the name of your cluster, the address of the packs, and the image on the last line if you pulled it. Without Loki, leave its line out. If Alertmanager or Prometheus is not on this machine, add [its address](../configure/variables.md).
+    Change four things: the number after `--group-add` (write the option twice if step 2 gave two numbers), the name of your cluster, the address of the packs, and the version on the last line. If you built the image, that line is `bluebanquise-ui:latest`.
+
+    Give Loki's address if it is on another machine, or leave its line out if you have no Loki. If Alertmanager or Prometheus is not on this machine, add [its address](../configure/variables.md).
 
     Then run the file with `sh /root/bbui.sh`, and look at the log:
 
@@ -117,7 +132,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
 - **Serve it in https only.** The browser sends the password with every request.
 - **Let nothing but Apache reach BBUI's port.** Whoever connects to it directly sends their password in clear. On `127.0.0.1`, only the machine itself can.
 - **Mount the directories, not the files.** When a tool replaces a file, a container that mounts the file alone keeps the old one.
-- **Do not give your files to uid 1000,** apart from the data directory. On the machine, that number may be somebody's account.
+- **Do not give your files to uid 1000,** apart from the data directory. That number may be somebody's account on the machine: see step 3.
 
 ## Without `--network host`
 

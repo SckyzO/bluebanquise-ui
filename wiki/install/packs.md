@@ -42,7 +42,9 @@ On the management node, ask for the list as BBUI does, with your account:
 curl -u alice https://mgmt1.example.org/webui/cluster/api/hosts
 ```
 
-The answer starts with `{"hosts":[`. Then log in to BBUI as an operator, open Operations, choose **Add a note** and write one on a host. When the note is saved, the address is right.
+The answer has the list of your hosts under `"hosts"`. With a private authority, this check proves less: `curl` uses the machine's list of authorities and BBUI does not, so `curl` can pass where BBUI fails.
+
+Then log in to BBUI as an operator, open Operations, choose **Add a note** and write one on a host. When the note is saved, the address is right.
 
 If the page says "Not saved" and `BBUI cannot read the cluster's host list. Try again later.`, look at `docker logs bbui`:
 
@@ -52,6 +54,10 @@ If the page says "Not saved" and `BBUI cannot read the cluster's host list. Try 
 | `the packs do not answer: ECONNREFUSED: check BBUI_PACKS_URL`                                                      | Nothing listens there, seen from the container                                                                     |
 | `the packs do not answer: UNABLE_TO_VERIFY_LEAF_SIGNATURE: set NODE_EXTRA_CA_CERTS to their certificate authority` | [A private authority](#with-a-private-authority) signed the certificate. The code in the middle can be another one |
 | `the packs do not answer: ERR_TLS_CERT_ALTNAME_INVALID: check BBUI_PACKS_URL`                                      | The certificate was made for another name                                                                          |
+| `the packs do not answer: CERT_HAS_EXPIRED: renew their certificate`                                               | The certificate of your site is out of date                                                                        |
+| `the packs did not answer in 5 seconds: check BBUI_PACKS_URL`                                                      | The address leads nowhere, a firewall drops the request, or the packs are too slow                                 |
+| `the packs did not answer with a host list: check BBUI_PACKS_URL`                                                  | Something else answers at this address. It must end in `/webui`, as the packs' own does                            |
+| `the packs gave an empty host list`                                                                                | The address is right, and the list has no host. Look at the inventory of the cluster                               |
 | `the packs answered 401: they refused the writer's login`                                                          | The packs do not know this account                                                                                 |
 
 BBUI waits 30 seconds before it asks again.

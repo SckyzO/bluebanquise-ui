@@ -26,10 +26,10 @@ BBUI only reads them. A pack that is not there says "Not installed on this site"
 To see whether a pack answers, ask for its summary with one of the packs' accounts:
 
 ```bash
-curl -u alice https://mgmt1.example.org/webui/supervision/api/summary
+curl -s -u alice https://mgmt1.example.org/webui/supervision/api/summary | grep -o '"pack": *"[a-z]*"'
 ```
 
-The answer starts with `{"contract":1,"pack":"supervision"`. Replace `supervision` with `operation` or `slurm` for the others.
+You must see `"pack":"supervision"`, with or without a space. Replace `supervision` with `operation` or `slurm` for the others.
 
 ## What Prometheus must have
 
