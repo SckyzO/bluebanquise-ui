@@ -275,18 +275,23 @@ export function requeueJobs(w: World, h: SimHost): void {
 // The reason Slurm gives a node it loses.
 const SILENT = 'Not responding';
 
+const lostReason = ({ drain, reason }: SlurmNode): string => {
+  if (!drain || reason === '') return SILENT;
+  return reason.includes(` : ${SILENT}`) ? reason : `${reason} : ${SILENT}`;
+};
+
 /**
  * A node Slurm no longer hears from (its host is powered off, or its slurmd did not answer in
  * time): its jobs go back in the queue, and Slurm marks it down, not responding. A drained node is
- * marked too: it stays drained, "Not responding" goes after its reason, and the time of the reason is
- * the one of the loss (set_node_reason, slurmctld/node_mgr.c, 23.11 and later).
+ * marked too: it stays drained, "Not responding" goes after its reason, once however many times it is
+ * lost, and the time of the reason is the one of the loss (set_node_reason, slurmctld/node_mgr.c,
+ * 23.11 and later).
  */
 export function loseNode(w: World, h: SimHost): void {
   requeueJobs(w, h);
   const node = h.slurm!;
   if (node.drain && node.down) return;
-  const reason = node.drain && node.reason !== '' ? `${node.reason} : ${SILENT}` : SILENT;
-  Object.assign(node, { down: true, reason, reasonAt: w.now });
+  Object.assign(node, { down: true, reason: lostReason(node), reasonAt: w.now });
 }
 
 // The services probe of the host says slurmd is not active: its output lists `<unit> <state>`,
@@ -330,14 +335,14 @@ export function notResponding(w: World, h: SimHost): boolean {
  * job (update_node, slurmctld/node_mgr.c: _require_node_reg). It takes a few seconds. A slurmd that
  * fails, or a host that is off or without power, never answers: once SlurmdTimeout has passed, Slurm
  * sets the node down, not responding, drained again or not, unless it is already down by then, or its
- * slurmd answers (its host was powered on and booted, or its slurmd came back). Each resume waits on
+ * slurmd runs (its host was powered on and booted, or its slurmd came back). Each resume waits on
  * its own: the first wait to end with the node still silent sets it down.
  */
 export function waitForSlurmd(w: World, h: SimHost): void {
   h.slurm!.registersAt = w.now + REGISTER_MS;
   if (slurmdRuns(w, h)) return;
   after(w, SLURMD_TIMEOUT_MS, () => {
-    if (!h.slurm!.down && !slurmdAnswers(w, h)) loseNode(w, h);
+    if (!h.slurm!.down && !slurmdRuns(w, h)) loseNode(w, h);
   });
 }
 
@@ -348,7 +353,7 @@ export function waitForSlurmd(w: World, h: SimHost): void {
  */
 export function restoreNode(w: World, h: SimHost): void {
   const node = h.slurm!;
-  if (!node.down || !slurmdAnswers(w, h)) return;
+  if (!node.down || !slurmdRuns(w, h)) return;
   if (node.drain) node.down = false;
   else if (node.reason === SILENT) {
     Object.assign(node, { down: false, reason: '', reasonAt: null });

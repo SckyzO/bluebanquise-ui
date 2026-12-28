@@ -26,6 +26,11 @@ function empty(w: World, name: string): void {
   for (const id of [...host(w, name).slurm!.jobs]) endJob(w, w.running.get(id)!);
 }
 
+// Runs the world for a while, a tick a second.
+function play(w: World, seconds: number): void {
+  for (let i = 0; i < seconds; i++) tick(w, w.now + 1000, STEPS);
+}
+
 // What a change to the world must leave as it was when an action is refused.
 const trace = (w: World) =>
   JSON.stringify([w.actions, w.journal, w.timers.length, w.hosts.map((h) => h.slurm)]);
@@ -395,6 +400,39 @@ describe('resume', () => {
       // The end of its drain, not the loss: the wire gives seconds.
       slurmReasonAt: Math.floor((NOW + 320) / 1000) * 1000,
     });
+  });
+
+  it('keeps a node up when the wait of an older resume ends while it registers after a new one', () => {
+    const w = createWorld(NOW);
+    power(w, ['c001'], 'off', 'jdoe');
+    play(w, 5);
+    resume(w, ['c001'], 'jdoe');
+    play(w, 1);
+    power(w, ['c001'], 'on', 'jdoe');
+    play(w, 60);
+    drain(w, ['c001'], 'check', 'jdoe');
+    // 5 s before the first resume has waited for SlurmdTimeout.
+    play(w, SLURMD_TIMEOUT / 1000 - 66);
+    resume(w, ['c001'], 'jdoe');
+    play(w, 1);
+    expect(host(w, 'c001').slurm).toMatchObject({ drain: false, down: false });
+    play(w, 20);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '' });
+    expect(slurmHost(w, 'c001').state).toBe('ok');
+  });
+
+  it('brings back a node whose host is powered off, then on, as soon as it is resumed', () => {
+    const w = createWorld(NOW);
+    drain(w, ['c001'], 'check', 'jdoe');
+    play(w, 2);
+    resume(w, ['c001'], 'jdoe');
+    power(w, ['c001'], 'off', 'jdoe');
+    play(w, 2);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: true, reason: 'Not responding' });
+    power(w, ['c001'], 'on', 'jdoe');
+    play(w, 60);
+    expect(host(w, 'c001').slurm).toMatchObject({ down: false, reason: '' });
+    expect(slurmHost(w, 'c001').state).toBe('ok');
   });
 
   // A host powered off has no slurmd to answer either: a resume gives it IDLE and NoResp, as it
@@ -813,6 +851,23 @@ describe('the time of the reason', () => {
     expect(h.slurm!.reason).toBe('[supervision] ssh_check_services');
     expect(reasonAt(w, 'c098')).toBeGreaterThan(before!);
     expect(reasonAt(w, 'c098')).toBe(sec(h.slurm!.reasonAt!));
+  });
+
+  it('is the one of the last loss of a drained node, whose reason says once that it was lost', () => {
+    const w = createWorld(NOW);
+    drain(w, ['c001'], 'disk swap', 'jdoe');
+    play(w, 2);
+    const lost: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      power(w, ['c001'], 'off', 'jdoe');
+      play(w, 5);
+      expect(host(w, 'c001').slurm!.reason).toBe('[jdoe] disk swap : Not responding');
+      lost.push(host(w, 'c001').slurm!.reasonAt!);
+      power(w, ['c001'], 'on', 'jdoe');
+      play(w, 60);
+    }
+    expect(lost[1]).toBeGreaterThan(lost[0]!);
+    expect(slurmText(w, 'c001')).toBe('drained: [jdoe] disk swap : Not responding');
   });
 
   it('is the time a host lost its power, "Not responding", and ends when it answers again', () => {
