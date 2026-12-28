@@ -1314,6 +1314,12 @@ describe('the Nodes field', () => {
     expect(location()).toHaveTextContent(/^\/hosts$/);
   });
 
+  /** The sentence on the hosts that left has a warning sign, which a screen reader does not hear. */
+  const expectWarned = (text: string) =>
+    expect(
+      screen.getByText(text, { selector: 'p:not(.sr-only) *' }).closest('p')?.querySelector('svg')
+    ).toHaveAttribute('aria-hidden', 'true');
+
   it('lists the hosts of a link that are still in the inventory, and names the others', () => {
     renderHosts('/hosts?nodes=c[001-003],c[998-999]');
     const said999 = 'Not in the inventory: c[998-999]. The list shows the others.';
@@ -1324,6 +1330,7 @@ describe('the Nodes field', () => {
     expect(nodesField()).not.toBeInvalid();
     expect(nodesField()).toHaveAccessibleDescription(said999);
     expect(said()).toEqual([said999]);
+    expectWarned(said999);
     setNodes('c997');
     expect(nodesField()).toBeInvalid();
     expect(nodesField()).toHaveAccessibleDescription(
@@ -1463,9 +1470,7 @@ describe('the Nodes field', () => {
     renderHosts('/hosts?nodes=c[001-003],c[998-999]');
     expect(cards()).toHaveLength(3);
     expect(screen.getByText('Nodes c[001-003]')).toBeInTheDocument();
-    expect(
-      screen.getByText('Not in the inventory: c[998-999]. The list shows the others.')
-    ).toBeInTheDocument();
+    expectWarned('Not in the inventory: c[998-999]. The list shows the others.');
   });
 
   it('lists no host on a phone for a link with none of the inventory, and its tag clears it', () => {
@@ -1475,7 +1480,7 @@ describe('the Nodes field', () => {
     expect(screen.queryByRole('checkbox', { name: /^Select row / })).toBeNull();
     // Cosmos says it once more, to a screen reader.
     expect(screen.getAllByText('None of these hosts is in the inventory')[0]).toBeVisible();
-    expect(screen.getByText('Not in the inventory: c[480-500]')).toBeInTheDocument();
+    expectWarned('Not in the inventory: c[480-500]');
     fireEvent.click(screen.getByRole('button', { name: 'Remove Nodes c[480-500]' }));
     expect(location()).toHaveTextContent(/^\/hosts$/);
     expect(screen.queryByText(/Not in the inventory/)).toBeNull();

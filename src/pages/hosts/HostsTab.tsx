@@ -31,6 +31,7 @@ import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
 import type { PackState } from '../../data/wire';
 import { HANDS_ON, TAKES_THE_REST } from './frame';
+import { GoneNote } from './GoneNote';
 import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';
 import { HostSelection } from './HostSelection';
@@ -315,9 +316,7 @@ export function HostsTab({
           `${selectedHosts.length} selected${hidden > 0 ? `, ${hidden} not in this list` : ''}`}
       </p>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
-      {linkNotice !== null && (
-        <p className="text-sm wrap-anywhere text-(--color-text-secondary)">{linkNotice}</p>
-      )}
+      {linkNotice !== null && <GoneNote text={linkNotice} className="text-sm" />}
       {/* The banner says that its last data shows: true of its column, not of the state. */}
       {leftOut !== null && waitingHosts === null && (
         <p className="text-sm">{`State without ${leftOut}`}</p>

@@ -1,8 +1,9 @@
 import { Input } from '@sckyzo/cosmos-react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { Snapshot } from '../../data/model';
 import { readNodeset } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
+import { GoneNote } from './GoneNote';
 import { inInventory, parseNodesParam } from './hostRows';
 import { andList, goneText, linkText, namesText, shorten } from './nodesText';
 
@@ -64,6 +65,8 @@ export function NodesField({
     return { problem: withApplied(why, applied), works: false };
   }, [tried, known, value, field.tried]);
   const reason = field.text === field.tried ? problem : undefined;
+  const note = works ? reason : undefined;
+  const noteId = useId();
 
   const apply = () => {
     const text = field.text.trim();
@@ -82,7 +85,7 @@ export function NodesField({
         autoComplete="off"
         spellCheck={false}
         error={works ? undefined : reason}
-        description={works ? reason : undefined}
+        aria-describedby={note === undefined ? undefined : noteId}
         value={field.text}
         onChange={(e) => setField({ ...field, text: e.target.value })}
         onKeyDown={(e) => {
@@ -90,6 +93,7 @@ export function NodesField({
         }}
         onBlur={apply}
       />
+      {note !== undefined && <GoneNote id={noteId} text={note} className="mt-1 text-xs" />}
       {/* The field has its reason as description, which nobody hears once they have left it. */}
       <p role="status" className="sr-only">
         {reason ?? ''}
