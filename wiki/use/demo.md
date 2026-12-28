@@ -1,1 +1,65 @@
 # The demo and its Director
+
+The demo runs on a simulated cluster of 488 hosts, in your browser. It touches nothing real, and a reload puts the cluster back as it was.
+
+## Start it
+
+You need Docker:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 ghcr.io/sckyzo/bluebanquise-ui:latest
+```
+
+Then open <http://localhost:8080/?director=1>. To build the image yourself, see step 1 of [Start BBUI](../install/start.md), then use `bluebanquise-ui:latest` in this command.
+
+To stop the demo, press `Ctrl` + `C` in the terminal.
+
+You are `jdoe`, an operator. The user menu, at the top right, switches to another [role](roles.md). The demo sends actions, which a live site [cannot do yet](../install/live-site.md). Links to other tools, such as Grafana, only say what they would open.
+
+## Play a scenario
+
+The Director is the panel at the bottom right. It makes things happen on the cluster, one step at a time. Without `?director=1` in the address, `Shift` + `D` opens it.
+
+![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-light.png#only-light)
+![The Director open over the demo, with the steps of the scenario that is running](../images/shots/director-dark.png#only-dark)
+
+1. Pick a scenario.
+2. Choose "Start", then "Next step" for each step. "Autoplay" runs them for you, 7 seconds apart.
+3. Watch the page. With "Follow" on, BBUI opens the page of each step.
+
+### GPU failure on g042
+
+One failure from start to end. A GPU overheats and then stops answering, the checks fail and the node is drained. `jdoe` takes it, swaps the GPU and brings the node back.
+
+Look at the page of `g042`: the GPU's temperature, the alerts, and "Back to production", where the steps get done one after the other. After the last step, wait up to half a minute: the node is Resuming, then in production.
+
+### Rack r05 power loss
+
+The 32 nodes `c[129-160]` go dark together, then come back.
+
+Look at the map on the Overview, then at Alerts, where the alerts of the rack are grouped. One node, `c145`, stays in error at the end: it had another problem before the scenario.
+
+### Planned maintenance on c[065-068]
+
+`jdoe` plans an update of four nodes. The plan drains them, starts their maintenance, checks them at the end and brings them back without anyone.
+
+Look at Operations: the plan in Planned, the nodes in Now while the maintenance runs, then "Back today".
+
+## The presenter's keys
+
+| Key                | What it does                                            |
+| ------------------ | ------------------------------------------------------- |
+| `Shift` + `D`      | Show or hide the Director                               |
+| `→` or `Page Down` | Next step                                               |
+| `←` or `Page Up`   | Previous step                                           |
+| `Esc`              | Close the Director, after a click on one of its buttons |
+
+The arrows and the page keys need a scenario. They work with the Director hidden, so a remote clicker can drive the demo.
+
+"Previous step" plays the scenario again up to the step before. What you did by hand since the start is lost.
+
+## The other buttons
+
+- **Freeze Operation data** stops the updates of the power states. After three minutes they are too old, and [turn gray](states.md#old-data-turns-gray).
+- **Stop Prometheus** shows BBUI without its metrics.
+- **Reset cluster** puts the cluster back as it was at the start. Your preferences, your saved filters and what you changed in Settings stay.
