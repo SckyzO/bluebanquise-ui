@@ -36,7 +36,7 @@ import { useRole } from '../../app/role';
 import { formatWhen, useTimeZone } from '../../app/time';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { menuLabel } from '../../components/actionAsks';
-import { checkShort } from '../../data/checks';
+import { checkShort, notCheckedText } from '../../data/checks';
 import type { Snapshot } from '../../data/model';
 import { staleText } from '../../data/production';
 import { useSnapshot } from '../../data/source';
@@ -287,7 +287,12 @@ export function TodoCard({
         return lastProbe === null ? (
           'Every check passed'
         ) : (
-          <>Last pass {ago(lastProbe)}: every check passed</>
+          <>
+            Last pass {ago(lastProbe)}:{' '}
+            {step.notChecked === undefined
+              ? 'every check passed'
+              : notCheckedText(step.notChecked.probes.map((p) => p.id))}
+          </>
         );
       case 'ack':
         return 'No latched error';

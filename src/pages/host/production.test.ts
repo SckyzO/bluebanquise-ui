@@ -13,6 +13,7 @@ import {
   stepsDone,
   stoppedAt,
   type HostInput,
+  type ProductionStep,
 } from './production';
 
 type BentEntry = Omit<LogbookEntry, 'id' | 'removed'>;
@@ -260,6 +261,33 @@ describe('the run reducer', () => {
       move: 'stop',
       message: 'Stopped at step 2: The job succeeded, but Supervision does not show it yet.',
     });
+  });
+
+  it('stops at a probe that could not check, once the pass of the job is there', () => {
+    const { supervision } = hostFixture('c017').detail;
+    const skipped = { ...supervision.probes[0]!, ok: null, notChecked: true };
+    const at = 1400;
+    const todo: ProductionStep = {
+      id: 'probe',
+      state: 'todo',
+      notChecked: { probes: [skipped], at },
+    };
+    const hint = 'SSH reachable stopped this host, and has not been checked since.';
+    const steps = (over: Partial<ProductionStep> = {}) => runStepsOf([{ ...todo, ...over }], when);
+    const ok = job({ state: 'success', ended: 1500 });
+    expect(move(run({ job: sent }), steps({ hint }), [ok])).toEqual({
+      move: 'stop',
+      message: `Stopped at step 1: ${hint}`,
+    });
+    expect(move(run({ job: sent }), steps(), [ok])).toEqual({
+      move: 'stop',
+      message: 'Stopped at step 1: SSH reachable was not checked.',
+    });
+    // The pass before the job: Supervision has not shown this one yet.
+    const before = { notChecked: { probes: [skipped], at: 999 } };
+    expect(move(run({ job: sent }), steps(before), [ok])).toEqual({ move: 'wait' });
+    expect(move(run(), steps({ hint }), [])).toEqual({ move: 'send', step: 'probe' });
+    expect(move(run({ job: sent }), steps({ state: 'done' }), [ok])).toEqual({ move: 'advance' });
   });
 
   it('runStepsOf carries a blocked step reason and a stale step through the spec sentence', () => {

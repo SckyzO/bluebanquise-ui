@@ -2,7 +2,9 @@
 // nothing fresh of it; when the host left production, and from that state its steps back. The host
 // page reads them for its card, Now for its maintenances, the actions for what they record.
 import { PACK_NAMES } from './actionNames';
-import { notCheckedCount } from './checks';
+import { checkLabel, checksOfError, nothingFailed, notCheckedCount } from './checks';
+import { hasOwnEvents } from './hostEvents';
+import { joinNames } from './joinNames';
 import type {
   Alert,
   ClusterEvent,
@@ -281,7 +283,12 @@ export interface ProductionStep {
   record?: ProductionRecord;
   /** The probe step failed: the checks the last pass found failing. */
   failing?: ProbeResult[];
-  /** The record step only, when it is not done and no start time is known. */
+  /** The probe step, to do or done: what the last pass, which ended at `at`, could not check. */
+  notChecked?: { probes: ProbeResult[]; at: number };
+  /**
+   * What a step to do waits for: a record, when no start time is known; a new check of the probes
+   * that stopped the host.
+   */
   hint?: string;
 }
 
@@ -338,6 +345,56 @@ function hasSlurmStep(input: HostInput): boolean {
   return input.detail.host.slurm !== null || isStale(input, 'slurm');
 }
 
+/** When a maintenance, a drain or a down began: the earliest. null when one has no known time. */
+function heldSince(input: HostInput): number | null {
+  const { host, supervision } = input.detail;
+  const since = [
+    ...(inMaintenance(host) ? [supervision?.maintenance?.since ?? null] : []),
+    ...(slurmOut(host) ? [host.slurmReasonAt] : []),
+  ];
+  const known = since.filter((t) => t !== null);
+  return known.length === 0 || known.length < since.length ? null : Math.min(...known);
+}
+
+/**
+ * Whether one of these probes, which the last pass could not check, has to be checked before the
+ * host goes back: it is in the last error, so nothing says that its fault is over. `hint` says so,
+ * where BBUI can tell that this error is what stopped the host.
+ *
+ * An error acknowledged three passes or more before the host was taken out is of another repair:
+ * a probe that still failed would have written a new one. With less than that between them, or an
+ * error that BBUI cannot read, the step waits.
+ */
+function recheckOf(
+  input: HostInput,
+  notChecked: readonly ProbeResult[]
+): { waits: boolean; hint?: string } {
+  if (notChecked.length === 0) return { waits: false };
+  const { detail, events, sources } = input;
+  const { latched } = detail.host;
+  const at = latchedAt(events);
+  if (at === null) return { waits: latched || !hasOwnEvents(detail) };
+
+  const ended = events
+    .filter((e) => e.kind === 'Acknowledge' && e.src === 'supervision' && e.ts >= at)
+    .map((e) => e.ts);
+  const since = heldSince(input);
+  const { refresh } = sources.supervision;
+  if (!latched && ended.length > 0 && since !== null && refresh !== null) {
+    if (since - Math.min(...ended) >= 3 * refresh * 1000) return { waits: false };
+  }
+
+  const error = events.find((e) => e.kind === 'Error' && e.src === 'supervision' && e.ts === at)!;
+  const checks = checksOfError(error.text);
+  if (checks.length === 0) return { waits: true };
+  const named = notChecked.filter((p) => checks.includes(p.id));
+  if (named.length === 0) return { waits: false };
+  if (!latched && since === null) return { waits: true };
+  const have = named.length === 1 ? 'has' : 'have';
+  const names = joinNames(named.map((p) => checkLabel(p.id)));
+  return { waits: true, hint: `${names} stopped this host, and ${have} not been checked since.` };
+}
+
 /**
  * The steps of the way back, each computed from the state: done when its target holds. Drain, the
  * record, the probes, the acknowledge, the end of maintenance and Resume, less what the host does
@@ -381,7 +438,13 @@ export function productionSteps(input: HostInput): ProductionStep[] {
   if (hasSupervisionStep(input)) {
     // Nothing read passes nothing.
     const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
-    const passing = probes.length > 0 && probes.every((p) => p.ok === true);
+    const notChecked = probes.filter((p) => p.notChecked);
+    const { waits, hint } = recheckOf(input, notChecked);
+    const passing = nothingFailed(probes) && !waits;
+    const unchecked =
+      lastProbe === null || notChecked.length === 0
+        ? {}
+        : { notChecked: { probes: notChecked, at: lastProbe } };
     // A pass from before the repair proves nothing: from before the record, or, on a source without
     // a store, from before the maintenance, during which the loop probes nothing. No pass is later
     // than a start that Supervision has not said.
@@ -396,15 +459,21 @@ export function productionSteps(input: HostInput): ProductionStep[] {
         (unrecorded && start === null
           ? { id: 'probe', state: 'unknown' }
           : passing && counts
-            ? { id: 'probe', state: 'done' }
+            ? { id: 'probe', state: 'done', ...unchecked }
             : counts && failing.length > 0
               ? { id: 'probe', state: 'failed', failing }
-              : { id: 'probe', state: 'todo' })
+              : {
+                  id: 'probe',
+                  state: 'todo',
+                  ...unchecked,
+                  ...(hint !== undefined && { hint }),
+                })
     );
 
-    // Without a store a pass may be too old to count while nothing of it fails.
+    // A pass may do nothing for the step while no probe fails: one was not checked, or, without a
+    // store, it is too old to count.
     const why =
-      noStore && failing.length === 0
+      (noStore || notChecked.length > 0) && failing.length === 0
         ? {}
         : { blockedBy: 'Probes still fail: acknowledge once they pass.' };
 

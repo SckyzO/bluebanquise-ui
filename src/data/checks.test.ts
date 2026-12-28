@@ -3,6 +3,9 @@ import {
   allPassed,
   checkLabel,
   checkShort,
+  checksOfError,
+  nothingFailed,
+  notCheckedText,
   notCheckedCount,
   PACK_SCRIPTS,
   whatItChecks,
@@ -75,11 +78,46 @@ describe('a probe given twice, or on a query', () => {
   });
 });
 
+describe('nothingFailed', () => {
+  const PASSED = { ok: true, notChecked: false };
+  const FAILED = { ok: false, notChecked: false };
+  const SKIPPED = { ok: null, notChecked: true };
+  const NOT_RUN = { ok: null, notChecked: false };
+  it.each([
+    ['all passed', [PASSED, PASSED], true],
+    ['one not checked', [PASSED, SKIPPED], true],
+    ['one that failed too', [PASSED, SKIPPED, FAILED], false],
+    ['none that passed', [SKIPPED, SKIPPED], false],
+    ['one that never ran', [PASSED, SKIPPED, NOT_RUN], false],
+    ['no probe', [], false],
+  ])('%s', (_, probes, holds) => {
+    expect(nothingFailed(probes)).toBe(holds);
+  });
+});
+
+describe('checksOfError', () => {
+  it('reads the checks of an Error event, and none in another text', () => {
+    expect(checksOfError('Failed: ssh, check_prometheus@node_temperature')).toEqual([
+      'ssh',
+      'check_prometheus@node_temperature',
+    ]);
+    expect(checksOfError('Failed:')).toEqual([]);
+    expect(checksOfError('the host is in error')).toEqual([]);
+  });
+});
+
 describe('what is said of the probes not checked', () => {
   const TEMPERATURE = 'check_prometheus@node_temperature';
   const HEALTH = 'check_prometheus@gpu_health';
 
-  it('names one, and counts them from two', () => {
+  it('names each of them', () => {
+    expect(notCheckedText([TEMPERATURE])).toBe('Node temperature was not checked');
+    expect(notCheckedText([TEMPERATURE, HEALTH])).toBe(
+      'Node temperature and GPU health were not checked'
+    );
+  });
+
+  it('or counts them, from two', () => {
     expect(notCheckedCount([TEMPERATURE])).toBe('Node temperature was not checked');
     expect(notCheckedCount([TEMPERATURE, HEALTH])).toBe('2 probes were not checked');
   });

@@ -1,5 +1,6 @@
 // The checks of the Supervision pack, by the name its `probes.yml` gives them.
 
+import { joinNames } from './joinNames';
 import { runsOverSsh } from './rules';
 
 type Check = readonly [
@@ -128,12 +129,32 @@ export function checkShort(id: string): string {
     : id;
 }
 
+const FAILED = /^Failed:(.*)$/s;
+
+/** The checks that Supervision's Error event names, "Failed: ssh, drift"; none for another text. */
+export const checksOfError = (text: string): string[] =>
+  (FAILED.exec(text)?.[1] ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id !== '');
+
 /** Whether a pass found nothing wrong: it ran one check at least, and each of them passed. */
 export const allPassed = (probes: readonly { ok: boolean | null }[]): boolean =>
   probes.length > 0 && probes.every((p) => p.ok === true);
 
+/**
+ * Whether a pass found nothing wrong, though it could not check everything: one check passed at
+ * least, none failed, and each other one was not checked. One that never ran says nothing yet.
+ */
+export const nothingFailed = (
+  probes: readonly { ok: boolean | null; notChecked: boolean }[]
+): boolean =>
+  probes.some((p) => p.ok === true) && probes.every((p) => p.ok === true || p.notChecked);
+
+/** The probes not checked by their names: "Node temperature and GPU health were not checked". */
+export const notCheckedText = (ids: readonly string[]): string =>
+  `${joinNames(ids.map(checkLabel))} ${ids.length === 1 ? 'was' : 'were'} not checked`;
+
 /** What is said of a host for its probes not checked: names one, and counts them from two. */
 export const notCheckedCount = (ids: readonly string[]): string =>
-  ids.length === 1
-    ? `${checkLabel(ids[0])} was not checked`
-    : `${ids.length} probes were not checked`;
+  ids.length === 1 ? notCheckedText(ids) : `${ids.length} probes were not checked`;

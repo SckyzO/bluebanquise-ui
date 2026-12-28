@@ -1,7 +1,7 @@
 // The host page's side of the way back to production: the runs of its steps. The production state
 // and the steps themselves are computed in `src/data/production.ts`.
 import { PACK_NAMES, actionName } from '../../data/actionNames';
-import { checkShort } from '../../data/checks';
+import { checkShort, notCheckedText } from '../../data/checks';
 import type { ActionJob } from '../../data/model';
 import { joinNames } from '../../data/joinNames';
 import { noFreshData, staleName, type ProductionStep, type StepId } from '../../data/production';
@@ -81,6 +81,8 @@ export interface RunStep {
   waits?: true;
   /** Probe now: the checks the last pass found failing, by label. */
   failing?: string[];
+  /** Probe now, not done: why the pass that ended at `at` does not do it, a probe not checked. */
+  notChecked?: { text: string; at: number };
 }
 
 const RUN_ACTIONS: Record<RunStepId, { pack: RunStep['pack']; action: string }> = {
@@ -115,6 +117,13 @@ export function runStepsOf(steps: ProductionStep[], when: (t: number) => string)
       ...(s.failing !== undefined && s.failing.length > 0
         ? { failing: s.failing.map((p) => `${p.label} (${checkShort(p.id)})`) }
         : {}),
+      ...(s.state === 'todo' &&
+        s.notChecked !== undefined && {
+          notChecked: {
+            text: s.hint ?? `${notCheckedText(s.notChecked.probes.map((p) => p.id))}.`,
+            at: s.notChecked.at,
+          },
+        }),
     });
   });
   return out;
@@ -226,6 +235,8 @@ export function nextRunMove(
   if (run.stopping) return byYou(id);
   if (step.after === 'job') return { move: 'advance' };
   if (step.waits) return { move: 'wait' };
+  // The pass of this job is there: no later answer makes the step done.
+  if (step.notChecked && step.notChecked.at >= job.started) return stop(step.notChecked.text);
   const endedAt = job.ended ?? job.started;
   if (now - endedAt <= 3 * refresh[step.pack] * 1000) return { move: 'wait' };
   return stop(`The job succeeded, but ${PACK_NAMES[step.pack]} does not show it yet.`);

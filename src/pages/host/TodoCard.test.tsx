@@ -17,6 +17,7 @@ import {
   type FixtureName,
   type WholeInput,
 } from '../../data/fixtures/hosts';
+import type { ProbeResult } from '../../data/model';
 import { productionSteps, type HostInput, type ProductionStep } from './production';
 import { TodoCard } from './TodoCard';
 import type { RunView } from './useStepRun';
@@ -370,6 +371,32 @@ describe('TodoCard', () => {
     // The dialog gives the focus back to the button while it is there.
     expect(onOpen.mock.calls[0]![1].current).toBe(resume);
     expect(onProbe).not.toHaveBeenCalled();
+  });
+
+  it('the folded line names the probes that the last pass could not check', () => {
+    const input = hostFixture('c211');
+    const [first, second] = input.detail.supervision.probes;
+    const stepsWith = (probes: ProbeResult[]) =>
+      productionSteps(input).map((s) =>
+        s.id === 'probe'
+          ? { ...s, state: 'done' as const, notChecked: { probes, at: input.now } }
+          : s
+      );
+    const { again } = show('c211', { input, steps: stepsWith([first!]) });
+    expect(doneLine()).toHaveTextContent(/Last pass .* ago: SSH reachable was not checked/);
+    expect(doneLine()).not.toHaveTextContent('every check passed');
+    again(stepsWith([first!, second!]));
+    expect(doneLine()).toHaveTextContent(`: ${first!.label} and ${second!.label} were not checked`);
+  });
+
+  it('says why the probe step waits for one that was not checked', () => {
+    const hint = 'Node temperature stopped this host, and has not been checked since.';
+    const steps = productionSteps(hostFixture('c017')).map((s) =>
+      s.id === 'probe' ? { id: s.id, state: 'todo' as const, hint } : s
+    );
+    show('c017', { steps });
+    expect(row(3)).toHaveTextContent(hint);
+    expect(within(row(3)).getByRole('button', { name: 'Probe now' })).toBeEnabled();
   });
 
   it('says what made a step done in the folded line, and draws no row or button for it', () => {

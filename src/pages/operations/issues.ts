@@ -2,7 +2,7 @@
 // cause per node, the nodes of a cause grouped by the storm rule, and a group named by its rack
 // past a share of it. Computed, never typed: an item exists while the packs say so.
 import type { OperationsConfig } from '../../config';
-import { checkLabel, checkShort } from '../../data/checks';
+import { checkLabel, checkShort, checksOfError } from '../../data/checks';
 import { hostEvents } from '../../data/hostEvents';
 import { matches, type AlertMatcher } from '../../data/matchers';
 import type {
@@ -46,14 +46,6 @@ interface SupervisionError {
   ts: number;
   checks: string[];
 }
-
-// "Failed: ssh, drift", as the pack writes it.
-const FAILED = /^Failed:(.*)$/s;
-const checksOf = (text: string) =>
-  (FAILED.exec(text)?.[1] ?? '')
-    .split(',')
-    .map((id) => id.trim())
-    .filter((id) => id !== '');
 
 /** The alerts of a host that are a signal. */
 interface HostAlerts {
@@ -112,7 +104,7 @@ const isError = (e: ClusterEvent) => e.kind === 'Error' && e.src === 'supervisio
 const errorsOf = (events: readonly ClusterEvent[]): SupervisionError[] =>
   events
     .filter(isError)
-    .map((e) => ({ ts: e.ts, checks: checksOf(e.text) }))
+    .map((e) => ({ ts: e.ts, checks: checksOfError(e.text) }))
     .sort((a, b) => b.ts - a.ts);
 
 function readsOf(
