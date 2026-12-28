@@ -1,23 +1,33 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RoleContext, roleValue } from '../../app/role';
-import { MissingContext, type SitePart } from '../../app/site';
+import { OPTIONAL_TOOLS, type OptionalTool } from '../../app/mode';
+import { RoleContext, roleValue, type Role } from '../../app/role';
+import { MissingContext, ToolsContext, type SitePart } from '../../app/site';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { ReadFailure, ReadState, Snapshot, SourceTile } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
 import { SourceTiles } from './SourceTiles';
 
-function mount(source: DataSource = createSimulatorSource(), missing: readonly SitePart[] = []) {
+function mount(
+  source: DataSource = createSimulatorSource(),
+  missing: readonly SitePart[] = [],
+  {
+    role = 'operator',
+    tools = OPTIONAL_TOOLS,
+  }: { role?: Role; tools?: readonly OptionalTool[] } = {}
+) {
   return render(
     <DataSourceProvider source={source}>
-      <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
-        <MissingContext value={missing}>
-          <MemoryRouter>
-            <SourceTiles />
-          </MemoryRouter>
-        </MissingContext>
+      <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
+        <ToolsContext value={new Set(tools)}>
+          <MissingContext value={missing}>
+            <MemoryRouter>
+              <SourceTiles />
+            </MemoryRouter>
+          </MissingContext>
+        </ToolsContext>
       </RoleContext>
     </DataSourceProvider>
   );
@@ -54,6 +64,14 @@ const NEVER: SourceTile = {
   refresh: null,
   failure: null,
 };
+
+const failure = (kind: ReadFailure['kind']): ReadFailure => ({
+  kind,
+  message: MESSAGE,
+  since: 0,
+  count: 2,
+  refusedLogin: false,
+});
 
 const tile = (name: string) =>
   within(screen.getByRole('list', { name: 'Data sources' }))
@@ -130,16 +148,46 @@ describe('the source tiles', () => {
     expect(screen.getAllByText('Not connected yet')).toHaveLength(1);
   });
 
+  it('counts the events of the packs on the tile of Loki', () => {
+    mount();
+    expect(tile('Loki')).toHaveTextContent(/(No|\d+) pack events? in 24 h/);
+    expect(within(tile('Loki')).getByText('OK')).toBeInTheDocument();
+  });
+
+  it('says that Loki is for operators to a viewer, with no state, no failure and no button', () => {
+    for (const change of [{}, { failure: failure('down'), asOf: 1 }]) {
+      const { unmount } = mount(
+        withTiles((from) => ({ loki: { ...from.sources.loki, ...change } })),
+        [],
+        { role: 'viewer' }
+      );
+      const li = tile('Loki');
+      expect(li).toHaveTextContent(/^LokiFor operators only$/);
+      expect(within(li).queryByRole('button')).toBeNull();
+      expect(screen.getAllByText('For operators only')).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  it.each([
+    ['Not configured', 'a site with no Loki', ['loki'], []],
+    ['Not connected yet', 'a site whose Loki BBUI cannot read yet', ['loki'], OPTIONAL_TOOLS],
+  ] as const)('says "%s" on %s, to a viewer too', (said, _, missing, tools) => {
+    for (const role of ['operator', 'viewer'] as const) {
+      const { unmount } = mount(
+        withTiles(() => ({ loki: NEVER })),
+        missing,
+        { role, tools }
+      );
+      expect(within(tile('Loki')).getByText(said)).toBeInTheDocument();
+      expect(tile('Loki')).not.toHaveTextContent(/No data yet|Unknown|OK|operators/);
+      unmount();
+    }
+  });
+
   describe('when a read has failed', () => {
     beforeEach(() => void vi.useFakeTimers({ now: NOW }));
     afterEach(() => void vi.useRealTimers());
-    const failure = (kind: ReadFailure['kind']): ReadFailure => ({
-      kind,
-      message: MESSAGE,
-      since: 0,
-      count: 2,
-      refusedLogin: false,
-    });
     const failed = (kind: ReadFailure['kind'], over: Partial<SourceTile> = {}) =>
       mount(
         withTiles((from) => ({
