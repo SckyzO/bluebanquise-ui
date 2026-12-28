@@ -605,7 +605,9 @@ describe('TodoCard', () => {
         ...input.detail,
         supervision: {
           ...input.detail.supervision,
-          probes: [{ id: 'check_bmc', label: 'BMC', args: '', ok: false, output: '' }],
+          probes: [
+            { id: 'check_bmc', label: 'BMC', args: '', ok: false, notChecked: false, output: '' },
+          ],
         },
       },
     };

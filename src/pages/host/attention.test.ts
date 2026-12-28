@@ -97,6 +97,7 @@ describe('attentionRows', () => {
         label: 'Kernel errors',
         args: '',
         ok: false,
+        notChecked: false,
         output: 'oops\nmore',
       },
     ];
@@ -171,6 +172,7 @@ describe('attentionText', () => {
     label: 'Kernel errors',
     args: '',
     ok: false,
+    notChecked: false,
     output: 'x',
   };
   const alert: Alert = {

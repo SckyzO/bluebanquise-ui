@@ -42,6 +42,32 @@ describe('checkLabel', () => {
   });
 });
 
+describe('a probe given twice, or on a query', () => {
+  it.each([
+    ['check_prometheus@gpu_memory_temperature', 'GPU memory temperature', 'prometheus'],
+    ['check_prometheus@node_temperature', 'Node temperature', 'prometheus'],
+    ['ssh_check_fs_usage@var', 'Filesystem usage (var)', 'fs_usage@var'],
+    ['ssh_check_site_quota@var', 'ssh_check_site_quota@var', 'ssh_check_site_quota@var'],
+    // Nothing after the name says what it asks.
+    ['check_prometheus', 'check_prometheus', 'check_prometheus'],
+    ['check_prometheus@', 'check_prometheus@', 'check_prometheus@'],
+    ['constructor@var', 'constructor@var', 'constructor@var'],
+  ])('%s', (id, label, short) => {
+    expect(checkLabel(id)).toBe(label);
+    expect(checkShort(id)).toBe(short);
+  });
+
+  it('writes GPU, CPU, BMC, IB and SSH in capitals wherever they are, and no part of a word', () => {
+    const labelOf = (name: string) => checkLabel(`check_prometheus@${name}`);
+    expect(labelOf('max_gpu_temperature')).toBe('Max GPU temperature');
+    expect(labelOf('cpu_load')).toBe('CPU load');
+    expect(labelOf('fan_of_the_bmc')).toBe('Fan of the BMC');
+    expect(labelOf('errors_ib')).toBe('Errors IB');
+    expect(labelOf('ssh_sessions')).toBe('SSH sessions');
+    expect(labelOf('calibration_gpus')).toBe('Calibration gpus');
+  });
+});
+
 describe('allPassed', () => {
   it('takes one check at least, and a result of each', () => {
     const pass = (...oks: (boolean | null)[]) => allPassed(oks.map((ok) => ({ ok })));

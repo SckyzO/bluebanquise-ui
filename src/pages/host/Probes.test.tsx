@@ -249,7 +249,14 @@ describe('Probes', () => {
           ],
         },
         probes: [
-          { id: 'check_new', label: 'check_new', args: '', ok: true, output: '' },
+          {
+            id: 'check_new',
+            label: 'check_new',
+            args: '',
+            ok: true,
+            notChecked: false,
+            output: '',
+          },
           ...supervision.probes,
         ],
       })

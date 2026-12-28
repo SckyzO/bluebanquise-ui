@@ -822,6 +822,49 @@ describe('fromWire', () => {
       });
     });
 
+    describe('the probes of a host that were not checked', () => {
+      const TEMPERATURE = 'check_prometheus@node_temperature';
+      /** Host a, as the summary has it at `asOf` and as the list does. */
+      const hostWith = (
+        [state, text]: [SummaryV1['cluster']['state'], string],
+        not_checked: string[] | undefined,
+        { asOf = T, last_probe = '2026-11-15T09:26:00Z' as string | null } = {}
+      ) => {
+        const a = { ...contractHost(state, text), as_of: asOf };
+        const supervision = { data: pack('supervision', { a }), at: NOW, failure: null };
+        const [first] = wire.supervisionHosts.hosts;
+        const hosts = [{ ...first, state, failed: [], not_checked, last_probe }];
+        const list = { data: { ...wire.supervisionHosts, hosts }, at: NOW, failure: null };
+        const summaries = { ...whole().summaries, supervision };
+        return snap({ summaries, supervisionHosts: list }).hosts[0];
+      };
+
+      it('are read whatever its state', () => {
+        for (const state of ['ok', 'error', 'maintenance', 'unknown'] as const) {
+          expect(hostWith([state, state], [TEMPERATURE]).notChecked).toEqual([TEMPERATURE]);
+        }
+      });
+
+      it('are none on a site that does not say, and for a host that is not in the list', () => {
+        expect(hostWith(['ok', 'ok'], undefined).notChecked).toEqual([]);
+        expect(at('b').notChecked).toEqual([]);
+      });
+
+      it('leave it with none checked when Supervision has fresh data and calls it unknown', () => {
+        const unknown = ['unknown', ''] as [SummaryV1['cluster']['state'], string];
+        expect(hostWith(unknown, [TEMPERATURE])).toMatchObject({
+          packs: { supervision: 'unknown' },
+          noneChecked: true,
+        });
+        expect(hostWith(['ok', 'ok'], [TEMPERATURE]).noneChecked).toBe(false);
+        // Unknown for another reason: old data, no pass, a site that does not say.
+        expect(hostWith(unknown, [TEMPERATURE], { asOf: T - 91 }).noneChecked).toBe(false);
+        expect(hostWith(unknown, [TEMPERATURE], { last_probe: null }).noneChecked).toBe(false);
+        expect(hostWith(unknown, []).noneChecked).toBe(false);
+        expect(hostWith(unknown, undefined).noneChecked).toBe(false);
+      });
+    });
+
     it('a Slurm that has not read its nodes yet has not answered', () => {
       const empty = { hosts: [], cpus: {}, jobs: {}, as_of: null };
       const slurmHosts = {

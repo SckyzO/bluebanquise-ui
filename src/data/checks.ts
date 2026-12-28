@@ -84,16 +84,48 @@ export function whatItChecks(name: string): string | null {
   return Object.hasOwn(CHECKS, name) ? (CHECKS[name][2] ?? null) : null;
 }
 
+// The probe on a Prometheus query. It has no label of its own: the site names each one.
+const ON_QUERY = 'check_prometheus';
+const CAPITALS = new Set(['gpu', 'cpu', 'bmc', 'ib', 'ssh']);
+
+/**
+ * The script of a probe and the name given after it, to run a script twice or to name a query:
+ * `ssh_check_fs_usage@var`. null for an id without one.
+ */
+function namedOf(id: string): { script: string; name: string } | null {
+  const at = id.indexOf('@');
+  return at < 0 || at === id.length - 1
+    ? null
+    : { script: id.slice(0, at), name: id.slice(at + 1) };
+}
+
+/** A name as a site writes it, `gpu_memory_temperature`, as a label: "GPU memory temperature". */
+function nameLabel(name: string): string {
+  const words = name.split('_').map((w) => (CAPITALS.has(w) ? w.toUpperCase() : w));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** The label of a check; the id as written for one this table does not know. */
 export function checkLabel(id: string): string {
-  return Object.hasOwn(CHECKS, id) ? CHECKS[id][1] : id;
+  if (Object.hasOwn(CHECKS, id)) return CHECKS[id][1];
+  const named = namedOf(id);
+  if (named?.script === ON_QUERY) return nameLabel(named.name);
+  return named !== null && Object.hasOwn(CHECKS, named.script)
+    ? `${CHECKS[named.script][1]} (${named.name})`
+    : id;
 }
 
 /**
  * What the UI writes beside a label, "Kernel errors (dmesg)"; the id as written for an unknown one.
  */
 export function checkShort(id: string): string {
-  return Object.hasOwn(CHECKS, id) ? CHECKS[id][0] : id;
+  if (Object.hasOwn(CHECKS, id)) return CHECKS[id][0];
+  const named = namedOf(id);
+  if (named?.script === ON_QUERY) return 'prometheus';
+  return named !== null && Object.hasOwn(CHECKS, named.script)
+    ? `${CHECKS[named.script][0]}@${named.name}`
+    : id;
 }
 
 /** Whether a pass found nothing wrong: it ran one check at least, and each of them passed. */
