@@ -78,7 +78,7 @@ describe('probePass', () => {
       { kind: 'Error', text: 'Failed: ssh_check_dmesg_errors' },
     ]);
     advance(w, NOW + 1600);
-    expect(h.slurm).toMatchObject({ reason: '[supervision] ssh_check_dmesg_errors' });
+    expect(h.slurm).toMatchObject({ reason: 'supervision: ssh_check_dmesg_errors' });
   });
 
   it('lists the failures as the pack does, whatever the order of its checks', () => {
@@ -241,7 +241,7 @@ describe('on_fail', () => {
     return h;
   };
 
-  it('drains a Slurm node 1.6 s after the first error, with reason "[supervision] <ids>"', () => {
+  it('drains a Slurm node 1.6 s after the first error, with reason "supervision: <ids>"', () => {
     const w = createWorld(NOW);
     const h = failing(w, 'g001', { ssh_check_gpu_nvidia: 'GPU 2: 91 C', drift: 'kernel differs' });
     advance(w, NOW + 1599);
@@ -249,7 +249,7 @@ describe('on_fail', () => {
     advance(w, NOW + 1600);
     expect(h.slurm).toMatchObject({
       drain: true,
-      reason: '[supervision] ssh_check_gpu_nvidia,drift',
+      reason: 'supervision: ssh_check_gpu_nvidia,drift',
     });
     expect(w.events[0]).toMatchObject({
       ts: NOW + 1600,
@@ -260,11 +260,11 @@ describe('on_fail', () => {
     expect(snapshot(w).hosts.find((x) => x.name === 'g001')?.slurm).toBe('drain');
   });
 
-  it('on_fail drains c017 with "[supervision] ssh_check_dmesg_errors"', () => {
+  it('on_fail drains c017 with "supervision: ssh_check_dmesg_errors"', () => {
     const w = createWorld(NOW);
     expect(host(w, 'c017').slurm).toMatchObject({
       drain: true,
-      reason: '[supervision] ssh_check_dmesg_errors',
+      reason: 'supervision: ssh_check_dmesg_errors',
     });
     expect(
       w.events.some(
@@ -295,7 +295,7 @@ describe('on_fail', () => {
     Object.assign(h.slurm!, { drain: true, reason: '[jdoe] IB flapping' });
     failing(w, 'c001', { ssh_check_services: 'down' });
     advance(w, NOW + 5000);
-    expect(h.slurm!.reason).toBe('[supervision] ssh_check_services');
+    expect(h.slurm!.reason).toBe('supervision: ssh_check_services');
     expect(kinds(w, 'c001')).toEqual(['Error', 'Action']);
   });
 });

@@ -6,7 +6,7 @@ import { supervisionConfig, supervisionGroups, supervisionHost } from './supervi
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const ON_FAIL =
   'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain ' +
-  'reason="[supervision] $SUPERVISION_PROBES"';
+  'reason="supervision: $SUPERVISION_PROBES"';
 
 describe('supervisionConfig', () => {
   it('gives the merged configuration of g042, each setting with its group', () => {

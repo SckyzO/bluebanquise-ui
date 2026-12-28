@@ -146,7 +146,7 @@ function rackCase(): Case & Required<Pick<Case, 'events' | 'claims'>> {
       ...bend(r10, 'c[301-304]', {
         ...KERNEL,
         slurm: 'drain',
-        slurmReason: '[supervision] ssh_check_dmesg_errors',
+        slurmReason: 'supervision: ssh_check_dmesg_errors',
         slurmReasonAt: NOW - 8 * MINUTE,
       }),
     ],
@@ -300,7 +300,7 @@ describe('factsOf', () => {
       // The same words, another cause.
       makeHost('c080', {
         slurm: 'drain',
-        slurmReason: '[supervision] ssh_check_dmesg_errors',
+        slurmReason: 'supervision: ssh_check_dmesg_errors',
         slurmReasonAt: NOW,
       })
     );

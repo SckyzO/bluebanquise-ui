@@ -472,7 +472,7 @@ const NO_SLURM_ROUTE = [
 const WHY = '[jdoe] why';
 /** Of a node drained with WHY that Slurm then lost. */
 const LOST = `${WHY} : Not responding`;
-const PROBE = '[supervision] ssh_check_dmesg_errors';
+const PROBE = 'supervision: ssh_check_dmesg_errors';
 const SWAP = '[jdoe] disk "swap" é — 50 % | done"';
 /**
  * What the real pack says of the host in each situation that reads it: its state, Slurm's, whether

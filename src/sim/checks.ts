@@ -15,7 +15,7 @@ export interface GroupChecks {
 
 const ON_FAIL =
   'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain ' +
-  'reason="[supervision] $SUPERVISION_PROBES"';
+  'reason="supervision: $SUPERVISION_PROBES"';
 
 // What every function group checks.
 const base = (services: string) => ({

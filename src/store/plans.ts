@@ -3,12 +3,11 @@
 // finishes. It reads the nodes as `PlanNode`s and sends nothing: the caller calls the packs.
 import { fold } from '../data/nodeset';
 import type { PlanKind } from '../data/plans';
+import { supervisionReason } from '../data/slurmReason';
 import { planSuffix } from '../data/validate';
 
 /** The user BBUI's backend runs the plans as. */
 export const PLAN_USER = 'bbui';
-/** The user Supervision's on_fail drains a failing node as. */
-const SUPERVISION = 'supervision';
 
 /** A plan (`p-`), as the store keeps it. Times in ms since 1970. */
 export interface StorePlan {
@@ -132,7 +131,7 @@ export const inPlanMaintenance = (node: PlanNode, plan: StorePlan) =>
 // Whether Supervision drained the node since, and no one put it in maintenance after: its on_fail
 // drains a failing node out of maintenance, under its own name. That node has not come back.
 const drainedBySupervision = (node: PlanNode) =>
-  node.drain !== null && node.drain.startsWith(`[${SUPERVISION}] `) && node.maintenance === null;
+  node.drain !== null && supervisionReason(node.drain) !== null && node.maintenance === null;
 
 /**
  * The nodes of `names` a step acts on: a node a step failed on goes no further, and a node already

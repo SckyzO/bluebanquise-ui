@@ -151,7 +151,7 @@ Three things are not measurements. They stay BlueBanquise logic, or an Alertmana
 
 - **Drift.** The expected state comes from the inventory. An exporter reports what is, never what should be. The `drift` probe compares the two, and its findings are in `probes.drift` of the host detail (`SupervisionHostDetail` in `src/data/wire.ts`).
 - **The latch.** An error stays until someone acknowledges it, even if the probe passes again (README, "The BlueBanquise rules the UI keeps"). A Prometheus alert resolves when its expression stops being true, so it cannot hold this state. The pack holds it (`latched` in `SupervisionHostDetail`).
-- **The on-fail action.** A failed probe drains the Slurm node with the reason `[supervision] <failed check ids>`, for example `[supervision] ssh_check_gpu_nvidia,drift` (`runOnFail` in `src/sim/supervision.ts`). Prometheus and Alertmanager only notify.
+- **The on-fail action.** A failed probe drains the Slurm node with the reason `supervision: <failed check ids>`, for example `supervision: ssh_check_gpu_nvidia,drift` (`runOnFail` in `src/sim/supervision.ts`). Prometheus and Alertmanager only notify.
 
 The same goes for two more rules of the same list: a host in maintenance is not probed, and data older than three refresh periods is unknown. The UI applies the second from the `as_of` and `refresh` fields of the pack summary (`SummaryV1`).
 
