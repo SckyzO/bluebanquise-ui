@@ -57,7 +57,7 @@ I settled those of the spec's first table, the first two here among them. The ot
 
 1. **The copied text pasted into a file that has other groups** keeps every other probe of the site. Task 1.
 2. **A form changed after its trial:** an old verdict never shows, and never unlocks the lines of the new form. Task 10.
-3. **Prometheus down, then a node repaired:** the node can go back to production, unless the probe nobody could check is the one that stopped it; an error already latched stays latched. Tasks 5 and 6.
+3. **Prometheus down, then a node repaired:** the node can go back to production, unless an error of the 7 days before it was taken out, or since, names the probe nobody could check; an error already latched stays latched. Tasks 5 and 6.
 4. **A query that ends in a comment, holds quotes, or answers a scalar** gives a right trial or a clear refusal, and lines that read back as typed. Tasks 1 and 8.
 5. **Names of 39 characters on 488 hosts** stay under Apache's 8190 bytes. Task 8.
 
