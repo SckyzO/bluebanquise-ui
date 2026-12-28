@@ -253,7 +253,7 @@ export function nextStep(steps: readonly ProductionStep[]): { index: number; nam
   return index < 0 || isUnread(steps[index]) ? null : { index, name: STEP_NAMES[steps[index].id] };
 }
 
-/** The record written, where there is a store, then every probe passing: only actions are left. */
+/** The record written, then every probe passing: only actions are left. */
 const isReady = (steps: ProductionStep[] | null) =>
   steps !== null && noneLeft(steps, 'record', 'probe');
 
