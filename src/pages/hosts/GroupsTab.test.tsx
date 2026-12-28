@@ -175,7 +175,7 @@ describe('the on-fail command', () => {
     const yes = within(cell('fn_gpu', 'On fail')).getByText('Yes, drain');
     const tooltip = tooltipOf(yes);
     expect(tooltip).toHaveTextContent(
-      'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="[supervision] $SUPERVISION_PROBES"'
+      'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="supervision: $SUPERVISION_PROBES"'
     );
     expect(tooltip).toHaveClass('opacity-0');
     expect(yes).toHaveAttribute('tabindex', '0');

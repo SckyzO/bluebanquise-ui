@@ -293,7 +293,7 @@ export function baseline(w: World, now: number): void {
     'EXT4-fs error (device nvme0n1p3): ext4_find_entry:1455: inode #131074: comm slurmstepd: reading directory lblock 0';
   consolePush(w, host(w, 'c017'), `[10834.551902] ${ext4}`, now - 3 * HOUR);
   latch(w, 'c017', { [dmesg]: ext4 }, now - 3 * HOUR);
-  drain(w, 'c017', `[supervision] ${dmesg}`, now - 3 * HOUR + 2000);
+  drain(w, 'c017', `supervision: ${dmesg}`, now - 3 * HOUR + 2000);
   pushEvent(
     w,
     supervisionEvent(

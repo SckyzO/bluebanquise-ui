@@ -97,7 +97,7 @@ function failures(w: World, h: SimHost, now: number): Record<string, string> {
 // maintenance since the error is left alone.
 function runOnFail(w: World, h: SimHost, probes: string[]): void {
   if (h.slurm === null || h.sup.maintenance !== null) return;
-  const reason = `[supervision] ${probes.join(',')}`;
+  const reason = `supervision: ${probes.join(',')}`;
   Object.assign(h.slurm, { drain: true, reason, reasonAt: w.now });
   pushEvent(w, {
     ts: w.now,

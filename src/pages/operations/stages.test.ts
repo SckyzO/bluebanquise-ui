@@ -731,7 +731,7 @@ describe('last update', () => {
         // on_fail drains as the pack: no person wrote it.
         makeHost('c003', {
           slurm: 'drain',
-          slurmReason: '[supervision] ssh_check_dmesg_errors',
+          slurmReason: 'supervision: ssh_check_dmesg_errors',
           slurmReasonAt: NOW - 10 * MINUTE,
         }),
         makeHost('c004'),

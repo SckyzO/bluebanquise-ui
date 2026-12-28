@@ -35,7 +35,7 @@ all:
           ssh_check_ram_ecc_errors:
         drift_check: true
         actions:
-          on_fail: 'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="[supervision] $SUPERVISION_PROBES"'
+          on_fail: 'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="supervision: $SUPERVISION_PROBES"'
       fn_gpu:
         probes:
           ssh_check_dmesg_errors: crit
@@ -45,7 +45,7 @@ all:
           ssh_check_ib_errors:
         drift_check: true
         actions:
-          on_fail: 'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="[supervision] $SUPERVISION_PROBES"'
+          on_fail: 'sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason="supervision: $SUPERVISION_PROBES"'
       hw_supermicro_as2125:
         probes:
           check_bmc:

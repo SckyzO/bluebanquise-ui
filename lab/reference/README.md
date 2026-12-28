@@ -264,7 +264,7 @@ I rendered the template with these additions (ansible-core 2.21) from the simula
   "drift_check": { "value": true, "group": "fn_gpu", "overrides": [] },
   "actions": {
     "on_fail": {
-      "value": "sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason=\"[supervision] $SUPERVISION_PROBES\"",
+      "value": "sudo /usr/bin/scontrol update nodename=$SUPERVISION_HOST state=drain reason=\"supervision: $SUPERVISION_PROBES\"",
       "group": "fn_gpu",
       "overrides": []
     }
