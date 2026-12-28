@@ -33,8 +33,6 @@ A script can leave a note, take nodes, write down a repair and read the journal.
     {"version":"0.2.0","schema":3,"engine":"sqlite"}
     ```
 
-    `engine` is the database that BBUI uses, and `schema` the version of its tables.
-
 Do not write `-u alice:password` in a script or a command: the list of processes can show it to everyone on the machine, and your shell keeps it in its history. Keep `https://` too, since the login goes with each request.
 
 The examples below use `$api`, and this header, which every write needs:
@@ -155,7 +153,7 @@ The exit status is that of the work, even when the release fails. If BBUI refuse
 
 The claim can stay behind when:
 
-- BBUI does not answer the claim or the release;
+- BBUI does not answer the claim or the release, or refuses the release for another reason than a 409;
 - the script is stopped while it takes the node;
 - a `kill -9` or a power cut leaves no time for the release.
 
