@@ -98,9 +98,20 @@ const ALL_COLUMNS = [
   'Group',
   'Rack',
 ];
-const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+/** The names of the columns, without the one of the boxes, which has none. */
+const headers = () =>
+  screen
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent)
+    .filter((name) => name !== '');
 /** The hosts of a phone. */
 const cards = () => screen.getAllByRole('listitem').filter((li) => li.dataset.rowKey !== undefined);
+const nodesField = () => screen.getByRole('textbox', { name: 'Nodes' });
+/** Writes a node set in its field, and leaves the field. */
+const setNodes = (text: string) => {
+  fireEvent.change(nodesField(), { target: { value: text } });
+  fireEvent.blur(nodesField());
+};
 const hostNamed = (hosts: Host[], name: string) => hosts.find((h) => h.name === name)!;
 
 describe('the filter the / key reaches', () => {
@@ -127,54 +138,26 @@ describe('Hosts', () => {
     expect(chip('Error')).toHaveAttribute('aria-pressed', 'true');
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText(/^\d+ of 488 hosts/)).toBeInTheDocument();
-    // The State column, the second: a pack column may still say OK for a host that is not.
-    const stateOf = (row: HTMLElement) => within(row).getAllByRole('cell')[1]?.textContent;
-    expect(stateOf(bodyRows()[0] as HTMLElement)).toBe('Error');
-    expect(bodyRows().map(stateOf)).not.toContain('OK');
+    // The State column: a pack column may still say OK for a host that is not.
+    expect(cellsOf('State')[0]).toBe('Error');
+    expect(cellsOf('State')).not.toContain('OK');
   });
 
-  it('?nodes=c[001-004] lists those four hosts, and the Nodes tag brings every host back', () => {
-    renderHosts('/hosts?nodes=c[001-004]');
-    expect(screen.getByText(/^4 of 488 hosts/)).toBeInTheDocument();
-    expect(bodyRows()).toHaveLength(4);
-    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
-    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(/^\/hosts$/);
-    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
-    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
-  });
-
-  it('keeps the Nodes tag out of the State group', () => {
-    renderHosts('/hosts?nodes=c[001-004]');
-    const group = screen.getByRole('group', { name: 'State' });
-    const tag = screen.getByText('Nodes c[001-004]');
-    expect(group).not.toContainElement(tag);
-  });
-
-  it('applies nodes, state and q together, and the Nodes tag leaves state and q alone', () => {
+  it('applies nodes, state and q together, and an emptied Nodes field leaves state and q alone', () => {
     renderHosts('/hosts?nodes=c[001-004]&state=ok&q=c00');
     const location = () => screen.getByRole('status', { name: 'Location' });
     expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]&state=ok&q=c00');
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('searchbox')).toHaveValue('c00');
-    const names = bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    const names = cellsOf('Host');
     expect(names.length).toBeGreaterThan(0);
     expect(names.length).toBeLessThanOrEqual(4);
     for (const name of names) expect(name).toMatch(/^c00[1-4]/);
-    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    setNodes('');
     expect(location()).toHaveTextContent(/^\/hosts\?(state=ok&q=c00|q=c00&state=ok)$/);
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('searchbox')).toHaveValue('c00');
-    expect(screen.queryByText(/^Nodes /)).toBeNull();
   });
-
-  it.each(['c[001-', 'c[480-500]', 'nope'])(
-    'a nodes value that does not parse, or names a host not in the inventory (%s), lists every host and shows no tag',
-    (nodes) => {
-      renderHosts(`/hosts?nodes=${encodeURIComponent(nodes)}`);
-      expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
-      expect(screen.queryByText(/^Nodes /)).toBeNull();
-    }
-  );
 
   it('writes the picked states in the URL', () => {
     renderHosts();
@@ -220,7 +203,7 @@ describe('Hosts', () => {
   it('links each host to its page for an operator', () => {
     renderHosts('/hosts?state=error');
     const [row] = bodyRows();
-    const name = within(row!).getAllByRole('cell')[0]!.textContent;
+    const name = cellsOf('Host')[0]!;
     expect(name).toMatch(/^[a-z]+\d+$/);
     expect(within(row!).getByRole('link', { name })).toHaveAttribute('href', `/hosts/${name}`);
   });
@@ -235,7 +218,7 @@ describe('Hosts', () => {
 describe('the tabs and the group filter', () => {
   const location = () => screen.getByRole('status', { name: 'Location' });
   const tab = (name: RegExp) => screen.getByRole('tab', { name });
-  const names = () => bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+  const names = () => cellsOf('Host');
   const groupTag = () => screen.queryByRole('button', { name: /^Remove Group / });
 
   /** The simulator, whose groups come when the test says: `answer` gives them, `refuse` an error. */
@@ -450,7 +433,7 @@ describe('the tabs and the group filter', () => {
 
 describe('the table across the tabs, the filters and an error', () => {
   const tab = (name: RegExp) => screen.getByRole('tab', { name });
-  const names = () => bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+  const names = () => cellsOf('Host');
   const page = (n: number) => screen.getByRole('button', { name: new RegExp(`^(Page )?${n}$`) });
   const sortOn = (label: string) =>
     fireEvent.click(
@@ -522,18 +505,19 @@ describe('the table across the tabs, the filters and an error', () => {
   });
 
   it('gives the Groups tab back its kind, its search and its sort, after a group or a tab', async () => {
+    const groupNames = () => cellsOf('Group');
     await open('/hosts?tab=groups');
     fireEvent.click(chip('Function'));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fn_' } });
     sortOn('Group');
     sortOn('Group');
-    const before = names();
+    const before = groupNames();
     expect(before).toHaveLength(6);
     expect(before).toEqual([...before].sort().reverse());
     const kept = () => {
       expect(chip('Function')).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('searchbox')).toHaveValue('fn_');
-      expect(names()).toEqual(before);
+      expect(groupNames()).toEqual(before);
     };
     fireEvent.click(tab(/^Hosts/));
     // The search of the hosts is another one.
@@ -551,19 +535,15 @@ describe('the table across the tabs, the filters and an error', () => {
     [
       'the group',
       '/hosts?group=fn_compute',
-      () => screen.getByRole('button', { name: /^Remove Group/ }),
+      () => fireEvent.click(screen.getByRole('button', { name: /^Remove Group/ })),
     ],
-    [
-      'the node set',
-      '/hosts?nodes=c[001-200]',
-      () => screen.getByRole('button', { name: /remove/i }),
-    ],
-    ['the states', '/hosts', () => chip('OK')],
-  ])('goes back to its first page when %s changes', async (_, path, control) => {
+    ['the node set', '/hosts?nodes=c[001-200]', () => setNodes('c[001-150]')],
+    ['the states', '/hosts', () => fireEvent.click(chip('OK'))],
+  ])('goes back to its first page when %s changes', async (_, path, change) => {
     await open(path);
     fireEvent.click(page(3));
     expect(page(3)).toHaveAttribute('aria-current', 'page');
-    fireEvent.click(control());
+    change();
     expect(page(1)).toHaveAttribute('aria-current', 'page');
   });
 
@@ -594,15 +574,17 @@ describe('the table across the tabs, the filters and an error', () => {
   });
 
   it('takes the focus when a tag is removed', async () => {
+    // Where both are: the node set of a wider window is in its field.
+    setWindowWidth(390);
     await open('/hosts?group=rack_g03&nodes=g[030-040]');
-    for (const name of [/^Remove Group/, /remove/i]) {
+    for (const name of [/^Remove Group/, /^Remove Nodes/]) {
       const remove = screen.getByRole('button', { name });
       remove.focus();
       fireEvent.click(remove);
       expect(remove).not.toBeInTheDocument();
       expect(list()).toHaveFocus();
     }
-    expect(list()).toContainElement(screen.getByRole('table'));
+    expect(list()).toContainElement(screen.getByRole('list', { name: 'Hosts' }));
   });
 
   it('keeps the focus from one Retry to the next, until the groups come', async () => {
@@ -1055,7 +1037,7 @@ describe('the box the rows scroll in', () => {
         },
       ],
       ['state', () => fireEvent.click(chip('Error'))],
-      ['node set', () => fireEvent.click(screen.getByRole('button', { name: /remove nodes/i }))],
+      ['node set', () => setNodes('')],
     ];
     for (const [name, change] of changes) {
       box().scrollTop = 900;
@@ -1136,5 +1118,205 @@ describe('a host on a phone', () => {
     expect(card('a1')).toHaveTextContent(/^a1\s*OK\s*Slurm: Allocated · r01$/);
     expect(card('a2')).toHaveTextContent(/^a2\s*OK\s*r00$/);
     expect(card('a3')).toHaveTextContent(/^a3\s*OK$/);
+  });
+});
+
+describe('the Nodes field', () => {
+  const location = () => screen.getByRole('status', { name: 'Location' });
+  const type = (text: string) => fireEvent.change(nodesField(), { target: { value: text } });
+  const enter = () => fireEvent.keyDown(nodesField(), { key: 'Enter' });
+  const goBack = () => fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+
+  /** Takes the focus to the search. */
+  const leave = () => act(() => screen.getByRole('searchbox').focus());
+  /** What a screen reader is told, wherever the focus is. */
+  const said = () =>
+    screen
+      .getAllByRole('status')
+      .filter((el) => el !== location() && el.getAttribute('aria-label') !== 'Selected hosts')
+      .map((el) => el.textContent);
+
+  it.each(['operator', 'viewer'] as const)('lists the hosts of its set on Enter, as %s', (role) => {
+    renderHosts('/hosts', role);
+    type('c[001-032]');
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    enter();
+    expect(location()).toHaveTextContent(/^\/hosts\?nodes=c%5B001-032%5D$/);
+    expect(screen.getByText(/^32 of 488 hosts/)).toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(32);
+    expect(nodesField()).toHaveValue('c[001-032]');
+    expect(nodesField()).not.toBeInvalid();
+  });
+
+  it('lists them when it is left, once: the back button undoes both ways to ask', () => {
+    renderHosts();
+    setNodes(' c[001-003] ');
+    expect(location()).toHaveTextContent(/^\/hosts\?nodes=c%5B001-003%5D$/);
+    expect(nodesField()).toHaveValue('c[001-003]');
+    type('c001');
+    enter();
+    fireEvent.blur(nodesField());
+    expect(location()).toHaveTextContent(/^\/hosts\?nodes=c001$/);
+    goBack();
+    expect(nodesField()).toHaveValue('c[001-003]');
+    expect(bodyRows()).toHaveLength(3);
+    goBack();
+    expect(nodesField()).toHaveValue('');
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+  });
+
+  it('brings every host back once it is empty', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(screen.getByText(/^4 of 488 hosts/)).toBeInTheDocument();
+    setNodes('');
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['does not parse', 'c[001-', '"[" not closed in "c[001-".'],
+    [
+      'names hosts that are not there',
+      'c[001-003],c[998-999]',
+      'Not in the inventory: c[998-999].',
+    ],
+    ['is too long', `c[${'001,'.repeat(600)}001]`, 'A node set is at most 2048 characters.'],
+    ['is cut in its reason', 'x'.repeat(61), `Not in the inventory: ${'x'.repeat(60)}…`],
+  ])('says why a set that %s is not applied, and leaves the list as it was', (_, set, why) => {
+    const reason = `${why} The list still shows c[001-004].`;
+    renderHosts('/hosts?nodes=c[001-004]');
+    const before = location().textContent;
+    type(set);
+    expect(nodesField()).not.toBeInvalid();
+    enter();
+    expect(nodesField()).toBeInvalid();
+    expect(nodesField()).toHaveAccessibleDescription(reason);
+    expect(screen.getByTitle(reason)).toContainElement(nodesField());
+    expect(said()).toEqual([reason]);
+    expect(nodesField()).toHaveValue(set);
+    expect(location().textContent).toBe(before);
+    expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003', 'c004']);
+    // The reason is the one of the text it was said of.
+    type('c00');
+    expect(nodesField()).not.toBeInvalid();
+    setNodes('c[001-002]');
+    expect(nodesField()).not.toBeInvalid();
+    expect(cellsOf('Host')).toEqual(['c001', 'c002']);
+  });
+
+  it.each([
+    ['c[001-', '"[" not closed in "c[001-"'],
+    ['c[480-500]', 'Not in the inventory: c[480-500]'],
+    ['nope', 'Not in the inventory: nope'],
+  ])('says why the set of a link (%s) lists every host', (set, reason) => {
+    renderHosts(`/hosts?nodes=${encodeURIComponent(set)}`);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(nodesField()).toHaveValue(set);
+    expect(nodesField()).toHaveAccessibleDescription(reason);
+    setNodes('');
+    expect(nodesField()).not.toBeInvalid();
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+  });
+
+  it('tells whoever has left it why its set is not applied', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(said()).toEqual(['']);
+    nodesField().focus();
+    type('c999');
+    leave();
+    expect(said()).toEqual(['Not in the inventory: c999. The list still shows c[001-004].']);
+    expect(nodesField()).toBeInvalid();
+    expect(nodesField()).toHaveValue('c999');
+    expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]');
+    expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003', 'c004']);
+    type('c99');
+    expect(said()).toEqual(['']);
+  });
+
+  it('says a long set that the list still shows as short as the missing hosts', () => {
+    const odd = Array.from({ length: 60 }, (_, i) => String(i * 2 + 1).padStart(3, '0'));
+    renderHosts(`/hosts?nodes=c[${odd.join(',')}]`);
+    setNodes('c999');
+    expect(nodesField()).toHaveAccessibleDescription(
+      'Not in the inventory: c999. The list still shows c[001,003,005] and 57 more.'
+    );
+  });
+
+  it.each([
+    ['no set is applied', '/hosts'],
+    ["the address's own set is refused", '/hosts?nodes=c[480-500]'],
+  ])('says nothing of the list when %s', (_, path) => {
+    renderHosts(path);
+    setNodes('c999');
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(nodesField()).toHaveAccessibleDescription('Not in the inventory: c999');
+  });
+
+  it.each(['c[480-500]', 'c[001-004]'])('writes nothing when left as a link gave it, %s', (set) => {
+    renderHosts(`/hosts?nodes=${set}`);
+    nodesField().focus();
+    leave();
+    // Written, it would have its brackets encoded.
+    expect(location()).toHaveTextContent(`/hosts?nodes=${set}`);
+    expect(nodesField()).toHaveValue(set);
+  });
+
+  it('keeps the focus on Enter, whether the set is applied or not', () => {
+    renderHosts();
+    nodesField().focus();
+    for (const set of ['c[001-003]', 'c999', '']) {
+      type(set);
+      enter();
+      expect(nodesField()).toHaveFocus();
+    }
+  });
+
+  it.each([
+    ['many names', '[1-10000]x', 'Not in the inventory: 1x,2x,3x and 9997 more'],
+    [
+      'many numbers',
+      `x[${Array.from({ length: 40 }, (_, i) => i * 2 + 10).join(',')}]`,
+      'Not in the inventory: x[10,12,14] and 37 more',
+    ],
+    ['a long name', 'x'.repeat(2000), `Not in the inventory: ${'x'.repeat(60)}…`],
+    ['a long text', `c[${'1'.repeat(2000)}`, `"[" not closed in "c[${'1'.repeat(57)}…"`],
+    [
+      'a long part',
+      `c[${'x'.repeat(2000)}]`,
+      `"${'x'.repeat(59)}…" is not a number or a range in "c[${'x'.repeat(57)}…"`,
+    ],
+  ])('keeps the reason short for a link with %s', (_, set, reason) => {
+    renderHosts(`/hosts?nodes=${encodeURIComponent(set)}`);
+    expect(nodesField()).toHaveAccessibleDescription(reason);
+    expect(said()).toEqual([reason]);
+    expect(screen.getByTitle(reason)).toContainElement(nodesField());
+  });
+
+  it('takes the place of the tag', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(nodesField()).toHaveValue('c[001-004]');
+    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
+    expect(screen.getByRole('group', { name: 'State' })).not.toContainElement(nodesField());
+  });
+
+  it('is not on a phone, where a tag has the set and brings every host back', () => {
+    setWindowWidth(390);
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(screen.queryByRole('textbox', { name: 'Nodes' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'State' })).not.toContainElement(
+      screen.getByText('Nodes c[001-004]')
+    );
+    expect(cards()).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: /^Remove Nodes/ }));
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+  });
+
+  it('says nothing of a set it cannot read on a phone, and lists every host', () => {
+    setWindowWidth(390);
+    renderHosts('/hosts?nodes=nope');
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByText(/nope/, { ignore: 'output' })).toBeNull();
   });
 });

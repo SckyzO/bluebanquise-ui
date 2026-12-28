@@ -242,6 +242,13 @@ describe('JournalTab', () => {
     expect(queryJournal.mock.calls.at(-1)![0].hosts).toEqual(['g017', 'g018']);
   });
 
+  it('says that a node set is too long for the address', async () => {
+    renderTab(`/operations?node=c[${'001,'.repeat(600)}001]`);
+    expect(await screen.findByRole('textbox', { name: 'Node' })).toHaveAccessibleDescription(
+      'A node set is at most 2048 characters'
+    );
+  });
+
   it('says "in 3 batches"', async () => {
     renderTab('/operations', 'operator', (s) => {
       s.store.recordAction(

@@ -66,6 +66,28 @@ test('switching to viewer with the Drain dialog open closes it and sends nothing
   expect(await jobIds()).toEqual(before);
 });
 
+test('a viewer has no box to select hosts, and what an operator selected is dropped', async ({
+  page,
+}) => {
+  await page.goto('/hosts');
+  const boxes = page.getByRole('checkbox', { name: /^Select / });
+  // One for each host of the page, and the one of the header.
+  await expect(boxes).toHaveCount(51);
+  // Its label: the box that Cosmos draws lies over the input.
+  await page.getByRole('checkbox', { name: 'Select row c017' }).locator('xpath=..').click();
+  const selected = page.locator('[data-selection-bar]').getByText('1 selected');
+  await expect(selected).toBeVisible();
+
+  await setRole(page, 'Viewer');
+  await expect(selected).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Hosts' }).getByText('c017')).toBeVisible();
+  await expect(boxes).toHaveCount(0);
+
+  await setRole(page, 'Operator');
+  await expect(boxes).toHaveCount(51);
+  await expect(selected).toHaveCount(0);
+});
+
 test("a viewer opens an alert's detail without actions", async ({ page }) => {
   await page.goto('/alerts');
   await setRole(page, 'Viewer');

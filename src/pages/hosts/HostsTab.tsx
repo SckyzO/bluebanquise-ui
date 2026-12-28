@@ -1,13 +1,21 @@
 import { ErrorState, Tag, type DataTableSort } from '@sckyzo/cosmos-react';
 import { CircleCheck, CircleHelp, CircleX, Wrench, type LucideIcon } from 'lucide-react';
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
+import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { WORST_FIRST, statesParam } from '../../app/watchList';
 import { withParams } from '../../app/withParams';
+import { backToOpener } from '../../components/actions/backToOpener';
+import type { MenuItem } from '../../components/actions/menuItems';
+import {
+  NodeActionDialogs,
+  type NodeActionRequest,
+} from '../../components/actions/NodeActionDialogs';
 import { NoDataYet } from '../../components/NoDataYet';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
+import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { Host, PackId, Snapshot } from '../../data/model';
@@ -25,6 +33,9 @@ import type { PackState } from '../../data/wire';
 import { HANDS_ON, TAKES_THE_REST } from './frame';
 import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';
+import { HostSelection } from './HostSelection';
+import { NodesField } from './NodesField';
+import { shownBy } from './shownBy';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   error: { label: 'Error', icon: CircleX },
@@ -49,8 +60,9 @@ const nameOf = (h: Host) => h.name;
 const pageOf = (h: Host) => `/hosts/${h.name}`;
 
 /**
- * The state chips and the table of the hosts, which sorts, searches and filters. A viewer gets no
- * link to the host pages.
+ * The state chips, the field of the node set and the table of the hosts, which sorts, searches and
+ * filters, and whose bar acts on the selected ones. On a phone, which has no such field, the node
+ * set of a link shows as a tag. A viewer gets no link to the host pages.
  */
 export function HostsTab({
   hosts,
@@ -70,6 +82,9 @@ export function HostsTab({
   onShowAllChange,
   columnFilters,
   onColumnFiltersChange,
+  selectable,
+  selected,
+  onSelectedChange,
   error,
   onRetry,
   notice,
@@ -96,6 +111,11 @@ export function HostsTab({
   onShowAllChange: (showAll: boolean) => void;
   columnFilters: Record<string, Set<string>>;
   onColumnFiltersChange: (filters: Record<string, Set<string>>) => void;
+  /** Whether the reader can act on hosts, and so select them. */
+  selectable: boolean;
+  /** The names of the selected hosts, all in the inventory, whatever the list shows. */
+  selected: Set<string>;
+  onSelectedChange: (selected: Set<string>) => void;
   /** Why the members of the group could not be read. */
   error: string | null;
   /** Absent when asking again could not help. */
@@ -104,6 +124,7 @@ export function HostsTab({
   notice: string | null;
 }) {
   const { canRead } = useRole();
+  const onPhone = useWindow().phone;
   const [params, setParams] = useSearchParams();
   const supervision = useSnapshot(hasSupervision);
   const leftOut = useSnapshot(leftOutText);
@@ -114,6 +135,12 @@ export function HostsTab({
   const list = useRef<HTMLDivElement>(null);
   // A tag and Retry go with the press: the list, which stays through every answer, takes the focus.
   const focusList = () => list.current?.focus({ preventScroll: true });
+  // So does the bar of the selection, with Clear. A box unticked by hand stays, and keeps the focus.
+  const hadBar = useRef(false);
+  useLayoutEffect(() => {
+    if (hadBar.current && selected.size === 0 && focusIsLost()) focusList();
+    hadBar.current = selected.size > 0;
+  }, [selected]);
 
   const counts = useMemo(() => {
     const byState = { error: 0, unknown: 0, maintenance: 0, ok: 0 } satisfies Record<
@@ -144,6 +171,31 @@ export function HostsTab({
     [setParams]
   );
 
+  // Cosmos's keys may be numbers: these are the names that `nameOf` gives.
+  const select = useCallback(
+    (keys: Set<string | number>) => onSelectedChange(new Set([...keys].map(String))),
+    [onSelectedChange]
+  );
+  // The table gives its bar the selected hosts among its own rows only: an action takes them all.
+  const selectedHosts = useMemo(() => hosts.filter((h) => selected.has(h.name)), [hosts, selected]);
+  const hidden = useMemo(() => {
+    // While the group is read, the list has no host: it hides none.
+    if (shown === null) return 0;
+    const listed = shown.filter((h) => selected.has(h.name));
+    return selectedHosts.length - shownBy(listed, columns, search, columnFilters).length;
+  }, [shown, selected, selectedHosts, columns, search, columnFilters]);
+  // The dialog of a menu item, out of the table, which an error or an unread list takes away. It
+  // gives the focus back to its menu's button while there is one, else to the list.
+  const [request, setRequest] = useState<NodeActionRequest | null>(null);
+  const closeRequest = useCallback(() => setRequest(null), []);
+  const openRequest = useCallback((item: MenuItem, opener: RefObject<HTMLElement | null>) => {
+    setRequest({ item, returnFocus: backToOpener(opener, () => list.current) });
+  }, []);
+  const bulkActions = useCallback(
+    () => <HostSelection hosts={selectedHosts} hidden={hidden} onOpen={openRequest} />,
+    [selectedHosts, hidden, openRequest]
+  );
+
   // Other rows start from the first one: the table leaves its box where it was. It gives no handle
   // on that box, which is the parent of the `<table>`. A new snapshot is no reason to move it.
   useLayoutEffect(() => {
@@ -161,6 +213,13 @@ export function HostsTab({
       {}
     );
   };
+
+  const setNodes = (set: string) =>
+    setParams(
+      (current) =>
+        withParams(current, ['nodes'], new URLSearchParams(set === '' ? {} : { nodes: set })),
+      {}
+    );
 
   const drop = (param: 'group' | 'nodes') => {
     setParams((current) => withParams(current, [param], new URLSearchParams()), {});
@@ -188,9 +247,15 @@ export function HostsTab({
 
   return (
     <div className={`flex flex-col gap-4 ${HANDS_ON}`}>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* From the top, as the reason under the field makes it higher than the rest, which is centered
+          on the field's own height. */}
+      <div className="flex flex-wrap items-center gap-2 sm:items-start">
         {!noPack && (
-          <div role="group" aria-label="State" className="flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label="State"
+            className="sm:min-h-ctrl-36 flex flex-wrap items-center gap-2"
+          >
             {WORST_FIRST.map((state) => (
               <ToggleChip
                 key={state}
@@ -207,18 +272,30 @@ export function HostsTab({
             ))}
           </div>
         )}
-        {group !== null && (
-          <Tag intent="brand" onRemove={() => drop('group')}>
-            Group <span className="font-mono">{group}</span>
-          </Tag>
-        )}
-        {nodes !== null && <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>}
-        {group !== null && shown !== null && waitingHosts === null && (
-          <span className="text-sm text-(--color-text-secondary)">
-            {shown.length} of {hosts.length} hosts
-          </span>
+        {!onPhone && <NodesField value={params.get('nodes') ?? ''} onChange={setNodes} />}
+        {(group !== null || onPhone) && (
+          <div className="sm:min-h-ctrl-36 contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+            {group !== null && (
+              <Tag intent="brand" onRemove={() => drop('group')}>
+                Group <span className="font-mono">{group}</span>
+              </Tag>
+            )}
+            {onPhone && nodes !== null && (
+              <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>
+            )}
+            {group !== null && shown !== null && waitingHosts === null && (
+              <span className="text-sm text-(--color-text-secondary)">
+                {shown.length} of {hosts.length} hosts
+              </span>
+            )}
+          </div>
         )}
       </div>
+      {/* The bar comes, changes and goes with no word to a screen reader. */}
+      <p role="status" aria-label="Selected hosts" className="sr-only">
+        {selectedHosts.length > 0 &&
+          `${selectedHosts.length} selected${hidden > 0 ? `, ${hidden} not in this list` : ''}`}
+      </p>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
       {/* The banner says that its last data shows: true of its column, not of the state. */}
       {leftOut !== null && waitingHosts === null && (
@@ -263,6 +340,10 @@ export function HostsTab({
             onShowAllChange={onShowAllChange}
             filters={columnFilters}
             onFiltersChange={onColumnFiltersChange}
+            selectable={selectable}
+            selection={selected}
+            onSelectionChange={select}
+            bulkActions={bulkActions}
             loading={shown === null}
             emptyTitle={awaited === null ? 'No host matches these filters' : 'No data yet'}
             emptyDescription={
@@ -273,6 +354,8 @@ export function HostsTab({
           />
         )}
       </div>
+      {/* From this page an action comes from no alert and claims nothing: its reason starts empty. */}
+      <NodeActionDialogs request={request} context={null} prefill="" onClose={closeRequest} />
     </div>
   );
 }

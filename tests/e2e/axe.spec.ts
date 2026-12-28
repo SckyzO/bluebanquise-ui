@@ -69,6 +69,29 @@ for (const viewport of VIEWPORTS) {
         });
       }
 
+      // The bar with all it can hold: the search hides one of the two hosts.
+      test(`axe finds nothing on /hosts with hosts selected in the ${theme} theme`, async ({
+        page,
+      }) => {
+        await page.addInitScript((theme) => {
+          localStorage.setItem('bbui.appearance', JSON.stringify({ theme }));
+        }, theme);
+        await page.goto('/hosts');
+        for (const host of ['c017', 'c330']) {
+          // Its label: the box that Cosmos draws lies over the input.
+          await page
+            .getByRole('checkbox', { name: `Select row ${host}` })
+            .locator('xpath=..')
+            .click();
+        }
+        await page.getByRole('searchbox').fill('c017');
+        const bar = page.locator('[data-selection-bar]');
+        await expect(bar.getByText('2 selected')).toBeVisible();
+        await expect(bar.getByText('1 not in this list')).toBeVisible();
+        await expect(page.locator('html.deep-blue')).toHaveCount(theme === 'deep-blue' ? 1 : 0);
+        expect(await axeViolations(page)).toEqual([]);
+      });
+
       // In a list of the page, and over the panel of an issue, which covers the user menu.
       for (const url of ['/hosts/c098/journal', '/operations?q=c098']) {
         test(`axe finds nothing on Remove text… of ${url} in the ${theme} theme`, async ({

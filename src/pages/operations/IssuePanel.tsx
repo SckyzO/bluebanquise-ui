@@ -22,6 +22,7 @@ import { cellState, shownSlurmState } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { OperatorButton } from '../../components/OperatorButton';
 import { RefreshError } from '../../components/RefreshError';
+import { backToOpener } from '../../components/actions/backToOpener';
 import { menuItems, type MenuItem } from '../../components/actions/menuItems';
 import {
   NodeActionDialogs,
@@ -514,16 +515,7 @@ export function IssuePanel({
   const closeRequest = useCallback(() => setRequest(null), []);
   // A dialog gives the focus back to what opened it while it is in the panel, else to the heading.
   const open = (menuItem: MenuItem, opener: RefObject<HTMLElement | null>) => {
-    setRequest({
-      item: menuItem,
-      returnFocus: {
-        get current() {
-          const el = opener.current;
-          return el?.isConnected === true ? el : heading();
-        },
-        set current(_) {},
-      },
-    });
+    setRequest({ item: menuItem, returnFocus: backToOpener(opener, heading) });
   };
   // Acting claims the nodes it acted on that nobody holds (spec §7); a retry, nothing more, and the
   // result keeps saying what the action took. A Back row is nobody's. These claims have a queue of

@@ -9,7 +9,7 @@ import { knownFacts } from '../data/inventoryFacts';
 import type { Snapshot } from '../data/model';
 import { noDataText, refusalText } from '../data/noData';
 import { hasOperation, hasSlurm, hasSupervision, waitingForStates } from '../data/packs';
-import { useSnapshot } from '../data/source';
+import { useSnapshot, useSource } from '../data/source';
 import { HANDS_ON } from './hosts/frame';
 import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
@@ -41,11 +41,13 @@ const selectSources = (s: Snapshot) => s.sources;
  * states that need a look), `group` the inventory group whose hosts are listed. A viewer gets the
  * list, which says no more than the map, but may not read the groups: no tabs, and `tab` and
  * `group` do nothing. A site with no probe groups has no tabs either. Nothing is counted before the
- * host list answers, and no host that needs a look while the packs are waited for.
+ * host list answers, and no host that needs a look while the packs are waited for. Whoever can act
+ * selects hosts, for one action on them all.
  */
 export function Hosts() {
   const hosts = useSnapshot(selectHosts);
   const { canRead } = useRole();
+  const { can } = useSource();
   const tabName = useId();
   const [params, setParams] = useSearchParams();
   const { groups, error, retry } = useProbeGroups(canRead);
@@ -69,10 +71,8 @@ export function Hosts() {
   const states = useMemo(() => parseStates(noPack ? null : stateParam), [noPack, stateParam]);
   const nodeParam = params.get('nodes');
   const names = useMemo(() => parseNodesParam(nodeParam), [nodeParam]);
-  const nodes = useMemo(
-    () => inInventory(names, new Set(hosts.map((h) => h.name))),
-    [names, hosts]
-  );
+  const known = useMemo(() => new Set(hosts.map((h) => h.name)), [hosts]);
+  const nodes = useMemo(() => inInventory(names, known), [names, known]);
   // Null until the groups say who is in the group; a group they do not know has no host.
   const shown = useMemo(() => {
     if (group === null) return hostsInStates(hosts, states, nodes);
@@ -98,6 +98,16 @@ export function Hosts() {
     // The table, while it shows, does so itself for its search, its sort and its column filters.
     if (seen.narrowing !== narrowing || followed) setPage(1);
     if (followed) setColumnFilters({});
+  }
+
+  // The names of the selected hosts, kept here for the same reason, and not in the URL. A host that
+  // leaves the inventory leaves them, not one that a list not read cannot name; a reader who can no
+  // longer act has none, and finds none on becoming an operator again.
+  const selectable = canRead && (can.actions || can.silences || can.store);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  if (!selectable && selected.size > 0) setSelected(new Set());
+  if (selectable && listRead && [...selected].some((name) => !known.has(name))) {
+    setSelected(new Set([...selected].filter((name) => known.has(name))));
   }
 
   // The width of the window, a pack or the racks may take a column away, and its sort and its filter
@@ -179,6 +189,9 @@ export function Hosts() {
       onShowAllChange={setShowAll}
       columnFilters={columnFilters}
       onColumnFiltersChange={setColumnFilters}
+      selectable={selectable}
+      selected={selected}
+      onSelectedChange={setSelected}
       error={group === null ? null : problem}
       // A route that is not there is not asked again at once: a retry would do nothing.
       onRetry={absent ? undefined : retry}

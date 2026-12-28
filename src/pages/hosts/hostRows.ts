@@ -1,6 +1,6 @@
 import { WORST_FIRST, worstFirst } from '../../app/watchList';
 import type { Host } from '../../data/model';
-import { NodesetError, expandBounded } from '../../data/nodeset';
+import { readNodeset } from '../../data/nodeset';
 import type { PackState } from '../../data/wire';
 
 const isState = (word: string): word is PackState => (WORST_FIRST as string[]).includes(word);
@@ -15,16 +15,9 @@ export function parseStates(param: string | null): Set<PackState> {
  * not parse is no set. It is read on its own, so a tick of the inventory does not read it again.
  */
 export function parseNodesParam(param: string | null): string[] | null {
-  if (param === null) return null;
-  let names: string[];
-  try {
-    names = expandBounded(param);
-  } catch (e) {
-    if (e instanceof NodesetError) return null;
-    throw e;
-  }
-  const hosts = [...new Set(names)];
-  return hosts.length > 0 ? hosts : null;
+  const read = readNodeset(param ?? '');
+  if ('error' in read || read.hosts.length === 0) return null;
+  return [...new Set(read.hosts)];
 }
 
 /** The set when the inventory has every host of it, else none (a hand-edited link, an old bookmark). */
