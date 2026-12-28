@@ -54,7 +54,7 @@ Steps 1 to 3 stay. Step 4 is now `Ask for it`:
 - Under it, "Inventory read 1 min ago, commit 3f2a91c".
 - **`Reason`**, required, one line of 1000 characters at most. "Kept with the request, and written in git when it is accepted."
 - "Nothing changes yet: somebody with access to the management server accepts it there, then runs Ansible." When an admin approves first: "Another admin approves it first. Then somebody accepts it on the management server and runs Ansible."
-- In the footer: `Close`, `Copy the lines`, and `Send the request`, the primary one. `Copy the whole block` stays only where the variable is not set yet, or where BBUI cannot know (my call).
+- In the footer: `Close`, `Copy the lines`, and `Send the request`, the primary one. `Copy the whole block` stays only where every file was read and none sets the variable, or on a site without the program (my call).
 
 A request is for one probe on one group. With several groups chosen, the button is `Send 3 requests`: they are saved together, or not at all, and each one is accepted alone (my call).
 
@@ -87,8 +87,8 @@ It is the rule of "Add a probe", above 16 hosts: "Type 64 to see the change".
 The panel, the server and the program each check it, with the same rules:
 
 - **The probe:** the name of a script, never a path, with a name after `@` where the pack allows one.
-- **The group:** letters, digits, `_`, `.` and `-`, starting with a letter or `_`.
-- Neither may be a word that YAML reads as something else, such as `on`, `yes` or `null`.
+- **The group, the probe and the name after `@`:** letters, digits, `_`, `.` and `-`, starting with a letter or `_`.
+- None may be a word that YAML reads as something else, such as `on`, `yes` or `null`.
 - **The arguments:** plain words, as in the panel today: letters, digits and `/ . , : @ + - _ = %`. For `check_prometheus`: a query, `above` or `below`, and a number.
 - **Printable ASCII only**, and no `{{`, `{%` or `{#`: "Ansible would read this as a template."
 - **No password.** An argument that looks like one is refused: "This looks like a password. Put it in the vault, and write the line by hand."
@@ -139,7 +139,7 @@ The worker (#134) reads the last pass of the hosts of the group.
 - A host in maintenance has no new pass, so it holds the count until it is back. A host that does not answer still gets a pass, with the new arguments, and counts as done.
 - A host that leaves the group leaves the count.
 - A group with no block yet is unknown to Supervision until the role is applied. The request waits for it: "Supervision does not know this group yet."
-- Where BBUI can never know the hosts of a group, without proposal 6 or without a service account, the request ends at "In the inventory" and leaves the open ones.
+- For a group whose hosts nothing gives, or on a site without a service account, the request ends at "In the inventory" and leaves the open ones.
 
 ### Who asks, who approves
 
@@ -202,7 +202,7 @@ Saved, commit 8c1e0b2. Nothing is applied yet. What is left to run:
   ansible-playbook playbooks/management.yml -b --tags bluebanquise_supervision
 ```
 
-1. **It asks BBUI once.** The answer is data, never a line of YAML or a command: the number of its format, what to do, the group, the probe, the arguments, those it started from, the author, the date, the reason, and who approved. An unknown field, a wrong type or more than 64 KB stops it.
+1. **It reads the request once.** The answer is data, never a line of YAML or a command: the number of its format, what to do, the group, the probe, the arguments, those it started from, the author, the date, the reason, and who approved. An unknown field, a wrong type or more than 64 KB stops it.
 2. **It checks by itself** what "What can be typed" lists, then that the real file still has the arguments the request started from.
 3. **It prepares the new file in memory**, and nothing is written in the folder yet: the daemon below reads the files, not the commits. It writes the line itself, always quoted, and compares the file before and after. Only the lines of that probe may differ, with the `probes:` and the group above them when they are new. A comment above a removed probe stays: the person takes it out by hand. A comment at the end of a changed line stays.
 4. **It shows the difference and waits for `yes`.** There is no option to answer in advance, and it wants a terminal. What comes from BBUI is shown above "Checked here", with every character that is not printable replaced.
@@ -277,7 +277,8 @@ It looks for `bluebanquise_supervision_checks` in every file of `group_vars/` an
 Each server has the program, its timer and **its own token**. Both send, and BBUI keeps the last reading of each (my call).
 
 - Behind a VIP both read the same git, so they send the same commit. One can stop: after three minutes of silence it no longer counts, and nothing changes on screen.
-- After a push one reads the new commit before the other. While they differ, BBUI works on the last commit that both have sent, so no state moves back and forth.
+- After a push one reads the new commit before the other. While they differ, BBUI keeps the reading it was working on, until both send the same commit again. That reading is stored beside the last one of each server. So no state moves back and forth, and a server that comes back with an old commit moves nothing.
+- A server that sends a reason why it could not read, such as `git`, counts as silent, not as one that differs: a fault on one server stops nothing.
 - When they have differed for three minutes, or have never agreed, BBUI treats the inventory as unread: "mngt1 and mngt2 do not read the same inventory (3f2a91c and b71d0e4)." It does not choose: only git knows which one is late.
 - `accept` works on either server. The second one to accept the same request finds the line already there once it has pulled.
 
@@ -310,13 +311,13 @@ Operators and admins, with the packs' login. A viewer gets 403. These calls are 
 | Call | Does |
 |---|---|
 | `GET /inventory` | The last reading, and what stops the requests |
-| `GET /inventory/age` | When each server last sent, never a 304 |
+| `GET /inventory/age` | When each server last sent, and when each last gave a good reading. The banner goes by the second. Never a 304 |
 | `GET /requests` | The requests, open or all, by page |
 | `POST /requests` | Sends one, or one for each group. 409 when the inventory cannot be read, when its line is not the one shown, or when a request is already open. 403 by the setting |
 | `POST /requests/<id>/approve` | An admin other than the author |
 | `POST /requests/<id>/withdraw`, `/refuse` | With a reason: the author, or an admin |
 
-- **Two tables**, in a pair of migrations: the requests, and the last reading of each server. Requests are kept with no limit, as the journal.
+- **Two tables**, in a pair of migrations: the requests, and the readings: the last one of each server, and the one BBUI works on. Requests are kept with no limit, as the journal.
 - **The journal** gets an entry for each step, and an `AUDIT` line for each write of a person, with the number of the request and the length of the reason, never its text. An entry is written once for a step, even when a line leaves and comes back. The entries "in the inventory" and "applied" name the hosts, so they show in each host's Journal. The others do not (my call).
 - **A reading that changes nothing** writes no journal entry, no `AUDIT` line and no new revision, or every open page would load again each minute. The time of the last reading is therefore not behind the revision's ETag: a page asks for it apart, or its age would be wrong.
 
