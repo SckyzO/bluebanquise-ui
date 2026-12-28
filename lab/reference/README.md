@@ -414,8 +414,8 @@ The whole key stays the name of the probe everywhere else: in `probes.yml`, in t
 **The script, `files/probes/check_prometheus`.** The role installs every file of that folder. It runs on the management host, as `check_bmc` does: `check_prometheus <host> <query> above|below <threshold>`. The query is written between quotes, since it is one argument.
 
 - It keeps the series whose label is the host, and compares. With several, one beyond the threshold is enough, and the text has the furthest. A value equal to the threshold passes.
-- It writes the value and the threshold, `Value too high (97.4, threshold 95)`, or `Value too low (…)` with `below`, and ends with 2.
-- It ends with 3, "not checked", when there is nothing to compare: `Prometheus did not answer (http://mg1:9090, timeout after 10 s)`, a query that Prometheus refuses, with its own words, `No value for g013 in Prometheus`, or a value that is not a number. So does a mistake in the arguments or in the settings: it says nothing of the host.
+- It writes the value and the threshold, `Value too high (97.4, threshold 95)`, or `Value too low (…)` with `below`, and ends with 2. A value so near that its short form is the threshold's is written in full: `Value too high (95.0000001, threshold 95.0)`.
+- It ends with 3, "not checked", when there is nothing to compare: `Prometheus did not answer (http://mg1:9090, timeout after 10 s)`, or another cause in its place, such as `connection refused`, `unknown host` or `certificate refused: …`, a query that Prometheus refuses, with its own words, `No value for g013 in Prometheus`, or a value that is not a number. So does a mistake in the arguments or in the settings: it says nothing of the host.
 - **One question for a whole pass.** Every host of a group asks the same thing. The first one asks, the others wait for its answer, which is kept for a minute. A silence is kept too: without that, each host would wait its 10 seconds after the others, and the daemon counts a probe it stops after 60 seconds as failed. So a value, or a silence, can be a minute old, for "Probe now" as well.
 
 ```python
@@ -446,6 +446,8 @@ import math
 import os
 import re
 import signal
+import socket
+import ssl
 import sys
 import time
 import urllib.error
@@ -467,8 +469,38 @@ class NotChecked(Exception):
     pass
 
 
+def place_of(url):
+    """Scheme, host and port of the address, for the texts. An address with a login is refused, and
+    not written: the probe does not log in."""
+    found = re.match(r'https?://[^/?#@]+', url)
+    if found is None or '@' in url:
+        raise NotChecked('Not an address of Prometheus (http://host:port, without a login): '
+                         'see bluebanquise_supervision_prometheus_url')
+    return found.group()
+
+
+def cause_of(error):
+    """Why there is no answer, in short"""
+    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, Exception):
+        error = error.reason
+    if isinstance(error, socket.timeout):
+        return 'timeout after {} s'.format(TIMEOUT)
+    if isinstance(error, ConnectionRefusedError):
+        return 'connection refused'
+    if isinstance(error, socket.gaierror):
+        return 'unknown host'
+    if isinstance(error, ssl.SSLCertVerificationError):
+        return 'certificate refused: {}'.format(error.verify_message)
+    if isinstance(error, ssl.SSLError):
+        return 'no TLS'
+    if isinstance(error, (ConnectionResetError, http.client.HTTPException)):
+        return 'connection closed'
+    return (getattr(error, 'strerror', None) or 'connection failed').lower()
+
+
 def ask(url, query):
     """The values of a query, by host label: {'series': [[labels, value], ...]}, or {'error': why}"""
+    place = place_of(url)
     data = urllib.parse.urlencode({'query': query}).encode()
     try:
         with urllib.request.urlopen(url.rstrip('/') + '/api/v1/query', data, TIMEOUT) as response:
@@ -477,9 +509,9 @@ def ask(url, query):
         # Prometheus says what is wrong with the query in the body of a 400 or a 422
         body = e.read()
         if e.code not in (400, 422):
-            return {'error': 'Prometheus answered {} ({})'.format(e.code, url)}
-    except (OSError, http.client.HTTPException):
-        return {'error': 'Prometheus did not answer ({}, timeout after {} s)'.format(url, TIMEOUT)}
+            return {'error': 'Prometheus answered {} ({})'.format(e.code, place)}
+    except (OSError, http.client.HTTPException) as e:
+        return {'error': 'Prometheus did not answer ({}, {})'.format(place, cause_of(e))}
     try:
         answer = json.loads(body)
         if answer['status'] != 'success':
@@ -488,7 +520,7 @@ def ask(url, query):
             return {'error': 'The query gives a {}, not a value for each host'.format(answer['data']['resultType'])}
         return {'series': [[s['metric'], s['value'][1]] for s in answer['data']['result']]}
     except (ValueError, KeyError, TypeError, IndexError):
-        return {'error': 'Not an answer of Prometheus ({})'.format(url)}
+        return {'error': 'Not an answer of Prometheus ({})'.format(place)}
 
 
 def answer_of(settings, query):
@@ -529,6 +561,14 @@ def values_of(hostname, answer, label):
     return values
 
 
+def texts_of(value, threshold):
+    """Both in short, or in full when a value beside its threshold would read as equal to it."""
+    short = '{:.6g}'.format(value), '{:.6g}'.format(threshold)
+    if value != threshold and short[0] == short[1]:
+        return repr(value), repr(threshold)
+    return short
+
+
 def check(hostname, args):
     if len(args) != 3 or args[1] not in ('above', 'below'):
         raise NotChecked(USAGE)
@@ -554,12 +594,12 @@ def check(hostname, args):
         beyond = [value for value in numbers if value < threshold]
         worst, word = min(numbers, default=None), 'low'
     if len(beyond) > 0:
-        print('Value too {} ({:.6g}, threshold {:.6g})'.format(word, worst, threshold))
+        print('Value too {} ({}, threshold {})'.format(word, *texts_of(worst, threshold)))
         return 2
     # A NaN is neither above nor below: it must not pass
     if len(numbers) < len(values):
         raise NotChecked('A value for {} in Prometheus is not a number'.format(hostname))
-    print('OK: {:.6g} (threshold {:.6g})'.format(worst, threshold))
+    print('OK: {} (threshold {})'.format(*texts_of(worst, threshold)))
     return 0
 
 
@@ -596,11 +636,18 @@ bluebanquise_supervision_prometheus_host_label: host
 - `host` is the label of proposal 1, or one that the site sets itself. A site without it sets `instance`: `g013:9100` is then g013, and the series of an exporter that reports on other hosts, as the IPMI one, belong to none.
 - `templates/bluebanquise-supervision.yml.j2` writes both, as `prometheus_url` and `prometheus_host_label`, with `prometheus_cache_path`. That folder, `/var/lib/bluebanquise-supervision/prometheus`, is one more fixed path in `vars/main.yml` and one more line in "Create data directories" (`tasks/main.yml`).
 
+**A limit: a Prometheus with a login, or with a certificate the system does not know.** The script sends no login, and trusts the certificate authorities of the system. The `prometheus` role has a setting for each, both off by default:
+
+- `prometheus_server_enable_basic_auth: true`: every host with such a probe is "not checked", with `Prometheus answered 401 (http://mg1:9090)`.
+- `prometheus_server_enable_tls: true`: the address starts with `https://`, and every such host is "not checked" until the management host trusts the authority of the certificate, which must have the name in the address.
+
+A login written in the address does not help: the script refuses that address, and does not write it, since the text of a probe is shown on the pages.
+
 **The pack's README:** a row for `check_prometheus` under "Probes", the `@` under "Define what to check", the two variables.
 
-**Tried** on a copy of the role, in a container with the pack installed. The template, rendered for four hosts before and after: a host with `check_bmc@night` alone gets its BMC, and nothing else moves. The script, against a small HTTP server that answers as Prometheus does: a value, several, none, a series with no such label, NaN, a refused query, an error 503, no answer, an answer that never ends, no server, each threshold on both sides. 384 runs, 100 at a time, asked once and took 1.4 s in all. 64 runs at once with a silent server asked once, and all ended after 10 s. Not tried: a real Prometheus, a real SSH probe with a name after `@`, the role's tasks.
+**Tried** on a copy of the role, in a container with the pack installed. The template, rendered for four hosts before and after: a host with `check_bmc@night` alone gets its BMC, and nothing else moves. The script, against a small HTTP server that answers as Prometheus does: a value, several, none, a series with no such label, NaN, a refused query, the errors 401 and 503, no answer, an answer that never ends, a connection closed, no server, an unknown host, a certificate the system does not know, then the same one known, addresses with a login, each threshold on both sides and very near. 384 runs, 100 at a time, asked once and took less than 2 s in all. 64 runs at once with a silent server asked once, and all ended after 10 s. Not tried: a real Prometheus, a real SSH probe with a name after `@`, the role's tasks.
 
-**The simulator already does it.** `fn_gpu` has `check_prometheus@node_temperature`, above 95 (`src/sim/checks.ts`). `askPrometheus` (`src/sim/supervision.ts`) writes the same texts, with the value to one decimal. It reads one of the series BBUI charts, not any query, and only `above`. The lab plays it on the simulator too, not on its Prometheus.
+**The simulator already does it.** `fn_gpu` has `check_prometheus@node_temperature`, above 95 (`src/sim/checks.ts`). `askPrometheus` (`src/sim/supervision.ts`) writes the same texts, with the value to one decimal, and a timeout as the only cause of no answer. It reads one of the series BBUI charts, not any query, and only `above`. The lab plays it on the simulator too, not on its Prometheus.
 
 **What changes for a site.** Nothing until it writes a probe with a `@` or sets the address: no key has one today, and a script named with one still comes first. The settings file changes, so the first run of the new role restarts the services. A probe on a query is a probe like the others: over the threshold, it latches an error and runs `on_fail`.
 
@@ -672,7 +719,7 @@ A probe not checked is no error: it writes no event, runs no action, and does no
 - **`files/bluebanquise-supervision`.** `show` writes `[NOT CHECKED]` where it would write `[OK]`, and `status` adds `not checked: <probes>` to its last column. Its last line counts `unknown` hosts, not `never probed` ones. `probe` ends with 3 when no probe failed and one was not checked: 0 still means that every probe passed, for a script that waits for it before it ends a maintenance.
 - **`files/bluebanquise-supervision-exporter`.** A probe not checked has no `bluebanquise_supervision_probe_ok`, which could only be wrong, and has `bluebanquise_supervision_probe_not_checked` at 1, with the same labels. The others do not have that metric.
 - **`files/webui/templates/`.** `host.html` reads `error` alone, and would show a green `OK`: it gets a `NOT CHECKED` tag. In `index.html`, `Never probed` becomes `Unknown`, and the text of a host names its probes not checked.
-- **The pack's README:** the exit codes under "Adding a probe", the exit codes of `probe`, the states, the metric. In `user_interface`, `openapi.yaml` too.
+- **The pack's README:** the exit codes under "Adding a probe", those of `probe` under "Command line tool", the states under "Summary, for the federator", `success` under "Probe jobs", which no longer means that every probe passed, and the metric. In `user_interface`, `files/openapi.yaml` too, which says the same of `success`.
 
 **An example,** g001 while Prometheus is down. `GET /api/hosts/g001`, cut to what changes:
 
@@ -706,13 +753,14 @@ bluebanquise_supervision_probe_not_checked{host="g001",group="fn_gpu",probe="che
 
 **Tried** on the same copy as proposal 9, with small scripts: one that ends with 3 and has the line, one that ends with 3 without it, and `check_prometheus` over its threshold, then with no value. The second alone is an error with its event and its action. The error of the last one stays, with one event and one action. The daemon, its jobs, the exporter's text, the API's text for a host, `status`, `show` and the exit code of `probe` give what is said here. Not tried: the two pages in a browser.
 
-**The simulator and the lab already do it.** `probePass` and `supervisionState` (`src/sim/supervision.ts`) hold the rules, and the serializers write the answers and the exporter's text. There, the text of a probe is in `stderr`, where the script writes on `stdout`: BBUI reads both. With the proposals off (proposal 7), the site leaves out the probe on a query, `not_checked` and the metric, as a site that never had them (`src/sim/serialize/proposed.ts`, `lab/tests/config.test.ts`).
+**The simulator and the lab already do it.** `probePass` and `supervisionState` (`src/sim/supervision.ts`) hold the rules, and the serializers write the answers and the exporter's text. There, the text of a probe is in `stderr`, where the script writes on `stdout`: BBUI reads both. With the proposals off (proposal 7), the site leaves out the probe on a query, `not_checked` and the metric, as a site that never had them (`src/sim/serialize/proposed.ts`, `lab/tests/config.test.ts`). One thing stays: an error or a job that names the probe on a query alone, written before the switch, still names it.
 
 **What changes for a site.**
 
 - No script of the pack has the line today, so no result moves by itself. The `not_checked` list is new in the answers, empty until then.
 - **An alert on `bluebanquise_supervision_probe_ok == 0` ends when the probe is no longer checked:** the series goes away, and Prometheus resolves the alert though nobody saw the fault end. `bluebanquise_supervision_host_state{state="error"}`, which proposal 3 uses, does not: the host stays in error until someone acknowledges it. A site with rules on `probe_ok` adds one on `bluebanquise_supervision_probe_not_checked == 1`, with a `for` longer than a pass. No rule of this reference reads `probe_ok`.
-- A client that reads `unknown` as "never probed" now meets it for a host that has a `last_probe`.
+- **A job of a probe ends `success` when nothing failed, and no longer only when every probe passed.** Its message then says `g001: 10 of 11 passed, 1 not checked`. A client of the API that waits for `success` before it brings a node back has to read that message, or `not_checked` of the host.
+- A client that reads `unknown` as "never probed" now meets it for a host that has a `last_probe`. When Prometheus stops, a host with nothing but a probe on a query is `unknown`, and so is the state of the whole cluster in `/api/summary`, unless a host is in error.
 
 ## What only the lab uses
 
