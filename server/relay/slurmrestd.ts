@@ -75,7 +75,9 @@ function tokenFault(token: string): string | null {
   }
 }
 
-const UNREADABLE = 'gave an answer BBUI cannot read';
+const CANNOT_READ = 'gave an answer BBUI cannot read';
+/** The one failure that is kept: `askAndKeep` knows it by its identity. */
+const UNREADABLE = failed('slurmrestd', 502, CANNOT_READ);
 
 /** Why an answer cannot be read. The message goes to the log: it holds nothing of the answer. */
 class UnreadableAnswer extends Error {}
@@ -85,6 +87,15 @@ const FIELDS = Object.keys(JOB_FIELDS) as JobField[];
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** One of slurmrestd's number objects, with its three keys alone, or null when it is not one. */
+function numberOf(value: unknown): object | null {
+  if (!isObject(value)) return null;
+  const { set, infinite, number } = value;
+  const isFlag = (flag: unknown) => flag === undefined || typeof flag === 'boolean';
+  if (!isFlag(set) || !isFlag(infinite)) return null;
+  return number === undefined || typeof number === 'number' ? { set, infinite, number } : null;
+}
 
 /**
  * A field as the pages read it, which check nothing. Every field is optional in slurmrestd's schema:
@@ -108,10 +119,12 @@ function fieldOf(job: Record<string, unknown>, field: JobField): unknown {
       break;
     case 'cpus':
     case 'start_time':
-    case 'submit_time':
+    case 'submit_time': {
       if (value === undefined || value === null) return { set: false };
-      if (isObject(value) && ['undefined', 'number'].includes(typeof value.number)) return value;
+      const number = numberOf(value);
+      if (number !== null) return number;
       break;
+    }
     default:
       if (value === undefined || value === null) return '';
       if (typeof value === 'string') return value;
@@ -124,8 +137,8 @@ function fieldOf(job: Record<string, unknown>, field: JobField): unknown {
  * about 170, its working directory and its command line among them. Throws when any of it cannot be
  * read: half a list would look whole.
  */
-function cutJobs(body: Buffer): Buffer {
-  const answer: unknown = JSON.parse(body.toString());
+function cutJobs(text: string): Buffer {
+  const answer: unknown = JSON.parse(text);
   if (!isObject(answer)) throw new UnreadableAnswer('it is not an object');
   const { errors, jobs } = answer;
   if (errors !== undefined && errors !== null && !(Array.isArray(errors) && errors.length === 0)) {
@@ -181,12 +194,13 @@ export function createSlurmJobs(deps: {
       headers: { 'X-SLURM-USER-NAME': user, [TOKEN_HEADER]: token },
       reader: stop,
     });
-    let body: Buffer;
+    let text: string;
     try {
       // Whole before anyone gets it: several readers cannot share a stream.
-      body = Buffer.isBuffer(answer.body)
-        ? answer.body
-        : Buffer.from(await new Response(answer.body).arrayBuffer());
+      const whole = new Response(answer.body);
+      // An error goes on byte for byte: text() would drop a byte order mark and change odd bytes.
+      if (answer.status >= 400) return { ...answer, body: Buffer.from(await whole.arrayBuffer()) };
+      text = await whole.text();
     } catch (error) {
       // The server stops: the tool did not fail.
       if (stop.aborted) return failed('slurmrestd', 502, NO_ANSWER);
@@ -196,21 +210,22 @@ export function createSlurmJobs(deps: {
         ? failed('slurmrestd', 504, TOO_SLOW)
         : failed('slurmrestd', 502, NO_ANSWER);
     }
-    if (answer.status >= 400) return { ...answer, body };
     try {
-      return { status: 200, type: 'application/json', body: cutJobs(body) };
+      return { status: 200, type: 'application/json', body: cutJobs(text) };
     } catch (error) {
       // The message of a JSON error quotes the answer: its name alone goes to the log.
       const why = error instanceof UnreadableAnswer ? error.message : errorCode(error);
-      log(`slurmrestd ${UNREADABLE}: ${why}`);
-      return failed('slurmrestd', 502, UNREADABLE);
+      log(`slurmrestd ${CANNOT_READ}: ${why}`);
+      return UNREADABLE;
     }
   }
 
   async function askAndKeep(): Promise<RelayAnswer> {
     const answer = await ask();
-    // A failure is not kept, whether it is the tool's or the relay's: the next reader asks again.
-    kept = answer.status < 400 ? { answer, at: now() } : null;
+    // An answer BBUI cannot read is kept as a good one is: finding out takes a whole fetch and parse.
+    // No other failure is, whether it is the tool's or the relay's: the next reader asks again.
+    const keep = answer.status < 400 || answer === UNREADABLE;
+    kept = keep ? { answer, at: now() } : null;
     return answer;
   }
 

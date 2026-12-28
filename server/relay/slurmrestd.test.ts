@@ -331,6 +331,21 @@ describe('the jobs', () => {
     expect(running[1]).toMatchObject({ name: 'train_llm', account: '', cpus: null });
   });
 
+  it('have their numbers without what else slurmrestd puts beside them', async () => {
+    const more = { path: SECRET };
+    const { cpus, start_time, submit_time } = PAGE_JOB;
+    answerJson({
+      jobs: [
+        job({
+          cpus: { ...cpus, ...more },
+          start_time: { ...start_time, ...more },
+          submit_time: { ...submit_time, ...more },
+        }),
+      ],
+    });
+    expect(jobsIn(await slurmJobs()())).toEqual([PAGE_JOB]);
+  });
+
   it("reach the reader with headers of the new body, not slurmrestd's", async () => {
     const whole = gzipSync(JSON.stringify({ jobs: [job({ name: 'été' })] }));
     answer = (_req, res) => {
@@ -406,6 +421,13 @@ describe('the shared answer', () => {
     }
   );
 
+  it('has the bytes of an error as they are', async () => {
+    // A byte order mark, then a byte that is not UTF-8.
+    const bytes = Buffer.from([0xef, 0xbb, 0xbf, 0x7b, 0xe9, 0x7d]);
+    answer = (_req, res) => void res.writeHead(500).end(bytes);
+    expect((await slurmJobs()()).body).toEqual(bytes);
+  });
+
   it('does not stop for a reader who leaves', async () => {
     let give = () => {};
     const arrived = new Promise<void>((resolve) => {
@@ -436,8 +458,8 @@ describe('the shared answer', () => {
 });
 
 describe('a failure', () => {
-  /** Two readers share it with one log line, and the next one asks again. */
-  async function shared(jobs: () => Promise<RelayAnswer>, status: number, what: string) {
+  /** Two readers share it, with one log line. */
+  async function together(jobs: () => Promise<RelayAnswer>, status: number, what: string) {
     const [first, second] = await Promise.all([jobs(), jobs()]);
     expect(first.status).toBe(status);
     expect(first.type).toBe('application/json');
@@ -447,8 +469,28 @@ describe('a failure', () => {
     expect(logs).toHaveLength(1);
     expect(logs.join()).not.toContain(TOKEN);
     expect(logs.join()).not.toContain(url);
+  }
+
+  /** The next reader asks again. */
+  async function shared(jobs: () => Promise<RelayAnswer>, status: number, what: string) {
+    await together(jobs, status, what);
 
     answer = (_req, res) => res.end('{"jobs":[]}');
+    expect((await jobs()).status).toBe(200);
+    expect(asked).toHaveLength(2);
+  }
+
+  /** As a good answer, it serves every reader for 15 seconds: it costs a whole one. */
+  async function unreadable() {
+    const jobs = slurmJobs();
+    await together(jobs, 502, 'gave an answer BBUI cannot read');
+    clock = SLURM_SHARE_MS;
+    expect((await jobs()).status).toBe(502);
+    expect(asked).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+
+    answer = (_req, res) => res.end('{"jobs":[]}');
+    clock = SLURM_SHARE_MS + 1;
     expect((await jobs()).status).toBe(200);
     expect(asked).toHaveLength(2);
   }
@@ -507,15 +549,17 @@ describe('a failure', () => {
       'start_time of a job',
       { jobs: [job({ start_time: { set: true, number: SECRET } })] },
     ],
+    ['has an odd mark', 'cpus of a job', { jobs: [job({ cpus: { set: SECRET, number: 1 } })] }],
+    ['has an odd limit', 'cpus of a job', { jobs: [job({ cpus: { infinite: { a: SECRET } } })] }],
   ])('is an answer that %s, and nothing of it shows', async (_name, why, body) => {
     answer = (_req, res) => res.end(body === undefined ? SECRET : JSON.stringify(body));
-    await shared(slurmJobs(), 502, 'gave an answer BBUI cannot read');
+    await unreadable();
     expect(logs).toEqual([`slurmrestd gave an answer BBUI cannot read: ${why}`]);
   });
 
   it('is an answer with no body', async () => {
     answer = (_req, res) => void res.writeHead(204).end();
-    await shared(slurmJobs(), 502, 'gave an answer BBUI cannot read');
+    await unreadable();
   });
 
   it('is no answer in time', async () => {
