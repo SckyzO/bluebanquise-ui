@@ -1,3 +1,8 @@
+---
+hide:
+  - toc
+---
+
 # All the variables
 
 ```bash
