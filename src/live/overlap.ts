@@ -94,12 +94,17 @@ export function createOverlap(clock: Pick<Clock, 'now'>): Overlap {
           const fresh = answers.flat().filter((line) => !isOld(line));
           for (const { id, ts } of fresh) given.set(id, ts);
 
-          // A second outage in the time of the first one takes the longer of the two lengths. A slow
-          // answer to a wide round does not make the next ones wide in turn.
-          if (failures > 0) {
+          // Loki answers the short round and not the wide ones: more of them could fail for ever.
+          const isTooWide = !isWide && failures > 0 && failures < 3 && lastAt < wideUntil;
+          // Of two outages close together the longer counts, not their sum: lines can be lost.
+          if (failures > 0 && !isTooWide) {
             wideMs = Math.max(wideMs, RESENT_MS + Math.min(now - lastAt, OUTAGE_MAX_MS));
-          } else if (now >= wideUntil) wideMs = RESENT_MS;
-          if (failures > 0 || (isSlow && !isWide)) wideUntil = now + WIDE_MS;
+            wideUntil = now + WIDE_MS;
+          } else if (now >= wideUntil) {
+            wideMs = RESENT_MS;
+            // A slow answer to a wide round does not make the next ones wide in turn.
+            if (isSlow && !isWide && !isTooWide) wideUntil = now + WIDE_MS;
+          }
           if (isBack) {
             wideUntil = -Infinity;
             firstAt = startedAt - OVERLAP_MS;

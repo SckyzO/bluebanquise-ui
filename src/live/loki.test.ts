@@ -536,11 +536,16 @@ describe('tail', () => {
     await pass(8 * 60 * MINUTE);
     // The 8 h are answered once.
     let isFirst = true;
+    const refusedAt: number[] = [];
     loki = (q) => {
-      if (parseInt(q.query.since!) > 3600 && !isFirst) return down();
+      if (parseInt(q.query.since!) > 3600 && !isFirst) {
+        refusedAt.push(Date.now());
+        return down();
+      }
       isFirst = false;
       return answer(q);
     };
+    const backAt = Date.now();
     await pass(MINUTE);
     const count = asked.length;
     for (let i = 0; i < 20; i++) {
@@ -551,6 +556,10 @@ describe('tail', () => {
     const sinces = asked.slice(count).map(({ query }) => parseInt(query.since!));
     // 1 h 15, and the time of the one question that failed before.
     expect(Math.max(...sinces)).toBeLessThanOrEqual(75 * 60 + 70);
+    // It fails for the 5 min 30, and no more after them.
+    expect(refusedAt.length).toBeGreaterThan(2);
+    expect(Math.max(...refusedAt) - backAt).toBeLessThan(7 * MINUTE);
+    expect(sinces.at(-1)).toBe(15);
   });
 
   it('is answered again by a Loki that fails on long windows, after a night hidden', async () => {

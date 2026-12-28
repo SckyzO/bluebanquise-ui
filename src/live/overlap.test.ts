@@ -136,13 +136,46 @@ describe('after a failure', () => {
     answered(site, HOUR);
     failed(site, 20);
     answered(site, 5 * MINUTE);
-    failed(site, 2);
+    failed(site, 3);
     // The time starts again.
     const reaches = answered(site, HOUR);
     expect(new Set(reaches.slice(1, 66))).toEqual(new Set([WIDE + 605 + 5]));
     expect(reaches[66]).toBe(15);
     failed(site, 2);
     expect(answered(site, 10 * SECOND)[1]).toBe(WIDE + 65 + 5);
+  });
+
+  it('does not start again when two rounds in a row fail in that time', () => {
+    const site = setup();
+    answered(site, HOUR);
+    failed(site, 8 * 120);
+    answered(site, MINUTE);
+    failed(site, 2);
+    // A slow answer does not start it either.
+    answered(site, 5 * SECOND, 6 * SECOND);
+    const reaches = answered(site, HOUR);
+    // 204 s are left of the 5 min 30: 55 s, 60 s and the 11 s of that answer have passed.
+    expect(new Set(reaches.slice(1, 40))).toEqual(new Set([WIDE + 3_600 + 5]));
+    expect(new Set(reaches.slice(40))).toEqual(new Set([15]));
+  });
+
+  it('starts again when one round fails in that time, and the next one is answered', () => {
+    const site = setup();
+    answered(site, HOUR);
+    failed(site, 2);
+    answered(site, 4 * MINUTE);
+    failed(site, 1);
+    expect(new Set(answered(site, HOUR).slice(1, 66))).toEqual(new Set([WIDE + 65 + 5]));
+  });
+
+  it('does not start again when that time ends on a round that fails', () => {
+    const site = setup();
+    answered(site, HOUR);
+    failed(site, 8 * 120);
+    answered(site, 5 * MINUTE);
+    failed(site, 1);
+    answered(site, 5 * SECOND, 6 * SECOND);
+    expect(new Set(answered(site, HOUR).slice(1))).toEqual(new Set([15]));
   });
 
   it('takes the second one when it is longer, and lasts beyond the time of the first', () => {
