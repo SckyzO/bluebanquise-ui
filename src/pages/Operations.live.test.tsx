@@ -9,6 +9,7 @@ import {
   absent,
   ALERTS,
   amAlert,
+  BATCH_JOBS,
   down,
   hang,
   hostDetail,
@@ -25,12 +26,14 @@ import {
 } from '../live/fixtures/site';
 import slurmHosts from '../live/fixtures/slurm-hosts.json';
 import { API, BOARD, JOURNAL, THREAD } from '../live/fixtures/store';
+import { setWindowWidth } from '../test-window';
 import {
   ALERTMANAGER_DOWN,
   forbidden,
   maintenances,
   oldPass,
   openLive,
+  OUTAGE,
   OUTAGE_TIMEOUT,
   PACKS_DOWN,
   pass,
@@ -194,7 +197,6 @@ describe.each([
       }
       expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
       expect(document.body).not.toHaveTextContent(/Demo(?!Host)|Planned|Back today|in production/);
-      expect(document.body).not.toHaveTextContent('Not connected yet');
     }
   );
 
@@ -250,7 +252,7 @@ describe.each([
   it.each([
     ['its summary', { [SUMMARIES.supervision]: forbidden }],
     ['everything', { [SUMMARIES.supervision]: forbidden, [SUPERVISION_HOSTS]: forbidden }],
-  ])('asks nothing about a node while Supervision refuses %s', async (_, refusals) => {
+  ])('asks nothing about a node while Supervision refuses %s', OUTAGE, async (_, refusals) => {
     const { answers, asked } = await open('/operations', refusals);
     for (let i = 0; i < 6; i++) await pass(10 * SECOND);
     expect(asked).toContain(SUMMARIES.supervision);
@@ -261,13 +263,17 @@ describe.each([
     expect(ofHosts(asked)).toContain(routesOf('c330').events);
   });
 
-  it('dates a failed check with no event from when the store was first told of it', async () => {
-    await open();
-    await pass(10 * SECOND);
-    expect(rowOf('c330')!.Age).toBe('<1 min');
-    await pass(5 * MINUTE);
-    expect(rowOf('c330')!.Age).toBe('5 min');
-  });
+  it(
+    'dates a failed check with no event from when the store was first told of it',
+    OUTAGE,
+    async () => {
+      await open();
+      await pass(10 * SECOND);
+      expect(rowOf('c330')!.Age).toBe('<1 min');
+      await pass(5 * MINUTE);
+      expect(rowOf('c330')!.Age).toBe('5 min');
+    }
+  );
 
   it('dates a failed check from the alerts of its host for a viewer, else not, and asks nothing', async () => {
     const { asked } = await open('/operations', {}, 'viewer');
@@ -306,7 +312,7 @@ describe.each([
       expect(rowOf('c212')!.Who).toMatch(/you$/);
     });
 
-    it('says no more than that to a viewer, and asks nothing of it', async () => {
+    it('says no more than that to a viewer, and asks nothing of it', OUTAGE, async () => {
       const { asked } = await open('/operations', {}, 'viewer');
       await pass(6 * MINUTE);
       expect(rowOf('c212')).toMatchObject({
@@ -318,7 +324,7 @@ describe.each([
       expect(ofHosts(asked)).toEqual([]);
     });
 
-    it('has a dash until its details come', async () => {
+    it('has a dash until its details come', OUTAGE, async () => {
       const { answers } = await open('/operations', { [routesOf('c212').detail]: hang });
       expect(rowOf('c212')).toMatchObject({
         Who: expect.stringMatching(/^—/),
@@ -409,7 +415,7 @@ describe.each([
       expect(stage('In maintenance')).toHaveTextContent('1 node, 1 ready to finish');
     });
 
-    it('never has the who of the maintenance before', async () => {
+    it('never has the who of the maintenance before', OUTAGE, async () => {
       const { answers, asked } = await open('/operations?stage=maintenance');
       expect(rowOf('c212')!.Who).toMatch(/started by jdoe$/);
       const { detail } = routesOf('c212');
@@ -570,6 +576,7 @@ describe.each([
       ['Alertmanager', QUIET, ALERTMANAGER_DOWN, false],
     ])(
       'does not take a quiet %s for a site with nothing wrong',
+      OUTAGE,
       async (source, first, then, both) => {
         const { answers } = await open('/operations', first);
         Object.assign(answers, then);
@@ -664,28 +671,32 @@ describe.each([
       );
     });
 
-    it('is not read in a hidden tab, though its window slides, and once on the return', async () => {
-      const site = await openJournal('operator');
-      // The first-seen times are in the store by then: nothing moves its revision any more.
-      await pass(25 * SECOND);
-      const requests = () => site.asked.filter((path) => path === JOURNAL).length;
-      const tab = vi.spyOn(document, 'visibilityState', 'get');
-      const show = async (state: DocumentVisibilityState) => {
-        tab.mockReturnValue(state);
-        // The source hears of it before the page, as it does in the app.
-        act(() => site.hide(state === 'hidden'));
-        act(() => void document.dispatchEvent(new Event('visibilitychange')));
-        await pass(SECOND);
-      };
-      const before = requests();
-      await show('hidden');
-      await pass(5 * MINUTE);
-      expect(requests()).toBe(before);
-      await show('visible');
-      expect(requests()).toBe(before + 1);
-      expect(journal()).toHaveTextContent('Fan to swap');
-      tab.mockRestore();
-    });
+    it(
+      'is not read in a hidden tab, though its window slides, and once on the return',
+      OUTAGE,
+      async () => {
+        const site = await openJournal('operator');
+        // The first-seen times are in the store by then: nothing moves its revision any more.
+        await pass(25 * SECOND);
+        const requests = () => site.asked.filter((path) => path === JOURNAL).length;
+        const tab = vi.spyOn(document, 'visibilityState', 'get');
+        const show = async (state: DocumentVisibilityState) => {
+          tab.mockReturnValue(state);
+          // The source hears of it before the page, as it does in the app.
+          act(() => site.hide(state === 'hidden'));
+          act(() => void document.dispatchEvent(new Event('visibilitychange')));
+          await pass(SECOND);
+        };
+        const before = requests();
+        await show('hidden');
+        await pass(5 * MINUTE);
+        expect(requests()).toBe(before);
+        await show('visible');
+        expect(requests()).toBe(before + 1);
+        expect(journal()).toHaveTextContent('Fan to swap');
+        tab.mockRestore();
+      }
+    );
 
     it('is locked for a viewer, with no request', async () => {
       const { asked } = await openJournal('viewer');
@@ -698,6 +709,7 @@ describe.each([
   describe("before BBUI's store has answered", () => {
     it.each(BOTH)(
       'names nobody, and says that nobody is known to be on it, as %s',
+      OUTAGE,
       async (role) => {
         const { answers } = await open('/operations', { [BOARD]: hang }, role);
         expect(nodes()).toEqual(['c018', 'c017', 'c330', 'c212']);
@@ -753,7 +765,7 @@ describe.each([
       ]);
     });
 
-    it('have one sentence for a pack that goes silent, once its data is old', async () => {
+    it('have one sentence for a pack that goes silent, once its data is old', OUTAGE, async () => {
       const { answers } = await open();
       answers[SUMMARIES.slurm] = down;
       // Two failures: the general state does without it, and Now keeps what it said.
@@ -769,7 +781,7 @@ describe.each([
       expect(rowOf('c017')!.What).not.toContain('Slurm drained');
     });
 
-    it('do not call out the alerts that a silent Alertmanager gave', async () => {
+    it('do not call out the alerts that a silent Alertmanager gave', OUTAGE, async () => {
       const { answers } = await open();
       Object.assign(answers, ALERTMANAGER_DOWN);
       await pass(62 * SECOND);
@@ -797,7 +809,7 @@ describe.each([
       ['the packs answer', ONE_DRAIN, null],
       ['they have been silent twice', PACKS_DOWN, 35],
       ['they refuse the account', REFUSED, 1],
-    ])('lists what it listed, with no notice, until %s', async (_, answers, end) => {
+    ])('lists what it listed, with no notice, until %s', OUTAGE, async (_, answers, end) => {
       await comeBack(answers);
       const quiet = /Slurm has no fresh data/;
       let left: number | null = null;
@@ -844,7 +856,7 @@ describe.each([
     expect(ofHosts(asked)).toEqual([]);
   });
 
-  it('drops what a pack said once it is no longer installed', async () => {
+  it('drops what a pack said once it is no longer installed', OUTAGE, async () => {
     const { answers } = await open('/operations', { [ALERTS]: () => json([]) });
     expect(nodes()).toEqual(['c017', 'c330', 'c212']);
     answers[SUMMARIES.supervision] = absent;
@@ -862,13 +874,15 @@ describe.each([
         .getAllByRole('columnheader')
         .map((h) => h.textContent);
 
-    it.each(BOTH)('has who is on it, and no job, as %s', async (role) => {
+    it.each(BOTH)('has who is on it, and the jobs for an operator alone, as %s', async (role) => {
       await open('/operations?issue=c017', {}, role);
       expect(panel()).toHaveTextContent('Kernel errors (dmesg)');
-      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', 'Power', 'Who']);
+      const jobs = role === 'operator' ? ['Jobs'] : [];
+      expect(columns()).toEqual(['', 'Node', 'Cause', 'Slurm', ...jobs, 'Power', 'Who']);
       expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
       expect(panel()).toHaveTextContent('nobody on it');
-      expect(panel()).not.toHaveTextContent(/running job|Jobs|Demo(?!Host)|Not connected yet/);
+      expect(within(panel()).queryAllByText('No running job')).toHaveLength(jobs.length);
+      expect(panel()).not.toHaveTextContent(/Demo(?!Host)/);
       expect(within(panel()).getByRole('link', { name: 'Show these hosts' })).toBeVisible();
     });
 
@@ -951,7 +965,43 @@ describe.each([
         [SUMMARIES.slurm]: absent,
         [SUMMARIES.operation]: absent,
       });
+      // slurmrestd answers, but no pack says that the host is a Slurm node.
       expect(columns()).toEqual(['', 'Node', 'Cause', 'Who']);
+      expect(panel()).not.toHaveTextContent(/running job/);
+      act(() => setWindowWidth(390));
+      const cards = within(panel()).getByRole('list', { name: 'Nodes' });
+      expect(cards).toHaveTextContent('c330');
+      expect(cards).not.toHaveTextContent(/\d+ jobs?/);
+    });
+
+    it.each([
+      ['refuses them', forbidden, 'Your account cannot read slurmrestd.'],
+      ['is no longer there', absent, 'slurmrestd answered HTTP 404.'],
+    ])('says that its jobs are old once slurmrestd %s', OUTAGE, async (_, answer, why) => {
+      const { answers } = await open('/operations?issue=c017');
+      expect(panel()).not.toHaveTextContent('Could not refresh');
+      answers[BATCH_JOBS] = answer;
+      await pass(62 * SECOND);
+      expect(columns()).toContain('Jobs');
+      expect(within(panel()).getByText(`Could not refresh: ${why}`)).toBeVisible();
+    });
+
+    it('says nothing of a refused slurmrestd whose jobs it does not show', OUTAGE, async () => {
+      const { answers } = await open('/operations?issue=c330', { [SUMMARIES.slurm]: absent });
+      answers[BATCH_JOBS] = forbidden;
+      await pass(62 * SECOND);
+      expect(panel()).not.toHaveTextContent('slurmrestd');
+    });
+
+    it('counts no job before slurmrestd has answered', OUTAGE, async () => {
+      const { answers } = await open('/operations?issue=c017', { [BATCH_JOBS]: hang });
+      expect(columns()).not.toContain('Jobs');
+      expect(panel()).not.toHaveTextContent(/running job/);
+      answers[BATCH_JOBS] = () => json({ jobs: [] });
+      // The read that hangs ends after 35 s, and the next one goes 30 s later.
+      await pass(70 * SECOND);
+      expect(columns()).toContain('Jobs');
+      expect(panel()).toHaveTextContent('No running job');
     });
 
     it('does not call a node out of Slurm while Slurm has not answered', async () => {
@@ -970,7 +1020,7 @@ describe.each([
       expect(panel()).toHaveTextContent('DiskFull also on g042, for 1 h, you are on it');
     });
 
-    it('does not say that an issue is over before the sources have answered', async () => {
+    it('does not say that an issue is over before the sources have answered', OUTAGE, async () => {
       const { answers } = await open('/operations?issue=c018', { [ALERTS]: hang });
       expect(panel()).toHaveTextContent('No data yet from Alertmanager');
       expect(panel()).not.toHaveTextContent('This issue is over');
@@ -985,6 +1035,7 @@ describe.each([
       ['Alertmanager', QUIET, ALERTMANAGER_DOWN, 'c018'],
     ])(
       'does not say that an issue is over when %s goes quiet',
+      OUTAGE,
       async (source, first, then, host) => {
         const { answers } = await open(`/operations?issue=${host}`, first);
         Object.assign(answers, then);

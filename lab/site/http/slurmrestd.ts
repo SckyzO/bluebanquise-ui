@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { RequestListener } from 'node:http';
 import { parse } from 'yaml';
+import type { SlurmrestdJobs } from '../../../src/data/wire';
 import { slurmrestdJobs } from '../../../src/sim/serialize/slurmrestd';
 import type { World } from '../../../src/sim/world';
 import { guard } from './pack';
@@ -33,6 +34,32 @@ function same(given: string | string[] | undefined, wanted: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** A job that slurmctld still remembers: the simulator forgets one as soon as it is over. */
+const OVER: SlurmrestdJobs['jobs'][number] = {
+  job_id: 1,
+  name: 'wrf_run',
+  user_name: 'adupont',
+  account: 'climate',
+  partition: 'cpu',
+  nodes: 'c001',
+  cpus: { set: true, infinite: false, number: 128 },
+  job_state: ['COMPLETED'],
+  start_time: { set: true, infinite: false, number: 1_794_700_000 },
+  submit_time: { set: true, infinite: false, number: 1_794_699_000 },
+  state_reason: 'None',
+};
+
+/** The simulator's jobs, with what BBUI's server keeps from the browser. */
+function answerOf(world: World) {
+  const jobs = [...slurmrestdJobs(world).jobs, OVER];
+  return {
+    jobs: jobs.map((job) => ({
+      ...job,
+      current_working_directory: `/home/${job.user_name}/${job.name}`,
+    })),
+  };
+}
+
 const JOBS_PATH = '/slurm/v0.0.46/jobs';
 
 export function createSlurmrestdHandler(deps: {
@@ -60,7 +87,7 @@ export function createSlurmrestdHandler(deps: {
           res.writeHead(401, { 'Content-Length': 0 }).end();
           return;
         }
-        const body = JSON.stringify(slurmrestdJobs(world));
+        const body = JSON.stringify(answerOf(world));
         res.writeHead(200, {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(body),

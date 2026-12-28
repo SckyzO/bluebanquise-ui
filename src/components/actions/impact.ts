@@ -2,11 +2,13 @@
 // Pure: the dialogs draw it. The idle nodes, the latched ones and the failing ones are each one
 // line, folded as a node set. A check reads "Kernel errors (dmesg)", plain text.
 import { checkLabel, checkShort } from '../../data/checks';
-import { jobsOnHosts } from '../../data/jobsOnHosts';
+import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import { alertNameOf, matches, type AlertMatcher } from '../../data/matchers';
-import type { Silence, Snapshot } from '../../data/model';
+import type { Silence, SlurmJob, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
+import { isInstalled } from '../../data/packs';
 import { joinNames } from '../../data/joinNames';
+import { saysDraining } from '../../data/production';
 import { hostsOf, silencesOn } from '../../data/silences';
 import type { NodeActionKey } from '../actionAsks';
 import { shortId } from './actionText';
@@ -26,24 +28,51 @@ function subject(names: string[], one: string, many: string): string {
   return `${fold(names)} ${names.length === 1 ? one : many}`;
 }
 
+type Jobs = Pick<Snapshot, 'hosts' | 'jobs' | 'reads' | 'sources'> & {
+  /** Whether the site has set up slurmrestd, which gives the jobs. */
+  hasSlurmrestd: boolean;
+};
+
+/**
+ * The running jobs of the cluster, null when those of `hosts` are not known: nothing has given the
+ * jobs, and one of the hosts may be a Slurm node.
+ */
+function runningJobs(hosts: string[], s: Jobs): readonly SlurmJob[] | null {
+  const jobs = knownJobs(s);
+  if (jobs !== null) return jobs.running;
+  // Without the pack no host has a Slurm state, and slurmrestd alone could tell of a job. With it,
+  // a host with none may still be a Slurm node until its summary is read.
+  if (!isInstalled(s.sources.slurm)) return s.hasSlurmrestd ? null : [];
+  const unread = s.reads.slurmSummary.asOf === null;
+  return unread || inSet(hosts, s).some((h) => h.slurm !== null) ? null : [];
+}
+
+/** In the place of a count, and of "No job runs", while nothing has given the jobs. */
+const jobsNotKnown = (hosts: string[]) =>
+  `The jobs of ${said(hosts, 'this host', 'these hosts')} are not known.`;
+
 /** "6 running jobs of 4 users", or null when no running job is on the nodes. */
-function jobsText(hosts: string[], s: Pick<Snapshot, 'jobs'>): string | null {
-  const { jobs, users } = jobsOnHosts(s.jobs.running, hosts);
+function jobsText(hosts: string[], running: readonly SlurmJob[]): string | null {
+  const { jobs, users } = jobsOnHosts(running, hosts);
   return jobs.length === 0
     ? null
     : `${count(jobs.length, 'running job')} of ${count(users.length, 'user')}`;
 }
 
-function drainLines(hosts: string[], s: Pick<Snapshot, 'hosts' | 'jobs'>): ImpactLine[] {
-  const jobs = jobsText(hosts, s);
+/** The first line of a drain: the jobs that keep running, and that no other starts. */
+function drainText(hosts: string[], s: Jobs): string {
+  const running = runningJobs(hosts, s);
   const where = said(hosts, 'this node', 'these nodes');
-  const lines = [
-    line(
-      jobs === null
-        ? `No job runs on ${where}, and no new job starts on ${said(hosts, 'it', 'them')}.`
-        : `${jobs} ${/^1 /.test(jobs) ? 'keeps' : 'keep'} running. No new job starts on ${where}.`
-    ),
-  ];
+  const them = said(hosts, 'it', 'them');
+  if (running === null) return `${jobsNotKnown(hosts)} No new job starts on ${them}.`;
+  const jobs = jobsText(hosts, running);
+  return jobs === null
+    ? `No job runs on ${where}, and no new job starts on ${them}.`
+    : `${jobs} ${/^1 /.test(jobs) ? 'keeps' : 'keep'} running. No new job starts on ${where}.`;
+}
+
+function drainLines(hosts: string[], s: Jobs): ImpactLine[] {
+  const lines = [line(drainText(hosts, s))];
   const idle = inSet(hosts, s)
     .filter((h) => h.slurm === 'idle')
     .map((h) => h.name);
@@ -163,7 +192,7 @@ function expireLines(
 export function impactOf(
   key: NodeActionKey,
   hosts: string[],
-  s: Pick<Snapshot, 'hosts' | 'jobs' | 'alerts' | 'silences'>,
+  s: Jobs & Pick<Snapshot, 'alerts' | 'silences'>,
   scope: SilenceScope | null = null
 ): ImpactLine[] {
   const nodes = inSet(hosts, s);
@@ -249,11 +278,15 @@ export function impactOf(
     }
     case 'powerOff':
     case 'powerReset': {
-      const jobs = jobsText(hosts, s);
+      const running = runningJobs(hosts, s);
+      if (running === null) return [line(jobsNotKnown(hosts))];
+      const jobs = jobsText(hosts, running);
+      const draining = nodes.some((host) => saysDraining({ ...s, detail: { host } }));
+      const none = draining ? 'No job listed' : 'No job runs';
       return [
         line(
           jobs === null
-            ? `No job runs on ${said(hosts, 'this node', 'these nodes')}.`
+            ? `${none} on ${said(hosts, 'this node', 'these nodes')}.`
             : `Kills ${jobs}.`
         ),
       ];

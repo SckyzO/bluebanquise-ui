@@ -1,7 +1,7 @@
 import { EmptyState, SegmentedControl } from '@sckyzo/cosmos-react';
 import { History } from 'lucide-react';
 import { useState } from 'react';
-import { Needs } from '../../app/notConnected';
+import { Needs } from '../../app/Needs';
 import { DemoBadge } from '../../components/DemoBadge';
 import { Panel } from '../../components/Panel';
 import { RefreshError } from '../../components/RefreshError';
@@ -154,9 +154,7 @@ export function JournalPage({
         )}
         {lines.length === 0 ? (
           shown === 'events' && !watched ? (
-            <Needs part="loki" inCard>
-              {empty}
-            </Needs>
+            <Needs part="loki">{empty}</Needs>
           ) : (
             empty
           )

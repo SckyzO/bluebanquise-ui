@@ -113,8 +113,8 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
   // The way back to production, computed from the state, and the page's one run: it goes on
   // whatever the section, and the next line and the card read it.
   const production = productionOf(input).state;
-  // While nothing has given the jobs, the page says nothing of them.
-  const known = reads.jobs.asOf === null ? null : running;
+  // While nothing has given the jobs, or without their section, the page says nothing of them.
+  const known = noJobs || reads.jobs.asOf === null ? null : running;
   const verdict = verdictOf(input, known, hosts.verdictColor, (t) => formatWhen(t, now, timeZone));
   const out = production === 'out';
   const steps = productionSteps(input);
@@ -276,6 +276,7 @@ function HostPage({ detail, section }: { detail: HostDetail; section: HostSectio
               section,
               input,
               jobs: running,
+              jobsRead: reads.jobs,
               actions,
               paused,
               gpus,

@@ -1,11 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSlurmJobs } from '../../server/relay/slurmrestd';
 import type { OptionalTool } from '../app/mode';
 import type { Role } from '../app/role';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
 import { noDataText } from '../data/noData';
-import { outagesOf } from '../data/outages';
+import { outagesOf, outageText } from '../data/outages';
 import { GPU_INVENTORY } from '../data/promql';
 import type { PackId, Snapshot } from '../data/model';
 import type { AmAlertV2 } from '../data/wire';
@@ -22,6 +26,7 @@ import {
   amAlert,
   AUDIT_LINES,
   auditAnswer,
+  BATCH_JOBS,
   down,
   firing,
   hang,
@@ -33,6 +38,7 @@ import {
   opened,
   PENDING,
   pending,
+  PROBE_GROUPS,
   QUERY,
   RANGE,
   refuse,
@@ -2170,6 +2176,490 @@ describe("the packs' actions", () => {
       expect(outagesOf(snapshot())).toBeNull();
     }
   );
+});
+
+describe('the jobs of Slurm', () => {
+  const never = new AbortController().signal;
+  const LOGS = {
+    host: '',
+    group: '',
+    unit: '',
+    levels: [],
+    contains: '',
+    windowMs: 30 * MINUTE,
+    limit: 1000,
+  };
+  function openedBy(
+    role: Role,
+    first: Record<string, Answer> = {},
+    tools: OptionalTool[] = ['slurmrestd']
+  ) {
+    const site = liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(tools));
+    site.become({ user: 'jdoe', role });
+    return opened(first, site);
+  }
+  const idsOf = ({ jobs }: Snapshot) => [...jobs.running, ...jobs.pending].map(({ id }) => id);
+  const IDS = [48107, 48121, 48055];
+  const NEVER_READ = { asOf: null, failure: null };
+
+  it('are read for an operator, every 30 s', async () => {
+    const { snapshot, asked } = openedBy('operator');
+    expect(snapshot().reads.jobs).toEqual(NEVER_READ);
+    await pass(SECOND);
+    expect(idsOf(snapshot())).toEqual(IDS);
+    expect(snapshot().jobs.running).toHaveLength(1);
+    expect(snapshot().reads.jobs).toEqual({ asOf: START, failure: null });
+    await pass(MINUTE);
+    expect(times(asked, BATCH_JOBS)).toBe(3);
+  });
+
+  it.each<OptionalTool[][]>([[[]], [['loki']]])(
+    'are never asked for on a site with %j alone, which has no banner for them',
+    async (tools) => {
+      const { snapshot, asked } = openedBy('operator', { [BATCH_JOBS]: down }, tools);
+      await pass(10 * MINUTE);
+      expect(asked).not.toContain(BATCH_JOBS);
+      expect(snapshot().reads.jobs).toEqual(NEVER_READ);
+      expect(outagesOf(snapshot())).toBeNull();
+    }
+  );
+
+  it('are not asked for by a viewer, who has no banner for them', async () => {
+    const { snapshot, asked } = openedBy('viewer', { [BATCH_JOBS]: down });
+    await pass(10 * MINUTE);
+    expect(asked).not.toContain(BATCH_JOBS);
+    expect(outagesOf(snapshot())).toBeNull();
+  });
+
+  it('are not asked for while the tab is hidden, nor once nobody listens', async () => {
+    const { asked, hide, leave } = openedBy('operator');
+    await pass(SECOND);
+    hide(true);
+    await pass(10 * MINUTE);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    hide(false);
+    await pass(0);
+    expect(times(asked, BATCH_JOBS)).toBe(2);
+    leave();
+    await pass(10 * MINUTE);
+    expect(times(asked, BATCH_JOBS)).toBe(2);
+  });
+
+  it("go with a login that becomes a viewer's, and are asked for again by the next one", async () => {
+    const { snapshot, asked, become } = openedBy('operator');
+    await pass(5 * SECOND);
+    expect(idsOf(snapshot())).toEqual(IDS);
+    become({ user: 'jdoe', role: 'viewer' });
+    expect(idsOf(snapshot())).toEqual([]);
+    expect(snapshot().reads.jobs).toEqual(NEVER_READ);
+    await pass(MINUTE);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(SECOND);
+    expect(idsOf(snapshot())).toEqual(IDS);
+  });
+
+  it("do not come from an answer in flight when the login becomes a viewer's", async () => {
+    let come = () => {};
+    const { answers, asked, snapshot, become } = openedBy('operator');
+    const given = answers[BATCH_JOBS]!;
+    answers[BATCH_JOBS] = (query, signal) =>
+      new Promise((resolve) => (come = () => resolve(given(query, signal))));
+    await pass(5 * SECOND);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    expect(snapshot().reads.jobs).toEqual(NEVER_READ);
+    become({ user: 'jdoe', role: 'viewer' });
+    come();
+    await pass(MINUTE);
+    expect(idsOf(snapshot())).toEqual([]);
+    expect(snapshot().reads.jobs).toEqual(NEVER_READ);
+  });
+
+  it('are never sent for a role that goes while they wait, and are asked for by the next', async () => {
+    const { source, answers, asked, snapshot, become } = openedBy('operator', {}, [
+      'loki',
+      'slurmrestd',
+    ]);
+    await pass(29 * SECOND);
+    answers[LOG_LINES] = hang;
+    const ended = expect(source.queryLogs(LOGS, never)).rejects.toThrow('cannot read Loki');
+    // They are due after 30 s, behind that question.
+    await pass(3 * SECOND);
+    expect(times(asked, LOG_LINES)).toBe(1);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    become({ user: 'jdoe', role: 'viewer' });
+    await ended;
+    await pass(5 * MINUTE);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    become({ user: 'alice', role: 'operator' });
+    await pass(SECOND);
+    expect(times(asked, BATCH_JOBS)).toBe(2);
+    expect(idsOf(snapshot())).toEqual(IDS);
+  });
+
+  it("leave the banner at once with a login that becomes a viewer's", async () => {
+    const { snapshot, become } = openedBy('operator', { [BATCH_JOBS]: down });
+    await pass(35 * SECOND);
+    expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+    become({ user: 'jdoe', role: 'viewer' });
+    expect(outagesOf(snapshot())).toBeNull();
+  });
+
+  it('that do not come twice in a row have the banner name slurmrestd, and the last ones stay', async () => {
+    const { answers, snapshot } = openedBy('operator');
+    await pass(SECOND);
+    answers[BATCH_JOBS] = down;
+    await pass(30 * SECOND);
+    expect(outagesOf(snapshot())).toBeNull();
+    await pass(30 * SECOND);
+    expect(outagesOf(snapshot())).toMatchObject({ names: ['slurmrestd'], allAnswered: true });
+    expect(idsOf(snapshot())).toEqual(IDS);
+    expect(snapshot().reads.jobs).toMatchObject({ asOf: START, failure: { kind: 'down' } });
+  });
+
+  it("that BBUI's server cannot read have the banner say so, not that slurmrestd is silent", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bbui-jobs-'));
+    try {
+      const tokenFile = join(dir, 'token');
+      writeFileSync(tokenFile, 'a.b.c');
+      const logs: string[] = [];
+      // Slurm writes the states as a list.
+      const upgraded = { jobs: [{ job_id: 1, job_state: 'RUNNING' }] };
+      const read = createSlurmJobs({
+        settings: { url: 'http://slurm', version: 'v0.0.46', user: 'bbui-reader', tokenFile },
+        fetch: async () => json(upgraded),
+        now: () => 0,
+        timeoutMs: MINUTE,
+        tokenTimeoutMs: MINUTE,
+        stop: never,
+        log: (line) => void logs.push(line),
+      });
+      const relayed = await read();
+      expect(logs).toEqual(['slurmrestd gave an answer BBUI cannot read: job_state of a job']);
+
+      const { answers, snapshot } = openedBy('operator');
+      await pass(SECOND);
+      answers[BATCH_JOBS] = () => json(JSON.parse(String(relayed.body)), relayed.status);
+      await pass(MINUTE);
+      const { now, reads } = snapshot();
+      expect(reads.jobs.failure?.message).toBe('slurmrestd gave an answer BBUI cannot read');
+      expect(outageText(outagesOf(snapshot())!, now)).toEqual({
+        what: 'slurmrestd has given no answer BBUI can read',
+        detail: 'for 1 minute. Showing its last data.',
+      });
+      expect(idsOf(snapshot())).toEqual(IDS);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it.each([
+    ['no list', { jobs: null }],
+    ['a list alone', []],
+    ['a list of something else', { jobs: [{ id: 1 }] }],
+  ])('cannot be read in an answer that is %s, which is not an empty list', async (_, body) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { snapshot } = openedBy('operator', { [BATCH_JOBS]: () => json(body) });
+    await pass(SECOND);
+    expect(snapshot().reads.jobs).toMatchObject({
+      asOf: null,
+      failure: {
+        kind: 'unreadable',
+        message: 'slurmrestd answered something BBUI cannot read.',
+      },
+    });
+  });
+
+  it('go before the log queries that wait, one question out at once for both tools', async () => {
+    const { source, answers, requests } = openedBy('operator', {}, ['loki', 'slurmrestd']);
+    await pass(29 * SECOND);
+    const lines = answers[LOG_LINES]!;
+    // Each takes 3 s: the next jobs are due while the first one is out.
+    answers[LOG_LINES] = async (query, signal) => {
+      await new Promise((resolve) => setTimeout(resolve, 3 * SECOND));
+      return lines(query, signal);
+    };
+    const all = Promise.all(
+      ['a', 'b', 'c'].map((contains) => source.queryLogs({ ...LOGS, contains }, never))
+    );
+    const before = requests.length;
+    await pass(10 * SECOND);
+    await all;
+    const shared = [LOG_LINES, AUDIT_LINES, BATCH_JOBS];
+    const since = requests.slice(before - 1).filter(({ path }) => shared.includes(path));
+    expect(since.map(({ path }) => path)).toEqual([
+      LOG_LINES,
+      BATCH_JOBS,
+      AUDIT_LINES,
+      LOG_LINES,
+      LOG_LINES,
+    ]);
+    for (const { out } of requests) {
+      expect(out.filter((path) => shared.includes(path)).length).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('come while Loki is down, and the lines while slurmrestd is', async () => {
+    const { source, answers, snapshot } = openedBy('operator', { [LOG_LINES]: down }, [
+      'loki',
+      'slurmrestd',
+    ]);
+    const failed = expect(source.queryLogs(LOGS, never)).rejects.toThrow('does not answer');
+    await pass(SECOND);
+    await failed;
+    expect(idsOf(snapshot())).toEqual(IDS);
+    answers[LOG_LINES] = () =>
+      json({ status: 'success', data: { resultType: 'streams', result: [] } });
+    // It fails after the query began to wait behind it.
+    answers[BATCH_JOBS] = async (query, signal) => {
+      await new Promise((resolve) => setTimeout(resolve, 5 * SECOND));
+      return down(query, signal);
+    };
+    await pass(30 * SECOND);
+    const asking = source.queryLogs(LOGS, never);
+    await pass(5 * SECOND);
+    expect(await asking).toEqual([]);
+    expect(snapshot().reads.jobs.failure).toMatchObject({ kind: 'down', count: 1 });
+  });
+
+  it('leave a connection to the alerts when everything hangs', async () => {
+    const HUNG = [PENDING, QUERY, HOSTS, ...Object.values(SUMMARIES)];
+    const SHARED = [LOG_LINES, AUDIT_LINES, LOG_UNITS, BATCH_JOBS];
+    const first = Object.fromEntries([...HUNG, ...SHARED].map((path) => [path, hang]));
+    const { source, requests } = openedBy('operator', first, ['loki', 'slurmrestd']);
+    source.queryLogs(LOGS, never).catch(() => {});
+    source.queryLogUnits(never).catch(() => {});
+    await pass(3 * MINUTE);
+    const mostOf = (paths: string[]) =>
+      Math.max(...requests.map(({ out }) => out.filter((path) => paths.includes(path)).length));
+    expect(mostOf([...HUNG, ...SHARED])).toBe(5);
+    expect(mostOf(SHARED)).toBe(1);
+    expect(requests.map(({ path }) => path)).toContain(BATCH_JOBS);
+  });
+});
+
+describe('the probe groups', () => {
+  it.each<[string, Answer, string]>([
+    ['groups', () => json({ groups: [] }), 'answered'],
+    ['404', absent, 'Supervision answered HTTP 404.'],
+  ])(
+    'are asked again for another operator, not given the %s of the first',
+    async (_, answer, said) => {
+      const site = opened({ [PROBE_GROUPS]: answer });
+      const { source, asked, become } = site;
+      const ask = () =>
+        source.queryProbeGroups().then(
+          () => 'answered',
+          (error: unknown) => (error as Error).message
+        );
+      become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      expect([await ask(), await ask()]).toEqual([said, said]);
+      expect(times(asked, PROBE_GROUPS)).toBe(1);
+      become({ user: 'jdoe', role: 'viewer' });
+      become({ user: 'alice', role: 'operator' });
+      expect(await ask()).toBe(said);
+      expect(times(asked, PROBE_GROUPS)).toBe(2);
+    }
+  );
+});
+
+describe('Loki and slurmrestd, on their one connection', () => {
+  const never = new AbortController().signal;
+  const LOGS = {
+    host: '',
+    group: '',
+    unit: '',
+    levels: [],
+    contains: '',
+    windowMs: 30 * MINUTE,
+    limit: 1000,
+  };
+  const OF_LOKI = [LOG_LINES, AUDIT_LINES, LOG_UNITS];
+  /** What the relay says of a tool that hangs, after the time it takes on a real network. */
+  const late: Answer = async (query, signal) => {
+    await new Promise((resolve) => setTimeout(resolve, 30 * SECOND + 50));
+    return down(query, signal);
+  };
+  function openedWith(
+    slow: Answer,
+    paths: string[],
+    tools: OptionalTool[] = ['loki', 'slurmrestd']
+  ) {
+    const site = liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(tools));
+    site.become({ user: 'jdoe', role: 'operator' });
+    return opened(Object.fromEntries(paths.map((path) => [path, slow])), site);
+  }
+  type Source = ReturnType<typeof openedWith>['source'];
+  /** Asks again 30 s after each answer or failure, as the Logs page, and notes how long it took. */
+  function askAgain(ask: () => Promise<unknown>) {
+    const waits: number[] = [];
+    const said = new Set<string>();
+    const run = async () => {
+      for (;;) {
+        const at = Date.now();
+        said.add(
+          await ask().then(
+            () => 'answered',
+            (error: unknown) => (error as Error).message
+          )
+        );
+        waits.push(Date.now() - at);
+        await new Promise((resolve) => setTimeout(resolve, 30 * SECOND));
+      }
+    };
+    void run();
+    return { waits, said };
+  }
+  const pages = (source: Source) => {
+    const told: (string | null)[] = [];
+    const toldAt: number[] = [];
+    const onError = (message: string | null) => {
+      told.push(message);
+      toldAt.push(Date.now() - START);
+    };
+    const heard = vi.fn();
+    source.tailLogs(LOGS, { onLines: heard, onError });
+    return {
+      lines: askAgain(() => source.queryLogs(LOGS, never)),
+      units: askAgain(() => source.queryLogUnits(never)),
+      told,
+      toldAt,
+      heard,
+    };
+  };
+
+  describe.each([
+    ['give nothing', hang, 'Loki took more than 35 seconds.'],
+    ['get a 504 from the relay', late, 'The tool does not answer'],
+  ])('when both %s', (_, slow, why) => {
+    it('has every log question told, and the page that follows, though three wait', async () => {
+      const { source } = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const { lines, units, told, toldAt } = pages(source);
+      await pass(HOUR);
+      for (const { waits, said } of [lines, units]) {
+        expect(waits.length).toBeGreaterThan(10);
+        expect(Math.max(...waits)).toBeLessThanOrEqual(285 * SECOND);
+        expect([...said]).toEqual([why]);
+      }
+      // At the second failure in a row, as for a Loki that hangs alone.
+      expect(told).toEqual([why]);
+      expect(toldAt[0]).toBeLessThanOrEqual(665 * SECOND);
+    });
+
+    it('has one log question told within 140 s, and a page that follows alone within 280 s', async () => {
+      const one = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const { waits } = askAgain(() => one.source.queryLogs(LOGS, never));
+      const followed = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const toldAt: number[] = [];
+      followed.source.tailLogs(LOGS, {
+        onLines: () => {},
+        onError: () => toldAt.push(Date.now() - START),
+      });
+      await pass(20 * MINUTE);
+      expect(waits.length).toBeGreaterThan(5);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(140 * SECOND);
+      expect(toldAt).toHaveLength(1);
+      expect(toldAt[0]).toBeLessThanOrEqual(280 * SECOND);
+    });
+
+    it('asks Loki again by itself, and has the lines once it is back', async () => {
+      const { source, answers, snapshot, asked } = openedWith(slow, [...OF_LOKI, BATCH_JOBS]);
+      const given = liveSite().answers;
+      const { told, heard } = pages(source);
+      await pass(20 * MINUTE);
+      expect(outagesOf(snapshot())?.names).toEqual(['Loki', 'slurmrestd']);
+      for (const path of OF_LOKI) answers[path] = given[path]!;
+      asked.length = 0;
+      await pass(3 * MINUTE);
+      expect(told).toEqual([why, null]);
+      expect(heard).toHaveBeenCalled();
+      expect(times(asked, AUDIT_LINES)).toBeGreaterThan(0);
+      expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+      expect(await source.queryLogUnits(never)).toEqual(['kernel', 'sshd']);
+    });
+  });
+
+  it.each<[string, OptionalTool[]]>([
+    ['Loki alone', ['loki']],
+    ['both tools', ['loki', 'slurmrestd']],
+  ])(
+    "gives the lines and the units though the packs' actions are too slow, with %s",
+    async (_, tools) => {
+      const { source, snapshot } = openedWith(hang, [AUDIT_LINES], tools);
+      const { lines, units, told } = pages(source);
+      await pass(10 * MINUTE);
+      for (const { waits, said } of [lines, units]) {
+        expect([...said]).toEqual(['answered']);
+        expect(waits.length).toBeGreaterThan(5);
+        expect(Math.max(...waits)).toBeLessThanOrEqual(35 * SECOND);
+      }
+      expect(told).toEqual([]);
+      expect(snapshot().reads.audit.failure?.message).toBe('Loki took more than 35 seconds.');
+    }
+  );
+
+  it('gives the units that wait behind a log query that is too slow', async () => {
+    const { source } = openedWith(hang, [LOG_LINES], ['loki']);
+    const heavy = expect(source.queryLogs(LOGS, never)).rejects.toThrow('more than 35 seconds');
+    const units = source.queryLogUnits(never);
+    await pass(36 * SECOND);
+    await heavy;
+    expect(await units).toEqual(['kernel', 'sshd']);
+  });
+
+  it('has the jobs read on while Loki alone hangs, and nothing of slurmrestd fails', async () => {
+    const { source, asked, snapshots, snapshot } = openedWith(hang, OF_LOKI);
+    pages(source);
+    await pass(10 * MINUTE);
+    // Every 30 s, and the time that a question of Loki holds the connection.
+    expect(times(asked, BATCH_JOBS)).toBeGreaterThanOrEqual(8);
+    expect(snapshots.filter(({ reads }) => reads.jobs.failure !== null)).toEqual([]);
+    expect(snapshot().reads.jobs.asOf).toBeGreaterThan(Date.now() - 2 * MINUTE);
+    expect(outagesOf(snapshot())?.names).toEqual(['Loki']);
+  });
+
+  it('has the log questions answered between the reads of a slurmrestd that hangs', async () => {
+    const { source, snapshot, snapshots } = openedWith(hang, [BATCH_JOBS]);
+    const { lines, units, told, heard } = pages(source);
+    await pass(10 * MINUTE);
+    for (const { waits, said } of [lines, units]) {
+      expect([...said]).toEqual(['answered']);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(35 * SECOND);
+    }
+    expect(told).toEqual([]);
+    expect(heard).toHaveBeenCalled();
+    expect(snapshots.filter(({ reads }) => reads.audit.failure !== null)).toEqual([]);
+    expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+  });
+
+  it.each<[string, (site: ReturnType<typeof openedWith>) => void, string | typeof LoginRefused]>([
+    [
+      "becomes a viewer's",
+      ({ become }) => become({ user: 'jdoe', role: 'viewer' }),
+      'Your account cannot read Loki.',
+    ],
+    ['is refused', ({ session }) => session.refuse(), LoginRefused],
+  ])('ends what waits for a login that %s, for that reason', async (_, lose, why) => {
+    const site = openedWith(hang, [...OF_LOKI, BATCH_JOBS]);
+    const { source, requests } = site;
+    const heard = vi.fn();
+    source.tailLogs(LOGS, { onLines: heard, onError: heard });
+    const ended = [source.queryLogs(LOGS, never), source.queryLogUnits(never)].map((asking) =>
+      expect(asking).rejects.toThrow(why)
+    );
+    await pass(10 * SECOND);
+    const shared = [...OF_LOKI, BATCH_JOBS];
+    // The jobs are out: every question of Loki waits.
+    expect(requests.filter(({ path }) => shared.includes(path)).map(({ path }) => path)).toEqual([
+      BATCH_JOBS,
+    ]);
+    lose(site);
+    await Promise.all(ended);
+    await pass(5 * MINUTE);
+    expect(requests.filter(({ path }) => shared.includes(path))).toHaveLength(1);
+    expect(heard).not.toHaveBeenCalled();
+  });
 });
 
 describe('what the source cannot do yet', () => {

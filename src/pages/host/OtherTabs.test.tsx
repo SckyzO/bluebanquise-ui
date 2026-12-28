@@ -27,6 +27,7 @@ const WithSource = ({ children }: { children: ReactNode }) => (
 );
 
 const NOW = Date.UTC(2026, 11, 11, 12, 0, 0);
+const ANSWERED: ReadState = { asOf: NOW, failure: null };
 
 const slurmJob: SlurmJob = {
   id: 4821,
@@ -61,7 +62,7 @@ describe('JobsTab', () => {
       <WithSource>
         <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
           <MemoryRouter>
-            <JobsTab input={hostFixture('c001')} jobs={[slurmJob]} />
+            <JobsTab input={hostFixture('c001')} jobs={[slurmJob]} read={ANSWERED} />
           </MemoryRouter>
         </RoleContext>
       </WithSource>
@@ -93,7 +94,7 @@ describe('JobsTab', () => {
   it('says why no job runs: "No job runs on c017.", "It is drained…"', () => {
     render(
       <WithSource>
-        <JobsTab input={hostFixture('c017')} jobs={[]} />
+        <JobsTab input={hostFixture('c017')} jobs={[]} read={ANSWERED} />
       </WithSource>
     );
     expect(screen.getByText('No job runs on c017.')).toBeInTheDocument();
@@ -101,10 +102,24 @@ describe('JobsTab', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('says "It is draining…", not drained, while Slurm still runs jobs on the node', () => {
+    const { detail, ...rest } = hostFixture('c017');
+    const host = { ...detail.host, draining: true };
+    render(
+      <WithSource>
+        <JobsTab input={{ ...rest, detail: { ...detail, host } }} jobs={[]} read={ANSWERED} />
+      </WithSource>
+    );
+    // Slurm says that jobs still run on it.
+    expect(screen.getByText('No job listed on c017.')).toBeInTheDocument();
+    expect(screen.getByText('It is draining: no new job starts.')).toBeInTheDocument();
+    expect(screen.queryByText(/drained/)).toBeNull();
+  });
+
   it("says io01's sentence, as the card does: not a Slurm node", () => {
     render(
       <WithSource>
-        <JobsTab input={hostFixture('io01')} jobs={[]} />
+        <JobsTab input={hostFixture('io01')} jobs={[]} read={ANSWERED} />
       </WithSource>
     );
     expect(screen.getByText('No job runs on io01.')).toBeInTheDocument();
@@ -114,7 +129,7 @@ describe('JobsTab', () => {
   it('says "No data yet from Slurm", as the card does, when Slurm never answered', () => {
     render(
       <WithSource>
-        <JobsTab input={hostFixture('never-slurm')} jobs={[]} />
+        <JobsTab input={hostFixture('never-slurm')} jobs={[]} read={ANSWERED} />
       </WithSource>
     );
     expect(screen.getByText('No data yet from Slurm')).toBeInTheDocument();

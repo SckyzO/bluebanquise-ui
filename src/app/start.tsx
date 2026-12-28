@@ -15,7 +15,7 @@ import type { Mode } from './mode';
 import { loadPreferences } from './preferences';
 import { routes } from './routes';
 import { LOGIN_REFUSED, LoginRefused } from './session';
-import { MissingContext, ToolsContext } from './site';
+import { ToolsContext } from './site';
 import type { Started } from './started';
 import { StartScreen } from './StartScreen';
 import { timeZoneOf } from './time';
@@ -92,13 +92,11 @@ export async function start(
   const app = (
     <DataSourceProvider source={started.source}>
       <DirectorProvider director={started.director}>
-        <MissingContext value={started.missing}>
-          <ToolsContext value={started.tools}>
-            <LogOutContext value={logOut}>
-              <App router={router} loaded={page} session={session} />
-            </LogOutContext>
-          </ToolsContext>
-        </MissingContext>
+        <ToolsContext value={started.tools}>
+          <LogOutContext value={logOut}>
+            <App router={router} loaded={page} session={session} />
+          </LogOutContext>
+        </ToolsContext>
       </DirectorProvider>
     </DataSourceProvider>
   );
