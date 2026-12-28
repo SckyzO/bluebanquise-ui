@@ -363,6 +363,8 @@ export const NOT_STARTED = 'Not started before its end';
 export interface PassFacts {
   failed: number; passed: number; notChecked: readonly string[]; latched: boolean;
   events: Parameters<typeof uncheckedErrors>[0]['events'] | null;
+  /** Why Slurm holds the node out, without what Slurm adds to it. Empty when it is neither drained nor down. */
+  slurmReason: string;
   outSince: readonly (number | null)[]; now: number;
 }
 /** `PlanNode.passes`; null when only the events, not read yet, can tell. */
@@ -377,14 +379,14 @@ export interface SilenceLinkOperations { linkSilence }
 
 - [ ] **Step 1: Write the failing tests:**
   - `nextMove`: a drain 14 minutes late runs, 15 too, 16 waits, with its `dueAt`; the same for a start whose drain ran; an end runs at any lateness, and gives it; a scheduled or waiting plan whose end has passed expires; a plan that returns has no move. A start due at 04:00 whose drain ended at 04:40 runs at 04:54 and waits at 04:56;
-  - `passes`, a row each: nothing failed and one passed is true; one failed, a latched error, or nothing passed is false; a probe not checked with the events not read is null, with an error of this outage that names it false, with events that do not concern it true; with nothing left unchecked, the events are not needed;
+  - `passes`, a row each: nothing failed and one passed is true; one failed, a latched error, or nothing passed is false; a probe not checked with the events not read is null, with an error of this outage that names it false, with events that do not concern it true; with nothing left unchecked, the events are not needed. A node that Supervision drained for the probe not checked is false, with no event that names it, and with the events not read;
   - `startRefusal`: null for `waiting` only, else `Plan p-3 is scheduled: only a waiting plan can be started.`; `cancelRefusal` takes `scheduled` and `waiting`, and says `only a scheduled or waiting plan can be cancelled.`;
   - `startedNow` moves the drain only when it has not run;
   - "a node that Slurm lost, or that rebooted": with the plan's reason followed by ` : Not responding`, then by ` : Not responding : reboot complete`, the node is still the plan's in `stepTargets` and `toResume`. `[bbui] <reason> (plan p-30, alice)` is not that of p-3;
   - `planOverlap` counts a waiting plan; the board keeps one whose end is 8 days old;
   - the contract, for both suites that run it: Start now is refused unless waiting; a plan that was missed is `waiting`, starts, and can be cancelled; its entry is `start now`, by the user.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/store/plans.test.ts`, then `src/sim/store.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `passes` is the rule that #122 M2 has put in `src/sim/planner.ts` (`passes`, `awaitsCheck`), moved here in a commit of its own; the planner calls it. `drainedByPlan` compares as "Read before writing" says, and the simulator no longer calls `ownReason` for it. In `planner.ts`, `startPlan(w, id, user)`, and `missPlan(w, id)`, which puts a plan in `waiting` as the worker would, for the harness and the Director. The label is `Not started`.
+- [ ] **Step 3: Implement.** `passes` is the rule that #122 M2 has put in `src/sim/planner.ts` (`passes`, `awaitsCheck`), moved here in a commit of its own; the planner calls it. `drainedByPlan` compares as "Read before writing" says, and the simulator no longer calls `ownReason` for it. `ownReason` (`src/data/normalize/slurmNodes.ts`) takes off ` : Not responding` alone: one function gives both the reason without what Slurm added, ` : reboot complete` included. `whyOf` dates a drain with it, so the change has tests of its own there. In `planner.ts`, `startPlan(w, id, user)`, and `missPlan(w, id)`, which puts a plan in `waiting` as the worker would, for the harness and the Director. The label is `Not started`.
 - [ ] **Step 4: Run** the same, `src/sim/planner.test.ts` and `make test-e2e`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(store): a plan that was missed waits for a person`.
 
@@ -474,6 +476,8 @@ export function createPlanStep(deps: { lease: Lease; repository: Repository; pac
 `readNodes` asks `slurm/api/hosts`, `slurm/api/jobs` and, for each host, `supervision/api/hosts/<host>`, 8 at a time. It is `silent` while Slurm's `as_of` is not later than `plan.slurmUntil`. `PlanNode.passes` is the shared `passes` (Task 8), on `fromSupervisionHost`; for a host with a probe not checked, it also asks `supervision/api/hosts/<host>/events`. With no answer there, the host is in `silent`: it never passes on events that were not read. With a 404 of the pack, it does not pass.
 
 **A pack that is not installed is not a silent one.** Apache answers its paths with a 404, for ever. `readNodes` asks nothing of a pack that `seen.snapshot` gives as not installed (Task 5, two rounds): without Slurm, no host is a Slurm node; without Supervision, none is in maintenance. No step opens before the first round, nor while a pack's first 404 waits for the second.
+
+**A pack that goes while a plan needs it is a silent one.** A role that runs again can take Slurm's Apache configuration away for a few rounds: the return would count the drained nodes as back, and forget them. So Slurm not installed is silent for a plan with a node in `drained`, and Supervision for one with a node in `maintained`. `drained` and `maintained` are written when a step closes, so a step that has sent a call to the pack counts too.
 
 Every step goes through the same four moves, one plan at a time. The nodes are read first: while the packs are silent, no step opens.
 
@@ -596,6 +600,16 @@ No code, no pull request. One HTML file at 2560x1440, dark and light, approved b
 - **The worker does not run:** what Planned says when `/status` has a fault or no leader.
 - **The Director:** the step that shows all this in the demo.
 
+The maintainer approved it on 2026-12-28:
+
+- **Now:** a banner above the counters, not a row of the table. The rows of Now are nodes with a problem, and a filter can hide a row. The same banner is in Planned. It names the plan, its nodes, who intervenes, when it was due and its end, with "Open the plan" and "Start now…". On a phone, the buttons go under the text.
+- **Planned:** the calendar shows the plan in red, whatever its kind, with a title that starts with "Not started: ". The list below md has a red "Not started" badge.
+- **Start now…** asks for a confirmation, from the banner as from the panel. It names the nodes and the time left before the end, which does not move, and asks for no reason.
+- **The panel** says why the plan did not start, above its details, with "Cancel…" and "Start now…" below.
+- **The Overview's tile** "Planned, next 7 days" turns amber and says "not started: …".
+- **The worker does not run:** a red banner in Planned, "BBUI does not run the plans at the moment", with the reason. It comes before the banners of the plans.
+- **The Director** has a scenario of two steps, "A plan that did not start": the plan waits, then the presenter starts it.
+
 ## S5c: the pages
 
 This part is planned to the task. The tests on the looks are written from the approved mockup, which wins over the lines below.
@@ -616,7 +630,7 @@ This part is planned to the task. The tests on the looks are written from the ap
 
 **Files:** `src/pages/operations/{planned,params,issues}.ts`, `src/pages/operations/{PlannedTab,PlanPanel,NowTab}.tsx`, `src/pages/overview/OperationsTiles.tsx`, `src/sim/director.ts`, `tests/e2e/operations.spec.ts`, and the unit tests beside them.
 
-- [ ] **Step 1: Write the failing tests:** `upcomingPlans` has a waiting plan whatever its start; the panel offers Start now and Cancel on one, and End now on a running one; a viewer sees the plan and neither button; Now shows it, and no longer once it has started; `PlanPanel` sends through `useStoreQueue`, so two different writes both leave, one after the other; the Director's step gives a plan that waits.
+- [ ] **Step 1: Write the failing tests:** `upcomingPlans` has a waiting plan whatever its start; the panel offers Start now and Cancel on one, and End now on a running one; a viewer sees the plan and neither button; Now shows it, and no longer once it has started; `PlanPanel` sends through `useStoreQueue`, so two different writes both leave, one after the other; the Director's step gives a plan that waits. The mockup shows a plan whose nodes nobody has touched. When the drain ran and the start was missed, the banner and the panel say that the nodes are drained, not that nothing has changed on them, and the confirmation speaks of the maintenance alone. For a Drain only plan, it speaks of the drain alone.
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement. Step 4: Run** the same, then `make test-e2e`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(operations): show a plan that did not start`.
 
