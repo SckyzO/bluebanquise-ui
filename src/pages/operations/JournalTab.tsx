@@ -1,8 +1,6 @@
 import {
-  Avatar,
   Badge,
   Button,
-  DataTable,
   EmptyState,
   Input,
   Link,
@@ -11,15 +9,16 @@ import {
   Select,
   Tag,
   type ColumnDef,
-  type DataTableProps,
 } from '@sckyzo/cosmos-react';
 import { Lock } from 'lucide-react';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useRole } from '../../app/role';
 import { usePartState } from '../../app/site';
-import { formatDayTime, formatFull, formatWhen, useTimeZone } from '../../app/time';
+import { formatDayTime, formatWhen, useTimeZone } from '../../app/time';
 import { RefreshError } from '../../components/RefreshError';
+import { AppTable, type AppTableProps } from '../../components/table/AppTable';
+import { Moment, Person } from '../../components/table/cells';
 import { useRemoveText } from '../../components/useRemoveText';
 import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
@@ -228,6 +227,8 @@ function JournalBody() {
         rows={answer?.entries ?? []}
         rowCount={answer?.total ?? 0}
         pageSize={PAGE_SIZE}
+        // The rows are one page of what the store has: the table cannot tell by them.
+        pagination={(answer?.total ?? 0) > PAGE_SIZE}
         page={page}
         onPageChange={(p) => setChosen({ key: filterKey, page: p })}
         loading={loading}
@@ -248,35 +249,32 @@ function JournalBody() {
   );
 }
 
-// The Journal's columns, its times in `timeZone`.
-function journalColumns(timeZone: string | undefined): ColumnDef<JournalEntry>[] {
-  return [
-    {
-      key: 'at',
-      label: 'When',
-      width: '12rem',
-      render: (e) => <span className="whitespace-nowrap">{formatFull(e.at, timeZone)}</span>,
-    },
-    {
-      key: 'kind',
-      label: 'Kind',
-      width: '8rem',
-      render: (e) => <Badge>{badgeOf(e.kind, e.action)}</Badge>,
-    },
-    {
-      key: 'what',
-      label: 'What',
-      minWidth: '14rem',
-      render: (e) => <What entry={e} />,
-    },
-    {
-      key: 'by',
-      label: 'Who',
-      width: '9rem',
-      render: (e) => <Author by={e.by} />,
-    },
-  ];
-}
+const COLUMNS: ColumnDef<JournalEntry>[] = [
+  {
+    key: 'at',
+    label: 'When',
+    width: '9.25rem',
+    render: (e) => <When at={e.at} />,
+  },
+  {
+    key: 'kind',
+    label: 'Kind',
+    width: '8rem',
+    render: (e) => <Badge>{badgeOf(e.kind, e.action)}</Badge>,
+  },
+  {
+    key: 'what',
+    label: 'What',
+    minWidth: '14rem',
+    render: (e) => <What entry={e} />,
+  },
+  {
+    key: 'by',
+    label: 'Who',
+    width: '9rem',
+    render: (e) => <Person user={e.by} />,
+  },
+];
 
 const moreColumn = (more: (entry: JournalEntry) => ReactNode): ColumnDef<JournalEntry> => ({
   key: 'more',
@@ -286,14 +284,14 @@ const moreColumn = (more: (entry: JournalEntry) => ReactNode): ColumnDef<Journal
   render: more,
 });
 
-// The plan panel's columns, to fit a drawer: no Kind (a plan's entries are all plan entries), a
-// short time, and who wrote it under what they wrote.
+// The plan panel's columns, to fit a drawer: no Kind (a plan's entries are all plan entries), and
+// who wrote it under what they wrote.
 const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
   {
     key: 'at',
     label: 'When',
-    width: '9.5rem',
-    render: (e) => <ShortWhen at={e.at} />,
+    width: '9.25rem',
+    render: (e) => <When at={e.at} />,
   },
   {
     key: 'what',
@@ -302,7 +300,7 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
       <span className="flex flex-col items-start gap-1">
         <What entry={e} />
         <span className="text-xs text-(--color-text-secondary)">
-          <Author by={e.by} />
+          <Person user={e.by} />
         </span>
       </span>
     ),
@@ -310,57 +308,68 @@ const COMPACT_COLUMNS: ColumnDef<JournalEntry>[] = [
 ];
 
 /**
- * The Journal's table, in the Times zone: the tab's, and with `compact` a plan's entries in the
- * plan panel, as cards on a phone. The rows, the paging and the empty state are the caller's. An
+ * The Journal's table: the tab's, and with `compact` a plan's entries in the plan panel. The rows, the paging and the empty state are the caller's. An
  * `error` beside rows is a refresh that failed: it is said above them, where the table would put it
- * in their place. `more` draws the "…" of an entry, in a last column whose name is only heard.
+ * in their place. `more` draws the "…" of an entry, in a last column whose name is only heard, or
+ * at the end of its card.
  */
 export function JournalTable({
   compact = false,
   error = null,
   more,
   ...props
-}: Omit<DataTableProps<JournalEntry>, 'columns' | 'rowKey'> & {
+}: Omit<AppTableProps<JournalEntry>, 'columns' | 'rowKey' | 'place' | 'phone'> & {
   compact?: boolean;
   more?: (entry: JournalEntry) => ReactNode;
 }) {
+  const now = useSnapshot(selectMinute);
   const timeZone = useTimeZone();
-  const columns = useMemo(
-    () => (compact ? COMPACT_COLUMNS : journalColumns(timeZone)),
-    [compact, timeZone]
+  const { user } = useRole();
+  const columns = useMemo(() => {
+    const shown = compact ? COMPACT_COLUMNS : COLUMNS;
+    return more === undefined ? shown : [...shown, moreColumn(more)];
+  }, [compact, more]);
+  // The text wraps, whole: no other page has it.
+  const phone = useCallback(
+    (e: JournalEntry) => ({
+      first: (
+        <>
+          <What entry={e} />
+          {more?.(e)}
+        </>
+      ),
+      wraps: true,
+      second: [
+        formatWhen(e.at, now, timeZone),
+        ...(compact ? [] : [badgeOf(e.kind, e.action)]),
+        e.by === user ? 'you' : e.by,
+      ].join(' · '),
+    }),
+    [compact, more, now, timeZone, user]
   );
   const hasRows = props.rows.length > 0;
   return (
     <>
       <RefreshError error={hasRows ? error : null} />
-      <DataTable
-        mobileLayout={compact ? 'cards' : undefined}
+      <AppTable
         {...props}
+        place={compact ? 'card' : 'page'}
         error={hasRows ? null : error}
-        columns={more === undefined ? columns : [...columns, moreColumn(more)]}
-        rowKey={(e) => e.id}
+        columns={columns}
+        phone={phone}
+        rowKey={idOf}
       />
     </>
   );
 }
 
-function Author({ by }: { by: string }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Avatar name={by} size="xs" />
-      {by}
-    </span>
-  );
+// With no year: the entries are all past, so a date reads as its latest occurrence, and its title
+// has the year.
+function When({ at }: { at: number }) {
+  return <Moment at={at} now={useSnapshot(selectMinute)} />;
 }
 
-// "09:12" today, "9 Dec 09:12" before, with no year, to fit the panel. A plan can be made weeks
-// ahead, so its entries can be weeks apart; they are all past, so a date reads as its latest
-// occurrence, and the panel's Created field gives the year.
-function ShortWhen({ at }: { at: number }) {
-  const now = useSnapshot(selectMinute);
-  const timeZone = useTimeZone();
-  return <span className="whitespace-nowrap">{formatWhen(at, now, timeZone)}</span>;
-}
+const idOf = (entry: JournalEntry) => entry.id;
 
 // A node on its own opens its Journal, where its notes, logbook entries and events are kept;
 // a set opens the Hosts page on it. An action on no host has no link.

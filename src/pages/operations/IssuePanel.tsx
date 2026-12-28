@@ -5,15 +5,7 @@
 // beside it. A viewer reads states and names only (spec §12): the public titles, the nodes as text,
 // no thread, and every action disabled. An action the source cannot do is absent, and so are the
 // thread and who is on the nodes without a store.
-import {
-  Avatar,
-  Button,
-  DataTable,
-  Drawer,
-  EmptyState,
-  Link,
-  type ColumnDef,
-} from '@sckyzo/cosmos-react';
+import { Button, Drawer, EmptyState, Link, type ColumnDef } from '@sckyzo/cosmos-react';
 import {
   useCallback,
   useEffect,
@@ -37,7 +29,8 @@ import {
 } from '../../components/actions/NodeActionDialogs';
 import { NodeMenus } from '../../components/actions/NodeMenus';
 import type { SendKey, SentAction } from '../../components/actions/useBatches';
-import { Nothing } from '../../components/table/cells';
+import { AppTable } from '../../components/table/AppTable';
+import { NodeSet, Nothing, Person } from '../../components/table/cells';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
 import { jobsOnHosts } from '../../data/jobsOnHosts';
@@ -114,6 +107,16 @@ function itemLine(
 function backLine(back: BackRow, now: number, timeZone: string | undefined): string {
   const out = back.outSince === null ? '' : `, out ${formatDuration(back.at - back.outSince)}`;
   return `Back in production at ${formatWhen(back.at, now, timeZone)} by ${back.by}${out}`;
+}
+
+/** A node's state in Slurm, or that Slurm does not have it. */
+function SlurmState({ host, snapshot }: { host: Host; snapshot: Snapshot }) {
+  const state = shownSlurmState(host, snapshot.reads.slurmSummary.asOf !== null);
+  return state === 'none' ? (
+    <span className={MUTED}>Not a Slurm node</span>
+  ) : (
+    <NodeStateBadge layer="slurm" state={state} />
+  );
 }
 
 /** "On the 4 checked nodes: c[301-304].", which the controls act on. */
@@ -218,16 +221,7 @@ function IssueNodes({
         label: 'Node',
         width: '5rem',
         pin: 'start',
-        mobile: 'title',
-        // Host pages are operators' (spec §12): a viewer reads the name.
-        render: (h) =>
-          canRead ? (
-            <Link href={`/hosts/${h.name}`} className="font-mono">
-              {h.name}
-            </Link>
-          ) : (
-            <span className="font-mono">{h.name}</span>
-          ),
+        render: (h) => <NodeSet hosts={[h.name]} />,
       },
       ...(item === null
         ? []
@@ -253,14 +247,7 @@ function IssueNodes({
               key: 'slurm',
               label: 'Slurm',
               width: '9rem',
-              render: (h: Host) => {
-                const state = shownSlurmState(h, snapshot.reads.slurmSummary.asOf !== null);
-                return state === 'none' ? (
-                  <span className={MUTED}>Not a Slurm node</span>
-                ) : (
-                  <NodeStateBadge layer="slurm" state={state} />
-                );
-              },
+              render: (h: Host) => <SlurmState host={h} snapshot={snapshot} />,
             },
           ]
         : []),
@@ -295,18 +282,8 @@ function IssueNodes({
               width: '7.5rem',
               render: (h: Host) => {
                 const by = board.claimByHost.get(h.name)?.by;
-                if (by === undefined && awaited) return <Nothing word="unknown" />;
-                if (by === undefined) return <span className={MUTED}>nobody</span>;
-                const name = by === board.me.user ? 'you' : by;
-                // A long name holds on its line: hovered, it reads whole.
-                return (
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Avatar name={by} size="xs" />
-                    <span className="truncate" title={name}>
-                      {name}
-                    </span>
-                  </span>
-                );
+                if (by !== undefined) return <Person user={by} />;
+                return awaited ? <Nothing word="unknown" /> : <span className={MUTED}>nobody</span>;
               },
             },
           ]
@@ -314,6 +291,26 @@ function IssueNodes({
     ],
     [canRead, can.store, awaited, item, steps, now, jobs, snapshot, board]
   );
+  // The card of a node opens nothing: its name stays a link.
+  const phone = (h: Host) => {
+    const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
+    const count = snapshot.reads.jobs.asOf === null ? null : (jobs.get(h.name) ?? 0);
+    const by = board.claimByHost.get(h.name)?.by ?? (awaited ? null : 'nobody');
+    const second = [
+      cause?.text ?? null,
+      count === null ? null : `${count} job${count === 1 ? '' : 's'}`,
+      can.store ? (by === board.me.user ? 'you' : by) : null,
+    ].filter((fact) => fact !== null);
+    return {
+      first: (
+        <>
+          <NodeSet hosts={[h.name]} />
+          {hasSlurm(snapshot) && <SlurmState host={h} snapshot={snapshot} />}
+        </>
+      ),
+      second: second.length > 0 ? second.join(' · ') : null,
+    };
+  };
   // In inventory order, as the item lists them.
   const held = new Set(hosts);
   const rows = snapshot.hosts.filter((h) => held.has(h.name));
@@ -322,17 +319,16 @@ function IssueNodes({
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Nodes</h3>
-      <DataTable
+      <AppTable
+        place="card"
         aria-label="Nodes"
         rows={rows}
         columns={columns}
+        phone={phone}
         rowKey={(h) => h.name}
         selectable={selectable}
         selection={selection}
         onSelectionChange={(kept) => onUncheck(new Set(hosts.filter((name) => !kept.has(name))))}
-        card={false}
-        density="compact"
-        mobileLayout="cards"
         // An item is a rack or a storm group at most: every node is on one page.
         pagination={false}
       />

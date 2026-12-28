@@ -12,10 +12,10 @@ import {
 } from '../../components/mapLayers';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import type { AppTableProps } from '../../components/table/AppTable';
-import { Cut, Nothing } from '../../components/table/cells';
+import { Cut, HostName, Nothing } from '../../components/table/cells';
 import { factText, knownFacts } from '../../data/inventoryFacts';
 import type { Host } from '../../data/model';
-import { For, ForAndReason, HostName, Reason } from './hostCells';
+import { For, ForAndReason, Reason } from './hostCells';
 import type { HostReason } from './hostReasons';
 
 const ORDER = [

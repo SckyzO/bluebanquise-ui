@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wholeDetail } from '../../data/fixtures/hosts';
+import { setWindowWidth } from '../../test-window';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { jobOf } from '../../components/actions/fixtures/dialog';
@@ -277,6 +278,22 @@ describe('IssuePanel', () => {
     // An item is a rack at most: every node on one page, and no footer to page it.
     expect(within(panel()).queryByText(/^Showing/)).toBeNull();
     expect(within(panel()).queryByRole('button', { name: 'Next page' })).toBeNull();
+  });
+
+  it('follows the density of Customize', () => {
+    renderAt('/operations?issue=c301');
+    expect(nodesTable(panel()).closest('[data-density]')).toBeNull();
+  });
+
+  it('on a phone, a node is its name and its Slurm state, then its cause, its jobs and who', () => {
+    setWindowWidth(390);
+    renderAt('/operations?issue=c211');
+    const nodes = within(panel('DIMM B2 swap')).getByRole('list', { name: 'Nodes' });
+    const card = nodes.querySelector<HTMLElement>('li[data-row-key="c211"]')!;
+    expect(card).toHaveTextContent(/^c211\s*Drained\s*Step 5: End maintenance · 0 jobs · you$/);
+    expect(within(card).getByRole('link', { name: 'c211' })).toHaveAttribute('href', '/hosts/c211');
+    fireEvent.click(within(card).getByRole('checkbox', { name: 'Select row c211' }));
+    expect(panel('DIMM B2 swap')).toHaveTextContent('On the checked node: c212.');
   });
 
   it('a node that leaves the item leaves the selection; one that joins starts checked', () => {
