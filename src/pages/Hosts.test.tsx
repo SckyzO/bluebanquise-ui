@@ -668,7 +668,8 @@ describe('the Supervision and Slurm columns', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Drained' }));
     const cells = cellsOf('Slurm');
     expect(cells.length).toBeGreaterThan(0);
-    expect(new Set(cells)).toEqual(new Set(['Drained']));
+    // c212 is powered off as well.
+    expect(new Set(cells)).toEqual(new Set(['Drained', 'Drained not responding']));
   });
 
   it('"Not a Slurm node" keeps the hosts without Slurm', () => {

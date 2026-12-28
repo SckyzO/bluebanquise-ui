@@ -212,6 +212,18 @@ describe('before the board of the store has answered', () => {
     expect(row.lastUpdate).toMatchObject({ kind: 'entry', by: 'jdoe', label: 'Drain' });
   });
 
+  it('leaves out a drain whose time Slurm wrote over when it lost the node', () => {
+    const host = makeHost('c001', {
+      slurm: 'drain',
+      notResponding: true,
+      slurmReason: '[jdoe] flapping',
+    });
+    const snapshot = makeSnapshot({ hosts: [host], reads: inputWith().snapshot.reads });
+    const [row] = stagesOf(inputWith({ items: [makeItem()], snapshot })).rows;
+    // The store may have a newer one: nothing says that there is none.
+    expect(row.lastUpdate).toEqual({ kind: 'unknown' });
+  });
+
   it('changes nothing on a source without a store, whose board is never asked for', () => {
     const details = new Map<string, HostDetail>([['c220', { ...known.detail, store: null }]]);
     const without = stagesOf(inputWith({ can: CAN_NOTHING, details }));

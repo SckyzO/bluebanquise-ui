@@ -262,6 +262,7 @@ export const SITUATIONS: Situation<Client>[] = [
       prepare: async (c) => {
         await reset();
         await drainThenResume(c);
+        await says(c, 'c002', 'idle*');
       },
     },
     cases: [
@@ -337,6 +338,7 @@ export const SITUATIONS: Situation<Client>[] = [
         await reset();
         await send(c, 'c002', drain('why'));
         await power('c002', 'off');
+        await says(c, 'c002', 'drained*');
       },
     },
     cases: reads(),

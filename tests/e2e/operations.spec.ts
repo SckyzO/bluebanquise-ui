@@ -355,6 +355,7 @@ test.describe('Planned', () => {
   test('the Director plays its planned maintenance: Follow opens each view, and c[065-068] end in Back today', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     // On Operations already: each step is a view of it, which Follow opens all the same.
     await page.goto('/operations?director=1');
     const director = page.getByRole('region', { name: 'Director' });
@@ -393,8 +394,9 @@ test.describe('Planned', () => {
     await next.click();
     await expect(page).toHaveURL(/\/operations\?stage=back$/);
     await expect(steps.nth(3)).toHaveAttribute('aria-current', 'step');
-    // Every probe passed: the plan brought the four back, on its record.
-    await expect(rowOf('c[065-068]')).toBeVisible();
+    // Every probe passed: the plan brought the four back, on its record. Resumed, they are back
+    // once their slurmd has registered, 10 s later.
+    await expect(rowOf('c[065-068]')).toBeVisible({ timeout: 20_000 });
   });
 
   test('at 390 px, Planned lists the next 7 days and does not scroll sideways', async ({

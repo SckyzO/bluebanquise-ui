@@ -10,9 +10,10 @@ import { counts, seconds, summary } from './common';
 // node that does not respond.
 function sinfoState(w: World, h: SimHost): string {
   const node = h.slurm!;
-  const state = slurmState(node);
-  if (state === 'drain') return node.jobs.length > 0 ? 'draining' : 'drained';
-  const word = { down: 'down', idle: 'idle', alloc: 'allocated', mix: 'mixed' }[state];
+  const drain = node.jobs.length > 0 ? 'draining' : 'drained';
+  const word = { drain, down: 'down', idle: 'idle', alloc: 'allocated', mix: 'mixed' }[
+    slurmState(node)
+  ];
   return notResponding(w, h) ? `${word}*` : word;
 }
 

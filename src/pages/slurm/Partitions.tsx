@@ -89,7 +89,7 @@ const countOf = (r: PartitionRow, state: string) =>
   r.states.find((e) => e.key === state)?.count ?? 0;
 
 // The states of the table in the order of its columns, what works first, each as wide as its name
-// with the arrow of its sort.
+// with the arrow of its sort. The bar alone has the resuming nodes, which are few, and not for long.
 const STATE_COLUMNS = [
   ['alloc', '7.5rem'],
   ['mix', '6.25rem'],
@@ -137,9 +137,9 @@ const columnsFor = (lookOf: (id: string) => MarkStyle): ColumnDef<PartitionRow>[
   ...STATE_COLUMNS.map(stateColumn),
 ];
 
-/** "64 nodes, 1 drained, 2 down": how many there are, then those that do not work. */
+/** "64 nodes, 1 resuming, 1 drained, 2 down": how many there are, then those that do not work. */
 function nodesText(r: PartitionRow): string {
-  const out = (['drain', 'down'] as const)
+  const out = (['resuming', 'drain', 'down'] as const)
     .filter((state) => countOf(r, state) > 0)
     .map((state) => `${countOf(r, state)} ${badgeLabel('slurm', state).toLowerCase()}`);
   return [`${r.nodes} ${r.nodes === 1 ? 'node' : 'nodes'}`, ...out].join(', ');

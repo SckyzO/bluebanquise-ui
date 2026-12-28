@@ -42,6 +42,7 @@ const BLUEBANQUISE: Record<Layer, Record<string, MarkStyle>> = {
     idle: look('success', 'hollow', 'square'),
     mix: look('teal', 'half', 'square'),
     alloc: look('violet', 'solid', 'square'),
+    resuming: look('warning', 'hollow', 'circle'),
     drain: look('warning', 'hatched', 'square'),
     down: look('danger', 'solid', 'diamond'),
     unknown: look('neutral', 'solid', 'circle'),

@@ -75,14 +75,21 @@ describe('power off', () => {
     expect(consoleOf(w, 'g042')).toEqual(before);
   });
 
-  it('keeps the drain of a node that is drained', () => {
+  it('keeps the drain of a node that is drained, which no longer responds', () => {
     const w = createWorld(NOW);
     power(w, ['c098'], 'off', 'jdoe');
     run(w);
     expect(host(w, 'c098').slurm).toMatchObject({
       drain: true,
-      down: false,
-      reason: '[mlefevre] IB link flapping, investigating',
+      down: true,
+      reason: '[mlefevre] IB link flapping, investigating : Not responding',
+    });
+    expect(slurmState(host(w, 'c098').slurm!)).toBe('drain');
+    expect(hostOf(w, 'c098')).toMatchObject({
+      slurm: 'drain',
+      notResponding: true,
+      slurmReason: '[mlefevre] IB link flapping, investigating',
+      packs: { slurm: 'error' },
     });
   });
 });

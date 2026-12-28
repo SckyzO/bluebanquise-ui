@@ -22,6 +22,7 @@ function node(name: string, over: Partial<Host> = {}): Host {
     power: 'on',
     slurm: 'alloc',
     draining: false,
+    notResponding: false,
     slurmReason: '',
     slurmReasonAt: null,
     partitions: ['batch'],

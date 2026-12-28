@@ -8,8 +8,11 @@ import type { PackState } from './wire';
 /** Power as Operation reads it from the BMC; `bmc` is a BMC that does not answer. */
 export type PowerState = 'on' | 'off' | 'bmc' | 'unknown';
 
-/** Slurm node state; `drain` is drained or draining. */
-export type SlurmState = 'idle' | 'mix' | 'alloc' | 'drain' | 'down';
+/**
+ * Slurm node state; `drain` is drained or draining. `resuming` is a node just resumed whose slurmd has
+ * not answered yet.
+ */
+export type SlurmState = 'idle' | 'mix' | 'alloc' | 'resuming' | 'drain' | 'down';
 
 export type PackId = 'supervision' | 'operation' | 'slurm';
 
@@ -118,9 +121,14 @@ export interface Host {
   slurm: SlurmState | null;
   /** Slurm still runs jobs on the node it drains: true with `slurm: 'drain'` only. */
   draining: boolean;
-  /** Why Slurm keeps the node out of production, as it stores it; empty when it is not. */
+  /** Slurm hears nothing from the node it drains: true with `slurm: 'drain'` only. */
+  notResponding: boolean;
+  /**
+   * Why Slurm keeps the node out of production, as it stores it; empty when it is not. Without what
+   * Slurm adds to the reason of a node it loses.
+   */
   slurmReason: string;
-  /** When Slurm set that reason, null when it does not say. */
+  /** When Slurm set that reason, null when it does not say, or has written another time over it. */
   slurmReasonAt: number | null;
   /** The Slurm partitions the node belongs to, in the order the pack gives them; empty when it is not a Slurm node. */
   partitions: string[];

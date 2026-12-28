@@ -496,6 +496,29 @@ describe('systemStates', () => {
         });
       });
 
+      it('waits for the slurmd of a node just resumed', () => {
+        expect(run(draining({ slurm: 'resuming', draining: false })).slurm).toMatchObject({
+          value: 'Resuming',
+          intent: 'warning',
+          mark: 'resuming',
+          reason: 'Waiting for its slurmd to answer',
+          detail: null,
+        });
+      });
+
+      it('says that Slurm no longer hears the node, after the jobs left', () => {
+        expect(run(draining({ notResponding: true }), [job(1)]).slurm).toMatchObject({
+          value: 'Draining',
+          detail: '1 job still runs · not responding',
+        });
+        expect(run(draining({ draining: false, notResponding: true })).slurm).toMatchObject({
+          value: 'Drained',
+          intent: 'warning',
+          reason: 'By supervision 5 min ago: ssh_check_gpu_nvidia,drift',
+          detail: 'not responding',
+        });
+      });
+
       it('with no author, the reason says Draining too', () => {
         const input = draining({ slurmReason: 'disk' });
         expect(run(input).slurm.reason).toBe('Draining 5 min ago: disk');

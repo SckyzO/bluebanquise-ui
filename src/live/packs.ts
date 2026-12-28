@@ -1,6 +1,7 @@
 // What the reads of the packs and the federator share: how many are out at once, and how long a
 // server is left alone.
 import type { PackId } from '../data/model';
+import { isOnlySilent } from '../data/normalize/summaries';
 import { ReadError } from '../data/readError';
 import type { SummaryV1 } from '../data/wire';
 import type { Clock } from './clock';
@@ -164,3 +165,9 @@ export function hostsChanged(before: SummaryV1, after: SummaryV1): boolean {
     })
   );
 }
+
+const isSilentNode = ({ hosts }: SummaryV1, name: string) => isOnlySilent(hosts[name]?.text ?? '');
+
+/** Whether Slurm no longer hears a node in production, as it does one that was just resumed. */
+export const nodesSilent = (before: SummaryV1, after: SummaryV1): boolean =>
+  Object.keys(after.hosts).some((name) => isSilentNode(after, name) && !isSilentNode(before, name));

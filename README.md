@@ -99,7 +99,7 @@ Every preset tells the states of a layer apart by more than color. `config.json`
 ```
 
 - Layers: `federated`, `supervision`, `power`, `slurm`, `alerts`.
-- States: `federated` and `supervision` have `ok`, `error`, `maintenance`, `unknown`; `power` has `on`, `off`, `bmc`, `unknown`; `slurm` has `idle`, `mix`, `alloc`, `drain`, `down`, `unknown`, `none`; `alerts` has `critical`, `warning`, `none`.
+- States: `federated` and `supervision` have `ok`, `error`, `maintenance`, `unknown`; `power` has `on`, `off`, `bmc`, `unknown`; `slurm` has `idle`, `mix`, `alloc`, `resuming`, `drain`, `down`, `unknown`, `none`; `alerts` has `critical`, `warning`, `none`.
 - A look is `intent` (`success`, `warning`, `danger`, `info`, `neutral`, `teal`, `violet`, `orange`, `pink` or `indigo`), `fill` (`solid`, `hatched`, `half`, `hollow` or `dashed`) and `shape` (`square`, `diamond` or `circle`). Any part left out takes the preset's.
 
 A bad value shows the banner and takes the preset's value for that part. Two states of a layer drawn the same cannot be refused in a deployed file: the banner names them ("nodeMapStyle draws Mixed and Allocated the same.") and the map draws them as written.
@@ -813,6 +813,8 @@ People who know BlueBanquise will check these first, so the simulator follows th
 - Data older than 3 x the pack's refresh period is unknown (gray), never green. When a live site's tab was hidden or its machine slept, the age stops there until the pack answers, refuses, or fails twice in a row, and for 35 seconds on screen at most.
 - The federated state has the priority maintenance > error > unknown > ok. A pack with nothing to say about a host does not count. A pack that does not answer is not used, and the map names it. Supervision is the exception: its hosts turn gray with the age of its data.
 - In Slurm, drained and draining nodes are maintenance, down nodes are error. The Slurm tile of a host's page says Draining while jobs still run on the node, and Drained once the last one ends; the counts, the filters and the map say Drained for both.
+- A drained node that stops answering, as one powered off for a repair, stays Drained, "not responding", with who drained it, why and when. Slurm writes the time of the loss over the one of the drain, so BBUI takes the time of the drain from the jobs of the Slurm pack. With no such job in the list, as for a viewer or a drain sent by hand, it shows no time. The Slurm pack says that the node is in error, so the federated layer does too, or shows a red dot under a maintenance.
+- A node just resumed is Resuming, "Waiting for its slurmd to answer", until its `slurmd` registers again, and Down if it has not after 5 minutes (Slurm's default `SlurmdTimeout`). Slurm says `idle*` of it, as of a node whose `slurmd` is gone: the resume is what tells them apart, and it is read in the jobs of the Slurm pack. So a viewer, or a resume sent by hand, sees Down in the meantime. Its old drain reason, which some versions of Slurm keep, is not shown.
 - A drain reason is stored as `[<user>] <reason>`.
 - A viewer gets the summaries only.
 - A status is never told by color alone. With an editable node map style, the presets keep the rule, an edit that breaks it (two states of a layer that differ by color alone) shows a warning in the style editor (Settings, Node map, or Profile, Node map), and two states drawn the same cannot be saved.

@@ -1,6 +1,9 @@
-// The Slurm nodes of `GET /webui/slurm/api/hosts`: why a node is out of production, and since when.
+// The Slurm nodes of `GET /webui/slurm/api/hosts`: why a node is out of production, and since when,
+// with the jobs of the pack, which know what Slurm has written over.
 import { fromWallClock } from '../day';
-import type { SlurmHosts } from '../wire';
+import type { ActionJob, Host } from '../model';
+import type { SlurmHosts, SummaryV1 } from '../wire';
+import { isDraining, isDrainSilent, isOnlySilent, slurmOf } from './summaries';
 
 const TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/;
 
@@ -27,4 +30,104 @@ export function fromSlurmHosts(
       { reason: n.reason, reasonAt: reasonTime(n.reason_time, timeZone), partitions: n.partitions },
     ])
   );
+}
+
+const NOT_RESPONDING = 'Not responding';
+// Slurm 23.11 and later: what it adds to the reason of a node it loses (set_node_reason,
+// slurmctld/node_mgr.c). It gives the reason a new time as well, and keeps both once the node answers.
+const LOST = ` : ${NOT_RESPONDING}`;
+
+/** The reason somebody gave, without what Slurm adds when it loses the node. */
+export const ownReason = (reason: string): string =>
+  reason.endsWith(LOST) ? reason.slice(0, -LOST.length) : reason;
+
+/** What the jobs of the Slurm pack did to a node. */
+interface Changes {
+  /** The drains that worked, the newest first. The reason is as Slurm stores it. */
+  drains: { reason: string; at: number }[];
+  /** When the node was resumed, null when it never was, or was drained since. */
+  resumedAt: number | null;
+}
+
+export type SlurmChanges = ReadonlyMap<string, Changes>;
+
+const NO_CHANGES: Changes = { drains: [], resumedAt: null };
+
+/**
+ * `actions` are the jobs of the packs, newest first. A resume that still runs counts: a real pack
+ * gives the result of each node at the end of the job only.
+ */
+export function slurmChangesOf(actions: readonly ActionJob[]): SlurmChanges {
+  const changes = new Map<string, Changes>();
+  for (const { pack, action, hosts, by, reason, started, ended, results } of actions) {
+    if (pack !== 'slurm' || (ended === null && action !== 'resume')) continue;
+    const at = ended ?? started;
+    for (const host of hosts) {
+      const worked = results[host]?.ok ?? ended === null;
+      if (!worked) continue;
+      const known = changes.get(host);
+      if (action === 'drain') {
+        const drain = { reason: `[${by}] ${reason}`, at };
+        if (known === undefined) changes.set(host, { drains: [drain], resumedAt: null });
+        else known.drains.push(drain);
+      } else if (action === 'resume' && known === undefined) {
+        changes.set(host, { drains: [], resumedAt: at });
+      }
+    }
+  }
+  return changes;
+}
+
+// slurm.conf SlurmdTimeout, 300 s by default: a node still silent by then is down for Slurm too.
+const RESUMING_MS = 300_000;
+
+/**
+ * Whether a node that does not answer was just resumed: Slurm waits for its slurmd to register, and
+ * says until then that the node is not responding. `asOf` is the time of the data, by the clock that
+ * dates the jobs too.
+ */
+const isResuming = (text: string, asOf: number, { resumedAt }: Changes): boolean =>
+  isOnlySilent(text) && resumedAt !== null && asOf - resumedAt <= RESUMING_MS;
+
+type Listed = { reason: string; reasonAt: number | null };
+type Why = Pick<Host, 'slurmReason' | 'slurmReasonAt'>;
+
+const NO_WHY: Why = { slurmReason: '', slurmReasonAt: null };
+
+/**
+ * Why Slurm keeps the node out, and since when, without what it adds when it loses the node. It
+ * writes the time of the loss over the one of the drain, which the job of that drain still has: with
+ * no such job, no time is better than the wrong one.
+ */
+function whyOf(text: string, { reason, reasonAt }: Listed, { drains }: Changes) {
+  // Slurm keeps the reason of a drain that is over: it is not why a node in production is silent.
+  if (isOnlySilent(text)) return NO_WHY;
+  const own = ownReason(reason);
+  if (own === reason) return { slurmReason: reason, slurmReasonAt: reasonAt };
+  // Drained no more, the node is out since Slurm lost it.
+  if (slurmOf(text) === 'down') return { slurmReason: NOT_RESPONDING, slurmReasonAt: reasonAt };
+  return { slurmReason: own, slurmReasonAt: drains.find((d) => d.reason === own)?.at ?? null };
+}
+
+type SlurmNode = Why & Pick<Host, 'slurm' | 'draining' | 'notResponding'>;
+
+/**
+ * What Slurm says of a node: what the summary has of it, its line in the list, and what the pack's
+ * jobs did to it. A host that the summary does not list is not a Slurm node.
+ */
+export function slurmNodeOf(
+  host: string,
+  said: Pick<SummaryV1['hosts'][string], 'text' | 'as_of'> | undefined,
+  listed: Listed | undefined,
+  changes: SlurmChanges
+): SlurmNode {
+  if (said === undefined) return { slurm: null, draining: false, notResponding: false, ...NO_WHY };
+  const { text } = said;
+  const own = changes.get(host) ?? NO_CHANGES;
+  return {
+    slurm: isResuming(text, said.as_of * 1000, own) ? 'resuming' : slurmOf(text),
+    draining: isDraining(text),
+    notResponding: isDrainSilent(text),
+    ...(listed === undefined ? NO_WHY : whyOf(text, listed, own)),
+  };
 }

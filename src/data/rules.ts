@@ -18,11 +18,14 @@ export function powerPackState(p: PowerState, stale: boolean): PackState {
   return 'ok';
 }
 
-/** Slurm: drained or draining is maintenance, down is error; null for a host that is not a node. */
+/**
+ * Slurm: drained or draining is maintenance, down is error, and so is a node that does not answer yet;
+ * null for a host that is not a node.
+ */
 export function slurmPackState(s: SlurmState | null, stale: boolean): PackState | null {
   if (s === null) return null;
   if (stale) return 'unknown';
-  if (s === 'down') return 'error';
+  if (s === 'down' || s === 'resuming') return 'error';
   if (s === 'drain') return 'maintenance';
   return 'ok';
 }
