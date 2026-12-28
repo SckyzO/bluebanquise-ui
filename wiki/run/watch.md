@@ -49,22 +49,30 @@ groups:
         annotations:
           summary: BBUI does not answer
       - alert: BbuiCannotServe
-        expr: sum by (route) (increase(bbui_http_requests_total{code="503"}[10m])) > 5
+        expr: sum by (route) (increase(bbui_http_requests_total{route!="relay",code="503"}[10m])) > 5
         annotations:
-          summary: BBUI cannot check logins or reach its database
+          summary: BBUI cannot check logins, reach its database or read the host list
       - alert: BbuiInternalErrors
-        expr: sum(increase(bbui_http_requests_total{route!="relay",code="500"}[10m])) > 0
+        expr: |
+          sum(
+            increase(bbui_http_requests_total{route!="relay",code="500"}[10m]) > 0
+            or
+            bbui_http_requests_total{route!="relay",code="500"}
+              unless bbui_http_requests_total{route!="relay",code="500"} offset 10m
+          )
         annotations:
           summary: BBUI has a fault, its log says which
       - alert: BbuiToolSilent
-        expr: sum by (tool) (increase(bbui_relay_requests_total{code=~"502|504"}[10m])) > 5
+        expr: sum by (tool) (increase(bbui_relay_requests_total{code=~"5.."}[10m])) > 5
         annotations:
           summary: 'BBUI gets no good answer from {{ $labels.tool }}'
 ```
 
-The counters start again at zero with BBUI, and a counter is absent until its first request. They only move when somebody asks: with no page open, `BbuiToolSilent` stays quiet. A check that calls `/readyz` every minute also feeds `BbuiCannotServe`.
+A counter is absent until its first request, so `BbuiInternalErrors` also looks for one that was not there 10 minutes ago. After a gap in Prometheus's own data, it can fire for an old fault.
 
-`bbui_store_revision` goes up by one each time somebody changes something: a note, a claim, a repair.
+The counters start again at zero with BBUI. They only move when somebody asks: with no page open, `BbuiToolSilent` stays quiet. A check that calls `/readyz` every minute also feeds `BbuiCannotServe`.
+
+`bbui_store_revision` goes up with each change in the database: a note, a claim, a logbook entry, and also what open pages record by themselves. It can move with nobody writing.
 
 ## The log
 
@@ -77,7 +85,7 @@ The counters start again at zero with BBUI, and a counter is absent until its fi
 | `Can not read WebUI users file …`  | The accounts of this file no longer work                      |
 | `Too many failed logins from …`    | This address is [refused for now](logins.md)                  |
 | `a removed text may still be in …` | A [removal](remove-a-secret.md) is not finished               |
-| `AUDIT …`                          | Someone changed something, or tried to                        |
+| `AUDIT …`                          | Someone changed something, or was refused                     |
 
 An `AUDIT` line says who did what, and never holds the text of a note:
 
@@ -85,7 +93,7 @@ An `AUDIT` line says who did what, and never holds the text of a note:
 AUDIT user="alice" pack="bbui" action="note.add" hosts="c001" result="ok" job="" message="n-1, 17 characters"
 ```
 
-`result` is `ok`, `refused` when the role is too low or the request is not JSON, or `failed` when the database did not save it. The report of when a problem was first seen, which open pages send, has no line.
+`result` is `ok`, `refused` when the role is too low or the request is not JSON, or `failed` when the database did not save it, or did not confirm that it had. A write refused for its content, such as an unknown node, has no line. Nor has what open pages record by themselves.
 
 ## Version
 
@@ -96,5 +104,5 @@ curl -u alice https://mgmt1.example.org/webui/bbui/api/v1/status
 ```
 
 ```text
-{"version":"0.2.0","schema":3,"engine":"sqlite"}
+{"version":"0.3.0","schema":3,"engine":"sqlite"}
 ```

@@ -9,7 +9,7 @@ BBUI's database holds what your team writes: notes, claims, the logbook and the 
 BBUI makes the copy while it runs:
 
 ```bash
-docker exec bbui node /app/dist-server/bbui.js backup /var/lib/bluebanquise-ui/bbui-2026-12-28.db
+docker exec bbui node /app/dist-server/bbui.js backup "/var/lib/bluebanquise-ui/bbui-$(date +%F).db"
 ```
 
 ```text
@@ -46,9 +46,15 @@ docker stop bbui &&
 
 This sets the old database aside, puts the backup in its place and starts BBUI. The `bbui.db-wal` and `bbui.db-shm` files have to move too: left there, SQLite would mix the old changes into the backup.
 
-Each step runs only if the one before it worked. If the block stops halfway, BBUI stays stopped and the old database is still there, in the data directory or in `aside.*`.
+Each step runs only if the one before it worked. If the block stops halfway, **do not start BBUI yet**: it could open the backup, or make a new, empty database. If the `aside.*` directory that the block has just made holds a `bbui.db`, move its files back over those in the data directory:
 
-Then check:
+```bash
+mv -f "$aside"/bbui.db* .
+```
+
+Then `docker start bbui` brings BBUI back as it was, and you can try again.
+
+Once the block has gone through, check:
 
 1. `docker logs --tail 5 bbui` shows a line that ends with `SQLite database at schema 3`, or `moved from schema` if the backup is from an older version. If it says `new SQLite database`, BBUI did not find the file.
 2. The notes are on the pages.
@@ -66,10 +72,11 @@ BBUI's `backup` command is for SQLite only. Use PostgreSQL's own tools, with the
 pg_dump --format=custom --file=bbui.dump 'postgresql://bbui@db.example.org/bbui'
 ```
 
-To restore, stop BBUI, create an empty database that belongs to BBUI's user, and fill it:
+To restore, stop BBUI. Create an empty database that belongs to its user, as an administrator of PostgreSQL, and fill it:
 
 ```bash
+createdb --host=db.example.org --username=postgres --owner=bbui bbui_restored
 pg_restore --no-owner --dbname='postgresql://bbui@db.example.org/bbui_restored' bbui.dump
 ```
 
-Then start BBUI with [the address of that database](../install/database.md).
+Then give BBUI [the address of that database](../install/database.md). If the address is in a file, change the file and run `docker start bbui`. If it is in `BBUI_DATABASE_URL`, remove the container and run a new one.
