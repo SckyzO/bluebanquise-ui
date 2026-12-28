@@ -80,7 +80,7 @@ function NoJobLine({ input, now }: { input: PackInput; now: number }) {
   const { name, slurm } = input.detail.host;
   const why = whyNoJob(input, (t) => formatWhen(t, now, timeZone));
   const text = saysDraining(input)
-    ? `No job listed: ${name} is draining, Slurm sends it none.`
+    ? `No job listed: ${name} is draining, no new job starts.`
     : !isStale(input, 'slurm') && slurm === 'drain'
       ? `No job: ${name} is drained, Slurm sends it none.`
       : why === undefined
