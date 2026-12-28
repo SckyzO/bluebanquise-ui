@@ -285,6 +285,13 @@ describe('IssuePanel', () => {
     expect(nodesTable(panel()).closest('[data-density]')).toBeNull();
   });
 
+  it('has a Node column as wide as its longest name', () => {
+    renderAt('/operations?issue=login3', { world: createWorld(NOW) });
+    // After the checkbox's.
+    const node = nodesTable(screen.getByRole('dialog')).querySelectorAll('col')[1]!;
+    expect(node.style.width).toBe('5.15rem');
+  });
+
   it('on a phone, a node is its name and its Slurm state, then its cause, its jobs and who', () => {
     setWindowWidth(390);
     renderAt('/operations?issue=c211');
