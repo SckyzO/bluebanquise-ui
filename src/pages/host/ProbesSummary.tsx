@@ -14,7 +14,8 @@ import { SECTION_ICONS } from './sections';
 /**
  * A check that did not pass. A failed one: `Critical`, its label and id, the time of the last run
  * at the end, and under them its whole output, as the probe wrote it. One that could not check has
- * the same, with `Not checked` and what its last check found. One that never ran: `Unknown` and the label, with nothing to show.
+ * the same, with `Not checked` and what its last check found. One that never ran: `Unknown` and the
+ * label, with nothing to show.
  */
 function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number; now: number }) {
   const timeZone = useTimeZone();

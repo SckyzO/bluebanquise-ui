@@ -65,6 +65,8 @@ The host's page says what the probe found when it was last checked, for example 
 
 Such a probe holds back a host that is out of production only if it may be what stopped it, or if it failed when it was last checked. The host's page says so.
 
+The host waits until the probe is checked again. If the probe can no longer be checked, correct it in the inventory or take it out, or bring the host back by hand from its Actions menu.
+
 To see one in the demo, choose "Stop Prometheus" in the [Director](demo.md), then "Probe now" on the page of `g042`.
 
 ## A viewer gets the summaries only

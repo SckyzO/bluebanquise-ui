@@ -160,9 +160,10 @@ export type Defer = (ms: number, run: (w: World) => void) => void;
 
 /**
  * Probes a host at `now`; true when no probe failed. One that could not check is no failure: it
- * writes no event, leaves an error as it was, and keeps what its last check found. A failure on a host in maintenance changes nothing
- * but the probe results. Otherwise a failure writes an Error event, only when the error is
- * not latched yet: it stays latched, whatever the next passes say, until someone acknowledges it.
+ * writes no event, leaves an error as it was, and keeps what its last check found. A failure on a
+ * host in maintenance changes nothing but the probe results. Otherwise a failure writes an Error
+ * event, only when the error is not latched yet: it stays latched, whatever the next passes say,
+ * until someone acknowledges it.
  * The on_fail it starts is a world timer, or `defer`'s when a scenario step owns the effect.
  */
 export function probePass(

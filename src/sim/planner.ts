@@ -120,7 +120,8 @@ function sendToSlurm(
 }
 
 // Whether a node waits for a probe that the last pass could not check, for one of its errors or for
-// the failure that its last check found: nothing says that the fault is over. The rule of the host's page.
+// the failure that its last check found: nothing says that the fault is over. The rule of the
+// host's page.
 function awaitsCheck(w: World, h: SimHost): boolean {
   const notChecked = Object.keys(h.sup.notChecked).map((id) => {
     const last = h.sup.lastChecked[id];

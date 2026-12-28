@@ -361,7 +361,7 @@ export function startedNow(plan: StorePlan, now: number): Pick<StorePlan, 'state
 export const NOT_STARTED = 'Not started before its end';
 /** What the last pass of a node says. `events`: Supervision's of the host, null while they are not read. */
 export interface PassFacts {
-  failed: number; passed: number; notChecked: readonly string[]; latched: boolean;
+  failed: number; passed: number; notChecked: readonly Pick<ProbeResult, 'id' | 'lastChecked'>[]; latched: boolean;
   events: Parameters<typeof uncheckedErrors>[0]['events'] | null;
   /** Why Slurm holds the node out, without what Slurm adds to it. Empty when it is neither drained nor down. */
   slurmReason: string;
