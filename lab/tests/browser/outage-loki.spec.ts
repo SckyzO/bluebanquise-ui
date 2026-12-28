@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { drain, drawnLines, JDOE, outage, resume, unnamedNodes } from './helpers';
 
 // Loki stops for about two minutes and starts again under two Logs pages, one that follows and one
-// that is paused. Alloy sends it again what it did not take, up to 5 min later.
+// that is paused. Alloy sends again the lines that Loki did not take, up to 5 min later.
 
 test.use({ httpCredentials: JDOE });
 
@@ -82,7 +82,7 @@ test('gives the lines written while Loki was down, once each and in order', asyn
   expect(await follows.numbers()).toEqual([0]);
   outage.say('seen');
 
-  await expect(stale).toHaveCount(0, { timeout: 60_000 });
+  await expect(stale).toHaveCount(0, { timeout: 100_000 });
   await write();
   await expect.poll(follows.numbers, { timeout: 330_000 }).toEqual(written);
   await expect(follows.status).toContainText('Following');

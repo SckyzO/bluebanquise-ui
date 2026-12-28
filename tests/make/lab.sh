@@ -31,8 +31,9 @@ cat > "$dir/bin/docker" << 'EOF'
 # `down` creates the file: down ends a run (it removes the runner's container), and an up that had
 # created nothing yet goes on and starts the lab after that down. A blocked command also ends once
 # the check's files are gone, so that it never outlives the check.
-# An outage run is a `run` whose last word is `outage` or `outage-loki`. It plays the test: it writes `ready` in
-# LAB_OUTAGE_DIR, waits for `stopped`, writes `seen` and answers FAKE_OUTAGE_STATUS (0 by default).
+# An outage run is a `run` whose last word is `outage` or `outage-loki`. It plays the test: it
+# writes `ready` in LAB_OUTAGE_DIR, waits for `stopped`, writes `seen` and answers
+# FAKE_OUTAGE_STATUS (0 by default).
 # FAKE_BLOCK names the marker it never writes, `ready` or `seen`: it then blocks as above.
 # FAKE_OUTAGE_ENDS names the one before which it ends. A down while it waits for `stopped` ends it as
 # it ends a blocked run.

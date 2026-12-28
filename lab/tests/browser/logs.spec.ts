@@ -116,6 +116,7 @@ test('shows the lines of ten hosts, a unit and a level alone, and opens them in 
   const { expr } = panes.a.queries[0]!;
   expect(/host=~"([^"]*)"/.exec(expr)![1]!.split('|').sort()).toEqual([...names].sort());
   expect(expr).toContain(`app="${unit}"`);
+  expect(/\| level=~"\(\?i\)([^"]*)"/.exec(expr)![1]!.split('|')).toContain(level);
 });
 
 test('shows a line written after the page opened, without a reload', async ({ page }) => {
