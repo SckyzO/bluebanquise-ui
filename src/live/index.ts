@@ -851,13 +851,16 @@ export function createLiveSource({
       asOperator(operator.signal, STORE_NAME, (signal) => store.journal(q, signal), left),
     queryThread: (names, since, left) =>
       asOperator(operator.signal, STORE_NAME, (signal) => store.thread(names, since, signal), left),
-    queryProbeGroups: () =>
-      asOperator(operator.signal, "the groups' probes", async (signal) => {
+    queryProbeGroups() {
+      const { signal: role } = operator;
+      return asOperator(role, "the groups' probes", async () => {
         const { failure } = given.supervision;
         // The routes of a pack that is not installed are not asked.
         if (failure?.kind === 'absent') throw new ReadError('absent', failure.message);
-        return askProbeGroups(signal);
-      }),
+        // Not the signal of this call: the answer is kept for as long as the role lasts.
+        return askProbeGroups(role);
+      });
+    },
     setTimeZone: store.setTimeZone,
     act: ACT,
     store: {

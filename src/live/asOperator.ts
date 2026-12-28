@@ -6,6 +6,7 @@ import { endsWith } from './endsWith';
 /**
  * Runs `ask` for `what` until `left`, the reader's own signal, ends it, or `role`: aborted for as
  * long as the login is not an operator's, with `LoginRefused` once BBUI refuses the login.
+ * The signal that `ask` gets is of this question alone: what is kept after it ends with `role`.
  */
 export async function asOperator<T>(
   role: AbortSignal,

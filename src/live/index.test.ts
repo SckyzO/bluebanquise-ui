@@ -34,6 +34,7 @@ import {
   opened,
   PENDING,
   pending,
+  PROBE_GROUPS,
   QUERY,
   RANGE,
   refuse,
@@ -2365,6 +2366,32 @@ describe('the jobs of Slurm', () => {
     expect(mostOf(SHARED)).toBe(1);
     expect(requests.map(({ path }) => path)).toContain(BATCH_JOBS);
   });
+});
+
+describe('the probe groups', () => {
+  it.each<[string, Answer, string]>([
+    ['groups', () => json({ groups: [] }), 'answered'],
+    ['404', absent, 'Supervision answered HTTP 404.'],
+  ])(
+    'are asked again for another operator, not given the %s of the first',
+    async (_, answer, said) => {
+      const site = opened({ [PROBE_GROUPS]: answer });
+      const { source, asked, become } = site;
+      const ask = () =>
+        source.queryProbeGroups().then(
+          () => 'answered',
+          (error: unknown) => (error as Error).message
+        );
+      become({ user: 'jdoe', role: 'operator' });
+      await pass(SECOND);
+      expect([await ask(), await ask()]).toEqual([said, said]);
+      expect(times(asked, PROBE_GROUPS)).toBe(1);
+      become({ user: 'jdoe', role: 'viewer' });
+      become({ user: 'alice', role: 'operator' });
+      expect(await ask()).toBe(said);
+      expect(times(asked, PROBE_GROUPS)).toBe(2);
+    }
+  );
 });
 
 describe('Loki and slurmrestd, on their one connection', () => {
