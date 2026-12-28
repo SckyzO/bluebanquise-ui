@@ -1,6 +1,6 @@
 // The pictures of the wiki, one test each, in the app's light theme and in its dark one. The pages
-// name them: images/<name>-light.png and images/<name>-dark.png, in wiki/. `readme/` is in git, the
-// README shows it too; `shots/` is not. A picture that goes from this list goes from the folder.
+// name them: images/<name>-light.png and images/<name>-dark.png, in wiki/. `readme/` is
+// for the README too. git ignores both folders. A picture that goes from this list goes from its folder.
 //
 // A view names what a reader must find in its picture (`shows`): the test fails when the page no
 // longer has it on the screen.

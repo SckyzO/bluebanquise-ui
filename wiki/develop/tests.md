@@ -12,16 +12,16 @@ It runs the linter, the format check, the type check, the unit tests, the checks
 
 Merge the latest `main` into your branch, then run what your change calls for. A change to Markdown files alone needs `make check` and `make docs`.
 
-| You changed                                                              | Run                                                                                                             |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Any code                                                                 | `make test-e2e` and `make test-e2e-image`: the pages in a browser, on the development server, then on the image |
-| `server/db/`, `server/store/` or `src/store/`                            | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                      |
-| `lab/`, `server/`, `src/sim/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md)                                                         |
-| The alert rules or the tools' configuration of the lab                   | `make lab-check` and `make lab-test-slow`                                                                       |
-| What the lab's packs answer                                              | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                           |
-| A page of the UI                                                         | `make docs-pictures`, and commit what changes in `wiki/images/readme/`                                          |
-| Code only, and no page must change                                       | `make test-screens`: every pixel, against `main`                                                                |
-| `wiki/`                                                                  | `make docs`, [below](#this-wiki)                                                                                |
+| You changed                                                              | Run                                                                                                                           |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Any code                                                                 | `make test-e2e` and `make test-e2e-image`: the pages in a browser, on the development server, then on the image               |
+| `server/db/`, `server/store/` or `src/store/`                            | `make test-pg`: the database tests on PostgreSQL 15 and 18                                                                    |
+| `lab/`, `server/`, `src/sim/`, `src/live/`, `src/app/` or `src/main.tsx` | `make lab-test`: BBUI in live mode on [the lab](lab.md)                                                                       |
+| The alert rules or the tools' configuration of the lab                   | `make lab-check` and `make lab-test-slow`                                                                                     |
+| What the lab's packs answer                                              | `make lab-packs`: the comparison with [the real packs](real-packs.md)                                                         |
+| A page of the UI                                                         | `make docs-pictures`: each view must still show what its picture is for. Then correct the page of this wiki that describes it |
+| Code only, and no page must change                                       | `make test-screens`: every pixel, against `main`                                                                              |
+| `wiki/`                                                                  | `make docs`, [below](#this-wiki)                                                                                              |
 
 They all need `make build-image` and `make install` once, and none of them needs a free port of yours.
 
@@ -51,7 +51,7 @@ make docs            # the site, in dist-wiki/
 make docs-serve      # the site on http://127.0.0.1:8000, updated as you write
 ```
 
-Only the pictures of `wiki/images/readme/` are in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock.
+The pictures are not in git: run `make docs-pictures` before the first `make docs`. It takes the machine lock.
 
 `make docs` fails on a broken link or a missing picture. `make test-docs`, which `make check` runs, checks what `make docs` cannot see: the links to the wiki from the rest of the repository, the table of variables, the menu and the JSON examples.
 
