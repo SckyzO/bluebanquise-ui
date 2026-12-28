@@ -791,7 +791,7 @@ The guards are fixed by the maintainer and are not settings: the count above 16,
 
 ### 14. Narrow screens, keyboard, times
 
-*Since #176, `2026-12-27-tables-design.md` (sections 2 and 6) sets what a row says on a phone and what changes at 1600 px.*
+*Since #176, `2026-12-27-tables-design.md` (sections 2 and 6) sets what a row says on a phone and what changes with the width of the window.*
 
 - **390 px:** the counters stack (`PipelineStages` does it below `sm`), the filters wrap, the table uses `DataTable`'s cards, the panel and the dialogs take the full width, Planned shows its list. No horizontal scroll.
 - **1280 to 1440 px**, sidebar open: the table has its seven columns. The panel, 45rem wide, covers its right part, and Who and Last update stay readable once it closes.

@@ -1,4 +1,4 @@
-// The widths that change what a table shows: the same three for every table.
+// The widths that change what a table shows: the same for every table.
 import { useSyncExternalStore } from 'react';
 import { usePreferences } from '../../app/preferencesContext';
 
@@ -32,17 +32,29 @@ function widerThan(px: number) {
 const PAST_PHONE = widerThan(640);
 const ROOMY = widerThan(1400);
 const WIDE = widerThan(1600);
+const WIDEST = widerThan(1920);
 
-export function useWindow(): { phone: boolean; wide: boolean; roomy: boolean } {
+export function useWindow(): {
+  phone: boolean;
+  roomy: boolean;
+  wide: boolean;
+  widest: boolean;
+} {
   // Of the paper too: a phone prints a table on A4, and cards on a paper under 640 px.
   const phone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.now);
   const fromPhone = !useSyncExternalStore(PAST_PHONE.subscribe, PAST_PHONE.onScreen);
   const from1400 = useSyncExternalStore(ROOMY.subscribe, ROOMY.onScreen);
   const from1600 = useSyncExternalStore(WIDE.subscribe, WIDE.onScreen);
+  const from1920 = useSyncExternalStore(WIDEST.subscribe, WIDEST.onScreen);
   // The boxed container of Customize caps the app at 1440 px, whatever the window.
   const boxed = usePreferences().appearance.container === 'boxed';
   // A phone's cards have no columns to drop: every one counts, and so does its filter.
-  return { phone, wide: fromPhone || (from1600 && !boxed), roomy: fromPhone || from1400 };
+  return {
+    phone,
+    roomy: fromPhone || from1400,
+    wide: fromPhone || (from1600 && !boxed),
+    widest: fromPhone || (from1920 && !boxed),
+  };
 }
 
 /**
