@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../app/session';
 import { DEFAULT_CONFIG } from '../config';
@@ -95,7 +97,7 @@ const DOWN = 'Loki does not answer.';
 const down = () => Promise.reject<unknown>(new ReadError('down', DOWN));
 
 /**
- * A Loki that holds lines, each with its time in ms, and answers as the real one: from
+ * A Loki that holds lines, each with its time in ms, to the µs, and answers as the real one: from
  * `since` before now, up to now, the newest `limit` lines. `write` adds one, `at` its own time.
  */
 function store() {
@@ -113,7 +115,7 @@ function store() {
         .slice(0, Number(query.limit));
       const result = found.map(({ host, at, text }) => ({
         stream: { job: 'syslog', host },
-        values: [[`${at}000000`, text]] as [string, string][],
+        values: [[`${Math.round(at * 1000)}000`, text]] as [string, string][],
       }));
       return { status: 'success', data: { resultType: 'streams', result } };
     },
@@ -873,8 +875,8 @@ describe('audit', () => {
     const loki = store();
     let answer: (asked: Asked) => unknown = loki.answer;
     const site = setup((q) => answer(q));
-    const read = async () => {
-      const { lines, more } = await site.loki.audit(NEVER);
+    const read = async ({ loki } = site) => {
+      const { lines, more } = await loki.audit(NEVER);
       const texts = lines.data.result.flatMap(({ values }) => values.map(([, text]) => text));
       return { texts: texts.sort(), more };
     };
@@ -886,6 +888,8 @@ describe('audit', () => {
       write: loki.write,
       writeMany,
       read,
+      /** What a page that opens now reads. */
+      opened: () => read(setup((q) => answer(q))),
       sinces: () => site.asked.map(({ query }) => query.since),
       fail: (failing: boolean) => (answer = failing ? down : loki.answer),
     };
@@ -1004,7 +1008,8 @@ describe('audit', () => {
     await pass(30 * SECOND);
     write('after');
     const next = await read();
-    expect(next.texts).toHaveLength(LOG_QUERY_LIMIT + 1);
+    expect(next.texts).toHaveLength(LOG_QUERY_LIMIT);
+    expect(next.texts).toContain('after');
     expect(next.more).toBe(true);
     // The oldest line kept was written 2 h after the start.
     await pass(21 * HOUR - MINUTE);
@@ -1014,7 +1019,7 @@ describe('audit', () => {
     expect(await read()).toEqual({ texts: ['after', 'later'], more: false });
   });
 
-  it('joins a full answer to the lines it reaches', async () => {
+  it('joins a full answer to the lines it reaches, and keeps the newest 1000', async () => {
     const { read, write, writeMany } = audited();
     write('old', START - HOUR);
     write('a', START - SECOND);
@@ -1022,8 +1027,66 @@ describe('audit', () => {
     writeMany(LOG_QUERY_LIMIT - 1, START + SECOND, 'x');
     await pass(30 * SECOND);
     const { texts, more } = await read();
-    expect(texts).toHaveLength(LOG_QUERY_LIMIT + 1);
-    expect(more).toBe(false);
+    expect(texts).toHaveLength(LOG_QUERY_LIMIT);
+    expect(texts).toContain('a');
+    expect(texts).not.toContain('old');
+    expect(more).toBe(true);
+  });
+
+  it('keeps what a page that opens now would read, however the lines came', async () => {
+    const { read, opened, write, writeMany } = audited();
+    writeMany(600, START - HOUR, 'a');
+    expect((await read()).more).toBe(false);
+    writeMany(600, START + SECOND, 'b');
+    await pass(30 * SECOND);
+    const kept = await read();
+    expect(kept.texts).toHaveLength(LOG_QUERY_LIMIT);
+    expect(kept.more).toBe(true);
+    expect(kept).toEqual(await opened());
+    for (const text of ['c', 'd', 'e']) {
+      write(text);
+      // Older than every line kept.
+      write(`late ${text}`, START - 2 * HOUR);
+      write(`late too ${text}`, START - MINUTE - HOUR);
+      await pass(30 * SECOND);
+      expect(await read()).toEqual(await opened());
+    }
+    // The oldest line kept was written an hour before the start.
+    await pass(23 * HOUR - 3 * MINUTE);
+    expect((await read()).more).toBe(true);
+    await pass(3 * MINUTE);
+    expect((await read()).more).toBe(false);
+  });
+
+  it('gives no line cut from the same millisecond as one it keeps', async () => {
+    const { read, opened, write } = audited();
+    const writeEvery2nd = (from: number) => {
+      for (let i = from; i < 1200; i += 2) write(`x${i}`, START - SECOND + i / 1000);
+    };
+    writeEvery2nd(0);
+    expect((await read()).more).toBe(false);
+    writeEvery2nd(1);
+    for (let i = 0; i < 3; i++) {
+      await pass(30 * SECOND);
+      const kept = await read();
+      expect(kept.texts).toHaveLength(LOG_QUERY_LIMIT);
+      expect(kept.more).toBe(true);
+      expect(kept).toEqual(await opened());
+      write(`after ${i}`);
+    }
+  });
+
+  it('says that a full answer may leave out an older line that came late', async () => {
+    const { read, write, writeMany } = audited();
+    write('a', START - SECOND);
+    await read();
+    write('late', START - 2 * SECOND);
+    writeMany(LOG_QUERY_LIMIT - 1, START + SECOND, 'x');
+    await pass(30 * SECOND);
+    const { texts, more } = await read();
+    expect(texts).toContain('a');
+    expect(texts).not.toContain('late');
+    expect(more).toBe(true);
   });
 
   it('says that a full first answer left some out', async () => {
@@ -1063,5 +1126,22 @@ describe('audit', () => {
     await pass(SECOND);
     expect((await read()).texts).toEqual(['a']);
     expect(sinces()).toEqual([FIRST, FIRST]);
+  });
+
+  it("keeps no line once the login is a viewer's, though nobody reads again", async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const { loki, write, lose } = audited();
+    write('a');
+    const kept = new WeakRef((await loki.audit(NEVER)).lines.data.result[0]!);
+    const isKept = async () => {
+      // A WeakRef holds its object until the task ends.
+      await pass(0);
+      collect();
+      return kept.deref() !== undefined;
+    };
+    expect(await isKept()).toBe(true);
+    lose();
+    expect(await isKept()).toBe(false);
   });
 });

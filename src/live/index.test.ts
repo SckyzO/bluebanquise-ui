@@ -2128,6 +2128,24 @@ describe("the packs' actions", () => {
     expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
   });
 
+  it("do not come from an answer in flight when the login becomes a viewer's", async () => {
+    let come = () => {};
+    const { source, snapshot, asked, become } = openedBy('operator', {
+      [AUDIT_LINES]: () =>
+        new Promise((resolve) => {
+          come = () => resolve(json(auditAnswer({ ...drain, at: START - MINUTE })));
+        }),
+    });
+    await pass(5 * SECOND);
+    become({ user: 'jdoe', role: 'viewer' });
+    come();
+    await pass(MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(1);
+    expect(snapshot().events).toEqual([]);
+    expect(snapshot().reads.audit).toEqual({ asOf: null, failure: null });
+    expect(eventsOf(source, 'c018')).toEqual([]);
+  });
+
   it.each<OptionalTool[][]>([[[]], [['slurmrestd']]])(
     'are never asked for on a site with %j alone, nor is anything else of Loki',
     async (tools) => {

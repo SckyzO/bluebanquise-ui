@@ -143,11 +143,11 @@ function tell(listeners: ReadonlySet<() => void>) {
 /**
  * The live site as a DataSource. It reads while someone listens, and Alertmanager alone while the
  * tab is hidden: the notifications come from there. The alert rules have their own listeners, and
- * are read for them alone. The packs' actions are read from Loki for an operator. The lists of a pack are read once its summary has answered, and only for
- * a role that may read them, and so are the routes of a host and its console, while a page watches
- * them. The board of BBUI's store is read for every role, and what the store keeps of the hosts
- * watched is read again when the board says that something was written. A refused login ends
- * everything, until the page loads anew.
+ * are read for them alone. The packs' actions are read from Loki for an operator. The lists of a
+ * pack are read once its summary has answered, and only for a role that may read them, and so are
+ * the routes of a host and its console, while a page watches them. The board of BBUI's store is read
+ * for every role, and what the store keeps of the hosts watched is read again when the board says
+ * that something was written. A refused login ends everything, until the page loads anew.
  */
 export function createLiveSource({
   basePath,

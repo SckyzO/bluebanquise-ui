@@ -35,9 +35,9 @@ type Day = {
   overlap: Overlap;
   /** When the last question left, on the browser's clock. */
   askedAt: number;
-  /** Each in a stream of its own. */
-  lines: { id: string; ts: number; stream: Streams[number] }[];
-  /** The time of the oldest line after a hole: Loki has others, older. */
+  /** The newest `LOG_QUERY_LIMIT`, newest first, each in a stream of its own. */
+  lines: { id: string; ts: number; ns: bigint; stream: Streams[number] }[];
+  /** The time of the oldest line kept when others were left out: Loki may have some, older. */
   holeAt: number;
 };
 
@@ -140,6 +140,8 @@ export function createLoki({
     const goesOn =
       day !== null && day.role === role && day.askedAt <= clock.now() && day.lines.some(isOfToday);
     if (day === null || !goesOn) {
+      // Nothing may read again after it, and the lines are an operator's.
+      if (day?.role !== role) role.addEventListener('abort', () => (day = null), { once: true });
       // Loki may be down and back between two questions, and nothing would say so.
       const overlap = createOverlap(clock, { reachMs: DAY_MS, lateMs: RESEND_MS });
       day = { role, overlap, askedAt: 0, lines: [], holeAt: -Infinity };
@@ -171,16 +173,21 @@ export function createLoki({
           values.map((value) => {
             const one = { stream, values: [value] };
             const [{ id, ts }] = linesOf([one]) as [LogLine];
-            return { id, ts, stream: one };
+            return { id, ts, ns: BigInt(value[0]), stream: one };
           })
         );
-        const { added, more } = round.end([lines]);
-        // The older lines would leave a hole between them and these.
-        if (more) from.holeAt = Math.min(...lines.map(({ ts }) => ts));
-        from.lines = [
-          ...lines.filter(({ id }) => added.has(id)),
-          ...(more ? [] : from.lines),
-        ].filter(isOfToday);
+        round.end([lines]);
+        const known = new Set(from.lines.map(({ id }) => id));
+        const all = [...from.lines, ...lines.filter(({ id }) => !known.has(id))].sort((a, b) =>
+          a.ns === b.ns ? 0 : a.ns < b.ns ? 1 : -1
+        );
+        // As a page that opens now: with a full answer these are its lines, and no hole is among
+        // them.
+        const newest = all.slice(0, LOG_QUERY_LIMIT);
+        if (lines.length >= LOG_QUERY_LIMIT || all.length > LOG_QUERY_LIMIT) {
+          from.holeAt = newest.at(-1)!.ts;
+        }
+        from.lines = newest.filter(isOfToday);
         return {
           lines: {
             status: 'success',
