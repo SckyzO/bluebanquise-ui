@@ -170,11 +170,6 @@ describe('NodeMapStyleSection', () => {
     fireEvent.click(
       within(screen.getByRole('radiogroup', { name: 'Fill' })).getByRole('radio', { name: 'Solid' })
     );
-    fireEvent.click(
-      within(screen.getByRole('radiogroup', { name: 'Color' })).getByRole('radio', {
-        name: 'Violet',
-      })
-    );
     expect(screen.getByRole('status').textContent).toContain('look the same');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     const reason = 'Two node map states look the same: change one of them to save.';
