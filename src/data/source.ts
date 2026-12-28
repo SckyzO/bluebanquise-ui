@@ -165,21 +165,22 @@ export interface StoreActions {
   linkSilence(silenceId: string, hosts: string[]): Promise<void>;
 }
 
-/** What a source does beyond reading. What it cannot serve is absent, whatever the role. */
+/**
+ * What a source does beyond reading, and beyond writing in BBUI's store, which every source has. What
+ * it cannot serve is absent, whatever the role.
+ */
 export interface Can {
   /** The actions on the packs. */
   actions: boolean;
   /** Alertmanager's silences. */
   silences: boolean;
-  /** BBUI's own store: claims, notes, the journal. */
-  store: boolean;
   /** Planned maintenances, and what a maintenance ends by itself. */
   plans: boolean;
   /** Says how Alertmanager routes: its groups, its waits, its receivers. */
   routing: boolean;
 }
 
-/** What an action can need of a source. */
+/** What an action can need of a source; a write to BBUI's store needs nothing of it. */
 export type Need = Exclude<keyof Can, 'plans' | 'routing'>;
 
 /** A question that its asker can give up: it then rejects. The simulator answers at once. */

@@ -338,7 +338,7 @@ describe('Overview', () => {
     expect(screen.getByRole('list', { name: 'Data sources' })).toBeInTheDocument();
   });
 
-  it('shows an operator Activity and Recent actions on a source that only reads', () => {
+  it('shows an operator Activity and Recent actions on a source with no action', () => {
     renderOverview('operator', { ...createSimulatorSource(), can: CAN_NOTHING });
     expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Recent actions' })).toBeInTheDocument();

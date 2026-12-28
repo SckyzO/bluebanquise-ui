@@ -7,19 +7,19 @@ import { useSource, type Need } from '../data/source';
 import { OPERATOR_NEEDED } from './actions/guards';
 
 /**
- * `needs` is what the source must do for it. `why`, when given, disables it for an operator too, and
- * says it the same way: "Check a node to act on it.". `tooltip` is what it says while it can be
- * pressed.
+ * `needs` is what the source must do for it, null for a write to BBUI's store. `why`, when given,
+ * disables it for an operator too, and says it the same way: "Check a node to act on it.".
+ * `tooltip` is what it says while it can be pressed.
  */
 export function OperatorButton({
-  needs,
+  needs = null,
   why = null,
   tooltip,
   ...props
-}: ButtonProps & { needs: Need; why?: string | null; tooltip?: ReactNode }) {
+}: ButtonProps & { needs?: Need | null; why?: string | null; tooltip?: ReactNode }) {
   const role = useRole();
   const { can } = useSource();
-  if (!can[needs]) return null;
+  if (needs !== null && !can[needs]) return null;
   const refused = allows(role, needs) ? why : OPERATOR_NEEDED;
   if (refused !== null) {
     return (

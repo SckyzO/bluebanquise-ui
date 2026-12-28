@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginRefused } from '../../app/session';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_STORE } from '../../data/fixtures/can';
+import { CAN_NOTHING } from '../../data/fixtures/can';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
 import { ReadError } from '../../data/readError';
 import { DataSourceProvider, type Abandonable, type DataSource } from '../../data/source';
@@ -100,7 +100,7 @@ describe.each(HOOKS)('$name', ({ useSeen, reads }) => {
     let snapshot = { board: { revision: 1 } } as Snapshot;
     const listeners = new Set<() => void>();
     const source = {
-      can: CAN_STORE,
+      can: CAN_NOTHING,
       getSnapshot: () => snapshot,
       subscribe(listener: () => void) {
         listeners.add(listener);
@@ -108,7 +108,7 @@ describe.each(HOOKS)('$name', ({ useSeen, reads }) => {
       },
       ...reads(ask),
     } as unknown as DataSource;
-    const role = roleValue({ user: 'jdoe', role: 'operator' }, CAN_STORE, null);
+    const role = roleValue({ user: 'jdoe', role: 'operator' }, CAN_NOTHING, null);
     const wrapper = ({ children }: { children: ReactNode }) => (
       <DataSourceProvider source={source}>
         <RoleContext value={role}>{children}</RoleContext>

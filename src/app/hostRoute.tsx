@@ -6,7 +6,7 @@ import { RequireOperator } from './RoleProvider';
 import type { RouteHandle } from './routes';
 
 const handle: RouteHandle = {
-  title: (params, can) => sectionTitle(params.name ?? '', params['*'], can.store),
+  title: (params) => sectionTitle(params.name ?? '', params['*']),
 };
 
 /**

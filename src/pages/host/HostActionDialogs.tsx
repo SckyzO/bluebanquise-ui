@@ -59,10 +59,10 @@ export type DialogRequest =
 
 const selectNow = (s: Snapshot) => s.now;
 
-/** What the source must do for what a dialog sends. */
-function needOfRequest(request: DialogRequest): Need {
+/** What the source must do for what a dialog sends; null for a write to BBUI's store. */
+function needOfRequest(request: DialogRequest): Need | null {
   if (request.kind === 'item') return needOf(request.item.key);
-  return request.kind === 'run' ? 'actions' : 'store';
+  return request.kind === 'run' ? 'actions' : null;
 }
 
 /** The steps back to production the run would send now: those not done. */

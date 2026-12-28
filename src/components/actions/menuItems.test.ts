@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import type { Host, Silence, Snapshot } from '../../data/model';
 import { NO_SLURM_NODE } from '../../data/plans';
 import { toHandle } from '../../data/production';
@@ -540,15 +540,15 @@ describe('menuItems', () => {
   it('gives no item a source cannot serve, on one node or many, for any role', () => {
     for (const role of ['viewer', 'operator', 'admin'] as const) {
       for (const hosts of [[node('c001')], MIXED]) {
-        expect([...items(hosts, role, { can: CAN_NOTHING }).keys()]).toEqual([]);
         const silences = { ...CAN_NOTHING, silences: true };
-        expect([...items(hosts, role, { can: silences }).keys()]).toEqual(ALERTMANAGER);
-        expect([...items(hosts, role, { can: CAN_STORE }).keys()]).toEqual(['note']);
+        expect([...items(hosts, role, { can: silences }).keys()]).toEqual([
+          ...ALERTMANAGER,
+          'note',
+        ]);
+        expect([...items(hosts, role, { can: CAN_NOTHING }).keys()]).toEqual(['note']);
       }
     }
     const actions = [...items(MIXED, 'admin', { can: { ...CAN_NOTHING, actions: true } }).keys()];
-    expect(actions).toEqual(
-      [...items(MIXED).keys()].filter((key) => key !== 'note' && !ALERTMANAGER.includes(key))
-    );
+    expect(actions).toEqual([...items(MIXED).keys()].filter((key) => !ALERTMANAGER.includes(key)));
   });
 });

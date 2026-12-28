@@ -3,8 +3,8 @@ import type { Can } from '../../data/source';
 import type { Stage } from './types';
 
 /** What the page reads of `Can`: what the source cannot serve is absent, and a link to it opens Now. */
-type PageCan = Pick<Can, 'store' | 'actions' | 'plans'>;
-const EVERYTHING: PageCan = { store: true, actions: true, plans: true };
+type PageCan = Pick<Can, 'actions' | 'plans'>;
+const EVERYTHING: PageCan = { actions: true, plans: true };
 
 /**
  * Whether the returns to production, and the maintenances started, can be said: the store knows them
@@ -12,8 +12,7 @@ const EVERYTHING: PageCan = { store: true, actions: true, plans: true };
  * nodes came back. A plan's ending writes returns too: this changes once a source has plans without
  * actions.
  */
-export const hasBack = ({ store, actions }: Pick<Can, 'store' | 'actions'>): boolean =>
-  store && actions;
+export const hasBack = ({ actions }: Pick<Can, 'actions'>): boolean => actions;
 
 /** The tabs of the page, in order. The first is the default and has no parameter. */
 export const OPERATIONS_TABS = ['now', 'journal', 'planned'] as const;
@@ -24,8 +23,8 @@ export type OperationsTab = (typeof OPERATIONS_TABS)[number];
  * The tab a `tab` parameter, or a tab change, names: anything unknown, none, or one the source
  * cannot serve is the first.
  */
-export function tabOf(tab: string | null, { store, plans } = EVERYTHING): OperationsTab {
-  if (!store || (tab === 'planned' && !plans)) return OPERATIONS_TABS[0];
+export function tabOf(tab: string | null, { plans } = EVERYTHING): OperationsTab {
+  if (tab === 'planned' && !plans) return OPERATIONS_TABS[0];
   return OPERATIONS_TABS.find((t) => t === tab) ?? OPERATIONS_TABS[0];
 }
 
@@ -122,13 +121,9 @@ const NOW_STAGES = ['detected', 'taken', 'maintenance', 'back'] as const satisfi
 const NOW_WHO = ['all', 'mine', 'unclaimed'] as const;
 const NOW_GROUPS = ['cause', 'person', 'rack'] as const;
 
-/** The stages of Now, in order: Taken is what the store says, Back today what `hasBack` says. */
-export const nowStages = (can: Pick<Can, 'store' | 'actions'>): readonly Stage[] =>
-  NOW_STAGES.filter((s) => (s !== 'taken' || can.store) && (s !== 'back' || hasBack(can)));
-
-/** What Now can group its rows by: a person holds a node by a claim, which the store keeps. */
-export const nowGroups = ({ store }: Pick<Can, 'store'>): readonly NowFilters['groupby'][] =>
-  store ? NOW_GROUPS : NOW_GROUPS.filter((g) => g !== 'person');
+/** The stages of Now, in order: Back today where `hasBack` says so. */
+export const nowStages = (can: Pick<Can, 'actions'>): readonly Stage[] =>
+  NOW_STAGES.filter((s) => s !== 'back' || hasBack(can));
 
 export interface NowFilters {
   stage: Stage | null;
@@ -152,10 +147,10 @@ export function nowParams(params: URLSearchParams, can = EVERYTHING): NowFilters
   const groupby = params.get('groupby');
   return {
     stage: nowStages(can).find((s) => s === stage) ?? null,
-    who: (can.store && NOW_WHO.find((w) => w === who)) || NOW_WHO[0],
-    groupby: nowGroups(can).find((g) => g === groupby) ?? NOW_GROUPS[0],
+    who: NOW_WHO.find((w) => w === who) ?? NOW_WHO[0],
+    groupby: NOW_GROUPS.find((g) => g === groupby) ?? NOW_GROUPS[0],
     q: params.get('q') ?? '',
-    sinceVisit: can.store && params.get('since') === 'visit',
+    sinceVisit: params.get('since') === 'visit',
     issue: params.get('issue') || null,
   };
 }

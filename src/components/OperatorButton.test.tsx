@@ -22,11 +22,7 @@ describe('OperatorButton', () => {
   it.each(['primary', 'secondary'] as const)(
     'a refused %s button keeps its variant, which Cosmos greys',
     (variant) => {
-      const button = (
-        <OperatorButton needs="store" variant={variant}>
-          Take it
-        </OperatorButton>
-      );
+      const button = <OperatorButton variant={variant}>Take it</OperatorButton>;
       const operator = as('operator', button);
       const enabled = classesOf('Take it').split(' ');
       operator.unmount();
@@ -36,19 +32,14 @@ describe('OperatorButton', () => {
   );
 
   it('a refused button stays disabled, reachable by its wrapper, and an operator `why` refuses too', () => {
-    as(
-      'operator',
-      <OperatorButton needs="store" why="Check a node to act on it.">
-        Take it
-      </OperatorButton>
-    );
+    as('operator', <OperatorButton why="Check a node to act on it.">Take it</OperatorButton>);
     const button = screen.getByRole('button', { name: 'Take it' });
     expect(button).toBeDisabled();
     expect(button.parentElement).toHaveAttribute('tabindex', '0');
   });
 
   it('a viewer gets it disabled, with why in its tooltip', () => {
-    as('viewer', <OperatorButton needs="store">Take it</OperatorButton>);
+    as('viewer', <OperatorButton>Take it</OperatorButton>);
     const button = screen.getByRole('button', { name: 'Take it' });
     expect(button).toBeDisabled();
     expect(button.parentElement).toHaveAccessibleDescription('Operator role needed.');
@@ -57,16 +48,16 @@ describe('OperatorButton', () => {
   it.each<Role>(['viewer', 'operator', 'admin'])(
     'draws nothing for a %s when the source cannot do what it needs',
     (role) => {
-      const can = { ...CAN_ALL, store: false };
+      const can = { ...CAN_ALL, actions: false };
       const { container, unmount } = as(
         role,
-        <OperatorButton needs="store">Take it</OperatorButton>,
+        <OperatorButton needs="actions">Probe now</OperatorButton>,
         can
       );
       expect(container).toBeEmptyDOMElement();
       unmount();
-      as(role, <OperatorButton needs="actions">Probe now</OperatorButton>, can);
-      expect(screen.getByRole('button', { name: 'Probe now' })).toBeInTheDocument();
+      as(role, <OperatorButton>Take it</OperatorButton>, can);
+      expect(screen.getByRole('button', { name: 'Take it' })).toBeInTheDocument();
     }
   );
 });

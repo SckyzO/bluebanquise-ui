@@ -78,71 +78,50 @@ export function Operations() {
         as="h1"
         title="Operations"
         description={`${cluster}. You are ${user} (${role}).`}
-        badge={can.store && <DemoBadge what="claims, notes, the journal and the plans" />}
+        badge={<DemoBadge what="claims, notes, the journal and the plans" />}
         actions={
-          can.store && (
-            <>
-              {can.plans && (
-                <OperatorButton
-                  needs="store"
-                  ref={planButton}
-                  variant="secondary"
-                  icon={Wrench}
-                  onClick={() => setPlanning(true)}
-                >
-                  Plan a maintenance
-                </OperatorButton>
-              )}
+          <>
+            {can.plans && (
               <OperatorButton
-                needs="store"
-                variant="primary"
-                icon={MessageSquare}
-                onClick={() => setNoting(true)}
+                ref={planButton}
+                variant="secondary"
+                icon={Wrench}
+                onClick={() => setPlanning(true)}
               >
-                Add a note
+                Plan a maintenance
               </OperatorButton>
-            </>
-          )
+            )}
+            <OperatorButton variant="primary" icon={MessageSquare} onClick={() => setNoting(true)}>
+              Add a note
+            </OperatorButton>
+          </>
         }
       />
-      {can.store ? (
-        <>
-          <HandoverBand
-            handover={handover}
-            canRead={canRead}
-            missing={ops.waiting.detected ?? null}
-          />
-          <Tabs value={tab} onChange={(next) => setTab(tabOf(next, can))}>
-            <Tabs.List>
-              <Tabs.Trigger value="now" badge={badge}>
-                Now
-              </Tabs.Trigger>
-              <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
-              {can.plans && (
-                <Tabs.Trigger value="planned" badge={planned}>
-                  Planned
-                </Tabs.Trigger>
-              )}
-            </Tabs.List>
-            <Tabs.Panel value="now">
-              <NowTab ops={ops} />
-            </Tabs.Panel>
-            <Tabs.Panel value="journal">
-              <JournalTab />
-            </Tabs.Panel>
-            {can.plans && (
-              <Tabs.Panel value="planned">
-                <PlannedTab />
-              </Tabs.Panel>
-            )}
-          </Tabs>
-        </>
-      ) : (
-        // Now alone, as far from the header as a tab's panel is from its tabs.
-        <div className="pt-5">
+      <HandoverBand handover={handover} canRead={canRead} missing={ops.waiting.detected ?? null} />
+      <Tabs value={tab} onChange={(next) => setTab(tabOf(next, can))}>
+        <Tabs.List>
+          <Tabs.Trigger value="now" badge={badge}>
+            Now
+          </Tabs.Trigger>
+          <Tabs.Trigger value="journal">Journal</Tabs.Trigger>
+          {can.plans && (
+            <Tabs.Trigger value="planned" badge={planned}>
+              Planned
+            </Tabs.Trigger>
+          )}
+        </Tabs.List>
+        <Tabs.Panel value="now">
           <NowTab ops={ops} />
-        </div>
-      )}
+        </Tabs.Panel>
+        <Tabs.Panel value="journal">
+          <JournalTab />
+        </Tabs.Panel>
+        {can.plans && (
+          <Tabs.Panel value="planned">
+            <PlannedTab />
+          </Tabs.Panel>
+        )}
+      </Tabs>
       {noting && canWrite && <NoteDialog onClose={() => setNoting(false)} />}
       {planning && canWrite && (
         <PlanDialog at={null} onClose={() => setPlanning(false)} returnFocus={planOpener} />

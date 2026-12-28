@@ -367,7 +367,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
 
   const source: SimulatorSource = {
     director,
-    can: { actions: true, silences: true, store: true, plans: true, routing: true },
+    can: { actions: true, silences: true, plans: true, routing: true },
     subscribe,
     getSnapshot: () => snapshot,
     hostDetail(name) {

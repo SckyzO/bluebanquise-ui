@@ -49,8 +49,9 @@ const NOTHING = {
   canWrite: false,
   canRemoveText: false,
 };
-const READING = { ...NOTHING, canRead: true };
-const EVERYTHING = { ...READING, canAct: true, canSilence: true, canWrite: true };
+/** An operator reads and writes in BBUI's store on every source. */
+const READING = { ...NOTHING, canRead: true, canWrite: true };
+const EVERYTHING = { ...READING, canAct: true, canSilence: true };
 const ADMIN = { ...EVERYTHING, canRemoveText: true };
 
 describe('roleValue', () => {
@@ -60,7 +61,7 @@ describe('roleValue', () => {
     ['admin', 'everything', CAN_ALL, ADMIN],
     ['viewer', 'nothing', CAN_NOTHING, NOTHING],
     ['operator', 'nothing', CAN_NOTHING, READING],
-    ['admin', 'nothing', CAN_NOTHING, READING],
+    ['admin', 'nothing', CAN_NOTHING, { ...READING, canRemoveText: true }],
   ])('says what the %s may do on a source that can do %s', (role, _, can, may) => {
     expect(roleValue({ user: 'akim', role }, can, null)).toEqual({
       user: 'akim',
@@ -73,7 +74,6 @@ describe('roleValue', () => {
   it.each([
     ['actions', 'canAct'],
     ['silences', 'canSilence'],
-    ['store', 'canWrite'],
   ] as const)('%s alone gives an operator %s', (part, field) => {
     const can = { ...CAN_NOTHING, [part]: true };
     expect(roleValue({ user: 'akim', role: 'operator' }, can, null)).toMatchObject({
@@ -100,8 +100,8 @@ describe('RoleProvider', () => {
   });
 });
 
-describe('RoleProvider on a source that only reads', () => {
-  it('leaves an operator of a live site the reading, and nothing else', () => {
+describe('RoleProvider on a source with no action', () => {
+  it('leaves an operator of a live site the reading and the store, and nothing else', () => {
     const { session } = sessionOf({ user: 'akim', role: 'operator' });
     const { result } = renderHook(useRole, wrapped(session, CAN_NOTHING));
     expect(result.current).toEqual({ user: 'akim', role: 'operator', setRole: null, ...READING });
