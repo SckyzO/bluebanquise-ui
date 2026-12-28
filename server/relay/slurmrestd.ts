@@ -135,7 +135,7 @@ function fieldOf(job: Record<string, unknown>, field: JobField): unknown {
   throw new UnreadableAnswer(`${field} of a job`);
 }
 
-/** A running or pending job in JSON, with the fields the pages read; null for one that is over. */
+/** A running or pending job in JSON, with the fields the pages read; null for any other. */
 function cutJob(job: unknown): string | null {
   if (!isObject(job)) throw new UnreadableAnswer('a job is not an object');
   if (jobListOf(fieldOf(job, 'job_state') as string[]) === null) return null;

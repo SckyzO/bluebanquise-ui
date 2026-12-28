@@ -203,7 +203,7 @@ export function createLoki({
           ...(q.oldest && { direction: 'forward' }),
         };
         const result: Streams = [];
-        // One after the other: Loki has one connection.
+        // One after the other: Loki has one connection, which it shares with slurmrestd.
         for (const query of run) result.push(...(await askLines(query, () => params, signal)));
         const lines = linesOf(result);
         return q.oldest ? lines.slice(0, q.limit) : lines.slice(-q.limit);

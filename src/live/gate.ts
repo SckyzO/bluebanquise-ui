@@ -3,7 +3,8 @@ import { ReadError } from '../data/readError';
 
 /**
  * Runs `ask` when its turn comes. `signal` ends the wait; `ask` ends itself with its own. `first`
- * goes before those that wait, and does not fail with them.
+ * goes before those that wait, but not after `passes` in a row (`createGate`), and does not fail
+ * with them.
  */
 export type Gate = <T>(
   signal: AbortSignal,

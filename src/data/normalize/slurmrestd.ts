@@ -20,7 +20,10 @@ export const JOB_FIELDS: Record<keyof Job, true> = {
   user_name: true,
 };
 
-/** The list of a job in these states: null for a job that is over. */
+/**
+ * The list of a job in these states: null for any other, one that is over or one that is suspended,
+ * though that one keeps its allocation.
+ */
 export function jobListOf(states: string[]): 'running' | 'pending' | null {
   if (states.includes('RUNNING')) return 'running';
   return states.includes('PENDING') ? 'pending' : null;
