@@ -13,9 +13,12 @@ const RESEND_MS = 10 * 60_000;
 // the key set and the keys that ended, without their times, which move with the clock. One string,
 // equal between their changes, so a tick that moves none of them renders nothing and sends nothing.
 // Null before the board has answered: a live site that has just opened has read nothing yet, and the
-// set would be empty.
+// set would be empty. Null too while a pack is judged at an earlier time, in a hidden tab: its hosts
+// are as they were then, and a report would bring back what has ended since.
 function selectReport(s: Snapshot): string | null {
+  const { supervision, slurm } = s.sources;
   if (s.reads.board.asOf === null) return null;
+  if (supervision.judgedAt !== undefined || slurm.judgedAt !== undefined) return null;
   const shown = untimedKeys(s).join(' ');
   const ended = endedKeys(s).map(({ key }) => key);
   return `${s.board.me.user}|${s.board.revision}|${Math.floor(s.now / RESEND_MS)}|${shown}|${ended.join(' ')}`;

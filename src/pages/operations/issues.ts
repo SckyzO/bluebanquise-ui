@@ -550,7 +550,7 @@ function isCheckOver(h: Host, cause: string, errors: readonly SupervisionError[]
   if (cause === LATCHED) return !h.latched;
   const id = cause.slice(CHECK.length);
   if (h.failed.includes(id) || h.failed.includes(GATE)) return false;
-  // One that passes again keeps its line until the error it latched is acknowledged.
+  // One that passes again may be what latched the error: that one waits for an acknowledge.
   return !h.latched || (errors.length > 0 && latchedOn(id, errors) === undefined);
 }
 
@@ -564,7 +564,7 @@ function isCheckOver(h: Host, cause: string, errors: readonly SupervisionError[]
  * left out, as another page may have seen it fail after this one read the pack.
  */
 export function endedKeys(snapshot: Snapshot): EndedKey[] {
-  const { board, sources, now } = snapshot;
+  const { board, sources, reads, now } = snapshot;
   // Most often there is none, and this runs at every snapshot.
   if (board.firstSeen.size === 0) return [];
   const hosts = new Map(snapshot.hosts.map((h) => [h.name, h]));
@@ -580,6 +580,9 @@ export function endedKeys(snapshot: Snapshot): EndedKey[] {
     if (isStale({ detail: { host: h }, sources }, pack) || refresh === null) continue;
     const at = judgedAt - 3 * refresh * 1000;
     if (seen >= at) continue;
+    // Of a host with a check that fails, only Supervision's list says whether an error is latched.
+    const listed = reads.supervisionHosts.asOf ?? -Infinity;
+    if (pack === 'supervision' && h.failed.length > 0 && seen >= listed) continue;
     const over =
       pack === 'supervision'
         ? isCheckOver(h, cause, r.errors.get(h.name) ?? [])

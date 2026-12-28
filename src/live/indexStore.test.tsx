@@ -676,6 +676,20 @@ describe('the first-seen report', () => {
     for (const site of sites) expect(times(site, FIRST_SEEN)).toBe(0);
   });
 
+  it('is not sent from a hidden tab', async () => {
+    const site = await openedBy('operator');
+    report(site, 'operator');
+    await play(MINUTE);
+    site.hide(true);
+    await play(SECOND);
+    site.asked.length = 0;
+    await play(HOUR);
+    expect(times(site, FIRST_SEEN)).toBe(0);
+    site.hide(false);
+    await play(MINUTE);
+    expect(times(site, FIRST_SEEN)).toBeGreaterThan(0);
+  });
+
   it('takes the keys that ended to the store', async () => {
     const site = await openedBy('operator');
     const { store } = site.source;

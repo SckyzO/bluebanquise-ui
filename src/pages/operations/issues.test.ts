@@ -39,6 +39,7 @@ interface Case {
   /** The matchers of the alert that says a host is down, as config.json writes them. */
   hostDown?: string;
   sources?: Partial<Snapshot['sources']>;
+  reads?: Snapshot['reads'];
 }
 
 // A snapshot by hand, and its items. A node in `maintenance` is in maintenance for Supervision.
@@ -57,6 +58,7 @@ function run(c: Case): { snapshot: Snapshot; items: Item[] } {
     events: c.events ?? [],
     sources: { ...base.sources, ...c.sources },
     board: c.board ?? makeBoard(),
+    reads: c.reads ?? base.reads,
   });
   const details = new Map<string, HostDetail>(
     hosts
@@ -1374,6 +1376,23 @@ describe('endedKeys', () => {
     expect(isOver(DMESG, latched, by('ssh_check_dmesg_errors'))).toBe(false);
     // Another check latched it.
     expect(isOver(DMESG, latched, by('check_bmc'))).toBe(true);
+  });
+
+  it('a check that passes beside one that fails goes on until the list tells what is latched', () => {
+    // The summary names what fails alone: whether an error is latched, the list says.
+    const beside = { ...error, failed: ['check_bmc'] };
+    const readAt = (asOf: number | null) => {
+      const { reads } = makeSnapshot();
+      return { reads: { ...reads, supervisionHosts: { asOf, failure: null } } };
+    };
+    for (const cause of [DMESG, 'check:latched']) {
+      expect(isOver(cause, beside, readAt(null))).toBe(false);
+      // Read before the check was seen to fail: the error may have latched since.
+      expect(isOver(cause, beside, readAt(NOW - HOUR))).toBe(false);
+      expect(isOver(cause, beside, readAt(NOW - HOUR + 1))).toBe(true);
+      // With nothing that fails, the summary says it by itself.
+      expect(isOver(cause, {}, readAt(null))).toBe(true);
+    }
   });
 
   it('a drain or a down ends when the node is back in Slurm, whatever its reason became', () => {

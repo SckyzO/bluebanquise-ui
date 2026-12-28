@@ -165,6 +165,24 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors'], []]]);
   });
 
+  it('sends nothing while a pack is not read, in a hidden tab, then the keys as they are', () => {
+    const first = makeSnapshot({ hosts: [failing('c001')] });
+    const { source, reportFirstSeen, publish } = fakeSource(first);
+    renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
+    reportFirstSeen.mockClear();
+    // Its states are those of when the tab was hidden: another page may have seen them end.
+    const frozen = (now: number) => {
+      const { sources } = makeSnapshot({ now });
+      const supervision = { ...sources.supervision, judgedAt: NOW };
+      return makeSnapshot({ hosts: first.hosts, now, sources: { ...sources, supervision } });
+    };
+    act(() => publish(frozen(NOW + 10 * MINUTE)));
+    act(() => publish(frozen(NOW + 20 * MINUTE)));
+    expect(reportFirstSeen).not.toHaveBeenCalled();
+    act(() => publish(makeSnapshot({ hosts: [makeHost('c001')], now: NOW + 21 * MINUTE })));
+    expect(reportFirstSeen.mock.calls).toEqual([[NOW + 21 * MINUTE, [], []]]);
+  });
+
   it('sends nothing for an operator on a source without a store', () => {
     const { source, reportFirstSeen } = fakeSource(makeSnapshot({ hosts: [failing('c001')] }));
     renderHook(() => useReportFirstSeen(), {
