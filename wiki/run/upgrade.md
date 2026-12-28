@@ -38,7 +38,13 @@ An upgrade replaces the container. The data stays in the database, which a new v
     docker stop bbui && docker rm bbui
     ```
 
-4. Give the `docker run` command of [your installation](../install/start.md) again, with the new image and the same options.
+4. Change the version in the file that holds your `docker run` command, `/root/bbui.sh` in [the installation](../install/start.md), and run it:
+
+    ```bash
+    sh /root/bbui.sh
+    ```
+
+    If you build the image yourself, there is nothing to change in the file.
 
 5. Look at the line BBUI prints when it starts, with `docker logs bbui`. If the database had to change, the line ends with what was done. With SQLite, it also names the copy that BBUI made first:
 
@@ -54,13 +60,13 @@ A change of schema is done whole or not at all. If it fails, BBUI does not start
 
 If the start line did not say `moved from schema`, the database has not changed. Remove the container, then give the `docker run` command with the old image.
 
-Otherwise the old version refuses to start:
+Otherwise the old version refuses to start. With SQLite, it says:
 
 ```text
 bbui: the database is at schema 3, this BBUI knows up to 2: run a newer image, or restore bbui.db.schema-2.before-0.3.0
 ```
 
-You then have to put the copy back, and **you lose what was written since the upgrade**. As root, with the name of your copy in the second line:
+You then have to put the copy back, and **you lose what was written since the upgrade**. With PostgreSQL, go to [the end of this section](#with-postgresql). With SQLite, as root, with the name of your copy in the second line:
 
 ```bash
 cd /var/lib/bluebanquise-ui
@@ -82,7 +88,21 @@ A [text removed](remove-a-secret.md) since the upgrade is back on the pages: rem
 
 The newer database is in `aside.*`. Delete it once you no longer need it.
 
-With PostgreSQL, BBUI makes no copy, and the message ends with `restore your own copy`. Stop BBUI, [restore the dump](backup.md) you made before the upgrade, then run the old image on it.
+### With PostgreSQL
+
+BBUI makes no copy, and the message ends with `restore your own copy`: the dump you made before the upgrade.
+
+1. Remove the container. Do not bring it back with `docker start`: it has the new image, which would change the restored database again.
+
+    ```bash
+    docker stop bbui && docker rm bbui
+    ```
+
+2. [Restore the dump into a new database](backup.md#postgresql), with the `createdb` and `pg_restore` commands.
+3. Put the name of that database in the address you give BBUI, in [its file](../install/database.md#postgresql) or in `BBUI_DATABASE_URL`.
+4. Give the `docker run` command with the old image. The start line ends with the old schema, such as `PostgreSQL database at schema 2`.
+
+The newer database is still on the server. Drop it once you no longer need it.
 
 ## From v0.2.0
 

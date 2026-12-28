@@ -8,13 +8,13 @@ BBUI takes its settings from environment variables and, for what a variable cann
 docker run --rm -p 127.0.0.1:8080:8080 -e BBUI_CLUSTER_NAME=zephyr ghcr.io/sckyzo/bluebanquise-ui
 ```
 
-Open <http://localhost:8080>: the sidebar says "zephyr" under "BlueBanquise". [All the variables](variables.md) lists the others. To change one, stop the container and run it again with the new value.
+Open <http://localhost:8080>: the sidebar says "zephyr" under "BlueBanquise". [All the variables](variables.md) lists the others. To change one, stop the container and run it again with the new value. On a live site, change it in your `docker run` command, remove the container with `docker stop bbui && docker rm bbui`, and give the command again.
 
 ## Use a template
 
 The browser reads its settings from `/config.json`, which BBUI writes from a template. Use your own to set what has no variable, such as [the names of your site](names.md) or [the custom links](look.md#custom-links).
 
-1.  Copy the template of the image:
+1.  Copy the template of the image. On a live site, take it from the version you run, with its tag at the end of the name, such as `bluebanquise-ui:v0.2.0`:
 
     ```bash
     docker run --rm --entrypoint cat ghcr.io/sckyzo/bluebanquise-ui \

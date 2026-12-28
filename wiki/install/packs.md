@@ -9,7 +9,7 @@ BBUI meets the packs in two ways:
 -e BBUI_PACKS_URL=https://mgmt1.example.org/webui
 ```
 
-Add this option to the `docker run` command of [your installation](start.md). To change it on a container that runs, remove the container with `docker rm -f bbui` and give the command again: the data stays.
+Add this option to the `docker run` command of [your installation](start.md). To change it on a container that runs, remove the container with `docker stop bbui && docker rm bbui` and give the command again: the data stays.
 
 ## Which address
 

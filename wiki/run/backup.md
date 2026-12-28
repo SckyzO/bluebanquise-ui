@@ -66,17 +66,27 @@ An older BBUI refuses the backup of a newer one. See [Upgrade and go back](upgra
 
 ## PostgreSQL
 
-BBUI's `backup` command is for SQLite only. Use PostgreSQL's own tools, with the address you gave BBUI:
+BBUI's `backup` command is for SQLite only. Use PostgreSQL's own tools, with the address you gave BBUI, without its password: they ask for it.
 
 ```bash
-pg_dump --format=custom --file=bbui.dump 'postgresql://bbui@db.example.org/bbui'
+umask 077
+pg_dump --format=custom --file=bbui.dump \
+  'postgresql://bbui@db.example.org/bbui?sslmode=verify-full&sslrootcert=/etc/bluebanquise-ui/ca.pem'
 ```
+
+`umask 077` keeps the dump to you alone. It holds everyone's notes: move it to another machine, and keep it as private as the database.
+
+`sslmode=verify-full` encrypts the connection and checks the server. These tools then need `sslrootcert`, even if BBUI's address has none: the certificate of the authority, at its path on the machine that runs the command. For a public authority, write `sslrootcert=system`, with the tools of PostgreSQL 16 or later. If BBUI's address has no `sslmode`, leave both out.
 
 To restore, stop BBUI. Create an empty database that belongs to its user, as an administrator of PostgreSQL, and fill it:
 
 ```bash
 createdb --host=db.example.org --username=postgres --owner=bbui bbui_restored
-pg_restore --no-owner --dbname='postgresql://bbui@db.example.org/bbui_restored' bbui.dump
+pg_restore --no-owner \
+  --dbname='postgresql://bbui@db.example.org/bbui_restored?sslmode=verify-full&sslrootcert=/etc/bluebanquise-ui/ca.pem' \
+  bbui.dump
 ```
 
-Then give BBUI [the address of that database](../install/database.md). If the address is in a file, change the file and run `docker start bbui`. If it is in `BBUI_DATABASE_URL`, remove the container and run a new one.
+If `pg_hba.conf` names the database, add a line for `bbui_restored` and reload PostgreSQL first.
+
+Then give BBUI [the address of that database](../install/database.md). If the address is in a file, change the file and run `docker start bbui`. If it is in `BBUI_DATABASE_URL`, remove the container and run a new one. To go back to an older version, follow [its own steps](upgrade.md#with-postgresql) instead.

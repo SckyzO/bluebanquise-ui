@@ -50,7 +50,7 @@ BBUI works with PostgreSQL 15 or later. The server must let BBUI's machine in: `
 
     In the password, write `%` as `%25`, `@` as `%40`, `/` as `%2F`, `?` as `%3F` and `#` as `%23`.
 
-4. **Start BBUI with it.** Add these options to the `docker run` command of [your installation](start.md), with the number of the group in place of 991. Then remove the container with `docker rm -f bbui` and run the command:
+4. **Start BBUI with it.** Add these options to the `docker run` command of [your installation](start.md), with the number of the group in place of 991. Then remove the container with `docker stop bbui && docker rm bbui` and run the command:
 
     ```bash
     --group-add 991 \

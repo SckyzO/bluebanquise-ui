@@ -41,7 +41,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
 
     Do the same for the directory `users.d` beside it and its files, if you have one. If a tool such as Ansible writes these files on your site, make the change there.
 
-3. **Make the two directories of BBUI:** one for its database, which belongs to uid 1000, and one for the files you will give it later.
+3. **Make the two directories of BBUI.** These steps use SQLite. For PostgreSQL, read [Choose the database](database.md) first: BBUI does not move the data from one to the other. One directory is for the database, which belongs to uid 1000, and the other for the files you will give BBUI later.
 
     ```bash
     install -d -o 1000 -g 1000 -m 0700 /var/lib/bluebanquise-ui
@@ -55,7 +55,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
     getent passwd 1000
     ```
 
-    If it prints an account, whoever has it can read the whole database.
+    If it prints an account, whoever has it can read the whole database. Go on only if that person may read everyone's notes. Otherwise, first give the account another number, and its files too.
 
 4. **Start it.** Put this in a file, such as `/root/bbui.sh`: an upgrade runs the same command again.
 
@@ -128,6 +128,8 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
 - [Connect slurmrestd](slurmrestd.md), to see the Slurm jobs.
 - [Match your site's names](../configure/names.md), if alerts or charts do not find their host, and set the time zone of Slurm's server.
 - [See what works on a live site](live-site.md), and what does not yet.
+- [Plan the backups](../run/backup.md), before your team writes.
+- [Watch BBUI](../run/watch.md) with your own tools.
 
 ## Keep it safe
 

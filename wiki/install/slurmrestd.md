@@ -109,10 +109,10 @@ root needs an ssh key that works with no password from one machine to the other.
 Add to the `docker run` command of [your installation](start.md) the three options at the top of this page, and a second `--group-add` with the number of `bbui-token`. Then remove the container and run the command:
 
 ```bash
-docker rm -f bbui
+docker stop bbui && docker rm bbui
 ```
 
-- If slurmrestd is on another machine, use an `https://` address: in http, the token crosses the network in clear.
+- If slurmrestd is on another machine, use an `https://` address: in http, the token crosses the network in clear. If a private authority signed its certificate, [give BBUI the authority's own](packs.md#with-a-private-authority).
 - BBUI asks for version `v0.0.46` of the API. `slurmrestd -d list` gives the versions yours has. For another one, add `-e BBUI_SLURMRESTD_VERSION=v0.0.45`, for example.
 
 ## 5. Check it
