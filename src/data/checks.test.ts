@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allPassed, checkLabel, checkShort } from './checks';
+import { allPassed, checkLabel, checkShort, PACK_SCRIPTS, whatItChecks } from './checks';
 
 const PAIRS: [id: string, short: string, label: string][] = [
   ['ssh', 'ssh', 'SSH reachable'],
@@ -50,4 +50,61 @@ describe('allPassed', () => {
     expect(pass(true, null)).toBe(false);
     expect(pass()).toBe(false);
   });
+});
+
+// The scripts of the pack, in the order of its table, with what each checks and its usage.
+const SCRIPTS: [name: string, what: string, usage: string | null][] = [
+  ['check_bmc', 'The BMC answers, and reports no fault.', null],
+  ['ssh_check_dmesg_errors', 'No kernel log entry at the level given.', 'err'],
+  ['ssh_check_fs_usage', 'The file system is not too full.', '/path 80'],
+  [
+    'ssh_check_fs_mount',
+    'The file system is mounted, from the expected source.',
+    '/mount/point expected_source',
+  ],
+  ['ssh_check_services', 'Each service of the list is running.', 'sshd,cron,slurmctld'],
+  ['ssh_check_ib_errors', 'No error on the InfiniBand counters.', null],
+  ['ssh_check_mce_errors', 'No machine check error in the kernel log.', null],
+  ['ssh_check_ram_ecc_errors', 'No memory ECC error.', null],
+  [
+    'ssh_check_gpu_nvidia',
+    'The GPUs answer, with no Xid or ECC error, and are not too hot.',
+    '[max_temp_celsius]',
+  ],
+  ['ssh_check_pcie_aer_errors', 'No PCIe error in the kernel log.', null],
+  ['ssh_check_disk_smart', 'The disks report good health.', null],
+];
+
+describe('PACK_SCRIPTS', () => {
+  it('has the scripts the pack ships, with their usage, and neither ssh nor drift', () => {
+    expect(PACK_SCRIPTS).toEqual(
+      SCRIPTS.map(([name, , usage]) => ({
+        name,
+        usage,
+        onHost: name !== 'check_bmc',
+        needsArgs: expect.any(Boolean),
+      }))
+    );
+  });
+
+  it('tells the scripts that fail on every host without arguments', () => {
+    expect(PACK_SCRIPTS.filter((s) => s.needsArgs).map((s) => s.name)).toEqual([
+      'ssh_check_fs_usage',
+      'ssh_check_fs_mount',
+      'ssh_check_services',
+    ]);
+  });
+});
+
+describe('whatItChecks', () => {
+  it.each(SCRIPTS)('says what %s checks', (name, what) => {
+    expect(whatItChecks(name)).toBe(what);
+  });
+
+  it.each(['ssh', 'drift', 'ssh_check_site_quota', 'constructor'])(
+    'says nothing of %s, which is no script it knows',
+    (name) => {
+      expect(whatItChecks(name)).toBeNull();
+    }
+  );
 });

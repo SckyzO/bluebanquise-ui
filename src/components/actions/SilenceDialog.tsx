@@ -32,7 +32,7 @@ import { useSnapshot, useSource } from '../../data/source';
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
 import { useFormWrite } from '../useStoreWrite';
-import { DialogContext, ImpactList, NodeTags, Refusal, TypedCount } from './ActionDialog';
+import { ConfirmCount, DialogContext, ImpactList, NodeTags, Refusal } from './ActionDialog';
 import { ALERTMANAGER, nodesText, shortId } from './actionText';
 import { needsTypedCount } from './guards';
 import { impactOf } from './impact';
@@ -506,7 +506,7 @@ export function SilenceDialog({
               />
             </div>
             {asksCount && (
-              <TypedCount
+              <ConfirmCount
                 count={hosts.length}
                 value={typed}
                 onChange={(value) => {

@@ -88,15 +88,15 @@ An argument or a query that contains `{{`, `{%` or `{#` is refused: "Ansible wou
 
 `Groups` or `Some hosts`.
 
-**Groups** takes one or more. The list is the groups of Supervision's route, then the function, hardware and OS groups that the inventory names. Any other name can be typed.
+**Groups** takes one or more. The list is the groups of Supervision's route, then the function, hardware, OS and rack groups that the inventory names. Any other name can be typed.
 
-**Some hosts** takes a node set, and `Name of the new group`, since Supervision sets probes on groups only: "2 hosts. Supervision sets probes on groups only, so the lines make a group for them." The name is `probes_<probe>` until it is edited, a name Ansible accepts, not one the site has, and not one that starts with `fn_`, `hw_` or `os_`, by which the packs sort the hosts.
+**Some hosts** takes a node set, and `Name of the new group`, since Supervision sets probes on groups only: "2 hosts. Supervision sets probes on groups only, so the lines make a group for them." The name is `probes_<probe>` until it is edited, a name Ansible accepts, not one the site has, and not one that starts with `fn_`, `hw_` or `os_`, by which the packs sort the hosts. Under it, always: "BBUI cannot see every group of the site: check that this name is free." A group of another kind with no block is in no list.
 
 Under the field:
 
-- **How many hosts, and what a failure does to them.** "64 hosts. All of them are Slurm nodes, and fn_gpu drains a node on its first failed probe." or "These hosts are not drained: they are not Slurm nodes. A failed probe puts them in error." The `on_fail` of a host is that of the last of its groups that sets one. On a site that does not give its groups: "BBUI cannot see whether a failed probe drains these nodes."
-- **Who sets this probe already.** "fn_storage sets this probe on them with / 90. Yours wins, because its lines come after." or "fn_login sets this probe too, with the same arguments. No host is in both groups." The groups that share a host with the choice are named, one sentence each. Only when none does, the others are, in one sentence: "fn_login and 2 more groups set this probe too. No host is in both." When a later group wins on some of the hosts, the panel names it and says on how many.
-- **A group nobody knows.** "BBUI does not know which hosts are in this group, so it cannot say how many this probe would stop."
+- **How many hosts, and what a failure does to them.** "64 hosts. All of them are Slurm nodes, and fn_gpu drains a node on its first failed probe." or "These hosts are not drained: they are not Slurm nodes. A failed probe puts them in error." The `on_fail` of a host is that of the last of its groups that sets one. On a site that does not give its groups: "BBUI cannot see whether a failed probe drains these nodes." On a site whose Slurm BBUI cannot read, without the Slurm pack or before it has answered: "BBUI cannot see whether a failed probe drains these hosts.", unless the groups are known and no `on_fail` applies to them: "No group drains them. A failed probe puts them in error."
+- **Who sets this probe already.** "fn_storage sets this probe on them with / 90. Yours wins, because its lines come after." or "fn_login sets this probe too, with the same arguments. No host is in both groups." The groups that share a host with the choice are named, one sentence each. Only when none does, the others are, in one sentence: "fn_login and 2 more groups set this probe too. No host is in both." With several groups chosen, the end is "It shares no host with yours." or "They share no host with yours." When a later group wins on some of the hosts, the panel names it and says on how many.
+- **A group nobody knows.** "BBUI does not know which hosts are in this group, so it cannot say how many this probe would stop." Among several groups it is named, "are in gpu_old, so…", and the others follow when they hold hosts: "The other group: 64 hosts.", with what a failure does to them. Who sets the probe already is then not said: the lines of the unknown group may come after.
 
 ### 3. Try it
 
@@ -159,7 +159,7 @@ Until then, and where Supervision cannot test: "This site's Supervision cannot r
 
 ### 4. Add it to the inventory
 
-The lines to add, marked among those that say where they go. The block is titled `group_vars/all/bluebanquise_supervision.yml`, the usual place, and under it: "Put them in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone."
+The lines to add, marked among those that say where they go. The block is titled `group_vars/all/bluebanquise_supervision.yml`, the usual place, and under it: "Put them in the file where your site already sets bluebanquise_supervision_checks, indented as that file is. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone." For some hosts, whose group goes in another file, it starts "Put the probe's lines in the file".
 
 ```yaml
 bluebanquise_supervision_checks:
@@ -182,7 +182,7 @@ Both are disabled while there are no lines, or while they ask for a number. On a
 | A block without probes | `probes:` and the probe |
 | No block | The group, `probes:` and the probe, after "# … after every other group": the order decides which group wins |
 | This probe already | The probe, and "This replaces the line fn_gpu has: / 90." Two lines with one key would lose one of them |
-| Not known (a site that does not give its groups) | The probe, and "If fn_gpu has this probe already, replace its line. If it has no block yet, add the lines above it too." |
+| Not known (a site that does not give its groups) | The probe, and "If the group has this probe already, replace its line. If its block has no probes: line, add that line too. If it has no block, add the line with its name as well, after every other group. Never add a second bluebanquise_supervision_checks: line." Several groups give it once |
 
 - Several groups give one block for each, with a `Copy` button that gives its marked lines. `Copy the lines` is then not in the footer, and `Copy the whole block` gives one block with every group.
 - For some hosts, first the group, in `cluster/groups/<name>`: `[probes_scratch_servers]`, then one Ansible range for each run of numbers, `io[07:08]`, with its zeros. It has a `Copy` button of its own. Then the block of the group, after "# … after every other group", for the two buttons of the footer.

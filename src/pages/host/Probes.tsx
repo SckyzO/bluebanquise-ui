@@ -1,32 +1,40 @@
 import { Badge, HealthCheckList, RelativeTime, type HealthCheck } from '@sckyzo/cosmos-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from '../../components/Panel';
+import { AddProbeButton } from '../../components/probes/AddProbeButton';
 import { RefreshError } from '../../components/RefreshError';
-import type { HostDetail, ReadState } from '../../data/model';
+import type { Host, HostDetail, ReadState } from '../../data/model';
 import { causeOf } from '../../data/probeOutput';
 import { allPassed } from '../../data/checks';
 import { heldError } from '../../data/refreshError';
-import { NeverProbed } from './NoHostData';
+import { NeverProbed, NoHostData } from './NoHostData';
 import { ProbeSources } from './ProbeSources';
 import { groupBlocks } from './probeSources';
 
 // Failed, then unknown, then passed: the order of Cosmos's `sort="severity"`.
 const rank = (ok: boolean | null) => (ok === false ? 0 : ok === null ? 1 : 2);
 
-/** The probes of a host, with the output of the failed ones, and the groups that set them. */
+/** Before Supervision has given anything of the host, or once it has nothing of it any more. */
+const NOTHING = { config: null, lastProbe: null, probes: [], maintenance: null };
+
+/**
+ * The probes of a host, with the output of the failed ones, and the groups that set them. The card
+ * stays while there is nothing to list, and says why: its header holds the panel that adds a probe,
+ * and what is typed there.
+ */
 export function Probes({
   host,
   supervision,
   read,
   now,
 }: {
-  host: string;
-  supervision: NonNullable<HostDetail['supervision']>;
+  host: Host;
+  supervision: HostDetail['supervision'];
   /** The read that gives `supervision`. */
   read: ReadState;
   now: number;
 }) {
-  const { config, lastProbe, probes, maintenance } = supervision;
+  const { config, lastProbe, probes, maintenance } = supervision ?? NOTHING;
   const checks = useMemo<HealthCheck[]>(
     () =>
       [...probes]
@@ -56,7 +64,9 @@ export function Probes({
   const groups = config?.groups.length ?? null;
   return (
     <div className="@container/probes">
-      <RefreshError error={heldError(read, 'Supervision')} className="mb-2" />
+      {supervision !== null && (
+        <RefreshError error={heldError(read, 'Supervision')} className="mb-2" />
+      )}
       {/* The card goes beside the list from 80 rem of the section's width (1 280 px), under it below.
           A site that does not give the configuration has no card: the list takes the width. */}
       <div
@@ -67,7 +77,7 @@ export function Probes({
         <Panel
           title="Probes"
           sub={
-            lastProbe === null ? (
+            supervision === null ? undefined : lastProbe === null ? (
               'Never probed'
             ) : (
               <>
@@ -79,13 +89,18 @@ export function Probes({
             )
           }
           action={
-            failed > 0 ? (
-              <Badge intent="danger">{failed} failed</Badge>
-            ) : lastProbe !== null && allPassed(probes) ? (
-              <Badge intent="success">All passed</Badge>
-            ) : undefined
+            // On a phone one over the other: side by side they leave the text a few words a line.
+            <div className="flex items-center gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-2">
+              {failed > 0 ? (
+                <Badge intent="danger">{failed} failed</Badge>
+              ) : (
+                lastProbe !== null &&
+                allPassed(probes) && <Badge intent="success">All passed</Badge>
+              )}
+              <AddProbeButton variant="secondary" draft={{ hosts: [host.name] }} />
+            </div>
           }
-          flush
+          flush={supervision !== null}
         >
           {/* From a 1 280 px screen, 14 rem keeps the longest label, "Matches the inventory", on one
               line in the five web fonts at every text size of Customize, even behind the chevron of
@@ -96,7 +111,9 @@ export function Probes({
             ref={list}
             className="[&_li[data-lit]]:bg-brand-500/5 dark:[&_li[data-lit]]:bg-brand-500/10 [&_li[data-lit]]:shadow-[inset_3px_0_0_var(--color-brand-500)]"
           >
-            {lastProbe === null && checks.length === 0 ? (
+            {supervision === null ? (
+              <NoHostData host={host} read={read} />
+            ) : lastProbe === null && checks.length === 0 ? (
               <NeverProbed />
             ) : (
               <HealthCheckList
@@ -112,7 +129,7 @@ export function Probes({
         </Panel>
         {config !== null && (
           <ProbeSources
-            host={host}
+            host={host.name}
             config={config}
             checks={probes.length}
             lit={litGroup}
