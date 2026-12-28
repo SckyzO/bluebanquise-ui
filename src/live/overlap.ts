@@ -1,36 +1,69 @@
-// Where a read of Loki that repeats goes on from, and which of its lines are new.
+// A read of Loki that repeats: how far back each round goes, and which of its lines are new.
+import { LOG_QUERY_LIMIT } from '../data/logQuery';
+import type { Clock } from './clock';
 
 /** How late a line may reach Loki, after its own time, and still be read. */
-export const OVERLAP_MS = 10_000;
+const OVERLAP_MS = 10_000;
+/** Loki refuses a longer window, unless its `max_query_length` (30 days and 1 h) says otherwise. */
+const REACH_MAX_MS = 30 * 24 * 3_600_000;
+
+/** A duration as Loki takes it. */
+export const duration = (ms: number) => `${Math.ceil(ms / 1000)}s`;
+
+type Dated = { id: string; ts: number };
 
 export type Overlap = {
-  /** Where the next question starts, in nanoseconds, as Loki takes it; null before any line. */
-  start(): string | null;
-  /**
-   * Those of `lines` that it has not given yet. `apartMs`: when several questions brought
-   * them, one after the other, how long they took. The first may lack lines as old as that.
-   */
-  fresh<T extends { id: string; ts: number }>(lines: readonly T[], apartMs?: number): T[];
+  /** Begins a round, of one question or several. One that gets no answer is left as it is. */
+  round(): {
+    /** The `since` of a question of `LOG_QUERY_LIMIT` lines that leaves now. */
+    since(): string;
+    /**
+     * Ends the round: the next one goes on from its start. `answers` has the lines of each question.
+     * `added`: the ids of those not given before. `more`: Loki has others, older, left out.
+     */
+    end(answers: readonly (readonly Dated[])[]): { added: ReadonlySet<string>; more: boolean };
+  };
 };
 
-export function createOverlap(): Overlap {
-  /** In whole milliseconds, as the lines have their time. */
-  let from: number | null = null;
-  /** The time of each line given since `from`, by its id. */
+/** `reachMs`: how far before now the first round goes. */
+export function createOverlap(clock: Pick<Clock, 'now'>, reachMs = OVERLAP_MS): Overlap {
+  /** When the last answered round began, and how far before that the next one goes. */
+  let last = { at: clock.now(), reachMs };
+  /** The time of each line given that the next round can bring back, by its id. */
   const given = new Map<string, number>();
+  let newest = -Infinity;
+  /** By Loki's clock, a time that is not after the one the next round has to read from. */
+  let floor = -Infinity;
 
   return {
-    start: () => (from === null ? null : String(BigInt(from) * 1_000_000n)),
-    fresh(lines, apartMs = 0) {
-      const added = lines.filter(({ id }) => !given.has(id));
-      let newest = -Infinity;
-      for (const { ts } of lines) newest = Math.max(newest, ts);
-      if (newest === -Infinity) return added;
-      // Never back: the ids from before are gone.
-      from = Math.max(from ?? -Infinity, newest - OVERLAP_MS - apartMs);
-      for (const { id, ts } of added) given.set(id, ts);
-      for (const [id, ts] of given) if (ts < from) given.delete(id);
-      return added;
+    round() {
+      const startedAt = clock.now();
+      let isCut = false;
+      return {
+        since() {
+          const wanted = Math.max(0, clock.now() - last.at) + last.reachMs;
+          isCut ||= wanted > REACH_MAX_MS;
+          return duration(Math.min(wanted, REACH_MAX_MS));
+        },
+        end(answers) {
+          const isOld = ({ id, ts }: Dated) => given.has(id) || ts < floor;
+          // A full answer that reaches a line given before has all those that came since.
+          const more =
+            isCut || answers.some((lines) => lines.length >= LOG_QUERY_LIMIT && !lines.some(isOld));
+          const fresh = answers.flatMap((lines) => lines.filter((line) => !isOld(line)));
+          for (const { id, ts } of fresh) {
+            given.set(id, ts);
+            newest = Math.max(newest, ts);
+          }
+          // Loki gives no line from after its own time: when the round began, that was the time of
+          // the newest one at least, less what the round took.
+          const tookMs = Math.max(0, clock.now() - startedAt);
+          floor = Math.max(floor, newest - tookMs - OVERLAP_MS);
+          for (const [id, ts] of given) if (ts < floor) given.delete(id);
+          last = { at: startedAt, reachMs: OVERLAP_MS };
+          return { added: new Set(fresh.map(({ id }) => id)), more };
+        },
+      };
     },
   };
 }

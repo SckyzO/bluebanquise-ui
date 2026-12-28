@@ -82,6 +82,7 @@ function setup(answer: (asked: Asked) => unknown, hosts: readonly string[] = [])
     asked,
     /** The login is a viewer's from now on, or is refused. */
     lose: (reason?: Error) => operator.abort(reason),
+    role: () => operator.signal,
     regain: () => (operator = new AbortController()),
     hide(next: boolean) {
       isHidden = next;
@@ -345,18 +346,15 @@ describe('tail', () => {
   const down = () => Promise.reject<unknown>(new ReadError('down', DOWN));
 
   /**
-   * A Loki that holds lines, each with its time in ms, and answers as the real one: from `start`,
-   * or `since` before now, up to now, the newest `limit` lines. `write` adds one, `at` its own time.
+   * A Loki that holds lines, each with its time in ms, and answers as the real one: from
+   * `since` before now, up to now, the newest `limit` lines. `write` adds one, `at` its own time.
    */
   function store() {
     const kept: { host: string; at: number; text: string }[] = [];
     return {
       write: (text: string, at = Date.now(), host = 'c001') => void kept.push({ host, at, text }),
       answer({ query }: Asked): LokiQueryResponse {
-        const from =
-          query.start === undefined
-            ? Date.now() - parseInt(query.since!) * SECOND
-            : Number(BigInt(query.start) / 1_000_000n);
+        const from = Date.now() - parseInt(query.since!) * SECOND;
         const found = kept
           .filter(({ host, at }) => {
             const names = /host=~"([^"]*)"/.exec(query.query!)?.[1];
@@ -407,32 +405,47 @@ describe('tail', () => {
     });
   });
 
-  it('starts 10 s before the call until a line comes, then 10 s before the newest', async () => {
+  it('starts 10 s before the call, then 10 s before the last question that was answered', async () => {
     const { write, answer } = store();
     const { follow, asked, texts } = followed(answer);
-    write('before', START - 25 * SECOND);
+    write('before', START - 11 * SECOND);
     write('just before', START - 9 * SECOND);
     follow();
-    await pass(5 * SECOND);
-    expect(texts()).toEqual(['just before']);
-    await pass(2 * SECOND);
+    await pass(7 * SECOND);
     write('after');
     await pass(8 * SECOND);
     expect(texts()).toEqual(['just before', 'after']);
-    const from = (ms: number) => `${START + ms}000000`;
-    expect(asked.map(({ query }) => query.start ?? query.since)).toEqual([
-      '15s',
-      from(-19 * SECOND),
-      from(-3 * SECOND),
-    ]);
-    expect(asked[1]!.query).not.toHaveProperty('since');
+    expect(asked.map(({ query }) => query)).toEqual(
+      Array(3).fill({ query: '{job="syslog"}', since: '15s', limit: '1000' })
+    );
   });
 
-  it('reaches back to the call however long no line came', async () => {
-    const { follow, asked } = followed(store().answer);
+  it('asks for no longer a time when no line comes for an hour, before a first one or after', async () => {
+    const { write, answer } = store();
+    const { follow, asked, texts } = followed(answer);
     follow();
-    await pass(15 * SECOND);
-    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '20s', '25s']);
+    await pass(60 * MINUTE);
+    write('a');
+    await pass(60 * MINUTE);
+    expect(texts()).toEqual(['a']);
+    expect(asked).toHaveLength(1440);
+    expect(new Set(asked.map(({ query }) => query.since))).toEqual(new Set(['15s']));
+  });
+
+  it('reaches back to the last answer over its failures', async () => {
+    const { answer } = store();
+    let loki: (asked: Asked) => unknown = answer;
+    const { follow, asked } = followed((q) => loki(q));
+    follow();
+    await pass(5 * SECOND);
+    loki = down;
+    await pass(5 * SECOND);
+    loki = down;
+    await pass(5 * SECOND);
+    loki = answer;
+    await pass(35 * SECOND);
+    // The answers at 5 s and 45 s, the failures at 10 s and 15 s.
+    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '15s', '20s', '50s', '15s']);
   });
 
   it('reaches back to the call after a wait for its turn', async () => {
@@ -522,7 +535,7 @@ describe('tail', () => {
     expect(errors).toEqual(['parse error']);
   });
 
-  it('asks nothing in a hidden tab, and once at once when it shows, from its last line', async () => {
+  it('asks nothing in a hidden tab, and once at once when it shows, from its last question', async () => {
     const { write, answer } = store();
     const { follow, hide, asked, deliveries } = followed(answer);
     follow();
@@ -537,7 +550,7 @@ describe('tail', () => {
     expect(asked).toEqual([]);
     hide(false);
     await pass(0);
-    expect(asked.map(({ query }) => query.start)).toEqual([`${START - 10 * SECOND}000000`]);
+    expect(asked.map(({ query }) => query.since)).toEqual(['7210s']);
     expect(deliveries).toEqual([
       { texts: ['a'], more: false },
       { texts: ['b0', 'b1', 'b2', 'b3'], more: false },
@@ -557,6 +570,39 @@ describe('tail', () => {
     expect(deliveries[0]!.more).toBe(true);
     expect(deliveries[0]!.texts[0]).toBe('line 1');
     expect(deliveries[0]!.texts.at(-1)).toBe(`line ${LOG_QUERY_LIMIT}`);
+  });
+
+  it('asks for 30 days at most after a longer time hidden, and says that there are more', async () => {
+    const { write, answer } = store();
+    const { follow, hide, asked, deliveries } = followed(answer);
+    follow();
+    write('a');
+    await pass(5 * SECOND);
+    hide(true);
+    await pass(31 * 24 * 60 * MINUTE);
+    write('b');
+    hide(false);
+    await pass(5 * SECOND);
+    expect(asked.map(({ query }) => query.since)).toEqual(['15s', '2592000s', '15s']);
+    expect(deliveries).toEqual([
+      { texts: ['a'], more: false },
+      { texts: ['b'], more: true },
+    ]);
+  });
+
+  it('leaves nothing out of a full answer that goes on from the one before', async () => {
+    const { write, answer } = store();
+    const { follow, deliveries } = followed(answer);
+    follow();
+    await pass(4 * SECOND);
+    for (let i = 0; i < LOG_QUERY_LIMIT; i++) write(`first ${i}`, START + 3 * SECOND + i);
+    await pass(5 * SECOND);
+    for (let i = 0; i < 10; i++) write(`then ${i}`, START + 8 * SECOND + i);
+    await pass(SECOND);
+    expect(deliveries.map(({ texts, more }) => [texts.length, more])).toEqual([
+      [LOG_QUERY_LIMIT, true],
+      [10, false],
+    ]);
   });
 
   it('drops the question in flight when the tab hides, and loses no line of it', async () => {
@@ -605,6 +651,17 @@ describe('tail', () => {
     expect(asked).toHaveLength(1);
     expect(deliveries).toEqual([]);
     expect(errors).toEqual([]);
+  });
+
+  it('leaves no listener on the role behind, which lasts as long as the login', async () => {
+    const { follow, role } = followed(store().answer);
+    const added = vi.spyOn(role(), 'addEventListener');
+    const removed = vi.spyOn(role(), 'removeEventListener');
+    const stop = follow();
+    await pass(MINUTE);
+    stop();
+    expect(added).toHaveBeenCalled();
+    expect(removed.mock.calls).toEqual(added.mock.calls);
   });
 
   it('asks nothing when its reader leaves before the first question', async () => {

@@ -15,7 +15,7 @@ import type { Clock } from './clock';
 import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
-import { createOverlap, OVERLAP_MS } from './overlap';
+import { createOverlap, duration } from './overlap';
 import { createPoller, RETRY_MS } from './poller';
 
 const NAME = 'Loki';
@@ -25,9 +25,6 @@ const UNITS_KEPT_MS = 600_000;
 const TAIL_PERIOD_MS = 5_000;
 
 type Streams = LokiQueryResponse['data']['result'];
-
-/** Up to now by Loki's own clock: the browser's may be wrong. */
-const since = (ms: number) => `${Math.ceil(ms / 1000)}s`;
 
 export function createLoki({
   http,
@@ -115,7 +112,8 @@ export function createLoki({
         const { run, error } = logQueries(q, logs, hostsOf);
         if (error !== null) throw new Error(error);
         const params = {
-          since: since(q.windowMs),
+          // Up to now by Loki's own clock: the browser's may be wrong.
+          since: duration(q.windowMs),
           limit: String(q.limit),
           ...(q.oldest && { direction: 'forward' }),
         };
@@ -137,7 +135,7 @@ export function createLoki({
             if (names !== null) return names;
             const { data = [] } = await ask<LokiLabelValues>(
               `label/${logs.labels.unit}/values`,
-              { query: selectorText(logs), since: since(UNITS_WINDOW_MS) },
+              { query: selectorText(logs), since: duration(UNITS_WINDOW_MS) },
               isLabelValues,
               signal
             );
@@ -149,16 +147,7 @@ export function createLoki({
     tail(q, { onLines, onError }) {
       const role = operator();
       if (role.aborted) return () => {};
-      const calledAt = clock.now();
-      const overlap = createOverlap();
-      const paramsNow = () => {
-        const start = overlap.start();
-        const sinceCall = Math.max(0, clock.now() - calledAt);
-        return {
-          ...(start === null ? { since: since(sinceCall + OVERLAP_MS) } : { start }),
-          limit: String(LOG_QUERY_LIMIT),
-        };
-      };
+      const overlap = createOverlap(clock);
       let ended = false;
       /** What the page was told last. */
       let said: string | null = null;
@@ -172,16 +161,11 @@ export function createLoki({
         async read(signal) {
           // With an `error` there is no query to run, and the page says why by itself.
           const { run } = logQueries(q, logs, hostsOf);
-          const result: Streams = [];
-          let more = false;
-          const startedAt = clock.now();
-          for (const query of run) {
-            const part = await askLines(query, paramsNow, signal);
-            result.push(...part);
-            more ||= part.reduce((n, { values }) => n + values.length, 0) >= LOG_QUERY_LIMIT;
-          }
-          const apartMs = run.length > 1 ? Math.max(0, clock.now() - startedAt) : 0;
-          return { lines: linesOf(result), more, apartMs };
+          const round = overlap.round();
+          const paramsNow = () => ({ since: round.since(), limit: String(LOG_QUERY_LIMIT) });
+          const parts: Streams[] = [];
+          for (const query of run) parts.push(await askLines(query, paramsNow, signal));
+          return { round, parts };
         },
         periodMs: TAIL_PERIOD_MS,
         // Every 5 s is for lines that come, not for a Loki that is down.
@@ -192,10 +176,11 @@ export function createLoki({
           const { data, failure } = poller.part();
           if (holds(failure)) say(failure.message);
           if (failure !== null || data === null) return;
-          const lines = overlap.fresh(data.lines, data.apartMs);
+          const { added, more } = data.round.end(data.parts.map(linesOf));
+          const lines = linesOf(data.parts.flat()).filter(({ id }) => added.has(id));
           say(null);
           // Who listens may have left within that call.
-          if (lines.length > 0 && !ended) onLines(lines, data.more);
+          if (lines.length > 0 && !ended) onLines(lines, more);
         },
       });
 
