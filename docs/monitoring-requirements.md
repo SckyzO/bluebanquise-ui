@@ -1,10 +1,10 @@
 # Monitoring requirements
 
-This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager, Prometheus, Loki, slurmrestd, the federator and the packs (README, "Live mode"). The UI reads Prometheus, Alertmanager and Loki next to the three packs, through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
+This lists what a cluster must run for BBUI to get every piece of data it shows. A live site reads Alertmanager, Prometheus, Loki, slurmrestd, the federator and the packs (README, "Live mode"). The UI reads them through the wire formats in `src/data/wire.ts`. Prometheus with exporters covers the measurements, Loki carries syslog and the kernel messages, and some nodes are diskless, so a deployment enables only the collectors it needs. Choosing them is a deployment decision. This page says which ones BBUI cannot do without, which are optional, and what each one feeds.
 
 "To confirm" marks something the repository does not settle, or that I could not check against the exporter's documentation.
 
-The Slurm page, the Operation power state, the host console and the events Supervision keeps of a host do not come from Prometheus. They come from the pack APIs, and the Slurm jobs from slurmrestd. A site without slurmrestd shows no job.
+The Slurm page, the Operation power state, the host console and the events Supervision keeps of a host do not come from Prometheus. They come from the pack APIs, and the Slurm jobs from slurmrestd. A site without slurmrestd shows no Slurm job.
 
 ## The packs and the federator
 
