@@ -61,7 +61,9 @@ The inventory puts hosts in groups, and a group can set probes. A host gets thos
 
 A probe is "Not checked" when it could not be made, for example because Prometheus does not answer. It raises no error, drains nothing, and clears no error.
 
-Such a probe holds back a host that is out of production only if it may be what stopped it, and the host's page says so.
+The host's page says what the probe found when it was last checked, for example "Failed when last checked, 09:46".
+
+Such a probe holds back a host that is out of production only if it may be what stopped it, or if it failed when it was last checked. The host's page says so.
 
 To see one in the demo, choose "Stop Prometheus" in the [Director](demo.md), then "Probe now" on the page of `g042`.
 

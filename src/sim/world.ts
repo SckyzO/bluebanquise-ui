@@ -55,6 +55,8 @@ export interface SimHost {
     failed: Record<string, string>;
     /** Probes that could not check anything in the last pass, with why. */
     notChecked: Record<string, string>;
+    /** What those found in the last pass that could check them; one that never was is not there. */
+    lastChecked: Record<string, { error: boolean; at: number }>;
     /** An error not acknowledged yet. */
     latched: boolean;
     maintenance: Maintenance | null;
@@ -364,6 +366,7 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
         last: now - int(rand, 20, 1700) * 1000,
         failed: {},
         notChecked: {},
+        lastChecked: {},
         latched: false,
         maintenance: null,
       },

@@ -140,7 +140,7 @@ function timeOf(text: string | null): number | null {
  * SSH gate and the drift check have fields of their own. A failed gate gives its reason in the packs
  * of user_interface only: without one, it takes the words the pack writes on the probes it then
  * skips. A check the last pass did not run has not answered: its result is unknown. So is that of a
- * probe that could not check, which says why. With no `config`, the checks are those the last pass
+ * probe that could not check, which says why, and what it last found when the pack keeps it. With no `config`, the checks are those the last pass
  * ran, and there is none for a host never probed.
  */
 export function fromSupervisionHost(
@@ -171,11 +171,18 @@ export function fromSupervisionHost(
                 error: pass.probes[id].error,
                 // `error` first: today's pack calls any code but 0 a failure.
                 notChecked: !pass.probes[id].error && pass.probes[id].exit_code === NOT_CHECKED,
+                last: pass.probes[id].last_checked ?? null,
                 output: pass.probes[id].stderr || pass.probes[id].stdout,
               };
       if (!found) return unknown;
       if ('notChecked' in found && found.notChecked) {
-        return { ...unknown, notChecked: true, output: found.output };
+        const { last, output } = found;
+        return {
+          ...unknown,
+          notChecked: true,
+          output,
+          ...(last !== null && { lastChecked: { ok: !last.error, at: timeOf(last.time) } }),
+        };
       }
       return {
         id,
