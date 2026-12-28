@@ -28,13 +28,13 @@ describe('logQueries', () => {
 
   it('puts every filter in the query, each value in its quotes', () => {
     expect(one({ host: 'c[001-002]', unit: 'sshd', contains: 'a"b\\c', levels: ['error'] })).toBe(
-      '{job="syslog", host=~"c001|c002", app="sshd"} |~ "(?i)a\\"b\\\\\\\\c" | level=~"(?i)emergency|emerg|panic|alert|critical|crit|error|err"'
+      '{job="syslog", host=~"c001|c002", app="sshd"} |~ "(?i)a\\"b\\\\\\\\c" | level=~"(?i)emergency|emerg|panic|fatal|alert|critical|crit|error|err"'
     );
   });
 
   it('reads every name of each level picked', () => {
     expect(one({ levels: ['warning', 'info'] })).toBe(
-      '{job="syslog"} | level=~"(?i)warning|warn|notice|informational|info|debug"'
+      '{job="syslog"} | level=~"(?i)warning|warn|notice|informational|info|debug|trace"'
     );
   });
 

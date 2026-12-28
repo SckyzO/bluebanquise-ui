@@ -179,7 +179,7 @@ BBUI writes its LogQL from these settings of `config.json`. The defaults are wha
 | `logs.selector`     | `{job="syslog"}` | The streams BBUI reads. Loki wants at least one matcher that does not accept an empty value                                                                                         |
 | `logs.labels.host`  | `host`           | The label that names the host                                                                                                                                                       |
 | `logs.labels.unit`  | `app`            | The label that names the unit, or the program                                                                                                                                       |
-| `logs.labels.level` | `level`          | The label of the level. BBUI reads the long and the short names of syslog, in any case                                                                                              |
+| `logs.labels.level` | `level`          | The label of the level. BBUI reads the long and the short names of syslog, `fatal` and `trace`, in any case                                                                         |
 | `logs.labels.group` | none             | The label of the function group, if your agent sets one. Without it, BBUI filters a group by the names of its hosts, at most about 2800 of 5 characters, fewer when they are longer |
 | `logs.datasource`   | none             | The uid of Loki in your Grafana. Without it, a live site has no link from the logs to Explore. The demo has `loki`                                                                  |
 

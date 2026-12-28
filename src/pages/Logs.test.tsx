@@ -231,7 +231,7 @@ describe('the logs page', () => {
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
     const query = screen.getByText(
-      '{job="syslog", host=~"g04.*"} | level=~"(?i)emergency|emerg|panic|alert|critical|crit|error|err|warning|warn"'
+      '{job="syslog", host=~"g04.*"} | level=~"(?i)emergency|emerg|panic|fatal|alert|critical|crit|error|err|warning|warn"'
     );
     expect(query.tagName).toBe('CODE');
     // Read-only: no field carries it.

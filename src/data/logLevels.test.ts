@@ -3,9 +3,12 @@ import { LEVEL_NAMES, LOG_LEVELS, logLevelOf } from './logLevels';
 
 describe('logLevelOf', () => {
   it.each([
-    ['error', ['emergency', 'emerg', 'panic', 'alert', 'critical', 'crit', 'error', 'err']],
+    [
+      'error',
+      ['emergency', 'emerg', 'panic', 'fatal', 'alert', 'critical', 'crit', 'error', 'err'],
+    ],
     ['warning', ['warning', 'warn']],
-    ['info', ['notice', 'informational', 'info', 'debug']],
+    ['info', ['notice', 'informational', 'info', 'debug', 'trace']],
   ] as const)('reads every name of %s, in any case', (level, names) => {
     expect(LEVEL_NAMES[level]).toEqual(names);
     for (const name of names) {

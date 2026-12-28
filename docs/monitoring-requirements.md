@@ -111,7 +111,7 @@ BBUI's defaults are these labels, `fn` apart: without a label for the group, it 
 {job="syslog", fn="fn_compute", host=~"c001|c002", app="sshd"} |~ "(?i)text" | level=~"(?i)warning|warn"
 ```
 
-- BBUI has three levels. `error` stands for `error` and everything above it, `info` for `notice`, `info` and `debug`, each in its long and short names and in any case.
+- BBUI has three levels. `error` stands for `error` and everything above it, `info` for `notice`, `info`, `debug` and `trace`, each in its long and short names and in any case. `fatal`, which syslog does not have, is an `error`.
 - A long list of hosts is cut into 4 queries at most, about 2800 names of 5 characters. Past that BBUI asks nothing and says so.
 - A line may end with the line feed of rsyslog's template: BBUI drops it.
 
