@@ -88,34 +88,30 @@ function Tile({
         ) : (
           last !== undefined &&
           data.length > 0 && (
-            // The tooltip, which would wrap to the width of the tile, stays on one line, above the
-            // charts of the next tiles.
-            <div className="relative whitespace-nowrap hover:z-10">
-              <Sparkline
-                data={data}
-                variant="line"
-                // The line is the trend: the series averaged, the value stays raw.
-                buckets={SPARK_POINTS}
-                strokeWidth={1.5}
-                height={34}
-                min={scale.min}
-                max={scale.max}
-                referenceLines={limits.map(({ level, at, intent }) => ({
-                  value: at,
-                  name: LIMIT_NAMES[level],
-                  intent,
-                  dashed: true,
-                }))}
-                referenceLinesInTooltip
-                label={metric.title}
-                formatValue={formatWithLimits(
-                  metric.format,
-                  metric.unit ?? '',
-                  limits.map((l) => l.at)
-                )}
-                ariaLabel={`${metric.title}, ${phrase}`}
-              />
-            </div>
+            <Sparkline
+              data={data}
+              variant="line"
+              // The line is the trend: the series averaged, the value stays raw.
+              buckets={SPARK_POINTS}
+              strokeWidth={1.5}
+              height={34}
+              min={scale.min}
+              max={scale.max}
+              referenceLines={limits.map(({ level, at, intent }) => ({
+                value: at,
+                name: LIMIT_NAMES[level],
+                intent,
+                dashed: true,
+              }))}
+              referenceLinesInTooltip
+              label={metric.title}
+              formatValue={formatWithLimits(
+                metric.format,
+                metric.unit ?? '',
+                limits.map((l) => l.at)
+              )}
+              ariaLabel={`${metric.title}, ${phrase}`}
+            />
           )
         )
       }
@@ -138,7 +134,6 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
       title="Metrics"
       icon={SECTION_ICONS.metrics}
       fill
-      overflow
       meta={
         // The note is about the range's history: on a narrow card the two wrap together.
         <span className="inline-flex items-center gap-1.5">
@@ -149,9 +144,7 @@ export function MetricTiles({ host, paused }: { host: string; paused: boolean })
       action={<SectionLink section="metrics">Metrics</SectionLink>}
     >
       <div className="@container">
-        {/* On two columns, a tooltip of the right one has no room on its right: it opens on the left
-            of the point, 12 px away as on the right. */}
-        <div className="grid grid-cols-2 gap-2.5 @xl:grid-cols-4 @max-xl:[&>:nth-child(even)_.recharts-tooltip-wrapper]:translate-x-[calc(-100%-24px)]">
+        <div className="grid grid-cols-2 gap-2.5 @xl:grid-cols-4">
           {METRICS.map((metric) => (
             <Tile
               key={metric.key}
