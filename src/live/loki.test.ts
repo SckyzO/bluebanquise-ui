@@ -1178,6 +1178,20 @@ describe('audit', () => {
     expect(more).toBe(true);
   });
 
+  it('says that it left some out when an answer that is not full makes them too many', async () => {
+    const { read, writeMany } = audited();
+    // Older than the next question reaches.
+    writeMany(990, START - 2 * HOUR, 'old');
+    expect((await read()).more).toBe(false);
+    writeMany(20, START + SECOND, 'new');
+    await pass(30 * SECOND);
+    const { texts, more } = await read();
+    expect(texts).toHaveLength(LOG_QUERY_LIMIT);
+    expect(texts).toEqual(expect.arrayContaining(['old10', 'new0', 'new19']));
+    expect(texts).not.toContain('old9');
+    expect(more).toBe(true);
+  });
+
   it('keeps what a page that opens now would read, however the lines came', async () => {
     const { read, opened, write, writeMany } = audited();
     writeMany(600, START - HOUR, 'a');
