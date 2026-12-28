@@ -302,6 +302,7 @@ export interface ProductionStep {
 export const RECORD_WINDOW_MS = 7 * 24 * 3600 * 1000;
 const NO_START_TIME =
   'No start time is known: a note or logbook entry from the last 7 days counts.';
+const ONCE_CHECKED = 'Once the probe is checked.';
 /** The Slurm states of a node that takes jobs. */
 export const SLURM_UP = ['idle', 'mix', 'alloc'];
 
@@ -473,6 +474,8 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     );
   }
 
+  // Whether what keeps the probe step to do is a probe that was not checked, and nothing else.
+  let onlyNotChecked = false;
   if (hasSupervisionStep(input)) {
     // Nothing read passes nothing.
     const { probes, lastProbe } = supervision ?? { probes: [], lastProbe: null };
@@ -517,9 +520,15 @@ export function productionSteps(input: HostInput): ProductionStep[] {
     // A pass may do nothing for the step while no probe fails: one was not checked, or, without a
     // store, it is too old to count.
     const why =
-      (noStore || notChecked.length > 0) && failing.length === 0
-        ? {}
-        : { blockedBy: 'Probes still fail: acknowledge once they pass.' };
+      failing.length > 0 || (!noStore && notChecked.length === 0)
+        ? { blockedBy: 'Probes still fail: acknowledge once they pass.' }
+        : notChecked.length > 0
+          ? { blockedBy: ONCE_CHECKED }
+          : {};
+    onlyNotChecked =
+      (waits || notChecked.length === probes.length) &&
+      notChecked.length > 0 &&
+      probes.every((p) => p.ok === true || p.notChecked);
 
     steps.push(
       unknown('ack', 'supervision') ??
@@ -547,6 +556,7 @@ export function productionSteps(input: HostInput): ProductionStep[] {
 
   if (hasSlurmStep(input)) {
     const clear = noneLeft(steps, 'probe', 'ack', 'endMaint');
+    const isProbeAlone = onlyNotChecked && noneLeft(steps, 'ack', 'endMaint');
     steps.push(
       unknown('resume', 'slurm') ??
         // Resumed already: Slurm refuses a second one.
@@ -561,7 +571,11 @@ export function productionSteps(input: HostInput): ProductionStep[] {
             ? host.slurm !== null && SLURM_UP.includes(host.slurm)
               ? { id: 'resume', state: 'done' }
               : { id: 'resume', state: 'todo' }
-            : { id: 'resume', state: 'blocked', blockedBy: 'Once Supervision is clear.' })
+            : {
+                id: 'resume',
+                state: 'blocked',
+                blockedBy: isProbeAlone ? ONCE_CHECKED : 'Once Supervision is clear.',
+              })
     );
   }
   return steps;

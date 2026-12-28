@@ -700,6 +700,7 @@ describe('productionSteps', () => {
     };
     const HINT_DMESG = 'Kernel errors stopped this host, and the last pass did not check it.';
     const acknowledged = { latched: false };
+    const UNCLEAR = { state: 'blocked', blockedBy: 'Once Supervision is clear.' };
 
     it('is done once the others passed, and keeps the probe for its line', () => {
       const input = skipping([SERVICES], { events: [failedAt(DMESG)] });
@@ -736,8 +737,46 @@ describe('productionSteps', () => {
 
     it('does not say that they still fail, on the steps it blocks', () => {
       const input = skipping([DMESG], { events: [failedAt(DMESG)] });
-      expect(stepOf(input, 'ack')).toEqual({ id: 'ack', state: 'blocked' });
-      expect(stepOf(input, 'resume')?.state).toBe('blocked');
+      expect(stepOf(input, 'ack')).toEqual({
+        id: 'ack',
+        state: 'blocked',
+        blockedBy: 'Once the probe is checked.',
+      });
+      // The error is still latched: Resume waits for more than the probe.
+      expect(stepOf(input, 'resume')).toMatchObject(UNCLEAR);
+    });
+
+    it('says that a probe not checked is all that Resume waits for', () => {
+      const events = [failedAt(DMESG)];
+      const resume = (input: HostInput) => stepOf(input, 'resume');
+      const CHECKED = { state: 'blocked', blockedBy: 'Once the probe is checked.' };
+      const acked = skipping([DMESG], { events, host: acknowledged });
+      expect(resume(acked)).toMatchObject(CHECKED);
+      const two = skipping([DMESG, SERVICES], { events, host: acknowledged });
+      expect(resume(two)).toMatchObject(CHECKED);
+      // None could be checked: nothing failed, and the host is latched by none.
+      const all = c017.detail.supervision.probes.map((p) => p.id);
+      expect(resume(skipping(all, { events, host: acknowledged }))).toMatchObject(CHECKED);
+    });
+
+    it('waits for Supervision to be clear when more than that probe holds Resume', () => {
+      const events = [failedAt(DMESG)];
+      const resume = (input: HostInput) => stepOf(input, 'resume');
+      const others = (results: Record<string, boolean | null>) =>
+        skipping([DMESG], { events, host: acknowledged }, results);
+      expect(resume(others({ check_bmc: false })), 'one failed').toMatchObject(UNCLEAR);
+      expect(resume(others({ check_bmc: null })), 'one never ran').toMatchObject(UNCLEAR);
+
+      const packs = { ...c017.detail.host.packs, supervision: 'maintenance' as const };
+      const kept = skipping([DMESG], { events, host: { ...acknowledged, packs } });
+      expect(resume(kept), 'a maintenance').toMatchObject(UNCLEAR);
+      expect(stepOf(kept, 'endMaint')?.blockedBy).toMatch(/^Once the probes pass/);
+
+      // The pass is older than the record, and the probe is in no error: any new pass does it.
+      const notes = [{ text: 'fixed', by: 'jdoe', at: c017.now }];
+      const old = skipping([SERVICES], { events, notes, host: acknowledged });
+      expect(stepOf(old, 'probe')?.state).toBe('todo');
+      expect(resume(old), 'an old pass').toMatchObject(UNCLEAR);
     });
 
     describe('in an error that is not the newest, or not of this outage', () => {
