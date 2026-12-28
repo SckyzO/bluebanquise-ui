@@ -437,24 +437,45 @@ describe('reachText', () => {
     const missing = Array.from({ length: count }, (_, i) => `m${i}`);
     return { ...others, hosts: [...others.hosts, ...missing], missing };
   };
-  const ONE = ' BBUI cannot see what a failure does to 1 of them: it is not in the host list.';
-  const THREE = ' BBUI cannot see what a failure does to 3 of them: they are not in the host list.';
+  const ONE = 'BBUI cannot see what a failure does to 1 of them: it is not in the host list.';
+  const THREE = 'BBUI cannot see what a failure does to 3 of them: they are not in the host list.';
 
+  // Several listed hosts beside the missing ones, then one.
   it.each<[Reach, string]>([
-    [lacking(1, of(4, 4, 4)), `fn_gpu drains 4 of them on their first failed probe.${ONE}`],
-    [lacking(3, of(1, 1, 1)), `fn_gpu drains 1 of them on its first failed probe.${THREE}`],
     [
-      lacking(1, of(4, 4, 1)),
-      `fn_gpu drains 1 of them on its first failed probe. A failed probe puts the others in error.${ONE}`,
+      lacking(1, of(4, 0, 0)),
+      `${ONE} The others are not drained: they are not Slurm nodes. A failed probe puts them in error.`,
+    ],
+    [
+      lacking(3, of(4, 4, 0)),
+      `${THREE} No group drains the others. A failed probe puts them in error.`,
     ],
     [
       lacking(1, of(4, 4, 0, [], ['fn_x'])),
-      `BBUI sees no group that drains them. A failed probe puts them in error. fn_x runs a command of its own on a failure: BBUI cannot see whether it drains.${ONE}`,
+      `${ONE} BBUI sees no group that drains the others. A failed probe puts them in error. fn_x runs a command of its own on a failure: BBUI cannot see whether it drains.`,
+    ],
+    [lacking(1, of(4, 4, 4)), `${ONE} fn_gpu drains the others on their first failed probe.`],
+    [
+      lacking(1, of(20, 20, 12, ['fn_a', 'fn_b'])),
+      `${ONE} fn_a and fn_b drain 12 of the others on their first failed probe. A failed probe puts the rest in error.`,
     ],
     [
-      lacking(3, of(2, 0, 0)),
-      `These hosts are not drained: they are not Slurm nodes. A failed probe puts them in error.${THREE}`,
+      lacking(3, of(4, 4, 1)),
+      `${THREE} fn_gpu drains 1 of the others on its first failed probe. A failed probe puts the rest in error.`,
     ],
+    [
+      lacking(3, of(1, 0, 0)),
+      `${THREE} The other one is not drained: it is not a Slurm node. A failed probe puts it in error.`,
+    ],
+    [
+      lacking(1, of(1, 1, 0)),
+      `${ONE} No group drains the other one. A failed probe puts it in error.`,
+    ],
+    [
+      lacking(1, of(1, 1, 0, [], ['fn_x'])),
+      `${ONE} BBUI sees no group that drains the other one. A failed probe puts it in error. fn_x runs a command of its own on a failure: BBUI cannot see whether it drains.`,
+    ],
+    [lacking(1, of(1, 1, 1)), `${ONE} fn_gpu drains the other one on its first failed probe.`],
     [lacking(1, of(4, 4, null)), 'BBUI cannot see whether a failed probe drains these nodes.'],
     [
       { hosts: ['m0'], missing: ['m0'], nodes: null, drained: null },
@@ -512,7 +533,7 @@ describe('setterTexts', () => {
     [
       setter(16, 4, 16),
       '/ 80',
-      'fn_storage sets this probe on them with / 90. It wins on 4 of those, because its lines come after. Yours wins on 12 of those, because its lines come after.',
+      'fn_storage sets this probe on them with / 90. It wins on 4 of those and yours on 12, by the order of their lines.',
     ],
     // A later group beats it on the hosts, so neither it nor yours wins there.
     [setter(8, 0, 8, '/ 90', 0), '/ 80', 'fn_storage sets this probe on them with / 90.'],

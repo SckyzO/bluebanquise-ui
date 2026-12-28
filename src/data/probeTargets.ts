@@ -173,9 +173,8 @@ function unreadText(unread: string[]): string {
 }
 
 function missingText(count: number): string {
-  if (count === 0) return '';
   const why = count === 1 ? 'it is' : 'they are';
-  return ` BBUI cannot see what a failure does to ${count} of them: ${why} not in the host list.`;
+  return `BBUI cannot see what a failure does to ${count} of them: ${why} not in the host list.`;
 }
 
 /** What a failed probe does to the hosts. The count of hosts is the caller's to write. */
@@ -185,41 +184,48 @@ export function reachText({ hosts, missing, nodes, drained }: Reach): string {
     return `BBUI cannot see whether a failed probe drains ${these}.`;
   }
   const listed = hosts.length - missing.length;
-  return (
-    drainText(listed, missing.length === 0, nodes.length, drained) +
-    unreadText(drained.unread) +
-    missingText(missing.length)
-  );
+  const text =
+    drainText(listed, missing.length > 0, nodes.length, drained) + unreadText(drained.unread);
+  // What BBUI cannot see comes first: the rest is of the others only.
+  return missing.length === 0 ? text : `${missingText(missing.length)} ${text}`;
 }
 
-// What it does to the `listed` hosts, those of the host list; `all` when they are all the hosts.
+// What it does to the `listed` hosts, those of the host list; `others` when some hosts are not.
 function drainText(
   listed: number,
-  all: boolean,
+  others: boolean,
   nodes: number,
   drained: NonNullable<Reach['drained']>
 ): string {
   const one = listed === 1;
   const them = one ? 'it' : 'them';
+  const rest = one ? 'the other one' : 'the others';
   if (nodes === 0) {
-    const what = one
+    let what = one
       ? 'This host is not drained: it is not a Slurm node.'
       : 'These hosts are not drained: they are not Slurm nodes.';
+    if (others) {
+      what = one
+        ? 'The other one is not drained: it is not a Slurm node.'
+        : 'The others are not drained: they are not Slurm nodes.';
+    }
     return `${what} A failed probe puts ${them} in error.`;
   }
   const count = drained.hosts.length;
   if (count === 0) {
     const none = drained.unread.length === 0 ? 'No group drains' : 'BBUI sees no group that drains';
-    return `${none} ${them}. A failed probe puts ${them} in error.`;
+    return `${none} ${others ? rest : them}. A failed probe puts ${them} in error.`;
   }
 
   const verb = drained.by.length === 1 ? 'drains' : 'drain';
   const by = `${fewNames(drained.by)} ${verb}`;
-  if (count < listed || !all) {
-    const whose = count === 1 ? 'its' : 'their';
-    const some = `${by} ${count} of them on ${whose} first failed probe.`;
-    return count < listed ? `${some} A failed probe puts the others in error.` : some;
+  const whose = count === 1 ? 'its' : 'their';
+  if (count < listed) {
+    const of = others ? 'the others' : 'them';
+    const left = others ? 'the rest' : 'the others';
+    return `${by} ${count} of ${of} on ${whose} first failed probe. A failed probe puts ${left} in error.`;
   }
+  if (others) return `${by} ${rest} on ${whose} first failed probe.`;
   return one
     ? `It is a Slurm node, and ${by} it on its first failed probe.`
     : `All of them are Slurm nodes, and ${by} a node on its first failed probe.`;
@@ -253,10 +259,13 @@ export function setterTexts(setters: Setter[], args: string): string[] {
     if (setter.args === args) return sets;
     const after = 'because its lines come after.';
     if (loses.length === shared.length) return `${sets} Yours wins, ${after}`;
+    if (wins.length > 0 && loses.length > 0) {
+      return `${sets} It wins on ${wins.length} of those and yours on ${loses.length}, by the order of their lines.`;
+    }
+    if (loses.length > 0) return `${sets} Yours wins on ${loses.length} of those, ${after}`;
     // Where neither wins, a later group beats both: nothing is said of those hosts.
+    if (wins.length === 0) return sets;
     const where = wins.length === shared.length ? 'there' : `on ${wins.length} of those`;
-    const its = wins.length > 0 ? ` It wins ${where}, ${after}` : '';
-    const yours = loses.length > 0 ? ` Yours wins on ${loses.length} of those, ${after}` : '';
-    return sets + its + yours;
+    return `${sets} It wins ${where}, ${after}`;
   });
 }
