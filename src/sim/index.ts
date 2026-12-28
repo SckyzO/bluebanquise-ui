@@ -36,7 +36,7 @@ import { partsOf, type Part } from '../data/normalize/parts';
 import { ReadError } from '../data/readError';
 import { runAction, runEnvOf } from '../data/runAction';
 import type { DataSource, Identity } from '../data/source';
-import type { OperationConsole } from '../data/wire';
+import type { OperationConsole, PromAlertsResponse } from '../data/wire';
 import { expireSilence, silence } from './alerts';
 import { INVENTORY } from './inventory';
 import { serialize } from './serialize';
@@ -103,25 +103,40 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
     }
     return kept.board;
   }
-  // The failure of a stopped Prometheus: the same object until it answers again.
-  let downNow: ReadFailure | null = null;
-  function prometheusFailure(w: World): ReadFailure | null {
+  // What the pages keep of a Prometheus that is stopped: its last answer and its failure, the same
+  // object until it answers again. The other reads, and the feed, follow the world.
+  let silent: { world: World; pending: PromAlertsResponse; failure: ReadFailure } | null = null;
+  function silentOf(w: World) {
     const since = w.prometheusDownAt;
-    if (since === null) return null;
-    if (downNow?.since !== since) {
-      downNow = { kind: 'down', message: PROMETHEUS_DOWN, since, count: 2, refusedLogin: false };
+    if (since === null) return (silent = null);
+    if (silent === null || silent.world !== w || silent.failure.since !== since) {
+      const failure: ReadFailure = {
+        kind: 'down',
+        message: PROMETHEUS_DOWN,
+        since,
+        count: 2,
+        refusedLogin: false,
+      };
+      silent = { world: w, pending: promAlerts(w), failure };
     }
-    return downNow;
+    // One that fires meanwhile comes from Alertmanager: it is not pending any more, now or later.
+    const idOf = (labels: Record<string, string>) => JSON.stringify(labels);
+    const firing = new Set(amAlerts(w, w.now).map((a) => idOf(a.labels)));
+    const { status, data } = silent.pending;
+    const alerts = data.alerts.filter((a) => a.state !== 'pending' || !firing.has(idOf(a.labels)));
+    if (alerts.length < data.alerts.length) silent.pending = { status, data: { ...data, alerts } };
+    return silent;
   }
-  // While Prometheus is stopped its source ages, and the alerts go on: the cluster is not what fails.
-  function partsAt(w: World) {
+  function snapshotOf(w: World): Snapshot {
     const parts = partsOf(serialize(w, w.now), INVENTORY, w.now);
-    const failure = prometheusFailure(w);
-    if (failure === null || parts.pending.data === null) return parts;
-    return { ...parts, pending: { data: parts.pending.data, at: failure.since, failure } };
+    const seen = feed.observe({ ...fromWire(parts, w.now, REFRESH), board: boardFor(w) });
+    const last = silentOf(w);
+    if (last === null) return seen;
+    const { pending: data, failure } = last;
+    const pending = { data, at: failure.since, failure };
+    const { sources, reads, alerts, ruleAlerts } = fromWire({ ...parts, pending }, w.now, REFRESH);
+    return { ...seen, sources, reads, alerts, ruleAlerts };
   }
-  const snapshotOf = (w: World): Snapshot =>
-    feed.observe({ ...fromWire(partsAt(w), w.now, REFRESH), board: boardFor(w) });
   let snapshot = snapshotOf(world);
   // The rules never change here: only the time of their answer does.
   const alertRules = fromRules(rulesAnswer());
@@ -129,7 +144,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   const rulesReadAt = (at: number): RulesPart => ({ data: alertRules, at, failure: null });
   let rulesPart = rulesReadAt(snapshot.now);
   function readRules(isDue: boolean) {
-    const failure = prometheusFailure(world);
+    const failure = silentOf(world)?.failure ?? null;
     if (failure === null) {
       if (isDue || rulesPart.failure !== null) rulesPart = rulesReadAt(snapshot.now);
     } else if (rulesPart.failure !== failure) {
@@ -217,8 +232,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // the events and the notifications of a replay are those of the run. A timer due when the last
   // step ran waits, as it did then.
   function runTo(to: number) {
+    // What a stopped Prometheus said last is taken before the alerts change.
+    silentOf(world);
     while (lastTick + TICK_MS <= to) {
       lastTick = catchUp(world, lastTick, lastTick + TICK_MS);
+      silentOf(world);
       const read: ReadState = { asOf: world.now, failure: null };
       feed.note({
         now: world.now,
@@ -403,7 +421,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
   // A question of a page to Prometheus. What `answer` throws rejects, as an error of Prometheus would.
   const askPrometheus = <T>(answer: () => T): Promise<T> =>
     new Promise((resolve) => {
-      if (world.prometheusDown) throw new ReadError('down', PROMETHEUS_DOWN);
+      if (world.prometheusDownAt !== null) throw new ReadError('down', PROMETHEUS_DOWN);
       resolve(answer());
     });
 

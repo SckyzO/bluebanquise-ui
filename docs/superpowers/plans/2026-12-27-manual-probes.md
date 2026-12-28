@@ -251,7 +251,7 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
 **Interfaces:**
 - Produces:
   - `src/sim/promEval.ts`: `demoValues(w: World, query: string, t: number): Map<string, number[]>`, the values by host; throws `DemoQueryError` with the spec's sentence. It reads the series of `HOST_SERIES` and `GPU_SERIES`, alone or in `max by (host) (…)`, with matchers read as `coveredSelectors` reads a rule's
-  - `World.prometheusDown: boolean`, `stopPrometheus(w: World, down: boolean): void`
+  - `World.prometheusDownAt: number | null`, `stopPrometheus(w: World, down: boolean): void`
   - `SimHost.sup.notChecked: Record<string, string>`, the output by probe, beside `failed`
   - `Director.stopPrometheus(on: boolean)`, `DirectorState.prometheusDown`
   - `GROUP_CHECKS`: `fn_gpu` gets `check_prometheus@node_temperature`, the spec's second example, above 95. The query is one constant in `src/data/promql.ts`, which the panel's example uses too

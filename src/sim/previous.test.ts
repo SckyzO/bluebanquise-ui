@@ -307,6 +307,41 @@ describe("the Director's previous step", () => {
     REPLAY_TIMEOUT
   );
 
+  // An alert ends while Prometheus is stopped: its Resolved event, and the alerts that it held back,
+  // come at the same time in the run and in its replay.
+  it.each([
+    ['gpu', 4],
+    ['rack', 2],
+  ] as const)(
+    'tells the same of an alert that ends while Prometheus is stopped: %s',
+    (id, before) => {
+      const { source, director, unsubscribe, state } = demo();
+      const resolved = () => source.getSnapshot().events.filter((e) => e.kind === 'Resolved');
+      director.select(id);
+      for (let i = 0; i < before; i++) {
+        director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      director.stopPrometheus(true);
+      vi.advanceTimersByTime(5000);
+      const known = resolved().length;
+      director.next();
+      vi.advanceTimersByTime(20_000);
+      expect(resolved().length).toBeGreaterThan(known);
+      director.next();
+      const [was, at] = [state(), ages(source.getSnapshot())];
+      vi.advanceTimersByTime(5000);
+      director.next();
+      director.previous();
+      expect(state()).toEqual(was);
+      ages(source.getSnapshot()).forEach((age, i) => {
+        expect(Math.abs(age - at[i]!)).toBeLessThanOrEqual(1000);
+      });
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
   it(
     'finds the next step of an autoplay past a stop of Prometheus',
     () => {

@@ -78,7 +78,8 @@ function valuesOf(w: World, h: SimHost, q: DemoQuery, t: number): number[] {
 
 /**
  * The values of `query` at `t`, by host, among `hosts`: from the samples the charts draw, in the unit
- * of the series. A host with no value is left out. Throws a DemoQueryError for a query it cannot read.
+ * of the series. A host with no value is left out. Whether a host runs is read now, not at `t`: a
+ * trial of the past reads `rangeSeries`. Throws a DemoQueryError for a query it cannot read.
  */
 export function demoValues(
   w: World,

@@ -67,7 +67,7 @@ function askPrometheus(
   { query, above }: NonNullable<SimProbe['onQuery']>,
   now: number
 ): [Outcome, string] | null {
-  if (w.prometheusDown) {
+  if (w.prometheusDownAt !== null) {
     return ['notChecked', 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)'];
   }
   const { name } = h.inv;

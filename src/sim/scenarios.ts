@@ -290,7 +290,7 @@ const gpu: Scenario = {
         text: `${GPU_HOST} out of maintenance and resumed in Slurm, back in production.`,
       },
       run: ({ w, run }) => {
-        const reason = 'GPU replaced, probes green';
+        const reason = 'GPU replaced, no probe fails';
         if (host(w, GPU_HOST).sup.maintenance !== null) {
           run(
             supervision('maintenance stop', [GPU_HOST], reason, (a) =>

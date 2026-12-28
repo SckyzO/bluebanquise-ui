@@ -243,11 +243,9 @@ export interface World {
   /** The series Prometheus holds: bounded rings, see metrics.ts. */
   metrics: MetricStore;
   /**
-   * Prometheus answers no question: not those of the pages, nor those of the probes. The alerts go on
-   * as they were.
+   * When Prometheus was stopped, null while it answers. Stopped, it answers no question: not those of
+   * the pages, nor those of the probes. The alerts go on as they were.
    */
-  prometheusDown: boolean;
-  /** When it was stopped, null while it answers. */
   prometheusDownAt: number | null;
   /** Due last first: the next timer is at the end. */
   timers: Timer[];
@@ -341,8 +339,7 @@ export function freezeOperation(w: World, frozen: boolean): void {
 
 /** Stops Prometheus, or starts it again. */
 export function stopPrometheus(w: World, down: boolean): void {
-  if (w.prometheusDown === down) return;
-  w.prometheusDown = down;
+  if ((w.prometheusDownAt !== null) === down) return;
   w.prometheusDownAt = down ? w.now : null;
 }
 
@@ -434,7 +431,6 @@ export function createWorld(now: number, seed = DEFAULT_SEED): World {
       revision: 0,
     },
     metrics: createMetricStore(hosts),
-    prometheusDown: false,
     prometheusDownAt: null,
     timers: [],
   };

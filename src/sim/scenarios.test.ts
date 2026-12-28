@@ -188,8 +188,8 @@ describe('the GPU scenario', () => {
         ['Acknowledge error', 'GPU 2 off the bus, RMA #4471 opened', 'jdoe'],
         ['Start maintenance', 'GPU swap', 'jdoe'],
         ['Power reset', 'GPU swapped', 'jdoe'],
-        ['End maintenance', 'GPU replaced, probes green', 'jdoe'],
-        ['Resume', 'GPU replaced, probes green', 'jdoe'],
+        ['End maintenance', 'GPU replaced, no probe fails', 'jdoe'],
+        ['Resume', 'GPU replaced, no probe fails', 'jdoe'],
       ]);
       unsubscribe();
     },
