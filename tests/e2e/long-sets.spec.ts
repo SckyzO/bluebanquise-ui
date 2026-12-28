@@ -54,7 +54,10 @@ for (const size of [DESKTOP, { width: 390, height: 844 }]) {
       await dialog.getByRole('textbox', { name: /^Reason/ }).fill('fan swap');
       await dialog.getByRole('textbox', { name: `Type ${count} to confirm` }).fill(count);
       await dialog.getByRole('button', { name: `Start maintenance on ${count} nodes` }).click();
-      await expectSmall(page, new RegExp(`Start maintenance on ${count} nodes.*and \\d+ more.*started`));
+      await expectSmall(
+        page,
+        new RegExp(`Start maintenance on ${count} nodes.*and \\d+ more.*started`)
+      );
       await expectSmall(page, /Supervision: Start maintenance done.*and \d+ more, job/);
     });
   });
