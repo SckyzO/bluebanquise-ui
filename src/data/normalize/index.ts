@@ -221,7 +221,7 @@ export function fromWire(
   const known = inventory === null ? null : new Set(inventory.map((h) => h.name));
   const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
   const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
-  const audit = read(parts.audit, ({ lines }) => fromAudit(lines), []);
+  const audit = read(parts.audit, ({ lines }) => fromAudit(lines, known ?? new Set()), []);
   // A tool that never answered has no count: zero would read as an answer.
   const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);
   const firing = am.filter((a) => a.state === 'firing').length;

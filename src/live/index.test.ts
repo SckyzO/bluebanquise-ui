@@ -2073,6 +2073,18 @@ describe("the packs' actions", () => {
     expect(eventsOf(source, 'c212')).toEqual([]);
   });
 
+  it('are on no page of a host the site does not have, and once on the others', async () => {
+    const wild = { ...drain, at: START - MINUTE, hosts: 'c[017-018],c017,x[1-5000]' };
+    const { source, snapshot } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer(wild, { ...wild, hosts: 'c[1-999999]' })),
+    });
+    await pass(SECOND);
+    expect(snapshot().events).toHaveLength(2);
+    expect(snapshot().events.map((e) => e.audit!.hosts)).toEqual([['c017', 'c018'], []]);
+    expect(eventsOf(source, 'c017')).toEqual([DRAINED]);
+    expect(source.hostDetail('x1')).toBeNull();
+  });
+
   it('are not asked for while the tab is hidden', async () => {
     const { asked, hide } = openedBy('operator');
     await pass(SECOND);

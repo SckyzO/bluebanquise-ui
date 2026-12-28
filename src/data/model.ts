@@ -633,7 +633,7 @@ export interface ClusterEvent {
   text: string;
   /** Who did it; the pack or the tool for an automatic event. */
   user: string;
-  /** Of an AUDIT line alone. `hosts` is all of them, and none for a request the pack refused outright. */
+  /** Of an AUDIT line alone. `hosts`: those of the site, none for a request a pack refused outright. */
   audit?: { action: string; accepted: boolean; hosts: string[] };
 }
 
