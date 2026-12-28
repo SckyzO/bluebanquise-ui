@@ -12,6 +12,8 @@ IMAGE ?= bluebanquise-ui:latest
 # make test-e2e-image builds and tests a tag of its own per worktree (the 8 hex of its path, as
 # lab/lab.sh tags the lab's site), so that it never tests, or replaces, another worktree's build or latest.
 E2E_IMAGE ?= bluebanquise-ui:e2e-$(shell printf '%s' '$(CURDIR)' | git hash-object --stdin | cut -c1-8)
+# make docs and make docs-serve build the site of wiki/ with this image, not with the dev image.
+DOCS_IMAGE := zensical/zensical:0.1.8@sha256:9145cea561ea585f78ef82f6f183e52bab51a5f87517f37d1cea19fc116b1858
 WORKSPACE := /workspace
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
@@ -31,7 +33,7 @@ export GID := $(HOST_GID)
 # flock /tmp/bbui-e2e.lock <command>. A session that cannot write /tmp passes its own: make check E2E_LOCK=...
 export E2E_LOCK ?= /tmp/bbui-e2e.lock
 
-.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs deps check-steps
+.PHONY: help build-image install dev lint format format-check typecheck test test-make test-e2e test-pg build test-build check image run test-e2e-image clean-e2e-image test-screens lab-image lab-render lab-check lab-test lab-test-slow lab-up lab-scenario lab-reset lab-logs lab-down lab-clean clean-lab-image lab-packs lab-packs-up lab-packs-down clean-lab-packs docs docs-serve deps check-steps
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -188,6 +190,13 @@ lab-packs-up: ## The real packs and three nodes on 127.0.0.1:18180, to call thei
 
 lab-packs-down: ## Stop the real packs of lab-packs-up
 	lab/packs/packs.sh down
+
+# The Zensical image has no /home/node: its HOME is /tmp. The build needs no network.
+docs: ## Build the site of wiki/ into dist-wiki/, fails on a broken link
+	$(DOCKER_RUN) -e HOME=/tmp --network none $(DOCS_IMAGE) build --clean --strict
+
+docs-serve: ## Preview the site of wiki/ on http://127.0.0.1:8000, rebuilt on each change
+	$(DOCKER_RUN) -e HOME=/tmp -p 127.0.0.1:8000:8000 $(DOCS_IMAGE) serve --dev-addr 0.0.0.0:8000
 
 clean-lab-packs: ## Remove the images of the real packs and of their nodes (no error when they do not exist)
 	-lab/packs/packs.sh clean-image
