@@ -108,6 +108,17 @@ export function expandBounded(ns: string): string[] {
   return expand(ns);
 }
 
+/** The hosts of a text that a field or a link holds, none when it is blank, or why it is no node set. */
+export function readNodeset(text: string): { hosts: string[] } | { error: string } {
+  if (text.trim() === '') return { hosts: [] };
+  try {
+    return { hosts: expandBounded(text) };
+  } catch (e) {
+    if (e instanceof NodesetError) return { error: e.message };
+    throw e;
+  }
+}
+
 // Where the number at the end of a name starts. A regular expression would try again from each
 // digit, and take seconds on a name of 100,000 of them.
 function numberAt(name: string): number {

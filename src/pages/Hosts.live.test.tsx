@@ -271,7 +271,9 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     async (search) => {
       await openLive(`/hosts${search}`, { [HOSTS]: hang }, role);
       expect(main()).toHaveTextContent('No data yetNo answer yet from the host list.');
-      expect(main()).not.toHaveTextContent(/\d hosts|need a look|No host matches|\(\d+\)/);
+      expect(main()).not.toHaveTextContent(
+        /\d hosts|need a look|No host matches|Not in the inventory|\(\d+\)/
+      );
       expect(screen.queryByRole('table')).toBeNull();
       expect(screen.queryByRole('tab', { name: /^Hosts\d/ })).toBeNull();
     }

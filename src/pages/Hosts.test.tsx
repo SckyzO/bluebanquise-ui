@@ -101,6 +101,12 @@ const ALL_COLUMNS = [
 const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
 /** The hosts of a phone. */
 const cards = () => screen.getAllByRole('listitem').filter((li) => li.dataset.rowKey !== undefined);
+const nodesField = () => screen.getByRole('textbox', { name: 'Nodes' });
+/** Writes a node set in its field, and leaves the field. */
+const setNodes = (text: string) => {
+  fireEvent.change(nodesField(), { target: { value: text } });
+  fireEvent.blur(nodesField());
+};
 const hostNamed = (hosts: Host[], name: string) => hosts.find((h) => h.name === name)!;
 
 describe('the filter the / key reaches', () => {
@@ -133,48 +139,21 @@ describe('Hosts', () => {
     expect(bodyRows().map(stateOf)).not.toContain('OK');
   });
 
-  it('?nodes=c[001-004] lists those four hosts, and the Nodes tag brings every host back', () => {
-    renderHosts('/hosts?nodes=c[001-004]');
-    expect(screen.getByText(/^4 of 488 hosts/)).toBeInTheDocument();
-    expect(bodyRows()).toHaveLength(4);
-    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
-    expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent(/^\/hosts$/);
-    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
-    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
-  });
-
-  it('keeps the Nodes tag out of the State group', () => {
-    renderHosts('/hosts?nodes=c[001-004]');
-    const group = screen.getByRole('group', { name: 'State' });
-    const tag = screen.getByText('Nodes c[001-004]');
-    expect(group).not.toContainElement(tag);
-  });
-
-  it('applies nodes, state and q together, and the Nodes tag leaves state and q alone', () => {
+  it('applies nodes, state and q together, and an emptied Nodes field leaves state and q alone', () => {
     renderHosts('/hosts?nodes=c[001-004]&state=ok&q=c00');
     const location = () => screen.getByRole('status', { name: 'Location' });
     expect(location()).toHaveTextContent('/hosts?nodes=c[001-004]&state=ok&q=c00');
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('searchbox')).toHaveValue('c00');
-    const names = bodyRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    const names = cellsOf('Host');
     expect(names.length).toBeGreaterThan(0);
     expect(names.length).toBeLessThanOrEqual(4);
     for (const name of names) expect(name).toMatch(/^c00[1-4]/);
-    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    setNodes('');
     expect(location()).toHaveTextContent(/^\/hosts\?(state=ok&q=c00|q=c00&state=ok)$/);
     expect(chip('OK')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('searchbox')).toHaveValue('c00');
-    expect(screen.queryByText(/^Nodes /)).toBeNull();
   });
-
-  it.each(['c[001-', 'c[480-500]', 'nope'])(
-    'a nodes value that does not parse, or names a host not in the inventory (%s), lists every host and shows no tag',
-    (nodes) => {
-      renderHosts(`/hosts?nodes=${encodeURIComponent(nodes)}`);
-      expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
-      expect(screen.queryByText(/^Nodes /)).toBeNull();
-    }
-  );
 
   it('writes the picked states in the URL', () => {
     renderHosts();
@@ -551,19 +530,15 @@ describe('the table across the tabs, the filters and an error', () => {
     [
       'the group',
       '/hosts?group=fn_compute',
-      () => screen.getByRole('button', { name: /^Remove Group/ }),
+      () => fireEvent.click(screen.getByRole('button', { name: /^Remove Group/ })),
     ],
-    [
-      'the node set',
-      '/hosts?nodes=c[001-200]',
-      () => screen.getByRole('button', { name: /remove/i }),
-    ],
-    ['the states', '/hosts', () => chip('OK')],
-  ])('goes back to its first page when %s changes', async (_, path, control) => {
+    ['the node set', '/hosts?nodes=c[001-200]', () => setNodes('c[001-150]')],
+    ['the states', '/hosts', () => fireEvent.click(chip('OK'))],
+  ])('goes back to its first page when %s changes', async (_, path, change) => {
     await open(path);
     fireEvent.click(page(3));
     expect(page(3)).toHaveAttribute('aria-current', 'page');
-    fireEvent.click(control());
+    change();
     expect(page(1)).toHaveAttribute('aria-current', 'page');
   });
 
@@ -594,15 +569,17 @@ describe('the table across the tabs, the filters and an error', () => {
   });
 
   it('takes the focus when a tag is removed', async () => {
+    // Where both are: the node set of a wider window is in its field.
+    setWindowWidth(390);
     await open('/hosts?group=rack_g03&nodes=g[030-040]');
-    for (const name of [/^Remove Group/, /remove/i]) {
+    for (const name of [/^Remove Group/, /^Remove Nodes/]) {
       const remove = screen.getByRole('button', { name });
       remove.focus();
       fireEvent.click(remove);
       expect(remove).not.toBeInTheDocument();
       expect(list()).toHaveFocus();
     }
-    expect(list()).toContainElement(screen.getByRole('table'));
+    expect(list()).toContainElement(screen.getByRole('list', { name: 'Hosts' }));
   });
 
   it('keeps the focus from one Retry to the next, until the groups come', async () => {
@@ -1055,7 +1032,7 @@ describe('the box the rows scroll in', () => {
         },
       ],
       ['state', () => fireEvent.click(chip('Error'))],
-      ['node set', () => fireEvent.click(screen.getByRole('button', { name: /remove nodes/i }))],
+      ['node set', () => setNodes('')],
     ];
     for (const [name, change] of changes) {
       box().scrollTop = 900;
@@ -1136,5 +1113,114 @@ describe('a host on a phone', () => {
     expect(card('a1')).toHaveTextContent(/^a1\s*OK\s*Slurm: Allocated · r01$/);
     expect(card('a2')).toHaveTextContent(/^a2\s*OK\s*r00$/);
     expect(card('a3')).toHaveTextContent(/^a3\s*OK$/);
+  });
+});
+
+describe('the Nodes field', () => {
+  const location = () => screen.getByRole('status', { name: 'Location' });
+  const type = (text: string) => fireEvent.change(nodesField(), { target: { value: text } });
+  const enter = () => fireEvent.keyDown(nodesField(), { key: 'Enter' });
+  const goBack = () => fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+
+  it.each(['operator', 'viewer'] as const)('lists the hosts of its set on Enter, as %s', (role) => {
+    renderHosts('/hosts', role);
+    type('c[001-032]');
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    enter();
+    expect(location()).toHaveTextContent(/^\/hosts\?nodes=c%5B001-032%5D$/);
+    expect(screen.getByText(/^32 of 488 hosts/)).toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(32);
+    expect(nodesField()).toHaveValue('c[001-032]');
+    expect(nodesField()).not.toBeInvalid();
+  });
+
+  it('lists them when it is left, once: the back button undoes both ways to ask', () => {
+    renderHosts();
+    setNodes(' c[001-003] ');
+    expect(location()).toHaveTextContent(/^\/hosts\?nodes=c%5B001-003%5D$/);
+    expect(nodesField()).toHaveValue('c[001-003]');
+    type('c001');
+    enter();
+    fireEvent.blur(nodesField());
+    expect(location()).toHaveTextContent(/^\/hosts\?nodes=c001$/);
+    goBack();
+    expect(nodesField()).toHaveValue('c[001-003]');
+    expect(bodyRows()).toHaveLength(3);
+    goBack();
+    expect(nodesField()).toHaveValue('');
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+  });
+
+  it('brings every host back once it is empty', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(screen.getByText(/^4 of 488 hosts/)).toBeInTheDocument();
+    setNodes('');
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['does not parse', 'c[001-', '"[" not closed in "c[001-"'],
+    ['names hosts that are not there', 'c[001-003],c[998-999]', 'Not in the inventory: c[998-999]'],
+    ['is too long', `c[${'001,'.repeat(600)}001]`, 'A node set is at most 2048 characters'],
+  ])('says why a set that %s is not applied, and leaves the list as it was', (_, set, reason) => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    const before = location().textContent;
+    type(set);
+    expect(nodesField()).not.toBeInvalid();
+    enter();
+    expect(nodesField()).toBeInvalid();
+    expect(nodesField()).toHaveAccessibleDescription(reason);
+    expect(nodesField()).toHaveValue(set);
+    expect(location().textContent).toBe(before);
+    expect(cellsOf('Host')).toEqual(['c001', 'c002', 'c003', 'c004']);
+    // The reason is the one of the text it was said of.
+    type('c00');
+    expect(nodesField()).not.toBeInvalid();
+    setNodes('c[001-002]');
+    expect(nodesField()).not.toBeInvalid();
+    expect(cellsOf('Host')).toEqual(['c001', 'c002']);
+  });
+
+  it.each([
+    ['c[001-', '"[" not closed in "c[001-"'],
+    ['c[480-500]', 'Not in the inventory: c[480-500]'],
+    ['nope', 'Not in the inventory: nope'],
+  ])('says why the set of a link (%s) lists every host', (set, reason) => {
+    renderHosts(`/hosts?nodes=${encodeURIComponent(set)}`);
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(nodesField()).toHaveValue(set);
+    expect(nodesField()).toHaveAccessibleDescription(reason);
+    setNodes('');
+    expect(nodesField()).not.toBeInvalid();
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+  });
+
+  it('takes the place of the tag', () => {
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(nodesField()).toHaveValue('c[001-004]');
+    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
+    expect(screen.getByRole('group', { name: 'State' })).not.toContainElement(nodesField());
+  });
+
+  it('is not on a phone, where a tag has the set and brings every host back', () => {
+    setWindowWidth(390);
+    renderHosts('/hosts?nodes=c[001-004]');
+    expect(screen.queryByRole('textbox', { name: 'Nodes' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'State' })).not.toContainElement(
+      screen.getByText('Nodes c[001-004]')
+    );
+    expect(cards()).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: /^Remove Nodes/ }));
+    expect(location()).toHaveTextContent(/^\/hosts$/);
+    expect(screen.queryByText('Nodes c[001-004]')).toBeNull();
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+  });
+
+  it('says nothing of a set it cannot read on a phone, and lists every host', () => {
+    setWindowWidth(390);
+    renderHosts('/hosts?nodes=nope');
+    expect(screen.getByText(/^488 hosts/)).toBeInTheDocument();
+    expect(screen.queryByText(/nope/, { ignore: 'output' })).toBeNull();
   });
 });

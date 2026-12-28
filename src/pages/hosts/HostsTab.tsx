@@ -8,6 +8,7 @@ import { withParams } from '../../app/withParams';
 import { NoDataYet } from '../../components/NoDataYet';
 import { RefreshError } from '../../components/RefreshError';
 import { AppTable } from '../../components/table/AppTable';
+import { useWindow } from '../../components/table/widths';
 import { ToggleChip } from '../../components/ToggleChip';
 import { PACK_NAMES } from '../../data/actionNames';
 import type { Host, PackId, Snapshot } from '../../data/model';
@@ -25,6 +26,7 @@ import type { PackState } from '../../data/wire';
 import { HANDS_ON, TAKES_THE_REST } from './frame';
 import { hostColumns, hostLines, type HostColumnKey } from './hostColumns';
 import { useHostReasons } from './hostReasons';
+import { NodesField } from './NodesField';
 
 const STATE_CHIPS: Record<PackState, { label: string; icon: LucideIcon }> = {
   error: { label: 'Error', icon: CircleX },
@@ -49,8 +51,9 @@ const nameOf = (h: Host) => h.name;
 const pageOf = (h: Host) => `/hosts/${h.name}`;
 
 /**
- * The state chips and the table of the hosts, which sorts, searches and filters. A viewer gets no
- * link to the host pages.
+ * The state chips, the field of the node set and the table of the hosts, which sorts, searches and
+ * filters. On a phone, which has no such field, the node set of a link shows as a tag. A viewer gets
+ * no link to the host pages.
  */
 export function HostsTab({
   hosts,
@@ -104,6 +107,7 @@ export function HostsTab({
   notice: string | null;
 }) {
   const { canRead } = useRole();
+  const onPhone = useWindow().phone;
   const [params, setParams] = useSearchParams();
   const supervision = useSnapshot(hasSupervision);
   const leftOut = useSnapshot(leftOutText);
@@ -162,6 +166,13 @@ export function HostsTab({
     );
   };
 
+  const setNodes = (set: string) =>
+    setParams(
+      (current) =>
+        withParams(current, ['nodes'], new URLSearchParams(set === '' ? {} : { nodes: set })),
+      {}
+    );
+
   const drop = (param: 'group' | 'nodes') => {
     setParams((current) => withParams(current, [param], new URLSearchParams()), {});
     focusList();
@@ -188,9 +199,15 @@ export function HostsTab({
 
   return (
     <div className={`flex flex-col gap-4 ${HANDS_ON}`}>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* From the top, as the reason under the field makes it higher than the rest, which is centered
+          on the field's own height. */}
+      <div className="flex flex-wrap items-center gap-2 sm:items-start">
         {!noPack && (
-          <div role="group" aria-label="State" className="flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label="State"
+            className="sm:min-h-ctrl-36 flex flex-wrap items-center gap-2"
+          >
             {WORST_FIRST.map((state) => (
               <ToggleChip
                 key={state}
@@ -207,16 +224,23 @@ export function HostsTab({
             ))}
           </div>
         )}
-        {group !== null && (
-          <Tag intent="brand" onRemove={() => drop('group')}>
-            Group <span className="font-mono">{group}</span>
-          </Tag>
-        )}
-        {nodes !== null && <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>}
-        {group !== null && shown !== null && waitingHosts === null && (
-          <span className="text-sm text-(--color-text-secondary)">
-            {shown.length} of {hosts.length} hosts
-          </span>
+        {!onPhone && <NodesField value={params.get('nodes') ?? ''} onChange={setNodes} />}
+        {(group !== null || onPhone) && (
+          <div className="sm:min-h-ctrl-36 contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+            {group !== null && (
+              <Tag intent="brand" onRemove={() => drop('group')}>
+                Group <span className="font-mono">{group}</span>
+              </Tag>
+            )}
+            {onPhone && nodes !== null && (
+              <Tag onRemove={() => drop('nodes')}>Nodes {fold(nodes)}</Tag>
+            )}
+            {group !== null && shown !== null && waitingHosts === null && (
+              <span className="text-sm text-(--color-text-secondary)">
+                {shown.length} of {hosts.length} hosts
+              </span>
+            )}
+          </div>
         )}
       </div>
       {notice !== null && <p className="text-sm text-(--color-text-secondary)">{notice}</p>}
