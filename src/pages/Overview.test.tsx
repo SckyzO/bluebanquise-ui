@@ -55,14 +55,16 @@ function renderTiles({
   director = true,
   kpis = {},
   links = DEFAULT_CONFIG.links,
+  logs = DEFAULT_CONFIG.logs,
 }: {
   url?: string;
   source?: Simulator;
   director?: boolean;
   kpis?: Partial<Record<KpiKey, string>>;
   links?: Config['links'];
+  logs?: Config['logs'];
 } = {}) {
-  const config = { ...DEFAULT_CONFIG, links, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
+  const config = { ...DEFAULT_CONFIG, links, logs, kpis: { ...DEFAULT_CONFIG.kpis, ...kpis } };
   const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
@@ -407,7 +409,12 @@ describe('Overview', () => {
       description: 'Would open http://mg1:9090',
     });
     fireEvent.click(within(tile('Loki')).getByRole('button', { name: 'Open in Loki' }));
-    expect(vi.mocked(toast).mock.lastCall?.[1]?.description).toContain('http://mg1:3000/explore?');
+    const { description } = vi.mocked(toast).mock.lastCall![1]!;
+    expect(description).toContain('http://mg1:3000/explore?');
+    const panes = new URL(String(description).replace('Would open ', '')).searchParams.get('panes');
+    // What the tile counts.
+    expect(panes).toContain('bluebanquise-.*-api');
+    expect(panes).toContain('"from":"now-24h"');
   });
 
   it('leaves out of the tiles a tool whose link is not set', () => {
@@ -417,6 +424,13 @@ describe('Overview', () => {
     expect(tiles.getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
     expect(tiles.queryByRole('button', { name: 'Alertmanager' })).toBeNull();
     expect(tiles.queryByRole('button', { name: 'Open in Loki' })).toBeNull();
+  });
+
+  it('leaves Loki out of the links on a site that does not name it in Grafana', () => {
+    renderTiles({ logs: LIVE_DEFAULTS.logs });
+    const tiles = within(screen.getByRole('list', { name: 'Data sources' }));
+    expect(tiles.queryByRole('button', { name: 'Open in Loki' })).toBeNull();
+    expect(tiles.getByRole('button', { name: 'Prometheus' })).toBeInTheDocument();
   });
 
   it('gives a viewer no link to Loki: the logs are operator-level, the other tools stay', () => {

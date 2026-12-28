@@ -29,7 +29,7 @@ import { isInstalled } from '../../data/packs';
 import { useSnapshot } from '../../data/source';
 import { SOURCE_NAMES } from '../../data/sourceNames';
 import { useConfig } from '../../config';
-import { toLogQL } from '../logql';
+import { auditQuery } from '../../data/logql';
 import { freshness, refreshNote } from '../../components/freshness';
 
 // A pack gives its own refresh period and version; a tool only answers.
@@ -80,7 +80,7 @@ export function SourceTiles() {
   const alertsRead = useSnapshot(selectAlertsRead);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
-  const { links } = useConfig();
+  const { links, logs } = useConfig();
   const { canRead } = useRole();
   const access = usePageAccess();
   const missing: readonly string[] = useContext(MissingContext);
@@ -98,7 +98,10 @@ export function SourceTiles() {
   const tools: Partial<Record<SourceId, { label: string; url: string | null }>> = {
     alertmanager: { label: 'Alertmanager', url: alertmanagerUrl(links) },
     prometheus: { label: 'Prometheus', url: links.prometheus },
-    loki: canRead ? { label: 'Open in Loki', url: exploreUrl(links, toLogQL({})) } : undefined,
+    // What the tile counts, over the same day.
+    loki: canRead
+      ? { label: 'Open in Loki', url: exploreUrl(links, logs, [auditQuery(logs)], '24h') }
+      : undefined,
   };
   return (
     <ul

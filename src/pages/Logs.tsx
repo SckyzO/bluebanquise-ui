@@ -6,19 +6,23 @@ import {
   TooltipHelp,
   type LogLine,
 } from '@sckyzo/cosmos-react';
-import { ScrollText } from 'lucide-react';
+import { ScrollText, Server } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { rangePhrase } from '../app/timeRange';
 import { useTimeRange } from '../app/timeRangeContext';
 import { ExternalLinkButton } from '../components/ExternalLinkButton';
+import { NoDataYet } from '../components/NoDataYet';
 import { Panel } from '../components/Panel';
 import { RefreshError } from '../components/RefreshError';
 import { TimeRangeControls } from '../components/TimeRangeControls';
 import { SavedFilters } from '../components/SavedFilters';
 import { useConfig } from '../config';
+import { LOG_LEVELS } from '../data/logLevels';
+import { logQueries } from '../data/logql';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
+import { waitingForHosts } from '../data/noData';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
 import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
@@ -26,15 +30,14 @@ import { LogFilters } from './logs/LogFilters';
 import { useLogs } from './logs/useLogs';
 import { useLogUnits } from './logs/useLogUnits';
 import { useSettled } from './logs/useSettled';
-import { LOKI_LEVELS } from './logs/levels';
 import { MAX_LINES, toViewerLine, type LogFilters as Filters } from './logs/lines';
 import { withParams } from '../app/withParams';
 import { exploreUrl } from '../app/links';
-import { toLogQL } from './logql';
 import { formatClock, useTimeZone, zoneSuffix } from '../app/time';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
 
 /** How long the text fields wait for the typing to stop before they ask the source again. */
 const TYPING_DELAY_MS = 300;
@@ -48,7 +51,8 @@ const NOT_READ = { noLines: '' };
 export function Logs() {
   const hosts = useSnapshot(selectHosts);
   const now = useSnapshot(selectNow);
-  const { links } = useConfig();
+  const reads = useSnapshot(selectReads);
+  const { links, logs } = useConfig();
   const timeZone = useTimeZone();
   // The filters live in the URL: a reload or a shared link keeps them, and typing replaces the
   // entry. The range is the shared one (`?range=` too), and writing a filter leaves it as it is.
@@ -78,9 +82,9 @@ export function Logs() {
   const rangeLabel = rangePhrase(range);
   const limitNote = `Loki is asked for at most ${LOG_QUERY_LIMIT} lines per query`;
   // Every level is no filter on levels.
-  const levels = LOKI_LEVELS.every((l) => filters.levels.has(l))
+  const levels = LOG_LEVELS.every((l) => filters.levels.has(l))
     ? []
-    : LOKI_LEVELS.filter((l) => filters.levels.has(l));
+    : LOG_LEVELS.filter((l) => filters.levels.has(l));
   const query: LogQuery = {
     host: filters.host,
     group: filters.group,
@@ -97,15 +101,22 @@ export function Logs() {
     [filters.host, filters.contains]
   );
   const settled = useSettled(typed, TYPING_DELAY_MS);
+  const asked = { ...query, ...settled };
+  const hostsOf = (group: string) => hosts.filter((h) => h.group === group).map((h) => h.name);
+  const { run: parts, error: tooMany } = logQueries(asked, logs, hostsOf);
+  // On a site with no label for the group, the names of its hosts stand for it.
+  const waiting =
+    filters.group !== '' && logs.labels.group === null ? waitingForHosts(reads) : null;
+  const isAsked = parts.length > 0 && waiting === null;
   const { lines, fresh, over, oldest, loading, error, stale, run } = useLogs(
-    { ...query, ...settled },
+    isAsked ? asked : null,
     paused
   );
   // The run the view was on when it last followed: a run past it started while paused.
   const [followedRun, setFollowedRun] = useState(run);
   if (!paused && followedRun !== run) setFollowedRun(run);
   const viewerLines = useMemo(() => lines.map(toViewerLine), [lines]);
-  const logql = toLogQL(query);
+  const { run: typedParts, shown: logql } = logQueries(query, logs, hostsOf);
   // Where the window of the run starts. The query ran once, so its lines are measured against
   // that start, not against one that moves with the clock.
   const [runStart, setRunStart] = useState({ run, at: now - rangeMs });
@@ -117,8 +128,8 @@ export function Logs() {
   const filterOn = (field: string, value: string) => {
     if (field === 'host') setFilters({ ...filters, host: value });
     else if (field === 'unit') setFilters({ ...filters, unit: value });
-    else if (field === 'level' && LOKI_LEVELS.some((l) => l === value)) {
-      setFilters({ ...filters, levels: new Set([value]) });
+    else if (field === 'level') {
+      setFilters({ ...filters, levels: new Set(LOG_LEVELS.filter((l) => l === value)) });
     }
   };
 
@@ -132,7 +143,10 @@ export function Logs() {
           <>
             <TimeRangeControls paused={paused} onPaused={setPaused} />
             <SavedFilters page="logs" />
-            <ExternalLinkButton label="Open in Explore" url={exploreUrl(links, logql)} />
+            <ExternalLinkButton
+              label="Open in Explore"
+              url={exploreUrl(links, logs, waiting === null ? typedParts : [], range)}
+            />
           </>
         }
       />
@@ -154,7 +168,11 @@ export function Logs() {
             <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
             {rangeLabel}
           </p>
-          {error !== null ? (
+          {waiting !== null ? (
+            <NoDataYet waiting={waiting} />
+          ) : tooMany !== null ? (
+            <EmptyState compact icon={Server} title="Too many hosts" description={tooMany} />
+          ) : error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
           ) : !loading && viewerLines.length === 0 ? (
             <EmptyState
@@ -189,7 +207,7 @@ export function Logs() {
             aria-label="Lines shown"
             className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"
           >
-            {error === null && (
+            {error === null && tooMany === null && waiting === null && (
               <span>
                 {timeZone === 'UTC' && 'Times in UTC. '}
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}

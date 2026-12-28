@@ -216,16 +216,16 @@ describe('HostLogs', () => {
 
   it('opens Explore on the LogQL of the host, in the panes parameter', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    await show();
+    await show(undefined, { url: '/hosts/c017/logs?range=6h' });
     fireEvent.click(screen.getByRole('button', { name: /Explore/ }));
     const url = new URL(String(open.mock.calls[0]![0]));
     const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
       string,
-      { queries: { expr: string }[] }
+      { queries: { expr: string }[]; range: { from: string } }
     >;
-    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(
-      '{job="systemd-journal", host=~"c017.*"}'
-    );
+    const pane = Object.values(panes)[0]!;
+    expect(pane.queries.map(({ expr }) => expr)).toEqual(['{job="syslog", host="c017"}']);
+    expect(pane.range.from).toBe('now-6h');
   });
 
   it('says "Times in UTC." in UTC only', async () => {

@@ -1,5 +1,6 @@
 // The domain model the screens read. Every time is in milliseconds since 1970; refresh periods
 // stay in seconds, as the packs give them.
+import type { LogLevel } from './logLevels';
 import type { JournalChip } from './journalKinds';
 import type { PlanKind } from './plans';
 import type { PackState } from './wire';
@@ -558,10 +559,11 @@ export interface LogLine {
   /** Unique in a Loki answer, and the same for the same line from one answer to the next. */
   id: string;
   ts: number;
-  /** Labels of the Loki stream, null when the stream does not have it. */
+  /** From the labels of the stream that the site names, null when it does not have one. */
   host: string | null;
   unit: string | null;
-  level: string | null;
+  /** Null too for a level that `logLevelOf` does not know. */
+  level: LogLevel | null;
   text: string;
 }
 

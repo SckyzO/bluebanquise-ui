@@ -7,6 +7,7 @@ import { DirectorProvider } from '../app/directorContext';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext } from '../app/preferencesContext';
 import { RoleContext, roleValue } from '../app/role';
+import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, type Config } from '../config';
 import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, type LogQuery } from '../data/logQuery';
@@ -15,7 +16,6 @@ import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
 import { Logs } from './Logs';
-import { toLogQL } from './logql';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sckyzo/cosmos-react')>()),
@@ -84,6 +84,17 @@ function controlled(initial: LogLine[] = []) {
         snapshot = { ...snapshot, now: snapshot.now + ms };
         listeners.forEach((l) => l());
       }),
+    /** Whether the host list has answered. */
+    hostList: (answered: boolean) =>
+      act(() => {
+        const inventory = { asOf: answered ? NOW : null, failure: null };
+        snapshot = {
+          ...snapshot,
+          hosts: answered ? base.hosts : [],
+          reads: { ...snapshot.reads, inventory },
+        };
+        listeners.forEach((l) => l());
+      }),
   };
 }
 
@@ -96,7 +107,8 @@ function mountLogs(
   source: DataSource,
   times: 'local' | 'utc' = 'local',
   url = '/',
-  director?: Director
+  director?: Director,
+  config: Config = DEFAULT_CONFIG
 ) {
   const page = (
     <DataSourceProvider source={source}>
@@ -117,7 +129,11 @@ function mountLogs(
       </PreferencesContext>
     </DataSourceProvider>
   );
-  return render(director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page);
+  return render(
+    <ConfigContext value={{ config, warning: null }}>
+      {director ? <DirectorProvider director={director}>{page}</DirectorProvider> : page}
+    </ConfigContext>
+  );
 }
 
 const loadingLines = () => screen.queryByText('Loading lines…');
@@ -205,7 +221,7 @@ describe('the logs page', () => {
   it('shows the LogQL of the filters and of the window, read-only, and updates it with them', async () => {
     const { source } = controlled();
     await renderLogs(source);
-    expect(screen.getByText('{job="systemd-journal"}')).toBeInTheDocument();
+    expect(screen.getByText('{job="syslog"}')).toBeInTheDocument();
     // One limit on screen, the viewer's: the query's own sits behind a help button.
     expect(screen.getByText(/for the last 30 minutes/)).toBeInTheDocument();
     // A button, so the keyboard and touch reach it; a title on a span would not be.
@@ -215,7 +231,7 @@ describe('the logs page', () => {
     fireEvent.change(screen.getByLabelText('Hosts'), { target: { value: 'g04' } });
     fireEvent.click(screen.getByRole('button', { name: 'info', pressed: true }));
     const query = screen.getByText(
-      '{job="systemd-journal", host=~"g04.*"} | level=~"error|warning"'
+      '{job="syslog", host=~"g04.*"} | level=~"(?i)emergency|emerg|panic|alert|critical|crit|error|err|warning|warn"'
     );
     expect(query.tagName).toBe('CODE');
     // Read-only: no field carries it.
@@ -401,7 +417,7 @@ describe('the logs page', () => {
       fireEvent.change(screen.getByLabelText('Line contains'), { target: { value } });
     }
     // The query shown follows the typing at once.
-    expect(screen.getByText(toLogQL({ host: 'g04', contains: 'oom' }))).toBeInTheDocument();
+    expect(screen.getByText('{job="syslog", host=~"g04.*"} |~ "(?i)oom"')).toBeInTheDocument();
     await waitFor(() =>
       expect(queryLogs).toHaveBeenLastCalledWith(
         expect.objectContaining({ host: 'g04', contains: 'oom' }),
@@ -517,6 +533,71 @@ describe('the logs page', () => {
     const url = new URL(String(options!.description).replace('Would open ', ''));
     expect(url.origin + url.pathname).toBe('http://mg1:3000/explore');
     expect(url.searchParams.get('panes')).toContain('host=~\\"g04.*\\"');
+    expect(url.searchParams.get('panes')).toContain('"range":{"from":"now-30m","to":"now"}');
+  });
+
+  it('has no link to Explore on a site that does not name its Loki there', async () => {
+    const config = { ...DEFAULT_CONFIG, logs: LIVE_DEFAULTS.logs };
+    await renderLogs(controlled().source, 'local', '/', undefined, config);
+    expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+  });
+
+  describe('with more hosts than Loki can be asked for', () => {
+    it.each([
+      ['/?host=c[0001-5000]', 'Use a prefix, such as c0.'],
+      ['/?group=fn_compute', 'Set logs.labels.group, or filter on a prefix.'],
+    ])('asks nothing on %s, and says what to do', async (url, advice) => {
+      const c = controlled([line(1)]);
+      const real = c.source.getSnapshot();
+      const hosts = Array.from({ length: 5000 }, (_, i) => ({
+        ...real.hosts.find((h) => h.group === 'fn_compute')!,
+        name: `c${String(i + 1).padStart(4, '0')}`,
+      }));
+      const snapshot = { ...real, hosts };
+      const queryLogs = vi.fn(c.source.queryLogs);
+      const source = { ...c.source, getSnapshot: () => snapshot, queryLogs };
+      await renderLogs(source, 'local', url);
+      expect(
+        screen.getByText(
+          `This filter names 5000 hosts, more than BBUI asks Loki for at once. ${advice}`
+        )
+      ).toBeInTheDocument();
+      expect(queryLogs).not.toHaveBeenCalled();
+      expect(screen.queryByRole('log')).toBeNull();
+      expect(screen.queryByText(/newest line/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+    });
+  });
+
+  describe('of a group, before the host list has answered', () => {
+    it('asks nothing on a site with no label of the group, until the list comes', async () => {
+      const c = controlled([line(1)]);
+      c.hostList(false);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      await renderLogs({ ...c.source, queryLogs }, 'local', '/?group=fn_compute');
+      expect(screen.getByText('No answer yet from the host list.')).toBeInTheDocument();
+      expect(screen.queryByText('No line matches these filters')).toBeNull();
+      expect(queryLogs).not.toHaveBeenCalled();
+      c.hostList(true);
+      expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
+      expect(screen.queryByText('No answer yet from the host list.')).toBeNull();
+      expect(queryLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait for the list on a site that has the label', async () => {
+      const c = controlled();
+      c.hostList(false);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      const { logs } = DEFAULT_CONFIG;
+      const config = {
+        ...DEFAULT_CONFIG,
+        logs: { ...logs, labels: { ...logs.labels, group: 'fn' } },
+      };
+      const url = '/?group=fn_compute';
+      await renderLogs({ ...c.source, queryLogs }, 'local', url, undefined, config);
+      expect(queryLogs).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('{job="syslog", fn="fn_compute"}')).toBeInTheDocument();
+    });
   });
 
   it('says why a node set does not parse, and shows no line', async () => {

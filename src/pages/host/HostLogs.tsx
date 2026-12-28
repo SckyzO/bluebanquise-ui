@@ -7,8 +7,8 @@ import { useTimeRange } from '../../app/timeRangeContext';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
 import { RefreshError } from '../../components/RefreshError';
 import { useConfig } from '../../config';
-import { LOG_QUERY_LIMIT } from '../../data/logQuery';
-import { toLogQL } from '../logql';
+import { hostQuery } from '../../data/logql';
+import { linesOfHost, LOG_QUERY_LIMIT } from '../../data/logQuery';
 import { useLogs } from '../logs/useLogs';
 import { logHeight } from './logHeight';
 
@@ -19,20 +19,11 @@ const SHOWN = 200;
  * link that opens them in Explore.
  */
 export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
-  const { links } = useConfig();
+  const { links, logs } = useConfig();
   const timeZone = useTimeZone();
-  const { rangeMs } = useTimeRange();
+  const { range, rangeMs } = useTimeRange();
   const { lines, loading, error, stale } = useLogs(
-    {
-      host: '',
-      only: host,
-      group: '',
-      unit: '',
-      levels: [],
-      contains: '',
-      windowMs: rangeMs,
-      limit: LOG_QUERY_LIMIT,
-    },
+    { ...linesOfHost(host), windowMs: rangeMs, limit: LOG_QUERY_LIMIT },
     paused
   );
   const rows = useMemo<LogViewerProps['lines']>(
@@ -52,7 +43,10 @@ export function HostLogs({ host, paused }: { host: string; paused: boolean }) {
         <p className="text-sm text-(--color-text-secondary)">
           {timeZone === 'UTC' && 'Times in UTC.'}
         </p>
-        <ExternalLinkButton label="Explore" url={exploreUrl(links, toLogQL({ host }))} />
+        <ExternalLinkButton
+          label="Explore"
+          url={exploreUrl(links, logs, hostQuery(host, logs), range)}
+        />
       </div>
       {error !== null ? (
         <EmptyState compact icon={ScrollText} title="The query failed" description={error} />

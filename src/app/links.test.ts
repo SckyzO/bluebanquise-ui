@@ -39,16 +39,52 @@ describe('deep links', () => {
     expect(new URL(url).searchParams.get('var-host')).toBe('c017');
   });
 
-  it('opens Explore on a LogQL query, in the panes parameter', () => {
-    const logql = '{job="systemd-journal", host=~"g04.*"}';
-    const url = new URL(exploreUrl(links, logql)!);
-    expect(url.origin + url.pathname).toBe('http://mg1:3000/explore');
-    expect(url.searchParams.get('schemaVersion')).toBe('1');
-    const panes = JSON.parse(url.searchParams.get('panes')!) as Record<
+  describe('to Explore', () => {
+    type Panes = Record<
       string,
-      { queries: { expr: string }[] }
+      {
+        datasource: string;
+        queries: { refId: string; expr: string; datasource: { type: string; uid: string } }[];
+        range: { from: string; to: string };
+      }
     >;
-    expect(Object.values(panes)[0]!.queries[0]!.expr).toBe(logql);
+    const paneOf = (href: string) => {
+      const url = new URL(href);
+      expect(url.origin + url.pathname).toBe('http://mg1:3000/explore');
+      expect(url.searchParams.get('schemaVersion')).toBe('1');
+      const panes = JSON.parse(url.searchParams.get('panes')!) as Panes;
+      expect(Object.keys(panes)).toHaveLength(1);
+      return Object.values(panes)[0]!;
+    };
+
+    it("opens the query on the site's Loki and on the range of the page", () => {
+      const logs = { ...DEFAULT_CONFIG.logs, datasource: 'P8E80F9AEF21F6940' };
+      const pane = paneOf(exploreUrl(links, logs, ['{job="syslog"}'], '6h')!);
+      expect(pane.datasource).toBe('P8E80F9AEF21F6940');
+      expect(pane.queries).toEqual([
+        {
+          refId: 'A',
+          expr: '{job="syslog"}',
+          queryType: 'range',
+          datasource: { type: 'loki', uid: 'P8E80F9AEF21F6940' },
+        },
+      ]);
+      expect(pane.range).toEqual({ from: 'now-6h', to: 'now' });
+    });
+
+    it('opens every query of a long list of hosts, side by side', () => {
+      const { queries } = paneOf(exploreUrl(links, DEFAULT_CONFIG.logs, ['a', 'b', 'c'], '7d')!);
+      expect(queries.map(({ refId, expr }) => [refId, expr])).toEqual([
+        ['A', 'a'],
+        ['B', 'b'],
+        ['C', 'c'],
+      ]);
+    });
+
+    it('leads nowhere with no query, or no Loki named in Grafana', () => {
+      expect(exploreUrl(links, DEFAULT_CONFIG.logs, [], '1h')).toBeNull();
+      expect(exploreUrl(links, LIVE_DEFAULTS.logs, ['{}'], '1h')).toBeNull();
+    });
   });
 
   it('opens the whole Alertmanager alert list, whatever the end of its URL', () => {
@@ -159,7 +195,7 @@ describe('a link that is not set', () => {
   it('leads nowhere, and leaves the others as they are', () => {
     const { links: none } = LIVE_DEFAULTS;
     expect(grafanaUrl(none, 'c017')).toBeNull();
-    expect(exploreUrl(none, '{}')).toBeNull();
+    expect(exploreUrl(none, DEFAULT_CONFIG.logs, ['{}'], '1h')).toBeNull();
     expect(alertmanagerUrl(none)).toBeNull();
     const alert = alertOf('c017', { host: 'c017' });
     expect(alertmanagerHostUrl(none, 'c017', [alert], DEFAULT_ALERT_RULES)).toBeNull();

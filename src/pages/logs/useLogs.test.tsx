@@ -69,7 +69,7 @@ function fake() {
   return { source, queries, tails, wrapper, answer, fail, push };
 }
 
-type Props = { q: LogQuery; paused: boolean };
+type Props = { q: LogQuery | null; paused: boolean };
 const setup = (f: ReturnType<typeof fake>, props: Props = { q: query, paused: false }) =>
   renderHook(({ q, paused }: Props) => useLogs(q, paused), {
     wrapper: f.wrapper,
@@ -180,9 +180,23 @@ describe('useLogs', () => {
 
   it('does not run again when only the order of the levels changes', () => {
     const f = fake();
-    const { rerender } = setup(f, { q: { ...query, levels: ['warn', 'error'] }, paused: false });
-    rerender({ q: { ...query, levels: ['error', 'warn'] }, paused: false });
+    const { rerender } = setup(f, { q: { ...query, levels: ['warning', 'error'] }, paused: false });
+    rerender({ q: { ...query, levels: ['error', 'warning'] }, paused: false });
     expect(f.queries).toHaveLength(1);
+  });
+
+  it('asks nothing with no query, and starts when there is one', () => {
+    const f = fake();
+    const { result, rerender } = setup(f, { q: null, paused: false });
+    expect(f.queries).toHaveLength(0);
+    expect(f.tails).toHaveLength(0);
+    expect(result.current).toMatchObject({ lines: [], loading: false, error: null });
+    rerender({ q: query, paused: false });
+    expect(f.queries).toHaveLength(1);
+    expect(result.current.loading).toBe(true);
+    rerender({ q: null, paused: false });
+    expect(f.tails[0]?.stop).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ lines: [], loading: false });
   });
 
   it('gives the error of a failed query and stops the tail', async () => {

@@ -1,5 +1,5 @@
 import { JOURNAL_DAY_MS } from '../../data/hostJournal';
-import type { LogQuery } from '../../data/logQuery';
+import { linesOfHost } from '../../data/logQuery';
 import type { LogLine } from '../../data/model';
 import { useSource } from '../../data/source';
 import { usePolledQuery, type PolledAnswer } from '../../data/usePolledQuery';
@@ -26,17 +26,11 @@ export function useHostLogs(host: string): PolledAnswer<HostLogs> {
     false,
     null,
     async ({ signal }) => {
-      const all: LogQuery = {
-        host: '',
-        only: host,
-        group: '',
-        unit: '',
-        levels: [],
-        contains: '',
-        windowMs: JOURNAL_DAY_MS,
-        limit: SHOWN,
-      };
-      const lines = await source.queryLogs({ ...all, levels: ['error', 'warning'] }, signal);
+      const all = linesOfHost(host);
+      const lines = await source.queryLogs(
+        { ...all, levels: ['error', 'warning'], windowMs: JOURNAL_DAY_MS, limit: SHOWN },
+        signal
+      );
       if (lines.length > 0) return { lines, oldest: null };
       const [oldest = null] = await source.queryLogs(
         { ...all, windowMs: WEEK_MS, limit: 1, oldest: true },

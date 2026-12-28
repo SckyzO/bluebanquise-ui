@@ -22,7 +22,8 @@ import { holdsClaim } from '../../data/production';
 import type { Verdict } from '../../data/verdict';
 import { ClaimLine } from './ClaimLine';
 import type { OpenDialog } from './HostActionDialogs';
-import { toLogQL } from '../logql';
+import { useTimeRange } from '../../app/timeRangeContext';
+import { hostQuery } from '../../data/logql';
 import { stillRunning, toHandle, type HostInput } from './production';
 
 /** The verdict's icon: its words say the same, colour is never the only cue. */
@@ -79,9 +80,10 @@ export function HostPageHeader({
 }) {
   const { host, inventory: h, store } = input.detail;
   const claim = store?.claim ?? null;
-  const { links, hosts: rules } = useConfig();
+  const { links, logs, hosts: rules } = useConfig();
+  const { range } = useTimeRange();
   const grafana = grafanaUrl(links, host.name);
-  const loki = exploreUrl(links, toLogQL({ host: host.name }));
+  const loki = exploreUrl(links, logs, hostQuery(host.name, logs), range);
   const prometheus = prometheusUrl(links, host.name, rules);
   const alertmanager = alertmanagerHostUrl(links, host.name, input.alerts, rules);
   const opens = [grafana, loki, prometheus, alertmanager].some((url) => url !== null);

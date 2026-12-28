@@ -8,7 +8,8 @@ import { useSource } from '../../data/source';
 import { MAX_LINES } from './lines';
 
 /** The query by value: `levels` is a set to Loki, so its order does not make a new query. */
-const queryKey = (q: LogQuery) => JSON.stringify({ ...q, levels: [...q.levels].sort() });
+const queryKey = (q: LogQuery | null) =>
+  JSON.stringify(q === null ? null : { ...q, levels: [...q.levels].sort() });
 
 /** How long after a failure the source is asked again. */
 const RETRY_MS = 30_000;
@@ -37,6 +38,8 @@ const LOADING: View = {
   stale: null,
 };
 
+const NOTHING: View = { ...LOADING, loading: false };
+
 /**
  * A bounded view of a log query that follows. It runs the query on mount, when `q` changes by
  * value and when `paused` goes back to false, and appends what the tail delivers, keeping the
@@ -51,10 +54,10 @@ const LOADING: View = {
  * hidden tab shows again; a filter change, or pause then resume, runs it at once. So does a new run
  * of the demo: the lines on screen are of the world it replaced. A refused login is no `error`:
  * the banner over the page says it. A tail that fails keeps the lines: `stale` says why, until it
- * goes again.
+ * goes again. With no `q` there is nothing to ask: no line, and nothing loads.
  */
 export function useLogs(
-  q: LogQuery,
+  q: LogQuery | null,
   paused: boolean
 ): {
   lines: LogLine[];
@@ -103,6 +106,8 @@ export function useLogs(
   }
 
   useEffect(() => {
+    if (stable === null) return;
+    const asked = stable;
     let stop = () => {};
     let retry: ReturnType<typeof setTimeout> | undefined;
     /** A run is due: it starts as soon as the tab shows. */
@@ -122,7 +127,7 @@ export function useLogs(
       let early: LogLine[] = [];
       let fresh = 0;
 
-      const stopTail = source.tailLogs(stable, {
+      const stopTail = source.tailLogs(asked, {
         onLines(delivered, more) {
           if (signal.aborted) return;
           if (!answered) {
@@ -147,7 +152,7 @@ export function useLogs(
         stopTail();
       };
 
-      source.queryLogs(stable, signal).then(
+      source.queryLogs(asked, signal).then(
         (answer) => {
           if (signal.aborted) return;
           answered = true;
@@ -185,5 +190,5 @@ export function useLogs(
 
   let oldest: number | null = null;
   for (const l of view.lines) oldest = oldest === null ? l.ts : Math.min(oldest, l.ts);
-  return { ...view, oldest, run: run.count };
+  return { ...(stable === null ? NOTHING : view), oldest, run: run.count };
 }

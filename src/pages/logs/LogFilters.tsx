@@ -1,6 +1,6 @@
 import { Input, SearchInput, Select } from '@sckyzo/cosmos-react';
 import { ToggleChip } from '../../components/ToggleChip';
-import { LOKI_LEVELS } from './levels';
+import { LOG_LEVELS, type LogLevel } from '../../data/logLevels';
 import type { LogFilters as Filters } from './lines';
 
 const everyOption = (label: string, values: string[]) => [
@@ -22,7 +22,7 @@ export function LogFilters({
   units: string[];
   hostError: string | null;
 }) {
-  const toggleLevel = (level: string) => {
+  const toggleLevel = (level: LogLevel) => {
     const next = new Set(filters.levels);
     if (!next.delete(level)) next.add(level);
     // The last level stays: no level at all would be a query that can show nothing.
@@ -56,7 +56,7 @@ export function LogFilters({
         onChange={(e) => onChange({ ...filters, unit: e.target.value })}
       />
       <div role="group" aria-label="Level" className="flex gap-2 pb-1">
-        {LOKI_LEVELS.map((level) => (
+        {LOG_LEVELS.map((level) => (
           <ToggleChip
             key={level}
             label={level}

@@ -47,7 +47,7 @@ describe('compileLogQuery', () => {
 
   it('matches a line of any level when levels is empty', () => {
     const matches = compileLogQuery({ ...NONE, levels: [] }, groupOf);
-    expect(matches(line(1, { level: 'debug' }))).toBe(true);
+    expect(matches(line(1, { level: 'info' }))).toBe(true);
     expect(matches(line(2, { level: null }))).toBe(true);
   });
 

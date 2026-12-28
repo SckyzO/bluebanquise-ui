@@ -1,4 +1,5 @@
 import { expandBounded, NodesetError } from './nodeset';
+import type { LogLevel } from './logLevels';
 import type { LogLine } from './model';
 
 /** Lines one query asks the source for at most; the view keeps fewer (`MAX_LINES`). */
@@ -10,11 +11,11 @@ export interface LogQuery {
   host: string;
   /** The exact name of one host, for its page; `host` is then empty. */
   only?: string;
-  /** Function group, as the `fn` label of the stream. */
+  /** Function group: the site's label when its streams have one, or else the hosts of the group. */
   group: string;
   unit: string;
-  /** Loki `level` labels to keep; empty keeps every level. */
-  levels: string[];
+  /** The levels to keep; empty keeps every line, those of no known level too. */
+  levels: LogLevel[];
   contains: string;
   /** How far back the lines go, in ms. The source applies it, `compileLogQuery` does not. */
   windowMs: number;
@@ -24,16 +25,14 @@ export interface LogQuery {
   oldest?: boolean;
 }
 
-/** Names of a node set the regex lists before the ellipsis. */
-const SHOWN_NAMES = 4;
-
 /** The text as a regex that matches it literally, for JavaScript and for Loki's RE2 alike. */
 export const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 interface HostFilter {
   matches: (host: string) => boolean;
-  /** The regex of the `host` label, as the query shows it. */
-  regex: string;
+  /** The hosts of a node set, null for prefixes and for a node set that does not parse. */
+  names: readonly string[] | null;
+  prefixes: readonly string[];
   /** Why a node set does not parse, null when it does. Such a filter matches no host. */
   error: string | null;
 }
@@ -41,7 +40,7 @@ interface HostFilter {
 /**
  * The hosts a filter text stands for: a node set (it has a bracket) gives exact names, anything
  * else is a list of prefixes. Null for a blank text. A node set that does not parse matches
- * nothing, and the query keeps its raw text.
+ * nothing.
  */
 export function hostFilter(text: string): HostFilter | null {
   const trimmed = text.trim();
@@ -50,12 +49,10 @@ export function hostFilter(text: string): HostFilter | null {
     try {
       const names = expandBounded(trimmed);
       const set = new Set(names);
-      const shown = names.slice(0, SHOWN_NAMES).map(escapeRegex);
-      if (names.length > SHOWN_NAMES) shown.push('…');
-      return { matches: (host) => set.has(host), regex: shown.join('|'), error: null };
+      return { matches: (host) => set.has(host), names: [...set], prefixes: [], error: null };
     } catch (e) {
       if (!(e instanceof NodesetError)) throw e;
-      return { matches: () => false, regex: trimmed, error: e.message };
+      return { matches: () => false, names: null, prefixes: [], error: e.message };
     }
   }
   const prefixes = trimmed
@@ -64,13 +61,24 @@ export function hostFilter(text: string): HostFilter | null {
     .filter((p) => p !== '');
   return {
     matches: (host) => prefixes.some((p) => host.startsWith(p)),
-    regex: prefixes.map((p) => `${escapeRegex(p)}.*`).join('|'),
+    names: null,
+    prefixes,
     error: null,
   };
 }
 
 /** The part of a query that picks lines; the window and the limit are the source's. */
 export type LogFilter = Pick<LogQuery, 'host' | 'only' | 'group' | 'unit' | 'levels' | 'contains'>;
+
+/** Every line of one host, for its page. */
+export const linesOfHost = (name: string): LogFilter => ({
+  host: '',
+  only: name,
+  group: '',
+  unit: '',
+  levels: [],
+  contains: '',
+});
 
 /**
  * The test of a line against the filters, the time window apart. The host filter, the text and

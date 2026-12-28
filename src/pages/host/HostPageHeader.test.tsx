@@ -16,7 +16,7 @@ import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL, CAN_NOTHING } from '../../data/fixtures/can';
 import { BatchRunner } from '../../components/actions/BatchRunner';
 import { formatWhen, useTimeZone } from '../../app/time';
-import { ConfigContext, DEFAULT_CONFIG, useConfig, type Config } from '../../config';
+import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, useConfig, type Config } from '../../config';
 import { verdictOf } from '../../data/verdict';
 import type { InventoryHost, Snapshot, SlurmJob } from '../../data/model';
 import { DataSourceProvider, useHostDetail, useSnapshot, type DataSource } from '../../data/source';
@@ -98,7 +98,14 @@ function mount(
     source = createSimulatorSource(),
     config = DEFAULT_CONFIG,
     director,
-  }: { role?: Role; source?: DataSource; config?: Config; director?: Director } = {}
+    url = '/',
+  }: {
+    role?: Role;
+    source?: DataSource;
+    config?: Config;
+    director?: Director;
+    url?: string;
+  } = {}
 ) {
   const Harness = () => {
     const [r, setR] = useState<Role>(role);
@@ -116,7 +123,7 @@ function mount(
   const page = (
     <ConfigContext value={{ config, warning: null }}>
       <DataSourceProvider source={source}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[url]}>
           <Harness />
         </MemoryRouter>
       </DataSourceProvider>
@@ -291,7 +298,7 @@ describe('HostPageHeader', () => {
 
   it('has four Open in buttons, each toasting its target', () => {
     const source = createSimulatorSource();
-    mount('c017', { source, director: source.director });
+    mount('c017', { source, director: source.director, url: '/?range=6h' });
     const names = ['Grafana', 'Loki', 'Prometheus', 'Alertmanager'].map((n) => `Open in ${n}`);
     for (const name of names) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Grafana' }));
@@ -310,6 +317,18 @@ describe('HostPageHeader', () => {
     expect(toast).toHaveBeenLastCalledWith('Loki', {
       description: expect.stringContaining('/explore?panes='),
     });
+    const { description } = vi.mocked(toast).mock.lastCall![1]!;
+    const panes = new URL(String(description).replace('Would open ', '')).searchParams.get('panes');
+    expect(panes).toContain(JSON.stringify('{job="syslog", host="c017"}'));
+    expect(panes).toContain('"from":"now-6h"');
+  });
+
+  it('has no link to Loki on a site that does not name it in Grafana', () => {
+    const source = createSimulatorSource();
+    const config = { ...DEFAULT_CONFIG, logs: LIVE_DEFAULTS.logs };
+    mount('c017', { source, director: source.director, config });
+    expect(screen.getByRole('button', { name: 'Open in Grafana' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open in Loki' })).toBeNull();
   });
 
   it('opens Prometheus and Alertmanager by the labels of the site', () => {

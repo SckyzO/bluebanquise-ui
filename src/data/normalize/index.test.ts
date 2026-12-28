@@ -250,7 +250,7 @@ describe('fromWire', () => {
               resultType: 'streams',
               result: [
                 {
-                  stream: { unit: 'bluebanquise-operation-api' },
+                  stream: { app: 'bluebanquise-operation-api' },
                   values: [[`${T}000000000`, AUDIT]],
                 },
               ],

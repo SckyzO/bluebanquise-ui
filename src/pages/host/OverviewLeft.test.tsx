@@ -358,7 +358,7 @@ describe('JobsCard', () => {
 
 describe('LatestLogs', () => {
   const DAY = 24 * 60 * 60 * 1000;
-  const line = (n: number, text: string, level: string | null = 'error'): LogLine => ({
+  const line = (n: number, text: string, level: LogLine['level'] = 'error'): LogLine => ({
     id: `l${n}`,
     ts: NOW - (10 - n) * 60_000,
     host: 'c017',
