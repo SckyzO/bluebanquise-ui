@@ -29,7 +29,11 @@ function PanelNotLoaded({ onClose, returnFocus }: PanelProps) {
 const AddProbePanel = lazy<(props: PanelProps) => ReactNode>(() =>
   import('./AddProbePanel').then(
     (module) => ({ default: module.AddProbePanel }),
-    () => ({ default: PanelNotLoaded })
+    (error: unknown) => {
+      // The panel's own code may have failed too, which the dialog cannot tell.
+      console.error(error);
+      return { default: PanelNotLoaded };
+    }
   )
 );
 

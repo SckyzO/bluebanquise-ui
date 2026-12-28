@@ -5,8 +5,9 @@ import { CAN_NOTHING } from '../../data/fixtures/can';
 import { AddProbeButton } from './AddProbeButton';
 
 // The file of the panel is gone from the server, as after a new version of BBUI.
+const GONE = vi.hoisted(() => new Error('Failed to fetch dynamically imported module'));
 vi.mock('./AddProbePanel', () => {
-  throw new Error('Failed to fetch dynamically imported module');
+  throw GONE;
 });
 
 const page = (role: Role) => (
@@ -19,11 +20,15 @@ const button = () => screen.queryByRole('button', { name: 'Add a probe' });
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
 it('says so when the panel cannot be loaded, and leaves the page as it was', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   render(page('operator'));
   fireEvent.click(button()!);
   expect(await screen.findByRole('dialog', { name: 'Add a probe' })).toHaveAccessibleDescription(
     'BBUI could not load this panel. A new version may be in place: reload the page to try again.'
   );
+  // Vitest wraps what the mock throws.
+  expect(logged.mock.calls).toEqual([[expect.objectContaining({ cause: GONE })]]);
+  logged.mockRestore();
   expect(screen.getByText('The page')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   await closed();

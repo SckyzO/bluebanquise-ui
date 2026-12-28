@@ -344,6 +344,21 @@ describe.each([
       expect(args()).toHaveValue('/ 95');
     });
 
+    it('take the panel that adds one away with the host, and open it anew on the next', async () => {
+      const { router } = await open('c017/probes');
+      const panel = await openProbePanel();
+      fireEvent.change(panel.getByRole('textbox', { name: 'Arguments' }), {
+        target: { value: '/ 95' },
+      });
+      await act(() => router.navigate('/hosts/c018/probes'));
+      await pass(SECOND);
+      expect(heading()).toHaveTextContent('c018');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const next = await openProbePanel();
+      expect(next.getByRole('textbox', { name: 'Hosts' })).toHaveValue('c018');
+      expect(next.getByRole('textbox', { name: 'Arguments' })).toHaveValue('');
+    });
+
     it('stay when a later read fails, and say so', async () => {
       const { answers } = await open('c017/probes');
       expect(main()).not.toHaveTextContent('Could not refresh');

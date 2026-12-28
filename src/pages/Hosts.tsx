@@ -137,7 +137,7 @@ export function Hosts() {
 
   // Where the groups are, or on the hosts of a site that does not give them. Only the first answer
   // says which: shown before it, the button would leave one for the other. Asked again, the groups
-  // leave it where it is, with its panel.
+  // leave it where it is.
   const [placed, setPlaced] = useState(false);
   if (!placed && (groups !== null || error !== null)) setPlaced(true);
   const addsProbes = placed && supervision && (tab === 'groups' || absent);
