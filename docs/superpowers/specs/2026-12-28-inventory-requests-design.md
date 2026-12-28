@@ -20,15 +20,13 @@ The mockup is in `.superpowers/sdd/2026-12-28-138-mockup/` of the batch worktree
 | A site without the program | The request, with the lines to copy |
 | Where the requests are | A tab of Operations |
 | "Edit inventory" on a host | Removed |
+| What BBUI does not edit | A variable set in two files, that comes from a template, or that is encrypted: no request, the lines to copy ("What the program reads") |
+| The number to type above 16 hosts | Asked for a change and for a removal too ("The typed number") |
+| The comments of the file | They stay on the server |
+| The command that applies the change | The site's own, with no default |
 | Passwords | They should be variables of Ansible Vault or OpenBao, never in clear |
 
-## Choices to read again
-
-These three were not written on the page I approved. They hold until I say otherwise.
-
-1. **What BBUI does not edit.** When the variable is set in two files, comes from a template or is encrypted, BBUI sends no request and gives the lines to copy ("What the program reads").
-2. **A branch, later.** The program could push each request to a branch `bbui/…`, for a site that reviews with git. Nothing is prepared for it: no setting, no code.
-3. **The number to type.** Above 16 hosts it is asked for a change and for a removal too, not only for a new probe ("The panel").
+**A branch, later.** The program could push each request to a branch `bbui/…`, for a site that reviews with git. Nothing is prepared for it: no setting, no code.
 
 ## Why
 
@@ -206,7 +204,7 @@ Saved, commit 8c1e0b2. Nothing is applied yet. What is left to run:
 2. **It checks by itself** what "What can be typed" lists, then that the real file still has the arguments the request started from.
 3. **It prepares the new file in memory**, and nothing is written in the folder yet: the daemon below reads the files, not the commits. It writes the line itself, always quoted, and compares the file before and after. Only the lines of that probe may differ, with the `probes:` and the group above them when they are new. A comment above a removed probe stays: the person takes it out by hand. A comment at the end of a changed line stays.
 4. **It shows the difference and waits for `yes`.** There is no option to answer in advance, and it wants a terminal. What comes from BBUI is shown above "Checked here", with every character that is not printable replaced.
-5. **It saves exactly what it showed.** After the `yes` it asks BBUI one thing, whether the request is still `Waiting`, and reads nothing else in the answer. If it is not, if BBUI does not answer, or if the file has changed since it was shown, it stops. The new file takes the place of the old one in one step, from a temporary file whose name starts with a dot, which the daemon ignores.
+5. **It saves exactly what it showed.** After the `yes` it asks BBUI one thing, whether the request is still `Waiting`, and reads nothing else in the answer. If it is not, if BBUI does not answer, or if the file has changed since it was shown, it stops, says so and saves nothing. The new file takes the place of the old one in one step, from a temporary file whose name starts with a dot, which the daemon ignores.
 6. **It commits that file alone**, under the git name of the account. The message is `supervision: change ssh_check_gpu_nvidia on fn_gpu (BBUI request 42)`, then who asked, who approved, the reason, and who ran `sudo` when it is known. That last name is a hint, not a proof: every commit is the account's. It never pushes and never runs Ansible.
 
 It stops, says why and changes nothing when:
