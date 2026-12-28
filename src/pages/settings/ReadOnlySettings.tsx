@@ -16,6 +16,7 @@ import {
   type NodeMapStyle,
 } from '../../components/nodeMapStyle';
 import { useConfig, type CustomLink } from '../../config';
+import { selectorText } from '../../data/logql';
 import { formatMatchers } from '../../data/matchers';
 import { useSnapshot } from '../../data/source';
 import { ConfigFileCard } from './ConfigFileCard';
@@ -24,8 +25,18 @@ import { SettingsSection } from './SettingsSection';
 
 /** The settings of a live site, for its admin: the values in use, which only the server changes. */
 export function ReadOnlySettings() {
-  const { clusterName, links, customLinks, slurm, hosts, kpis, alerts, operations, nodeMapStyle } =
-    useConfig();
+  const {
+    clusterName,
+    links,
+    customLinks,
+    slurm,
+    hosts,
+    kpis,
+    alerts,
+    logs,
+    operations,
+    nodeMapStyle,
+  } = useConfig();
   // Only an inventory that has answered can say that the site has no rack.
   const noRack = useSnapshot(
     (s) => s.reads.inventory.asOf !== null && s.hosts.every((h) => h.rack === null)
@@ -91,6 +102,14 @@ export function ReadOnlySettings() {
               none="None, instance only"
             />
             <Written label="Name of a BMC" text={hosts.bmcName} />
+          </ValuesCard>
+          <ValuesCard id="logs" title="Logs">
+            <Written label="Selector" text={selectorText(logs)} />
+            <Written label="Label of the host" text={logs.labels.host} />
+            <Written label="Label of the unit" text={logs.labels.unit} />
+            <Written label="Label of the level" text={logs.labels.level} />
+            <Written label="Label of the group" text={logs.labels.group} none="Not set" />
+            <Written label="Loki in Grafana" text={logs.datasource} none="Not set" />
           </ValuesCard>
           <ValuesCard id="tile-expressions" title="Tile expressions">
             {TILES.map(({ key, label }) => (

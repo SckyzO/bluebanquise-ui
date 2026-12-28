@@ -7,6 +7,7 @@ import {
   type KpiKey,
   type OperationsConfig,
 } from '../config';
+import { selectorText } from '../data/logql';
 import { formatMatchers } from '../data/matchers';
 
 const STORAGE_KEY = 'bbui.config';
@@ -126,12 +127,13 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
         merged.hosts.verdictColor === valid.hosts.verdictColor
           ? valid.hosts.verdictColor
           : config.hosts.verdictColor,
-      // Settings has no field for these two, nor for the alerts.
+      // Settings has no field for these two, nor for the alerts and the logs.
       labels: config.hosts.labels,
       bmcName: config.hosts.bmcName,
     },
     kpis,
     alerts: config.alerts,
+    logs: config.logs,
     operations,
     // Not merged state by state: what the admin saved is what everyone sees. A part that is
     // wrong takes the preset's, as for a deployed style.
@@ -142,7 +144,7 @@ export function applyOverrides(config: Config, o: ConfigOverrides): Config {
 }
 
 // The shape of docker/config.json.template, plus the keys it leaves out (`customLinks`, `kpis`,
-// `alerts`, `operations`, two of `hosts` and one of `slurm`): the file drops into a deployment as
+// `alerts`, `logs`, `operations`, two of `hosts` and one of `slurm`): the file drops into a deployment as
 // is. A link that is not set is empty there, as the template writes it.
 export function configFile(config: Config): string {
   return JSON.stringify(
@@ -163,6 +165,7 @@ export function configFile(config: Config): string {
         ...(config.alerts.ignore !== null && { ignore: formatMatchers(config.alerts.ignore) }),
         clusterWide: config.alerts.clusterWide,
       },
+      logs: { ...config.logs, selector: selectorText(config.logs) },
       operations: config.operations,
       nodeMapStyle: config.nodeMapStyle,
     },
