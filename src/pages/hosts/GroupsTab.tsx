@@ -47,7 +47,7 @@ function Muted({ children }: { children: string }) {
 const ABOVE_ROW_LINK = 'focus-visible:focus-indicator relative z-1 cursor-help';
 
 const PROBE_CHIP =
-  'inline-block max-w-full rounded-md border bg-gray-50 text-start px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
+  'max-w-full rounded-md border bg-gray-50 text-start px-2 py-0.5 font-mono text-xs wrap-anywhere dark:bg-black/20';
 
 // Not in the columns: they would change with each pass, and the table would draw every row again.
 const NotChecked = createContext<ReturnType<typeof notCheckedIn>>(new Map());
@@ -58,15 +58,17 @@ const NotChecked = createContext<ReturnType<typeof notCheckedIn>>(new Map());
  */
 function Probe({ id, args, group }: ProbeGroup['probes'][number] & { group: ProbeGroup }) {
   const notChecked = useContext(NotChecked).get(group)?.get(id) ?? 0;
+  // The count wraps under the text, and starts where it starts.
+  const chip = `${PROBE_CHIP} ${notChecked > 0 ? 'inline-flex flex-wrap items-center gap-x-1.5' : 'inline-block'}`;
   const count = notChecked > 0 && (
     <>
       <span className="sr-only">, </span>
-      <Badge intent="warning" className="ms-1.5 font-sans">
+      <Badge intent="warning" className="font-sans">
         Not checked on {notChecked} {notChecked === 1 ? 'host' : 'hosts'}
       </Badge>
     </>
   );
-  const text = (
+  const probe = (
     <>
       {id}
       {args !== '' && (
@@ -77,9 +79,10 @@ function Probe({ id, args, group }: ProbeGroup['probes'][number] & { group: Prob
       )}
     </>
   );
+  const text = notChecked > 0 ? <span>{probe}</span> : probe;
   if (runsOverSsh(id)) {
     return (
-      <span className={`${PROBE_CHIP} border-(--color-border)`}>
+      <span className={`${chip} border-(--color-border)`}>
         {text}
         {count}
       </span>
@@ -92,7 +95,7 @@ function Probe({ id, args, group }: ProbeGroup['probes'][number] & { group: Prob
       <span className="flex">
         <span
           tabIndex={0}
-          className={`${PROBE_CHIP} ${ABOVE_ROW_LINK} border-dashed border-gray-400 dark:border-gray-500`}
+          className={`${chip} ${ABOVE_ROW_LINK} border-dashed border-gray-400 dark:border-gray-500`}
         >
           {text}
           <span className="sr-only">, runs on the management host</span>

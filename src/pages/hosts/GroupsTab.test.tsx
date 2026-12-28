@@ -175,6 +175,20 @@ describe('a probe that some hosts could not check', () => {
     );
   });
 
+  it('starts where the text starts when it wraps: the gap is of the chip, not of the badge', () => {
+    renderTab(simulated, null, silent(64));
+    const badge = screen.getByText('Not checked on 64 hosts').closest('.bg-amber-100')!;
+    expect(badge.className).not.toMatch(/(^| )(ms|ml|mx)-/);
+    expect(badge.parentElement).toHaveClass('inline-flex', 'flex-wrap', 'gap-x-1.5');
+    // The probe and its arguments are one item, and wrap as one text.
+    const text = badge.parentElement!.firstElementChild!;
+    expect(text).toHaveTextContent(/^check_prometheus@node_temperature .* above 95$/);
+    // A chip with no count is as it was.
+    expect(chipOf('fn_gpu').parentElement!.querySelector('li')!.firstElementChild).toHaveClass(
+      'inline-block'
+    );
+  });
+
   it('says one host as one', () => {
     renderTab(simulated, null, silent(1));
     expect(chipOf('fn_gpu')).toHaveTextContent(/, Not checked on 1 host$/);
