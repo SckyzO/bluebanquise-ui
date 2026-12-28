@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PreferencesProvider } from '../../app/PreferencesProvider';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import type { ActionJob, Snapshot } from '../../data/model';
 import { DataSourceProvider, type DataSource } from '../../data/source';
 import { createSimulatorSource } from '../../sim';
@@ -40,7 +43,11 @@ function renderRecent() {
   return render(
     <DataSourceProvider source={withActions(30)}>
       <PreferencesProvider>
-        <RecentActions />
+        <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+          <MemoryRouter>
+            <RecentActions />
+          </MemoryRouter>
+        </RoleContext>
       </PreferencesProvider>
     </DataSourceProvider>
   );

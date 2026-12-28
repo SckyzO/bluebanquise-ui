@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../../app/role';
 import { CAN_ALL } from '../../data/fixtures/can';
 import { NODESET_TEXT_MAX } from '../../data/nodeset';
-import { Cut, Duration, Moment, NodeSet, Nothing } from './cells';
+import { Cut, Duration, Moment, NodeSet, Nothing, Person } from './cells';
 
 const renderAs = (role: Role, ui: ReactNode) =>
   render(
@@ -100,5 +100,28 @@ describe('NodeSet', () => {
   it('says that there is none', () => {
     renderAs('operator', <NodeSet hosts={[]} />);
     expect(screen.getByText('none')).toHaveClass('sr-only');
+  });
+});
+
+describe('Person', () => {
+  it('names who, and says "you" to the reader', () => {
+    const { container } = renderAs(
+      'operator',
+      <>
+        <p>
+          <Person user="alice" />
+        </p>
+        <p>
+          <Person user="jdoe" />
+        </p>
+      </>
+    );
+    expect([...container.querySelectorAll('[title]')].map((e) => e.textContent)).toEqual([
+      'alice',
+      'you',
+    ]);
+    // Their initials are for the eye.
+    expect(screen.getByText('A').closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.getByText('J').closest('[aria-hidden="true"]')).not.toBeNull();
   });
 });

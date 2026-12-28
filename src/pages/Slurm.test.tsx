@@ -511,7 +511,7 @@ describe('the Jobs table', () => {
     const row = table().getByRole('row', { name: /train_llm/ });
     expect(within(row).getByText('4 h 59')).toBeInTheDocument();
     expect(within(row).getByText(/^(\d+ [A-Z][a-z]{2} )?\d\d:\d\d$/).tagName).toBe('TIME');
-    expect(table().queryByText(/\bago$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bago$/)).not.toBeInTheDocument();
   });
 
   it.each([

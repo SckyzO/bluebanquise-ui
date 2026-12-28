@@ -1,11 +1,9 @@
-import { DataTable, EmptyState, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
+import { EmptyState } from '@sckyzo/cosmos-react';
 import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
+import { ActionsTable } from '../../components/ActionsTable';
 import { NoDataYet } from '../../components/NoDataYet';
-import { ShortJobId } from '../../components/JobId';
-import { JobResult } from '../../components/JobResult';
 import { RefreshError } from '../../components/RefreshError';
-import { PACK_NAMES, actionName } from '../../data/actionNames';
 import type { ActionJob } from '../../data/model';
 import { noDataText, type Unanswered } from '../../data/noData';
 import { Panel } from '../../components/Panel';
@@ -36,25 +34,6 @@ export function HostJobs({
   const rows = useMemo(
     () => [...jobs].sort((a, b) => b.started - a.started).slice(0, SHOWN),
     [jobs]
-  );
-  const columns = useMemo<ColumnDef<ActionJob>[]>(
-    () => [
-      { key: 'id', label: 'Job', render: (j) => <ShortJobId id={j.id} /> },
-      {
-        key: 'action',
-        label: 'Action',
-        render: (j) => (
-          <>
-            <span className="text-(--color-text-secondary)">{PACK_NAMES[j.pack]}: </span>
-            {actionName(j.pack, j.action)}
-          </>
-        ),
-      },
-      { key: 'by', label: 'By', render: (j) => j.by },
-      { key: 'result', label: 'Result', render: (j) => <JobResult job={j} /> },
-      { key: 'when', label: 'When', render: (j) => <RelativeTime value={j.started} now={now} /> },
-    ],
-    [now]
   );
   if (rows.length === 0) {
     return (
@@ -89,14 +68,7 @@ export function HostJobs({
       {waiting !== null && (
         <p className="px-4 pt-3 text-xs text-(--color-text-secondary)">{noDataText(waiting)}</p>
       )}
-      <DataTable
-        aria-label="Actions on this host"
-        rows={rows}
-        columns={columns}
-        rowKey={(j) => j.id}
-        pagination="auto"
-        card={false}
-      />
+      <ActionsTable rows={rows} now={now} label="Actions on this host" ofHost />
     </Panel>
   );
 }

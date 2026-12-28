@@ -1,4 +1,6 @@
-// The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes.
+// The cells the tables share: nothing to say, a text cut on its line, a duration, a moment, nodes,
+// a person.
+import { Avatar } from '@sckyzo/cosmos-react';
 import { Link } from 'react-router';
 import { useRole } from '../../app/role';
 import { formatFull, formatWhen, useTimeZone } from '../../app/time';
@@ -70,5 +72,19 @@ export function NodeSet({ hosts }: { hosts: readonly string[] }) {
     >
       {set}
     </Link>
+  );
+}
+
+/** Who: an avatar and a name, "you" for the reader. */
+export function Person({ user }: { user: string }) {
+  const { user: reader } = useRole();
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {/* The name says who: the avatar is for the eye. */}
+      <span aria-hidden="true" className="-my-1 inline-flex shrink-0">
+        <Avatar name={user} size="xs" />
+      </span>
+      <Cut text={user === reader ? 'you' : user} />
+    </span>
   );
 }
