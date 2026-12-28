@@ -5,10 +5,9 @@ import { heldError } from '../../data/refreshError';
 
 /**
  * Why who, why, the step and "ready to finish" of these nodes in maintenance are old, null while
- * they are not: each node has reads of its own, Supervision's and, where there is a store, the one
- * of its record, which can fail while the lists and the board answer. The nodes it is about come
- * first when they are a part of `hosts`; of several failures, the one of the first of them,
- * Supervision's first.
+ * they are not: each node has reads of its own, Supervision's and the one of its record, which can
+ * fail while the lists and the board answer. The nodes it is about come first when they are a part
+ * of `hosts`; of several failures, the one of the first of them, Supervision's first.
  */
 export function oldDetails(
   hosts: readonly string[],

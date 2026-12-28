@@ -79,7 +79,7 @@ export function HostPageHeader({
   running?: 'back' | 'takeOut' | null;
 }) {
   const { host, inventory: h, store } = input.detail;
-  const claim = store?.claim ?? null;
+  const claim = store.claim;
   const { links, logs, hosts: rules } = useConfig();
   const { range } = useTimeRange();
   const grafana = grafanaUrl(links, host.name);

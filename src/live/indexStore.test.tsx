@@ -97,7 +97,7 @@ function detailOf({ source }: Site, name: string): HostDetail {
   if (read?.status !== 'ready') throw new Error(`${name} is not ready`);
   return read;
 }
-const notesOf = (site: Site, name: string) => detailOf(site, name).store!.notes.map((n) => n.text);
+const notesOf = (site: Site, name: string) => detailOf(site, name).store.notes.map((n) => n.text);
 /** The host of each claim the snapshot has, and who holds it. */
 const holders = ({ snapshot }: Site) =>
   [...snapshot().board.claimByHost].map(([host, { by }]) => [host, by]);
@@ -222,12 +222,12 @@ describe('the record of a host', () => {
     await pass(SECOND);
     // The record has the claim too, which the board has not said yet.
     expect(notesOf(site, 'c017')).toEqual(['Fan']);
-    expect(detailOf(site, 'c017').store!.claim).toBeNull();
+    expect(detailOf(site, 'c017').store.claim).toBeNull();
     expect(detailOf(site, 'c017').reads.store).toEqual({ asOf: START + SECOND, failure: null });
     await pass(9 * SECOND);
     await release();
     await pass(SECOND);
-    expect(detailOf(site, 'c017').store!.claim).toEqual({ by: 'alice', since: START + SECOND });
+    expect(detailOf(site, 'c017').store.claim).toEqual({ by: 'alice', since: START + SECOND });
   });
 
   it('is read for its page by a viewer too, with no text', async () => {
@@ -237,7 +237,7 @@ describe('the record of a host', () => {
     site.source.watchHosts(['c017'], 'page');
     site.source.watchHosts(['c212'], 'maintenance');
     await pass(MINUTE);
-    expect(detailOf(site, 'c017').store!.notes).toMatchObject([{ by: 'alice', text: '' }]);
+    expect(detailOf(site, 'c017').store.notes).toMatchObject([{ by: 'alice', text: '' }]);
     expect(times(site, RECORDS)).toBe(0);
   });
 
@@ -626,7 +626,7 @@ describe('a role that changes', () => {
       by: 'alice',
       text: null,
     });
-    expect(detailOf(site, 'c017').store!.notes).toMatchObject([{ by: 'alice', text: '' }]);
+    expect(detailOf(site, 'c017').store.notes).toMatchObject([{ by: 'alice', text: '' }]);
     expect(texts(site)).toEqual([]);
   });
 

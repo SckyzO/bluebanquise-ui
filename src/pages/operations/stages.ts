@@ -78,7 +78,7 @@ export type LastUpdate =
   | { kind: 'step'; step: number; total: number; text: string | null }
   /**
    * Several nodes in maintenance: "2 of 4 ready to finish". Only once the detail and the record of
-   * each are read; without a store, once a detail is.
+   * each are read.
    */
   | { kind: 'ready'; ready: number; total: number }
   /**
@@ -253,7 +253,7 @@ export function nextStep(steps: readonly ProductionStep[]): { index: number; nam
   return index < 0 || isUnread(steps[index]) ? null : { index, name: STEP_NAMES[steps[index].id] };
 }
 
-/** The record written, where there is a store, then every probe passing: only actions are left. */
+/** The record written, then every probe passing: only actions are left. */
 const isReady = (steps: ProductionStep[] | null) =>
   steps !== null && noneLeft(steps, 'record', 'probe');
 
@@ -364,13 +364,13 @@ export const isNotRead = (detail: HostDetail) =>
   detail.supervision === null || waitingForRecord(detail) !== null;
 
 /**
- * With a store, Supervision's detail of one of `hosts`, or the store's record of it, is not read:
+ * Supervision's detail of one of `hosts`, or the store's record of it, is not read:
  * it may well be ready to finish.
  */
 const lacksDetail = (hosts: readonly string[], details: StagesInput['details']) =>
   hosts.some((name) => {
     const detail = details.get(name);
-    return detail !== undefined && detail.store !== null && isNotRead(detail);
+    return detail !== undefined && isNotRead(detail);
   });
 
 /** A row on the nodes `hosts` of a maintenance: all of them, or the part Group by gives. */

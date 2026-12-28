@@ -247,14 +247,6 @@ function line(at: number, over: Partial<JournalLine> = {}): JournalLine {
   };
 }
 
-describe('journalOf, without a store', () => {
-  it('has the events alone', () => {
-    const { detail } = hostFixture('c017');
-    const lines = journalOf({ detail: { ...detail, store: null }, events: [event('e', T)] });
-    expect(lines.map((l) => l.id)).toEqual(['event:e']);
-  });
-});
-
 describe('eventsSilence', () => {
   /** The events of c017 answered once, and are a 404 now. */
   const gone = (listed: boolean) => {

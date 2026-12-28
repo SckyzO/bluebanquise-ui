@@ -336,12 +336,16 @@ describe('the host page', () => {
     const real = createSimulatorSource();
     const source: DataSource = {
       ...real,
-      hostDetail: (name) => ({
-        ...wholeDetail(real.hostDetail(name)),
-        supervision: null,
-        events: [],
-        store: null,
-      }),
+      hostDetail: (name) => {
+        const detail = wholeDetail(real.hostDetail(name));
+        return {
+          ...detail,
+          supervision: null,
+          events: [],
+          store: { claim: null, notes: [], logbook: [] },
+          reads: { ...detail.reads, store: { asOf: null, failure: null } },
+        };
+      },
       tailConsole: () => () => {},
     };
     for (const section of ['', ...HOST_SECTIONS.filter((s) => s !== 'overview' && s !== 'gpus')]) {

@@ -508,10 +508,10 @@ export interface HostDetail {
   /** What the packs' own routes say of this host, and on a live site their audit, newest first. */
   events: ClusterEvent[];
   /**
-   * What BBUI's own store keeps about the host; null on a site that has no store. Before the read of
-   * the host answers, the claim its board gives and no entry: `reads.store` tells that from none.
+   * What BBUI's own store keeps about the host. Before the read of the host answers, the claim its
+   * board gives and no entry: `reads.store` tells that from none.
    */
-  store: HostStore | null;
+  store: HostStore;
   reads: Record<'supervision' | 'events' | 'config' | 'inventory' | 'store', ReadState>;
 }
 

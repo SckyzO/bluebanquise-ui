@@ -572,6 +572,19 @@ describe('productionSteps', () => {
     expect(stepOf(bend(c017, { ok: true }), 'probe')?.state).toBe('done');
   });
 
+  it('step 2 counts a pass after the record, even from before the maintenance', () => {
+    const mockup = hostFixture('c017-mockup');
+    const since = mockup.detail.supervision.maintenance!.since!;
+    const noted = bend(mockup, {
+      ok: true,
+      lastProbe: since - 1000,
+      notes: [{ text: 'x', by: 'a', at: since - 2000 }],
+      events: [],
+      host: { slurmReasonAt: since - 3600_000 },
+    });
+    expect(stepOf(noted, 'probe')?.state).toBe('done');
+  });
+
   it('step 2 failed names its failing checks, once a pass after the record has run', () => {
     const t = Date.now();
     const failed = stepOf(
@@ -1091,8 +1104,8 @@ describe('productionSteps', () => {
 describe('a host whose parts are missing', () => {
   /** What the lists say of the host, with nothing of its own. */
   const bare = (name: FixtureName): HostInput => {
-    const input = hostFixture(name);
-    return { ...input, events: [], detail: { ...input.detail, supervision: null, store: null } };
+    const input = storeUnread(hostFixture(name));
+    return { ...input, events: [], detail: { ...input.detail, supervision: null } };
   };
 
   it("says Supervision's three steps are unknown until it gives the host", () => {
@@ -1116,100 +1129,6 @@ describe('a host whose parts are missing', () => {
     expect(productionRecord(input)).toBeNull();
     expect(dataAt(input, 'supervision')).toBeNull();
     expect(leftProductionAt(input)).toBe(input.detail.host.slurmReasonAt);
-  });
-});
-
-describe('without a store', () => {
-  const unstored = (input: HostInput): HostInput => ({
-    ...input,
-    detail: { ...input.detail, store: null },
-  });
-
-  it('has no record step: five on a Slurm node, three elsewhere', () => {
-    expect(productionSteps(unstored(hostFixture('c017'))).map((s) => s.id)).toEqual([
-      'drain',
-      'probe',
-      'ack',
-      'endMaint',
-      'resume',
-    ]);
-    expect(productionSteps(unstored(hostFixture('io01'))).map((s) => s.id)).toEqual([
-      'probe',
-      'ack',
-      'endMaint',
-    ]);
-    expect(productionRecord(unstored(hostFixture('c017')))).toBeNull();
-  });
-
-  it('asks no record of the probes of a host out of maintenance', () => {
-    const at = hostFixture('c330').now;
-    const noted = bend(hostFixture('c330'), {
-      ok: true,
-      lastProbe: at - 1000,
-      notes: [{ text: 'fixed', by: 'a', at }],
-    });
-    expect(stepOf(noted, 'probe')?.state).toBe('todo');
-    expect(stepOf(unstored(noted), 'probe')?.state).toBe('done');
-  });
-
-  describe('in maintenance', () => {
-    const mockup = hostFixture('c017-mockup');
-    const since = mockup.detail.supervision.maintenance!.since!;
-    /** Every probe passing at `lastProbe`, on a source without a store. */
-    const passed = (lastProbe: number, started: number | null = since): HostInput => {
-      const input = bend(mockup, { ok: true, lastProbe });
-      const supervision = input.detail.supervision;
-      const maintenance = { ...supervision.maintenance!, since: started };
-      return unstored({
-        ...input,
-        detail: { ...input.detail, supervision: { ...supervision, maintenance } },
-      });
-    };
-
-    it('counts a pass only once it is later than the start', () => {
-      expect(stepOf(passed(since - 3600_000), 'probe')?.state).toBe('todo');
-      expect(stepOf(passed(since), 'probe')?.state).toBe('todo');
-      expect(stepOf(passed(since + 1000), 'probe')?.state).toBe('done');
-    });
-
-    it('keeps the rule of the record where there is a store', () => {
-      const at = mockup.now;
-      const noted = bend(mockup, {
-        ok: true,
-        lastProbe: since - 1000,
-        notes: [{ text: 'x', by: 'a', at: since - 2000 }],
-        events: [],
-        host: { slurmReasonAt: since - 3600_000 },
-      });
-      expect(at).toBeGreaterThan(since - 1000);
-      expect(stepOf(noted, 'probe')?.state).toBe('done');
-    });
-
-    it('does not know of the probes while the start is not known', () => {
-      expect(stepOf(passed(since + 1000, null), 'probe')).toEqual({
-        id: 'probe',
-        state: 'unknown',
-      });
-      const unsaid = passed(since + 1000);
-      const supervision = { ...unsaid.detail.supervision!, maintenance: null };
-      const input = { ...unsaid, detail: { ...unsaid.detail, supervision } };
-      expect(stepOf(input, 'probe')).toEqual({ id: 'probe', state: 'unknown' });
-      expect(stepOf(input, 'endMaint')?.state).toBe('blocked');
-    });
-
-    it('gives no reason to a blocked acknowledge where no probe fails', () => {
-      expect(stepOf(passed(since - 1000), 'ack')).toEqual({ id: 'ack', state: 'blocked' });
-      const failing = bend(mockup, { lastProbe: since - 1000 });
-      expect(stepOf(unstored(failing), 'ack')?.blockedBy).toBe(
-        'Probes still fail: acknowledge once they pass.'
-      );
-    });
-  });
-
-  it('gives no hint of a note', () => {
-    const lost = bend(hostFixture('c330'), { events: [], host: { slurmReasonAt: null } });
-    expect(productionSteps(lost).some((s) => s.hint !== undefined)).toBe(true);
-    expect(productionSteps(unstored(lost)).some((s) => s.hint !== undefined)).toBe(false);
   });
 });
 
@@ -1275,7 +1194,7 @@ describe('a step that is not there', () => {
     const packs = { ...input.detail.host.packs };
     delete packs.supervision;
     const host = { ...input.detail.host, packs };
-    return { ...input, detail: { ...input.detail, host, supervision: null, store: null } };
+    return { ...input, detail: { ...input.detail, host, supervision: null } };
   };
 
   it.each([
@@ -1283,12 +1202,12 @@ describe('a step that is not there', () => {
       'a site without Supervision',
       () => {
         const input = without(hostFixture('c098'), 'supervision');
-        return { ...input, detail: { ...input.detail, supervision: null, store: null } };
+        return { ...input, detail: { ...input.detail, supervision: null } };
       },
     ],
     ['a host that Supervision does not watch', unwatched],
   ])('blocks nothing on %s', (_, input) => {
-    expect(ids(input())).toEqual(['drain:done', 'resume:todo']);
+    expect(ids(input())).toEqual(['drain:done', 'record:done', 'resume:todo']);
   });
 
   // Whatever the host still says of a pack, a site that does not have it has none of its steps.
@@ -1307,7 +1226,7 @@ describe('a step that is not there', () => {
   it('is unknown, not absent, while Supervision has never answered', () => {
     const input = hostFixture('never-supervision', 'c098');
     expect(input.detail.host.packs.supervision).toBe('unknown');
-    const silent = { ...input, detail: { ...input.detail, supervision: null, store: null } };
+    const silent = { ...input, detail: { ...input.detail, supervision: null } };
     expect(ids(silent).filter((s) => s.endsWith(':unknown'))).toEqual([
       'probe:unknown',
       'ack:unknown',

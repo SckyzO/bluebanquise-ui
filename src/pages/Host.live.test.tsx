@@ -396,7 +396,7 @@ describe.each([
       await pass(SECOND);
       expect(verdict()[1]).toContain(`in maintenance${tail && ' '}${why}`);
       for (const section of ['', ...linkNames().slice(1)].map((s) => s!.replace(/\d.*/, ''))) {
-        const path = section === 'Events' ? 'journal' : section.toLowerCase();
+        const path = section.toLowerCase();
         await act(() => router.navigate(`/hosts/c212/${path}`));
         await pass(100);
         expect(router.state.location.pathname).toMatch(new RegExp(`/${path}$`));
