@@ -29,12 +29,12 @@ import {
 import { runsOverSsh } from '../../data/rules';
 import { useSnapshot } from '../../data/source';
 import { parseNodeset } from '../../data/validate';
-import { useProbeGroups } from '../../pages/hosts/useProbeGroups';
 import { TYPED_COUNT_ABOVE } from '../actions/guards';
 import { TypedCount } from '../TypedCount';
 import { CopyButton, InventoryLines, type LinesBlock } from './InventoryLines';
 import { PackProbeFields } from './PackProbeFields';
 import { StepTitle } from './StepTitle';
+import { useProbeGroups } from './useProbeGroups';
 import { WhereFields, type PendingGroup, type Where } from './WhereFields';
 
 /** What the panel opens with. With `hosts`, it opens on "Some hosts". */

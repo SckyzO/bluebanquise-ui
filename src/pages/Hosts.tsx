@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from 'react';
 import { useNavigationType, useSearchParams } from 'react-router';
 import { useRole } from '../app/role';
 import { withParams } from '../app/withParams';
+import { useProbeGroups } from '../components/probes/useProbeGroups';
 import { SavedFilters } from '../components/SavedFilters';
 import { useWindow } from '../components/table/widths';
 import { knownFacts } from '../data/inventoryFacts';
@@ -15,7 +16,6 @@ import { GroupsTab, type GroupsView } from './hosts/GroupsTab';
 import { hostColumnKeys } from './hosts/hostColumns';
 import { hostsInStates, inInventory, parseNodesParam, parseStates } from './hosts/hostRows';
 import { HostsTab } from './hosts/HostsTab';
-import { useProbeGroups } from './hosts/useProbeGroups';
 import { defineTabs } from './tabParam';
 
 const TABS = defineTabs(['hosts', 'groups']);
