@@ -43,7 +43,7 @@ for icon in "${markers[@]}"; do
 done
 
 # The entry chunk and vite.config.ts's codeSplitting groups: keep in step with them.
-shared_ok='^assets/(index|react|lucide|cosmos|cosmos-forms|charts|rolldown-runtime)-[A-Za-z0-9_-]{8}\.js$'
+shared_ok='^assets/(index|react|lucide|cosmos|cosmos-forms|charts|components|rolldown-runtime)-[A-Za-z0-9_-]{8}\.js$'
 for half in dist/assets/lucideIcons.*.js; do
   [ -e "$half" ] || continue
   for f in $(grep -oE '(from|import) ?"\./[^"]+\.js"' "$half" | sed -E 's/^(from|import) ?"\.\///; s/"$//' | sort -u); do
