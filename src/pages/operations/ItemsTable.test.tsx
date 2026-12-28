@@ -562,11 +562,22 @@ describe('ItemsTable', () => {
           role,
         }
       );
+    // Its node is a link, with the color of one; for a viewer it is text, and recedes too.
+    expect(within(cellOf('c088', 'Nodes')).getByRole('link')).toHaveClass('text-brand-600');
       const link = within(rowOf('c[001-002]')).getByRole('link', { name: 'c[001-002]' });
       expect(link).toHaveAttribute('href', '/hosts?nodes=c%5B001-002%5D');
       fireEvent.click(link);
       expect(onOpen).not.toHaveBeenCalled();
     }
+    cleanup();
+    const viewer = seeded(false);
+    const read = renderTable(viewer.rows, { snapshot: viewer.snapshot, role: 'viewer' });
+    expect(within(read.cellOf('c088', 'Nodes')).getByText('c088').parentElement).toHaveClass(
+      secondary
+    );
+    expect(within(read.cellOf('c145', 'Nodes')).getByText('c145').parentElement).not.toHaveClass(
+      secondary
+    );
   );
 
   it('a Back row recedes: all its text in the secondary color, not its Stage', () => {

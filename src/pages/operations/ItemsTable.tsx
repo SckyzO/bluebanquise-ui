@@ -170,12 +170,14 @@ function countOf(row: Row): string {
 function Nodes({ row, oneLine }: { row: Row; oneLine: boolean }) {
   const count = countOf(row);
   return (
-    <span className={`flex min-w-0 gap-x-1.5 ${oneLine ? '' : 'flex-wrap'}`}>
+    <span
+      className={`flex min-w-0 gap-x-1.5 ${oneLine ? '' : 'flex-wrap'} ${row.stage === 'back' ? MUTED : ''}`}
+    >
       <NodeSet hosts={row.hosts} />
       {count !== '' && (
         <>
           {' '}
-          <Cut text={count} className={`min-w-0 ${row.stage === 'back' ? MUTED : ''}`} />
+          <Cut text={count} className="min-w-0" />
         </>
       )}
     </span>
