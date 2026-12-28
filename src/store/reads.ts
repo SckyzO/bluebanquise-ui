@@ -86,8 +86,8 @@ export const entryToWire = (e: StoreEntry): BbuiJournalEntry => ({
  * The store's answer to the Journal tab, from its entries, newest first. The text is looked for in
  * the action, text, part, serial, ticket and author, in any case, and a node name finds the entries whose
  * set holds it. A line break in a note is found as a space, and an entry whose text was removed by
- * the reason of that. The hosts filter keeps an entry whose set holds one of them. The authors are those
- * of the window, whatever the other filters: the Person filter's options.
+ * the reason of that. The hosts filter keeps an entry whose set holds one of them. The authors are
+ * those of the window, whatever the other filters: the Person filter's options.
  */
 export function journalPage(entries: readonly StoreEntry[], q: JournalQuery): BbuiJournalPage {
   const text = q.text.trim().toLowerCase();

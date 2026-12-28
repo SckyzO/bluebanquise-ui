@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { DbError, Outage, type Database, type Statements, type Value } from './database';
 import type { Migration, OpenOptions } from './migrations';
+import type { Repository } from './repository';
 
 // What the tests of both engines share.
 
@@ -327,4 +328,40 @@ export function testTables(open: () => Promise<Database>): void {
     await expectRefused(db.query('INSERT INTO revision (id, value) VALUES (1, 5)'), /unique/i);
     await expectRefused(db.query('INSERT INTO revision (id, value) VALUES (2, 5)'), /check/i);
   });
+}
+
+/** A note as schema 2 kept it, in the SQL of both engines, and what the repository gives of it. */
+export const ADD_NOTE = `INSERT INTO entries (kind, hosts, text, author, created_at)
+VALUES ('note', 'c017', 'Fan noisy', 'jdoe', 5)`;
+export const OLD_NOTE = {
+  id: 'n-1',
+  kind: 'note',
+  hosts: ['c017'],
+  action: null,
+  text: 'Fan noisy',
+  part: null,
+  serial: null,
+  ticket: null,
+  by: 'jdoe',
+  at: 5,
+  outSince: null,
+};
+
+/** What the repository, on an empty database, reads of an entry before and after its removal. */
+export async function testRemovedText(repository: Repository): Promise<void> {
+  const kept = { ...OLD_NOTE, id: 'l-1', kind: 'logbook', part: 'BMC' } as const;
+  await repository.write((rows) => rows.addEntry(kept));
+  expect(await repository.entry('l-1')).toEqual(kept);
+  expect(await repository.hasRemovedText()).toBe(false);
+  // The last one is over a BIGINT.
+  for (const id of ['n-1', 'l-01', 'l-2', 'l-', '1', '', 'l-1 ', 'l-99999999999999999999']) {
+    expect(await repository.entry(id), id).toBeUndefined();
+  }
+  const removed = { by: 'alice', at: 6, reason: 'A password' };
+  await repository.write((rows) => rows.removeText('l-1', removed));
+  const gone = { ...kept, text: '', removed };
+  expect(await repository.entry('l-1')).toEqual(gone);
+  expect(await repository.entriesSince(0)).toEqual([gone]);
+  expect(await repository.entriesOn(['c017'])).toEqual([gone]);
+  expect(await repository.hasRemovedText()).toBe(true);
 }

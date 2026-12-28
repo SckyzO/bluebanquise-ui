@@ -44,3 +44,6 @@ export const ENTRY_PREFIX: Record<StoreEntry['kind'], string> = {
   plan: 'j',
   removal: 'j',
 };
+
+/** An entry's id, its number apart. No longer one is taken: a number must hold it exactly. */
+export const ENTRY_ID = /^[a-z]-(\d{1,15})$/;

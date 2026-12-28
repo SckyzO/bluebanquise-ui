@@ -12,7 +12,7 @@ import {
 } from '../../src/data/validate';
 import type { BbuiLogbookEntry, BbuiNote } from '../../src/data/wire';
 import { iso } from '../../src/store/board';
-import type { StoreEntry } from '../../src/store/entries';
+import { ENTRY_ID, type StoreEntry } from '../../src/store/entries';
 import { StoreError, type RefusalKind } from '../../src/store/errors';
 import { entryToWire } from '../../src/store/reads';
 import type { AuditFields } from '../auth/audit';
@@ -62,11 +62,12 @@ type Deps = {
 };
 
 type Method = 'GET' | 'POST' | 'PUT';
-/** `host` is the one of the path, empty for a path with none. */
-type Route = Access & { run(request: ApiRequest, host: string): Promise<ApiAnswer> };
+/** `name` is the host or the id of the path, empty for a path with none. */
+type Route = Access & { run(request: ApiRequest, name: string): Promise<ApiAnswer> };
 
 const PREFIX = '/api/v1';
-const HOST_PATH = /^\/hosts\/([^/]+)(\/[^/]+)?$/;
+/** A path with a host or an entry's id in it, `<name>` in the routes. */
+const NAMED_PATH = /^\/(hosts|entries)\/([^/]+)(\/[^/]+)?$/;
 
 const PAGE = 50;
 const MAX_PAGE = 200;
@@ -76,7 +77,7 @@ const invalid = (message: string) => new StoreError('invalid', message);
 // ─── What a request says ─────────────────────────────────────────────────────────
 
 /** The name in a path, or null when it cannot be one. */
-function hostOf(segment: string): string | null {
+function nameOf(segment: string): string | null {
   try {
     const name = decodeURIComponent(segment);
     return /[/\p{Cc}]/u.test(name) ? null : name;
@@ -366,14 +367,15 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
 
   /**
    * A write of `who` and its audit line, on `hosts` or on those it says it wrote, with no line when
-   * its message is null: it wrote nothing. A write the database lost has a line too, one that a
-   * check refused none.
+   * its message is null: it wrote nothing. A write the database lost has a line too, which starts
+   * with `about`; one that a check refused has none.
    */
   async function audited(
     who: Caller,
     action: string,
     hosts: readonly string[],
-    write: () => Promise<{ answer: ApiAnswer; hosts?: readonly string[]; message: string | null }>
+    write: () => Promise<{ answer: ApiAnswer; hosts?: readonly string[]; message: string | null }>,
+    about = ''
   ): Promise<ApiAnswer> {
     try {
       const { answer, hosts: written = hosts, message } = await write();
@@ -387,7 +389,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
         ? 'not confirmed, it may have been saved'
         : 'the database does not answer';
       const named = await namedOf(who, hosts);
-      const message = reason + named.others;
+      const message = about + reason + named.others;
       return { ...refusal, audit: { action, hosts: named.hosts, result: 'failed', message } };
     }
   }
@@ -491,6 +493,18 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     return adding(request.who, 'journal.add', record.hosts, add, entryToWire);
   }
 
+  async function removeText(request: ApiRequest, id: string): Promise<ApiAnswer> {
+    const reason = textIn(await fieldsOf(request), 'reason');
+    const remove = async () => {
+      const entry = await store.removeText(request.who, id, reason);
+      const body = entry.kind === 'note' ? noteOf(entry) : logbookOf(entry);
+      const message = `${entry.id}, ${lengthOf(entry.removed?.reason ?? '')}`;
+      return { answer: { status: 200, body }, hosts: entry.hosts, message };
+    };
+    // A path may hold anything that was typed.
+    return audited(request.who, 'entry.redact', [], remove, ENTRY_ID.test(id) ? `${id}, ` : '');
+  }
+
   async function claim(request: ApiRequest): Promise<ApiAnswer> {
     const fields = await fieldsOf(request);
     const hosts = nodesOf(textIn(fields, 'hosts'));
@@ -531,13 +545,14 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
 
   const open = (run: Route['run']): Route => ({ level: null, run });
   const operator = (run: Route['run']): Route => ({ level: 'operator', run });
+  const admin = (run: Route['run']): Route => ({ level: 'admin', run });
   const search = (run: Route['run']): Route => ({ level: 'operator', reads: true, run });
   const routes = new Map<string, Partial<Record<Method, Route>>>([
     ['/me', { GET: open(me) }],
     ['/status', { GET: open(async () => ({ status: 200, body: status })) }],
     ['/board', { GET: open(board) }],
     [
-      '/hosts/<host>',
+      '/hosts/<name>',
       {
         GET: open(async ({ who }, host) => ({ status: 200, body: await store.host(who, host) })),
       },
@@ -547,7 +562,8 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     ['/thread/search', { POST: search(searchThread) }],
     ['/records/search', { POST: search(searchRecords) }],
     ['/notes', { POST: operator(addNote) }],
-    ['/hosts/<host>/logbook', { POST: operator(addLogbookEntry) }],
+    ['/hosts/<name>/logbook', { POST: operator(addLogbookEntry) }],
+    ['/entries/<name>/redact', { POST: admin(removeText) }],
     ['/claims', { PUT: operator(claim) }],
     ['/claims/release', { POST: operator(release) }],
     ['/me/last-visit', { PUT: open(markRead) }],
@@ -558,10 +574,10 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
     match(method, rel) {
       if (!rel.startsWith(PREFIX)) return null;
       const path = rel.slice(PREFIX.length);
-      const [, segment, rest = ''] = HOST_PATH.exec(path) ?? [];
-      const host = segment === undefined ? '' : hostOf(segment);
-      if (host === null) return null;
-      const methods = routes.get(segment === undefined ? path : `/hosts/<host>${rest}`);
+      const [, list, segment, rest = ''] = NAMED_PATH.exec(path) ?? [];
+      const name = segment === undefined ? '' : nameOf(segment);
+      if (name === null) return null;
+      const methods = routes.get(segment === undefined ? path : `/${list}/<name>${rest}`);
       if (methods === undefined) return null;
       const route = methods[(method === 'HEAD' ? 'GET' : method) as Method];
       if (route === undefined) {
@@ -570,7 +586,7 @@ export function createApi({ store, inventory, lastVisit, status, now }: Deps): {
       }
       const run: Run = async (request) => {
         try {
-          return await route.run(request, host);
+          return await route.run(request, name);
         } catch (error) {
           const refusal = refusalOf(error);
           if (refusal === null) throw error;

@@ -60,8 +60,8 @@ const meets = (a: readonly string[], b: ReadonlySet<string>) => a.some((name) =>
 
 /**
  * What a return is titled: the newest logbook entry on its nodes written while they were out,
- * else the newest note of that time, else its own text. One whose text was removed titles nothing. With no time out known, nothing is known to
- * have been written while they were out: its own text.
+ * else the newest note of that time, else its own text. One whose text was removed titles nothing.
+ * With no time out known, nothing is known to have been written while they were out: its own text.
  */
 function titleOf(entries: readonly StoreEntry[], back: StoreEntry): string {
   const { outSince } = back;

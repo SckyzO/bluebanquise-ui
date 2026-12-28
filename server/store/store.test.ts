@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JournalQuery } from '../../src/data/model';
 import { expand } from '../../src/data/nodeset';
 import type { ActionRecord } from '../../src/data/runAction';
@@ -28,6 +28,7 @@ const JDOE = caller('jdoe');
 const ALICE = caller('alice');
 const MLEFEVRE = caller('mlefevre');
 const AKIM = caller('akim', 'viewer');
+const ADMIN = caller('alice', 'admin');
 
 /** `c001` to `c<count>`. */
 const nodes = (count: number) =>
@@ -430,6 +431,75 @@ describe('createServerStore on a SQLite file', () => {
     await store.reportFirstSeen(JDOE, NOW, keys);
     await store.reportFirstSeen(JDOE, NOW, keys);
     expect(await store.revision()).toBe(1);
+  });
+
+  it('removes a text though the packs are down, or the node has left them', async () => {
+    const first = await store.addNote(JDOE, ['c001'], 'hunter2');
+    const second = await store.addNote(JDOE, ['c001'], 'hunter3');
+    asked = [];
+    cluster = null;
+    clock += HOUR;
+    const removed = { by: 'alice', at: clock, reason: 'A password' };
+    expect(await store.removeText(ADMIN, first.id, ' A password ')).toEqual({
+      ...first,
+      text: '',
+      outSince: null,
+      removed,
+    });
+    cluster = new Set(['c002']);
+    await store.removeText(ADMIN, second.id, 'A password');
+    const { notes } = await store.host(ADMIN, 'c001');
+    expect(notes.map((note) => note.text)).toEqual([null, null]);
+    // The host's record alone has asked the packs.
+    expect(asked).toEqual([ADMIN.authorization]);
+  });
+
+  it('of two removals at once, one passes and the other is told', async () => {
+    const { id } = await store.addNote(JDOE, ['c001'], 'hunter2');
+    const outcomes = await Promise.allSettled([
+      store.removeText(ADMIN, id, 'A password'),
+      store.removeText(caller('bob', 'admin'), id, 'A password'),
+    ]);
+    const [won, lost] = outcomes.sort((x, y) => (x.status < y.status ? -1 : 1));
+    if (won?.status !== 'fulfilled' || lost?.status !== 'rejected') throw new Error('Not one each');
+    expect(lost.reason).toMatchObject({
+      kind: 'conflict',
+      message: `Already removed by ${won.value.removed?.by}`,
+    });
+    const { entries } = await store.journal(ADMIN, everything);
+    expect(entries.map((entry) => entry.kind)).toEqual(['removal', 'note']);
+  });
+
+  it('drops the bytes once the removal is committed, and for no refusal', async () => {
+    const { id } = await store.addNote(JDOE, ['c001'], 'hunter2');
+    /** Whether the removal could be read by all when the bytes were dropped. */
+    const seen: boolean[] = [];
+    const forgetOverwritten = vi.fn(async () => {
+      seen.push(await repository.hasRemovedText());
+    });
+    const spied = storeOn({ ...repository, forgetOverwritten });
+    for (const [who, target, reason] of [
+      [JDOE, id, 'A password'],
+      [ADMIN, 'n-99', 'A password'],
+      [ADMIN, id, ' '],
+    ] as const) {
+      await expect(spied.removeText(who, target, reason)).rejects.toThrow();
+    }
+    expect(forgetOverwritten).not.toHaveBeenCalled();
+    await spied.removeText(ADMIN, id, 'A password');
+    expect(seen).toEqual([true]);
+    await expect(spied.removeText(ADMIN, id, 'A password')).rejects.toThrow('Already removed');
+    expect(forgetOverwritten).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no byte of a removed text in the files', async () => {
+    const isInFiles = () =>
+      readdirSync(dir).some((file) => readFileSync(join(dir, file)).includes('hunter2'));
+    const { id } = await store.addNote(JDOE, nodes(300), 'hunter2 '.repeat(100));
+    expect(isInFiles()).toBe(true);
+    await store.removeText(ADMIN, id, 'A password');
+    expect(isInFiles()).toBe(false);
+    expect(logs).toEqual([]);
   });
 
   it('gives back what it wrote, as the journal reads it', async () => {

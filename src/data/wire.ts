@@ -471,11 +471,11 @@ export interface BbuiLogbookPost {
  * backend takes the author from the login, never from the body.
  *
  * The writes (an error answers `{ "error": "<message>" }`: 400 for a text or a window the checks
- * refuse, 404 for an unknown host, entry or plan, 409 for an overlap or a plan in the wrong state, 413 for a
- * body over 1 MiB, 503 when the database, the host list or the login check cannot answer; 403 for a
- * viewer, on every write but the last visit, and on the journal, the thread and the records, which
- * are free text; when the database did not confirm a write, which may then be saved, the 503 has
- * `"unconfirmed": true` beside `error`, and no other answer has that field):
+ * refuse, 404 for an unknown host, entry or plan, 409 for an overlap or a plan in the wrong state,
+ * 413 for a body over 1 MiB, 503 when the database, the host list or the login check cannot answer;
+ * 403 for a viewer, on every write but the last visit, and on the journal, the thread and the
+ * records, which are free text; when the database did not confirm a write, which may then be saved,
+ * the 503 has `"unconfirmed": true` beside `error`, and no other answer has that field):
  *
  * | Call                                | Body                                                              | Answer                                                                                                 |
  * | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -575,8 +575,8 @@ export interface BbuiPlan {
 export interface BbuiBoardEntry {
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim` or `plan` today, and never `removal`. A client keeps a kind
-   * it does not know.
+   * `note`, `logbook`, `action`, `claim` or `plan` today, and never `removal`. A client keeps a
+   * kind it does not know.
    */
   kind: string;
   /** A node set. */
@@ -603,15 +603,16 @@ export interface BbuiJournalEntry {
   /** `n-` a note, `l-` a logbook entry, `j-` the others. Opaque to the client. */
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim`, `plan` or `removal` today. v1 only grows, so a client keeps
-   * a kind it does not know.
+   * `note`, `logbook`, `action`, `claim`, `plan` or `removal` today. v1 only grows, so a client
+   * keeps a kind it does not know.
    */
   kind: string;
   /** A node set; empty for an action on no host (a silence with no host matcher). */
   hosts: string;
   /**
    * The action's name ("Drain", "Start maintenance"); `take`, `take over`, `release` or `ended` for
-   * a claim; `Removed the text of a note by mlefevre` for a removal. Null for a note or a logbook entry.
+   * a claim; `Removed the text of a note by mlefevre` for a removal. Null for a note or a logbook
+   * entry.
    */
   action: string | null;
   /**
@@ -634,12 +635,13 @@ export interface BbuiJournalEntry {
 /**
  * `POST /api/v1/journal/search` with `{ q, chip, hosts, by, plan, since, offset, limit }`, which
  * writes nothing: the node set may be longer than an address holds. Newest first. `q` looks in
- * the action, text, part, serial, ticket and author, in any case, and in the reason of a removed text, and a node name finds the entries whose
- * set holds it. `chip` is `notes`, `maintenances`, `logbook` or `actions`. `hosts` is a node set: an
- * entry matches when its set holds one of them. A group is sent as its hosts: the store holds no
- * groups. `plan` is a plan id: only the entries of that plan. The window is `since <= created_at`, ISO 8601 in UTC.
- * A field left out, null or an empty text filters nothing; `offset` and `limit` are numbers, 0 and
- * 50 when left out or null, and `limit` is 200 at most.
+ * the action, text, part, serial, ticket and author, in any case, and in the reason of a removed
+ * text, and a node name finds the entries whose set holds it. `chip` is `notes`, `maintenances`,
+ * `logbook` or `actions`. `hosts` is a node set: an entry matches when its set holds one of them. A
+ * group is sent as its hosts: the store holds no groups. `plan` is a plan id: only the entries of
+ * that plan. The window is `since <= created_at`, ISO 8601 in UTC. A field left out, null or an
+ * empty text filters nothing; `offset` and `limit` are numbers, 0 and 50 when left out or null, and
+ * `limit` is 200 at most.
  *
  * `GET /api/v1/journal?q=&chip=&hosts=&by=&plan=&since=&offset=&limit=` answers the same, for
  * scripts, with at most 2048 characters of node set.

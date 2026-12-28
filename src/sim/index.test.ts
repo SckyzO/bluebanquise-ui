@@ -398,7 +398,7 @@ describe('createSimulatorSource actions', () => {
     const id = await added;
     expect(id).toBe(`n-${FIRST}`); // after the seeds' ids
     expect(wholeDetail(source.hostDetail('c017')).store.notes).toEqual([
-      { id, hosts: ['c017'], text: 'Swapped the DIMM', by: 'jdoe', at: NOW },
+      { id, hosts: ['c017'], text: 'Swapped the DIMM', removed: null, by: 'jdoe', at: NOW },
     ]);
     expect(wholeDetail(source.hostDetail('c018')).store.notes).toEqual([]);
     unsubscribe();
@@ -557,6 +557,7 @@ describe('createSimulatorSource actions', () => {
       {
         id,
         text: 'Swapped the DIMM',
+        removed: null,
         part: 'DIMM A3',
         serial: null,
         ticket: null,

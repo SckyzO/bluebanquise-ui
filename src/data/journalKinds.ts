@@ -97,8 +97,8 @@ const PLAN_PACK_ACTIONS = new Set([
 ]);
 
 /**
- * What an entry says before its text: a claim event in words, an action or a removal by its name; null for a
- * note, a logbook entry or a kind this client does not know, which are their text alone.
+ * What an entry says before its text: a claim event in words, an action or a removal by its name;
+ * null for a note, a logbook entry or a kind this client does not know, which are their text alone.
  */
 export function eventLabel(kind: string, action: string | null): string | null {
   switch (kind) {

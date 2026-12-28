@@ -402,7 +402,7 @@ BBUI refuses to start, with exit status 1 and one line that says what is wrong, 
 - BBUI cannot listen on `BBUI_LISTEN`: the port is taken, or is below 1024 with `--network host`, or the machine does not have the address;
 - the database does not open: the data directory is not mounted or does not belong to uid 1000, PostgreSQL does not answer, a migration fails, or a newer BBUI has already migrated it.
 
-An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 2` the first time, `SQLite database at schema 2` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
+An empty `users.yml` is not refused: BBUI starts, `/readyz` says 200 and nobody can log in. The line BBUI prints at its start gives the number of users, so look there first. It ends with the database: `new SQLite database at schema 3` the first time, `SQLite database at schema 3` after that. If it still says `new` after a restart, the data directory is not the one you think. BBUI does not check at start that the tools answer, or that the token file is there. Those show in the relay's answers and in the log.
 
 ### Failed logins
 
@@ -454,7 +454,7 @@ BBUI checks two passwords at once and keeps 200 more waiting, 8 seconds or so fo
 
 While the database does not answer, the pages, the login and the relay still work, and the store answers 503. BBUI logs one line when it stops answering and one when it answers again. With PostgreSQL, it also logs `lost a connection to …` for each idle connection that drops.
 
-`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":2,"engine":"sqlite"}`, or `postgresql`.
+`/api/v1/status` is under the base path and behind the login, for every role. It gives BBUI's version, the schema of its database and the engine: `{"version":"…","schema":3,"engine":"sqlite"}`, or `postgresql`.
 
 A connection that stalls is cut after two to four minutes, in the demo too.
 
@@ -548,7 +548,7 @@ docker tag bluebanquise-ui:latest bluebanquise-ui:previous
 
 A new image migrates the database when it starts. The migrations pass together or not at all, so after one that fails the previous image still starts.
 
-Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. An image that knows only schema 1 refuses the new database: going back to it means putting that copy back, and losing what was written since.
+Schema 2 adds the tables of the notes, the claims, the logbook and the journal. With SQLite, a copy at schema 1 is made first. Schema 3 adds who removed the text of a note or a logbook entry, when and why; its copy is at schema 2, and holds the texts as they were. An image that knows an older schema only refuses the new database: going back to it means putting that copy back, and losing what was written since.
 
 With SQLite, BBUI first copies the database beside itself, as `bbui.db.schema-<n>.before-<version>`, where `<n>` is the schema the copy holds and `<version>` the new version. The line it prints at its start names the copy. It keeps the three latest copies and leaves every other file alone. When it cannot make the copy, for lack of space for instance, it does not migrate and does not start.
 

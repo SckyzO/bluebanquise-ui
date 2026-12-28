@@ -40,7 +40,8 @@ export interface PlanHarness extends StoreHarness {
   silence(hosts: string[]): Awaitable<string>;
 }
 
-// The lab's accounts: two operators and a viewer.
+// The lab's accounts: an admin, two operators and a viewer.
+const ALICE: Identity = { user: 'alice', role: 'admin' };
 const JDOE: Identity = { user: 'jdoe', role: 'operator' };
 const MLEFEVRE: Identity = { user: 'mlefevre', role: 'operator' };
 const AKIM: Identity = { user: 'akim', role: 'viewer' };
@@ -97,6 +98,9 @@ function within(at: string | undefined, span: Span): string | undefined {
   inSpan(at === undefined ? NaN : Date.parse(at), span);
   return at;
 }
+
+// What nobody may read once it is removed.
+const SECRET = 'BMC password: hunter2';
 
 // What a journal entry's own id must look like, when the write gave another id (a plan's) or none.
 const JOURNAL_ID = /^j-\d+$/;
@@ -163,6 +167,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     let a: string;
     let b: string;
     let c: string;
+    let admin: StoreOperations;
     let op: StoreOperations;
     let other: StoreOperations;
     let viewer: StoreOperations;
@@ -170,6 +175,7 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     beforeEach(async () => {
       h = await harness();
       [a, b, c] = h.free;
+      admin = h.as(ALICE);
       op = h.as(JDOE);
       other = h.as(MLEFEVRE);
       viewer = h.as(AKIM);
@@ -480,7 +486,9 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
     });
 
     it('every write moves the revision', async () => {
+      const secret = await op.addNote([a], SECRET);
       const stuck = await unmoved(revision, [
+        ['removal', () => admin.removeText(secret, 'It held a password')],
         ['note', () => op.addNote([a], 'Fan noisy')],
         ['logbook entry', () => op.addLogbookEntry(a, { text: 'Fan swapped', ...NO_FIELDS })],
         ['action', () => op.recordAction({ hosts: [a], action: 'Power reset', text: 'Hung' })],
@@ -741,6 +749,162 @@ export function storeContract(name: string, harness: () => Awaitable<StoreHarnes
       const [at, span] = await during(() => viewer.markRead());
       inSpan(at, span);
       expect((await boardOf(viewer)).me).toEqual({ user: 'akim', last_visit: iso(at) });
+    });
+
+    it('an admin removes the text of a note: the note stays, and says who, when and why', async () => {
+      const since = h.now();
+      const [id, written] = await during(() => op.addNote([a, b], SECRET));
+      const [, span] = await during(() => admin.removeText(id, ' It held a password '));
+      const [note] = (await op.host(a)).notes;
+      const redacted = {
+        by: 'alice',
+        at: within(note?.redacted?.at, span),
+        reason: 'It held a password',
+      };
+      const left = {
+        id,
+        hosts: fold([a, b]),
+        text: null,
+        redacted,
+        author: 'jdoe',
+        created_at: within(note?.created_at, written),
+      };
+      expect(note).toEqual(left);
+      expect((await op.host(b)).notes[0]).toEqual(left);
+      const { entries } = await op.journal(query(since, { chip: 'notes' }));
+      expect(entries).toEqual([{ ...left, kind: 'note', action: null, ...NO_FIELDS, plan: null }]);
+      expect((await op.thread([a], since)).entries[0]).toEqual(entries[0]);
+      expect((await op.records([a, b])).records).toEqual([{ ...left, kind: 'note' }]);
+    });
+
+    it('a logbook entry whose text is removed keeps its part, serial and ticket', async () => {
+      const fields = { part: 'BMC', serial: 'SN-42', ticket: 'T-7' };
+      const [id, written] = await during(() => op.addLogbookEntry(a, { text: SECRET, ...fields }));
+      const [, span] = await during(() => admin.removeText(id, 'It held a password'));
+      const [entry] = (await op.host(a)).logbook;
+      expect(entry).toEqual({
+        id,
+        text: null,
+        redacted: {
+          by: 'alice',
+          at: within(entry?.redacted?.at, span),
+          reason: 'It held a password',
+        },
+        ...fields,
+        author: 'jdoe',
+        created_at: within(entry?.created_at, written),
+      });
+    });
+
+    it('a removal is an entry of its own, and no update of its nodes', async () => {
+      const since = h.now();
+      const id = await op.addNote([a, b], SECRET);
+      const [, span] = await during(() => admin.removeText(id, 'It held a password'));
+      const { entries } = await op.journal(query(since, { chip: 'actions' }));
+      expect(entries[0]?.id).toMatch(JOURNAL_ID);
+      expect(entries).toEqual([
+        {
+          id: entries[0]?.id,
+          kind: 'removal',
+          hosts: fold([a, b]),
+          action: 'Removed the text of a note by jdoe',
+          text: 'It held a password',
+          redacted: null,
+          ...NO_FIELDS,
+          plan: null,
+          author: 'alice',
+          created_at: within(entries[0]?.created_at, span),
+        },
+      ]);
+      // The newest of the journal, though not of the board.
+      expect((await op.journal(query(since))).entries[0]).toEqual(entries[0]);
+      expect(updateOf(await boardOf(op), a)).toMatchObject({ id, kind: 'note', text: null });
+
+      const logged = await op.addLogbookEntry(c, { text: SECRET, ...NO_FIELDS });
+      await admin.removeText(logged, 'It held a password');
+      const [newest] = (await op.journal(query(since))).entries;
+      expect(newest?.action).toBe('Removed the text of a logbook entry by jdoe');
+    });
+
+    it('the search finds a removed text by the reason of its removal, no more by its words', async () => {
+      const since = h.now();
+      const id = await op.addNote([a], SECRET);
+      await admin.removeText(id, 'Leaked by mistake');
+      const found = async (text: string) =>
+        (await op.journal(query(since, { text }))).entries.map((e) => e.kind);
+      expect(await found('hunter2')).toEqual([]);
+      expect(await found('leaked')).toEqual(['removal', 'note']);
+    });
+
+    it('a return is titled by the next record that has a text, else by its own', async () => {
+      const outSince = h.now() - HOUR;
+      const note = await op.addNote([a], 'PSU swapped');
+      const logged = await op.addLogbookEntry(a, { text: SECRET, ...NO_FIELDS });
+      const back = await op.recordAction({
+        hosts: [a],
+        action: 'End maintenance',
+        text: 'Power is back',
+        outSince,
+      });
+      const title = async () => (await boardOf(op)).back.find((e) => e.id === back)?.title;
+      expect(await title()).toBe(SECRET);
+      await admin.removeText(logged, 'It held a password');
+      expect(await title()).toBe('PSU swapped');
+      await admin.removeText(note, 'Wrong node');
+      expect(await title()).toBe('Power is back');
+    });
+
+    it('a viewer reads who removed a text and when, not why', async () => {
+      const note = await op.addNote([a], SECRET);
+      const entry = await op.addLogbookEntry(a, { text: SECRET, ...NO_FIELDS });
+      const [, span] = await during(async () => {
+        await admin.removeText(note, 'It held a password');
+        await admin.removeText(entry, 'It held a password');
+      });
+      const { notes, logbook } = await viewer.host(a);
+      for (const read of [notes[0], logbook[0]]) {
+        expect(read?.text).toBeNull();
+        expect(read?.redacted).toEqual({
+          by: 'alice',
+          at: within(read?.redacted?.at, span),
+          reason: null,
+        });
+      }
+    });
+
+    it('removes nothing for a lower role, an unknown entry, another kind, a bad reason or twice', async () => {
+      const since = h.now();
+      const note = await op.addNote([a], SECRET);
+      const logged = await op.addLogbookEntry(b, { text: SECRET, ...NO_FIELDS });
+      const reset = await op.recordAction({ hosts: [c], action: 'Power reset', text: SECRET });
+      const gone = await op.addNote([a], SECRET);
+      await admin.removeText(gone, 'It held a password');
+      const state = async () => ({
+        revision: await revision(),
+        entries: (await op.journal(query(since))).entries,
+      });
+      const before = await state();
+      const why = 'It held a password';
+      const forbidden = (user: string, role: string) =>
+        refused('forbidden')(`admin level needed, ${user} is ${role}`);
+      const none = (id: string) => unknown(`There is no entry ${id}.`);
+      const cases: [StoreOperations, string, string, ReturnType<typeof invalid>][] = [
+        [op, note, why, forbidden('jdoe', 'operator')],
+        [viewer, note, why, forbidden('akim', 'viewer')],
+        // Before anything else is checked.
+        [op, 'n-999999', ' ', forbidden('jdoe', 'operator')],
+        ...['n-999999', 'x', 'n-99999999999999999999', logged.replace('l-', 'n-')].map(
+          (id): (typeof cases)[number] => [admin, id, why, none(id)]
+        ),
+        [admin, reset, why, invalid('Only a note or a logbook entry can have its text removed.')],
+        [admin, note, '  ', invalid('A reason is required.')],
+        [admin, note, 'a\nb', invalid('One line only: the reason holds a line break.')],
+        [admin, gone, why, conflict('Already removed by alice')],
+      ];
+      for (const [who, id, reason, expected] of cases) {
+        expect(await refusal(() => who.removeText(id, reason)), id).toEqual(expected);
+        expect(await state(), id).toEqual(before);
+      }
     });
 
     it('an unknown node has no record', async () => {

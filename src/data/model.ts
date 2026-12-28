@@ -379,8 +379,8 @@ export interface Board {
   /** `lastVisit`: the user's last "Mark as read", in ms; null when there is none. */
   me: { user: string; lastVisit: number | null };
   /**
-   * By host: the newest entry on it in the last 7 days, but for the removal of a text. The entry's `hosts` are the nodes it is the
-   * newest on, not its whole set.
+   * By host: the newest entry on it in the last 7 days, but for the removal of a text. The entry's
+   * `hosts` are the nodes it is the newest on, not its whole set.
    */
   lastUpdates: ReadonlyMap<string, BoardEntry>;
   /** The returns to production since the earlier of today and the last visit, newest first. */
@@ -395,8 +395,8 @@ export interface Board {
 export interface JournalEntry {
   id: string;
   /**
-   * `note`, `logbook`, `action`, `claim`, `plan` or `removal` today; a kind the client does not know
-   * is kept.
+   * `note`, `logbook`, `action`, `claim`, `plan` or `removal` today; a kind the client does not
+   * know is kept.
    */
   kind: string;
   /** Empty for an action on no host. */

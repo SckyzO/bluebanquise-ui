@@ -710,6 +710,20 @@ describe('under /webui/bbui/', () => {
       );
     });
 
+    it('refuses a removal to an operator, with its line', async () => {
+      const removeText = vi.fn<ServerStore['removeText']>();
+      await serve({ removeText });
+      const path = '/webui/bbui/api/v1/entries/n-412/redact';
+      const body = '{"reason":"It held a password"}';
+      const refused = await as('jdoe', path, { method: 'POST', headers: JSON_TYPE, body });
+      expect(refused.status).toBe(403);
+      expect(textOf(refused)).toBe('{"error":"admin level needed, jdoe is operator"}');
+      expect(removeText).not.toHaveBeenCalled();
+      expect(audits).toEqual([
+        'AUDIT user="jdoe" pack="bbui" action="POST /api/v1/entries/n-412/redact" hosts="" result="refused" job="" message="admin level needed, jdoe is operator"',
+      ]);
+    });
+
     // A search is a POST that writes nothing: refused, it must not look like a refused write.
     it.each([
       ['journal/search', '{}'],

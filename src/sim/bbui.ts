@@ -21,6 +21,7 @@ import {
 } from '../store/checks';
 import { RELEASE, claimEvent, endedClaims, leave, releaseOf, takeOf } from '../store/claims';
 import { ENTRY_PREFIX, NO_FIELDS, type StoreEntry } from '../store/entries';
+import { checkRemoval, removalEvent } from '../store/removal';
 import { StoreError } from '../store/errors';
 import { firstSeenChange } from '../store/firstSeen';
 import { expireSilence, silenceState } from './alerts';
@@ -97,6 +98,19 @@ export function addLogbookEntry(
     by: user,
     at,
   });
+}
+
+/**
+ * Takes the text out of a note or a logbook entry, and writes the removal as an entry of its own.
+ * Throws, and changes nothing, for what `checkRemoval` refuses.
+ */
+export function removeText(w: World, id: string, reason: string, user: string): void {
+  const { entries } = w.bbui;
+  const place = entries.findIndex((e) => e.id === id);
+  const { entry, reason: kept } = checkRemoval(entries[place], id, reason);
+  // Another object, not the same one changed: a snapshot may hold it.
+  entries[place] = { ...entry, text: '', removed: { by: user, at: w.now, reason: kept } };
+  write(w, removalEvent(entry, kept, user, w.now));
 }
 
 /**

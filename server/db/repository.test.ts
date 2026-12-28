@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StoreError } from '../../src/store/errors';
 import { CommitUnknown, openDatabase, Outage, type Database } from './database';
+import { SQLITE_MIGRATIONS } from './migrations';
 import { createRepository } from './repository';
+import { openSqlite } from './sqlite';
+import { ADD_NOTE, OLD_NOTE, testRemovedText } from './testing';
 
 describe('createRepository on a SQLite file', () => {
   let dir: string;
@@ -41,6 +44,24 @@ describe('createRepository on a SQLite file', () => {
     expect(await claims()).toEqual([{ ...claim, id: 'c-1' }]);
     expect(logs).toEqual([]);
     await db.close();
+  });
+
+  it('an entry whose text is removed keeps the rest', async () => {
+    await testRemovedText(createRepository(db, log));
+    expect(logs).toEqual([]);
+    await db.close();
+  });
+
+  it('a database at schema 2 keeps its notes', async () => {
+    const path = join(dir, 'old.db');
+    const options = { appVersion: '0.5.0', now: () => 1, log };
+    const old = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS.slice(0, 2) });
+    await old.query(ADD_NOTE);
+    await old.close();
+    const moved = await openSqlite(path, { ...options, migrations: SQLITE_MIGRATIONS.slice(0, 3) });
+    expect(moved.opened).toMatchObject({ from: 2, schema: 3 });
+    expect(await createRepository(moved, log).entry('n-1')).toEqual(OLD_NOTE);
+    await moved.close();
   });
 
   it('checks that the database answers', async () => {

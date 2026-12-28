@@ -761,6 +761,62 @@ describe('forgetOverwritten', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('a reader that comes between the two checkpoints holds it back', async () => {
+    const db = await open(STORE);
+    await empty(db, await add(db, MARKER));
+    const { exec } = DatabaseSync.prototype;
+    let reader: { end(): void } | undefined;
+    vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (
+      this: DatabaseSync,
+      sql: string
+    ) {
+      if (sql === 'VACUUM') reader ??= readBeside();
+      return exec.call(this, sql);
+    });
+    await db.forgetOverwritten();
+    expect(logs).toEqual([HELD_BACK]);
+    expect(vi.getTimerCount()).toBe(1);
+    reader?.end();
+    await minutes(1);
+    expect(walSize()).toBe(0);
+    expect(logs).toEqual([HELD_BACK, GONE]);
+  });
+
+  it('a call and a retry wait for the write under way', async () => {
+    const db = await open(STORE);
+    const id = await add(db, MARKER);
+    /** A write that lasts until it is told to end. */
+    const begin = () => {
+      let end = () => {};
+      const told = new Promise<void>((resolve) => (end = resolve));
+      const written = db.write(async (tx) => {
+        await tx.query("UPDATE entries SET text = '' WHERE id = $1", [id]);
+        await told;
+      });
+      return { end, written };
+    };
+    const first = begin();
+    const called = db.forgetOverwritten();
+    first.end();
+    await Promise.all([first.written, called]);
+    expect(holds(MARKER)).toEqual([]);
+    expect(logs).toEqual([]);
+
+    const reader = readBeside();
+    await add(db, 'written meanwhile');
+    await db.forgetOverwritten();
+    reader.end();
+    const second = begin();
+    await minutes(1);
+    expect(logs).toEqual([HELD_BACK]);
+    second.end();
+    await second.written;
+    // Behind the retry.
+    await db.query('SELECT 1');
+    expect(logs).toEqual([HELD_BACK, GONE]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('a second removal while the first is held back', async () => {
     const db = await open(STORE);
     const first = await add(db, MARKER);

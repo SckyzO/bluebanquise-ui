@@ -51,6 +51,9 @@ const makeStore = () => ({
   recordAction: vi.fn<ServerStore['recordAction']>(async () =>
     entry({ id: 'j-9', kind: 'action', action: 'Power reset', text: 'Hung', batches: 2 })
   ),
+  removeText: vi.fn<ServerStore['removeText']>(async () =>
+    entry({ text: '', removed: { by: 'alice', at: NOW, reason: 'It held a key' } })
+  ),
   claim: vi.fn<ServerStore['claim']>(async () => ({
     id: 'c-5',
     hosts: ['c001', 'c002'],
@@ -109,6 +112,8 @@ const TAKE = { hosts: 'c[001-002]', take_over: false };
 const THREAD = { hosts: 'c[001-002]', since: AT };
 const FIRST_SEEN = { at: AT, keys: ['c001|down'] };
 
+const REMOVAL = { reason: ' It held a key ' };
+
 const invalid = (error: string) => ({ status: 400, body: { error } });
 
 describe('the routes', () => {
@@ -130,6 +135,7 @@ describe('the routes', () => {
     ['POST /claims/release', 'operator'],
     ['PUT /me/last-visit', null],
     ['PUT /first-seen', 'operator'],
+    ['POST /entries/n-412/redact', 'admin'],
   ])('%s asks for the level %s', (route, level) => {
     const [method = '', path = ''] = route.split(' ');
     expect(match(method, path)).toMatchObject({ level });
@@ -155,6 +161,7 @@ describe('the routes', () => {
     ['GET /notes', 'POST'],
     ['HEAD /claims', 'PUT'],
     ['GET /hosts/c001/logbook', 'POST'],
+    ['GET /entries/n-412/redact', 'POST'],
   ])('%s is allowed as %s only', (route, allow) => {
     const [method = '', path = ''] = route.split(' ');
     expect(match(method, path)).toEqual({ allow });
@@ -172,6 +179,12 @@ describe('the routes', () => {
     '/hosts/c001/notes',
     '/hosts/c001/claim',
     '/hosts/c001/logbook/1',
+    '/entries',
+    '/entries/n-412',
+    '/entries/n-412/',
+    '/entries/n-412/logbook',
+    '/entries/a%2Fb/redact',
+    '/hosts/c001/redact',
     // The pages ask for a thread by POST, and no script did.
     '/thread',
     '/plans',
@@ -551,6 +564,49 @@ describe('the writes', () => {
     expect(store.claim.mock.calls[0]![1]).toEqual([]);
   });
 
+  it('POST /entries/<id>/redact', async () => {
+    const answer = await call('POST /entries/n-412/redact', { body: { ...REMOVAL, by: 'root' } });
+    const redacted = { by: 'alice', at: AT, reason: 'It held a key' };
+    const audit = {
+      action: 'entry.redact',
+      hosts: 'c[001-002]',
+      result: 'ok',
+      message: 'n-412, 13 characters',
+    };
+    expect(answer).toEqual({
+      status: 200,
+      body: {
+        id: 'n-412',
+        hosts: 'c[001-002]',
+        text: null,
+        redacted,
+        author: 'jdoe',
+        created_at: AT,
+      },
+      audit,
+    });
+    expect(store.removeText.mock.calls).toEqual([[JDOE, 'n-412', REMOVAL.reason]]);
+
+    const removed = { by: 'alice', at: NOW, reason: 'It held a key' };
+    store.removeText.mockResolvedValue(
+      entry({ id: 'l-3', kind: 'logbook', hosts: ['c001'], text: '', part: 'BMC', removed })
+    );
+    expect(await call('POST /entries/l-3/redact', { body: REMOVAL })).toEqual({
+      status: 200,
+      body: {
+        id: 'l-3',
+        text: null,
+        redacted,
+        part: 'BMC',
+        serial: null,
+        ticket: null,
+        author: 'jdoe',
+        created_at: AT,
+      },
+      audit: { ...audit, hosts: 'c001', message: 'l-3, 13 characters' },
+    });
+  });
+
   it('PUT /claims', async () => {
     const answer = await call('PUT /claims', { body: TAKE });
     expect(answer).toEqual({
@@ -619,6 +675,7 @@ describe('a body', () => {
     ['POST /thread/search', THREAD, 'hosts', null, 'a string'],
     ['POST /thread/search', THREAD, 'since', NOW, 'a string'],
     ['POST /records/search', { hosts: 'c001' }, 'hosts', ['c001'], 'a string'],
+    ['POST /entries/n-412/redact', REMOVAL, 'reason', null, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'at', null, 'a string'],
     ['PUT /first-seen', FIRST_SEEN, 'keys', 'c001', 'a list of strings'],
   ])('%s %j names %s when it is missing or %j', async (route, whole, field, wrong, kind) => {
@@ -848,6 +905,45 @@ describe('a refusal of the store', () => {
       await call('PUT /me/last-visit');
       expect(knows).not.toHaveBeenCalled();
     });
+  });
+
+  describe('a removal', () => {
+    const PATH = 'POST /entries/n-412/redact';
+
+    it('has a status, and no line', async () => {
+      for (const [kind, status] of [
+        ['invalid', 400],
+        ['forbidden', 403],
+        ['unknown', 404],
+        ['conflict', 409],
+      ] as const) {
+        store.removeText.mockRejectedValue(new StoreError(kind, 'no'));
+        expect(await call(PATH, { body: REMOVAL })).toEqual({ status, body: { error: 'no' } });
+      }
+    });
+
+    it.each([
+      [new Outage('gone'), 'the database does not answer'],
+      [new CommitUnknown('gone'), 'not confirmed, it may have been saved'],
+    ])(
+      'lost by the database, the line has the id, no node and no reason: %s',
+      async (error, reason) => {
+        store.removeText.mockRejectedValue(error);
+        expect(await call(PATH, { body: REMOVAL })).toMatchObject({
+          status: 503,
+          audit: {
+            action: 'entry.redact',
+            hosts: '',
+            result: 'failed',
+            message: `n-412, ${reason}`,
+          },
+        });
+        // What is no id is not written there.
+        const typed = await call('POST /entries/hunter2/redact', { body: REMOVAL });
+        expect(typed.audit?.message).toBe(reason);
+        expect(knows).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it('a first-seen report that the database lost has none', async () => {
