@@ -78,7 +78,7 @@ test('the GPU scenario runs to the end and g042 is back to OK', async ({ page })
   });
 });
 
-test('g042 is draining while its job runs, then drained once the power reset has ended it', async ({
+test('g042 is draining while its job runs, then drained once the power reset has stopped it', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -112,7 +112,7 @@ test('g042 is draining while its job runs, then drained once the power reset has
   expect(await slurm.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  // Step 6 resets the power, which ends the job.
+  // Step 6 resets the power, which puts the job back in the queue.
   await play(2);
   await expect(slurm.getByText('Drained', { exact: true })).toBeVisible();
   await expect(slurm).not.toContainText('still run');

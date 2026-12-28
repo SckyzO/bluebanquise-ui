@@ -96,6 +96,8 @@ export interface SimJob {
   cpus: number;
   /** CPUs the job takes on each of its nodes. */
   per: number;
+  /** As its request asked (`PendingJob`): it goes back in the queue with the same one. */
+  shared: boolean;
   start: number;
   submit: number;
   /** Never ended by the scheduler: the job a scenario follows. */
@@ -116,6 +118,8 @@ export interface PendingJob {
   submit: number;
   /** Why it waits: Priority, Resources… */
   reason: string;
+  /** Slurm's begin time, for a job back in the queue: it does not start before. */
+  beginAt?: number;
 }
 
 /**

@@ -1,7 +1,18 @@
-import { render, screen, within } from '@testing-library/react';
+import { render as renderBare, screen, within } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { RoleContext, roleValue } from '../../app/role';
+import { CAN_ALL } from '../../data/fixtures/can';
 import type { ActionJob } from '../../data/model';
 import { HostJobs } from './HostJobs';
+
+const Page = ({ children }: { children: ReactNode }) => (
+  <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, null)}>
+    <MemoryRouter>{children}</MemoryRouter>
+  </RoleContext>
+);
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: Page });
 
 const job: ActionJob = {
   id: 'job1',
@@ -32,6 +43,18 @@ describe('HostJobs', () => {
     render(<HostJobs jobs={[job]} waiting={null} listed={false} now={5000} />);
     const cells = screen.getAllByRole('cell').map((c) => c.textContent);
     expect(cells).toContain('Operation: Next boot: network (PXE)');
+  });
+
+  it('says when, what, who and how it went: the page names the host', () => {
+    render(<HostJobs jobs={[job]} waiting={null} listed={false} now={5000} />);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'When',
+      'Action',
+      'Who',
+      'Result',
+      'Job',
+    ]);
+    expect(screen.getByRole('cell', { name: 'you' })).toBeInTheDocument();
   });
 
   it('says why it is empty, with no table, when the host has no action yet', () => {

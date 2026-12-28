@@ -1,21 +1,32 @@
-import { Button, DataTable, RelativeTime, type ColumnDef } from '@sckyzo/cosmos-react';
+import { Button, type ColumnDef } from '@sckyzo/cosmos-react';
 import { CirclePlay } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { focusHeading } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { DIRECT_ASKS, requestOf } from '../../components/actionAsks';
+import { badgeLabel } from '../../components/badgeLabel';
 import { slurmCellState } from '../../components/mapLayers';
 import { Panel } from '../../components/Panel';
 import { NodeStateBadge } from '../../components/NodeStateBadge';
 import { NoDataYet } from '../../components/NoDataYet';
+import { AppTable } from '../../components/table/AppTable';
+import { Cut, Duration, Moment, NodeSet, Nothing } from '../../components/table/cells';
 import { useRunAction } from '../../components/useRunAction';
+import { formatDuration } from '../../data/age';
 import type { Host, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
 import { selectNodesState, STALE } from './selectors';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectNow = (s: Snapshot) => s.now;
+const nameOf = (h: Host) => h.name;
+
+const RESUME = 'Resume ';
+/** The Resume buttons of the table, or of its cards on a phone, in the order they are drawn. */
+const resumesIn = (list: Element) =>
+  [...list.querySelectorAll('button')].filter((b) =>
+    b.getAttribute('aria-label')?.startsWith(RESUME)
+  );
 
 /**
  * The nodes Slurm keeps out of production, with its reason, how long ago, and a way back where the
@@ -37,9 +48,10 @@ export function OutOfProduction() {
     [hosts]
   );
   // A Resume takes its node out of the table, and the button it was pressed with goes with it: the
-  // focus moves to the Resume of the row that takes its place, or to the heading of the panel if there is none.
+  // focus moves to the Resume of the first row after it that is still there, in the order the reader
+  // has put them in, else to the last one, or to the heading of the panel if there is none.
   const panel = useRef<HTMLDivElement>(null);
-  const resumed = useRef<{ at: number; button: HTMLElement } | null>(null);
+  const resumed = useRef<{ after: string[]; button: HTMLElement; list: Element } | null>(null);
   useEffect(() => {
     const pending = resumed.current;
     if (pending === null || panel.current === null) return;
@@ -50,44 +62,83 @@ export function OutOfProduction() {
     }
     resumed.current = null;
     if (document.activeElement !== document.body) return;
-    const next = rows[Math.min(pending.at, rows.length - 1)];
-    const button = [...panel.current.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === `Resume ${next?.name}`
-    );
+    const left = pending.list.isConnected ? resumesIn(pending.list) : [];
+    const byName = new Map(left.map((b) => [b.getAttribute('aria-label'), b]));
+    const next = pending.after.find((name) => byName.has(name));
+    const button = next === undefined ? left.at(-1) : byName.get(next);
     if (button) button.focus();
     else focusHeading(panel.current.querySelector('h2'));
   }, [rows]);
+  const resume = useCallback(
+    (name: string) => (
+      <Button
+        size="xs"
+        variant="secondary"
+        icon={CirclePlay}
+        // No higher than the line it is on: its row is as high as one without it.
+        className="-my-1"
+        aria-label={`${RESUME}${name}`}
+        onClick={({ currentTarget: button }) => {
+          if (!run(`Resume ${name}`, requestOf(DIRECT_ASKS.resume, [name], user))) return;
+          const list = button.closest('table, ul');
+          if (!list) return;
+          const drawn = resumesIn(list);
+          const after = drawn
+            .slice(drawn.indexOf(button) + 1)
+            .map((b) => b.getAttribute('aria-label')!);
+          resumed.current = { after, button, list };
+        }}
+      >
+        Resume
+      </Button>
+    ),
+    [run, user]
+  );
   const columns = useMemo<ColumnDef<Host>[]>(
     () => [
       {
         key: 'node',
         label: 'Node',
-        render: (h) => (
-          <Link to={`/hosts/${h.name}`} className="font-mono underline-offset-2 hover:underline">
-            {h.name}
-          </Link>
-        ),
+        width: '7.5rem',
+        render: (h) => <NodeSet hosts={[h.name]} />,
+        sortable: true,
+        sortValue: nameOf,
       },
       {
         key: 'state',
         label: 'State',
+        width: '9.375rem',
         render: (h) => <NodeStateBadge layer="slurm" state={slurmCellState(h)} />,
-      },
-      {
-        key: 'reason',
-        label: 'Reason',
-        render: (h) => (h.slurmReason === '' ? '—' : h.slurmReason),
+        sortable: true,
+        sortValue: (h) => badgeLabel('slurm', slurmCellState(h)),
       },
       {
         key: 'since',
         label: 'Since',
-        render: (h) => {
-          return h.slurmReasonAt === null ? (
-            '—'
-          ) : (
-            <RelativeTime value={h.slurmReasonAt} now={now} />
-          );
-        },
+        width: '9.25rem',
+        align: 'end',
+        render: (h) => <Moment at={h.slurmReasonAt} now={now} />,
+        sortable: true,
+        sortValue: (h) => h.slurmReasonAt,
+      },
+      {
+        key: 'for',
+        label: 'For',
+        width: '6.25rem',
+        align: 'end',
+        render: (h) => <Duration ms={h.slurmReasonAt === null ? null : now - h.slurmReasonAt} />,
+        sortable: true,
+        // Ascending, the shortest first.
+        sortValue: (h) => (h.slurmReasonAt === null ? null : -h.slurmReasonAt),
+      },
+      {
+        key: 'reason',
+        label: 'Reason',
+        minWidth: '12rem',
+        render: (h) =>
+          h.slurmReason === '' ? <Nothing word="none" /> : <Cut text={h.slurmReason} />,
+        sortable: true,
+        sortValue: (h) => h.slurmReason || null,
       },
       ...(!canAct
         ? []
@@ -95,26 +146,30 @@ export function OutOfProduction() {
             {
               key: 'resume',
               label: <span className="sr-only">Resume</span>,
+              width: '7.5rem',
               align: 'end' as const,
-              render: (h: Host) => (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={CirclePlay}
-                  aria-label={`Resume ${h.name}`}
-                  onClick={(e) => {
-                    if (run(`Resume ${h.name}`, requestOf(DIRECT_ASKS.resume, [h.name], user))) {
-                      resumed.current = { at: rows.indexOf(h), button: e.currentTarget };
-                    }
-                  }}
-                >
-                  Resume
-                </Button>
-              ),
+              render: (h: Host) => resume(h.name),
             },
           ]),
     ],
-    [now, run, rows, user, canAct]
+    [now, canAct, resume]
+  );
+  const phone = useCallback(
+    (h: Host) => ({
+      first: (
+        <>
+          <span className="flex items-center gap-2">
+            <NodeSet hosts={[h.name]} />
+            <NodeStateBadge layer="slurm" state={slurmCellState(h)} />
+          </span>
+          {canAct && resume(h.name)}
+        </>
+      ),
+      second: [h.slurmReasonAt === null ? '' : formatDuration(now - h.slurmReasonAt), h.slurmReason]
+        .filter((fact) => fact !== '')
+        .join(' · ') || <Nothing word="unknown" />,
+    }),
+    [now, canAct, resume]
   );
   return (
     <div ref={panel}>
@@ -126,11 +181,13 @@ export function OutOfProduction() {
         {waiting !== null ? (
           <NoDataYet waiting={waiting} />
         ) : (
-          <DataTable
+          <AppTable
+            place="card"
             aria-label="Out of production in Slurm"
             rows={rows}
             columns={columns}
-            rowKey={(h) => h.name}
+            phone={phone}
+            rowKey={nameOf}
             // Old data cannot say that no node is out.
             emptyTitle={stale ? STALE : 'Every node is in production'}
             emptyDescription={
@@ -138,8 +195,6 @@ export function OutOfProduction() {
                 ? (notRead ?? 'No node can be called in production from old data.')
                 : 'No node is drained or down in Slurm.'
             }
-            pagination="auto"
-            card={false}
           />
         )}
       </Panel>

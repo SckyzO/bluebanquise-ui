@@ -124,7 +124,8 @@ test.describe('an operator', () => {
       // The pack's jobs are read every 30 s.
       await expect(row).toHaveCount(1, { timeout: 45_000 });
       await expect(row).toContainText('Slurm: Drain');
-      await expect(row.getByRole('cell', { name: 'jdoe', exact: true })).toBeVisible();
+      // The test is logged in as jdoe, who sent it.
+      await expect(row.getByRole('cell', { name: 'you', exact: true })).toBeVisible();
 
       await nav(page, 'Slurm');
       const outRow = rowsOf(page, 'Out of production').filter({

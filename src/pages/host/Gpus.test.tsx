@@ -189,8 +189,8 @@ describe('the GPUs section', () => {
         'Energy',
         'Last Xid',
       ]);
-      // Compact rows, whatever the Density preference, as the Jobs card's.
-      expect(table().closest('[data-density]')).toHaveAttribute('data-density', 'compact');
+      // The Density preference sets the height of its rows, as in every table.
+      expect(table().closest('[data-density]')).toBeNull();
       const body = table().querySelectorAll('tbody tr');
       expect(body).toHaveLength(4);
       expect(gpus.map((g) => g.index)).toEqual([0, 1, 2, 3]);

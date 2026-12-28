@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
 import { serialize } from './serialize';
 import { slurmSummary } from './serialize/slurm';
-import { endJob, spawnJob, slurmState } from './slurm';
+import { endJob, loseNode, schedule, spawnJob, slurmState } from './slurm';
 import { power } from './operation';
 import { drain, notDown, resume } from './slurm-actions';
 import { STEPS } from './steps';
@@ -640,6 +640,98 @@ describe('an on_fail drain', () => {
     expect(ids).toEqual(expect.arrayContaining(h.slurm!.jobs));
     for (const id of [...h.slurm!.jobs]) endJob(w, w.running.get(id)!);
     expect(slurmText(w, name)).toBe('drained: [supervision] ssh_check_services');
+  });
+});
+
+// Slurm's rule (slurm.conf JobRequeue, 1 by default; sbatch --requeue): a batch job whose node fails
+// goes back in the queue with its id, as if submitted at that time, and may start again once its
+// begin time has come, 121 s later (batch_requeue_fini in slurmctld).
+describe('a job whose node fails', () => {
+  const REQUEUE = 121_000;
+  const jobOf = (w: World, id: number) =>
+    serialize(w, w.now).jobs.jobs.find((j) => j.job_id === id);
+
+  it('goes back in the queue with its id, at the end, submitted now', () => {
+    const w = createWorld(NOW);
+    const before = jobOf(w, 48107)!;
+    const queue = w.pending.map((p) => p.id);
+    advance(w, NOW + 5000);
+    loseNode(w, host(w, 'g042'));
+
+    expect(w.running.has(48107)).toBe(false);
+    expect(w.pending.map((p) => p.id)).toEqual([...queue, 48107]);
+    expect(jobOf(w, 48107)).toEqual({
+      ...before,
+      nodes: '',
+      job_state: ['PENDING'],
+      // Slurm gives the begin time as the start expected, while it is to come.
+      start_time: { set: true, infinite: false, number: (NOW + 5000 + REQUEUE) / 1000 },
+      submit_time: { set: true, infinite: false, number: (NOW + 5000) / 1000 },
+      state_reason: 'BeginTime',
+    });
+  });
+
+  it('leaves its other nodes too: the whole allocation ends', () => {
+    const w = createWorld(NOW);
+    const job = [...w.running.values()].find((j) => j.nodes.length >= 2)!;
+    loseNode(w, host(w, job.nodes[0]));
+    for (const name of job.nodes) {
+      expect(host(w, name).slurm).toMatchObject({ alloc: 0, jobs: [] });
+    }
+    expect(host(w, job.nodes[1]).slurm!.down).toBe(false);
+    expect(w.pending.filter((p) => p.id === job.id)).toEqual([
+      expect.objectContaining({ nodeCount: job.nodes.length, perNode: job.per, shared: false }),
+    ]);
+  });
+
+  it('asks again for a part of a node when it shared one', () => {
+    const w = createWorld(NOW);
+    const job = [...w.running.values()].find((j) => j.per < host(w, j.nodes[0]).slurm!.cpus)!;
+    loseNode(w, host(w, job.nodes[0]));
+    expect(w.pending.find((p) => p.id === job.id)).toMatchObject({
+      nodeCount: 1,
+      perNode: job.per,
+      shared: true,
+    });
+  });
+
+  it('waits for its begin time, then for its turn, and starts again', () => {
+    const w = createWorld(NOW);
+    loseNode(w, host(w, 'g042'));
+    // Alone in the queue, with idle GPU nodes: only the begin time holds it back.
+    const only = () => (w.pending = w.pending.filter((p) => p.id === 48107));
+    for (const h of slurmNodes(w)) if (h.group.partition === 'gpu') empty(w, h.inv.name);
+    only();
+    advance(w, NOW + REQUEUE - 1000);
+    schedule(w, w.now);
+    expect(w.running.has(48107)).toBe(false);
+
+    only();
+    advance(w, NOW + REQUEUE);
+    expect(jobOf(w, 48107)).toMatchObject({
+      start_time: { number: 0 },
+      state_reason: 'Priority',
+    });
+    schedule(w, w.now);
+    expect(w.running.get(48107)).toMatchObject({ start: NOW + REQUEUE, submit: NOW });
+    expect(w.running.get(48107)!.nodes).not.toContain('g042');
+  });
+
+  it('does not hold back the jobs behind it before its begin time', () => {
+    const w = createWorld(NOW);
+    const gone = new Set<number>();
+    // More jobs than the scheduler looks at, all at the head of the queue.
+    while (gone.size < 20) {
+      const job = [...w.running.values()].find((j) => j.partition === 'cpu')!;
+      gone.add(job.id);
+      loseNode(w, host(w, job.nodes[0]));
+    }
+    w.pending.sort((a, b) => Number(gone.has(b.id)) - Number(gone.has(a.id)));
+    const running = new Set(w.running.keys());
+    for (let i = 1; i <= 30; i++) schedule(w, NOW + i * 1000);
+    const started = [...w.running.keys()].filter((id) => !running.has(id));
+    expect(started.length).toBeGreaterThan(0);
+    expect(started.some((id) => gone.has(id))).toBe(false);
   });
 });
 

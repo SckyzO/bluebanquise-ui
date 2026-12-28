@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../app/directorContext';
+import { DEFAULT_APPEARANCE } from '../app/appearance';
 import { DEFAULT_PREFERENCES } from '../app/preferences';
 import { PreferencesContext, type PreferencesContextValue } from '../app/preferencesContext';
 import { RoleContext, roleValue } from '../app/role';
@@ -14,6 +15,7 @@ import { ConfigContext, DEFAULT_CONFIG, type Config } from '../config';
 import type { Snapshot } from '../data/model';
 import { DataSourceProvider, type Can, type DataSource } from '../data/source';
 import { createSimulatorSource } from '../sim';
+import { setWindowWidth } from '../test-window';
 import { Slurm } from './Slurm';
 
 vi.mock('@sckyzo/cosmos-react', async (importOriginal) => ({
@@ -254,7 +256,9 @@ describe('the tables', () => {
     const table = within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
     const row = table.getByRole('row', { name: /c211/ });
     expect(within(row).getByText('[jdoe] DIMM B2 swap')).toBeInTheDocument();
-    expect(within(row).getByText('2 hours ago')).toBeInTheDocument();
+    expect(within(row).getByText('2 h')).toBeInTheDocument();
+    // With its day in the first hours of one, when two hours ago was the day before.
+    expect(within(row).getByText(/^(\d+ [A-Z][a-z]{2} )?\d\d:\d\d$/).tagName).toBe('TIME');
     fireEvent.click(within(row).getByRole('button', { name: 'Resume c211' }));
     expect(resume).toHaveBeenCalledExactlyOnceWith(['c211'], 'jdoe');
   });
@@ -322,12 +326,262 @@ describe('the tables', () => {
     }
   });
 
-  it('the Job cell of the Jobs table is a JobId', () => {
+  it('moves the focus to the row after the last of several Resumes', () => {
+    vi.useFakeTimers();
+    try {
+      renderSlurm({}, undefined, answering);
+      const table = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
+      const resumes = () => table().getAllByRole('button', { name: /^Resume / });
+      const [first, second, third, ...rest] = resumes();
+      const next = third.getAttribute('aria-label')!;
+      expect(rest.length).toBeGreaterThan(0);
+      for (const button of [first, second]) {
+        act(() => button.focus());
+        fireEvent.click(button);
+      }
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(resumes()).toHaveLength(1 + rest.length);
+      expect(table().getByRole('button', { name: next })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps to the order the reader has put the rows in when a Resume removes one', () => {
+    vi.useFakeTimers();
+    try {
+      renderSlurm({}, undefined, answering);
+      const table = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
+      const resumes = () => table().getAllByRole('button', { name: /^Resume / });
+      const names = () => resumes().map((b) => b.getAttribute('aria-label')!);
+      const unsorted = names();
+      const node = () => table().getByRole('columnheader', { name: /^Node/ });
+      fireEvent.click(within(node()).getByRole('button'));
+      fireEvent.click(within(node()).getByRole('button'));
+      const sorted = names();
+      expect(sorted).toEqual([...unsorted].sort().reverse());
+      expect(sorted).not.toEqual(unsorted);
+      act(() => resumes()[0]!.focus());
+      fireEvent.click(resumes()[0]!);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(names()).toEqual(sorted.slice(1));
+      expect(resumes()[0]).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const outTable = () => within(screen.getByRole('table', { name: 'Out of production in Slurm' }));
+
+  it('has Node, State, Since, For and Reason, and sorts on each', () => {
+    // Three nodes out, the last one with nothing said of it.
+    const out: Record<string, Partial<Snapshot['hosts'][number]>> = {
+      c001: { slurm: 'drain', slurmReason: 'b', slurmReasonAt: 3 },
+      c002: { slurm: 'down', slurmReason: 'a', slurmReasonAt: 5 },
+      c003: { slurm: 'drain', slurmReason: '', slurmReasonAt: null },
+    };
+    renderSlurm({}, undefined, (s) => ({
+      ...s,
+      hosts: s.hosts.slice(0, 40).map((h) => ({
+        ...h,
+        slurm: h.slurm === null ? null : ('idle' as const),
+        ...(out[h.name] && {
+          ...out[h.name],
+          slurmReasonAt: out[h.name]!.slurmReasonAt
+            ? s.now - out[h.name]!.slurmReasonAt! * 3_600_000
+            : null,
+        }),
+      })),
+    }));
+    const names = () =>
+      outTable()
+        .getAllByRole('button', { name: /^Resume / })
+        .map((b) => b.getAttribute('aria-label')!.slice(-4));
+    const headers = outTable().getAllByRole('columnheader');
+    expect(headers.map((h) => h.textContent)).toEqual([
+      'Node',
+      'State',
+      'Since',
+      'For',
+      'Reason',
+      'Resume',
+    ]);
+    expect(within(headers[5]!).queryByRole('button')).not.toBeInTheDocument();
+    // Down first, as nothing is sorted yet.
+    expect(names()).toEqual(['c002', 'c001', 'c003']);
+    const cells = within(outTable().getByRole('row', { name: /c003/ })).getAllByRole('cell');
+    expect(cells.slice(2, 5).map((c) => c.textContent)).toEqual(['—unknown', '—unknown', '—none']);
+    for (const [column, expected] of [
+      ['Node', ['c001', 'c002', 'c003']],
+      ['State', ['c002', 'c001', 'c003']],
+      ['Since', ['c002', 'c001', 'c003']],
+      ['For', ['c001', 'c002', 'c003']],
+      ['Reason', ['c002', 'c001', 'c003']],
+    ] as const) {
+      const header = outTable().getByRole('columnheader', { name: new RegExp(`^${column}`) });
+      fireEvent.click(within(header).getByRole('button'));
+      expect(names(), column).toEqual(expected);
+    }
+  });
+
+  describe('on a phone', () => {
+    beforeEach(() => setWindowWidth(390));
+    const cardOf = (text: string) =>
+      screen
+        .getAllByRole('listitem')
+        .find((li) => li.hasAttribute('data-row-key') && li.textContent.includes(text))!;
+
+    it('gives a node out of production its state, its Resume, for how long and why', () => {
+      const { resume } = renderSlurm();
+      const card = cardOf('c098');
+      expect(card).toHaveTextContent(
+        /^c098\s*Drained\s*Resume\s*1 d 2 h · \[mlefevre\] IB link flapping, investigating$/
+      );
+      fireEvent.click(within(card).getByRole('button', { name: 'Resume c098' }));
+      expect(resume).toHaveBeenCalledExactlyOnceWith(['c098'], 'jdoe');
+    });
+
+    it('moves the focus to the next card when a Resume removes its own', () => {
+      vi.useFakeTimers();
+      try {
+        renderSlurm({}, undefined, answering);
+        const resumes = () =>
+          screen
+            .getAllByRole('button', { name: /^Resume / })
+            .filter((b) => b.closest('li') !== null);
+        const [first, second] = resumes();
+        const next = second!.getAttribute('aria-label')!;
+        act(() => first!.focus());
+        fireEvent.click(first!);
+        act(() => void vi.advanceTimersByTime(60_000));
+        expect(first).not.toBeInTheDocument();
+        expect(resumes()[0]).toHaveAccessibleName(next);
+        expect(resumes()[0]).toHaveFocus();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('gives a partition how many nodes it has and how many are out, over its bar', () => {
+      renderSlurm();
+      const card = cardOf('gpu');
+      expect(card).toHaveTextContent(/^gpu\s*64 nodes, 1 drained$/);
+      expect(within(card).getByRole('img')).toHaveAccessibleName(/Drained 1/);
+    });
+  });
+
+  it('the Job cell of the Jobs table is a job id, in mono', () => {
     renderSlurm();
     const table = screen.getByRole('table', { name: 'Running jobs' });
     const id = within(table).getAllByRole('row')[1]!.querySelector('td')!.firstElementChild!;
     expect(id).toHaveClass('font-mono');
     expect(id.textContent).toMatch(/^\d+$/);
+  });
+});
+
+describe('the Jobs table', () => {
+  const base = {
+    account: 'ml',
+    cpus: 96,
+    start: null,
+    submit: null,
+    reason: '',
+    nodes: '',
+    partition: 'cpu',
+  };
+  const jobs = (s: Snapshot): Snapshot => ({
+    ...s,
+    jobs: {
+      running: [
+        {
+          ...base,
+          id: 71,
+          name: 'train_llm',
+          user: 'cnguyen',
+          partition: 'gpu',
+          nodes: 'g042',
+          start: s.now - (4 * 60 + 59) * 60_000,
+        },
+        { ...base, id: 72, name: 'wrf_run', user: 'jgarnier', nodes: 'c[001-010]', start: s.now },
+        { ...base, id: 73, name: 'namd_sim', user: 'jgarnier', nodes: 'c[011-012]', start: s.now },
+      ],
+      pending: [{ ...base, id: 81, name: 'later', user: 'cnguyen', submit: s.now }],
+    },
+  });
+  const table = (name = 'Running jobs') => within(screen.getByRole('table', { name }));
+  const names = (name?: string) =>
+    table(name)
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => within(r).queryAllByRole('cell')[1]?.textContent);
+  const panel = () => within(screen.getByRole('region', { name: 'Jobs' }));
+  const search = (value: string) => type(panel().getByRole('searchbox'), value);
+  const filter = (column: string, value: string) => {
+    fireEvent.click(table().getByRole('button', { name: new RegExp(`Filter.*${column}`, 'i') }));
+    fireEvent.click(screen.getByRole('checkbox', { name: value }));
+  };
+  const sort = (column: string) =>
+    fireEvent.click(
+      within(table().getByRole('columnheader', { name: new RegExp(`^${column}`) })).getAllByRole(
+        'button'
+      )[0]!
+    );
+
+  it('says when a job started and how long it has run, never how long ago', () => {
+    renderSlurm({}, undefined, jobs);
+    const row = table().getByRole('row', { name: /train_llm/ });
+    expect(within(row).getByText('4 h 59')).toBeInTheDocument();
+    expect(within(row).getByText(/^(\d+ [A-Z][a-z]{2} )?\d\d:\d\d$/).tagName).toBe('TIME');
+    expect(screen.queryByText(/\bago$/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the id', '72', ['wrf_run']],
+    ['the name', 'llm', ['train_llm']],
+    ['the user', 'jgarn', ['wrf_run', 'namd_sim']],
+    ['the set', 'c[011', ['namd_sim']],
+    ['a node of a set', 'c005', ['wrf_run']],
+    ['a partition, which is left to its filter', 'gpu', [undefined]],
+  ])('searches %s', (_, text, expected) => {
+    renderSlurm({}, undefined, jobs);
+    search(text);
+    expect(names()).toEqual(expected);
+  });
+
+  it.each([
+    ['User', 'jgarnier', ['wrf_run', 'namd_sim']],
+    ['Partition', 'gpu', ['train_llm']],
+  ])('filters on %s', (column, value, expected) => {
+    renderSlurm({}, undefined, jobs);
+    filter(column, value);
+    expect(names()).toEqual(expected);
+  });
+
+  it('says that no job matches, and not that none runs', () => {
+    renderSlurm({}, undefined, jobs);
+    search('zzz');
+    expect(panel().getByText('No job matches')).toBeInTheDocument();
+    expect(panel().queryByText('No running job')).not.toBeInTheDocument();
+  });
+
+  it('starts the other list with no search, no sort and no filter', () => {
+    renderSlurm({}, undefined, jobs);
+    search('train');
+    sort('Name');
+    filter('User', 'cnguyen');
+    expect(names()).toEqual(['train_llm']);
+    expect(panel().getByPlaceholderText('Search a job, a user or a node')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Pending' }));
+    expect(names('Pending jobs')).toEqual(['later']);
+    // No node to find: a pending job has none yet.
+    expect(panel().getByPlaceholderText('Search a job or a user')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Running' }));
+    expect(names()).toEqual(['train_llm', 'wrf_run', 'namd_sim']);
+    expect(panel().getByRole('searchbox')).toHaveValue('');
+    expect(table().getByRole('columnheader', { name: /^Name/ })).not.toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    );
   });
 });
 
@@ -344,17 +598,17 @@ describe('the partitions panel', () => {
     const table = within(screen.getByRole('table', { name: 'Partitions by node state' }));
     expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Partition',
-      'Nodes',
       'States',
-      'Idle',
-      'Mixed',
+      'Nodes',
       'Allocated',
+      'Mixed',
+      'Idle',
       'Drained',
       'Down',
       'Unknown',
     ]);
     expect(table.getAllByRole('row')).toHaveLength(7);
-    expect(table.getAllByText('\u2014').length).toBeGreaterThan(0);
+    expect(table.getAllByRole('cell', { name: 'none' }).length).toBeGreaterThan(0);
     expect(table.queryByText('0')).not.toBeInTheDocument();
   });
 
@@ -392,8 +646,8 @@ describe('the partitions panel', () => {
       within(screen.getByRole('table', { name: 'Partitions by node state' }))
         .getAllByRole('row')
         .slice(1)
-        .map((r) => within(r).getAllByRole('cell')[3].textContent)
-        .map((t) => (t === '\u2014' ? 0 : Number(t)));
+        .map((r) => within(r).getAllByRole('cell')[5].textContent)
+        .map((t) => (t === '\u2014none' ? 0 : Number(t)));
     sortBy('Idle');
     expect(new Set(idle()).size).toBeGreaterThan(1);
     expect(idle()).toEqual([...idle()].sort((a, b) => a - b));
@@ -495,6 +749,7 @@ describe('the partitions panel', () => {
       };
       const prefs = {
         preferences: { ...DEFAULT_PREFERENCES, nodeMapStyle: style },
+        appearance: DEFAULT_APPEARANCE,
       } as PreferencesContextValue;
       render(
         <ConfigContext value={{ config, warning: null }}>
