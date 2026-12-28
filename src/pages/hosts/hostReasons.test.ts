@@ -73,6 +73,28 @@ describe('a node just resumed', () => {
   });
 });
 
+describe('a host with no probe checked', () => {
+  const TEMPERATURE = 'check_prometheus@node_temperature';
+  const unknown = (notChecked: string[], noneChecked: boolean) =>
+    node({ supervision: 'unknown' }, { notChecked, noneChecked });
+
+  it('says which, and not that its data is old', () => {
+    expect(reasonOf(unknown([TEMPERATURE], true))).toEqual({
+      text: 'Node temperature was not checked',
+      since: null,
+    });
+    expect(reasonOf(unknown([TEMPERATURE, 'check_bmc'], true))?.text).toBe(
+      '2 probes were not checked'
+    );
+    expect(reasonOf(unknown([TEMPERATURE], false))?.text).toBe('No fresh data from Supervision');
+  });
+
+  it('says first what another pack finds wrong', () => {
+    const bmc = { ...unknown([TEMPERATURE], true), power: 'bmc' as const };
+    expect(reasonOf(bmc)?.text).toBe('BMC error');
+  });
+});
+
 describe('reasonsOf, from the signal that names the host in Now', () => {
   it('says nothing of a host that is OK, whatever fires on it', () => {
     const alerts = [makeAlert({ name: 'CpuTemperatureHigh', host: 'c001' })];

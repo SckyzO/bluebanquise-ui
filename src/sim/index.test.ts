@@ -5,6 +5,7 @@ import { wholeDetail } from '../data/fixtures/hosts';
 import type { ConsoleRead, JournalQuery, LogLine } from '../data/model';
 import { expand } from '../data/nodeset';
 import type { PlanInput } from '../data/plans';
+import { HOUR } from '../data/validate';
 import { recordAction } from './bbui';
 import { createSimulatorSource } from './index';
 import { cancelPlan, createPlan, startPlanNow } from './planner';
@@ -1470,6 +1471,145 @@ describe('the GPU answers of the source', () => {
     const source = createSimulatorSource();
     expect(wholeDetail(source.hostDetail('g042')).inventory.gpus).toHaveLength(4);
     expect(wholeDetail(source.hostDetail('c017')).inventory.gpus).toEqual([]);
+  });
+});
+
+describe('a Prometheus that is stopped', () => {
+  const SILENT = 'Prometheus does not answer';
+  const FAILURE = {
+    kind: 'down',
+    message: SILENT,
+    since: NOW + 5000,
+    count: 2,
+    refusedLogin: false,
+  };
+  function stopped() {
+    const source = createSimulatorSource();
+    const unsubscribe = source.subscribe(() => {});
+    vi.advanceTimersByTime(5000);
+    source.director.stopPrometheus(true);
+    return { source, unsubscribe };
+  }
+
+  it('refuses every question, until it is started again', async () => {
+    const { source, unsubscribe } = stopped();
+    const range = { start: NOW - 60_000, end: NOW, stepMs: 5000 };
+    const questions = () => [
+      source.queryRange({ metric: 'cpu', host: 'g001', ...range }),
+      source.queryGpuRange({ metric: 'gpuTemperature', host: 'g001', ...range }),
+      source.queryGpus({ host: 'g001', start: NOW - 60_000, end: NOW }),
+      source.queryCovered({ host: 'g001', lines: [], rangeMs: 60_000, end: NOW }),
+    ];
+    for (const question of questions()) {
+      await expect(question).rejects.toMatchObject({
+        name: 'ReadError',
+        kind: 'down',
+        message: SILENT,
+      });
+    }
+    source.director.stopPrometheus(false);
+    expect((await Promise.allSettled(questions())).map((q) => q.status)).toEqual(
+      Array(4).fill('fulfilled')
+    );
+    unsubscribe();
+  });
+
+  it('keeps the last answer of the rules, with that failure', () => {
+    const { source, unsubscribe } = stopped();
+    const kept = source.rules.get();
+    expect(kept).toMatchObject({ at: NOW, failure: FAILURE });
+    expect(kept.data!.length).toBeGreaterThan(0);
+    vi.advanceTimersByTime(2 * 60_000);
+    source.rules.refresh();
+    expect(source.rules.get()).toBe(kept);
+    source.director.stopPrometheus(false);
+    expect(source.rules.get()).toMatchObject({ at: Date.now(), failure: null });
+    unsubscribe();
+  });
+
+  it('reads the rules again as soon as it is started, before their next read is due', () => {
+    const { source, unsubscribe } = stopped();
+    expect(source.rules.get().failure).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    source.director.stopPrometheus(false);
+    expect(source.rules.get()).toMatchObject({ at: NOW + 6000, failure: null });
+    unsubscribe();
+  });
+
+  it('says so of the source, and leaves the alerts and Alertmanager as they are', () => {
+    const { source, unsubscribe } = stopped();
+    const other = createSimulatorSource(createWorld(NOW));
+    const go = other.subscribe(() => {});
+    vi.setSystemTime(NOW + 5000);
+    vi.advanceTimersByTime(60_000);
+    const { sources, reads, alerts } = source.getSnapshot();
+    expect(sources.prometheus).toMatchObject({ asOf: NOW + 5000, failure: FAILURE });
+    expect(reads.pending).toEqual({ asOf: NOW + 5000, failure: FAILURE });
+    expect(sources.alertmanager.failure).toBeNull();
+    const ids = (list: typeof alerts) => list.map((a) => [a.name, a.state, a.host]);
+    expect(ids(alerts)).toEqual(ids(other.getSnapshot().alerts));
+    source.director.reset();
+    expect(source.director.getState().prometheusDown).toBe(false);
+    expect(source.getSnapshot().sources.prometheus.failure).toBeNull();
+    go();
+    unsubscribe();
+  });
+});
+
+describe('the pending alerts while Prometheus is stopped', () => {
+  // One pending alert that fires a minute from now, on a node with nothing else.
+  function withPending() {
+    const world = createWorld(NOW);
+    const source = createSimulatorSource(world);
+    const unsubscribe = source.subscribe(() => {});
+    const pend = (name: string, fireAt: number) =>
+      world.alerts.push({
+        name,
+        host: 'c001',
+        severity: 'warning',
+        summary: name,
+        since: world.now,
+        state: 'pending',
+        fireAt,
+        derived: false,
+      });
+    const shown = (name: string) =>
+      source
+        .getSnapshot()
+        .alerts.filter((a) => a.name === name && a.host === 'c001')
+        .map((a) => a.state);
+    return { world, source, unsubscribe, pend, shown };
+  }
+
+  it('are those of its last answer, in the list and in the count of its tile', () => {
+    const { source, unsubscribe, pend, shown } = withPending();
+    pend('NodeHighLoad', NOW + HOUR);
+    source.director.stopPrometheus(true);
+    const { text } = source.getSnapshot().sources.prometheus;
+    pend('HostSwapUsageHigh', NOW + HOUR);
+    vi.advanceTimersByTime(5000);
+    expect([shown('NodeHighLoad'), shown('HostSwapUsageHigh')]).toEqual([['pending'], []]);
+    expect(source.getSnapshot().ruleAlerts.some((a) => a.name === 'HostSwapUsageHigh')).toBe(false);
+    expect(source.getSnapshot().sources.prometheus.text).toBe(text);
+    source.director.stopPrometheus(false);
+    expect([shown('NodeHighLoad'), shown('HostSwapUsageHigh')]).toEqual([['pending'], ['pending']]);
+    unsubscribe();
+  });
+
+  it('are listed once when they fire, and do not come back once resolved', () => {
+    const { world, source, unsubscribe, pend, shown } = withPending();
+    pend('NodeClockSkew', NOW + 5000);
+    source.director.stopPrometheus(true);
+    const count = () => Number.parseInt(source.getSnapshot().sources.prometheus.text);
+    const before = count();
+    expect(shown('NodeClockSkew')).toEqual(['pending']);
+    vi.advanceTimersByTime(10_000);
+    expect(shown('NodeClockSkew')).toEqual(['firing']);
+    expect(count()).toBe(before - 1);
+    world.alerts = world.alerts.filter((a) => a.name !== 'NodeClockSkew');
+    vi.advanceTimersByTime(2000);
+    expect(shown('NodeClockSkew')).toEqual([]);
+    unsubscribe();
   });
 });
 

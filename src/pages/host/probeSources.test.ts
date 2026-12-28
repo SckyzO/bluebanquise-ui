@@ -17,6 +17,7 @@ describe('groupBlocks', () => {
       ['rack_g03', 'custom', 16],
     ]);
     expect(blocks[0].lines.map((l) => l.name)).toEqual([
+      'check_prometheus@node_temperature',
       'ssh_check_dmesg_errors',
       'ssh_check_fs_usage',
       'ssh_check_gpu_nvidia',
@@ -51,6 +52,7 @@ describe('groupBlocks', () => {
   it('lights the checks a group wins, the drift check among them', () => {
     const [gpu, hw, os, rack] = groupBlocks(configOf('g042'));
     expect(gpu.checks).toEqual([
+      'check_prometheus@node_temperature',
       'ssh_check_dmesg_errors',
       'ssh_check_gpu_nvidia',
       'ssh_check_ib_errors',

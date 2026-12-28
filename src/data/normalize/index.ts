@@ -4,7 +4,7 @@ import { DEFAULT_ALERT_RULES, type AlertRules } from '../hostOf';
 import { LOG_QUERY_LIMIT } from '../logQuery';
 import type { ClusterEvent, Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
-import { fedState, hasHiddenError } from '../rules';
+import { fedState, hasHiddenError, isStale } from '../rules';
 import type { SummaryV1, SupervisionHosts } from '../wire';
 import {
   fromAmAlerts,
@@ -152,6 +152,20 @@ function errorsOf(
 }
 
 /**
+ * Whether Supervision's last pass on a host could check none of its probes: it calls the host
+ * unknown, on data that is not old at `at`.
+ */
+function isNoneChecked(
+  data: SummaryV1 | null,
+  listed: SupervisionHosts['hosts'][number] | undefined,
+  at: number
+): boolean {
+  if (data === null || !listed?.not_checked?.length || listed.last_probe === null) return false;
+  const host = data.hosts[listed.host];
+  return host?.state === 'unknown' && !isStale(host.as_of * 1000, data.refresh, at);
+}
+
+/**
  * Everything the screens read, from the last answer of every read, but the board: the source reads
  * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
  * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
@@ -194,7 +208,8 @@ export function fromWire(
   const inventory = parts.inventory.data;
   const hosts = (inventory ?? []).map((h) => {
     const packs = { ...unprobed, ...states.get(h.name) };
-    const { failed, latched } = errorsOf(supervision.data?.hosts[h.name], probed.get(h.name));
+    const inList = probed.get(h.name);
+    const { failed, latched } = errorsOf(supervision.data?.hosts[h.name], inList);
     const counted = Object.entries(packs).filter(([pack]) => !leftOut.has(pack));
     const values = counted.map(([, state]) => state);
     const fed = fedState(values);
@@ -210,6 +225,8 @@ export function fromWire(
       hiddenError: hasHiddenError(fed, values, latched),
       latched,
       failed,
+      notChecked: inList?.not_checked ?? [],
+      noneChecked: isNoneChecked(supervision.data, inList, judgedAt?.get('supervision') ?? now),
       neverProbed: isNeverProbed(supervision.data?.hosts[h.name]?.text),
       power: powerOf(operation.data?.hosts[h.name]?.text),
       ...slurmNodeOf(h.name, slurm.data?.hosts[h.name], listed, slurmChanges),

@@ -91,7 +91,7 @@ describe('the probes of a host', () => {
   it('every probe has the name the pack gives it', () => {
     for (const name of ['g001', 'c001', 'io01', 'login1']) {
       for (const { id, viaSsh } of probesOf(name)) {
-        expect(id).toMatch(/^(ssh|drift|check_bmc|ssh_check_\w+)$/);
+        expect(id).toMatch(/^(ssh|drift|check_bmc|check_prometheus@\w+|ssh_check_\w+)$/);
         expect(checkLabel(id), id).not.toBe(id);
         expect(viaSsh, id).toBe(id === 'drift' || id.startsWith('ssh_check_'));
       }

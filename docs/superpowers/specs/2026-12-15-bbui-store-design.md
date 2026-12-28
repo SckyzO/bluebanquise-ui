@@ -194,8 +194,8 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 - serves `dist/` with today's rules: hashed assets `immutable` for a year, `index.html` `no-cache`, the SPA fallback, and on every answer the headers of `docker/security-headers.conf` (CSP, `nosniff`, `no-referrer`, `DENY`). nginx leaves the image. The image's end-to-end tests prove the swap changes nothing (section "Tests");
 - renders `config.json` from the `BBUI_*` variables at start, as the nginx template does today, with the same checks and fallbacks. The mode and the base path are in meta tags of `index.html`, not here: a template that a site mounts would not carry them, and a broken one would show the simulator on a live site.
   - **Templates sites already mount keep working** (two-phase rule, my call). The server reads a template mounted at `/etc/bluebanquise-ui/config.json.template`, or else at today's `/etc/nginx/templates/config.json.template` (the README's way to set `kpis`), or else its built-in one. It substitutes exactly what nginx's start script substitutes: the defined `BBUI_*` variables, nothing else (in live mode, a known variable that is not set becomes an empty string). A test renders the same templates both ways and compares. The old path logs a deprecation line, and goes two releases later.
-- answers `GET /healthz` (the process is up) and `GET /readyz` (live: the database is open and migrated, and the worker has read the packs once). Both are outside the base path, so Apache never serves them. The image's `HEALTHCHECK` calls `/healthz` through the server's own `healthcheck` command, because the image has no wget;
-- answers `GET /metrics` in Prometheus format, outside the base path, for a Prometheus on the same host. It exposes `bbui_worker_last_tick_timestamp_seconds`, `bbui_worker_leader`, `bbui_store_revision`, `bbui_db_size_bytes`, `bbui_http_requests_total{route,code}`, `bbui_pack_read_errors_total{pack}` and `bbui_history_gaps_total` (my call). A site can alert when the worker stops.
+- answers `GET /healthz` (the process is up) and `GET /readyz` (live: the database answers and `users.yml` can be read). It does not wait for the packs (corrected on 2026-12-28, with S5's plan): a pack that is down would take BBUI out of service while its pages work. `/status` and `/metrics` say how the worker is. Both are outside the base path, so Apache never serves them. The image's `HEALTHCHECK` calls `/healthz` through the server's own `healthcheck` command, because the image has no wget;
+- answers `GET /metrics` in Prometheus format, outside the base path, for a Prometheus on the same host. It exposes `bbui_worker_last_tick_timestamp_seconds`, `bbui_worker_leader`, `bbui_store_revision`, `bbui_http_requests_total{route,code}` and `bbui_pack_read_errors_total{pack}`, then with the history (S7) `bbui_db_size_bytes` and `bbui_history_gaps_total` (my call). A site can alert when the worker stops.
 
 **Commands** of the same entry point (my call):
 
@@ -215,9 +215,8 @@ users: /etc/bluebanquise/webui/users.yml + users.d/*.yml, mounted read-only into
 | `BBUI_BASE_PATH` | `/` | The role sets `/webui/bbui/` |
 | `BBUI_DATABASE_URL`, or `_FILE` | `sqlite:/var/lib/bluebanquise-ui/bbui.db` | Or `postgresql://bbui@host/bbui`; the `_FILE` form reads it from a secret. Live mode does not start when it cannot open its database (maintainer, 2026-12-23): the line it prints says what to mount, and for which uid |
 | `BBUI_USERS_DIR` | `/etc/bluebanquise/webui` | Holds `users.yml` and `users.d/` |
-| `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where BBUI reads the packs, through Apache: the host list from S4 on, the rest with the worker |
-| `BBUI_SERVICE_USER` | `bbui` | The worker's account |
-| `BBUI_SERVICE_PASSWORD_FILE` | none | Its password, as a secret; from S5 on, live mode does not start without it |
+| `BBUI_PACKS_URL` | `http://127.0.0.1/webui` | Where BBUI reads the packs, through Apache: the host list from S4 on, the rest with the worker, which calls them there too |
+| `BBUI_SERVICE_PASSWORD_FILE` | none | The password of the worker's account, as a secret. The account is always `bbui`: the packs sign with the login, and the plans know their nodes by that name (corrected on 2026-12-28). Without it live mode starts and says so (maintainer, 2026-12-28): no claim ends by itself, and a new plan is refused. A file that cannot be read, or a login that the packs refuse, does not stop it either: the worker says why and tries again |
 | `BBUI_ALERTMANAGER_API` | `http://127.0.0.1:9093` | For the worker; the relay uses it too later |
 
 The relay adds `BBUI_PROMETHEUS_API` and `BBUI_LOKI_API` with the sources spec. Live mode refuses to start, with one clear line, when one of its required variables is missing or invalid. Demo mode reads none of them.
@@ -272,7 +271,7 @@ This is the next step (maintainer). It is written down so that phase 2 leaves ro
 - **SQLite**, through `node:sqlite`: one file, `/var/lib/bluebanquise-ui/bbui.db`, in WAL mode, with foreign keys on and a busy timeout.
 - **PostgreSQL**, through `pg`: one database, `bbui`, with a small pool (5 connections).
 
-The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The few differences (the lock of section 7, the types) sit in one module per engine (my call).
+The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The few differences (the types, how a write is locked) sit in one module per engine (my call).
 
 **Times and ids** (my call):
 - Times are integer milliseconds in UTC (`BIGINT` in PostgreSQL). The wire keeps ISO 8601 in UTC, as #51 and #52 say.
@@ -289,21 +288,21 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `entry_hosts` | `entry_id`, `host`: the expanded node set, indexed by host, for "entries on c017" |
 | `claims`, `claim_hosts` | The claims held now, and the claim of each host, with the host as the key: one claim at most. A claim that ends is deleted, and its history is in the journal |
 | `plans`, `plan_hosts` | #52's plan, plus `state` with `waiting` (section 7), the steps done and when each ran. Per node: what the plan did to it (drained, put in maintenance, or nothing), the step that failed on it, and whether it came back |
-| `silence_links` | `silence_id`, `hosts`, `created_at`, `expired_at` |
+| `silence_links` | `silence_id`, `hosts`, `created_at`, `expired_at`. With the silences of a live site (#265) |
 | `first_seen` | `key`, `at`, `last_sent_at` |
 | `users` | `name` (`user` is a reserved word in PostgreSQL), `last_visit`, `preferences` (JSON), `preferences_updated_at`: a row appears with a user's first write |
 | `follows` | `user`, `kind` (`hosts` or `group`), `target` |
 | `shared_filters` | `id`, `page`, `name`, `query`, `author`, `created_at` |
 | `watch` | `id`, `hosts`, `reason`, `author`, `created_at`, `removed_by`, `removed_at` |
 | `config_overrides` | One row: the overrides as JSON, `updated_by`, `updated_at` |
-| `known_hosts` | `host`, `first_seen`, `last_seen`: the union of the hosts the packs' summaries name |
+| `known_hosts` | `host`, `first_seen`, `last_seen`: the union of the hosts the packs' summaries name. With the history (S7) |
 | `alert_occurrences` | `fingerprint`, `alertname`, `labels` (JSON), `hosts`, `severity`, `starts_at`, `ends_at`, `last_seen_at`, `silenced`, `inhibited` |
 | `host_transitions` | `host`, `at`, `state` (the federated state), `in_production` |
 | `gaps` | `from`, `to`: when the worker did not run |
-| `worker` | One row: `holder`, `heartbeat_at` (SQLite lock, section 7) |
+| `worker` | One row: `holder`, `heartbeat_at` (the lease, section 7) |
 | `revision` | One row: `value`, which goes up with every write, the worker's included (#52's board ETag) |
 
-**Hosts** (my call). A write naming a host that is not in `known_hosts`, as seen in the last summary read, gets 404. History on a host that has left the inventory stays readable. Until the worker's first read, writes get 503 "BBUI has not read the packs yet". Before the worker (S4), the server reads the federator's `GET /cluster/api/hosts` with the login of whoever writes, keeps the list for 10 minutes, and reads it again for a name it lacks. With no list yet, writes get 503, and a host's record is still served. A host that somebody still holds can always be released.
+**Hosts** (my call). A write naming a host that is not in `known_hosts`, as seen in the last summary read, gets 404. History on a host that has left the inventory stays readable. That table comes with S7. Until then, the worker's arrival included (corrected on 2026-12-28), the server reads the federator's `GET /cluster/api/hosts` with the login of whoever writes, keeps the list for 10 minutes, and reads it again for a name it lacks. With no list yet, writes get 503, and a host's record is still served. A host that somebody still holds can always be released.
 
 ### 6. The API
 
@@ -317,7 +316,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 **From #51 and #52, unchanged:**
 - `GET /hosts/<host>`, with the board behind its ETag and the journal;
-- the claim, note, logbook and journal writes, last visit, plans, cancel and end, silence links, and first-seen. Plans and silence links come with S5. `POST /hosts/<host>/notes`, `PUT` and `DELETE /hosts/<host>/claim` are not opened: the calls that take a node set do the same, and nothing used them.
+- the claim, note, logbook and journal writes, last visit, plans, cancel and end, silence links, and first-seen. Plans come with S5, silence links with #265 (maintainer, 2026-12-28). `POST /hosts/<host>/notes`, `PUT` and `DELETE /hosts/<host>/claim` are not opened: the calls that take a node set do the same, and nothing used them.
 
 **Added** (section 15 lists what this changes in their wire):
 
@@ -330,7 +329,7 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 | `GET /me/preferences` | | `{ preferences, updated_at }`; `preferences` is null before the first save | Everyone |
 | `PUT /me/preferences` | The whole document | 200; 400 when it does not validate | Everyone |
 | `GET /me/follows`, `PUT /me/follows` | `{ targets: [{ kind, target }] }`, the whole list | 200 | Everyone |
-| `GET /status` | | `{ version, schema, engine, worker: { leader, last_tick, gaps_7d } }`; `worker` comes with the worker, in S5 | Everyone |
+| `GET /status` | | `{ version, schema, engine, worker: { leader, last_tick, gaps_7d, fault } }`; `worker` comes with the worker, in S5: null without a service account. `fault` says in one line why the account cannot be used, else null | Everyone |
 | `GET /config` | | `{ deployed, overrides, effective, updated_by, updated_at }`; viewers and operators get `effective` only | Everyone |
 | `PUT /config/overrides` | The overrides | 200; 400 when `validateConfig` refuses them | Admin |
 | `DELETE /config/overrides` | | 204, "Back to the deployed config" | Admin |
@@ -379,29 +378,30 @@ The SQL stays in the subset both engines share (`ON CONFLICT`, `RETURNING`). The
 
 ### 7. The worker
 
-**One leader** (my call). The worker runs inside the server, and only while it holds the lock:
-- **SQLite:** the `worker` row, taken in a `BEGIN IMMEDIATE` transaction when it is empty or its heartbeat is older than 60 s, and refreshed every tick. A second container started on the same file by mistake serves the API, but its worker waits.
-- **PostgreSQL:** `pg_try_advisory_lock` on a dedicated connection.
+**One leader** (my call). The worker runs inside the server, and only while it holds the lease: the `worker` row, on both engines (corrected on 2026-12-28: PostgreSQL was to have an advisory lock on a connection of its own, which can be lost during a call to a pack with nothing to tell the call).
+- A server takes the row when it is empty, or when its heartbeat is older than 60 s, and refreshes it every 10 s. A clean stop empties it, so the next server starts at once. A server that has not refreshed the row for 30 s, frozen for instance, changes nothing on the packs until it has.
+- Every write of the worker checks in its own transaction that the row is still its own. A second container started on the same database by mistake serves the API, but its worker waits.
 
 `/metrics` and `/status` say which instance leads.
 
-**The tick** runs every 10 s. The packs and Alertmanager are read every 30 s (`BBUI_WORKER_READ_EVERY`, my call). In order:
+**The tick** runs every 10 s. The packs and Alertmanager are read every 30 s (my call). In order:
 
 1. **Read.**
-   - It reads the summaries of Supervision, Slurm and Operation as `bbui`, and Alertmanager's alerts (`active`, `silenced` and `inhibited` included).
-   - It updates `known_hosts`. It computes each host's production state with the shared `productionOf` (host spec, section 7) and records a transition when it changes. It records each alert's firing periods (section 8).
+   - It reads the federator's host list, the summaries and the host lists of Supervision and Slurm as `bbui` (Operation's summary with S7, for the federated state), and Alertmanager's alerts (`active`, `silenced` and `inhibited` included).
+   - With S7, it updates `known_hosts`, records a transition when a host's production state changes (the shared `productionOf`, host spec, section 7), and records each alert's firing periods (section 8).
    - A pack whose `as_of` is older than three of its refresh periods counts as unknown for every host it names.
 2. **Claims** (#52): it ends a claim whose nodes are all clear (in production, with no alert firing), with its journal entry by `bbui`.
    - A node whose data is unknown is not clear.
-   - A node no pack names is not clear either: a pack that stops answering never ends a claim.
-3. **Silence links** (#52): it expires, through Alertmanager, a linked silence once the last of its nodes has left maintenance, with its journal entry.
+   - A node no pack names is not clear either: a pack that stops answering never ends a claim. Neither does a round in which Alertmanager did not answer.
+   - The nodes must have been clear in every round for 2 minutes, on data at least 2 minutes later than the claim (added on 2026-12-28). For a Slurm node, that is the pack's `as_of`: a node someone takes and then drains reads as in production until the pack has read Slurm again, which it does not do during a job. An Alertmanager that has just restarted has no alert until Prometheus sends them again, a minute later by default.
+3. **Silence links** (#52), with #265: it expires, through Alertmanager, a linked silence once the last of its nodes has left maintenance, with its journal entry.
 4. **Plans** (#52, section 9): it runs the steps that are due. The catch-up rule follows.
-5. **Purge,** once a day (section 10).
+5. **Purge,** once a day (section 10), with S7.
 
 **What a plan takes out, it brings back** (maintainer). For each node, the plan records what it did itself: drained it, put it in maintenance, or nothing, because the node was already drained or in maintenance before the plan (#52 leaves those alone). Every way a plan can finish runs **the return** on the nodes it took out, and only on them:
 
 - a node the plan drained only gets Resume;
-- a node the plan put in maintenance gets Probe now, then End maintenance if its checks pass with no latched error, then Resume once that job ends.
+- a node the plan put in maintenance gets Probe now, then End maintenance if its checks pass with no latched error, then Resume once that job ends. A probe that could not check does not pass by itself: the rule of the host's page (#122) says whether it holds the node.
 
 A node whose probe fails stays in maintenance and drained, and shows in Now, as #52 decided.
 
@@ -411,7 +411,7 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 |---|---|---|---|
 | Its end comes | `running`, at `ends_at` | The return, however late (below) | `ended`, or `held` naming the nodes that did not come back and those a step failed on |
 | End now | `running`, before its end has run | The return, at once | The same |
-| Cancel | `scheduled`, before or after its drain | The return on the nodes already drained; nothing when there are none | `cancelled` |
+| Cancel | `scheduled`, before or after its drain | The return on the nodes already drained; nothing when there are none. During the drain or the start, the calls that are left are not sent, and the return waits for those under way | `cancelled` |
 | Cancel | `waiting` | The same | `cancelled` |
 | Its end passes while `waiting` | At `ends_at` | The same, by the worker, with the reason "Not started before its end" | `cancelled` |
 
@@ -420,15 +420,17 @@ A node someone changed after the plan took it out is no longer the plan's (maint
 
 **Missed plan steps** (maintainer):
 - **The end always runs, however late:** the return above. Its journal entry says how late it ran when that is more than one tick.
-- **The drain and the start run when they are at most 15 minutes late.** Beyond that, the plan goes to `waiting`, with a journal entry by `bbui`: "Not started: due at 04:00, BBUI was down from 03:58 to 05:12".
-- **A waiting plan** shows in Planned and in Now. An operator chooses "Start now" (`POST /plans/<id>/start`), which runs the late steps at once and keeps the planned end, or Cancel.
+- **The drain and the start run when they are at most 15 minutes late.** The start counts from the end of the drain when that comes after its time. Beyond that, when no node took the step, the plan goes to `waiting`, with a journal entry by `bbui`: "Not started: due at 2026-12-28 04:00 UTC, BBUI was down from 2026-12-28 03:58 to 2026-12-28 05:12 UTC", or "…, Slurm did not answer". The times are in UTC: the server knows no reader's zone.
+- **A waiting plan** shows in Planned and in Now. An operator chooses "Start now" (`POST /plans/<id>/start`), which runs the late steps at once and keeps the planned end, or Cancel. It holds its nodes until then: no other plan can take them.
 - **A plan whose drain ran but whose start of maintenance was missed** is waiting too, with its nodes drained. Cancel brings them back.
 
-**A step's result.** A step is a pack call per node set. Once the pack accepts it, the worker records the job id and follows the job, as the browser does.
-- **A node that fails.** When the pack refuses the call or the job fails for a node, the worker records the failure on that node and goes no further with it. The other nodes go on. The plan names the node in `held` when it finishes (my call). The worker does not try again on its own.
-- **Stale data.** A pack whose data is older than three refresh periods counts as a failed probe for its nodes at the return.
+**A step's result.** Slurm takes a node set and gives one job; Supervision takes one node per call. The worker writes that a step begins, calls the packs outside any transaction, records the job ids, follows the jobs, then writes the result. A stop in the middle, or an answer that is lost, is picked up from what the packs say: the pack's jobs, and the plan's signed reason on the node.
+- **A pack that does not answer** has refused nothing (added on 2026-12-28): a timeout, a 5xx or a refused login leaves the step due, and the worker tries again at each read, for the 15 minutes above. A pack that is not installed is no such pack: it has no node, and holds no step. One that goes once the plan has drained nodes in it, or put them in maintenance, is: the plan waits for it, or it would forget them. If some nodes took the step by then, the plan goes on with them and the others have failed; if none did, it is `waiting`. The return is tried for as long as it takes.
+- **A node that fails.** When the pack refuses the call or the job fails for a node, the worker records the failure on that node and goes no further with it. A 409 of Slurm is for the whole call: the busy nodes have failed, and the others are sent again. The other nodes go on. The plan names the node in `held` when it finishes (my call). The worker does not try again on its own.
+- **What proves a node.** At the return, only the pass of the plan's own probe counts, or a later one. A probe that has not ended after 15 minutes failed.
+- **A node that Slurm lost, or that rebooted.** slurmctld adds " : Not responding" or " : reboot complete" after the reason of the drain. The node is still the plan's.
 
-**Gaps.** When the worker takes the lock and the last heartbeat is older than three ticks, it records a gap from that heartbeat to now. The history and stats answers include the gaps of their window, so a screen can say "BBUI was not running from 03:58 to 05:12" instead of showing a hole as calm.
+**Gaps.** When the worker takes the lock and the last heartbeat is older than three ticks, it records a gap from that heartbeat to now. With S7, the history and stats answers include the gaps of their window, so a screen can say "BBUI was not running from 03:58 to 05:12" instead of showing a hole as calm.
 
 ### 8. Alert history, host history and stats
 
@@ -573,6 +575,8 @@ It takes `now` as an argument and never reads a clock, by the simulator's rule.
 - against the server over HTTP with SQLite;
 - in CI, against PostgreSQL.
 
+The suites of the plans and of the silence links are apart: a server has the first from S5 on, the second with #265.
+
 A rule changed in one place fails the other until both agree.
 
 **Layout:**
@@ -583,7 +587,7 @@ A rule changed in one place fails the other until both agree.
 
 All additive:
 
-1. `BbuiPlan.state` gains `waiting`, and the writes gain `POST /plans/<id>/start`. Cancel is accepted while `waiting` as well as `scheduled`. Every way a plan finishes brings back the nodes it took out, a cancelled plan included (section 7). This replaces #52's "A cancelled plan's timers do nothing when they fire" for a plan that already drained.
+1. `BbuiPlan.state` gains `waiting`, and the writes gain `POST /plans/<id>/start`. `waiting` reads "Not started" on the screens, whose mockup comes before their code (maintainer, 2026-12-28). Cancel is accepted while `waiting` as well as `scheduled`. Every way a plan finishes brings back the nodes it took out, a cancelled plan included (section 7). This replaces #52's "A cancelled plan's timers do nothing when they fire" for a plan that already drained.
 2. `BbuiNote` gains `alert: { fingerprint, alertname } | null`. `BbuiNote` and `BbuiLogbookEntry` gain `redacted: { by, at, reason } | null`, and their `text` is null when redacted (sections 6 and 9).
 3. Journal kinds gain `watch` and `removal` (section 9).
 4. The board's `me` gains `role`, `follows` and `followed_changes` (sections 3 and 9).
@@ -611,12 +615,13 @@ The simulator implements each addition when its screen lands, so the contract su
   - a refused start on a newer schema;
   - two servers starting at once migrate once.
 - **The worker,** with an injected clock and HTTP stand-ins for the packs and Alertmanager that serve the wire fixtures of `src/data/fixtures/`:
-  - claim end, silence expiry, and plan steps with their journal entries;
-  - stale data holding a claim and the end of a plan;
+  - claim end, plan steps with their journal entries, and silence expiry with #265;
+  - stale data holding a claim, and a pack that does not answer holding the end of a plan;
+  - a stop between a call and its answer, for each step;
   - a refused step putting the plan in `held`;
   - gaps;
-  - the leader lock: two workers on one database, and one of them acts;
-  - the purge.
+  - the lease: two workers on one database, one of them acts, and the one that lost the lease writes nothing;
+  - the purge, with S7.
 - **History:** occurrences (a new `startsAt`, an end from `endsAt` or from the last read), transitions, and the stats definitions.
 - **The image:**
   - `make test-e2e-image` passes unchanged in demo mode, which proves the nginx swap. A check compares the headers, cache rules and SPA fallback with today's.
@@ -683,7 +688,7 @@ Each pull request leaves a working app and adds no code without a user.
 | S2 | `refactor(store): share the store rules between the simulator and the server` | `src/store/`, the contract suite on the simulated store; no behavior change. The catch-up rule comes with S5, the preferences and configuration validation with S6 | 10.5 (all of the store's simulated rules exist) |
 | S3 | `feat(server): the database in live mode` | The database in live mode: both engines, migrations with the copy, `last_visit` in `/me`, `/status`, `hash-password`, `backup`. The live mode, the logins, `/me` and the user menu come with the sources' first pull request | S1, the lab, the sources' first pull request |
 | S4 | Five pull requests, in `docs/superpowers/plans/2026-12-23-store-s4-api.md` | The name of the copies; the endpoints of #51 and #52 but plans and silence links, `storeHttp.ts`, the contract suite on SQLite and PostgreSQL; the store's writes as promises in the UI; the store on a live site; redaction with "Remove text…" | S2, S3; the pages of the packs (#262) for the last two |
-| S5 | `feat(worker): plans, claim ends and silence expiry` | The calls for plans and silence links, and their screens on a live site; the lock, the tick, the reads, the return of what a plan took out, the catch-up rule, `waiting` and Start now, gaps | S4 |
+| S5 | Four pull requests, in `docs/superpowers/plans/2026-12-28-store-s5-worker.md` | The service account, the lease, the tick, the reads, claim ends and gaps; the calls for plans, their steps, the return of what a plan took out, the catch-up rule, `waiting` and Start now; the plans' screens on a live site, after a mockup; the first-seen times kept by the worker. Not the silence links, which come with #265. It does not wait for #264 (maintainer, 2026-12-28) | S4 |
 | S6 | `feat(store): preferences and site configuration in the store` | The preferences and configuration validation in shared code; preferences with the one-time import, appearance painting, overrides with the deployed values, retention setting | S3 |
 | S7 | `feat(history): record alert and host history` | Occurrences, transitions, purge, the reads; the alert panel's and Events tab's counts | S5 |
 | S8 | `feat(ansible): install BBUI with the bluebanquise_ui role` | The summary contract; the role, the systemd unit, Apache, service account, backup timer; README section | S5 |
@@ -713,7 +718,7 @@ S6 and S7 can be built alongside each other, and S8 alongside S6 and S7.
 9. Alert history comes from reading Alertmanager every 30 s, not from a webhook or from `ALERTS`.
 10. One table of entries holds notes, logbook entries and every journal kind.
 11. Times are stored as UTC milliseconds, and ids keep the simulator's `<prefix>-<number>`.
-12. A write on a host the packs do not name gets 404. Until the worker's first read, writes get 503; before S5, until the federator's list has been read once.
+12. A write on a host the packs do not name gets 404. Until the federator's list has been read once, writes get 503.
 13. API v1 only grows, for the calls the README shows to scripts (narrowed on 2026-12-27, section 6). An incompatible change to them would get v2, side by side for one release.
 14. The relay allow-lists its paths and sets a silence's `createdBy` from the login.
 15. The tick runs every 10 s and reads every 30 s.

@@ -538,6 +538,41 @@ describe('the host page', () => {
     expect(toast.success).toHaveBeenCalledWith('Resume c098', expect.anything());
   });
 
+  it('Resume… from the Actions menu goes through while a probe not checked holds the steps', () => {
+    const { source, acts } = spied();
+    // The drain of c098 comes from an error of its first check, that the last pass did not check.
+    const hostDetail: DataSource['hostDetail'] = (name) => {
+      const detail = wholeDetail(source.hostDetail(name));
+      const [first, ...others] = detail.supervision!.probes;
+      const error = {
+        ...source.getSnapshot().events.find((e) => e.kind === 'Error')!,
+        id: 'error-c098',
+        host: name,
+        ts: detail.host.slurmReasonAt!,
+        text: `Failed: ${first!.id}`,
+      };
+      const probes = [{ ...first!, ok: null, notChecked: true }, ...others];
+      const supervision = { ...detail.supervision!, probes };
+      return { ...detail, events: [error], supervision };
+    };
+    mount('/hosts/c098', { source: { ...source, hostDetail } });
+    expect(
+      card().getByText('SSH reachable stopped this host, and the last pass did not check it.')
+    ).toBeInTheDocument();
+    expect(card().getByRole('button', { name: 'Resume…' })).toBeDisabled();
+
+    const item = openActions().getByRole('menuitem', { name: /^Resume/ });
+    expect(item).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(item);
+    const dialog = within(screen.getByRole('dialog', { name: 'Resume c098' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'checked by hand' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: 'Resume c098' }));
+    expect(acts.resume).toHaveBeenCalledWith(['c098'], 'jdoe');
+    expect(toast.success).toHaveBeenCalledWith('Resume c098', expect.anything());
+  });
+
   it.each(['/hosts/c330', '/hosts/c330/logs'])(
     'a failed action on the host offers no "Open c330", at %s: its page is the one open',
     (url) => {

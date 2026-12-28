@@ -155,7 +155,7 @@ describe('power', () => {
 
 describe('jobs', () => {
   it('lists the jobs of a host, newest first, and gives one', async () => {
-    const seeded = packJobs(pack.world).operation.length;
+    const seeded = packJobs(pack.world, true).operation.length;
     await pack.call('POST', 'api/power', { json: { hosts: 'c002', action: 'on' } });
     const started = await pack.call('POST', 'api/power', {
       json: { hosts: 'c001', action: 'off' },
@@ -171,7 +171,7 @@ describe('jobs', () => {
     expect(all.jobs[0].job).toBe(job);
 
     const one = await pack.call('GET', `api/jobs/${job}`);
-    expect(one.json()).toEqual(packJobs(pack.world).operation.find((j) => j.job === job));
+    expect(one.json()).toEqual(packJobs(pack.world, true).operation.find((j) => j.job === job));
     const none = await pack.call('GET', 'api/jobs/nope');
     expect(none.status).toBe(404);
     expect(none.json()).toEqual({ error: 'No job nope' });

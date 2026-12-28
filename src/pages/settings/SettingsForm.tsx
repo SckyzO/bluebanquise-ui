@@ -26,7 +26,7 @@ export function SettingsForm({
 }) {
   const { draft, style, set, errors, dirty } = configDraft;
   const { form, firstHeading, onSave, edited, backToDeployed } = session;
-  const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number>>>({});
+  const [latencies, setLatencies] = useState<Partial<Record<SourceKey, number | null>>>({});
 
   const edit = (field: string, value: string) => {
     edited(field);

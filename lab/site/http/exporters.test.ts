@@ -8,6 +8,7 @@ import {
   TEXT_FORMAT,
 } from '../../../src/sim/serialize/exporters';
 import { advance, createWorld, type World } from '../../../src/sim/world';
+import { createProposed } from '../proposed';
 import { createExporterHandler, type ExporterKind } from './exporters';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
@@ -15,9 +16,12 @@ const HOST = '127.0.0.1';
 
 const servers: Server[] = [];
 let logged: string[] = [];
+const proposed = createProposed(true);
 
 async function serve(kind: ExporterKind, world: () => World): Promise<number> {
-  const server = createServer(createExporterHandler(kind, { world, log: (l) => logged.push(l) }));
+  const server = createServer(
+    createExporterHandler(kind, { world, proposed, log: (l) => logged.push(l) })
+  );
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
   return (server.address() as AddressInfo).port;
@@ -25,6 +29,7 @@ async function serve(kind: ExporterKind, world: () => World): Promise<number> {
 
 afterEach(async () => {
   logged = [];
+  proposed.set(true);
   await Promise.all(
     servers.splice(0).map(
       (s) =>
@@ -201,6 +206,19 @@ describe('the cluster exporters', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe(TEXT_FORMAT);
     expect(res.body.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the supervision exporter', () => {
+  it('follows the proposals at each scrape', async () => {
+    const w = createWorld(NOW);
+    const port = await serve('supervision', () => w);
+    const scrape = async () => (await get(port, '/metrics', undefined)).body;
+    expect(await scrape()).toContain('probe="check_prometheus@node_temperature"');
+    proposed.set(false);
+    expect(await scrape()).not.toContain('check_prometheus');
+    proposed.set(true);
+    expect(await scrape()).toContain('check_prometheus');
   });
 });
 

@@ -250,7 +250,7 @@ export function AddProbePanel({
     <Drawer open onClose={onClose} width="w-[80rem]" initialFocus="title" returnFocus={returnFocus}>
       <Drawer.Header
         title="Add a probe"
-        description="BBUI prepares it and tries it. The inventory holds it."
+        description="BBUI prepares it. The inventory holds it."
         onClose={onClose}
       />
       <Drawer.Body>

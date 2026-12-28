@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readWire } from '../data/fixtures/snapshot';
+import { NODE_TEMPERATURE } from '../data/promql';
+import { passOf } from './checks';
 import { gpuSample } from './metrics';
 import { NO_BMC } from './operation';
+import { demoValues } from './promEval';
 import { serialize } from './serialize';
-import { ack, maintStart, maintStop, probe, probePass } from './supervision';
+import { ack, maintStart, maintStop, probe, probePass, supervisionState } from './supervision';
 import { STEPS } from './steps';
-import { advance, createWorld, host, tick, type World } from './world';
+import { advance, createWorld, host, stopPrometheus, tick, type World } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 // A job id as request_probe of the pack writes it: uuid.uuid4, lower case, 8-4-4-4-12.
@@ -89,7 +92,10 @@ describe('probePass', () => {
     h.faults = { check_bmc: 'no answer' };
     probePass(w, h, NOW);
     const names = h.checks.probes.map((p) => p.id);
-    const middle = names.filter((n) => n !== 'ssh' && n !== 'drift').sort();
+    // The probe on a query has no value on a host that is off: it is not checked.
+    const middle = names
+      .filter((n) => n !== 'ssh' && n !== 'drift' && !n.startsWith('check_prometheus'))
+      .sort();
     expect(Object.keys(h.sup.failed)).toEqual(['ssh', ...middle, 'drift']);
     expect(middle[0]).toBe('check_bmc');
     expect(w.events[0].text).toBe(`Failed: ssh, ${middle.join(', ')}, drift`);
@@ -219,6 +225,134 @@ describe('probePass', () => {
       'drift',
     ]);
     expect(h.sup.failed.ssh_check_dmesg_errors).toBe('Skipped: SSH connection to the host failed');
+  });
+});
+
+describe('a probe on a Prometheus query', () => {
+  const ID = 'check_prometheus@node_temperature';
+  const DOWN = 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)';
+  const gpuHosts = (w: World) => w.hosts.filter((h) => h.group.gpus > 0);
+  // The same probe of g001, with another threshold.
+  const above = (w: World, threshold: number) => {
+    const h = host(w, 'g001');
+    const merged = structuredClone(h.checks.merged);
+    const setting = merged.probes[ID];
+    setting.value = String(setting.value).replace(/ 95$/, ` ${threshold}`);
+    h.checks = { merged, probes: passOf(merged) };
+    return h;
+  };
+
+  it('is on the GPU nodes alone, and passes on each of them', () => {
+    const w = createWorld(NOW);
+    for (const h of w.hosts) {
+      expect(ID in h.checks.merged.probes, h.inv.name).toBe(h.group.gpus > 0);
+    }
+    for (const h of gpuHosts(w)) {
+      probePass(w, h, NOW);
+      expect(h.sup, h.inv.name).toMatchObject({ failed: {}, notChecked: {}, latched: false });
+    }
+  });
+
+  it('passes at its threshold', () => {
+    const w = createWorld(NOW);
+    const read = demoValues(w, NODE_TEMPERATURE, NOW, [host(w, 'g001')]).get('g001')!;
+    const h = above(w, Math.max(...read));
+    expect(probePass(w, h, NOW)).toBe(true);
+    expect(h.sup).toMatchObject({ failed: {}, notChecked: {} });
+  });
+
+  it('above its threshold, latches one error and drains the node, by its whole name', () => {
+    const w = createWorld(NOW);
+    const h = above(w, 20);
+    expect(probePass(w, h, NOW)).toBe(false);
+    probePass(w, h, NOW + 1000);
+    expect(h.sup.failed).toEqual({
+      [ID]: expect.stringMatching(/^Value too high \(\d\d(\.\d)?, threshold 20\)$/) as string,
+    });
+    advance(w, NOW + 1600);
+    expect(h.slurm).toMatchObject({ drain: true, reason: `supervision: ${ID}` });
+    expect(kinds(w, 'g001')).toEqual(['Error', 'Action']);
+    expect(w.events.find((e) => e.kind === 'Error')).toMatchObject({ text: `Failed: ${ID}` });
+  });
+
+  it('Prometheus stopped, is not checked on the 64 GPU nodes: no event, no drain, still OK', () => {
+    const w = createWorld(NOW);
+    const [latched, ...others] = gpuHosts(w).filter((h) => h.sup.maintenance === null);
+    latched.faults = { ssh_check_dmesg_errors: 'EXT4-fs error' };
+    probePass(w, latched, NOW);
+    advance(w, NOW + 1600);
+    latched.faults = {};
+    const events = w.events.length;
+    const drained = () => others.filter((h) => h.slurm!.drain).length;
+    expect(gpuHosts(w)).toHaveLength(64);
+
+    stopPrometheus(w, true);
+    for (const h of gpuHosts(w)) expect(probePass(w, h, w.now), h.inv.name).toBe(true);
+    advance(w, w.now + 5000);
+    for (const h of gpuHosts(w)) {
+      expect(h.sup, h.inv.name).toMatchObject({ failed: {}, notChecked: { [ID]: DOWN } });
+    }
+    expect(w.events).toHaveLength(events);
+    expect(drained()).toBe(0);
+    expect(others.every((h) => supervisionState(h) === 'ok')).toBe(true);
+    expect(latched.sup.latched).toBe(true);
+    expect(supervisionState(latched)).toBe('error');
+
+    stopPrometheus(w, false);
+    for (const h of gpuHosts(w)) {
+      probePass(w, h, w.now);
+      expect(h.sup, h.inv.name).toMatchObject({ failed: {}, notChecked: {} });
+    }
+  });
+
+  it('is not checked while the node boots', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g013');
+    h.sup.maintenance = null;
+    h.upAt = NOW + 1000;
+    expect(probePass(w, h, NOW)).toBe(true);
+    expect(h.sup.notChecked).toEqual({ [ID]: 'No value for g013 in Prometheus' });
+    h.upAt = NOW;
+    probePass(w, h, NOW);
+    expect(h.sup.notChecked).toEqual({});
+  });
+
+  it('is not checked on a node without power, whose SSH gate fails: it runs on the management host', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g001');
+    h.power = { state: 'off', detail: '' };
+    expect(probePass(w, h, NOW)).toBe(false);
+    expect(h.sup.notChecked).toEqual({ [ID]: 'No value for g001 in Prometheus' });
+    expect(Object.keys(h.sup.failed)).toContain('ssh');
+    expect(h.sup.failed).not.toHaveProperty(ID);
+    expect(w.events[0].text).not.toContain(ID);
+    expect(supervisionState(h)).toBe('error');
+  });
+
+  it('leaves a host with no other probe unknown', () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g001');
+    h.checks = { ...h.checks, probes: h.checks.probes.filter(({ id }) => id === ID) };
+    stopPrometheus(w, true);
+    probePass(w, h, NOW);
+    expect(supervisionState(h)).toBe('unknown');
+    h.sup.maintenance = { since: NOW, by: 'jdoe', reason: 'x' };
+    expect(supervisionState(h)).toBe('maintenance');
+  });
+
+  it('is counted by Probe now, and the job is not failed for it', () => {
+    const w = createWorld(NOW);
+    const detail = (name: string) => {
+      const job = probe(w, [name], 'jdoe');
+      advance(w, w.now + 2600);
+      return [job.state, job.results[name].detail];
+    };
+    expect(detail('g001')).toEqual(['success', 'every probe passed']);
+    stopPrometheus(w, true);
+    expect(detail('g001')).toEqual(['success', '10 of 11 passed, 1 not checked']);
+    expect(detail('c001')).toEqual(['success', 'every probe passed']);
+    host(w, 'g001').faults = { drift: 'kernel differs' };
+    expect(detail('g001')).toEqual(['failed', 'failed: drift']);
   });
 });
 

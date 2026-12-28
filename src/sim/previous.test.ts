@@ -266,6 +266,105 @@ describe("the Director's previous step", () => {
   );
 
   it(
+    'stops Prometheus again where it was, and starts it again',
+    () => {
+      const { source, director, unsubscribe } = demo();
+      const prometheus = () => {
+        const { now, sources } = source.getSnapshot();
+        const { asOf, failure } = sources.prometheus;
+        return {
+          down: director.getState().prometheusDown,
+          age: now - asOf,
+          failure: failure?.message ?? null,
+        };
+      };
+      const up = { down: false, age: 0, failure: null };
+      director.stopPrometheus(true);
+      vi.advanceTimersByTime(5000);
+      director.stopPrometheus(false);
+      director.select('rack');
+      director.next();
+      expect(prometheus()).toEqual(up);
+      vi.advanceTimersByTime(20_000);
+      director.stopPrometheus(true);
+      vi.advanceTimersByTime(10_000);
+      director.next();
+      const silent = { down: true, age: 10_000, failure: 'Prometheus does not answer' };
+      expect(prometheus()).toEqual(silent);
+      vi.advanceTimersByTime(5000);
+      director.stopPrometheus(false);
+      director.freezeOperation(true);
+      director.next();
+      director.stopPrometheus(true);
+      director.previous();
+      expect(director.getState()).toMatchObject({ step: 1, frozen: false });
+      expect(prometheus()).toEqual(silent);
+      director.previous();
+      expect(director.getState().step).toBe(0);
+      expect(prometheus()).toEqual(up);
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
+  // An alert ends while Prometheus is stopped: its Resolved event, and the alerts that it held back,
+  // come at the same time in the run and in its replay.
+  it.each([
+    ['gpu', 4],
+    ['rack', 2],
+  ] as const)(
+    'tells the same of an alert that ends while Prometheus is stopped: %s',
+    (id, before) => {
+      const { source, director, unsubscribe, state } = demo();
+      const resolved = () => source.getSnapshot().events.filter((e) => e.kind === 'Resolved');
+      director.select(id);
+      for (let i = 0; i < before; i++) {
+        director.next();
+        vi.advanceTimersByTime(20_000);
+      }
+      director.stopPrometheus(true);
+      vi.advanceTimersByTime(5000);
+      const known = resolved().length;
+      director.next();
+      vi.advanceTimersByTime(20_000);
+      expect(resolved().length).toBeGreaterThan(known);
+      director.next();
+      const [was, at] = [state(), ages(source.getSnapshot())];
+      vi.advanceTimersByTime(5000);
+      director.next();
+      director.previous();
+      expect(state()).toEqual(was);
+      ages(source.getSnapshot()).forEach((age, i) => {
+        expect(Math.abs(age - at[i]!)).toBeLessThanOrEqual(1000);
+      });
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
+  it(
+    'finds the next step of an autoplay past a stop of Prometheus',
+    () => {
+      const { director, unsubscribe, state } = demo();
+      director.select('gpu');
+      director.autoplay(true);
+      vi.advanceTimersByTime(AUTOPLAY_MS);
+      vi.advanceTimersByTime(3000);
+      director.stopPrometheus(true);
+      vi.advanceTimersByTime(AUTOPLAY_MS - 3000);
+      expect(director.getState().step).toBe(2);
+      const before = state();
+      vi.advanceTimersByTime(AUTOPLAY_MS);
+      expect(director.getState().step).toBe(3);
+      director.previous();
+      expect(director.getState()).toMatchObject({ step: 2, prometheusDown: true, error: null });
+      expect(state()).toEqual(before);
+      unsubscribe();
+    },
+    REPLAY_TIMEOUT
+  );
+
+  it(
     'skips a step of an older scenario that a pack now refuses, and stays in the current one',
     () => {
       const { source, director, unsubscribe } = demo();

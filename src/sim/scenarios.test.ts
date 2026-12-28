@@ -14,6 +14,7 @@ import { resume } from './slurm-actions';
 import { advance, createWorld, host as simHost } from './world';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
+const ID = 'check_prometheus@node_temperature';
 
 // For the tests that play a scenario through, or run the whole cluster (488 hosts) for minutes of
 // simulated time. CPU bound, they take up to 3 s on a workstation and over twice that on a GitHub
@@ -102,6 +103,57 @@ describe('the alerts of the scenarios', () => {
   );
 });
 
+describe('the probe on the temperature of a GPU node', () => {
+  it.each(SCENARIOS.map((s) => s.id))(
+    'fails on no host along the whole %s scenario',
+    (id) => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select(id);
+      const { steps } = SCENARIOS.find((s) => s.id === id)!;
+      for (const { label } of steps) {
+        source.director.next();
+        vi.advanceTimersByTime(10_000);
+        source.act.probe(expand('g[001-064]'), 'jdoe');
+        vi.advanceTimersByTime(10_000);
+        const failed = world.hosts.filter((h) => ID in h.sup.failed).map((h) => h.inv.name);
+        expect(failed, label).toEqual([]);
+      }
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+
+  it(
+    'could not check on g042 while it boots, when the presenter does not wait: the scenario ends as it does',
+    () => {
+      const world = createWorld(NOW);
+      const source = createSimulatorSource(world);
+      const unsubscribe = source.subscribe(() => {});
+      source.director.select('gpu');
+      const g042 = simHost(world, 'g042');
+      for (let i = 0; i < 7; i++) source.director.next();
+      vi.advanceTimersByTime(3000);
+      expect(source.getSnapshot().actions.find((j) => j.action === 'probe')).toMatchObject({
+        state: 'success',
+        results: { g042: { ok: true, detail: 'g042: 10 of 11 passed, 1 not checked' } },
+      });
+      expect(g042.sup).toMatchObject({ failed: {}, notChecked: { [ID]: expect.any(String) } });
+      source.director.next();
+      vi.advanceTimersByTime(20_000);
+      expect(source.director.getState()).toMatchObject({ step: 7, error: null });
+      expect(source.getSnapshot().hosts.find((h) => h.name === 'g042')).toMatchObject({
+        latched: false,
+        slurm: expect.not.stringMatching(/drain|down/) as string,
+        packs: { supervision: 'ok' },
+      });
+      unsubscribe();
+    },
+    RACK_PLAY_TIMEOUT
+  );
+});
+
 describe('the GPU scenario', () => {
   it(
     "fires each alert its rule's `for` after it started, when the presenter waits",
@@ -136,8 +188,8 @@ describe('the GPU scenario', () => {
         ['Acknowledge error', 'GPU 2 off the bus, RMA #4471 opened', 'jdoe'],
         ['Start maintenance', 'GPU swap', 'jdoe'],
         ['Power reset', 'GPU swapped', 'jdoe'],
-        ['End maintenance', 'GPU replaced, probes green', 'jdoe'],
-        ['Resume', 'GPU replaced, probes green', 'jdoe'],
+        ['End maintenance', 'GPU replaced, no probe fails', 'jdoe'],
+        ['Resume', 'GPU replaced, no probe fails', 'jdoe'],
       ]);
       unsubscribe();
     },

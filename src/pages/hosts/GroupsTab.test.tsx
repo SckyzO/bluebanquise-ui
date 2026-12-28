@@ -3,14 +3,17 @@ import { useState, type ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { filterInput } from '../../app/shortcuts';
-import type { ProbeGroup } from '../../data/model';
+import type { Host, ProbeGroup } from '../../data/model';
+import { NODE_TEMPERATURE } from '../../data/promql';
 import { createSimulatorSource } from '../../sim';
 import { setWindowWidth } from '../../test-window';
 import { GroupsTab, type GroupsView } from './GroupsTab';
 
+const source = createSimulatorSource();
+const { hosts } = source.getSnapshot();
 let simulated: ProbeGroup[];
 beforeAll(async () => {
-  simulated = await createSimulatorSource().queryProbeGroups();
+  simulated = await source.queryProbeGroups();
 });
 
 const IN_MERGE_ORDER = [
@@ -51,12 +54,16 @@ function Kept(props: Omit<ComponentProps<typeof GroupsTab>, 'view' | 'onViewChan
   );
 }
 
-function renderTab(groups: ProbeGroup[] | null = simulated, error: string | null = null) {
+function renderTab(
+  groups: ProbeGroup[] | null = simulated,
+  error: string | null = null,
+  among: readonly Host[] = hosts
+) {
   const onRetry = vi.fn();
   // Opened with parameters, which the links must not keep.
   render(
     <MemoryRouter initialEntries={['/hosts?tab=groups&state=error&q=c0']}>
-      <Kept groups={groups} error={error} onRetry={onRetry} />
+      <Kept groups={groups} hosts={among} error={error} onRetry={onRetry} />
     </MemoryRouter>
   );
   return { onRetry };
@@ -115,6 +122,7 @@ describe('the rows', () => {
       'ssh_check_services sshd,slurmd,nvidia-persistenced',
       'ssh_check_gpu_nvidia 85',
       'ssh_check_ib_errors',
+      `check_prometheus@node_temperature '${NODE_TEMPERATURE}' above 95, runs on the management host`,
     ]);
   });
 
@@ -142,6 +150,83 @@ describe('the rows', () => {
     expect(disk).toHaveTextContent(/^ssh_check_disk_smart$/);
     expect(disk).not.toHaveClass('border-dashed');
     expect(disk).not.toHaveAttribute('aria-describedby');
+  });
+});
+
+describe('a probe that some hosts could not check', () => {
+  const PROBE = 'check_prometheus@node_temperature';
+  const silent = (count: number) => {
+    const names = simulated.find((g) => g.name === 'fn_gpu')!.hosts.slice(0, count);
+    return hosts.map((h) => (names.includes(h.name) ? { ...h, notChecked: [PROBE] } : h));
+  };
+  const chipOf = (group: string) =>
+    within(cell(group, 'Probes and arguments'))
+      .getAllByRole('listitem')
+      .find((li) => li.textContent.includes(PROBE))!;
+
+  it('says on how many, in amber, on the chip of the group that sets it', () => {
+    renderTab(simulated, null, silent(64));
+    const count = screen.getByText('Not checked on 64 hosts');
+    expect(chipOf('fn_gpu')).toContainElement(count);
+    expect(count.closest('.bg-amber-100')).toHaveClass('text-amber-700', 'dark:text-amber-400');
+    // Read after the probe and where it runs, each apart from the next.
+    expect(chipOf('fn_gpu')).toHaveTextContent(
+      /above 95, runs on the management host, Not checked on 64 hosts$/
+    );
+  });
+
+  it('starts where the text starts when it wraps: the gap is of the chip, not of the badge', () => {
+    renderTab(simulated, null, silent(64));
+    const badge = screen.getByText('Not checked on 64 hosts').closest('.bg-amber-100')!;
+    expect(badge.className).not.toMatch(/(^| )(ms|ml|mx)-/);
+    expect(badge.parentElement).toHaveClass('inline-flex', 'flex-wrap', 'gap-x-1.5');
+    // The probe and its arguments are one item, and wrap as one text.
+    const text = badge.parentElement!.firstElementChild!;
+    expect(text).toHaveTextContent(/^check_prometheus@node_temperature .* above 95$/);
+    // A chip with no count is as it was.
+    expect(chipOf('fn_gpu').parentElement!.querySelector('li')!.firstElementChild).toHaveClass(
+      'inline-block'
+    );
+  });
+
+  it('says one host as one', () => {
+    renderTab(simulated, null, silent(1));
+    expect(chipOf('fn_gpu')).toHaveTextContent(/, Not checked on 1 host$/);
+  });
+
+  it('counts a host for the group whose arguments apply to it, not for one it overrides', () => {
+    const [first, second, ...others] = simulated.find((g) => g.name === 'fn_gpu')!.hosts;
+    const probes = [{ id: PROBE, args: "'up' above 80" }];
+    const over = custom({ name: 'gpu_hot', hosts: [first!, second!], probes });
+    renderTab([...simulated, over], null, silent(3));
+    expect(others).toHaveLength(62);
+    expect(chipOf('fn_gpu')).toHaveTextContent(/, Not checked on 1 host$/);
+    expect(chipOf('gpu_hot')).toHaveTextContent(/, Not checked on 2 hosts$/);
+  });
+
+  it('follows the passes while the tab is open', () => {
+    const tab = (count: number) => (
+      <MemoryRouter>
+        <Kept groups={simulated} hosts={silent(count)} error={null} onRetry={() => {}} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(tab(1));
+    rerender(tab(2));
+    expect(chipOf('fn_gpu')).toHaveTextContent(/, Not checked on 2 hosts$/);
+    rerender(tab(0));
+    expect(chipOf('fn_gpu')).not.toHaveTextContent('Not checked');
+  });
+
+  it('says nothing where every host checked its probes', () => {
+    renderTab();
+    expect(screen.queryByText(/Not checked/)).toBeNull();
+  });
+
+  it('says it on a card too', () => {
+    setWindowWidth(390);
+    renderTab(simulated, null, silent(64));
+    const cards = within(screen.getByRole('list', { name: 'Groups' }));
+    expect(cards.getByText('Not checked on 64 hosts')).toBeInTheDocument();
   });
 });
 

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { probePass } from '../supervision';
-import { createWorld, host } from '../world';
-import { supervisionConfig, supervisionGroups, supervisionHost } from './supervision';
+import { NODE_TEMPERATURE } from '../../data/promql';
+import { probe, probePass } from '../supervision';
+import { advance, createWorld, host, pushEvent, stopPrometheus } from '../world';
+import { packJobs } from './jobs';
+import {
+  supervisionConfig,
+  supervisionEvents,
+  supervisionGroups,
+  supervisionHost,
+  supervisionHosts,
+  supervisionSummary,
+} from './supervision';
 
 const NOW = Date.UTC(2026, 11, 11, 9, 0, 0);
 const ON_FAIL =
@@ -28,6 +37,7 @@ describe('supervisionConfig', () => {
         },
         ssh_check_services: from('fn_gpu', 'sshd,slurmd,nvidia-persistenced'),
         ssh_check_gpu_nvidia: from('fn_gpu', '85'),
+        'check_prometheus@node_temperature': from('fn_gpu', `'${NODE_TEMPERATURE}' above 95`),
         ssh_check_ib_errors: from('fn_gpu', null),
         check_bmc: from('hw_dell_xe8640', null),
         ssh_check_pcie_aer_errors: from('hw_dell_xe8640', null),
@@ -85,7 +95,7 @@ describe('the last pass', () => {
     const h = host(w, 'c001');
     const pass = () => {
       probePass(w, h, NOW);
-      return supervisionHost(w, 'c001').probes!;
+      return supervisionHost(w, 'c001', true).probes!;
     };
     expect(pass().ssh).toBe(true);
     h.power = { state: 'off', detail: '' };
@@ -103,7 +113,7 @@ describe('the drift check of a pass', () => {
     const h = host(w, 'c001');
     change(h);
     probePass(w, h, NOW);
-    return supervisionHost(w, 'c001').probes!.drift;
+    return supervisionHost(w, 'c001', true).probes!.drift;
   };
 
   it('gives why it was skipped in stderr, with no finding, as the pack does', () => {
@@ -123,6 +133,136 @@ describe('the drift check of a pass', () => {
   });
 });
 
+describe('a probe that could not check', () => {
+  const ID = 'check_prometheus@node_temperature';
+  const silent = () => {
+    const w = createWorld(NOW);
+    const h = host(w, 'g001');
+    stopPrometheus(w, true);
+    return { w, h, pass: () => probePass(w, h, w.now) };
+  };
+  const listed = (w: ReturnType<typeof createWorld>) =>
+    supervisionHosts(w, true).hosts.find(({ host }) => host === 'g001')!;
+  const textOf = (w: ReturnType<typeof createWorld>) =>
+    supervisionSummary(w, supervisionHosts(w, true), w.now).hosts.g001;
+
+  it('ends with 3 and no error, and is in the lists of the host', () => {
+    const { w, pass } = silent();
+    pass();
+    const { summary, probes } = supervisionHost(w, 'g001', true);
+    expect(probes!.probes[ID]).toEqual({
+      args: `'${NODE_TEMPERATURE}' above 95`,
+      exit_code: 3,
+      error: false,
+      duration: 0,
+      stdout: '',
+      stderr: 'Prometheus did not answer (http://mg1:9090, timeout after 10 s)',
+    });
+    expect(probes!.failed).toEqual([]);
+    expect(summary).toMatchObject({ state: 'ok', failed: [], not_checked: [ID] });
+    expect(listed(w)).toEqual(summary);
+    expect(textOf(w)).toMatchObject({ state: 'ok', text: 'ok' });
+  });
+
+  it('gives an empty list where every probe was checked', () => {
+    const w = createWorld(NOW);
+    expect(supervisionHosts(w, true).hosts.every((h) => h.not_checked?.length === 0)).toBe(true);
+    expect(supervisionHost(w, 'c001', true).summary.not_checked).toEqual([]);
+  });
+
+  it('is what the summary says of a host with nothing else, and not "never probed"', () => {
+    const { w, h, pass } = silent();
+    h.checks = { ...h.checks, probes: h.checks.probes.filter(({ id }) => id === ID) };
+    pass();
+    expect(textOf(w)).toMatchObject({ state: 'unknown', text: '1 not checked' });
+    h.sup.probed = false;
+    expect(textOf(w)).toMatchObject({ state: 'unknown', text: 'never probed' });
+  });
+});
+
+// What a site without proposals 9 and 10 answers: it never ran the probe on a query.
+describe("today's pack, for a host with a probe on a query", () => {
+  const ID = 'check_prometheus@node_temperature';
+  const NAME = 'g001';
+  const silent = () => {
+    const w = createWorld(NOW);
+    stopPrometheus(w, true);
+    return { w, h: host(w, NAME) };
+  };
+  const everything = (w: ReturnType<typeof createWorld>) => {
+    const list = supervisionHosts(w, false);
+    return JSON.stringify([
+      list,
+      supervisionSummary(w, list, w.now),
+      w.hosts.map((h) => supervisionHost(w, h.inv.name, false)),
+      supervisionEvents(w, false),
+      packJobs(w, false),
+    ]);
+  };
+
+  it('has neither the probe nor a list of what was not checked, and is ok', () => {
+    const { w, h } = silent();
+    probePass(w, h, w.now);
+    expect(everything(w)).not.toMatch(/check_prometheus|not.checked/);
+    const { summary, probes } = supervisionHost(w, NAME, false);
+    expect(summary).toMatchObject({ state: 'ok', failed: [] });
+    expect(Object.keys(probes!.probes)).toHaveLength(h.checks.probes.length - 3);
+    // The world itself keeps the probe: the proposals may be on again at the next request.
+    expect(supervisionHost(w, NAME, true).summary.not_checked).toEqual([ID]);
+  });
+
+  it('ends the job of a probe as today', () => {
+    const { w } = silent();
+    const job = probe(w, [NAME], 'jdoe');
+    const both = probe(w, [NAME, 'g002'], 'jdoe');
+    advance(w, w.now + 3000);
+    const jobs = (proposed: boolean) => packJobs(w, proposed).supervision;
+    const one = (proposed: boolean) => jobs(proposed).find((j) => j.job === job.id)!;
+    expect(one(true).message).toBe('g001: 10 of 11 passed, 1 not checked');
+    expect(one(false)).toEqual({ ...one(true), message: 'g001: every probe passed' });
+    expect(jobs(false).find((j) => j.job === both.id)!.results).toEqual({
+      g001: { ok: true, detail: 'every probe passed' },
+      g002: { ok: true, detail: 'every probe passed' },
+    });
+  });
+
+  it('fails for the other probes alone', () => {
+    const { w, h } = silent();
+    h.sup.failed = { [ID]: 'Value too high (97.4, threshold 95)', ssh_check_services: 'down' };
+    h.sup.notChecked = {};
+    h.sup.latched = true;
+    const list = supervisionHosts(w, false);
+    const failed = ['ssh_check_services'];
+    expect(list.hosts.find((x) => x.host === NAME)).toMatchObject({ state: 'error', failed });
+    expect(supervisionSummary(w, list, w.now).hosts[NAME].text).toBe('failed: ssh_check_services');
+    expect(supervisionHost(w, NAME, false)).toMatchObject({
+      summary: { failed },
+      probes: { failed },
+    });
+  });
+
+  it('is not in error, nor counted so, for that probe alone once it is acknowledged', () => {
+    const { w, h } = silent();
+    const { counts } = supervisionHosts(w, false);
+    h.sup.failed = { [ID]: 'Value too high (97.4, threshold 95)' };
+    expect(supervisionHosts(w, false).counts).toEqual(counts);
+    expect(supervisionHosts(w, true).counts.error).toBe(counts.error + 1);
+  });
+
+  it('names the other probes in an error, and keeps whole one that names that probe alone', () => {
+    const { w } = silent();
+    for (const text of [`Failed: ${ID}, ssh_check_services`, `Failed: ${ID}`]) {
+      const about = { ts: w.now, host: NAME, src: 'supervision', user: 'supervision' } as const;
+      pushEvent(w, { ...about, kind: 'Error', text });
+    }
+    const texts = (proposed: boolean) =>
+      supervisionEvents(w, proposed)[NAME].events.map((e) => e.message);
+    expect(texts(true)).toEqual([`Failed: ${ID}, ssh_check_services`, `Failed: ${ID}`]);
+    // The host is latched, and may be drained, for it: hiding why would tell nobody.
+    expect(texts(false)).toEqual(['Failed: ssh_check_services', `Failed: ${ID}`]);
+  });
+});
+
 describe('the configuration routes', () => {
   it('give no credential', () => {
     const w = createWorld(NOW);
@@ -134,7 +274,7 @@ describe('the configuration routes', () => {
     const w = createWorld(NOW);
     for (const name of ['c001', 'g042', 'io01', 'login1', 'mg1', 'svc1']) {
       probePass(w, host(w, name), NOW);
-      const pass = supervisionHost(w, name).probes!;
+      const pass = supervisionHost(w, name, true).probes!;
       const config = supervisionConfig(w, name);
       expect(Object.keys(pass.probes), name).toEqual(Object.keys(config.probes).sort());
       expect(pass.drift !== undefined, name).toBe(config.drift_check.value);

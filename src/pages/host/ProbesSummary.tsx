@@ -11,21 +11,28 @@ import { SECTION_ICONS } from './sections';
 
 /**
  * A check that did not pass. A failed one: `Critical`, its label and id, the time of the last run
- * at the end, and under them its whole output, as the probe wrote it. One that never ran: `Unknown`
- * and the label, with nothing to show.
+ * at the end, and under them its whole output, as the probe wrote it. One that could not check has
+ * the same, with `Not checked`. One that never ran: `Unknown` and the label, with nothing to show.
  */
 function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number; now: number }) {
   const failed = probe.ok === false;
+  const ran = failed || probe.notChecked;
   return (
     <li className="py-row-6 text-sm">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        {failed ? <Badge intent="danger">Critical</Badge> : <Badge>Unknown</Badge>}
+        {failed ? (
+          <Badge intent="danger">Critical</Badge>
+        ) : probe.notChecked ? (
+          <Badge intent="warning">Not checked</Badge>
+        ) : (
+          <Badge>Unknown</Badge>
+        )}
         <span className="min-w-0">
           {probe.label}{' '}
           <span className="font-mono text-(--color-text-secondary)">{checkShort(probe.id)}</span>
         </span>
         <span className="ms-auto text-xs text-(--color-text-secondary)">
-          {failed ? (
+          {ran ? (
             <>
               last run <RelativeTime value={lastProbe} now={now} />
             </>
@@ -34,7 +41,7 @@ function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number;
           )}
         </span>
       </div>
-      {failed && (
+      {ran && (
         <pre className="mt-1.5 overflow-x-auto rounded-lg border border-(--color-border) bg-(--color-bg-base) px-2.5 py-1.5 font-mono text-xs break-words whitespace-pre-wrap">
           {probe.output}
         </pre>
@@ -43,7 +50,10 @@ function Row({ probe, lastProbe, now }: { probe: ProbeResult; lastProbe: number;
   );
 }
 
-/** The Overview's Probes card: what fails, what never ran, and the passed ones on one line. */
+/**
+ * The Overview's Probes card: what fails, what was not checked, what never ran, and the passed ones
+ * on one line.
+ */
 export function ProbesSummary({
   host,
   supervision,
@@ -70,7 +80,8 @@ export function ProbesSummary({
   }
   const { lastProbe, probes } = supervision;
   const failed = probes.filter((p) => p.ok === false);
-  const unknown = probes.filter((p) => p.ok === null);
+  const notChecked = probes.filter((p) => p.notChecked);
+  const unknown = probes.filter((p) => p.ok === null && !p.notChecked);
   const passed = probes.filter((p) => p.ok === true);
   // With no configuration, nothing says how many checks a host never probed has.
   const all = probes.length === 0 ? 'All' : `All ${probes.length}`;
@@ -131,7 +142,7 @@ export function ProbesSummary({
       ) : (
         <>
           <ul className="divide-y divide-(--color-border)">
-            {[...failed, ...unknown].map((p) => (
+            {[...failed, ...notChecked, ...unknown].map((p) => (
               <Row key={p.id} probe={p} lastProbe={lastProbe} now={now} />
             ))}
           </ul>

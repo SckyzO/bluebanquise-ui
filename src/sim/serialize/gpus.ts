@@ -23,11 +23,16 @@ const GAUGE_WINDOW_MS = 5000;
 // A sample is a string; a value with no sample is "NaN". Rounded as a scrape would not be.
 const text = (v: number): string => (Number.isNaN(v) ? 'NaN' : String(Math.round(v * 1e6) / 1e6));
 
-const labelsOf = (name: string, gpu: number): Record<string, string> => ({
-  instance: name,
+/** The labels dcgm-exporter gives a GPU. */
+export const gpuLabels = (gpu: number): Record<string, string> => ({
   gpu: String(gpu),
   modelName: GPU_MODEL,
   pci_bus_id: GPU_BUS_IDS[gpu],
+});
+
+const labelsOf = (name: string, gpu: number): Record<string, string> => ({
+  instance: name,
+  ...gpuLabels(gpu),
 });
 
 /** The GPUs of a host the inventory knows: none for a host with no GPU. Throws for another. */

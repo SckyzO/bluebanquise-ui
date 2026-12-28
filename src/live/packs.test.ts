@@ -80,6 +80,32 @@ describe('the reads of the packs', () => {
     expect(site.asked).not.toContain(PROBE_GROUPS);
   });
 
+  it('take the probes not checked of the list, where the pack gives them', async () => {
+    const { snapshot, answers } = openedBy('operator', {
+      [SUPERVISION_HOSTS]: () => json(supervisionList({ c017: { not_checked: ['x'] } })),
+    });
+    await pass(2 * SECOND);
+    expect(hostOf(snapshot(), 'c017').notChecked).toEqual(['x']);
+    // Today's packs have no such field.
+    answers[SUPERVISION_HOSTS] = () => json(supervisionList());
+    await pass(2 * MINUTE);
+    expect(hostOf(snapshot(), 'c017').notChecked).toEqual([]);
+    expect(snapshot().reads.supervisionHosts.failure).toBeNull();
+  });
+
+  it.each([[null], ['x'], [7], [{ x: 1 }], [[1]]])(
+    'cannot read a list whose probes not checked are %j',
+    async (not_checked) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { snapshot } = openedBy('operator', {
+        [SUPERVISION_HOSTS]: () =>
+          json(supervisionList({ c017: { not_checked: not_checked as never } })),
+      });
+      await pass(2 * SECOND);
+      expect(snapshot().reads.supervisionHosts.failure).toMatchObject({ kind: 'unreadable' });
+    }
+  );
+
   it('are the summaries alone, for a viewer', async () => {
     const site = openedBy('viewer');
     await pass(2 * MINUTE);

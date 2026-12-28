@@ -32,12 +32,13 @@
 I settled those of the spec's first table, the first two here among them. The others came with writing the spec, which says why.
 
 1. **Two copies: the marked lines, and the whole block.** The block pasted in a file that has `bluebanquise_supervision_checks` would set it twice, and YAML keeps the last: the footer says when it is right.
-2. **A not-checked probe does not block the way back to production,** unless it is in the host's last error. A pass with one passed probe at least, and none failed, counts.
+2. **A not-checked probe does not block the way back to production,** unless an error of the host names it: the latched one, or one from the seven days before the host was taken out, or since. A pass with one passed probe at least, and none failed, counts.
 3. **`ok` keeps its three values,** and `ProbeResult` gains `notChecked: boolean`, true with `ok: null` only. A dozen files read `ok === false` or `=== true`, and stay right.
 4. **The trial is two questions,** `queryTrial` and `queryTrialPast`: the verdict does not wait for seven days of samples.
 5. **The query is asked as typed first.** Prometheus judges it alone before BBUI puts it inside another.
 6. **`GET /api/probes` comes with M3 and not with the script,** since it is how BBUI knows that a site has `check_prometheus`.
 7. **The test of a probe is not one of `Actions`.** It has no job on the Operations page and no entry in the journal: only the panel has its result.
+8. **The subtitle says "and tries it" where there is a trial only.** Until M3 it is "BBUI prepares it. The inventory holds it."; from M3 on it follows the kind chosen, and what the site can test.
 
 ## Global Constraints
 
@@ -56,7 +57,7 @@ I settled those of the spec's first table, the first two here among them. The ot
 
 1. **The copied text pasted into a file that has other groups** keeps every other probe of the site. Task 1.
 2. **A form changed after its trial:** an old verdict never shows, and never unlocks the lines of the new form. Task 10.
-3. **Prometheus down, then a node repaired:** the node can go back to production, unless the probe nobody could check is the one that stopped it; an error already latched stays latched. Tasks 5 and 6.
+3. **Prometheus down, then a node repaired:** the node can go back to production, unless an error of the 7 days before it was taken out, or since, names the probe nobody could check; an error already latched stays latched. Tasks 5 and 6.
 4. **A query that ends in a comment, holds quotes, or answers a scalar** gives a right trial or a clear refusal, and lines that read back as typed. Tasks 1 and 8.
 5. **Names of 39 characters on 488 hosts** stay under Apache's 8190 bytes. Task 8.
 
@@ -237,7 +238,7 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
   - `normalize`: `exit_code: 3, error: false` is `ok: null, notChecked: true`, with its output. `exit_code: 3, error: true` is a failure. `exit_code: null, error: true` is a failure. A check that did not run is `ok: null, notChecked: false`.
   - A host `ok` in the summary with `not_checked: ['x']` in the list has `notChecked: ['x']`. A list where `not_checked` is no list of texts fails the read, as `failed` does (`src/live/reads.ts`). A probe that goes to not checked reads an open host again (`checks` in `src/live/index.ts`).
   - The tile: `10 of 11 passed, 1 not checked`, green. With one never run: `9 of 11 passed, 1 not checked`.
-  - `production`: ten passed and one not checked ends the probe step, whose line says "Node temperature was not checked"; the same with that probe in the host's last Error event leaves the step to do, with the spec's sentence; one failed and one not checked does not; all not checked does not; one never run does not.
+  - `production`: ten passed and one not checked ends the probe step, whose line says "Node temperature was not checked"; the same with that probe in the latched error, or in one from the seven days before the host was taken out, or since, leaves the step to do, with the spec's sentence; one failed and one not checked does not; all not checked does not; one never run does not.
   - `Probes`: the order failed, not checked, unknown, passed; the badges `1 failed` and `1 not checked` side by side; no `All passed`. `ProbesSummary` has the amber badge.
   - `checkLabel` upper-cases `gpu`, `cpu`, `bmc`, `ib` and `ssh`, wherever they are in the name.
 - [ ] **Step 2: Run** `./devctl run pnpm vitest run src/data src/pages/host`. Expected: FAIL.
@@ -250,7 +251,7 @@ export function AddProbePanel(props: { draft?: Partial<ProbeDraft>; onClose(): v
 **Interfaces:**
 - Produces:
   - `src/sim/promEval.ts`: `demoValues(w: World, query: string, t: number): Map<string, number[]>`, the values by host; throws `DemoQueryError` with the spec's sentence. It reads the series of `HOST_SERIES` and `GPU_SERIES`, alone or in `max by (host) (…)`, with matchers read as `coveredSelectors` reads a rule's
-  - `World.prometheusDown: boolean`, `stopPrometheus(w: World, down: boolean): void`
+  - `World.prometheusDownAt: number | null`, `stopPrometheus(w: World, down: boolean): void`
   - `SimHost.sup.notChecked: Record<string, string>`, the output by probe, beside `failed`
   - `Director.stopPrometheus(on: boolean)`, `DirectorState.prometheusDown`
   - `GROUP_CHECKS`: `fn_gpu` gets `check_prometheus@node_temperature`, the spec's second example, above 95. The query is one constant in `src/data/promql.ts`, which the panel's example uses too

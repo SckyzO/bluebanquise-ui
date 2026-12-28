@@ -98,3 +98,9 @@ export function coverageQuery(
 
 /** Every series of a host, for a link to Prometheus. */
 export const hostSeriesQuery = (host: string, rules: HostRules): string => union('', host, rules);
+
+/**
+ * The hottest sensor of each node, less the two chips that the production rules leave out
+ * (lab/config/rules/prod/hwmon.yml): what the demo's probe on a query compares.
+ */
+export const NODE_TEMPERATURE = `max by (host) (${HOST_SERIES.temperature}{chip!~"pci0000:00_0000:00:19_3|pci0000:00_0000:00:18_3"})`;
