@@ -123,7 +123,7 @@ BBUI does not store most states: it works them out from the inventory and from S
 
 - **The inventory wins.** A line written by hand moves the request too, approved or not. A line that comes back, after a `git revert` or a VIP that moved to an older copy, moves it back.
 - **Applied, Replaced, Refused and Withdrawn are final.** Without "Replaced", a request held at 60 of 64 by one host in maintenance would come back to `Waiting` the day a later one restores the old value.
-- **"Not read" is never "no line".** A reading that says why it could not read ("Sending") changes no state. The requests keep theirs, with the reason above the list.
+- **"Not read" is never "no line".** A reading that has a word in place of the probes ("Sending") changes no state. The requests keep theirs, with the reason above the list, and no new one can be sent.
 - **To redo:** `Do it again…` opens the panel on today's line. Sending it withdraws the old request. BBUI never merges two changes.
 - **One request at a time** for a probe of a group, until it is in the inventory: "Request #42 already changes this probe."
 - **Closing one:** its author has `Withdraw…`, an admin has `Refuse…`, each with a reason, until it is in the inventory.
@@ -245,7 +245,7 @@ A systemd timer runs `send` **every minute** (my call). A reading costs one `git
 | For each probe: its name, its arguments, and its line without the comment at its end | `ssh_check_fs_usage`, `/ 90` |
 | Where a comment stands between two probes, not its text | Shown as `# …` |
 | How many files it skipped, encrypted whole | `1` |
-| Or one word that says why it could not read | `git`, `two_files`, `not_set`, `not_found`, `template`, `encrypted`, `not_understood` |
+| Or one word in place of the probes | `git`, `two_files`, `not_set`, `not_found`, `template`, `encrypted`, `not_understood` |
 | The number of its format | `1` |
 
 Never the text of a comment, `on_fail`, `ssh`, `drift_check`, another variable, another file, the address of the repository, or a message of git.
@@ -278,7 +278,7 @@ Each server has the program, its timer and **its own token**. Both send, and BBU
 
 - Behind a VIP both read the same git, so they send the same commit. One can stop: after three minutes of silence it no longer counts, and nothing changes on screen.
 - After a push one reads the new commit before the other. While they differ, BBUI keeps the reading it was working on, until both send the same commit again. That reading is stored beside the last one of each server. So no state moves back and forth, and a server that comes back with an old commit moves nothing.
-- A server that sends a reason why it could not read, such as `git`, counts as silent, not as one that differs: a fault on one server stops nothing.
+- A server that sends `git` has read no commit: it counts as silent, not as one that differs, so a fault of git on one server stops nothing. The other words are what it found in a commit: they count as a good reading, and are compared like any other.
 - When they have differed for three minutes, or have never agreed, BBUI treats the inventory as unread: "mngt1 and mngt2 do not read the same inventory (3f2a91c and b71d0e4)." It does not choose: only git knows which one is late.
 - `accept` works on either server. The second one to accept the same request finds the line already there once it has pulled.
 
