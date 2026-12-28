@@ -60,9 +60,10 @@ const hiddenEdges = (tooltip: Locator) =>
     return hidden;
   });
 
-// The tooltip of a tile is wider and taller than what is left of the tile, and on a phone the card
-// ends just under it: nothing hides it, and the page does not scroll sideways for it.
-for (const width of [390, 768, 1024, 1440, 2560]) {
+// The tooltip of a tile is wider and taller than what is left of the tile, on a phone the card ends
+// just under it, and on a tablet no column is left on the right of the Power tile: nothing hides it,
+// and the page does not scroll sideways for it.
+for (const width of [390, 768, 1024, 1280, 1440, 1600, 1920, 2560]) {
   test(`at ${width} px, a tile's tooltip shows its thresholds in full`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/hosts/mg1');
@@ -72,10 +73,12 @@ for (const width of [390, 768, 1024, 1440, 2560]) {
         name: /^Temperature, /,
         rows: [/^Temperature\d+ °C$/, /^Warning75 °C$/, /^Critical85 °C$/],
       },
+      // No alert rule: a single line.
+      { name: /^Power \(BMC\), /, rows: [/^Power \(BMC\)\d+ W$/] },
     ]) {
       // The name is the drawing's: the tooltip is beside it, in the same wrapper.
       const chart = page.locator('.recharts-wrapper', { has: page.getByLabel(name) });
-      await expect(chart.locator('.recharts-reference-line')).toHaveCount(2);
+      await expect(chart.locator('.recharts-reference-line')).toHaveCount(rows.length - 1);
       // Room under the chart, so that only a card could hide the tooltip.
       await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       const { width: w, height: h } = (await chart.boundingBox())!;
@@ -83,8 +86,8 @@ for (const width of [390, 768, 1024, 1440, 2560]) {
       for (const at of [0.1, 0.9]) {
         await chart.hover({ position: { x: w * at, y: h / 2 } });
         await expect(tooltip.getByRole('listitem')).toHaveText(rows);
-        // Each row on one line: three of 18 px, 4 px apart, in a padding of 10 px.
-        expect((await tooltip.boundingBox())!.height).toBeLessThan(90);
+        // Each row on one line: 18 px each, 4 px apart, in a padding of 10 px.
+        expect((await tooltip.boundingBox())!.height).toBeLessThan(24 + 22 * rows.length);
         await expect.poll(() => hiddenEdges(tooltip)).toEqual([]);
         expect(await scrollWidths(page, width)).toEqual([]);
       }
