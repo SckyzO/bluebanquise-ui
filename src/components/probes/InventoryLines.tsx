@@ -127,7 +127,7 @@ export function InventoryLines({
   onCopy(done: boolean): void;
 }) {
   const notes = [
-    `Put ${newGroup ? "the probe's lines" : 'them'} in the file where your site already sets ${VARIABLE}. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone.`,
+    `Put ${newGroup ? "the probe's lines" : 'them'} in the file where your site already sets ${VARIABLE}, indented as that file is. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone.`,
     // Several groups may have the same note: it is given once.
     ...new Set(blocks.flatMap(({ piece }) => piece.note ?? [])),
     `Then apply the ${ROLE} role on the management host. Its probe daemon restarts, and a pass of every host starts at once.`,

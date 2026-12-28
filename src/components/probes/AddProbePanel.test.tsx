@@ -119,7 +119,7 @@ describe('a probe of the pack on a group', () => {
     expect(within(block('fn_compute')).queryByRole('button')).toBeNull();
     expect(panel()).toHaveTextContent('group_vars/all/bluebanquise_supervision.yml');
     expect(panel()).toHaveTextContent(
-      'Put them in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone.'
+      'Put them in the file where your site already sets bluebanquise_supervision_checks, indented as that file is. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone.'
     );
     expect(panel()).toHaveTextContent(
       'Then apply the bluebanquise_supervision role on the management host. Its probe daemon restarts, and a pass of every host starts at once.'
@@ -432,7 +432,7 @@ describe('a probe of the pack on some hosts', () => {
     expect(panel()).toHaveTextContent('Remove the group from cluster/groups too.');
     // The lines of the group go in another file.
     expect(panel()).toHaveTextContent(
-      "Put the probe's lines in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone."
+      "Put the probe's lines in the file where your site already sets bluebanquise_supervision_checks, indented as that file is. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone."
     );
     expect(panel()).not.toHaveTextContent('Put them in the file');
   });

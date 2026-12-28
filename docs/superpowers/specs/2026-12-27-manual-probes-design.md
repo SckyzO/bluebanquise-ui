@@ -159,7 +159,7 @@ Until then, and where Supervision cannot test: "This site's Supervision cannot r
 
 ### 4. Add it to the inventory
 
-The lines to add, marked among those that say where they go. The block is titled `group_vars/all/bluebanquise_supervision.yml`, the usual place, and under it: "Put them in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone." For some hosts, whose group goes in another file, it starts "Put the probe's lines in the file".
+The lines to add, marked among those that say where they go. The block is titled `group_vars/all/bluebanquise_supervision.yml`, the usual place, and under it: "Put them in the file where your site already sets bluebanquise_supervision_checks, indented as that file is. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone." For some hosts, whose group goes in another file, it starts "Put the probe's lines in the file".
 
 ```yaml
 bluebanquise_supervision_checks:
