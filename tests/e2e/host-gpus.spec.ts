@@ -42,6 +42,15 @@ test("g042's GPUs section: four rows, a total, six charts, the threshold on the 
   await expect(panel.getByRole('row').filter({ hasText: /^GPU \d/ })).toHaveCount(4);
   await expect(panel.getByRole('row').filter({ hasText: /^4 GPUs/ })).toHaveCount(1);
   await expect(panel.locator('tr[data-trouble]')).toHaveCount(0);
+  // As high as the rows of the other tables, with the Density of Customize.
+  const heights = await panel
+    .getByRole('row')
+    .filter({ hasText: /^GPU \d/ })
+    .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+  for (const height of heights) {
+    expect(height).toBeGreaterThanOrEqual(48);
+    expect(height).toBeLessThanOrEqual(51);
+  }
   for (const key of KEYS) {
     const card = page.locator(`[data-gpu-metric="${key}"]`);
     await expect(card, key).toBeVisible();

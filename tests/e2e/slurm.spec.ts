@@ -32,7 +32,8 @@ test('drain c[001-004] "disk swap" lists 4 nodes as "[jdoe] disk swap"', async (
 
   await expect(listed).toHaveCount(4);
   // Each one says when Slurm set the reason, none shows the dash of an unknown date.
-  await expect(listed.getByRole('cell', { name: '—' })).toHaveCount(0);
+  await expect(listed.locator('time')).toHaveCount(4);
+  await expect(listed.getByRole('cell', { name: 'unknown' })).toHaveCount(0);
   for (const node of ['c001', 'c002', 'c003', 'c004']) {
     await expect(
       listed.filter({ has: page.getByRole('cell', { name: node, exact: true }) })
@@ -58,4 +59,81 @@ test.describe('partitions table at 1 440 px', () => {
     expect(box!.client).toBeGreaterThan(0);
     expect(box!.scroll - box!.client).toBeLessThanOrEqual(0);
   });
+});
+
+// A row of one line, whatever is in it: a badge, a bar, an avatar or a button. The last one has no
+// line under it.
+test.describe('the rows of the tables', () => {
+  const TABLES = [
+    'Partitions by node state',
+    'Out of production in Slurm',
+    'Running jobs',
+    'Slurm drains and resumes',
+  ];
+
+  // The bars and the headers of Partitions need more than a 1280 px window has.
+  for (const [width, url, names] of [
+    [1280, '/slurm', ['Out of production in Slurm', 'Running jobs', 'Slurm drains and resumes']],
+    [1440, '/slurm', TABLES],
+    [1440, '/hosts/c004/jobs', ['Jobs on this host']],
+  ] as const) {
+    test(`have room for every column of ${url} at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(url);
+      for (const name of names) {
+        const table = page.getByRole('table', { name });
+        await expect(table).toBeVisible();
+        const over = await table.evaluate((t) => {
+          const box = t.parentElement!;
+          return { by: box.scrollWidth - box.clientWidth, width: box.clientWidth };
+        });
+        expect(over.width, name).toBeGreaterThan(0);
+        expect(over.by, name).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+
+  for (const width of [1440, 2560]) {
+    test(`are as high in the four tables at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1440 });
+      for (const name of TABLES) {
+        const rows = page.getByRole('table', { name }).locator('tbody tr');
+        await expect(rows.first()).toBeVisible();
+        const heights = await rows.evaluateAll((all) =>
+          all.map((row) => row.getBoundingClientRect().height)
+        );
+        for (const height of heights) {
+          expect(height, name).toBeGreaterThanOrEqual(48);
+          expect(height, name).toBeLessThanOrEqual(51);
+        }
+      }
+    });
+  }
+
+  test('are cards of two lines on a phone, with nothing past the edge', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const name of TABLES) {
+      const cards = page.getByRole('list', { name }).locator('li[data-row-key]');
+      await expect(cards.first()).toBeVisible();
+      for (const card of await cards.evaluateAll((all) =>
+        all.map((li) => ({
+          height: li.getBoundingClientRect().height,
+          over: li.scrollWidth - li.clientWidth,
+        }))
+      )) {
+        expect(card.height, name).toBeGreaterThanOrEqual(60);
+        expect(card.height, name).toBeLessThanOrEqual(76);
+        expect(card.over, name).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+});
+
+test('the nodes of a job open the list of them', async ({ page }) => {
+  const table = page.getByRole('table', { name: 'Running jobs' });
+  const nodes = table.getByRole('link', { name: /\[/ }).first();
+  const set = await nodes.innerText();
+  await nodes.click();
+  await expect(page).toHaveURL(/\/hosts\?nodes=/);
+  await expect(page.getByText(`Nodes ${set}`)).toBeVisible();
 });

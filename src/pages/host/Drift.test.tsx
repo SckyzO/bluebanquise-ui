@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { hostFixture } from '../../data/fixtures/hosts';
 import type { HostDetail, ProbeResult, ReadState } from '../../data/model';
+import { setWindowWidth } from '../../test-window';
 import { Drift } from './Drift';
 
 const supervision = (drift?: Partial<ProbeResult>): NonNullable<HostDetail['supervision']> => ({
@@ -45,6 +46,18 @@ describe('Drift', () => {
     expect(screen.getByText('kernel differs')).toBeInTheDocument();
     expect(screen.getByText('GPU 3 missing')).toBeInTheDocument();
     expect(screen.getAllByText('Differs')).toHaveLength(2);
+  });
+
+  it('gives a finding one line on a phone, cut before its status', () => {
+    setWindowWidth(390);
+    const output = 'kernel: 6.12.0 on the host, 6.14.2 in the inventory';
+    render(<Drift host={HOST} read={READ} supervision={supervision({ ok: false, output })} />);
+    const card = within(screen.getByRole('list')).getByRole('listitem');
+    const finding = within(card).getByTitle(output);
+    expect(finding).toHaveClass('truncate');
+    // The status is beside it, and there is no second line.
+    expect(finding.nextElementSibling).toHaveTextContent(/^Differs$/);
+    expect(card).toHaveTextContent(new RegExp(`^${output.replaceAll('.', '\\.')}\\s*Differs$`));
   });
 
   it.each([
