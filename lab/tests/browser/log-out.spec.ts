@@ -69,6 +69,8 @@ test('Log out says that it is under way until the server answers', async ({ page
   request.answer();
   await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeFocused();
   await expect(line).toHaveCount(0);
+  // Again at the end: the poll stops at the first request, before a second could come.
+  expect(request.asked()).toBe(1);
 });
 
 test.describe('Log out while a note has no answer', () => {
