@@ -291,11 +291,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       publish();
       return at;
     },
-    async reportFirstSeen(at, keys) {
+    async reportFirstSeen(at, keys, ended) {
       // A viewer's report changes nothing here; the store would refuse it.
       if (identity.role === 'viewer') return;
       const revision = world.bbui.revision;
-      simStore(world, identity).reportFirstSeen(at, keys);
+      simStore(world, identity).reportFirstSeen(at, keys, ended);
       // A key kept as it was changes nothing the board shows.
       if (world.bbui.revision !== revision) publish();
     },

@@ -280,7 +280,8 @@ describe('createServerStore on a SQLite file', () => {
       const many = await statementsOf(() => write(nodes(400).slice(1)));
       expect([name, many.length]).toEqual([name, one.length]);
     }
-    const report = (keys: string[]) => statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys));
+    const report = (keys: string[]) =>
+      statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys, []));
     const one = await report(keys(1, 'one'));
     expect((await report(keys(5000, 'many'))).length).toBe(one.length);
     // The same set again, as every open page sends it.
@@ -290,7 +291,7 @@ describe('createServerStore on a SQLite file', () => {
 
   it('caps the values of a statement', async () => {
     const keys = nodes(35_000);
-    const statements = await statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys));
+    const statements = await statementsOf(() => store.reportFirstSeen(JDOE, NOW, keys, []));
     expect(Math.max(...statements.map((params) => params.length))).toBeLessThan(32_766);
     expect(await count('first_seen')).toBe(35_000);
   });
@@ -313,7 +314,7 @@ describe('createServerStore on a SQLite file', () => {
       ['invalid', store.recordAction(JDOE, { hosts: ['c001'], action: ' ', text: '' })],
       ['unknown', store.claim(JDOE, ['c001', 'nope'], false)],
       ['conflict', store.release(JDOE, ['c002'])],
-      ['invalid', store.reportFirstSeen(JDOE, NaN, ['c001|down'])],
+      ['invalid', store.reportFirstSeen(JDOE, NaN, ['c001|down'], [])],
       ['invalid', store.markRead(caller(' '))],
     ];
     for (const [kind, writing] of refusals) expect(await failure(writing)).toMatchObject({ kind });
@@ -409,10 +410,10 @@ describe('createServerStore on a SQLite file', () => {
 
   it('forgets a signal that no page sent for a day, and moves the revision when one comes or goes', async () => {
     const seen = async () => (await store.board(JDOE, TODAY)).first_seen;
-    await store.reportFirstSeen(JDOE, NOW - HOUR, ['c001|down', 'c002|down']);
+    await store.reportFirstSeen(JDOE, NOW - HOUR, ['c001|down', 'c002|down'], []);
     expect(await store.revision()).toBe(1);
     clock = NOW + DAY / 2;
-    await store.reportFirstSeen(JDOE, clock, ['c001|down']);
+    await store.reportFirstSeen(JDOE, clock, ['c001|down'], []);
     // Sent again: it keeps its time.
     expect(await store.revision()).toBe(1);
     expect(await seen()).toEqual({
@@ -420,7 +421,7 @@ describe('createServerStore on a SQLite file', () => {
       'c002|down': iso(NOW - HOUR),
     });
     clock = NOW + DAY;
-    await store.reportFirstSeen(JDOE, clock, ['c001|down']);
+    await store.reportFirstSeen(JDOE, clock, ['c001|down'], []);
     expect(await store.revision()).toBe(2);
     expect(await seen()).toEqual({ 'c001|down': iso(NOW - HOUR) });
   });
@@ -428,9 +429,14 @@ describe('createServerStore on a SQLite file', () => {
   it('a key that is not well-formed text is new once', async () => {
     // Half of a surrogate pair, as a pack may send a byte it could not read: the database changes it.
     const keys = ['c001|fan \udce9', 'c001|fan \udce8'];
-    await store.reportFirstSeen(JDOE, NOW, keys);
-    await store.reportFirstSeen(JDOE, NOW, keys);
+    await store.reportFirstSeen(JDOE, NOW, keys, []);
+    await store.reportFirstSeen(JDOE, NOW, keys, []);
     expect(await store.revision()).toBe(1);
+    // And it ends as the database has it.
+    const ended = keys.map((key) => ({ key, at: NOW + 1 }));
+    clock = NOW + 1;
+    await store.reportFirstSeen(JDOE, clock, [], ended);
+    expect((await store.board(JDOE, TODAY)).first_seen).toEqual({});
   });
 
   it('removes a text though the packs are down, or the node has left them', async () => {

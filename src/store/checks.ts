@@ -16,6 +16,7 @@ import {
 } from '../data/validate';
 import type { BbuiLogbookPost } from '../data/wire';
 import { StoreError } from './errors';
+import type { EndedKey } from './firstSeen';
 import { PLAN_USER, type StorePlan } from './plans';
 
 /** Throws `<what> needs a user.` for a blank user. */
@@ -127,10 +128,23 @@ export function checkFirstSeen(at: number, keys: readonly string[], now: number)
   if (!isTime(at)) {
     throw new StoreError('invalid', 'The time a signal was first seen is not a valid time.');
   }
+  needStorable(keys);
+  return Math.min(at, now);
+}
+
+/** The same checks of the keys that ended. Gives them with the times to keep, `now` at most. */
+export function checkEnded(ended: readonly EndedKey[], now: number): EndedKey[] {
+  if (!ended.every(({ at }) => isTime(at))) {
+    throw new StoreError('invalid', 'The time a signal ended is not a valid time.');
+  }
+  needStorable(ended.map(({ key }) => key));
+  return ended.map(({ key, at }) => ({ key, at: Math.min(at, now) }));
+}
+
+function needStorable(keys: readonly string[]): void {
   if (keys.some((key) => key.includes('\0'))) {
     throw new StoreError('invalid', 'The key of a signal cannot hold a null character.');
   }
-  return Math.min(at, now);
 }
 
 /** A claim's checks: every host known, then a user. No host is nothing to take, not a refusal. */

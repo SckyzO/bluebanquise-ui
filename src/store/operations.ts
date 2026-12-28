@@ -13,6 +13,7 @@ import type {
   BbuiRecords,
   BbuiThread,
 } from '../data/wire';
+import type { EndedKey } from './firstSeen';
 
 /** An answer given at once, as the simulated store does, or promised, as over HTTP. */
 export type Awaitable<T> = T | Promise<T>;
@@ -54,8 +55,8 @@ export interface StoreOperations {
   release(hosts: string[]): Awaitable<void>;
   /** `PUT /api/v1/me/last-visit`: the user's last visit is now; gives its time, ms. */
   markRead(): Awaitable<number>;
-  /** `PUT /api/v1/first-seen`: a time later than now is now. */
-  reportFirstSeen(at: number, keys: string[]): Awaitable<void>;
+  /** `PUT /api/v1/first-seen`: a time later than now is now. The store forgets the `ended` keys. */
+  reportFirstSeen(at: number, keys: string[], ended?: EndedKey[]): Awaitable<void>;
 }
 
 /** The operations on the plans and the silence links, as `StoreOperations`: refused to a viewer. */

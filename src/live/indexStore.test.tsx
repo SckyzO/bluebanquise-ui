@@ -676,6 +676,18 @@ describe('the first-seen report', () => {
     for (const site of sites) expect(times(site, FIRST_SEEN)).toBe(0);
   });
 
+  it('takes the keys that ended to the store', async () => {
+    const site = await openedBy('operator');
+    const { store } = site.source;
+    const seen = () => site.snapshot().board.firstSeen.has('c017|k');
+    await store.reportFirstSeen(Date.now() - MINUTE, ['c017|k']);
+    await play(MINUTE);
+    expect(seen()).toBe(true);
+    await store.reportFirstSeen(Date.now(), [], [{ key: 'c017|k', at: Date.now() }]);
+    await play(MINUTE);
+    expect(seen()).toBe(false);
+  });
+
   it('is never sent for a viewer', async () => {
     const site = await openedBy('viewer');
     report(site, 'viewer');

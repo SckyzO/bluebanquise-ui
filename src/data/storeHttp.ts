@@ -51,15 +51,18 @@ const number = (value: number) => (Number.isFinite(value) ? value : String(value
 
 const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
-function keysToSend(keys: string[]): string[] {
-  const sent: string[] = [];
-  let bytes = 0;
-  for (const key of keys) {
-    if (!isFirstSeenKey(key)) continue;
+/** An ended key as the body writes it. */
+type WireEnded = { key: string; at: string };
+
+/** The keys to send of a list, `room` being the bytes that its body has left. */
+function keysToSend<T extends string | WireEnded>(list: T[], room: { bytes: number }): T[] {
+  const sent: T[] = [];
+  for (const one of list) {
+    if (!isFirstSeenKey(typeof one === 'string' ? one : one.key)) continue;
     // As the body writes it, with its comma.
-    bytes += bytesOf(JSON.stringify(key)) + 1;
-    if (sent.length === FIRST_SEEN_MAX_KEYS || bytes > MAX_KEYS_BYTES) break;
-    sent.push(key);
+    room.bytes -= bytesOf(JSON.stringify(one)) + 1;
+    if (sent.length === FIRST_SEEN_MAX_KEYS || room.bytes < 0) break;
+    sent.push(one);
   }
   return sent;
 }
@@ -251,7 +254,17 @@ export function createStoreHttp(send: Send): StoreHttp {
         return at;
       }),
 
-    reportFirstSeen: (at, keys) =>
-      done('PUT', 'first-seen', { at: time(at), keys: keysToSend(keys) }),
+    reportFirstSeen(at, keys, ended = []) {
+      const room = { bytes: MAX_KEYS_BYTES };
+      return done('PUT', 'first-seen', {
+        at: time(at),
+        // First: a key shown that is left out loses its time, one that ended goes with the next report.
+        keys: keysToSend(keys, room),
+        ended: keysToSend(
+          ended.map((one) => ({ key: one.key, at: time(one.at) })),
+          room
+        ),
+      });
+    },
   };
 }

@@ -90,9 +90,12 @@ export function standInStore() {
           return say(204);
         case 'PUT me/last-visit':
           return say(200, { last_visit: new Date(store.markRead()).toISOString() });
-        case 'PUT first-seen':
-          store.reportFirstSeen(time(body.at!), body.keys!);
+        case 'PUT first-seen': {
+          const over = body.ended as { key: string; at: string }[] | undefined;
+          const ended = over?.map(({ key, at }) => ({ key, at: time(at) }));
+          store.reportFirstSeen(time(body.at!), body.keys!, ended);
           return say(204);
+        }
         default:
           return undefined;
       }

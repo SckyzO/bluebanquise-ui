@@ -648,8 +648,14 @@ describe('the writes', () => {
   });
 
   it('PUT /first-seen, with no line', async () => {
+    const body = { ...FIRST_SEEN, ended: [{ key: 'c002|down', at: AT }] };
+    expect(await call('PUT /first-seen', { body })).toEqual({ status: 204 });
+    // A page opened before an upgrade sends no `ended`.
     expect(await call('PUT /first-seen', { body: FIRST_SEEN })).toEqual({ status: 204 });
-    expect(store.reportFirstSeen.mock.calls).toEqual([[JDOE, NOW, ['c001|down']]]);
+    expect(store.reportFirstSeen.mock.calls).toEqual([
+      [JDOE, NOW, ['c001|down'], [{ key: 'c002|down', at: NOW }]],
+      [JDOE, NOW, ['c001|down'], []],
+    ]);
   });
 });
 
@@ -793,6 +799,32 @@ describe('a body', () => {
     expect(await report(['ok', '漢'.repeat(1000)])).toEqual(tooLong);
     expect(await report(['ok', 3])).toEqual(invalid('"keys" must be a list of strings.'));
     expect(store.reportFirstSeen).toHaveBeenCalledTimes(2);
+  });
+
+  it('has as many keys that ended at most, each with its time', async () => {
+    const report = (ended: unknown) =>
+      call('PUT /first-seen', { body: { at: AT, keys: [], ended } });
+    const keys = Array.from({ length: 5001 }, (_, index) => ({ key: `c${index}|down`, at: AT }));
+    expect((await report(keys.slice(1))).status).toBe(204);
+    expect(await report(keys)).toEqual(
+      invalid('A report has at most 5000 keys: this one has 5001.')
+    );
+    expect(await report([{ key: 'x'.repeat(1001), at: AT }])).toEqual(
+      invalid('A key is at most 1000 characters and 2000 bytes in UTF-8.')
+    );
+    for (const wrong of [
+      'c001|down',
+      ['c001|down'],
+      [null],
+      [{ key: 'k' }],
+      [{ key: 3, at: AT }],
+    ]) {
+      expect(await report(wrong)).toEqual(
+        invalid('"ended" must be a list of {"key", "at"}, two strings.')
+      );
+    }
+    expect(await report([{ key: 'k', at: 'yesterday' }])).toMatchObject({ status: 400 });
+    expect(store.reportFirstSeen).toHaveBeenCalledTimes(1);
   });
 });
 

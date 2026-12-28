@@ -243,7 +243,7 @@ export function createLiveStore({
       release: (hosts) => write(() => writes.release(hosts)),
       markRead: () => write(() => writes.markRead()),
       // The screens show these signals already: the next board brings their times.
-      reportFirstSeen: async (at, keys) => reports.reportFirstSeen(at, keys),
+      reportFirstSeen: async (at, keys, ended) => reports.reportFirstSeen(at, keys, ended),
       addLogbookEntry: (host, entry) => write(() => writes.addLogbookEntry(host, entry)),
       removeText: (id, reason) => write(() => writes.removeText(id, reason)),
       plan: refuseWrite,
