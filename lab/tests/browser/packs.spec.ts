@@ -2,7 +2,23 @@ import { expect, test, type Page } from '@playwright/test';
 import { ownReason } from '../../../src/data/normalize/slurmNodes';
 import { isDrainSilent, slurmOf } from '../../../src/data/normalize/summaries';
 import type { FederatorHosts, SlurmHosts, SupervisionHosts } from '../../../src/data/wire';
-import { AKIM, drain, JDOE, propose, read, resume, unnamedNodes } from './helpers';
+import {
+  AKIM,
+  cellOfNow,
+  drain,
+  drawnJobs,
+  endMaintenance,
+  JDOE,
+  openEveryPage,
+  propose,
+  read,
+  resume,
+  rowsOfNow,
+  saidOf,
+  slurmJobs,
+  startMaintenance,
+  unnamedNodes,
+} from './helpers';
 
 // What a live site shows of the packs and the federator, against what the lab's answer.
 
@@ -86,6 +102,32 @@ test.describe('an operator', () => {
     }
   });
 
+  test('sees the jobs that slurmrestd gives, those that run and those that wait', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto('slurm');
+    const panel = page.getByRole('region', { name: 'Jobs', exact: true });
+    // slurmrestd is read at each try: a job starts or ends every few seconds. The relay keeps an
+    // answer 15 s, so the page, which reads every 30 s, and the test then have the same one.
+    for (const [state, view] of [
+      ['running', 'Running'],
+      ['pending', 'Pending'],
+    ] as const) {
+      await panel.getByRole('radio', { name: view }).click();
+      const table = panel.getByRole('table', { name: `${view} jobs` });
+      await expect(async () => {
+        const jobs = await slurmJobs();
+        expect(jobs[state].length).toBeGreaterThan(0);
+        expect(await panel.innerText()).toContain(
+          `${jobs.running.length} running and ${jobs.pending.length} pending, from slurmrestd`
+        );
+        // The first page of the table, 10 jobs, in the order of slurmrestd.
+        expect(await drawnJobs(table)).toEqual(saidOf(jobs[state].slice(0, 10)));
+      }).toPass({ timeout: 75_000 });
+    }
+  });
+
   // The setting `slurm.timeZone` is what makes the age right: in a browser in UTC, the zone of the
   // lab's Slurm, the test would pass without it.
   test.describe('far from the zone of Slurm', () => {
@@ -131,8 +173,38 @@ test.describe('an operator', () => {
   });
 
   test.describe('on the packs of today', () => {
+    /** The host in maintenance, from before it is sent: its answer may be lost. */
+    let held: string | null = null;
     // The tests share one site.
-    test.afterEach(() => propose(true));
+    test.afterEach(async () => {
+      try {
+        if (held !== null) await endMaintenance(held);
+      } finally {
+        held = null;
+        await propose(true);
+      }
+    });
+
+    test('has every page, and who put a host in maintenance on Now', async ({ page }) => {
+      test.setTimeout(120_000);
+      await propose(false);
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(String(error)));
+      await page.goto('');
+      await openEveryPage(page);
+
+      const host = 'c017';
+      const reason = `held on the packs of today ${Date.now()}`;
+      held = host;
+      await startMaintenance(host, reason);
+      await page.goto(`operations?q=${host}`);
+      await expect(rowsOfNow(page)).toHaveCount(1);
+      // The summary that names the host is read every 30 s.
+      await expect(await cellOfNow(page, 'Stage')).toHaveText('Maintenance', { timeout: 45_000 });
+      await expect(await cellOfNow(page, 'What')).toContainText(reason);
+      await expect(await cellOfNow(page, 'Who')).toHaveText(/started by jdoe$/);
+      expect(errors).toEqual([]);
+    });
 
     test('has no group tab and no rack, and no error', async ({ page }) => {
       await widen(page);

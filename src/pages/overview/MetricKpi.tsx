@@ -72,7 +72,7 @@ export function MetricKpi({
   kpi: KpiKey;
   tile: Tile;
   unit: string;
-  sub: string;
+  sub: ReactNode;
 }) {
   return (
     <KpiCard

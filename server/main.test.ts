@@ -684,7 +684,7 @@ describe('main in live mode', () => {
     const tool = createHttpServer((req, res) => {
       const { 'x-slurm-user-name': user, 'x-slurm-user-token': token } = req.headers;
       asked.push([req.url, user?.toString(), token?.toString()]);
-      res.setHeader('Content-Type', 'application/json').end('{}');
+      res.setHeader('Content-Type', 'application/json').end('{"jobs":[]}');
     });
     await new Promise<void>((ready) => tool.listen(0, '127.0.0.1', ready));
     const url = `http://127.0.0.1:${(tool.address() as AddressInfo).port}`;

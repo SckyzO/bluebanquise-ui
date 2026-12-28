@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
+import { useHasTool } from '../../app/site';
 import {
   formatPickerDay,
   formatWhen,
@@ -28,7 +29,7 @@ import type { Alert, Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { inMaintenance } from '../../data/production';
 import { SILENCE_UNTIL_MAINTENANCE_MS, hostMatcher } from '../../data/silences';
-import { useSnapshot, useSource } from '../../data/source';
+import { selectSnapshot, useSnapshot, useSource } from '../../data/source';
 import { HOUR, validateReason } from '../../data/validate';
 import { SILENCE_ASK } from '../actionAsks';
 import { useFormWrite } from '../useStoreWrite';
@@ -53,10 +54,6 @@ const NO_TIME = 'Enter a date and a time.';
 /** The scope of every alert of the nodes: no alert name. */
 const EVERY = '';
 
-const selectHosts = (s: Snapshot) => s.hosts;
-const selectJobs = (s: Snapshot) => s.jobs;
-const selectAlerts = (s: Snapshot) => s.alerts;
-const selectSilences = (s: Snapshot) => s.silences;
 const selectNow = (s: Snapshot) => s.now;
 
 /** "Silence HostHighTemperature on 4 nodes", "Silence every alert of c145". */
@@ -243,11 +240,9 @@ export function SilenceDialog({
   const send = useNodeAction();
   const createButton = useRef<HTMLButtonElement>(null);
   const { sending, storeWrite } = useFormWrite(createButton);
-  const inventory = useSnapshot(selectHosts);
-  const jobs = useSnapshot(selectJobs);
-  const alerts = useSnapshot(selectAlerts);
-  const silences = useSnapshot(selectSilences);
-  const now = useSnapshot(selectNow);
+  const snapshot = useSnapshot(selectSnapshot);
+  const hasSlurmrestd = useHasTool('slurmrestd');
+  const { hosts: inventory, alerts, now } = snapshot;
   const { hostDown } = useConfig().alerts;
   const timeZone = useTimeZone();
   const commentField = useRef<HTMLInputElement>(null);
@@ -313,7 +308,7 @@ export function SilenceDialog({
   const lines = impactOf(
     'silence',
     hosts,
-    { hosts: inventory, jobs, alerts, silences },
+    { ...snapshot, hasSlurmrestd },
     scopeName === null ? null : { alertname: scopeName, hostDown }
   );
   const where = hosts.length === 1 ? 'this node' : 'these nodes';

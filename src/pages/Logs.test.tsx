@@ -11,7 +11,7 @@ import { ConfigContext, DEFAULT_CONFIG, LIVE_DEFAULTS, type Config } from '../co
 import { CAN_ALL } from '../data/fixtures/can';
 import { DataSourceProvider, type DataSource } from '../data/source';
 import { compileLogQuery, type LogQuery } from '../data/logQuery';
-import type { LogLine, Snapshot } from '../data/model';
+import type { LogLine, ReadFailure, Snapshot } from '../data/model';
 import { filterInput } from '../app/shortcuts';
 import { createSimulatorSource } from '../sim';
 import type { Director } from '../sim/director';
@@ -77,6 +77,13 @@ function controlled(initial: LogLine[] = []) {
     fail: (message: string | null) =>
       act(() => {
         for (const { on } of tails) on.onError(message);
+      }),
+    /** How the read of the packs' actions, by which the banner judges Loki, last failed. */
+    actionsFail: (failure: ReadFailure | null) =>
+      act(() => {
+        const audit = { ...snapshot.reads.audit, failure };
+        snapshot = { ...snapshot, reads: { ...snapshot.reads, audit } };
+        listeners.forEach((l) => l());
       }),
     /** Moves the clock of the snapshot on, with no new line. */
     advance: (ms: number) =>
@@ -375,6 +382,35 @@ describe('the logs page', () => {
     c.fail(null);
     expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
     expect(status()).toHaveTextContent('Following');
+  });
+
+  it('does not say that it follows while the banner says that Loki does not answer', async () => {
+    const c = controlled([line(1)]);
+    await renderLogs(c.source);
+    const FOLLOWING = 'Following: new lines come in as Loki gets them.';
+    const down = {
+      kind: 'down' as const,
+      message: 'Loki does not answer.',
+      since: NOW,
+      refusedLogin: false,
+    };
+    // One silence may be an accident: the banner waits for the second.
+    c.actionsFail({ ...down, count: 1 });
+    expect(status()).toHaveTextContent(FOLLOWING);
+    c.actionsFail({ ...down, count: 2 });
+    expect(status()).toHaveTextContent('1 newest line of the ');
+    expect(status()).not.toHaveTextContent('Following');
+    c.actionsFail(null);
+    expect(status()).toHaveTextContent(FOLLOWING);
+    // Paused, the count may be too low for the same reason.
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(status()).toHaveTextContent('Stopped, 0 new lines since.');
+    c.actionsFail({ ...down, count: 2 });
+    expect(status()).toHaveTextContent('Stopped, there may be new lines since.');
+    c.feed([line(2)]);
+    expect(status()).toHaveTextContent('Stopped, at least 1 new line since.');
+    c.actionsFail(null);
+    expect(status()).toHaveTextContent('Stopped, 1 new line since.');
   });
 
   it('measures how far back the lines go against the window of a query asked again', async () => {

@@ -7,6 +7,7 @@ import hosts from '../live/fixtures/hosts.json';
 import slurmHosts from '../live/fixtures/slurm-hosts.json';
 import {
   absent,
+  BATCH_JOBS,
   down,
   hang,
   HOSTS,
@@ -25,6 +26,7 @@ import {
   flat,
   forbidden,
   openLive,
+  OUTAGE,
   OUTAGE_TIMEOUT,
   pass,
   PROMETHEUS_DOWN,
@@ -129,7 +131,58 @@ describe.each([
     expect(panel('Jobs')).toHaveTextContent(
       'Not configuredThis card needs slurmrestd, which is not configured on this site.'
     );
+    expect(tile('Jobs')).toHaveTextContent(/^JobsNot configured$/);
+    expect(tileCells()).toHaveLength(5);
   });
+
+  it('counts no job until slurmrestd has answered, and says why', OUTAGE, async () => {
+    const { answers } = await open({ [BATCH_JOBS]: down });
+    const expectNoJobs = (why: string) => {
+      expect(tile('Jobs')).toHaveTextContent(`JobsNo data yet${why}`);
+      expect(panel('Jobs')).toHaveTextContent(`JobsNo data yet${why}`);
+      expect(within(panel('Jobs')).queryByRole('table')).toBeNull();
+      expect(main()).not.toHaveTextContent(/No running job|\d running|\d pending/);
+    };
+    expectNoJobs('No answer yet from slurmrestd.');
+    await pass(31 * SECOND);
+    expectNoJobs('The tool does not answer');
+    answers[BATCH_JOBS] = () => json({ jobs: [] });
+    await pass(30 * SECOND);
+    expect(tile('Jobs')).toHaveTextContent('Jobs0 running0 pending');
+    expect(panel('Jobs')).toHaveTextContent('No running jobSlurm runs no job right now.');
+  });
+
+  it('says that slurmrestd refuses its jobs, when it never gave them', async () => {
+    await open({ [BATCH_JOBS]: forbidden });
+    const WHY = 'No data yetYour account cannot read slurmrestd.';
+    expect(tile('Jobs')).toHaveTextContent(WHY);
+    expect(panel('Jobs')).toHaveTextContent(WHY);
+    expect(main()).not.toHaveTextContent('Could not refresh');
+  });
+
+  it('keeps the jobs once slurmrestd refuses them, and says that they are old', async () => {
+    const { answers } = await open();
+    answers[BATCH_JOBS] = forbidden;
+    await pass(31 * SECOND);
+    expect(
+      screen.getByText('Could not refresh: Your account cannot read slurmrestd.')
+    ).toBeVisible();
+    expect(panel('Jobs')).toHaveTextContent('train_llm');
+    expect(tile('Jobs')).toHaveTextContent('Jobs1 running2 pending');
+  });
+
+  it(
+    'keeps the jobs of a slurmrestd that goes silent, which the banner names',
+    OUTAGE,
+    async () => {
+      const { answers } = await open();
+      answers[BATCH_JOBS] = down;
+      await pass(2 * MINUTE);
+      expect(screen.getByRole('alert')).toHaveTextContent('slurmrestd has not answered');
+      expect(main()).not.toHaveTextContent('Could not refresh');
+      expect(panel('Jobs')).toHaveTextContent('train_llm');
+    }
+  );
 
   it(
     'does not call its data stale on the return to a hidden tab, until Slurm is asked',
@@ -149,7 +202,7 @@ describe.each([
     OUTAGE_TIMEOUT
   );
 
-  it('draws the nodes, the figures and the last actions, and no job', async () => {
+  it('draws the nodes, the figures, the last actions and the jobs', async () => {
     const { asked } = await open();
     expect(description()).toBe(PARTITIONS);
     expect(tile('In production')).toHaveTextContent(
@@ -165,12 +218,11 @@ describe.each([
       within(panel('Partitions')).getAllByRole('region', { name: /^Partition / })
     ).toHaveLength(4);
     expect(panel('Last Slurm actions')).toHaveTextContent('c[211-212]');
-    expect(panel('Jobs')).toHaveTextContent(
-      'Not connected yetThis card needs slurmrestd. It comes with a next version.'
-    );
-    // Neither the Jobs tile, nor a hole in its place, nor anything that acts.
-    expect(within(main()).getAllByText('Jobs')).toHaveLength(1);
-    expect(tileCells()).toHaveLength(4);
+    expect(panel('Jobs')).toHaveTextContent('1 running and 2 pending, from slurmrestd');
+    expect(panel('Jobs')).toHaveTextContent('train_llm');
+    expect(tile('Jobs')).toHaveTextContent('Jobs1 running2 pending');
+    expect(tileCells()).toHaveLength(5);
+    // Nothing that acts.
     expect(screen.queryByRole('button', { name: /^(Drain|Resume.*)$/ })).toBeNull();
     expect(screen.queryByLabelText('Nodes')).toBeNull();
     expect(asked).toContain(SLURM_HOSTS);
@@ -245,13 +297,17 @@ describe.each([
   it.each([
     ['refuses', forbidden, 'Your account cannot read Slurm.'],
     ['is down', down, 'The tool does not answer'],
-  ])('gives no node once a restarted pack names none and its list %s', async (_, answer, why) => {
-    const { answers } = await open();
-    Object.assign(answers, { [SUMMARIES.slurm]: EMPTY_SUMMARY, [SLURM_HOSTS]: answer });
-    await pass(3 * MINUTE);
-    expectNoNodes(why);
-    expect(main()).not.toHaveTextContent('Not a Slurm node');
-  });
+  ])(
+    'gives no node once a restarted pack names none and its list %s',
+    OUTAGE,
+    async (_, answer, why) => {
+      const { answers } = await open();
+      Object.assign(answers, { [SUMMARIES.slurm]: EMPTY_SUMMARY, [SLURM_HOSTS]: answer });
+      await pass(3 * MINUTE);
+      expectNoNodes(why);
+      expect(main()).not.toHaveTextContent('Not a Slurm node');
+    }
+  );
 
   it('shows what the pack says once its data ages, counts nothing and grays the nodes', async () => {
     const { answers } = await open();
@@ -302,15 +358,19 @@ describe.each([
     expect(screen.queryByText(/has not answered/)).toBeNull();
   });
 
-  it('keeps the nodes and leaves a silence of the pack to the banner, then counts none', async () => {
-    const { answers } = await open();
-    Object.assign(answers, { [SUMMARIES.slurm]: down, [SLURM_HOSTS]: down, [SLURM_JOBS]: down });
-    await pass(2 * MINUTE);
-    expect(screen.getByRole('alert')).toHaveTextContent('Slurm has not answered');
-    expect(main()).not.toHaveTextContent('Could not refresh');
-    expect(tile('In production')).toHaveTextContent('StaleSlurm data is stale');
-    expect(panel('Last Slurm actions')).toHaveTextContent('c[211-212]');
-  });
+  it(
+    'keeps the nodes and leaves a silence of the pack to the banner, then counts none',
+    OUTAGE,
+    async () => {
+      const { answers } = await open();
+      Object.assign(answers, { [SUMMARIES.slurm]: down, [SLURM_HOSTS]: down, [SLURM_JOBS]: down });
+      await pass(2 * MINUTE);
+      expect(screen.getByRole('alert')).toHaveTextContent('Slurm has not answered');
+      expect(main()).not.toHaveTextContent('Could not refresh');
+      expect(tile('In production')).toHaveTextContent('StaleSlurm data is stale');
+      expect(panel('Last Slurm actions')).toHaveTextContent('c[211-212]');
+    }
+  );
 
   it.each([
     ['silent', down, 'No answer yet from Slurm.'],

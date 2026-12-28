@@ -1,6 +1,9 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
-import { noDataText, waitingForHosts } from '../../data/noData';
+import { useRole } from '../../app/role';
+import { useHasTool } from '../../app/site';
+import { knownJobs } from '../../data/jobsOnHosts';
+import { noDataText, SLURMRESTD, waitingForHosts } from '../../data/noData';
 import { hasNoPack, hasOperation, SUMMARY_READS, waitingForStates } from '../../data/packs';
 import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot } from '../../data/source';
@@ -14,7 +17,6 @@ import { countAlerts, countStates, firingAlerts } from './stats';
 
 const selectHosts = (s: Snapshot) => s.hosts;
 const selectAlerts = (s: Snapshot) => s.alerts;
-const selectJobs = (s: Snapshot) => s.jobs;
 const selectReads = (s: Snapshot) => s.reads;
 const selectSources = (s: Snapshot) => s.sources;
 const selectOperation = (s: Snapshot) => s.sources.operation;
@@ -119,8 +121,11 @@ function AlertsKpi() {
 }
 
 function CpuKpi({ paused }: { paused: boolean }) {
-  const jobs = useSnapshot(selectJobs);
-  const noJobs = useSnapshot(selectReads).jobs.asOf === null;
+  const jobs = useSnapshot(knownJobs);
+  const read = useSnapshot(selectReads).jobs;
+  const { canRead } = useRole();
+  // Who never reads the jobs has no word of them: there is no answer to wait for.
+  const waits = useHasTool('slurmrestd') && canRead;
   const tile = useTile('cpuAllocated', paused, 100);
   return (
     <MetricKpi
@@ -130,9 +135,16 @@ function CpuKpi({ paused }: { paused: boolean }) {
       tile={tile}
       unit="%"
       sub={
-        noJobs
-          ? 'of the Slurm CPUs'
-          : `${jobs.running.length} running, ${jobs.pending.length} pending jobs`
+        jobs !== null ? (
+          <>
+            {`${jobs.running.length} running, ${jobs.pending.length} pending jobs`}
+            <RefreshError error={readRefreshError(read, SLURMRESTD)} />
+          </>
+        ) : waits ? (
+          noDataText({ read, source: SLURMRESTD })
+        ) : (
+          'of the Slurm CPUs'
+        )
       }
     />
   );

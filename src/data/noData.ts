@@ -56,6 +56,9 @@ export function waitingForRecord({
     : null;
 }
 
+/** How a sentence names the source of the Slurm jobs. */
+export const SLURMRESTD = 'slurmrestd';
+
 /** How a sentence names the host list, as what a read asks. */
 export const HOST_LIST = 'the host list';
 

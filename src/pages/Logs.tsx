@@ -23,6 +23,7 @@ import { logQueries } from '../data/logql';
 import { hostFilter, LOG_QUERY_LIMIT, type LogQuery } from '../data/logQuery';
 import type { Snapshot } from '../data/model';
 import { waitingForHosts } from '../data/noData';
+import { isQuiet } from '../data/outages';
 import { useSnapshot } from '../data/source';
 import { LogDetail } from './logs/LogDetail';
 import { LOG_FILTER_KEYS, logFilterParams, logFiltersFromParams } from './logs/filterParams';
@@ -125,8 +126,11 @@ export function Logs() {
   if (runStart.run !== run || runStart.answered !== answered) {
     setRunStart({ run, answered, at: now - rangeMs });
   }
+  // The banner says when Loki goes silent, before the lines have failed.
+  const { failure } = reads.audit;
+  const isSilent = failure !== null && isQuiet(failure);
   // While paused the source may have left lines out, or not answer: the count may then be too low.
-  const isSure = !over && stale === null;
+  const isSure = !over && stale === null && !isSilent;
   const newLines = `${fresh} new line${fresh === 1 ? '' : 's'} since`;
   let missed = newLines;
   if (!isSure && fresh === 0) missed = 'there may be new lines since';
@@ -235,7 +239,9 @@ export function Logs() {
                   `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
                   ? `Stopped, ${missed}.`
-                  : stale === null && 'Following: new lines come in as Loki gets them.'}
+                  : stale === null &&
+                    !isSilent &&
+                    'Following: new lines come in as Loki gets them.'}
               </span>
             )}
             <span>Click a line to open it, and filter on its host from there.</span>

@@ -34,12 +34,13 @@ import { NodeSet, Nothing, Person } from '../../components/table/cells';
 import { nameWidth } from '../../components/table/widths';
 import { useStoreQueue } from '../../components/useStoreWrite';
 import { formatDuration } from '../../data/age';
-import { jobsOnHosts } from '../../data/jobsOnHosts';
+import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Board, Host, Snapshot, SlurmJob } from '../../data/model';
 import { expand, fold } from '../../data/nodeset';
-import { noDataText, waitingForStore } from '../../data/noData';
+import { noDataText, SLURMRESTD, waitingForStore } from '../../data/noData';
 import { hasOperation, hasSlurm } from '../../data/packs';
 import type { ProductionStep } from '../../data/production';
+import { readRefreshError } from '../../data/refreshError';
 import { useSnapshot, useSource } from '../../data/source';
 import { claimKey, focusMoved, othersOn, useClaim } from './claim';
 import { factsOf, whoIsOn } from './facts';
@@ -203,9 +204,11 @@ function IssueNodes({
     () => (item?.kind === 'maintenance' ? stepsOfHosts(item.hosts, snapshot, details) : null),
     [item, snapshot, details]
   );
+  // Without the Slurm pack, nothing says which nodes are Slurm's: no count, as the facts have none.
+  const running = hasSlurm(snapshot) ? (knownJobs(snapshot)?.running ?? null) : null;
   const jobs = useMemo(
-    () => jobsPerHost(snapshot.jobs.running, hosts),
-    [snapshot.jobs.running, hosts]
+    () => (running === null ? null : jobsPerHost(running, hosts)),
+    [running, hosts]
   );
   // One line per node (R-F2), each column as wide as what it shows: "Not a Slurm node", "BMC error".
   // Cause takes the rest, 12rem at least, which most causes fill whole; in the 45rem panel the table
@@ -247,7 +250,7 @@ function IssueNodes({
             },
           ]
         : []),
-      ...(snapshot.reads.jobs.asOf !== null
+      ...(jobs !== null
         ? [
             {
               key: 'jobs',
@@ -287,7 +290,7 @@ function IssueNodes({
   const phone = useCallback(
     (h: Host) => {
       const cause = item === null ? null : causeOf(h, item, steps, now, canRead);
-      const count = snapshot.reads.jobs.asOf === null ? null : (jobs.get(h.name) ?? 0);
+      const count = jobs === null ? null : (jobs.get(h.name) ?? 0);
       const by = board.claimByHost.get(h.name)?.by ?? (awaited ? null : 'nobody');
       const second = [
         cause?.text ?? null,
@@ -626,6 +629,10 @@ export function IssuePanel({
                     </span>
                   </p>
                   <RefreshError error={oldDetails(hosts, ops.details)} />
+                  {/* The panel shows the jobs on a site with the Slurm pack alone. */}
+                  {hasSlurm(snapshot) && (
+                    <RefreshError error={readRefreshError(snapshot.reads.jobs, SLURMRESTD)} />
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     {item !== null && !awaited && (
                       <span ref={claimBox} className="contents">

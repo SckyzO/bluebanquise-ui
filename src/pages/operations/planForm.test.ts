@@ -164,4 +164,9 @@ describe('nodesLine', () => {
     expect(nodesLine(2, 1, 0, [])).toBe('2 nodes, 1 Slurm node, no running job');
     expect(nodesLine(1, 0, 0, [])).toBe('1 node, no Slurm node');
   });
+
+  it('says that the jobs of Slurm nodes are not known, not that none runs', () => {
+    expect(nodesLine(2, 1, null, [])).toBe('2 nodes, 1 Slurm node, running jobs not known');
+    expect(nodesLine(1, 0, null, [])).toBe('1 node, no Slurm node');
+  });
 });

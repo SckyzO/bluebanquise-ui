@@ -410,6 +410,22 @@ describe('factsOf', () => {
     ]);
   });
 
+  it('does not say that no job runs on a draining node, only that none is listed', () => {
+    // Slurm says that jobs still run on c002.
+    const hosts = [makeHost('c001'), makeHost('c002', { slurm: 'drain', draining: true })];
+    const said = (jobs: SlurmJob[]) =>
+      ofKind(factsOn('c001', { hosts, alerts: loads(['c001', 'c002']), jobs }), 'slurm').at(-1);
+    expect(said([])).toBe('No job listed');
+    expect(said([job(1, 'alice', 'c001')])).toBe('1 running job, 1 user');
+  });
+
+  it("does not take a node for a draining one on Slurm's old data", () => {
+    const packs = { supervision: 'ok', operation: 'ok', slurm: 'unknown' } as const;
+    const hosts = [makeHost('c001'), makeHost('c002', { slurm: 'drain', draining: true, packs })];
+    const c: Case = { hosts, alerts: loads(['c001', 'c002']) };
+    expect(ofKind(factsOn('c001', c), 'slurm').at(-1)).toBe('No running job');
+  });
+
   it('says nothing of the jobs before Slurm has given any', () => {
     const c: Case = { hosts: makeHosts('c[001-002]'), alerts: loads(['c001', 'c002']) };
     const slurm = ofKind(factsOn('c001', c), 'slurm');

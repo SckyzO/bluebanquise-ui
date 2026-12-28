@@ -18,7 +18,7 @@ import { focusIfLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { formatPickerDay, formatWhen, pickedDay, useTimeZone } from '../../app/time';
 import { useFormWrite } from '../../components/useStoreWrite';
-import { jobsOnHosts } from '../../data/jobsOnHosts';
+import { jobsOnHosts, knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
 import { fold } from '../../data/nodeset';
 import { drainFrom, planConflict, type PlanInput, type PlanKind } from '../../data/plans';
@@ -37,7 +37,6 @@ import { PLAN_KIND_LABELS } from './planned';
 import { conflictError, nodesLine, openingWhen, pickerDay, timeOf, whenOf } from './planForm';
 
 const selectHosts = (s: Snapshot) => s.hosts;
-const selectRunning = (s: Snapshot) => s.jobs.running;
 const selectPlans = (s: Snapshot) => s.board.plans;
 const selectNow = (s: Snapshot) => s.now;
 
@@ -82,7 +81,7 @@ export function PlanDialog({
   const { sending, storeWrite } = useFormWrite(planButton);
   const { user } = useRole();
   const hosts = useSnapshot(selectHosts);
-  const running = useSnapshot(selectRunning);
+  const jobs = useSnapshot(knownJobs);
   const plans = useSnapshot(selectPlans);
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
@@ -107,7 +106,10 @@ export function PlanDialog({
   const set = 'hosts' in parsed ? parsed.hosts : null;
   const isSlurm = (name: string) => (byName.get(name)?.slurm ?? null) !== null;
   const slurm = set?.filter(isSlurm).length ?? 0;
-  const onSet = useMemo(() => (set === null ? null : jobsOnHosts(running, set)), [running, set]);
+  const onSet = useMemo(
+    () => (set === null || jobs === null ? null : jobsOnHosts(jobs.running, set)),
+    [jobs, set]
+  );
 
   const startsAt = timeOf(when.startDay, when.startClock, timeZone);
   const endsAt = timeOf(when.endDay, when.endClock, timeZone);
@@ -213,9 +215,9 @@ export function PlanDialog({
             ref={first}
             readOnly={sending}
             description={
-              set === null || onSet === null
+              set === null
                 ? undefined
-                : nodesLine(set.length, slurm, onSet.jobs.length, onSet.users)
+                : nodesLine(set.length, slurm, onSet?.jobs.length ?? null, onSet?.users ?? [])
             }
             error={nodesError ?? undefined}
             onChange={(e) => setNodes(e.target.value)}

@@ -1,6 +1,7 @@
 import { toast } from '@sckyzo/cosmos-react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ToolsContext } from '../../app/site';
 import { drainReasonMax } from '../../data/validate';
 import { ActionDialog, WARNING_LINE_TONE } from './ActionDialog';
 import type { ActionItem } from './actionText';
@@ -183,7 +184,10 @@ describe('ActionDialog', () => {
 
   it('shows the impact and the batches', () => {
     const { source } = mount(itemOf('powerReset', names(17)), { prefill: 'cooling' });
-    const lines = impactOf('powerReset', names(17), source.getSnapshot());
+    const lines = impactOf('powerReset', names(17), {
+      ...source.getSnapshot(),
+      hasSlurmrestd: true,
+    });
     expect(lines.length).toBeGreaterThan(0);
     const impact = screen.getByRole('list', { name: 'Impact' });
     expect(
@@ -197,7 +201,10 @@ describe('ActionDialog', () => {
 
   it('is described by its impact while it asks, and by who sent it once it shows the result', () => {
     const { source } = mount(itemOf('powerReset', ['c001']), { prefill: 'hung' });
-    const [lead] = impactOf('powerReset', ['c001'], source.getSnapshot());
+    const [lead] = impactOf('powerReset', ['c001'], {
+      ...source.getSnapshot(),
+      hasSlurmrestd: true,
+    });
     const dialog = screen.getByRole('dialog', { name: 'Power reset c001' });
     // Read on open, after the title: what the action does to the node.
     expect(dialog).toHaveAttribute(
@@ -232,6 +239,66 @@ describe('ActionDialog', () => {
     );
     // No context: the system alone.
     expect(screen.getByRole('dialog', { name: `Resume ${name}` })).toHaveTextContent('Slurm');
+  });
+
+  it.each([
+    ['drain', 'The jobs of this host are not known. No new job starts on it.'],
+    ['powerOff', 'The jobs of this host are not known.'],
+  ] as const)('says before %s that the jobs of the host are not known', (key, text) => {
+    const { source, wrap } = dialogSource();
+    const seen = source.getSnapshot();
+    vi.spyOn(source, 'getSnapshot').mockReturnValue({
+      ...seen,
+      reads: { ...seen.reads, jobs: { asOf: null, failure: null } },
+      jobs: { running: [], pending: [] },
+    });
+    render(
+      wrap(
+        <ActionDialog item={itemOf(key, ['c001'])} context={null} prefill="" onClose={() => {}} />
+      )
+    );
+    const impact = screen.getByRole('list', { name: 'Impact' });
+    expect(impact).toHaveTextContent(text);
+    expect(impact).not.toHaveTextContent('No job runs');
+  });
+
+  it.each([
+    [['slurmrestd'], 'The jobs of this host are not known.'],
+    [[], 'No job runs on this node.'],
+  ] as const)('on a site without the Slurm pack, with the tools %j, says "%s"', (tools, text) => {
+    const { source, wrap } = dialogSource();
+    const seen = source.getSnapshot();
+    const failure = {
+      kind: 'absent' as const,
+      message: '',
+      since: 0,
+      count: 2,
+      refusedLogin: false,
+    };
+    vi.spyOn(source, 'getSnapshot').mockReturnValue({
+      ...seen,
+      hosts: seen.hosts.map((h) => ({ ...h, slurm: null })),
+      reads: {
+        ...seen.reads,
+        slurmSummary: { asOf: null, failure },
+        jobs: { asOf: null, failure: null },
+      },
+      sources: { ...seen.sources, slurm: { ...seen.sources.slurm, asOf: 0, failure } },
+      jobs: { running: [], pending: [] },
+    });
+    render(
+      <ToolsContext value={new Set(tools)}>
+        {wrap(
+          <ActionDialog
+            item={itemOf('powerOff', ['c001'])}
+            context={null}
+            prefill=""
+            onClose={() => {}}
+          />
+        )}
+      </ToolsContext>
+    );
+    expect(screen.getByRole('list', { name: 'Impact' })).toHaveTextContent(text);
   });
 
   it('the first impact line leads, in a heavier weight; a warning keeps its amber', () => {
