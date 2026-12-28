@@ -10,7 +10,7 @@ RUN npm install -g corepack@0.36.0 \
 USER node
 WORKDIR /app
 ENV COREPACK_HOME=/tmp/corepack CI=true
-COPY --chown=node:node package.json pnpm-lock.yaml ./
+COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY --chown=node:node . .
 RUN pnpm exec vite build --config vite.lab.config.ts
