@@ -38,7 +38,7 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 | The alerts of Prometheus                                                | 15 seconds                                              |
 | The summary of each pack, the Slurm nodes, the jobs, the packs' actions | 30 seconds                                              |
 | The list of Supervision                                                 | 2 minutes, or at once when its summary changes a host   |
-| The list of hosts                                                       | 10 minutes                                              |
+| The list of hosts, and which of them have GPUs                          | 10 minutes                                              |
 | The charts                                                              | 15 seconds, more for a long range: 1 minute for 6 hours |
 | The charts of what the BMCs give: the power of a host, of the cluster   | 1 minute, more for a long range: 4 minutes for 24 hours |
 | The alert rules, while the Rules tab or a host's charts are open        | 1 minute                                                |
@@ -47,6 +47,10 @@ BBUI reads the whole cluster and keeps what your team writes. It does not act on
 | The new lines of the logs, while you look at them                       | 5 seconds                                               |
 
 A tab in the background reads Alertmanager alone, for the notifications.
+
+A chart that could not be read is asked again after 30 seconds, then after twice as long each time, up to its usual pace. When the computer wakes from sleep, the charts are read at once.
+
+A GPU that is new to Prometheus can take 10 minutes to show on its host's page. Reload the page to see it sooner.
 
 When a source misses two reads in a row, a banner names it, and the pages keep its last data.
 

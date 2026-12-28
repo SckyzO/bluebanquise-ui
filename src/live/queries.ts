@@ -46,6 +46,7 @@ export function createQueries({
   signal: over,
   gate,
   hasHost,
+  hasNoGpu,
 }: {
   http: HttpReader;
   basePath: string;
@@ -56,6 +57,11 @@ export function createQueries({
   gate: Gate;
   /** False once the inventory has answered without this host. */
   hasHost(name: string): boolean;
+  /**
+   * True once the list of the cluster's GPUs has answered without this host. One whose GPUs start
+   * to answer is found by the next read of the list.
+   */
+  hasNoGpu(name: string): boolean;
 }): Pick<DataSource, 'refreshMs' | 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
   const api = `${basePath}relay/prometheus/api/v1/`;
 
@@ -107,6 +113,7 @@ export function createQueries({
     },
     async queryGpus({ host, start, end, signal }) {
       known(host);
+      if (hasNoGpu(host)) return [];
       const time = String(end / 1000);
       const answers = await Promise.allSettled(
         GPU_NOW_QUERIES.map((q) => {
