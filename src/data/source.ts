@@ -27,7 +27,7 @@ import type {
 } from './model';
 import type { Part } from './normalize/parts';
 import type { PlanInput } from './plans';
-import type { GpuRangeQuery, RangeQuery } from './range';
+import type { GpuMetric, GpuRangeQuery, RangeMetric, RangeQuery } from './range';
 import type { ActionRecord } from './runAction';
 import type { RuleLine } from './thresholds';
 import type { BbuiLogbookPost } from './wire';
@@ -231,6 +231,11 @@ export interface DataSource {
   ): () => void;
   /** The names of the units, sorted. */
   queryLogUnits(signal: AbortSignal): Promise<string[]>;
+  /**
+   * How often a metric can have a new point, in ms: the shortest wait between two questions about
+   * it. Fixed for the life of the source.
+   */
+  refreshMs(metric: RangeMetric | GpuMetric): number;
   /**
    * Prometheus `query_range` for one series: the cluster power, or a metric of one host, over
    * `(start, end]` on the multiples of `stepMs`. A source with less history than asked for gives

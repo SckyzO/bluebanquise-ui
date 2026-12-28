@@ -1,6 +1,6 @@
 import { useDirector } from '../app/directorContext';
 import type { Series } from './model';
-import type { RangeMetric } from './range';
+import { stepFor, type RangeMetric } from './range';
 import { useSource } from './source';
 import { usePolledQuery } from './usePolledQuery';
 
@@ -17,7 +17,8 @@ export type RangeAnswer = {
 };
 
 /**
- * One metric over the last `rangeMs`, polled by `usePolledQuery`: asked again while live, frozen
+ * One metric over the last `rangeMs`, polled by `usePolledQuery`: asked again while live, every
+ * step of the range or as often as the source has a new point, whichever is longer, and frozen
  * while paused, at `pausedEnd` when it is given. `since` is where the Director said measured
  * history of the metric began, taken with the answer.
  */
@@ -36,7 +37,8 @@ export function useRangeQuery(
     paused,
     pausedEnd,
     (window) => source.queryRange({ metric, host, ...window }),
-    () => director?.measuredSince(metric, host) ?? null
+    () => director?.measuredSince(metric, host) ?? null,
+    Math.max(source.refreshMs(metric), stepFor(rangeMs))
   );
   return { series: value, ...rest };
 }

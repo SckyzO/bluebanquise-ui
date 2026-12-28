@@ -47,6 +47,7 @@ import { packJobs } from './serialize/jobs';
 import { rangeMatrix } from './serialize/metrics';
 import { supervisionConfig, supervisionGroups, supervisionHost } from './serialize/supervision';
 import { power } from './operation';
+import { SAMPLE_MS } from './metrics';
 import { queryLines, tailLines, unitsOf } from './query';
 import { coveredSelectors, rulesAnswer } from './rules';
 import { createDirector, type Director } from './director';
@@ -473,6 +474,7 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
         stopIfIdle();
       };
     },
+    refreshMs: () => SAMPLE_MS,
     // Both reject for an unknown host, as queryRange does.
     queryGpuRange: (q) => askPrometheus(() => fromGpuRange(gpuRangeMatrix(world, q))),
     queryGpus: (q) => askPrometheus(() => fromGpuNow(gpuNow(world, q))),

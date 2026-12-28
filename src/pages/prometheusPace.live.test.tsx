@@ -1,0 +1,85 @@
+// How often the pages of a live site ask Prometheus: no more often than a site collects.
+import { screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import gpuInventory from '../live/fixtures/gpu-inventory.json';
+import gpuNow from '../live/fixtures/gpu-now.json';
+import { json, QUERY, RANGE, type Answer } from '../live/fixtures/site';
+import { flat, openLive, OUTAGE, pass, SECOND } from './fixtures/livePage';
+
+// jsdom has no scrollIntoView, which Cosmos calls.
+const realScrollIntoView = Element.prototype.scrollIntoView;
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers({ now: Date.parse('2026-12-23T10:00:00Z') });
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = realScrollIntoView;
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+/** The GPUs of g042, and none for another host. */
+const gpus: Answer = (query) => {
+  const asked = query.get('query')!;
+  if (!asked.includes('"')) return json(gpuInventory);
+  return json(
+    asked.includes('g042') ? gpuNow : { ...gpuNow, data: { ...gpuNow.data, result: [] } }
+  );
+};
+
+const queryOf = (url: string) => new URL(url, 'http://bbui').searchParams.get('query')!;
+const ofBmc = (url: string) => queryOf(url).includes('ipmi');
+/** Which rules cover the host: asked with the rules, not with the charts. */
+const isCoverage = (url: string) => queryOf(url).startsWith('count(');
+
+/** The questions of a minute, once the page has its first answers. */
+async function minuteOf(path: string) {
+  const { urls } = await openLive(path, { [QUERY]: gpus });
+  const before = urls().length;
+  await pass(60 * SECOND);
+  const asked = urls().slice(before);
+  const curves = asked.filter((url) => url.startsWith(`${RANGE}?`));
+  return {
+    curves: curves.filter((url) => !ofBmc(url)).length,
+    bmc: curves.filter(ofBmc).length,
+    numbers: asked.filter((url) => url.startsWith(`${QUERY}?`) && !isCoverage(url)).length,
+  };
+}
+
+describe('in a minute, Prometheus is asked', () => {
+  // Load, memory and temperature, each a curve and its value: 6 questions every 15 s. The power of
+  // the BMC, a curve and its value too: 2 every minute. The numbers of the GPUs: 10 every 15 s.
+  it('for the page of a host', OUTAGE, async () => {
+    expect(await minuteOf('/hosts/c017')).toEqual({ curves: 24, bmc: 2, numbers: 40 });
+  });
+
+  it('for the page of a host with GPUs, whose card reads the numbers too', OUTAGE, async () => {
+    expect(await minuteOf('/hosts/g042')).toEqual({ curves: 24, bmc: 2, numbers: 80 });
+  });
+
+  // The allocated CPUs and GPUs, then the power of the cluster.
+  it('for the Overview', OUTAGE, async () => {
+    expect(await minuteOf('/')).toEqual({ curves: 16, bmc: 2, numbers: 0 });
+  });
+});
+
+it(
+  'shows a new point within 15 s, and within a minute for what the BMC gives',
+  OUTAGE,
+  async () => {
+    let value = 10;
+    const { answers } = await openLive('/hosts/c017', { [QUERY]: gpus });
+    answers[RANGE] = (...asked) => flat(value)(...asked);
+    await pass(60 * SECOND);
+    const tiles = screen.getByRole('region', { name: 'Metrics' });
+    const LOAD = /Load \(1 min\)(\d+)/;
+    const POWER = /Power \(BMC\)(\d+)/;
+    const shown = () => [LOAD, POWER].map((name) => name.exec(tiles.textContent)?.[1]);
+    expect(shown()).toEqual(['10', '10']);
+    value = 20;
+    await pass(15 * SECOND);
+    expect(shown()).toEqual(['20', '10']);
+    await pass(45 * SECOND);
+    expect(shown()).toEqual(['20', '20']);
+  }
+);

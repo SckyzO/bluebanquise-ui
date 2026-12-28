@@ -21,7 +21,7 @@ import { endsWith } from './endsWith';
 import type { Gate } from './gate';
 import type { HttpReader } from './http';
 import { ABSENT_MS, ABSENT_ONCE_MS } from './packs';
-import type { Read } from './reads';
+import { CHART_PERIOD_MS, type Read } from './reads';
 
 const isMatrix = readable(resultOf('matrix'), (r: PromQueryRangeResponse) => [
   fromPromRange(r),
@@ -56,7 +56,7 @@ export function createQueries({
   gate: Gate;
   /** False once the inventory has answered without this host. */
   hasHost(name: string): boolean;
-}): Pick<DataSource, 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
+}): Pick<DataSource, 'refreshMs' | 'queryRange' | 'queryGpuRange' | 'queryGpus' | 'queryCovered'> {
   const api = `${basePath}relay/prometheus/api/v1/`;
 
   /** One question, until its answer, the refusal of the login, or `signal`: nobody waits for it. */
@@ -97,6 +97,7 @@ export function createQueries({
   }
 
   return {
+    refreshMs: (metric) => CHART_PERIOD_MS[metric],
     async queryRange(q) {
       const [series] = fromPromRange(await range(expressionOf(q), q));
       return series ?? { name: '', points: [] };
