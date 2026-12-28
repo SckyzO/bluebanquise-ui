@@ -22,7 +22,8 @@ const LAYERS = Object.keys(LAYER_STATES) as Layer[];
 const look = (intent: MarkStyle['intent'], fill: MarkStyle['fill'], shape: MarkStyle['shape']) =>
   ({ intent, fill, shape }) as MarkStyle;
 
-// Spec section 2, BlueBanquise column, by internal state id.
+// Spec section 2, BlueBanquise column, by internal state id. Idle, Mixed and Allocated are
+// #431's: green for a node that works, blue for one that is free.
 const PACK = {
   ok: look('success', 'solid', 'square'),
   error: look('danger', 'solid', 'diamond'),
@@ -39,9 +40,9 @@ const BLUEBANQUISE: Record<Layer, Record<string, MarkStyle>> = {
     unknown: look('neutral', 'solid', 'circle'),
   },
   slurm: {
-    idle: look('success', 'hollow', 'square'),
-    mix: look('teal', 'half', 'square'),
-    alloc: look('violet', 'solid', 'square'),
+    idle: look('info', 'hollow', 'square'),
+    mix: look('success', 'half', 'square'),
+    alloc: look('success', 'solid', 'square'),
     resuming: look('warning', 'hollow', 'circle'),
     drain: look('warning', 'hatched', 'square'),
     down: look('danger', 'solid', 'diamond'),
@@ -157,15 +158,16 @@ describe('node map style edits', () => {
     expect(findings(set(d, 'slurm', 'mix', look('teal', 'solid', 'square')), 'slurm')).toEqual([
       { layer: 'slurm', a: 'mix', b: 'alloc', identical: false, alike: false },
     ]);
-    expect(findings(set(d, 'slurm', 'mix', look('violet', 'solid', 'square')), 'slurm')).toEqual([
+    expect(findings(set(d, 'slurm', 'mix', look('success', 'solid', 'square')), 'slurm')).toEqual([
       { layer: 'slurm', a: 'mix', b: 'alloc', identical: true, alike: false },
     ]);
     expect(findings(set(d, 'fed', 'ok', look('success', 'hatched', 'square')), 'fed')).toEqual([
       { layer: 'fed', a: 'ok', b: 'maintenance', identical: false, alike: false },
     ]);
-    expect(findings(set(d, 'slurm', 'mix', look('info', 'solid', 'square')), 'slurm')).toEqual([
-      { layer: 'slurm', a: 'mix', b: 'alloc', identical: false, alike: true },
-    ]);
+    const violet = set(d, 'slurm', 'alloc', look('violet', 'solid', 'square'));
+    expect(findings(set(violet, 'slurm', 'mix', look('info', 'solid', 'square')), 'slurm')).toEqual(
+      [{ layer: 'slurm', a: 'mix', b: 'alloc', identical: false, alike: true }]
+    );
   });
 
   it('lookWords says the style in words', () => {
@@ -263,7 +265,7 @@ describe('blocksSave', () => {
     const d = DEFAULT_NODE_MAP_STYLE;
     expect(blocksSave(d)).toBe(false);
     expect(blocksSave(withLook(d, 'slurm', 'mix', look('teal', 'solid', 'square')))).toBe(false);
-    expect(blocksSave(withLook(d, 'slurm', 'mix', look('violet', 'solid', 'square')))).toBe(true);
+    expect(blocksSave(withLook(d, 'slurm', 'mix', look('success', 'solid', 'square')))).toBe(true);
     expect(blocksSave(withLook(d, 'power', 'off', look('success', 'solid', 'square')))).toBe(true);
   });
 });

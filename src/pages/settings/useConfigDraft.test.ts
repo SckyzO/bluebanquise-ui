@@ -248,7 +248,7 @@ describe('useConfigDraft', () => {
     it('an edited state makes the draft dirty, and save writes overrides.nodeMapStyle with the edits only', () => {
       const { result } = draft();
       expect(result.current.draft['nodeMapStyle.preset']).toBe('bluebanquise');
-      expect(result.current.draft[MIX]).toBe('teal half square');
+      expect(result.current.draft[MIX]).toBe('success half square');
       act(() => result.current.set(MIX, 'orange solid circle'));
       expect(result.current.dirty).toBe(true);
       expect(styleFromDraft(result.current.draft).states).toEqual({
@@ -278,7 +278,7 @@ describe('useConfigDraft', () => {
 
     it('an identical pair is an error on both fields, and save refuses', () => {
       const { result } = draft();
-      act(() => result.current.set(MIX, 'violet solid square'));
+      act(() => result.current.set(MIX, 'success solid square'));
       expect(result.current.errors[MIX]).toBe('Looks the same as Allocated');
       expect(result.current.errors[ALLOC]).toBe('Looks the same as Mixed');
       act(() => result.current.save());
@@ -298,7 +298,7 @@ describe('useConfigDraft', () => {
                   nodeMapStyle: {
                     preset: 'bluebanquise',
                     states: {
-                      slurm: { mix: { intent: 'violet', fill: 'solid', shape: 'square' } },
+                      slurm: { mix: { intent: 'success', fill: 'solid', shape: 'square' } },
                     },
                   },
                 },
@@ -341,7 +341,7 @@ describe('useConfigDraft', () => {
       act(() => result.current.set(MIX, 'orange solid circle'));
       act(() => result.current.discard());
       expect(result.current.dirty).toBe(false);
-      expect(result.current.draft[MIX]).toBe('teal half square');
+      expect(result.current.draft[MIX]).toBe('success half square');
     });
 
     it('backToDeployed clears the style override', () => {
@@ -352,8 +352,8 @@ describe('useConfigDraft', () => {
       act(() => result.current.set(ALLOC, 'orange solid diamond'));
       act(() => result.current.backToDeployed());
       expect(localStorage.getItem('bbui.config')).toBeNull();
-      expect(result.current.draft[MIX]).toBe('teal half square');
-      expect(result.current.draft[ALLOC]).toBe('violet solid square');
+      expect(result.current.draft[MIX]).toBe('success half square');
+      expect(result.current.draft[ALLOC]).toBe('success solid square');
       expect(result.current.dirty).toBe(false);
     });
   });

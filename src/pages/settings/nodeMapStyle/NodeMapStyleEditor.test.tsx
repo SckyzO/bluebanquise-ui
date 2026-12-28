@@ -50,10 +50,12 @@ const EDITED_MIX: NodeMapStyle = {
   preset: 'bluebanquise',
   states: { slurm: { mix: { intent: 'neutral', fill: 'half', shape: 'diamond' } } },
 };
-const mixAs = (intent: 'info' | 'violet'): NodeMapStyle => ({
+const mixAs = (intent: 'info' | 'success'): NodeMapStyle => ({
   preset: 'bluebanquise',
   states: { slurm: { mix: { intent, fill: 'solid', shape: 'square' } } },
 });
+// Blue and violet look alike under a color deficiency, blue and the preset's green do not.
+const VIOLET_ALLOC = { intent: 'violet', fill: 'solid', shape: 'square' } as const;
 
 describe('NodeMapStyleEditor', () => {
   it('shows the four presets with the checked one', () => {
@@ -72,18 +74,21 @@ describe('NodeMapStyleEditor', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0][0]).toEqual({
       preset: 'bluebanquise',
-      states: { slurm: { mix: { intent: 'teal', fill: 'half', shape: 'diamond' } } },
+      states: { slurm: { mix: { intent: 'success', fill: 'half', shape: 'diamond' } } },
     });
-    expect(screen.getByText('Edited · preset: Teal, half, square')).toBeInTheDocument();
+    expect(screen.getByText('Edited · preset: Green, half, square')).toBeInTheDocument();
     expect(screen.getByText('Edited: 1 state')).toBeInTheDocument();
   });
 
   it('warns about a color-alone pair: banner, a sign on both rows, a sign on the layer', () => {
     renderEditor();
     slurm();
-    pick('Mixed', 'Fill', 'Solid');
+    pick('Mixed', 'Color', 'Teal');
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'Fill' })).getByRole('radio', { name: 'Solid' })
+    );
     expect(status()).toBe(
-      'Mixed and Allocated differ by color alone (teal and violet, same fill and shape). Someone who does not see colors well tells them apart only in the tooltip. Give one of them another fill or shape.'
+      'Mixed and Allocated differ by color alone (teal and green, same fill and shape). Someone who does not see colors well tells them apart only in the tooltip. Give one of them another fill or shape.'
     );
     expect(status()).not.toContain('color deficiency');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -93,7 +98,11 @@ describe('NodeMapStyleEditor', () => {
   });
 
   it('adds the deficiency sentence when the two colors look alike', () => {
-    renderEditor(mixAs('info'));
+    const { slurm: edits } = mixAs('info').states;
+    renderEditor({
+      preset: 'bluebanquise',
+      states: { slurm: { ...edits, alloc: VIOLET_ALLOC } },
+    });
     slurm();
     expect(status()).toBe(
       'Mixed and Allocated differ by color alone (blue and violet, same fill and shape). Someone who does not see colors well tells them apart only in the tooltip. Give one of them another fill or shape. These colors also look alike for many people with a color deficiency.'
@@ -101,11 +110,11 @@ describe('NodeMapStyleEditor', () => {
   });
 
   it('shows a red banner for an identical pair, and blocksSave is true', () => {
-    const style = mixAs('violet');
+    const style = mixAs('success');
     renderEditor(style);
     slurm();
     expect(status()).toBe(
-      'Mixed and Allocated look the same (Violet, solid, square). Nobody can tell them apart on the map. Change one of them to save.'
+      'Mixed and Allocated look the same (Green, solid, square). Nobody can tell them apart on the map. Change one of them to save.'
     );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(blocksSave(style)).toBe(true);
@@ -123,6 +132,7 @@ describe('NodeMapStyleEditor', () => {
       states: {
         slurm: {
           mix: { intent: mix, fill: 'solid', shape: 'square' },
+          alloc: VIOLET_ALLOC,
           down: { intent: 'danger', fill: 'hatched', shape: 'square' },
         },
       },
@@ -147,19 +157,19 @@ describe('NodeMapStyleEditor', () => {
       preset: 'bluebanquise',
       states: {
         slurm: {
-          mix: { intent: 'violet', fill: 'solid', shape: 'square' },
+          mix: { intent: 'success', fill: 'solid', shape: 'square' },
           drain: { intent: 'danger', fill: 'solid', shape: 'diamond' },
         },
       },
     });
     slurm();
     expect(status()).toBe(
-      'Mixed and Allocated; Drained and Down look the same (Violet, solid, square; Red, solid, diamond). Nobody can tell them apart on the map. Change one of them to save.'
+      'Mixed and Allocated; Drained and Down look the same (Green, solid, square; Red, solid, diamond). Nobody can tell them apart on the map. Change one of them to save.'
     );
   });
 
   it('puts the warning of a row in the description of its picker', () => {
-    renderEditor(mixAs('violet'));
+    renderEditor(mixAs('success'));
     slurm();
     expect(trigger('Mixed')).toHaveAccessibleDescription(
       /Warning: Mixed and Allocated look the same/
@@ -195,7 +205,7 @@ describe('NodeMapStyleEditor', () => {
   });
 
   it('puts the sign of a warning beside the name of its state', () => {
-    renderEditor(mixAs('violet'));
+    renderEditor(mixAs('success'));
     slurm();
     const sign = (state: string) =>
       screen.getByText(state, { selector: 'span' }).querySelector('svg');
