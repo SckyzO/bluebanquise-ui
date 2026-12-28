@@ -13,7 +13,7 @@ const one = (...args: Parameters<typeof ask>) => {
   const { run, shown, error } = ask(...args);
   expect(run).toEqual([shown]);
   expect(error).toBeNull();
-  return shown;
+  return run[0]!;
 };
 const names = (n: number, digits = 4) =>
   Array.from({ length: n }, (_, i) => `c${String(i + 1).padStart(digits, '0')}`);
@@ -45,6 +45,39 @@ describe('logQueries', () => {
   it('matches names typed as prefixes', () => {
     expect(one({ host: 'g04, io' })).toBe('{job="syslog", host=~"g04.*|io.*"}');
     expect(one({ host: 'c.1' })).toBe('{job="syslog", host=~"c\\\\.1.*"}');
+  });
+
+  it('leaves out a prefix that another one covers, and one typed twice', () => {
+    expect(one({ host: 'io, c01, c0, c01, c012, io' })).toBe('{job="syslog", host=~"io.*|c0.*"}');
+  });
+
+  it('runs a list of prefixes whole, and shows four of them', () => {
+    const { run, shown, error } = ask({ host: names(10, 2).join(',') });
+    expect(run).toEqual([`{job="syslog", host=~"${names(10, 2).join('.*|')}.*"}`]);
+    expect(shown).toBe('{job="syslog", host=~"c01.*|c02.*|c03.*|c04.*|…"}');
+    expect(error).toBeNull();
+  });
+
+  it('cuts a long list of prefixes into queries that fit an address, with no host in two', () => {
+    // `c0100` and the 99 after it are covered.
+    const { run, shown, error } = ask({ host: [...names(1000), 'c01'].join(', ') });
+    expect(run).toHaveLength(2);
+    for (const query of run) expect(urlOf(query)).toBeLessThanOrEqual(URL_MAX);
+    const asked = run.map((query) => new RegExp(`^(?:${hostsIn(query).join('|')})$`));
+    for (const name of names(1000)) {
+      expect(asked.filter((pattern) => pattern.test(name))).toHaveLength(1);
+    }
+    expect(run.flatMap(hostsIn)).toHaveLength(901);
+    expect(shown).toBe('{job="syslog", host=~"c0001.*|c0002.*|c0003.*|c0004.*|…"}');
+    expect(error).toBeNull();
+  });
+
+  it('asks nothing for more prefixes than it can, and says what to do', () => {
+    const { run, error } = ask({ host: names(5000).join(',') });
+    expect(run).toEqual([]);
+    expect(error).toBe(
+      'This filter has 5000 prefixes, more than BBUI asks Loki for at once. Use fewer, or shorter ones, such as c0.'
+    );
   });
 
   it('runs a node set whole, and shows four of its names', () => {
@@ -109,12 +142,11 @@ describe('logQueries', () => {
       );
     });
 
-    it('asks nothing when it has none of the hosts of the filter', () => {
-      expect(ask({ group: 'fn_gpu', host: 'c0' }, LOGS, hostsOf)).toMatchObject({
-        run: [],
-        error: null,
-      });
-      expect(ask({ group: 'fn_none' }, LOGS, hostsOf)).toMatchObject({ run: [], error: null });
+    // `host=~""` would give the lines with no host.
+    it('asks nothing and has no query when it has none of the hosts of the filter', () => {
+      const nothing = { run: [], shown: null, error: null };
+      expect(ask({ group: 'fn_gpu', host: 'c0' }, LOGS, hostsOf)).toEqual(nothing);
+      expect(ask({ group: 'fn_none' }, LOGS, hostsOf)).toEqual(nothing);
     });
 
     it('says which setting is missing when it has too many hosts', () => {

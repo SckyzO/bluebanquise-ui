@@ -167,11 +167,19 @@ export function Logs() {
             units={units}
             hostError={hostFilter(filters.host)?.error ?? null}
           />
-          <p className="text-sm text-(--color-text-secondary)">
-            <span className="sr-only">LogQL query: </span>
-            <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
-            {rangeLabel}
-          </p>
+          {logql !== null ? (
+            <p className="text-sm text-(--color-text-secondary)">
+              <span className="sr-only">LogQL query: </span>
+              <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for
+              the {rangeLabel}
+            </p>
+          ) : (
+            waiting === null && (
+              <p className="text-sm text-(--color-text-secondary)">
+                No host matches these filters, so Loki is not asked.
+              </p>
+            )
+          )}
           <RefreshError error={stale} />
           {waiting !== null ? (
             <NoDataYet waiting={waiting} />
@@ -211,7 +219,7 @@ export function Logs() {
             aria-label="Lines shown"
             className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"
           >
-            {error === null && tooMany === null && waiting === null && (
+            {error === null && tooMany === null && waiting === null && logql !== null && (
               <span>
                 {timeZone === 'UTC' && 'Times in UTC. '}
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}

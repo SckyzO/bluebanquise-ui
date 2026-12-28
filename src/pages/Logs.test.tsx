@@ -607,6 +607,23 @@ describe('the logs page', () => {
     });
   });
 
+  const NO_HOST = 'No host matches these filters, so Loki is not asked.';
+
+  it.each(['/?group=fn_none', '/?group=fn_compute&host=zz'])(
+    'shows no query on %s, where no host matches, and has no link to Explore',
+    async (url) => {
+      const c = controlled([line(1)]);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      await renderLogs({ ...c.source, queryLogs }, 'local', url);
+      expect(screen.getByText(NO_HOST)).toBeInTheDocument();
+      expect(screen.queryByText(/LogQL query:/)).toBeNull();
+      expect(document.body).not.toHaveTextContent('host=~');
+      expect(status()).not.toHaveTextContent('Following');
+      expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+      expect(queryLogs).not.toHaveBeenCalled();
+    }
+  );
+
   describe('of a group, before the host list has answered', () => {
     it('asks nothing on a site with no label of the group, until the list comes', async () => {
       const c = controlled([line(1)]);
@@ -616,6 +633,8 @@ describe('the logs page', () => {
       expect(screen.getByText('No answer yet from the host list.')).toBeInTheDocument();
       expect(screen.queryByText('No line matches these filters')).toBeNull();
       expect(queryLogs).not.toHaveBeenCalled();
+      expect(screen.queryByText(/LogQL query:/)).toBeNull();
+      expect(screen.queryByText(NO_HOST)).toBeNull();
       c.hostList(true);
       expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
       expect(screen.queryByText('No answer yet from the host list.')).toBeNull();
