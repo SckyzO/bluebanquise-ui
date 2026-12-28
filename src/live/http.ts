@@ -40,13 +40,14 @@ export type Http = {
    * The body of `url`, once `check` has passed it. `name` is what is read, as a failure's sentence
    * starts with it: "Prometheus", "The cluster's host list". Rejects with a `ReadError`, with
    * `LoginRefused` when the login is no longer accepted, or with the reason of `signal` when the
-   * caller stops it.
+   * caller stops it. `plainErrors`: the source says in plain text why it refuses a question.
    */
   json<T>(
     name: string,
     url: string,
     check: (body: unknown) => body is T,
-    signal: AbortSignal
+    signal: AbortSignal,
+    options?: { plainErrors?: boolean }
   ): Promise<T>;
   /**
    * A request to BBUI's own API, `path` being under `api/v1/`: every status but a 401 is an answer,
@@ -85,6 +86,17 @@ function parse(text: string): unknown {
 function errorOf(body: unknown): string | null {
   const { error } = (body ?? {}) as { error?: unknown };
   return typeof error === 'string' && error !== '' ? error : null;
+}
+
+/** How much of a tool's plain text a message holds. */
+const PLAIN_MAX = 300;
+
+/** The first line of a refusal in plain text; null for a page. */
+function plainErrorOf(text: string, headers: Headers): string | null {
+  const said = text.trim();
+  const isPage = said.startsWith('<') || headers.get('content-type')?.includes('html');
+  const [first = ''] = said.split(/[\r\n]/, 1);
+  return isPage || first === '' ? null : first.slice(0, PLAIN_MAX);
 }
 
 export function createHttp({
@@ -185,7 +197,7 @@ export function createHttp({
   }
 
   return {
-    async json(name, url, check, signal) {
+    async json(name, url, check, signal, { plainErrors = false } = {}) {
       signal.throwIfAborted();
       // Asked again, BBUI would answer 401 again, and the browser open its login window.
       if (login.refused()) throw refusal();
@@ -227,7 +239,9 @@ export function createHttp({
       const body = parse(text);
       if (!ok) {
         if (ofBbui && toldBlock(status, body, headers)) throw blockage();
-        const message = errorOf(body) ?? `${name} answered HTTP ${status}.`;
+        const isPlain = plainErrors && status === 400 && body === undefined;
+        const plain = isPlain ? plainErrorOf(text, headers) : null;
+        const message = errorOf(body) ?? plain ?? `${name} answered HTTP ${status}.`;
         throw new ReadError(kindOf(status), message);
       }
       if (body === undefined || !check(body)) {

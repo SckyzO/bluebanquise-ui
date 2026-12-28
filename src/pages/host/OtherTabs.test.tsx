@@ -7,7 +7,7 @@ import { DEFAULT_PREFERENCES } from '../../app/preferences';
 import { PreferencesContext } from '../../app/preferencesContext';
 import type { ActionJob, LogLine, ReadFailure, ReadState, SlurmJob } from '../../data/model';
 import { RoleContext, roleValue } from '../../app/role';
-import { MissingContext, ToolsContext } from '../../app/site';
+import { ToolsContext } from '../../app/site';
 import { OPTIONAL_TOOLS } from '../../app/mode';
 import { CAN_ALL } from '../../data/fixtures/can';
 import type { LogQuery } from '../../data/logQuery';
@@ -246,22 +246,22 @@ describe('JournalPage', () => {
   /**
    * c017 with a note, a logbook entry and one event; the events leave when `withEvent` is false,
    * the note and the logbook entry when `withStore` is false. `store` is how the read of these two
-   * went, when it is not well, and `eventsRead` how that of the events went. `audit`: whether BBUI
-   * reads the audit of the packs, has no code for it, or finds no Loki on the site.
+   * went, when it is not well, and `eventsRead` how that of the events went. `withLoki`: whether the
+   * site has it, where the audit of the packs is.
    */
   function renderPage({
     withEvent = true,
     withStore = true,
     store,
     eventsRead,
-    audit = 'read',
+    withLoki = true,
     withSupervision = true,
   }: {
     withEvent?: boolean;
     withStore?: boolean;
     store?: ReadState;
     eventsRead?: ReadState;
-    audit?: 'read' | 'missing' | 'unset';
+    withLoki?: boolean;
     withSupervision?: boolean;
   } = {}) {
     const base = hostFixture('c017');
@@ -306,12 +306,10 @@ describe('JournalPage', () => {
     render(
       <WithSource>
         <RoleContext value={roleValue({ user: 'jdoe', role: 'operator' }, CAN_ALL, () => {})}>
-          <ToolsContext value={new Set(audit === 'unset' ? [] : OPTIONAL_TOOLS)}>
-            <MissingContext value={audit === 'read' ? [] : ['loki']}>
-              <MemoryRouter>
-                <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
-              </MemoryRouter>
-            </MissingContext>
+          <ToolsContext value={new Set(withLoki ? OPTIONAL_TOOLS : [])}>
+            <MemoryRouter>
+              <JournalPage input={input} actions={[actionJob]} onLogbook={() => {}} />
+            </MemoryRouter>
           </ToolsContext>
         </RoleContext>
       </WithSource>
@@ -407,28 +405,16 @@ describe('JournalPage', () => {
     });
   });
 
-  // A live site with a store, whose audit of the packs, in Loki, BBUI has no code to read yet. These
-  // sentences go once it reads it (#263, part 4b), and so do these tests.
-  describe('while the audit of the packs is not read', () => {
+  describe('on a site without Loki, which has the audit of the packs', () => {
     const bare = { withEvent: false, withStore: false };
     const journal = () => within(screen.getByRole('region', { name: 'Journal' }));
     const SUPERVISION = 'No note, logbook entry or Supervision event yet.';
 
     it.each([
-      ['with Supervision', { audit: 'missing' }, SUPERVISION],
-      [
-        'without Supervision',
-        { audit: 'missing', withSupervision: false },
-        'No note or logbook entry yet. The events of the packs are not connected yet.',
-      ],
-      ['with Supervision and no Loki on the site', { audit: 'unset' }, SUPERVISION],
-      [
-        'with neither Supervision nor Loki on the site',
-        { audit: 'unset', withSupervision: false },
-        'No note or logbook entry yet.',
-      ],
-    ] as const)('All says what it has none of, %s', (_, site, said) => {
-      renderPage({ ...bare, ...site });
+      ['with Supervision', true, SUPERVISION],
+      ['without Supervision', false, 'No note or logbook entry yet.'],
+    ] as const)('All says what it has none of, %s', (_, withSupervision, said) => {
+      renderPage({ ...bare, withLoki: false, withSupervision });
       expect(journal().getByText(said)).toBeInTheDocument();
       expect(journal().queryByText('Nothing in this journal yet.')).toBeNull();
       show('Notes');
@@ -437,47 +423,40 @@ describe('JournalPage', () => {
       expect(journal().getByText('No logbook entry yet.')).toBeInTheDocument();
     });
 
-    it.each(['missing', 'unset'] as const)(
-      'Events speaks of Supervision alone where the site has it, Loki %s',
-      (audit) => {
-        renderPage({ ...bare, audit });
-        show('Events');
-        expect(journal().getByText('Supervision has no event of it.')).toBeInTheDocument();
-        expect(journal().queryByText('No event yet.')).toBeNull();
-      }
-    );
+    it('Events speaks of Supervision alone where the site has it', () => {
+      renderPage({ ...bare, withLoki: false });
+      show('Events');
+      expect(journal().getByText('Supervision has no event of it.')).toBeInTheDocument();
+      expect(journal().queryByText('No event yet.')).toBeNull();
+    });
 
-    it.each([
-      ['missing', 'Not connected yet', 'This card needs Loki. It comes with a next version.'],
-      ['unset', 'Not configured', 'This card needs Loki, which is not configured on this site.'],
-    ] as const)(
-      'Events alone says what it needs without Supervision, Loki %s',
-      (audit, title, needs) => {
-        renderPage({ withEvent: false, audit, withSupervision: false });
-        expect(journal().getAllByRole('listitem')).toHaveLength(2);
-        expect(journal().queryByText(title)).toBeNull();
-        show('Events');
-        expect(journal().getByText(title)).toBeInTheDocument();
-        expect(journal().getByText(needs)).toBeInTheDocument();
-        expect(journal().queryByText('No event yet.')).toBeNull();
-        // The rest of the journal stays there.
-        expect(
-          journal().getByRole('textbox', { name: 'Add a note for the team' })
-        ).toBeInTheDocument();
-        show('All');
-        expect(journal().getAllByRole('listitem')).toHaveLength(2);
-      }
-    );
+    it('Events alone says what it needs without Supervision', () => {
+      renderPage({ withEvent: false, withLoki: false, withSupervision: false });
+      expect(journal().getAllByRole('listitem')).toHaveLength(2);
+      expect(journal().queryByText('Not configured')).toBeNull();
+      show('Events');
+      expect(journal().getByText('Not configured')).toBeInTheDocument();
+      expect(
+        journal().getByText('This card needs Loki, which is not configured on this site.')
+      ).toBeInTheDocument();
+      expect(journal().queryByText('No event yet.')).toBeNull();
+      // The rest of the journal stays there.
+      expect(
+        journal().getByRole('textbox', { name: 'Add a note for the team' })
+      ).toBeInTheDocument();
+      show('All');
+      expect(journal().getAllByRole('listitem')).toHaveLength(2);
+    });
 
     it('still says first that Supervision, or the store, has not answered', () => {
       const never: ReadState = { asOf: null, failure: null };
-      renderPage({ ...bare, audit: 'missing', eventsRead: never });
+      renderPage({ ...bare, withLoki: false, eventsRead: never });
       expect(journal().getByText('No data yet from Supervision')).toBeInTheDocument();
       expect(journal().queryByText(SUPERVISION)).toBeNull();
       show('Events');
       expect(journal().getByText('No data yet from Supervision')).toBeInTheDocument();
       cleanup();
-      renderPage({ ...bare, audit: 'missing', store: never });
+      renderPage({ ...bare, withLoki: false, store: never });
       expect(journal().getByText("No answer yet from BBUI's store.")).toBeInTheDocument();
       expect(journal().queryByText(SUPERVISION)).toBeNull();
     });

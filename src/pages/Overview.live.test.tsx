@@ -1,9 +1,13 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIVE_DEFAULTS } from '../config';
 import error422 from '../live/fixtures/error-422.json';
 import hosts from '../live/fixtures/hosts.json';
 import {
   ALERTS,
+  amAlert,
+  AUDIT_LINES,
+  auditAnswer,
   down,
   firing,
   hang,
@@ -56,6 +60,7 @@ afterEach(() => {
 });
 
 const main = () => screen.getByRole('main');
+const activity = () => screen.getByRole('region', { name: /^Activity/ });
 const TILES = [
   'Hosts OK',
   'Firing alerts',
@@ -77,6 +82,11 @@ function tile(label: string): HTMLElement {
   while (alone(node.parentElement!)) node = node.parentElement!;
   return node;
 }
+// The tiles of the sources, by name.
+const sourceTile = (name: string) =>
+  within(screen.getByRole('list', { name: 'Data sources' }))
+    .getAllByRole('listitem')
+    .find((li) => li.textContent.startsWith(name))!;
 /** What only an answer can say. */
 const NONE = /(?<!\.)\b0 |No alert is firing|No event yet|No action yet/;
 
@@ -87,17 +97,75 @@ const NO_OPERATION = { [SUMMARIES.operation]: absent };
 const expectNoNone = () => expect(document.body).not.toHaveTextContent(NONE);
 
 describe('the overview of a live site', () => {
-  it('draws what Prometheus and Alertmanager give, and says what is not connected yet', async () => {
-    await openLive('/');
+  it('draws what Prometheus, Alertmanager and Loki give', async () => {
+    const drain = { pack: 'slurm', action: 'drain', hosts: 'c[017-018]', message: 'DIMM' };
+    await openLive('/', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: Date.now() - 60_000 })),
+    });
     expect(screen.getByText(/^Cluster, 6 hosts\. BlueBanquise packs, /)).toBeVisible();
     expect(tile('Firing alerts')).toHaveTextContent(/2 pending, 1 silenced/);
     expect(tile('CPU allocated')).toHaveTextContent(/50\.0 %of the Slurm CPUs/);
     expect(tile('GPU allocated')).toHaveTextContent(/50\.0 %of the Slurm GPUs/);
     expect(within(main()).getByRole('list', { name: 'Firing alerts' })).toHaveTextContent('c212');
-    expect(screen.getByRole('region', { name: 'Activity' })).toHaveTextContent(
-      'Not connected yetThis card needs Loki. It comes with a next version.'
-    );
+    expect(activity()).toHaveTextContent('Audit linec[017-018]2 hosts Slurm by jdoedrain: DIMM');
+    expect(sourceTile('Loki')).toHaveTextContent('1 pack event in 24 h');
     expectNoNone();
+  });
+
+  describe('the activity', () => {
+    it('waits for Loki, under the events of the alerts it has', async () => {
+      const { answers } = await openLive('/', { [AUDIT_LINES]: hang });
+      expect(activity()).toHaveTextContent('No data yetNo answer yet from Loki.');
+      expectNoNone();
+      answers[ALERTS] = () => json([amAlert('NodeDown', { host: 'c017' })]);
+      await pass(30 * SECOND);
+      expect(within(activity()).getByRole('list')).toHaveTextContent('NodeDown');
+      expect(activity()).toHaveTextContent(/No answer yet from Loki\.$/);
+      answers[AUDIT_LINES] = down;
+      await pass(2 * 60 * SECOND);
+      expect(activity()).toHaveTextContent(/The tool does not answer$/);
+      expect(document.body).toHaveTextContent('Loki has not answered');
+    });
+
+    it('says under its events that a later read was refused', async () => {
+      const at = Date.now() - 60_000;
+      const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c017', message: 'DIMM' };
+      const { answers } = await openLive('/', { [AUDIT_LINES]: () => json(auditAnswer(drain)) });
+      expect(activity()).not.toHaveTextContent('Could not refresh');
+      answers[AUDIT_LINES] = forbidden;
+      await pass(60 * SECOND);
+      expect(activity()).toHaveTextContent(
+        /drain: DIMM.*Could not refresh: Your account cannot read Loki\.$/
+      );
+    });
+
+    it('leaves to the banner a Loki that goes silent after it answered', async () => {
+      const { answers } = await openLive('/');
+      answers[AUDIT_LINES] = down;
+      await pass(2 * 60 * SECOND);
+      expect(activity()).not.toHaveTextContent('Could not refresh');
+      expect(document.body).toHaveTextContent('Loki has not answered');
+    });
+
+    it('waits for Alertmanager too, whose alerts write events', async () => {
+      await openLive('/', { [ALERTS]: hang });
+      expect(activity()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');
+    });
+
+    it('says that there is no event once both have answered', async () => {
+      await openLive('/');
+      expect(activity()).toHaveTextContent('No event yet');
+      expect(sourceTile('Loki')).toHaveTextContent('No pack event in 24 h');
+    });
+
+    it('is not configured on a site without Loki, and nor is its tile', async () => {
+      const { urls } = await openLive('/', {}, 'operator', LIVE_DEFAULTS, []);
+      expect(activity()).toHaveTextContent(
+        'Not configuredThis card needs Loki, which is not configured on this site.'
+      );
+      expect(sourceTile('Loki')).toHaveTextContent('Not configured');
+      expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
+    });
   });
 
   it('hides from a viewer what it hides in the demo', async () => {
@@ -115,6 +183,7 @@ describe('the overview of a live site', () => {
       [PENDING]: hang,
       [QUERY]: hang,
       [RANGE]: hang,
+      [AUDIT_LINES]: hang,
     });
     expect(screen.getByText(/^Cluster\. BlueBanquise packs, /)).toBeVisible();
     expect(tile('Firing alerts')).toHaveTextContent(/No dataNo answer yet from Alertmanager\.$/);
@@ -179,7 +248,7 @@ describe('the overview of a live site', () => {
   });
 
   it('counts no pending alert while only Alertmanager answers', async () => {
-    await openLive('/', PROMETHEUS_DOWN);
+    await openLive('/', { ...PROMETHEUS_DOWN, [AUDIT_LINES]: hang });
     expect(tile('Firing alerts')).toHaveTextContent(/3.*1 silenced/);
     expect(tile('Firing alerts')).not.toHaveTextContent('pending');
     expectNoNone();
@@ -340,11 +409,6 @@ describe('the shell of a live site', () => {
   });
 });
 
-// The tiles of the sources, by name.
-const sourceTile = (name: string) =>
-  within(screen.getByRole('list', { name: 'Data sources' }))
-    .getAllByRole('listitem')
-    .find((li) => li.textContent.startsWith(name))!;
 const layer = (value: string) =>
   fireEvent.change(screen.getByRole('combobox', { name: 'Map layer' }), { target: { value } });
 const layers = () =>

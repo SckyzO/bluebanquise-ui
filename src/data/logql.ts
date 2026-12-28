@@ -10,7 +10,7 @@ export const URL_MAX = 6000;
 export const PARTS_MAX = 4;
 /** The room for the path and the other parameters of a question. */
 const URL_REST = 300;
-/** The hosts that the query on screen names before the ellipsis. */
+/** The names or prefixes that the query on screen has before the ellipsis. */
 const SHOWN_NAMES = 4;
 
 /** The names of the hosts of a group. */
@@ -34,18 +34,31 @@ export function auditQuery({ selector, labels }: LogsConfig): string {
   return `{${formatMatchers([...selector, packs])}} |= "AUDIT"`;
 }
 
-/** The names in runs that fit an address each, in order. `write` gives the query of a run. */
-function cut(names: readonly string[], write: (names: readonly string[]) => string): string[] {
+/** The prefixes that no other one covers, once each: `c0` has the hosts of `c01`. */
+function widest(prefixes: readonly string[]): string[] {
+  const kept = new Set<string>();
+  let last: string | null = null;
+  // Sorted, a prefix comes just before those it covers.
+  for (const prefix of [...prefixes].sort()) {
+    if (last !== null && prefix.startsWith(last)) continue;
+    kept.add(prefix);
+    last = prefix;
+  }
+  return [...new Set(prefixes)].filter((prefix) => kept.has(prefix));
+}
+
+/** The patterns in runs that fit an address each, in order. `write` gives the query of a run. */
+function cut(patterns: readonly string[], write: (run: readonly string[]) => string): string[] {
   const room = URL_MAX - URL_REST - encodedLength(write([]));
   const runs: string[][] = [];
   let left = 0;
-  for (const name of names) {
-    const length = encodedLength(quote(`|${escapeRegex(name)}`)) - encodedLength(quote(''));
+  for (const pattern of patterns) {
+    const length = encodedLength(quote(`|${pattern}`)) - encodedLength(quote(''));
     if (length > left || runs.length === 0) {
       runs.push([]);
       left = room;
     }
-    runs.at(-1)!.push(name);
+    runs.at(-1)!.push(pattern);
     left -= length;
   }
   return runs.map((run) => write(run));
@@ -53,15 +66,17 @@ function cut(names: readonly string[], write: (names: readonly string[]) => stri
 
 /**
  * The LogQL of the filters: the selector of the stream, then the line filter, then the levels.
- * `run` has one query, or several for a long list of hosts; none when the filters exclude each
- * other, or when `error` says why. `shown` is for the eye alone: it names a few hosts of a long
- * list. A group is the site's label when it has one, or else the names of its hosts.
+ * `run` has one query, or several for a long list of names or prefixes, with no line in two of
+ * them; none when no host is left, or when `error` says why. `shown` is for the eye alone: it has
+ * the first few of a long list, and is null when no host is left, since an empty list of names
+ * means the lines with no host to Loki. A group is the site's label when it has one, or else the
+ * names of its hosts.
  */
 export function logQueries(
   q: LogFilter,
   { selector, labels }: LogsConfig,
   hostsOf: HostsOf
-): { run: string[]; shown: string; error: string | null } {
+): { run: string[]; shown: string | null; error: { title: string; text: string } | null } {
   const write = (hosts: AlertMatcher | null) => {
     const matchers = [...selector];
     if (q.group !== '' && labels.group !== null) matchers.push(matcher(labels.group, '=', q.group));
@@ -89,22 +104,30 @@ export function logQueries(
     return { run: [], shown: write(host('=~', q.host.trim())), error: null };
   }
   const names = inGroup?.filter((name) => filter?.matches(name) ?? true) ?? filter?.names ?? null;
-  if (names === null) {
-    const prefixes = filter?.prefixes ?? [];
-    return single(host('=~', prefixes.map((p) => `${escapeRegex(p)}.*`).join('|')));
-  }
+  const patterns =
+    names?.map(escapeRegex) ?? widest(filter?.prefixes ?? []).map((p) => `${escapeRegex(p)}.*`);
+  if (patterns.length === 0) return { run: [], shown: null, error: null };
 
-  const oneOf = (hosts: readonly string[], more = '') =>
-    write(host('=~', hosts.map(escapeRegex).join('|') + more));
-  const shown = oneOf(names.slice(0, SHOWN_NAMES), names.length > SHOWN_NAMES ? '|…' : '');
-  const run = cut(names, oneOf);
+  const oneOf = (some: readonly string[], more = '') => write(host('=~', some.join('|') + more));
+  const shown = oneOf(patterns.slice(0, SHOWN_NAMES), patterns.length > SHOWN_NAMES ? '|…' : '');
+  const run = cut(patterns, oneOf);
   if (run.length <= PARTS_MAX) return { run, shown, error: null };
-  const advice =
-    inGroup === null
-      ? 'Use a prefix, such as c0.'
-      : 'Set logs.labels.group, or filter on a prefix.';
-  const error = `This filter names ${names.length} hosts, more than BBUI asks Loki for at once. ${advice}`;
-  return { run: [], shown, error };
+  const [title, what, advice] =
+    names === null
+      ? [
+          'Too many prefixes',
+          `has ${patterns.length} prefixes`,
+          'Use fewer, or shorter ones, such as c0.',
+        ]
+      : [
+          'Too many hosts',
+          `names ${patterns.length} hosts`,
+          inGroup === null
+            ? 'Use a prefix, such as c0.'
+            : 'Set logs.labels.group, or filter on a prefix.',
+        ];
+  const text = `This filter ${what}, more than BBUI asks Loki for at once. ${advice}`;
+  return { run: [], shown, error: { title, text } };
 }
 
 /** Every line of one host, as `exploreUrl` takes it. */

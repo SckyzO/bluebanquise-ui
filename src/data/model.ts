@@ -490,7 +490,7 @@ export interface HostDetail {
     /** null when the host is not in maintenance. */
     maintenance: Maintenance | null;
   } | null;
-  /** What the packs' own routes say of this host, newest first. */
+  /** What the packs' own routes say of this host, and on a live site their audit, newest first. */
   events: ClusterEvent[];
   /**
    * What BBUI's own store keeps about the host; null on a site that has no store. Before the read of
@@ -633,6 +633,8 @@ export interface ClusterEvent {
   text: string;
   /** Who did it; the pack or the tool for an automatic event. */
   user: string;
+  /** Of an AUDIT line alone. `hosts`: those of the site, none for a request a pack refused outright. */
+  audit?: { action: string; accepted: boolean; hosts: string[] };
 }
 
 /**
@@ -668,6 +670,8 @@ export interface Snapshot {
    */
   sources: Record<SourceId, SourceTile>;
   reads: Record<ReadId, ReadState>;
+  /** Whether what `reads.audit` gave may lack the oldest actions of the last 24 h. */
+  auditCut: boolean;
   alerts: Alert[];
   /** What Prometheus says is pending or firing, whatever Alertmanager has of it. */
   ruleAlerts: RuleAlert[];

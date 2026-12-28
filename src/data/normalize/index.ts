@@ -5,7 +5,7 @@ import { LOG_QUERY_LIMIT } from '../logQuery';
 import type { ClusterEvent, Host, PackId, SourceTile, Snapshot } from '../model';
 import { isLeftOut } from '../packs';
 import { fedState, hasHiddenError } from '../rules';
-import type { LokiQueryResponse, SummaryV1, SupervisionHosts } from '../wire';
+import type { SummaryV1, SupervisionHosts } from '../wire';
 import {
   fromAmAlerts,
   fromPromAlerts,
@@ -87,13 +87,9 @@ const NONE_LOST: Snapshot['unreached'] = [];
 
 const DAY_MS = 24 * 3_600_000;
 
-/**
- * What the packs wrote in the last 24 h. An answer as long as a question may ask for has perhaps
- * left some out.
- */
-function countOf(answer: LokiQueryResponse, audit: ClusterEvent[], now: number): string {
-  const lines = answer.data.result.reduce((sum, { values }) => sum + values.length, 0);
-  if (lines >= LOG_QUERY_LIMIT) return `More than ${LOG_QUERY_LIMIT} pack events in 24 h`;
+/** What the packs wrote in the last 24 h. Some are left out when one answer could not hold them. */
+function countOf(more: boolean, audit: ClusterEvent[], now: number): string {
+  if (more) return `More than ${LOG_QUERY_LIMIT} pack events in 24 h`;
   const events = audit.filter((e) => e.ts >= now - DAY_MS).length;
   return `${events === 0 ? 'No' : events} pack event${events > 1 ? 's' : ''} in 24 h`;
 }
@@ -160,11 +156,10 @@ function errorsOf(
  * it apart, behind its ETag (`fromBbuiBoard`), and keeps the same one while it does not change. A
  * read that never answered gives an empty list. A pack or a tool then has an unknown tile with no
  * age and no count. `reads` tells the silence of the reads it holds from an answer with nothing in
- * it. Nothing here does so for Supervision's events and the audit. `rules` are the
- * site's: which host an alert is about, and which alerts it leaves out. `slurmTimeZone` is the zone
- * of the Slurm server, null for the browser's own. `judgedAt` is for the states of the hosts, and for
- * what says that they are old: the time a pack's data is judged at, when it is not `now`
- * (live/index.ts).
+ * it. Nothing here does so for Supervision's events. `rules` are the site's: which host an alert is
+ * about, and which alerts it leaves out. `slurmTimeZone` is the zone of the Slurm server, null for
+ * the browser's own. `judgedAt` is for the states of the hosts, and for what says that they are old:
+ * the time a pack's data is judged at, when it is not `now` (live/index.ts).
  * `ruleAlerts` is all that `parts.pending` holds: a live site, which rewrites that part, gives its
  * own (live/index.ts).
  */
@@ -225,7 +220,7 @@ export function fromWire(
   const known = inventory === null ? null : new Set(inventory.map((h) => h.name));
   const am = read(parts.alerts, (a) => fromAmAlerts(a, rules, known), []);
   const pending = read(parts.pending, (r) => fromPromAlerts(r, rules, known), []);
-  const audit = read(parts.audit, fromAudit, []);
+  const audit = read(parts.audit, ({ lines }) => fromAudit(lines, known ?? new Set()), []);
   // A tool that never answered has no count: zero would read as an answer.
   const count = (part: Part<unknown>, text: string) => (part.data === null ? '' : text);
   const firing = am.filter((a) => a.state === 'firing').length;
@@ -249,7 +244,7 @@ export function fromWire(
       ),
       loki: toolTile(
         [parts.audit],
-        read(parts.audit, (a) => countOf(a, audit, now), ''),
+        read(parts.audit, ({ more }) => countOf(more, audit, now), ''),
         refresh.loki
       ),
     },
@@ -271,6 +266,7 @@ export function fromWire(
       audit: stateOf(parts.audit),
       board: parts.board,
     },
+    auditCut: read(parts.audit, ({ more }) => more, false),
     alerts: [...am, ...pending],
     ruleAlerts: read(parts.pending, (r) => fromRuleAlerts(r, rules, known), []),
     // It takes the time of each sight: the live source finds them (live/arrivals.ts).

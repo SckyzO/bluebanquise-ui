@@ -218,6 +218,11 @@ describe('the filters in the URL', () => {
 });
 
 describe('the logs page', () => {
+  it('says under its title what it reads', async () => {
+    await renderLogs(controlled().source);
+    expect(screen.getByText('Loki, with the logs of every host')).toBeInTheDocument();
+  });
+
   it('shows the LogQL of the filters and of the window, read-only, and updates it with them', async () => {
     const { source } = controlled();
     await renderLogs(source);
@@ -304,12 +309,50 @@ describe('the logs page', () => {
     );
   });
 
-  it('says that it stopped counting when the source left lines out while paused', async () => {
+  it.each([
+    { count: 0, says: 'Stopped, there may be new lines since.' },
+    { count: 1, says: 'Stopped, at least 1 new line since.' },
+    { count: 3, says: 'Stopped, at least 3 new lines since.' },
+    { count: 999, says: 'Stopped, at least 999 new lines since.' },
+    { count: 1000, says: 'Stopped, more than 1000 new lines since.' },
+  ])(
+    'says how sure its count is when the source left lines out while paused: $count',
+    async ({ count, says }) => {
+      const c = controlled([line(1)]);
+      await renderLogs(c.source);
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      const more = Array.from({ length: count }, (_, i) => line(i + 2));
+      c.feed(more, true);
+      expect(status()).toHaveTextContent(says);
+    }
+  );
+
+  it.each([
+    { count: 0, unsure: 'there may be new lines since.', sure: '1 new line since.' },
+    { count: 3, unsure: 'at least 3 new lines since.', sure: '4 new lines since.' },
+  ])(
+    'is not sure of its count while the following fails, and is again once it goes: $count',
+    async ({ count, unsure, sure }) => {
+      const c = controlled([line(1)]);
+      await renderLogs(c.source);
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      c.feed(Array.from({ length: count }, (_, i) => line(i + 2)));
+      c.fail('Loki does not answer.');
+      expect(status()).toHaveTextContent(`Stopped, ${unsure}`);
+      c.feed([line(count + 2)]);
+      c.fail(null);
+      expect(status()).toHaveTextContent(`Stopped, ${sure}`);
+    }
+  );
+
+  it('stays unsure of its count when the source left lines out before it goes again', async () => {
     const c = controlled([line(1)]);
     await renderLogs(c.source);
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    c.fail('Loki does not answer.');
     c.feed([line(2)], true);
-    expect(status()).toHaveTextContent('Stopped, more than 1000 new lines since.');
+    c.fail(null);
+    expect(status()).toHaveTextContent('Stopped, at least 1 new line since.');
   });
 
   it('keeps the lines while the following fails, with why, until it goes again', async () => {
@@ -590,6 +633,7 @@ describe('the logs page', () => {
       const queryLogs = vi.fn(c.source.queryLogs);
       const source = { ...c.source, getSnapshot: () => snapshot, queryLogs };
       await renderLogs(source, 'local', url);
+      expect(screen.getByText('Too many hosts')).toBeInTheDocument();
       expect(
         screen.getByText(
           `This filter names 5000 hosts, more than BBUI asks Loki for at once. ${advice}`
@@ -602,6 +646,36 @@ describe('the logs page', () => {
     });
   });
 
+  it('asks nothing for more prefixes than it can, and says so', async () => {
+    const c = controlled([line(1)]);
+    const queryLogs = vi.fn(c.source.queryLogs);
+    // Of one length: none covers another.
+    const prefixes = Array.from({ length: 5000 }, (_, i) => `c${i + 1000}`).join(',');
+    await renderLogs({ ...c.source, queryLogs }, 'local', `/?host=${prefixes}`);
+    expect(screen.getByText('Too many prefixes')).toBeInTheDocument();
+    expect(screen.queryByText('Too many hosts')).toBeNull();
+    expect(screen.getByText(/^This filter has 5000 prefixes, more than/)).toBeInTheDocument();
+    expect(queryLogs).not.toHaveBeenCalled();
+  });
+
+  const NO_HOST = 'No host matches these filters, so Loki is not asked.';
+
+  it.each(['/?group=fn_none', '/?group=fn_compute&host=zz'])(
+    'shows no query on %s, where no host matches, and has no link to Explore',
+    async (url) => {
+      const c = controlled([line(1)]);
+      const queryLogs = vi.fn(c.source.queryLogs);
+      await renderLogs({ ...c.source, queryLogs }, 'local', url);
+      expect(screen.getByText(NO_HOST)).toBeInTheDocument();
+      expect(screen.queryByText('No line matches these filters')).toBeNull();
+      expect(screen.queryByText(/LogQL query:/)).toBeNull();
+      expect(document.body).not.toHaveTextContent('host=~');
+      expect(status()).not.toHaveTextContent('Following');
+      expect(screen.queryByRole('button', { name: /Open in Explore/ })).toBeNull();
+      expect(queryLogs).not.toHaveBeenCalled();
+    }
+  );
+
   describe('of a group, before the host list has answered', () => {
     it('asks nothing on a site with no label of the group, until the list comes', async () => {
       const c = controlled([line(1)]);
@@ -611,6 +685,8 @@ describe('the logs page', () => {
       expect(screen.getByText('No answer yet from the host list.')).toBeInTheDocument();
       expect(screen.queryByText('No line matches these filters')).toBeNull();
       expect(queryLogs).not.toHaveBeenCalled();
+      expect(screen.queryByText(/LogQL query:/)).toBeNull();
+      expect(screen.queryByText(NO_HOST)).toBeNull();
       c.hostList(true);
       expect(await screen.findByText(/test line 1/)).toBeInTheDocument();
       expect(screen.queryByText('No answer yet from the host list.')).toBeNull();

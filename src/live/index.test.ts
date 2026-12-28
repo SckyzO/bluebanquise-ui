@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OptionalTool } from '../app/mode';
+import type { Role } from '../app/role';
 import { LoginRefused } from '../app/session';
 import { LIVE_DEFAULTS } from '../config';
 import { DEFAULT_ALERT_RULES } from '../data/hostOf';
@@ -18,12 +20,16 @@ import {
   absent,
   ALERTS,
   amAlert,
+  AUDIT_LINES,
+  auditAnswer,
   down,
   firing,
   hang,
   HOSTS,
   json,
   liveSite,
+  LOG_LINES,
+  LOG_UNITS,
   opened,
   PENDING,
   pending,
@@ -1806,14 +1812,367 @@ describe('a login that is refused', () => {
   });
 });
 
-describe('what the source cannot do yet', () => {
-  it('rejects the logs and the names of their units', async () => {
-    const { source } = liveSite();
-    const { signal } = new AbortController();
-    await expect(source.queryLogs({} as never, signal)).rejects.toThrow('Not connected yet');
-    await expect(source.queryLogUnits(signal)).rejects.toThrow('Not connected yet');
+describe('the logs', () => {
+  const ALL = {
+    host: '',
+    group: '',
+    unit: '',
+    levels: [],
+    contains: '',
+    windowMs: 30 * MINUTE,
+    limit: 1000,
+  };
+  const REFUSED = 'Your account cannot read Loki.';
+  const never = new AbortController().signal;
+  const siteWith = (...tools: OptionalTool[]) =>
+    liveSite(LIVE_DEFAULTS, browserClock, undefined, new Set(tools));
+  function openedBy(role: Role, first: Record<string, Answer> = {}, site = siteWith('loki')) {
+    site.become({ user: 'jdoe', role });
+    return opened(first, site);
+  }
+  /** What the pages asked: the packs' actions are read beside, for every operator. */
+  const asksLoki = (urls: string[]) =>
+    urls.filter((url) => url.includes('relay/loki/') && !url.includes('AUDIT'));
+
+  it('are read for an operator, with the names of their units', async () => {
+    const { source, urls } = openedBy('operator');
+    const lines = await source.queryLogs(ALL, never);
+    expect(lines.map(({ host, unit }) => [host, unit])).toEqual([
+      ['c017', 'kernel'],
+      ['mg1', 'slurmctld'],
+      ['c017', 'kernel'],
+      ['mg1', 'slurmctld'],
+    ]);
+    expect(await source.queryLogUnits(never)).toEqual(['kernel', 'sshd']);
+    expect(asksLoki(urls())).toEqual([
+      `${LOG_LINES}?query=%7Bjob%3D%22syslog%22%7D&since=1800s&limit=1000`,
+      `${LOG_UNITS}?query=%7Bjob%3D%22syslog%22%7D&since=604800s`,
+    ]);
   });
 
+  it('of a group are those of its hosts, once the host list has answered', async () => {
+    const { source, urls } = openedBy('operator');
+    const group = { ...ALL, group: 'fn_compute' };
+    await expect(source.queryLogs(group, never)).rejects.toThrow(
+      'No answer yet from the host list.'
+    );
+    expect(asksLoki(urls())).toEqual([]);
+    await pass(SECOND);
+    await source.queryLogs(group, never);
+    const [asked] = asksLoki(urls());
+    const names = hosts.hosts.filter((h) => h.group === 'fn_compute').map((h) => h.host);
+    expect(names).toHaveLength(4);
+    expect(new URLSearchParams(asked!.split('?')[1]).get('query')).toBe(
+      `{job="syslog", host=~"${names.join('|')}"}`
+    );
+  });
+
+  it("give Loki's own words for a query it refuses", async () => {
+    const said = 'the query time range exceeds the limit (query length: 1000h, limit: 721h)';
+    const { source } = openedBy('operator', {
+      [LOG_LINES]: () => new Response(`${said}\n`, { status: 400 }),
+    });
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(
+      expect.objectContaining({ kind: 'rejected', message: said })
+    );
+  });
+
+  it('are followed for an operator, until the reader leaves or the tab hides', async () => {
+    const { source, asked, hide } = openedBy('operator');
+    const heard: string[][] = [];
+    const stop = source.tailLogs(ALL, {
+      onLines: (lines) => heard.push(lines.map((l) => l.host!)),
+      onError: () => {},
+    });
+    await pass(20 * SECOND);
+    expect(times(asked, LOG_LINES)).toBe(4);
+    // The fixture gives the same lines each time.
+    expect(heard).toEqual([['c017', 'mg1', 'c017', 'mg1']]);
+    hide(true);
+    await pass(MINUTE);
+    expect(times(asked, LOG_LINES)).toBe(4);
+    hide(false);
+    await pass(0);
+    expect(times(asked, LOG_LINES)).toBe(5);
+    stop();
+    await pass(MINUTE);
+    expect(times(asked, LOG_LINES)).toBe(5);
+  });
+
+  it('keep the source running while they are followed', async () => {
+    const { source, asked, leave } = openedBy('operator');
+    const stop = source.tailLogs(ALL, { onLines: () => {}, onError: () => {} });
+    leave();
+    asked.length = 0;
+    await pass(MINUTE);
+    expect(times(asked, SUMMARIES.supervision)).toBeGreaterThan(0);
+    stop();
+    await pass(SECOND);
+    asked.length = 0;
+    await pass(MINUTE);
+    expect(asked).toEqual([]);
+  });
+
+  it("are no longer followed for a login that becomes a viewer's", async () => {
+    const { source, urls, become } = openedBy('operator');
+    const heard = vi.fn();
+    source.tailLogs(ALL, { onLines: heard, onError: heard });
+    become({ user: 'jdoe', role: 'viewer' });
+    source.tailLogs(ALL, { onLines: heard, onError: heard });
+    await pass(MINUTE);
+    expect(asksLoki(urls())).toEqual([]);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('are refused to a viewer, and nothing is sent', async () => {
+    const { source, urls } = openedBy('viewer');
+    await pass(MINUTE);
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(REFUSED);
+    await expect(source.queryLogUnits(never)).rejects.toThrow(REFUSED);
+    expect(asksLoki(urls())).toEqual([]);
+  });
+
+  it("stop with a login that becomes a viewer's, and are back with an operator's", async () => {
+    const { source, answers, become, requests } = openedBy('operator', { [LOG_LINES]: hang });
+    const ended = expect(source.queryLogs(ALL, never)).rejects.toThrow(REFUSED);
+    await pass(SECOND);
+    become({ user: 'jdoe', role: 'viewer' });
+    await ended;
+    await pass(SECOND);
+    expect(requests.at(-1)!.out).not.toContain(LOG_LINES);
+    answers[LOG_LINES] = () =>
+      json({ status: 'success', data: { resultType: 'streams', result: [] } });
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(REFUSED);
+    become({ user: 'jdoe', role: 'operator' });
+    expect(await source.queryLogs(ALL, never)).toEqual([]);
+  });
+
+  it('end when the login is refused', async () => {
+    const { source, session } = openedBy('operator', { [LOG_LINES]: hang });
+    const ended = expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
+    await pass(SECOND);
+    session.refuse();
+    await ended;
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
+  });
+
+  it("end as any other read when a viewer's login is refused", async () => {
+    const { source, session } = openedBy('viewer');
+    session.refuse();
+    await expect(source.queryLogs(ALL, never)).rejects.toThrow(LoginRefused);
+    await expect(source.queryLogUnits(never)).rejects.toThrow(LoginRefused);
+  });
+
+  /** Counts the requests out at once to these, none of which answers. */
+  function silent(site: ReturnType<typeof liveSite>, paths: string[]) {
+    let out = 0;
+    let most = 0;
+    for (const path of paths) {
+      site.answers[path] = async (query, signal) => {
+        most = Math.max(most, ++out);
+        try {
+          return await hang(query, signal);
+        } finally {
+          out -= 1;
+        }
+      };
+    }
+    return () => most;
+  }
+  const CHART = { metric: 'cpu', host: 'c017', start: 0, end: MINUTE, stepMs: 5_000 } as const;
+  const OF_PROMETHEUS = [PENDING, QUERY, RANGE, RULES];
+  /** Everything that several pages could ask of Prometheus. */
+  function askPrometheus({ source }: ReturnType<typeof liveSite>) {
+    source.rules.subscribe(() => {});
+    for (let i = 0; i < 6; i++) source.queryRange({ ...CHART, start: i }).catch(() => {});
+  }
+
+  it.each<[number, OptionalTool[]]>([
+    [3, []],
+    [2, ['loki']],
+    [2, ['slurmrestd']],
+    [2, ['loki', 'slurmrestd']],
+  ])('leave Prometheus %i requests at once on a site with %j', async (limit, tools) => {
+    const site = siteWith(...tools);
+    const most = silent(site, OF_PROMETHEUS);
+    openedBy('operator', {}, site);
+    askPrometheus(site);
+    await pass(3 * MINUTE);
+    expect(most()).toBe(limit);
+  });
+
+  it('that hang, with Prometheus and the packs, leave a connection to the alerts', async () => {
+    const site = siteWith('loki');
+    // A browser keeps six connections to a site.
+    const most = silent(site, [
+      ...OF_PROMETHEUS,
+      LOG_LINES,
+      LOG_UNITS,
+      HOSTS,
+      ...Object.values(SUMMARIES),
+    ]);
+    const { source, requests } = openedBy('operator', {}, site);
+    askPrometheus(site);
+    for (const unit of ['', 'sshd', 'kernel']) {
+      source.queryLogs({ ...ALL, unit }, never).catch(() => {});
+    }
+    source.queryLogUnits(never).catch(() => {});
+    await pass(MINUTE);
+    expect(most()).toBe(5);
+    expect(requests.at(-1)!.out).toContain(LOG_LINES);
+    const alertsAt = requests.filter(({ path }) => path === ALERTS).map(({ at }) => at - START);
+    expect(alertsAt).toEqual([0, 10, 20, 30, 40, 50, 60].map((s) => s * SECOND));
+  });
+});
+
+describe("the packs' actions", () => {
+  const never = new AbortController().signal;
+  const LOKI: ReadonlySet<OptionalTool> = new Set(['loki']);
+  function openedBy(role: Role, first: Record<string, Answer> = {}, tools = LOKI) {
+    const site = liveSite(LIVE_DEFAULTS, browserClock, undefined, tools);
+    site.become({ user: 'jdoe', role });
+    return opened(first, site);
+  }
+  const powerOn = { pack: 'operation', action: 'power.on', hosts: 'c017' };
+  const drain = { pack: 'slurm', action: 'drain', hosts: 'c[017-018]' };
+  const DRAINED = 'drain: done';
+  type Source = ReturnType<typeof openedBy>['source'];
+  const eventsOf = (source: Source, host: string) => {
+    const read = source.hostDetail(host);
+    return read?.status === 'ready' ? read.events.map((e) => e.text) : null;
+  };
+
+  it('are in the feed, by who did them, and asked for every 30 s', async () => {
+    const { snapshot, asked } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...powerOn, at: START - MINUTE })),
+    });
+    await pass(SECOND);
+    expect(snapshot().events).toMatchObject([
+      { src: 'operation', host: 'c017', user: 'jdoe', text: 'power.on: done' },
+    ]);
+    expect(snapshot().sources.loki).toMatchObject({
+      state: 'ok',
+      text: '1 pack event in 24 h',
+      refresh: 30,
+    });
+    await pass(MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(3);
+  });
+
+  it('are on the page of each host they were on, whatever the feed keeps', async () => {
+    const newer = Array.from({ length: 500 }, (_, i) => ({ ...powerOn, at: START - 500 + i }));
+    const { source, snapshot } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: START - HOUR }, ...newer)),
+    });
+    await pass(SECOND);
+    expect(snapshot().events).toHaveLength(400);
+    expect(snapshot().events.map((e) => e.text)).not.toContain(DRAINED);
+    expect(eventsOf(source, 'c017')).toHaveLength(501);
+    expect(eventsOf(source, 'c017')!.at(-1)).toBe(DRAINED);
+    expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
+    expect(eventsOf(source, 'c212')).toEqual([]);
+  });
+
+  it('are on no page of a host the site does not have, and once on the others', async () => {
+    const wild = { ...drain, at: START - MINUTE, hosts: 'c[017-018],c017,x[1-5000]' };
+    const { source, snapshot } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer(wild, { ...wild, hosts: 'c[1-999999]' })),
+    });
+    await pass(SECOND);
+    expect(snapshot().events).toHaveLength(2);
+    expect(snapshot().events.map((e) => e.audit!.hosts)).toEqual([['c017', 'c018'], []]);
+    expect(eventsOf(source, 'c017')).toEqual([DRAINED]);
+    expect(source.hostDetail('x1')).toBeNull();
+  });
+
+  it('are not asked for while the tab is hidden', async () => {
+    const { asked, hide } = openedBy('operator');
+    await pass(SECOND);
+    hide(true);
+    await pass(10 * MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(1);
+    hide(false);
+    await pass(0);
+    expect(times(asked, AUDIT_LINES)).toBe(2);
+  });
+
+  it('that do not come twice in a row have the banner name Loki', async () => {
+    const { snapshot } = openedBy('operator', { [AUDIT_LINES]: down });
+    await pass(SECOND);
+    expect(outagesOf(snapshot())).toBeNull();
+    await pass(MINUTE);
+    expect(outagesOf(snapshot())?.names).toEqual(['Loki']);
+  });
+
+  it('are not asked for by a viewer, who has no banner for it', async () => {
+    const { snapshot, asked } = openedBy('viewer', { [AUDIT_LINES]: down });
+    await pass(10 * MINUTE);
+    expect(asked).not.toContain(AUDIT_LINES);
+    expect(outagesOf(snapshot())).toBeNull();
+  });
+
+  it("go with a login that becomes a viewer's, and are asked for again by the next one", async () => {
+    const { source, snapshot, asked, become } = openedBy('operator', {
+      [AUDIT_LINES]: () => json(auditAnswer({ ...drain, at: Date.now() - MINUTE })),
+    });
+    await pass(5 * SECOND);
+    expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
+    become({ user: 'jdoe', role: 'viewer' });
+    expect(snapshot().events).toEqual([]);
+    expect(snapshot().reads.audit).toEqual({ asOf: null, failure: null });
+    expect(eventsOf(source, 'c018')).toEqual([]);
+    await pass(MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(1);
+    become({ user: 'jdoe', role: 'operator' });
+    await pass(SECOND);
+    expect(eventsOf(source, 'c018')).toEqual([DRAINED]);
+  });
+
+  it("do not come from an answer in flight when the login becomes a viewer's", async () => {
+    let come = () => {};
+    const { source, snapshot, asked, become } = openedBy('operator', {
+      [AUDIT_LINES]: () =>
+        new Promise((resolve) => {
+          come = () => resolve(json(auditAnswer({ ...drain, at: START - MINUTE })));
+        }),
+    });
+    await pass(5 * SECOND);
+    become({ user: 'jdoe', role: 'viewer' });
+    come();
+    await pass(MINUTE);
+    expect(times(asked, AUDIT_LINES)).toBe(1);
+    expect(snapshot().events).toEqual([]);
+    expect(snapshot().reads.audit).toEqual({ asOf: null, failure: null });
+    expect(eventsOf(source, 'c018')).toEqual([]);
+  });
+
+  it.each<OptionalTool[][]>([[[]], [['slurmrestd']]])(
+    'are never asked for on a site with %j alone, nor is anything else of Loki',
+    async (tools) => {
+      const { source, urls, snapshot } = openedBy('operator', {}, new Set(tools));
+      const heard = vi.fn();
+      const log = {
+        host: '',
+        group: '',
+        unit: '',
+        levels: [],
+        contains: '',
+        windowMs: MINUTE,
+        limit: 1000,
+      };
+      const NOT_THERE = 'Loki is not configured on this site.';
+      source.tailLogs(log, { onLines: heard, onError: heard });
+      await expect(source.queryLogs(log, never)).rejects.toThrow(NOT_THERE);
+      await expect(source.queryLogUnits(never)).rejects.toThrow(NOT_THERE);
+      await pass(10 * MINUTE);
+      expect(urls().filter((url) => url.includes('relay/loki/'))).toEqual([]);
+      expect(heard).not.toHaveBeenCalled();
+      expect(outagesOf(snapshot())).toBeNull();
+    }
+  );
+});
+
+describe('what the source cannot do yet', () => {
   it('gives what the lists say of a host once they answer, and null for one they do not have', async () => {
     const { source, leave } = opened();
     expect(source.hostDetail('c017')).toEqual({ status: 'loading' });
@@ -1851,13 +2210,6 @@ describe('what the source cannot do yet', () => {
     expect(source.getSnapshot()).not.toBe(snapshot);
     expect(source.hostDetail('c017')).not.toBe(first);
     leave();
-  });
-
-  it('has no line of the logs to follow', () => {
-    const { source } = liveSite();
-    const heard = vi.fn();
-    source.tailLogs({} as never, { onLines: heard, onError: heard })();
-    expect(heard).not.toHaveBeenCalled();
   });
 
   it('refuses every action in the call, and rejects the plans and the links of a silence', async () => {

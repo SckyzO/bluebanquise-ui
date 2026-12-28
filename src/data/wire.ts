@@ -310,6 +310,12 @@ export interface LokiQueryResponse {
   };
 }
 
+/** `GET /loki/api/v1/label/<name>/values`. No `data` for a label that nothing has. */
+export interface LokiLabelValues {
+  status: 'success';
+  data?: string[];
+}
+
 // ─── slurmrestd ──────────────────────────────────────────────────────────────────
 // Slurm REST API, data_parser v0.0.46: GET /slurm/v0.0.46/jobs (v0.0.46_openapi_job_info_resp),
 // only the fields the UI reads. The schema marks every field optional; slurmctld fills these

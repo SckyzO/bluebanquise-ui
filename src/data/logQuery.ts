@@ -5,6 +5,9 @@ import type { LogLine } from './model';
 /** Lines one query asks the source for at most; the view keeps fewer (`MAX_LINES`). */
 export const LOG_QUERY_LIMIT = 1000;
 
+/** Under the packs' actions of a host when that limit leaves some out. */
+export const AUDIT_CUT_TEXT = `Only the newest ${LOG_QUERY_LIMIT} pack events are read: older ones may be missing.`;
+
 /** What the Logs filters and the time window say. An empty part does not filter. */
 export interface LogQuery {
   /** Host name prefixes separated by commas (`g04, io`), or a node set (`c[001-016]`). */

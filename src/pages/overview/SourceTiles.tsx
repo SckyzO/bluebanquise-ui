@@ -15,7 +15,7 @@ import { useTimeZone } from '../../app/time';
 import { alertmanagerUrl, exploreUrl } from '../../app/links';
 import { usePageAccess } from '../../app/pages';
 import { useRole } from '../../app/role';
-import { usePartState, type PartState } from '../../app/site';
+import { usePartState } from '../../app/site';
 import { NEEDS_A_LOOK, statesParam } from '../../app/watchList';
 import { STALE_LABELS } from '../../components/staleLabels';
 import { ExternalLinkButton } from '../../components/ExternalLinkButton';
@@ -68,11 +68,6 @@ function failureOf(tile: SourceTile, counted: ReadState): ReadFailure | null {
   return refusal ?? failures[0] ?? null;
 }
 
-const NO_LOKI: Partial<Record<PartState, string>> = {
-  unset: 'Not configured',
-  missing: 'Not connected yet',
-};
-
 const selectSources = (s: Snapshot) => s.sources;
 const selectAlertsRead = (s: Snapshot) => s.reads.alerts;
 const selectNow = (s: Snapshot) => s.now;
@@ -85,9 +80,9 @@ export function SourceTiles() {
   const { links, logs } = useConfig();
   const { canRead } = useRole();
   const access = usePageAccess();
-  const loki = usePartState('loki');
+  const hasLoki = usePartState('loki') === 'read';
   // Why the tile of Loki has nothing of it to show: a viewer never reads it, on any site.
-  const noLoki = NO_LOKI[loki] ?? (canRead ? null : 'For operators only');
+  const noLoki = !hasLoki ? 'Not configured' : canRead ? null : 'For operators only';
   const navigate = useNavigate();
   // Every tile ends on one way further: a page of the UI for the packs, the tool for the others.
   // Slurm is an operator page: a viewer gets no button there, the footer stays empty. The

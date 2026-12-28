@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { boxes, switchRole } from './helpers';
+import { boxes, scrollWidths, switchRole } from './helpers';
 
 // Layout checks, shared by the pages that fill or balance their columns. The reference width is
 // 1 600 px; the two-column fills apply from `xl` (1 280 px) up.
@@ -140,6 +140,48 @@ test('a scroll region is a tab stop only where it scrolls', async ({ page }) => 
   await page.setViewportSize({ width: 1600, height: 1000 });
   expect(await textBelow(activity), 'px of Activity text under the region').toBeGreaterThan(1);
   await expect(activity).toHaveAttribute('tabindex', '0');
+});
+
+// Many hosts that make no range, and a reason with a word longer than the card.
+test('a drain of many scattered hosts stays inside the Activity card', async ({ page }) => {
+  // The dialog leaves out the nodes that the seed has drained or down.
+  const drained = new Set([17, 145, 211]);
+  const odd = Array.from({ length: 150 }, (_, i) => 2 * i + 1).filter((n) => !drained.has(n));
+  const set = `c[${odd.map((n) => String(n).padStart(3, '0')).join(',')}]`;
+  const reason = `swap ${'0123456789'.repeat(12)}`;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const region = page.getByRole('region', { name: 'Activity, scrollable', exact: true });
+  await expect(region).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill(set);
+  await page.getByRole('option', { name: 'Drain…' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Drain/ });
+  await dialog.getByLabel(/^Reason/).fill(reason);
+  await dialog.getByRole('textbox', { name: /^Type \d+ to confirm$/ }).fill(String(odd.length));
+  await dialog.getByRole('button', { name: `Drain ${odd.length} nodes` }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const row = region.getByRole('listitem').filter({ hasText: reason });
+  const names = row.getByTitle(set, { exact: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await names.scrollIntoViewIfNeeded();
+    for (const part of [
+      row.getByText(`${odd.length} hosts`, { exact: true }),
+      row.getByText('Slurm by jdoe', { exact: true }),
+      row.locator('time'),
+    ]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+    }
+    expect(await lineCount(names), `lines of names at ${width} px`).toBeGreaterThan(2);
+    const [card, cut] = await boxes(page, region, names);
+    expect(cut.height, `height of the names at ${width} px`).toBeLessThanOrEqual(41);
+    expect(cut.x + cut.width).toBeLessThanOrEqual(card.x + card.width);
+    expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await scrollWidths(page, width)).toEqual([]);
+  }
 });
 
 // How many lines the text of `l` takes.

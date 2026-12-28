@@ -148,6 +148,9 @@ describe('a live site that starts', () => {
     try {
       const started = await startLive('/', config, vi.fn());
       expect([...started.tools]).toEqual(['loki']);
+      expect(createLiveSource).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tools: started.tools })
+      );
       expect(started.director).toBeNull();
       expect(started.missing).toEqual(NOT_READ);
       expect(started.session?.get()).toEqual({ user: 'akim', role: 'viewer' });

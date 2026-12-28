@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { LokiQueryResponse } from '../wire';
-import { fromAudit } from './audit';
+import { fromAudit as read } from './audit';
+
+const SITE = new Set(['c001', 'c002']);
+const fromAudit = (r: LokiQueryResponse) => read(r, SITE);
 
 describe('fromAudit', () => {
   // The line format of lib/webui_auth.py audit(): every value quoted as JSON.
@@ -45,6 +48,7 @@ describe('fromAudit', () => {
       kind: 'AUDIT',
       user: 'jdoe',
       text: 'maintenance.start: c001 is now in maintenance (DIMM swap)',
+      audit: { action: 'maintenance.start', accepted: true, hosts: ['c001'] },
     });
   });
 
@@ -52,7 +56,12 @@ describe('fromAudit', () => {
     const [event] = fromAudit(
       audit([['1', line('jdoe', 'operation', 'power.off', 'c[001-002]', 'failed', 'no BMC')]])
     );
-    expect(event).toMatchObject({ host: null, src: 'operation', text: 'power.off failed: no BMC' });
+    expect(event).toMatchObject({
+      host: null,
+      src: 'operation',
+      text: 'power.off failed: no BMC',
+      audit: { action: 'power.off', accepted: false, hosts: ['c001', 'c002'] },
+    });
   });
 
   it('reads the JSON escapes of Python (quotes, non-ASCII) in the message', () => {
@@ -99,5 +108,32 @@ describe('fromAudit', () => {
     );
     expect(events.map((e) => e.ts)).toEqual([2, 1]);
     expect(new Set(events.map((e) => e.id)).size).toBe(2);
+  });
+
+  // The line comes from outside BBUI: its node set is bounded and checked.
+  describe('on a node set that no pack would write', () => {
+    const on = (hosts: string) =>
+      fromAudit(audit([['1', line('jdoe', 'slurm', 'drain', hosts, 'ok', 'fan')]]))[0]!;
+
+    it.each([
+      ['too large', 'c[1-999999]'],
+      ['too long', `c[${'001,'.repeat(600)}001]`],
+      ['no node set', 'c[001'],
+    ])('names no host when it is %s, and stays an event', (_, hosts) => {
+      expect(on(hosts)).toMatchObject({ host: null, text: 'drain: fan', audit: { hosts: [] } });
+    });
+
+    it('names the hosts the site has, once each', () => {
+      expect(on('c[001-900],c001').audit!.hosts).toEqual(['c001', 'c002']);
+    });
+  });
+
+  it('reads a line that is kept once, until the hosts of the site change', () => {
+    const answer = audit([['1', line('jdoe', 'slurm', 'drain', 'c[001-003]', 'ok', 'fan')]]);
+    const [first] = fromAudit(answer);
+    // The names of the site are a new set at each snapshot.
+    expect(read(answer, new Set(SITE))[0]).toBe(first);
+    const [later] = read(answer, new Set([...SITE, 'c003']));
+    expect(later!.audit!.hosts).toEqual(['c001', 'c002', 'c003']);
   });
 });

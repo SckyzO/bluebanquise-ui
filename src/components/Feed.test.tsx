@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ClusterEvent } from '../data/model';
 import { fromSupervisionEvents } from '../data/normalize/supervision';
@@ -16,11 +16,25 @@ const event = (id: number, host: string): ClusterEvent => ({
 
 describe('Feed', () => {
   it('says why it is empty', () => {
-    render(<Feed events={[]} now={100_000} />);
+    render(<Feed events={[]} now={100_000} waiting={null} />);
     expect(screen.getByText('No event yet')).toBeInTheDocument();
     expect(
       screen.getByText('The packs and the audit trail write their events here.')
     ).toBeInTheDocument();
+  });
+
+  it('says what it waits for in the place of its rows, or under them', () => {
+    const WAITS = 'No answer yet from Loki.';
+    const { rerender } = render(<Feed events={[]} now={100_000} waiting={WAITS} />);
+    expect(screen.getByText(WAITS)).toBeInTheDocument();
+    expect(screen.queryByText('No event yet')).toBeNull();
+    rerender(<Feed events={[event(1, 'c001')]} now={100_000} waiting={WAITS} />);
+    const list = screen.getByRole('list', { name: 'Activity' });
+    expect(
+      list.compareDocumentPosition(screen.getByText(WAITS)) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    rerender(<Feed events={[event(1, 'c001')]} now={100_000} waiting={null} />);
+    expect(screen.queryByText(WAITS)).toBeNull();
   });
 
   it("draws Supervision's notes, and an event of a kind it does not know", () => {
@@ -33,17 +47,57 @@ describe('Feed', () => {
         ],
       },
     });
-    render(<Feed events={events} now={100_000} />);
+    render(<Feed events={events} now={100_000} waiting={null} />);
     expect(screen.getAllByText('Note')).toHaveLength(2);
     expect(screen.getByText('fan replaced')).toBeInTheDocument();
     expect(screen.getByText('Reboot: new kernel')).toBeInTheDocument();
   });
 
   it('counts the hosts of a grouped row in its badge and names them in the text', () => {
-    render(<Feed events={[event(1, 'c001'), event(2, 'c002'), event(3, 'c003')]} now={100_000} />);
+    render(
+      <Feed
+        events={[event(1, 'c001'), event(2, 'c002'), event(3, 'c003')]}
+        now={100_000}
+        waiting={null}
+      />
+    );
     expect(screen.getByText('3 hosts')).toBeInTheDocument();
     expect(screen.getByText(/NodeDown firing on c\[001-003\]/)).toBeInTheDocument();
     expect(screen.queryByText(/<host>/)).toBeNull();
+  });
+
+  describe('an action on several hosts', () => {
+    const drain = (hosts: string[]): ClusterEvent => ({
+      ...{ id: 'a1', ts: 90_000, host: null, src: 'slurm', kind: 'AUDIT', user: 'jdoe' },
+      text: 'drain: DIMM',
+      audit: { action: 'drain', accepted: true, hosts },
+    });
+    const row = (hosts: string[]) => {
+      render(<Feed events={[drain(hosts)]} now={100_000} waiting={null} />);
+      return within(screen.getByRole('listitem'));
+    };
+
+    it('names them and counts them, and leaves its text as it is', () => {
+      const { getByText, getByTitle, queryByRole } = row(['c017', 'c018']);
+      // The whole set a hover away: the card cuts a long one.
+      expect(getByText('c[017-018]')).toHaveAttribute('title', 'c[017-018]');
+      expect(getByText('2 hosts')).toBeInTheDocument();
+      expect(getByTitle('drain: DIMM')).toHaveTextContent(/^drain: DIMM$/);
+      expect(queryByRole('link')).toBeNull();
+    });
+
+    it('links to the only one the site knows', () => {
+      const { getByRole, queryByText } = row(['c017']);
+      expect(getByRole('link', { name: 'c017' })).toHaveAttribute('href', '/hosts/c017');
+      expect(queryByText(/\bhosts?$/)).toBeNull();
+    });
+
+    it('names none when the site knows none', () => {
+      const { getByText, queryByRole, queryByText } = row([]);
+      expect(getByText('Slurm by jdoe')).toBeInTheDocument();
+      expect(queryByRole('link')).toBeNull();
+      expect(queryByText(/\bhosts?$/)).toBeNull();
+    });
   });
 
   // The texts the simulator emits, with the host where it puts it (src/data/feed.ts, src/sim/alerts.ts).
@@ -56,7 +110,7 @@ describe('Feed', () => {
       ...e,
       text: text.replaceAll('c001', e.host!),
     }));
-    render(<Feed events={two} now={100_000} />);
+    render(<Feed events={two} now={100_000} waiting={null} />);
     expect(screen.getByText(expected)).toBeInTheDocument();
     expect(screen.queryByText(/2 hosts (is|does|resolved)/)).toBeNull();
   });
@@ -66,7 +120,9 @@ describe('Feed', () => {
       ...event(1, 'c001'),
       text: 'NodeDown: c001 is not answering (node_exporter down)',
     };
-    render(<Feed events={[{ ...real, src: 'operation', user: 'alice' }]} now={100_000} />);
+    render(
+      <Feed events={[{ ...real, src: 'operation', user: 'alice' }]} now={100_000} waiting={null} />
+    );
     const line = screen.getByTitle(real.text);
     expect(line).toHaveTextContent(/^NodeDown: c001 is not answering \(node_exporter down\)$/);
     expect(screen.getByText('Operation by alice')).toBeInTheDocument();
@@ -82,6 +138,7 @@ describe('Feed', () => {
           { ...event(3, 'c009'), kind: 'Resolved', text: 'NodeDown resolved on c009' },
         ]}
         now={100_000}
+        waiting={null}
       />
     );
     expect(
@@ -92,7 +149,7 @@ describe('Feed', () => {
   });
 
   it('keeps the host name in the text of a single event', () => {
-    render(<Feed events={[event(1, 'c001')]} now={100_000} />);
+    render(<Feed events={[event(1, 'c001')]} now={100_000} waiting={null} />);
     expect(screen.getByText(/NodeDown firing on c001/)).toBeInTheDocument();
   });
 
@@ -105,6 +162,7 @@ describe('Feed', () => {
           { ...event(2, 'c002'), kind: 'Resolved', text: 'NodeDown resolved on c002' },
         ]}
         now={100_000}
+        waiting={null}
       />
     );
     const rows = screen.getAllByRole('listitem');

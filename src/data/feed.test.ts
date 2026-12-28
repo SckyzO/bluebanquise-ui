@@ -32,7 +32,7 @@ const job = (id: string, state: ActionJob['state'], ok = true): ActionJob => ({
   results: { c001: { ok, detail: '' }, c002: { ok: true, detail: '' } },
 });
 
-type Silent = 'alerts' | 'operationJobs' | 'slurmJobs';
+type Silent = 'inventory' | 'alerts' | 'operationJobs' | 'slurmJobs';
 /** Neither pack has given its jobs. */
 const NO_JOBS: Silent[] = ['operationJobs', 'slurmJobs'];
 
@@ -330,6 +330,21 @@ describe('createFeed when an alert changes host', () => {
   });
 });
 
+describe('createFeed before the host list answers', () => {
+  it('links to the alerts, then to the host', () => {
+    const feed = createFeed(CAPS);
+    const early: Silent[] = [...NO_JOBS, 'inventory'];
+    const [a, b] = [alert('NodeDown', 'c001'), alert('NodeBMCUnreachable', 'c001')];
+    feed.observe(snap(0, [], { silent: early }));
+    feed.observe(snap(1, [a], { silent: early }));
+    const first = feed.observe(snap(5, [a], { silent: early }));
+    expect(first.notifications.map((n) => n.href)).toEqual(['/alerts']);
+    feed.observe(snap(6, [a, b]));
+    const next = feed.observe(snap(10, [a, b]));
+    expect(next.notifications.map((n) => n.href)).toEqual(['/hosts/c001', '/alerts']);
+  });
+});
+
 describe('createFeed, for the machines outside the inventory', () => {
   const on = (instance: string): Alert => ({
     ...alert('TargetDown', instance),
@@ -350,7 +365,34 @@ describe('createFeed, for the machines outside the inventory', () => {
   it('writes one Resolved event for those that resolve together', () => {
     const feed = createFeed(CAPS);
     feed.observe(snap(0, [on('sw1:9116'), on('sw2:9116')]));
-    expect(feed.observe(snap(3, [])).events.map((e) => e.text)).toEqual(['TargetDown resolved']);
+    expect(feed.observe(snap(3, [])).events.map((e) => e.text)).toEqual([
+      'TargetDown resolved on sw1:9116, sw2:9116',
+    ]);
+  });
+
+  it('names each by its instance, once, after the hosts', () => {
+    const feed = createFeed(CAPS);
+    const alerts = [on('mg1:9100'), alert('TargetDown', 'c017'), on('mg1:9100')];
+    feed.observe(snap(0, []));
+    feed.observe(snap(1, [on('mg1:9100')]));
+    const [one] = feed.observe(snap(5, [on('mg1:9100')])).events;
+    expect(one).toMatchObject({
+      host: null,
+      text: 'TargetDown on mg1:9100: mg1:9100 is not answering',
+    });
+    expect(feed.observe(snap(6, [])).events[0]!.text).toBe('TargetDown resolved on mg1:9100');
+    feed.observe(snap(10, alerts));
+    const [fired] = feed.observe(snap(14, alerts)).events;
+    expect(fired!.text).toBe('TargetDown × 3 on c017, mg1:9100, one notification');
+    const [resolved] = feed.observe(snap(20, [])).events;
+    expect(resolved!.text).toBe('TargetDown resolved on c017, mg1:9100');
+  });
+
+  it('names none for an alert with no instance', () => {
+    const feed = createFeed(CAPS);
+    const bare = { ...on(''), labels: { alertname: 'TargetDown' } };
+    feed.observe(snap(0, [bare]));
+    expect(feed.observe(snap(1, [])).events[0]!.text).toBe('TargetDown resolved');
   });
 });
 

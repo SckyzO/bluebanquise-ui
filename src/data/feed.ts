@@ -19,6 +19,14 @@ const TONES: Record<Alert['severity'], Notification['tone']> = {
 
 const hostsOf = (alerts: Alert[]) => alerts.flatMap((a) => (a.host === null ? [] : [a.host]));
 
+/** Where these alerts are: their hosts, then the `instance` of those that have none. */
+function placesOf(alerts: Alert[]): string {
+  const instances = alerts.flatMap((a) => (a.host === null ? (a.labels.instance ?? []) : []));
+  const hosts = hostsOf(alerts);
+  return [...(hosts.length > 0 ? [fold(hosts)] : []), ...[...new Set(instances)].sort()].join(', ');
+}
+const on = (places: string) => (places === '' ? '' : ` on ${places}`);
+
 /** Alerts of the same name that fired within `GROUP_WAIT_MS` of the first one. */
 interface Group {
   since: number;
@@ -82,7 +90,9 @@ function transitionsOf(
 
 /** The part of a snapshot the feed reads. */
 type Observed = Pick<Snapshot, 'now' | 'actions'> &
-  AlertReads & { reads: Pick<Snapshot['reads'], 'alerts' | 'operationJobs' | 'slurmJobs'> };
+  AlertReads & {
+    reads: Pick<Snapshot['reads'], 'inventory' | 'alerts' | 'operationJobs' | 'slurmJobs'>;
+  };
 
 /**
  * The feed of one source. `observe` takes each new snapshot, in order, and gives it back with the
@@ -129,7 +139,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
           host: hosts.length === 1 ? hosts[0] : null,
           src: 'alertmanager',
           kind: 'Resolved',
-          text: `${name} resolved${hosts.length > 0 ? ` on ${fold(hosts)}` : ''}`,
+          text: `${name} resolved${on(placesOf(alerts))}`,
           user: 'alertmanager',
         },
         caps.events
@@ -138,13 +148,13 @@ export function createFeed(caps: { events: number; notifications: number }) {
   }
 
   // The group wait ends: one event and one notification for the alerts of the group still firing.
-  function flush(name: string, group: Group, alerts: Alert[], now: number) {
+  function flush(name: string, group: Group, alerts: Alert[], now: number, isHostKnown: boolean) {
     const firing = alerts.filter(
       (a) => a.name === name && a.state === 'firing' && group.fps.has(a.fp)
     );
     if (firing.length === 0) return;
     const [a] = firing;
-    const hosts = hostsOf(firing);
+    const places = placesOf(firing);
     const many = firing.length > 1;
     for (const one of firing) toldAt.set(alertKey(one), now);
     push(
@@ -156,8 +166,8 @@ export function createFeed(caps: { events: number; notifications: number }) {
         src: 'alertmanager',
         kind: 'Firing',
         text: many
-          ? `${name} × ${firing.length}${hosts.length > 0 ? ` on ${fold(hosts)}` : ''}, one notification`
-          : `${name}${a.summary !== '' ? `: ${a.summary}` : ''}`,
+          ? `${name} × ${firing.length}${on(places)}, one notification`
+          : `${name}${a.host === null ? on(places) : ''}${a.summary !== '' ? `: ${a.summary}` : ''}`,
         user: 'alertmanager',
       },
       caps.events
@@ -171,16 +181,17 @@ export function createFeed(caps: { events: number; notifications: number }) {
         tone: TONES[a.severity],
         title: many ? `${name}: ${firing.length} alerts, one notification` : `${name} firing`,
         body: many
-          ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}${hosts.length > 0 ? `: ${fold(hosts)}` : ''}`
+          ? `Grouped by Alertmanager${a.rack !== undefined ? ` (rack="${a.rack}")` : ''}${places !== '' ? `: ${places}` : ''}`
           : a.summary,
         job: null,
-        href: many || a.host === null ? '/alerts' : `/hosts/${a.host}`,
+        // Without the host list, its page cannot open.
+        href: many || a.host === null || !isHostKnown ? '/alerts' : `/hosts/${a.host}`,
       },
       caps.notifications
     );
   }
 
-  function noteAlerts(read: AlertReads, now: number) {
+  function noteAlerts(read: Observed, now: number) {
     const { alerts, ended, old } = lasting(read);
     // The alerts of the first answer fired before it: no event, no notification. Nor for the old
     // ones, which a restart of Alertmanager kept out of it.
@@ -211,7 +222,7 @@ export function createFeed(caps: { events: number; notifications: number }) {
     for (const [name, group] of groups) {
       if (group.since + GROUP_WAIT_MS > now) continue;
       groups.delete(name);
-      flush(name, group, alerts, now);
+      flush(name, group, alerts, now, read.reads.inventory.asOf !== null);
     }
   }
 

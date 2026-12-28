@@ -103,7 +103,7 @@ export function Logs() {
   const settled = useSettled(typed, TYPING_DELAY_MS);
   const asked = { ...query, ...settled };
   const hostsOf = (group: string) => hosts.filter((h) => h.group === group).map((h) => h.name);
-  const { run: parts, error: tooMany } = logQueries(asked, logs, hostsOf);
+  const { run: parts, shown: askedLogql, error: tooMany } = logQueries(asked, logs, hostsOf);
   // On a site with no label for the group, the names of its hosts stand for it.
   const waiting =
     filters.group !== '' && logs.labels.group === null ? waitingForHosts(reads) : null;
@@ -125,6 +125,13 @@ export function Logs() {
   if (runStart.run !== run || runStart.answered !== answered) {
     setRunStart({ run, answered, at: now - rangeMs });
   }
+  // While paused the source may have left lines out, or not answer: the count may then be too low.
+  const isSure = !over && stale === null;
+  const newLines = `${fresh} new line${fresh === 1 ? '' : 's'} since`;
+  let missed = newLines;
+  if (!isSure && fresh === 0) missed = 'there may be new lines since';
+  else if (!isSure && fresh < LOG_QUERY_LIMIT) missed = `at least ${newLines}`;
+  else if (!isSure) missed = `more than ${LOG_QUERY_LIMIT} new lines since`;
   // The lines shown start well after the window does, and are not cut to the view's size.
   const startsLate =
     oldest !== null && lines.length < MAX_LINES && oldest - runStart.at > rangeMs * LATE_SHARE;
@@ -142,7 +149,7 @@ export function Logs() {
       <PageHeader
         as="h1"
         title="Logs"
-        description="Loki, with the systemd journal of every host"
+        description="Loki, with the logs of every host"
         actions={
           <>
             <TimeRangeControls paused={paused} onPaused={setPaused} />
@@ -167,16 +174,24 @@ export function Logs() {
             units={units}
             hostError={hostFilter(filters.host)?.error ?? null}
           />
-          <p className="text-sm text-(--color-text-secondary)">
-            <span className="sr-only">LogQL query: </span>
-            <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for the{' '}
-            {rangeLabel}
-          </p>
+          {logql !== null && (
+            <p className="text-sm text-(--color-text-secondary)">
+              <span className="sr-only">LogQL query: </span>
+              <code className="font-mono break-all text-(--color-text-primary)">{logql}</code> for
+              the {rangeLabel}
+            </p>
+          )}
           <RefreshError error={stale} />
           {waiting !== null ? (
             <NoDataYet waiting={waiting} />
           ) : tooMany !== null ? (
-            <EmptyState compact icon={Server} title="Too many hosts" description={tooMany} />
+            <EmptyState compact icon={Server} title={tooMany.title} description={tooMany.text} />
+          ) : askedLogql === null ? (
+            <EmptyState
+              compact
+              icon={Server}
+              title="No host matches these filters, so Loki is not asked."
+            />
           ) : error !== null ? (
             <EmptyState compact icon={ScrollText} title="The query failed" description={error} />
           ) : !loading && viewerLines.length === 0 ? (
@@ -211,7 +226,7 @@ export function Logs() {
             aria-label="Lines shown"
             className="flex flex-wrap justify-between gap-2 text-sm text-(--color-text-secondary)"
           >
-            {error === null && tooMany === null && waiting === null && (
+            {error === null && tooMany === null && waiting === null && logql !== null && (
               <span>
                 {timeZone === 'UTC' && 'Times in UTC. '}
                 {lines.length} newest line{lines.length === 1 ? '' : 's'} of the {rangeLabel} shown,{' '}
@@ -219,7 +234,7 @@ export function Logs() {
                 {startsLate &&
                   `, back to ${formatClock(oldest, timeZone)}${zoneSuffix(timeZone)}`}.{' '}
                 {paused
-                  ? `Stopped, ${over ? `more than ${LOG_QUERY_LIMIT} new lines` : `${fresh} new line${fresh === 1 ? '' : 's'}`} since.`
+                  ? `Stopped, ${missed}.`
                   : stale === null && 'Following: new lines come in as Loki gets them.'}
               </span>
             )}

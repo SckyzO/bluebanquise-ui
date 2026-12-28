@@ -1,5 +1,5 @@
-import type { PartState } from '../app/site';
 import { kindLabel } from './eventKinds';
+import { hasOwnEvents } from './hostEvents';
 import type { ClusterEvent, Host, Removed, SourceId } from './model';
 import { fold } from './nodeset';
 import { isInstalled } from './packs';
@@ -108,11 +108,8 @@ export function eventsSilence({
   detail,
   sources,
 }: Pick<HostInput, 'detail' | 'sources'>): string | null {
-  const { events: read } = detail.reads;
-  if (!isInstalled(sources.supervision)) return null;
-  return read.asOf === null || read.failure?.kind === 'absent'
-    ? noHostDataText(detail.host, read)
-    : null;
+  if (!isInstalled(sources.supervision) || hasOwnEvents(detail)) return null;
+  return noHostDataText(detail.host, detail.reads.events);
 }
 
 /**
@@ -125,16 +122,14 @@ export const needsAudit = ({ detail, sources }: Pick<HostInput, 'detail' | 'sour
 /** By where the journal shows: the last 24 h on the card, all of it on its page. */
 const NO_LINE = {
   card: {
-    read: 'Nothing happened in 24 h',
+    audit: 'Nothing happened in 24 h',
     supervision: 'No note, logbook entry or Supervision event in 24 h',
-    missing: 'No note or logbook entry in 24 h. The events of the packs are not connected yet.',
-    unset: 'No note or logbook entry in 24 h',
+    none: 'No note or logbook entry in 24 h',
   },
   page: {
-    read: 'Nothing in this journal yet.',
+    audit: 'Nothing in this journal yet.',
     supervision: 'No note, logbook entry or Supervision event yet.',
-    missing: 'No note or logbook entry yet. The events of the packs are not connected yet.',
-    unset: 'No note or logbook entry yet.',
+    none: 'No note or logbook entry yet.',
   },
 };
 
@@ -144,20 +139,21 @@ const NO_LINE = {
  */
 export const onlySupervisionEvents = (
   { sources }: Pick<HostInput, 'sources'>,
-  audit: PartState
-): boolean => audit !== 'read' && isInstalled(sources.supervision);
+  hasAudit: boolean
+): boolean => !hasAudit && isInstalled(sources.supervision);
 
 /**
- * What a journal with a store says with no line to show. While BBUI does not read the audit of the
- * packs, which Loki has, it names what it does read: an action of Slurm or Operation may have
- * happened. Supervision's events come without the audit.
+ * What a journal with a store says with no line to show. Without the audit of the packs, which Loki
+ * has, it names what BBUI does read: an action of Slurm or Operation may have happened.
+ * Supervision's events come without the audit.
  */
 export function noLineText(
   input: Pick<HostInput, 'sources'>,
-  audit: PartState,
+  hasAudit: boolean,
   where: keyof typeof NO_LINE
 ): string {
-  return NO_LINE[where][onlySupervisionEvents(input, audit) ? 'supervision' : audit];
+  if (hasAudit) return NO_LINE[where].audit;
+  return NO_LINE[where][isInstalled(input.sources.supervision) ? 'supervision' : 'none'];
 }
 
 /** The lines of the last 24 h, all of them: the count of the links row. */

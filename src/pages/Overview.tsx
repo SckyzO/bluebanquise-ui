@@ -1,12 +1,15 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
-import { useContext, useState } from 'react';
+import { useState } from 'react';
 import { Needs } from '../app/notConnected';
 import { useRole } from '../app/role';
-import { MissingContext } from '../app/site';
+import { usePartState } from '../app/site';
+import { RefreshError } from '../components/RefreshError';
 import { ScrollRegion } from '../components/ScrollRegion';
 import { TimeRangeControls } from '../components/TimeRangeControls';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
+import { noDataText } from '../data/noData';
+import { readRefreshError } from '../data/refreshError';
 import { useSnapshot } from '../data/source';
 import { useConfig } from '../config';
 import { FiringAlerts } from './overview/FiringAlerts';
@@ -20,6 +23,7 @@ import { SourceTiles } from './overview/SourceTiles';
 
 const selectEvents = (s: Snapshot) => s.events;
 const selectNow = (s: Snapshot) => s.now;
+const selectReads = (s: Snapshot) => s.reads;
 // null before the inventory has answered.
 const selectHostCount = (s: Snapshot) =>
   s.reads.inventory.asOf === null ? null : s.inventory.length;
@@ -28,13 +32,24 @@ const selectHostCount = (s: Snapshot) =>
 function Activity() {
   const events = useSnapshot(selectEvents);
   const now = useSnapshot(selectNow);
-  return <Feed events={events} now={now} />;
+  const { audit, alerts } = useSnapshot(selectReads);
+  // Loki has the events of the packs, and Alertmanager's alerts make theirs: each comes alone.
+  const waiting = [
+    { read: audit, source: 'Loki' },
+    { read: alerts, source: 'Alertmanager' },
+  ].find(({ read }) => read.asOf === null);
+  return (
+    <>
+      <Feed events={events} now={now} waiting={waiting ? noDataText(waiting) : null} />
+      <RefreshError error={readRefreshError(audit, 'Loki')} className="mt-3" />
+    </>
+  );
 }
 
 export function Overview() {
   const { clusterName } = useConfig();
   const { canRead } = useRole();
-  const hasActivity = !useContext(MissingContext).includes('loki');
+  const hasActivity = usePartState('loki') === 'read';
   const hostCount = useSnapshot(selectHostCount);
   const cluster = hostCount === null ? clusterName : `${clusterName}, ${hostCount} hosts`;
   // The pause belongs to this page: the range is the only thing that carries to another.

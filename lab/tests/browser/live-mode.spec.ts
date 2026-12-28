@@ -5,12 +5,12 @@ import { AKIM, JDOE } from './helpers';
 // secure context: the pages must do without what a browser keeps for one.
 
 /**
- * What BBUI gives up when its page is left: the curves of the Overview, and what Operations reads of
- * the hosts in maintenance, in Supervision and in BBUI's store. Its own time limit ends a read the
- * same way: on any other, it counts.
+ * What BBUI gives up when its page is left: the curves of the Overview, what Operations reads of the
+ * hosts in maintenance, in Supervision and in BBUI's store, and what Logs asks Loki. Its own
+ * time limit ends a read the same way: on any other, it counts.
  */
 const LEFT_WITH_PAGE =
-  /\/(query_range|supervision\/api\/hosts\/[^/]+(\/events)?|bbui\/api\/v1\/records\/search)$/;
+  /\/(query_range|relay\/loki\/.+|supervision\/api\/hosts\/[^/]+(\/events)?|bbui\/api\/v1\/records\/search)$/;
 
 /** What the page asks and what goes wrong in it, from before its first request. */
 function follow(page: Page) {
@@ -47,7 +47,7 @@ test.describe('an operator', () => {
       { name: 'Hosts', shows: /^488 hosts, \d+ need a look$/ },
       { name: 'Slurm', shows: /^\d+ partitions, read every .+ by the Slurm pack$/ },
       { name: 'Alerts', shows: /^\d+ alerts? in \d+ groups?, grouped by alertname/ },
-      { name: 'Logs', shows: 'Not connected yet' },
+      { name: 'Logs', shows: /^[1-9]\d* newest lines of the last .+ shown/ },
       { name: 'Overview', shows: /^of \d+ issues?, oldest .+ \(.+\)$/ },
     ]) {
       await sidebar.getByRole('link', { name, exact: true }).click();

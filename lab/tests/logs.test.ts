@@ -1,4 +1,11 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { LIVE_DEFAULTS, validateConfig, type LogsConfig } from '../../src/config';
+import { logQueries } from '../../src/data/logql';
+import { compileLogQuery, LOG_QUERY_LIMIT, type LogFilter } from '../../src/data/logQuery';
+import type { LogLine } from '../../src/data/model';
+import { fold } from '../../src/data/nodeset';
+import { fromLoki } from '../../src/data/normalize/loki';
+import type { FederatorHosts, LokiQueryResponse } from '../../src/data/wire';
 import { call, control, HTTP, lokiLines, PASSWORDS, resetWorld } from './lab';
 
 // Test 4 of the lab: the site's lines reach Loki through Alloy, as the loki role's rsyslog sends
@@ -89,5 +96,133 @@ describe('the lines in Loki', () => {
           /^Accepted publickey for bluebanquise from 10\.10\.0\.1 port .*ED25519 SHA256:q1XkT…Zp4\n$/
         )
       );
+  });
+});
+
+// What the Logs page asks Loki, through Apache and BBUI, against the filters themselves
+// (`compileLogQuery`, which the demo runs) on every line of the same time. That time is over, and its
+// lines are in Loki, before the first question: no line comes between two of them.
+describe('the queries of the Logs filters', () => {
+  const jdoe = { user: 'jdoe', password: PASSWORDS.jdoe };
+  const ALL: LogFilter = { host: '', group: '', unit: '', levels: [], contains: '' };
+  const XID = 'GPU has fallen off the bus';
+  let logs: LogsConfig;
+  let groupOf: ReadonlyMap<string, string>;
+  let start = 0;
+  let end = 0;
+  let all: LogLine[] = [];
+
+  async function answer<T>(path: string): Promise<T> {
+    const res = await call(`${HTTP}/webui/${path}`, jdoe);
+    expect(res.status, path.slice(0, 200)).toBe(200);
+    return (await res.json()) as T;
+  }
+  const hostsOf = (group: string) =>
+    [...groupOf].filter(([, of]) => of === group).map(([host]) => host);
+  /** The lines of the filters, one question after the other. */
+  async function linesOf(filter: Partial<LogFilter>, config = logs): Promise<LogLine[]> {
+    const { run, error } = logQueries({ ...ALL, ...filter }, config, hostsOf);
+    expect(error).toBeNull();
+    const result: LokiQueryResponse['data']['result'] = [];
+    for (const query of run) {
+      const params = new URLSearchParams({
+        query,
+        start: `${start}000000`,
+        end: `${end}000000`,
+        limit: String(LOG_QUERY_LIMIT),
+      });
+      const path = `bbui/relay/loki/loki/api/v1/query_range?${params}`;
+      result.push(...(await answer<LokiQueryResponse>(path)).data.result);
+    }
+    const lines = fromLoki(
+      { status: 'success', data: { resultType: 'streams', result } },
+      logs.labels
+    );
+    // Below its limit Loki leaves nothing out.
+    expect(lines.length).toBeLessThan(LOG_QUERY_LIMIT);
+    return lines;
+  }
+  /** Waits for a line; `expect.poll` works in a test alone, not before them. */
+  const inLoki = (query: string, from: number) =>
+    vi.waitFor(async () => expect(await lokiLines(query, from)).not.toEqual([]), WAIT);
+  /** Has the packs write a line, and gives its time once Loki has it. */
+  async function mark(host: string): Promise<number> {
+    const from = Date.now();
+    const res = await call(`${HTTP}/webui/supervision/api/hosts/${host}/probe`, {
+      ...jdoe,
+      method: 'POST',
+      json: {},
+    });
+    expect(res.status).toBe(202);
+    const query = `{job="syslog", host="mg1"} |= "hosts=\\"${host}\\""`;
+    await inLoki(query, from);
+    return Date.now();
+  }
+
+  beforeAll(async () => {
+    logs = validateConfig(await answer('bbui/config.json'), LIVE_DEFAULTS).config.logs;
+    const { hosts } = await answer<FederatorHosts>('cluster/api/hosts');
+    groupOf = new Map(hosts.map(({ host, group }) => [host, group]));
+    await resetWorld();
+    start = Date.now();
+    await write('scenario', { id: 'gpu' });
+    await write('scenario/next', {});
+    await write('scenario/next', {});
+    await inLoki(`{job="syslog"} |= "${XID}"`, start);
+    end = await mark('c005');
+    // Written after `end`: Alloy sends in order, so Loki has all that came before.
+    await mark('c006');
+    all = await linesOf({});
+  }, 120_000);
+
+  /** Ten hosts that wrote, among others. */
+  const ten = () =>
+    [...new Set(all.map((l) => l.host!))].filter((h) => /^c\d+$/.test(h)).slice(-10);
+  const cases: { name: string; filter: () => Partial<LogFilter> }[] = [
+    { name: 'one host', filter: () => ({ only: 'g042' }) },
+    { name: 'a node set', filter: () => ({ host: fold(ten()) }) },
+    { name: 'prefixes', filter: () => ({ host: 'c00, g04' }) },
+    { name: 'a group', filter: () => ({ group: 'fn_gpu' }) },
+    { name: 'a unit', filter: () => ({ unit: 'kernel' }) },
+    { name: 'a text in another case', filter: () => ({ contains: XID.toUpperCase() }) },
+    { name: 'a text with quotes', filter: () => ({ contains: 'USER="JDOE" pack="supervision"' }) },
+    { name: 'a text with signs', filter: () => ({ contains: '(PCI:0000:c1:00): 79, ' }) },
+    { name: 'a level', filter: () => ({ levels: ['error'] }) },
+    {
+      name: 'all of them',
+      filter: () => ({
+        host: 'g',
+        group: 'fn_gpu',
+        unit: 'kernel',
+        contains: 'xid',
+        levels: ['error'],
+      }),
+    },
+  ];
+  it.each(cases)('give the lines that the filters keep, on $name', async ({ filter }) => {
+    const kept = all.filter(compileLogQuery({ ...ALL, ...filter() }, groupOf));
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(all.length);
+    expect(await linesOf(filter())).toEqual(kept);
+  });
+
+  it('give the same lines of a group with the label of the site and without it', async () => {
+    expect(logs.labels.group).toBe('fn');
+    const unlabelled = { ...logs, labels: { ...logs.labels, group: null } };
+    const groups = [...new Set(all.map((l) => groupOf.get(l.host!)!))];
+    expect(groups.length).toBeGreaterThan(1);
+    for (const group of groups) {
+      const lines = await linesOf({ group });
+      expect(lines.length, group).toBeGreaterThan(0);
+      expect(await linesOf({ group }, unlabelled), group).toEqual(lines);
+    }
+  });
+
+  it('take 1000 names of hosts in two questions', async () => {
+    const host = 'c[001-1000]';
+    expect(logQueries({ ...ALL, host }, logs, hostsOf).run).toHaveLength(2);
+    const lines = await linesOf({ host });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines).toEqual(all.filter(compileLogQuery({ ...ALL, host }, groupOf)));
   });
 });

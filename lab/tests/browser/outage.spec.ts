@@ -1,13 +1,8 @@
-import { existsSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { amAlerts } from '../lab';
-import { AKIM, fire, tile } from './helpers';
+import { AKIM, fire, outage, tile } from './helpers';
 
-// Prometheus stops and starts again under an open page. lab/lab.sh does it, since a browser cannot
-// reach docker: the two speak through files.
-
-const MARKERS = 'test-results/lab-outage';
-const say = (marker: 'ready' | 'seen') => writeFileSync(`${MARKERS}/${marker}`, '');
+// Prometheus stops and starts again under an open page.
 
 /** Two alerts of the test: one fires before the page opens, the other while it is open. */
 const BEFORE = 'LabFiresBefore';
@@ -65,9 +60,9 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   await fire([{ labels: { alertname: DURING, host: 'c018' }, summary: 'Fired by a test' }]);
   // The next read, within 10 s, then the 4 s for which the alerts of a name are gathered.
   await expect(page.getByText(`${DURING} firing`).first()).toBeVisible({ timeout: 20_000 });
-  say('ready');
+  outage.say('ready');
 
-  await expect.poll(() => existsSync(`${MARKERS}/stopped`), { timeout: 30_000 }).toBe(true);
+  await outage.stopped();
   // Two reads that fail, 15 s apart. Nothing answers at the address of a stopped container, so each
   // can take BBUI 10 s.
   await expect(banner).toBeVisible({ timeout: 60_000 });
@@ -78,7 +73,7 @@ test('keeps its data while Prometheus is down, and reads it again after', async 
   expect(await told()).toEqual([DURING]);
   await expectHostsInTheirFrame(page);
   await expect(banner).toBeVisible();
-  say('seen');
+  outage.say('seen');
 
   await expect(banner).toHaveCount(0, { timeout: 60_000 });
   // The restart lost every series: a number with no failed refresh beside it is a new one, which

@@ -7,7 +7,9 @@ if (baseURL === undefined) {
   throw new Error('LAB_BBUI is not set: run the lab tests with `make lab-test`.');
 }
 
+// A tool stops during each: alone, after the others, and by its name only (lab/lab.sh).
 const OUTAGE = '**/outage.spec.ts';
+const OUTAGE_LOKI = '**/outage-loki.spec.ts';
 
 export default defineConfig({
   testDir: './browser',
@@ -22,9 +24,8 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
-    { name: 'chromium', testIgnore: OUTAGE, use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: [OUTAGE, OUTAGE_LOKI], use: { ...devices['Desktop Chrome'] } },
     {
-      // Prometheus stops during it: alone, after the others, and by its name only (lab/lab.sh).
       name: 'outage',
       default: false,
       testMatch: OUTAGE,
@@ -32,6 +33,16 @@ export default defineConfig({
       outputDir: '../../test-results/lab-browser-outage',
       // Two failed reads 15 s apart, the restart, then a scrape 30 s apart from the next.
       timeout: 240_000,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // With the slow lab tests (`make lab-test-slow`).
+      name: 'outage-loki',
+      default: false,
+      testMatch: OUTAGE_LOKI,
+      outputDir: '../../test-results/lab-browser-outage-loki',
+      // Four failed reads 30 s apart, then up to 5 min before Alloy sends again what it kept.
+      timeout: 600_000,
       use: { ...devices['Desktop Chrome'] },
     },
   ],
