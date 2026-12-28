@@ -165,22 +165,45 @@ describe('useReportFirstSeen', () => {
     expect(reportFirstSeen.mock.calls).toEqual([[NOW, ['c001|check:ssh_check_dmesg_errors'], []]]);
   });
 
-  it('sends nothing while a pack is not read, in a hidden tab, then the keys as they are', () => {
-    const first = makeSnapshot({ hosts: [failing('c001')] });
-    const { source, reportFirstSeen, publish } = fakeSource(first);
+  it.each(['supervision', 'slurm'] as const)(
+    'sends nothing while %s is not read, in a hidden tab, then the keys as they are',
+    (pack) => {
+      const first = makeSnapshot({ hosts: [failing('c001')] });
+      const { source, reportFirstSeen, publish } = fakeSource(first);
+      renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
+      reportFirstSeen.mockClear();
+      // Its states are those of when the tab was hidden: another page may have seen them end.
+      const frozen = (now: number) => {
+        const { sources } = makeSnapshot({ now });
+        const tile = { ...sources[pack], judgedAt: NOW };
+        return makeSnapshot({ hosts: first.hosts, now, sources: { ...sources, [pack]: tile } });
+      };
+      act(() => publish(frozen(NOW + 10 * MINUTE)));
+      act(() => publish(frozen(NOW + 20 * MINUTE)));
+      expect(reportFirstSeen).not.toHaveBeenCalled();
+      act(() => publish(makeSnapshot({ hosts: [makeHost('c001')], now: NOW + 21 * MINUTE })));
+      expect(reportFirstSeen.mock.calls).toEqual([[NOW + 21 * MINUTE, [], []]]);
+    }
+  );
+
+  it('reports a key that ended when it can say so, though nothing else has changed', () => {
+    const key = 'c001|check:ssh_check_dmesg_errors';
+    const board = makeBoard({ firstSeen: { [key]: NOW } });
+    const { source, reportFirstSeen, publish } = fakeSource(
+      makeSnapshot({ hosts: [failing('c001')], board })
+    );
     renderHook(() => useReportFirstSeen(), { wrapper: nowWrapper(source) });
-    reportFirstSeen.mockClear();
-    // Its states are those of when the tab was hidden: another page may have seen them end.
-    const frozen = (now: number) => {
-      const { sources } = makeSnapshot({ now });
-      const supervision = { ...sources.supervision, judgedAt: NOW };
-      return makeSnapshot({ hosts: first.hosts, now, sources: { ...sources, supervision } });
-    };
-    act(() => publish(frozen(NOW + 10 * MINUTE)));
-    act(() => publish(frozen(NOW + 20 * MINUTE)));
-    expect(reportFirstSeen).not.toHaveBeenCalled();
-    act(() => publish(makeSnapshot({ hosts: [makeHost('c001')], now: NOW + 21 * MINUTE })));
-    expect(reportFirstSeen.mock.calls).toEqual([[NOW + 21 * MINUTE, [], []]]);
+    const repaired = (now: number) =>
+      act(() => publish(makeSnapshot({ hosts: [makeHost('c001')], board, now })));
+    // Repaired at once: what the page read may be of before the key was seen, for 90 s.
+    repaired(NOW + 10_000);
+    repaired(NOW + 90_000);
+    expect(reportFirstSeen).toHaveBeenCalledTimes(2);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 10_000, [], []);
+    repaired(NOW + 91_000);
+    repaired(NOW + 92_000);
+    expect(reportFirstSeen).toHaveBeenCalledTimes(3);
+    expect(reportFirstSeen).toHaveBeenLastCalledWith(NOW + 91_000, [], [{ key, at: NOW + 1000 }]);
   });
 
   it('sends nothing for an operator on a source without a store', () => {
