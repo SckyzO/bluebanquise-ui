@@ -39,11 +39,11 @@ type Answer<T> = AtRun & {
 
 /**
  * One query over the last `rangeMs`, with the step of that range. While live it asks again every
- * `refreshMs`, sooner after a failure (`RETRY_MS`), and when the Director starts a new run. While a question waits for its answer it is not asked
- * again; another question does not wait for it, and gives it up through the `signal` of `ask`, as
- * does a component that goes away. A hidden tab asks nothing: it gives up the question in flight,
- * and asks at once when it shows again. So it does when the machine wakes with the tab shown, at the
- * first snapshot after the sleep.
+ * `refreshMs`, sooner after a failure (`RETRY_MS`), and when the Director starts a new run. While a
+ * question waits for its answer it is not asked again; another question does not wait for it, and
+ * gives it up through the `signal` of `ask`, as does a component that goes away. A hidden tab asks
+ * nothing: it gives up the question in flight, and asks at once when it shows again. So it does when
+ * the machine wakes with the tab shown, at the first snapshot after the sleep.
  * Paused, it asks once and freezes at the end of the answer on screen, so a range picked while
  * paused is drawn up to the same instant. `value` is null until the current question is answered:
  * a failure after that keeps the last value, with its window. `start` and `end` are where the
