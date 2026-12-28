@@ -44,7 +44,6 @@ interface Case {
   jobs?: SlurmJob[];
   claims?: Claim[];
   reads?: Snapshot['reads'];
-  /** What the source can do; everything when it is not set. */
   /** The alert that says a host is down; the default one when it is not set. */
   hostDown?: AlertMatcher[];
   /** The nodes in maintenance, with their detail. */

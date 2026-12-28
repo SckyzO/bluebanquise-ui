@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleContext, roleValue, type Role } from '../app/role';
 import { CAN_ALL } from '../data/fixtures/can';
-import type { Can } from '../data/source';
 import { Unconfirmed } from '../store/errors';
 import { heldAnswer } from '../test-answer';
 import { useFormWrite, useStoreQueue, useStoreWrite } from './useStoreWrite';
@@ -18,9 +17,11 @@ afterEach(() => vi.clearAllMocks());
 
 // The role the test gives, changed by rendering again with another one.
 const asRole =
-  (role: Role, can: Can = CAN_ALL) =>
+  (role: Role) =>
   ({ children }: { children: ReactNode }) => (
-    <RoleContext value={roleValue({ user: 'jdoe', role }, can, () => {})}>{children}</RoleContext>
+    <RoleContext value={roleValue({ user: 'jdoe', role }, CAN_ALL, () => {})}>
+      {children}
+    </RoleContext>
   );
 
 /** A write under way: it ends when the test says how. */

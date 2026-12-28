@@ -1066,6 +1066,7 @@ describe('IssuePanel', () => {
       wrap: (real) => ({ ...real, can: { ...CAN_NOTHING, silences: true } }),
     });
     const dialog = panel('Slurm: drained, IB link flapping, investigating');
+    expect(within(dialog).getByRole('button', { name: 'Take over…' })).toBeEnabled();
     for (const name of ['Probe now', 'Power']) {
       expect(within(dialog).queryByRole('button', { name })).toBeNull();
     }

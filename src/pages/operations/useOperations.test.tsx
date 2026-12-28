@@ -8,7 +8,7 @@ import { ConfigContext, validateConfig } from '../../config';
 import type { Host, HostDetail, ReadState, Snapshot } from '../../data/model';
 import { MAINTENANCE_MAX } from '../../data/production';
 import { fromBbuiBoard } from '../../data/normalize/bbui';
-import { DataSourceProvider, type Can, type DataSource } from '../../data/source';
+import { DataSourceProvider, type DataSource } from '../../data/source';
 import { boardOf } from '../../sim/serialize/bbui';
 import { simStore } from '../../sim/store';
 import { createWorld } from '../../sim/world';
@@ -472,22 +472,22 @@ describe('useOperations', () => {
   });
 
   describe('waiting', () => {
-    const waitingOn = (can: Can, board: ReadState, over: Partial<Snapshot> = {}) => {
+    const waitingOn = (board: ReadState, over: Partial<Snapshot> = {}) => {
       const { source } = fakeSource(makeSnapshot({ hosts, ...over }));
       return renderHook(() => useOperations('today', 'cause'), {
-        wrapper: nowWrapper(storeSource(source, board, can)),
+        wrapper: nowWrapper(storeSource(source, board)),
       }).result.current.waiting;
     };
     const store = { read: BOARD_UNREAD, source: "BBUI's store", since: null };
 
     it('has the store for who is on the issues, until its board has answered', () => {
-      expect(waitingOn(CAN_NOTHING, BOARD_UNREAD)).toEqual({
+      expect(waitingOn(BOARD_UNREAD)).toEqual({
         detected: store,
         taken: store,
         maintenance: null,
       });
       const none = { detected: null, taken: null, maintenance: null };
-      expect(waitingOn(CAN_NOTHING, { asOf: NOW, failure: null })).toEqual(none);
+      expect(waitingOn({ asOf: NOW, failure: null })).toEqual(none);
       // Then its failures are the banner's.
       const failure = {
         kind: 'down',
@@ -496,8 +496,8 @@ describe('useOperations', () => {
         count: 3,
         refusedLogin: false,
       } as const;
-      expect(waitingOn(CAN_NOTHING, { asOf: NOW - HOUR, failure })).toEqual(none);
-      expect(waitingOn(CAN_NOTHING, { asOf: null, failure })).toMatchObject({
+      expect(waitingOn({ asOf: NOW - HOUR, failure })).toEqual(none);
+      expect(waitingOn({ asOf: null, failure })).toMatchObject({
         detected: { read: { failure }, source: "BBUI's store" },
       });
     });
@@ -505,7 +505,7 @@ describe('useOperations', () => {
     it('has it after what the packs and the alerts miss', () => {
       const { sources } = makeSnapshot();
       const slurm = { ...sources.slurm, asOf: NOW - HOUR };
-      const said = waitingOn(CAN_NOTHING, BOARD_UNREAD, { sources: { ...sources, slurm } });
+      const said = waitingOn(BOARD_UNREAD, { sources: { ...sources, slurm } });
       expect(said).toMatchObject({
         detected: { source: 'Slurm', since: NOW - HOUR },
         taken: { source: 'Slurm', since: NOW - HOUR },
