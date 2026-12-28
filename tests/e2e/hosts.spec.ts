@@ -246,6 +246,18 @@ test.describe('at 1440x900', () => {
     await expectBackToTop(page, () => page.getByRole('button', { name: /^OK \(/ }).click());
   });
 
+  // The click leaves the field, which applies the set: the box then takes the hosts of that set.
+  test('a set typed just before the box of the header is what the box selects', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.getByRole('textbox', { name: 'Nodes' }).fill('c[001-004]');
+    await list(page).getByRole('checkbox', { name: 'Select all rows' }).locator('xpath=..').click();
+    await expect(bar(page).getByText('4 selected')).toBeVisible();
+    await expect(bar(page).getByTitle('c[001-004]')).toBeVisible();
+    await expect(list(page).locator('tbody tr')).toHaveCount(4);
+  });
+
   // The simulator refuses no drain. c330's BMC does not answer, so it refuses the next boot device.
   test('hosts of two pages are drained, set to boot, retried, then put in maintenance', async ({
     page,
@@ -345,12 +357,12 @@ test.describe('at 1440x900', () => {
     };
     await list(page).locator('tbody tr').first().getByRole('link').first().focus();
     const down: string[] = [];
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 50; i++) {
       const { host, under } = await press('Tab');
       expect(under, host).toBeLessThanOrEqual(1);
       down.push(host);
     }
-    // One stop a row.
+    // Two stops a row: its box and its link.
     expect(new Set(down).size).toBe(25);
     for (const above of down.slice(0, -1).reverse()) {
       const { host, under } = await press('Shift+Tab');
@@ -370,6 +382,22 @@ test.describe('at 1440x900', () => {
     await page.keyboard.press('PageDown');
     await expect.poll(async () => (await scrollOf(box)).at).toBeGreaterThan(200);
     await expectPageStill(page);
+  });
+
+  test('the longest reason of a refused set shows whole under the field', async ({ page }) => {
+    const odd = Array.from({ length: 20 }, (_, i) => String(i * 2 + 1).padStart(3, '0'));
+    const field = page.getByRole('textbox', { name: 'Nodes' });
+    await open(page, `/hosts?nodes=c[${odd.slice(0, 14).join(',')}]`);
+    for (const refused of [
+      `c[${'W'.repeat(80)}]`,
+      `c[${odd.slice(0, 13).map((n) => `9${n.slice(1)}`)}]`,
+    ]) {
+      await field.fill(refused);
+      await field.press('Enter');
+      const reason = page.locator("[id$='-msg']");
+      await expect(reason).toContainText(/The list still shows c\[001,.*\]\.$/);
+      expect(await reason.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    }
   });
 
   test('a few hosts have a frame no higher than their rows', async ({ page }) => {
