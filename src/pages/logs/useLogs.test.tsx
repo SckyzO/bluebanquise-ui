@@ -329,6 +329,17 @@ describe('useLogs', () => {
     expect(result.current.over).toBe(false);
   });
 
+  it('says that lines were left out while paused by a delivery that has none', async () => {
+    const f = fake();
+    const { result, rerender } = setup(f);
+    await f.answer(0, [line(1)]);
+    f.push(0, [], true);
+    expect(result.current).toMatchObject({ over: false, fresh: 0, lines: [line(1)] });
+    rerender({ q: query, paused: true });
+    f.push(0, [], true);
+    expect(result.current).toMatchObject({ over: true, fresh: 0, lines: [line(1)] });
+  });
+
   it('keeps the lines while the tail fails, says why, and no more once it goes again', async () => {
     const f = fake();
     const { result } = setup(f);

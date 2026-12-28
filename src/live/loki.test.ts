@@ -499,6 +499,8 @@ describe('tail', () => {
       await pass(60 * MINUTE);
       expect(deliveries).toEqual([
         { texts: ['before'], more: false },
+        // The first answer after four failures is cut to a quiet minute.
+        { texts: [], more: true },
         { texts: ['after'], more: false },
         { texts: ['first', 'last'], more: false },
       ]);
@@ -506,6 +508,25 @@ describe('tail', () => {
       expect(asked.at(-1)!.query.since).toBe('15s');
     }
   );
+
+  it('says that lines were left out after an outage of 2 h whose last minute is quiet', async () => {
+    const { write, answer } = store();
+    let loki: (asked: Asked) => unknown = answer;
+    const { follow, deliveries } = followed((q) => loki(q));
+    follow();
+    write('before');
+    await pass(5 * SECOND);
+    loki = down;
+    await pass(MINUTE);
+    write('during');
+    await pass(2 * 60 * MINUTE);
+    loki = answer;
+    await pass(5 * MINUTE);
+    expect(deliveries).toEqual([
+      { texts: ['before'], more: false },
+      { texts: [], more: true },
+    ]);
+  });
 
   it('gives once the lines of an outage of 25 min that Alloy sends 5 min after it', async () => {
     const { write, answer } = store();

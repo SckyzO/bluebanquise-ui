@@ -279,7 +279,7 @@ export function createLoki({
           const { added, more } = data.round.end();
           const lines = linesOf(data.parts.flat()).filter(({ id }) => added.has(id));
           // Who listens may have left within that call.
-          if (lines.length > 0 && !ended) onLines(lines, more);
+          if ((lines.length > 0 || more) && !ended) onLines(lines, more);
         },
       });
 
