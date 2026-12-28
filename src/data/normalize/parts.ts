@@ -34,7 +34,7 @@ export function firstFailure(reads: Part<unknown>[]): ReadFailure | null {
   return failures.sort((a, b) => a.since - b.since)[0] ?? null;
 }
 
-/** What the packs wrote of their actions in the last 24 h. `more`: Loki has others, left out. */
+/** What the packs wrote of their actions in the last 24 h. `more`: Loki may have others, older. */
 export type AuditAnswer = { lines: LokiQueryResponse; more: boolean };
 
 /** What `fromWire` reads. The summaries and the jobs are one read per pack. */

@@ -87,6 +87,19 @@ describe('hostEvents', () => {
       // Its last events still tell what they told.
       expect(shows(line(action), { failure: { ...failure, kind: 'down' } })).toBe(false);
     });
+
+    it.each(TOLD)('keeps %s when it is newer than their last answer', (action) => {
+      const failure: ReadFailure = {
+        kind: 'down',
+        message: 'no',
+        since: 2,
+        count: 2,
+        refusedLogin: false,
+      };
+      expect(shows(line(action), { asOf: 0 })).toBe(true);
+      expect(shows(line(action), { asOf: 0, failure })).toBe(true);
+      expect(shows(line(action), { asOf: 1 })).toBe(false);
+    });
   });
 
   it("leaves out another host's events, and those about no host", () => {

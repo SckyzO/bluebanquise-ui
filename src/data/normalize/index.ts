@@ -266,6 +266,7 @@ export function fromWire(
       audit: stateOf(parts.audit),
       board: parts.board,
     },
+    auditCut: read(parts.audit, ({ more }) => more, false),
     alerts: [...am, ...pending],
     ruleAlerts: read(parts.pending, (r) => fromRuleAlerts(r, rules, known), []),
     // It takes the time of each sight: the live source finds them (live/arrivals.ts).

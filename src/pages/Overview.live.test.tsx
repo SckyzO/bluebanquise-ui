@@ -127,6 +127,26 @@ describe('the overview of a live site', () => {
       expect(document.body).toHaveTextContent('Loki has not answered');
     });
 
+    it('says under its events that a later read was refused', async () => {
+      const at = Date.now() - 60_000;
+      const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c017', message: 'DIMM' };
+      const { answers } = await openLive('/', { [AUDIT_LINES]: () => json(auditAnswer(drain)) });
+      expect(activity()).not.toHaveTextContent('Could not refresh');
+      answers[AUDIT_LINES] = forbidden;
+      await pass(60 * SECOND);
+      expect(activity()).toHaveTextContent(
+        /drain: DIMM.*Could not refresh: Your account cannot read Loki\.$/
+      );
+    });
+
+    it('leaves to the banner a Loki that goes silent after it answered', async () => {
+      const { answers } = await openLive('/');
+      answers[AUDIT_LINES] = down;
+      await pass(2 * 60 * SECOND);
+      expect(activity()).not.toHaveTextContent('Could not refresh');
+      expect(document.body).toHaveTextContent('Loki has not answered');
+    });
+
     it('waits for Alertmanager too, whose alerts write events', async () => {
       await openLive('/', { [ALERTS]: hang });
       expect(activity()).toHaveTextContent('No data yetNo answer yet from Alertmanager.');

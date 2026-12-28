@@ -430,6 +430,7 @@ describe('fromWire', () => {
         },
         alerts: [],
         ruleAlerts: [],
+        auditCut: false,
         unreached: [],
         silences: [],
         jobs: { running: [], pending: [] },
@@ -446,7 +447,7 @@ describe('fromWire', () => {
     describe("the count of Loki's tile", () => {
       const DAY = 24 * 3_600_000;
       /** The audit with one line at each of these ages, in ms. */
-      const textOf = (ages: number[], line = AUDIT, more = false) => {
+      const read = (ages: number[], line = AUDIT, more = false) => {
         const values = ages.map((age, i): [string, string] => [
           `${BigInt(NOW - age) * 1_000_000n + BigInt(i)}`,
           line,
@@ -456,8 +457,9 @@ describe('fromWire', () => {
           status: 'success',
           data: { resultType: 'streams', result },
         };
-        return snap({ audit: { data: { lines, more }, at: NOW, failure: null } }).sources.loki.text;
+        return snap({ audit: { data: { lines, more }, at: NOW, failure: null } });
       };
+      const textOf = (...given: Parameters<typeof read>) => read(...given).sources.loki.text;
       const many = (n: number) => Array.from({ length: n }, () => 1000);
 
       it.each([
@@ -471,6 +473,8 @@ describe('fromWire', () => {
 
       it('says that Loki has others', () => {
         expect(textOf(many(1200), AUDIT, true)).toBe('More than 1000 pack events in 24 h');
+        expect(read([0], AUDIT, true).auditCut).toBe(true);
+        expect(read([0]).auditCut).toBe(false);
       });
 
       it('leaves out the events older than a day, and the lines that are no event', () => {

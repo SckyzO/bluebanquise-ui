@@ -23,8 +23,8 @@ import { useAudit } from './useAudit';
  * The host's Journal on the Overview: the add field, then the lines of the last 24 h, eight at
  * most, with a link to the whole Journal. `input.now` sets the 24 h window. Without a store, the
  * events of the packs alone. While the store has not answered, it says so whatever the packs gave.
- * With no line, it says that nothing happened only once the audit of the packs has answered: until
- * then it says so, under the lines it has.
+ * With no line, it says that nothing happened only when no event can be missing: while Supervision
+ * or the audit of the packs has not answered, or the audit is cut, it says so under the lines it has.
  */
 export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook: OpenLogbook }) {
   const host = input.detail.host.name;
@@ -64,7 +64,7 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
           <p className="text-sm text-(--color-text-secondary)">{noDataText(unread)}</p>
         )}
         {lines.length === 0 ? (
-          (silence !== null || (unread === null && audit.silence === null)) && (
+          (silence !== null || (unread === null && audit.gap === null)) && (
             <p className="text-sm text-(--color-text-secondary)">
               {silence ??
                 (store === null
@@ -73,11 +73,12 @@ export function JournalCard({ input, onLogbook }: { input: HostInput; onLogbook:
             </p>
           )
         ) : (
-          <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
+          <>
+            <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
+            {silence !== null && <p className="text-sm text-(--color-text-secondary)">{silence}</p>}
+          </>
         )}
-        {audit.silence !== null && (
-          <p className="text-sm text-(--color-text-secondary)">{audit.silence}</p>
-        )}
+        {audit.gap !== null && <p className="text-sm text-(--color-text-secondary)">{audit.gap}</p>}
       </div>
     </OverviewCard>
   );

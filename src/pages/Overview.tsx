@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { Needs } from '../app/notConnected';
 import { useRole } from '../app/role';
 import { usePartState } from '../app/site';
+import { RefreshError } from '../components/RefreshError';
 import { ScrollRegion } from '../components/ScrollRegion';
 import { TimeRangeControls } from '../components/TimeRangeControls';
 import { Feed } from '../components/Feed';
 import type { Snapshot } from '../data/model';
 import { noDataText } from '../data/noData';
+import { readRefreshError } from '../data/refreshError';
 import { useSnapshot } from '../data/source';
 import { useConfig } from '../config';
 import { FiringAlerts } from './overview/FiringAlerts';
@@ -36,7 +38,12 @@ function Activity() {
     { read: audit, source: 'Loki' },
     { read: alerts, source: 'Alertmanager' },
   ].find(({ read }) => read.asOf === null);
-  return <Feed events={events} now={now} waiting={waiting ? noDataText(waiting) : null} />;
+  return (
+    <>
+      <Feed events={events} now={now} waiting={waiting ? noDataText(waiting) : null} />
+      <RefreshError error={readRefreshError(audit, 'Loki')} className="mt-3" />
+    </>
+  );
 }
 
 export function Overview() {

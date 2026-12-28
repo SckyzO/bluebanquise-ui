@@ -20,7 +20,10 @@ const isToldTwice = ({ src, audit }: ClusterEvent): boolean =>
 export function hostEvents(events: readonly ClusterEvent[], detail: HostDetail): ClusterEvent[] {
   const { name } = detail.host;
   const mine = events.filter((e) => e.host === name || e.audit?.hosts.includes(name));
-  const isTold = hasOwnEvents(detail) ? isToldTwice : () => false;
+  // Supervision's last answer cannot have what is newer. With clocks a little apart an action can
+  // show twice for a while, which is better than not at all.
+  const toldUntil = (hasOwnEvents(detail) ? detail.reads.events.asOf : null) ?? -Infinity;
+  const isTold = (e: ClusterEvent) => e.ts <= toldUntil && isToldTwice(e);
   const seen = new Set<string>();
   const once = [...mine, ...detail.events].filter((e) => {
     const first = !seen.has(e.id);

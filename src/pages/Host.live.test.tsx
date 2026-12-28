@@ -540,12 +540,11 @@ describe.each([
     it('has the actions of the other packs on a site without Supervision', async () => {
       const at = Date.now() - MINUTE;
       const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c[017-018]', message: 'DIMM' };
-      const { answers } = await open('c018/journal', {
+      await open('c018/journal', {
         ...without('supervision'),
         [AUDIT_LINES]: () => json(auditAnswer(drain)),
       });
       expect(card('Journal')).toHaveTextContent(/SLURMAudit line: drain: DIMMjdoe/);
-      answers[AUDIT_LINES] = () => json(auditAnswer());
       // The jobs of the packs are read.
       expect(card('Actions')).toBeVisible();
     });
@@ -590,6 +589,69 @@ describe.each([
         json({ events: [own(1, 'MaintenanceStart', 'fan'), own(2, 'Note', 'loud')] });
       await pass(5 * MINUTE);
       expect(journal().sort()).toEqual([...REST, 'Maintenance Start: fan', 'Note: loud']);
+    });
+
+    it("keeps an acknowledge that Supervision's last events are too old to have", async () => {
+      const { answers } = await open('c018', {
+        [routesOf('c018').events]: () => json({ events: [] }),
+      });
+      expect(card('Journal')).toHaveTextContent('Nothing happened in 24 h');
+      answers[routesOf('c018').events] = down;
+      const ack = { pack: 'supervision', action: 'acknowledge', hosts: 'c018', message: 'seen' };
+      const at = Date.now() + SECOND;
+      answers[AUDIT_LINES] = () => json(auditAnswer({ ...ack, at }));
+      await pass(MINUTE);
+      expect(card('Journal')).toHaveTextContent('Audit line: acknowledge: seen');
+      await pass(5 * MINUTE);
+      expect(card('Journal')).toHaveTextContent('Audit line: acknowledge: seen');
+    });
+
+    it.each([
+      ['has not answered', hang, 'No data yet from Supervision'],
+      ['refuses', forbidden, 'Your account cannot read Supervision.'],
+    ])('says under the lines of the audit that Supervision %s', async (_, events, text) => {
+      const at = Date.now() - MINUTE;
+      const drain = { at, pack: 'slurm', action: 'drain', hosts: 'c018', message: 'DIMM' };
+      const { router } = await open('c018', {
+        [routesOf('c018').events]: events,
+        [AUDIT_LINES]: () => json(auditAnswer(drain)),
+      });
+      const says = () => {
+        expect(card('Journal')).toHaveTextContent(`drain: DIMMjdoe`);
+        expect(card('Journal')!.textContent.endsWith(text)).toBe(true);
+      };
+      says();
+      await act(() => router.navigate('/hosts/c018/journal'));
+      says();
+      fireEvent.click(within(card('Journal')!).getByText('Notes'));
+      expect(card('Journal')).not.toHaveTextContent(text);
+    });
+
+    it('says that older actions may be missing when Loki has more than an answer holds', async () => {
+      const CUT = 'Only the newest 1000 pack events are read: older ones may be missing.';
+      const at = Date.now() - MINUTE;
+      const drain = { pack: 'slurm', action: 'drain', hosts: 'c017', message: 'DIMM' };
+      const full = Array.from({ length: 1000 }, (_, i) => ({ ...drain, at: at + i }));
+      const events = () => json({ events: [] });
+      const { router } = await open('c018', {
+        [routesOf('c018').events]: events,
+        [AUDIT_LINES]: () => json(auditAnswer(...full)),
+      });
+      const says = () => {
+        expect(within(card('Journal')!).getAllByText(CUT)).toHaveLength(1);
+        expect(card('Journal')!.textContent.endsWith(CUT)).toBe(true);
+        expect(card('Journal')).not.toHaveTextContent(/Nothing (happened|in this journal)/);
+      };
+      says();
+      await act(() => router.navigate('/hosts/c018/journal'));
+      says();
+      fireEvent.click(within(card('Journal')!).getByText('Events'));
+      says();
+      fireEvent.click(within(card('Journal')!).getByText('Notes'));
+      expect(card('Journal')).toHaveTextContent(/No note yet\.$/);
+      await act(() => router.navigate('/hosts/c017'));
+      expect(card('Journal')).toHaveTextContent('drain: DIMM');
+      says();
     });
 
     describe('while Loki has given no action of the packs', () => {

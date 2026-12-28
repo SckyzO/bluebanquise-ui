@@ -79,8 +79,9 @@ function Actions({ input, actions }: { input: HostInput; actions: ActionJob[] })
 /**
  * The host's Journal: the add field, every line under a filter, then the actions the packs ran.
  * Without a store, the events of the packs alone, with nothing to filter. While the store has not
- * answered, every filter but Events says so. All and Events say so of the audit of the packs, which
- * has their events but for Supervision's: with no line, they speak of what the site has.
+ * answered, every filter but Events says so. All and Events say so of Supervision's events, and of
+ * the audit of the packs, which has the others and may be cut: with no line, they speak of what the
+ * site has.
  */
 export function JournalPage({
   input,
@@ -101,7 +102,7 @@ export function JournalPage({
   const ofEvents = shown === 'all' || shown === 'events';
   const silence = ofEvents ? eventsSilence(input) : null;
   const audit = useAudit();
-  const auditSilence = ofEvents ? audit.silence : null;
+  const auditGap = ofEvents ? audit.gap : null;
   // The events wait for no store.
   const kept = shown !== 'events';
   const unread = kept ? waitingForRecord(input.detail) : null;
@@ -120,7 +121,7 @@ export function JournalPage({
     <EmptyState
       compact
       icon={History}
-      title={why ?? auditSilence ?? noLine}
+      title={why ?? auditGap ?? noLine}
       description={unreadText === null ? undefined : (silence ?? undefined)}
     />
   );
@@ -160,10 +161,13 @@ export function JournalPage({
             empty
           )
         ) : (
-          <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
+          <>
+            <JournalLines label={`${title} of ${host}`} lines={lines} now={input.now} />
+            {silence !== null && <p className="text-sm text-(--color-text-secondary)">{silence}</p>}
+          </>
         )}
-        {auditSilence !== null && (lines.length > 0 || why !== null) && (
-          <p className="text-sm text-(--color-text-secondary)">{auditSilence}</p>
+        {auditGap !== null && (lines.length > 0 || why !== null) && (
+          <p className="text-sm text-(--color-text-secondary)">{auditGap}</p>
         )}
       </div>
     </Panel>
