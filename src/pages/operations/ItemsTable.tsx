@@ -300,8 +300,11 @@ function LastUpdateCell({ row, now, store }: { row: Row; now: number; store: boo
   }
 }
 
-/** When a row's update was written; null for a step, a count or a time out, which have none. */
-const updateAt = (row: Row) => (row.lastUpdate?.kind === 'entry' ? row.lastUpdate.at : null);
+/** The time a row's Last update shows; null for a step or a count, which have none. */
+function updateAt(row: Row): number | null {
+  if (row.lastUpdate?.kind === 'out') return row.at;
+  return row.lastUpdate?.kind === 'entry' ? row.lastUpdate.at : null;
+}
 
 /** The look of a small secondary `Button`, for a link: Cosmos has none. */
 const LINK_BUTTON =

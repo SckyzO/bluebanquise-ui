@@ -202,6 +202,30 @@ describe('ItemsTable', () => {
           makeBack({ hosts: ['c088'], at: NOW - 40 * MINUTE }),
           makeBack({ hosts: ['c089'], at: NOW - 40 * MINUTE, outSince: null }),
         ],
+  it('sorts on Last update by the time it shows, a return like a note, and none last', () => {
+    const rows = rowsOf({
+      items: [makeItem({ hosts: ['c001'] }), makeItem({ hosts: ['c002'] })],
+      board: makeBoard({ lastUpdates: { c001: makeEntry({ at: NOW - 25 * MINUTE }) } }),
+      snapshot: makeSnapshot({ hosts: [makeHost('c001'), makeHost('c002')] }),
+      details: new Map(),
+      canRead: true,
+      back: [
+        makeBack({ hosts: ['c088'], at: NOW - 40 * MINUTE }),
+        makeBack({ hosts: ['c089'], at: NOW - 10 * MINUTE }),
+      ],
+    });
+    const { table } = renderTable(rows);
+    const update = within(table).getByRole('columnheader', { name: /^Last update/ });
+    const order = () =>
+      [...table.querySelectorAll('tbody tr')].map(
+        (tr) => tr.querySelectorAll('td')[1]!.textContent
+      );
+    fireEvent.click(within(update).getByRole('button'));
+    expect(order()).toEqual(['c088', 'c001', 'c089', 'c002']);
+    fireEvent.click(within(update).getByRole('button'));
+    expect(order()).toEqual(['c089', 'c001', 'c088', 'c002']);
+  });
+
       })
     );
     const order = () =>
