@@ -265,6 +265,24 @@ describe('Log out', () => {
     expect(screen.queryByText(/does not answer/)).toBeNull();
   });
 
+  it('says that it is under way from the click until the page that takes its place', async () => {
+    live();
+    await sidebar();
+    const regions = screen.getAllByRole('status');
+    expect(screen.queryByText('Logging out…')).toBeNull();
+    await click();
+    const line = await screen.findByText('Logging out…');
+    // There before the text: a screen reader hears what changes in a region it knows.
+    expect(regions).toContain(line.closest('[role="status"]'));
+    await click();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(screen.getByText('Logging out…')).toBe(line);
+    expect(logOuts).toHaveLength(1);
+    logOuts[0]!.end();
+    await screen.findByRole('heading', { name: 'You are logged out' });
+    expect(screen.queryByText('Logging out…')).toBeNull();
+  });
+
   it('then shows a page of its own, where nothing is asked any more', async () => {
     window.history.replaceState(null, '', '/hosts?state=error');
     live();
@@ -374,6 +392,7 @@ describe('Log out, with the store', () => {
     addNote(source);
     logOut();
     expect(log).toEqual(['board cut']);
+    expect(await screen.findByText('Logging out…')).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(LOG_OUT_WAIT_MS - 1_000);
     expect(log).toEqual(['board cut']);
     await answer(json({ id: 'n-1' }, 201));

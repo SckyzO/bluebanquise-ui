@@ -9,6 +9,7 @@ import { routerBasename } from './basePath';
 import { blockageText, type Blockage } from './blockage';
 import { DirectorProvider } from './directorContext';
 import { LoggedOut } from './LoggedOut';
+import { LoggingOut } from './LoggingOut';
 import { LogOutContext } from './logOutContext';
 import type { Mode } from './mode';
 import { loadPreferences } from './preferences';
@@ -76,6 +77,7 @@ export async function start(
     (async () => {
       if (leaving) return;
       leaving = true;
+      draw();
       const { confirmed, saved } = await forget();
       // At once: the app would say that its login is refused.
       flushSync(() =>
@@ -86,19 +88,26 @@ export async function start(
       // Its timers and those of the source stop.
       session?.refuse();
     });
-  root.render(
-    <StrictMode>
-      <DataSourceProvider source={started.source}>
-        <DirectorProvider director={started.director}>
-          <MissingContext value={started.missing}>
-            <ToolsContext value={started.tools}>
-              <LogOutContext value={logOut}>
-                <App router={router} loaded={page} session={session} />
-              </LogOutContext>
-            </ToolsContext>
-          </MissingContext>
-        </DirectorProvider>
-      </DataSourceProvider>
-    </StrictMode>
+  // Made once: drawing the line of Log out leaves the app as it is.
+  const app = (
+    <DataSourceProvider source={started.source}>
+      <DirectorProvider director={started.director}>
+        <MissingContext value={started.missing}>
+          <ToolsContext value={started.tools}>
+            <LogOutContext value={logOut}>
+              <App router={router} loaded={page} session={session} />
+            </LogOutContext>
+          </ToolsContext>
+        </MissingContext>
+      </DirectorProvider>
+    </DataSourceProvider>
   );
+  const draw = () =>
+    root.render(
+      <StrictMode>
+        {app}
+        {logOut && <LoggingOut isUnderWay={leaving} />}
+      </StrictMode>
+    );
+  draw();
 }
