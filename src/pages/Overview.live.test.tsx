@@ -631,7 +631,7 @@ describe('the way to Slurm on a live site', () => {
   it.each(['operator', 'viewer'] as const)('ends on Not found at /slurm, as %s', async (role) => {
     await openLive('/slurm', noSlurm, role);
     expect(main()).toHaveTextContent('Page not found');
-    expect(main()).not.toHaveTextContent(/operator level|Not connected yet/);
+    expect(main()).not.toHaveTextContent('operator level');
   });
 });
 

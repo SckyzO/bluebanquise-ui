@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Needs } from '../../app/notConnected';
+import { Needs } from '../../app/Needs';
 import type { InventoryFact } from '../../data/inventoryFacts';
 import type { ReadState, SlurmJob, Snapshot } from '../../data/model';
 import { useSnapshot } from '../../data/source';
@@ -89,11 +89,7 @@ export function OverviewTab({
       <JobsCard input={input} jobs={jobs} read={jobsRead} now={now} />
     </Needs>
   );
-  const latest = !absent.has('logs') && (
-    <Needs part="loki" title="Logs">
-      <LatestLogs host={name} now={now} />
-    </Needs>
-  );
+  const latest = !absent.has('logs') && <LatestLogs host={name} now={now} />;
   const left = [probes, metrics, gpusCard, jobsCard, latest].filter((card) => card !== false);
   return (
     <div className="@container/overview flex flex-col gap-4">

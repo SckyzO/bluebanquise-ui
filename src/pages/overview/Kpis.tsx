@@ -1,7 +1,7 @@
 import { KpiCard, KpiGrid, ProgressBar, type ProgressBarSegment } from '@sckyzo/cosmos-react';
 import { Bell, Cpu, Gpu, Power, Server } from 'lucide-react';
 import { useRole } from '../../app/role';
-import { usePartState } from '../../app/site';
+import { useHasTool } from '../../app/site';
 import { knownJobs } from '../../data/jobsOnHosts';
 import { noDataText, SLURMRESTD, waitingForHosts } from '../../data/noData';
 import { hasNoPack, hasOperation, SUMMARY_READS, waitingForStates } from '../../data/packs';
@@ -125,7 +125,7 @@ function CpuKpi({ paused }: { paused: boolean }) {
   const read = useSnapshot(selectReads).jobs;
   const { canRead } = useRole();
   // Who never reads the jobs has no word of them: there is no answer to wait for.
-  const waits = usePartState('slurmrestd') === 'read' && canRead;
+  const waits = useHasTool('slurmrestd') && canRead;
   const tile = useTile('cpuAllocated', paused, 100);
   return (
     <MetricKpi

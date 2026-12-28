@@ -1,6 +1,6 @@
 import { PageHeader } from '@sckyzo/cosmos-react';
 import { useCallback, useState } from 'react';
-import { Needs } from '../app/notConnected';
+import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
 import { ClusterMap } from '../components/ClusterMap';
 import { every } from '../components/freshness';

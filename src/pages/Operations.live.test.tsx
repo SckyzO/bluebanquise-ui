@@ -196,7 +196,6 @@ describe.each([
       }
       expect(screen.queryByRole('button', { name: 'Plan a maintenance' })).toBeNull();
       expect(document.body).not.toHaveTextContent(/Demo(?!Host)|Planned|Back today|in production/);
-      expect(document.body).not.toHaveTextContent('Not connected yet');
     }
   );
 
@@ -872,7 +871,7 @@ describe.each([
       expect(panel()).toHaveTextContent('Also on these nodes: HostSystemLoadHigh (1)');
       expect(panel()).toHaveTextContent('nobody on it');
       expect(within(panel()).queryAllByText('No running job')).toHaveLength(jobs.length);
-      expect(panel()).not.toHaveTextContent(/Demo(?!Host)|Not connected yet/);
+      expect(panel()).not.toHaveTextContent(/Demo(?!Host)/);
       expect(within(panel()).getByRole('link', { name: 'Show these hosts' })).toBeVisible();
     });
 

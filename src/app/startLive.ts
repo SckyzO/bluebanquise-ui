@@ -9,11 +9,7 @@ import { createLastingFetch } from './lastingFetch';
 import { sendLogOut } from './logOut';
 import { readTools } from './mode';
 import { openSession } from './session';
-import type { SitePart } from './site';
 import type { Started } from './started';
-
-// A part leaves the list with the code that reads it: they all have.
-const MISSING: readonly SitePart[] = [];
 
 /**
  * A live site: it starts once the server has said who is logged in, and `onFailure` is called at
@@ -60,7 +56,6 @@ export async function startLive(
     director: null,
     session,
     logOut,
-    missing: MISSING,
     tools,
   };
 }

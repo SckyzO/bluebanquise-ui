@@ -1,4 +1,4 @@
-import { usePartState } from '../../app/site';
+import { useHasTool } from '../../app/site';
 import { AUDIT_CUT_TEXT } from '../../data/logQuery';
 import type { Snapshot } from '../../data/model';
 import { noDataText } from '../../data/noData';
@@ -17,7 +17,7 @@ export function useAudit(): {
   /** Why what it gave is old; null while the banner says it. */
   error: string | null;
 } {
-  const hasAudit = usePartState('loki') === 'read';
+  const hasAudit = useHasTool('loki');
   const read = useSnapshot(selectAudit);
   const cut = useSnapshot(selectCut) ? AUDIT_CUT_TEXT : null;
   const gap = read.asOf === null ? noDataText({ read, source: 'Loki' }) : cut;

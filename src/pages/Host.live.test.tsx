@@ -947,7 +947,6 @@ describe.each([
     expect(card('Logs')).toBeNull();
     expect(linkNames()).toContain('Jobs');
     expect(card('Jobs')).toHaveTextContent(SAID);
-    expect(main()).not.toHaveTextContent('next version');
     await act(() => router.navigate('/hosts/c018/jobs'));
     expect(card('Jobs')).toHaveTextContent(SAID);
     await act(() => router.navigate('/hosts/c018/logs'));

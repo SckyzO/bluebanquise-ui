@@ -10,7 +10,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useMemo } from 'react';
-import { usePartState } from '../../app/site';
+import { useHasTool } from '../../app/site';
 import { knownJobs } from '../../data/jobsOnHosts';
 import type { Snapshot } from '../../data/model';
 import { noDataText, SLURMRESTD } from '../../data/noData';
@@ -26,7 +26,7 @@ const selectJobsRead = (s: Snapshot) => s.reads.jobs;
 function JobsKpi() {
   const jobs = useSnapshot(knownJobs);
   const read = useSnapshot(selectJobsRead);
-  if (usePartState('slurmrestd') !== 'read') {
+  if (!useHasTool('slurmrestd')) {
     return <KpiCard label="Jobs" icon={Activity} value="Not configured" />;
   }
   if (jobs === null) {

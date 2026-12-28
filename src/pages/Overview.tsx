@@ -1,8 +1,8 @@
 import { Card, PageHeader } from '@sckyzo/cosmos-react';
 import { useState } from 'react';
-import { Needs } from '../app/notConnected';
+import { Needs } from '../app/Needs';
 import { useRole } from '../app/role';
-import { usePartState } from '../app/site';
+import { useHasTool } from '../app/site';
 import { RefreshError } from '../components/RefreshError';
 import { ScrollRegion } from '../components/ScrollRegion';
 import { TimeRangeControls } from '../components/TimeRangeControls';
@@ -49,7 +49,7 @@ function Activity() {
 export function Overview() {
   const { clusterName } = useConfig();
   const { canRead } = useRole();
-  const hasActivity = usePartState('loki') === 'read';
+  const hasActivity = useHasTool('loki');
   const hostCount = useSnapshot(selectHostCount);
   const cluster = hostCount === null ? clusterName : `${clusterName}, ${hostCount} hosts`;
   // The pause belongs to this page: the range is the only thing that carries to another.

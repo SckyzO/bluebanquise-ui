@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { ErrorState } from '@sckyzo/cosmos-react';
 import { useOutletContext } from 'react-router';
-import { Needs } from '../../app/notConnected';
+import { Needs } from '../../app/Needs';
 import { Console } from '../../components/Console';
 import { NoDataYet } from '../../components/NoDataYet';
 import { Panel } from '../../components/Panel';
@@ -144,11 +144,7 @@ export function SectionPage() {
     case 'journal':
       return <JournalPage input={input} actions={actions} onLogbook={onLogbook} />;
     case 'logs':
-      return (
-        <Needs part="loki" title="Logs">
-          <HostLogs host={name} paused={paused} />
-        </Needs>
-      );
+      return <HostLogs host={name} paused={paused} />;
     case 'console':
       return <ConsoleSection host={name} />;
     case 'inventory':
