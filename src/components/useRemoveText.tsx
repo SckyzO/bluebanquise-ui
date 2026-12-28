@@ -1,5 +1,5 @@
-import { useState, type ReactNode, type RefObject } from 'react';
-import { focusableHeading, pageHeading } from '../app/focus';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { focusableHeading, focusHeading, focusIsLost, pageHeading } from '../app/focus';
 import { useRole } from '../app/role';
 import { RemoveTextDialog } from './RemoveTextDialog';
 import { RemoveTextMenu } from './RemoveTextMenu';
@@ -34,6 +34,18 @@ export function useRemoveText(fallback?: RefObject<HTMLElement | null>): {
   } | null>(null);
   if (opened !== null && !canRemoveText) setOpened(null);
 
+  // A read can take the "…" away with the focus: someone else was faster, or the dialog was closed
+  // while it sent.
+  const menuLost = useRef(false);
+  const onFocusLost = useCallback(() => {
+    menuLost.current = true;
+  }, []);
+  useEffect(() => {
+    if (!menuLost.current) return;
+    menuLost.current = false;
+    if (focusIsLost()) focusHeading(fallback?.current ?? pageHeading());
+  });
+
   const open = (entry: RemovableEntry, opener: HTMLElement | null) => {
     // The "…" of a text that is gone may stay until the next read: it would take the focus with it.
     let removed = false;
@@ -56,7 +68,11 @@ export function useRemoveText(fallback?: RefObject<HTMLElement | null>): {
   return {
     menuOf: (entry) =>
       canRemoveText ? (
-        <RemoveTextMenu entry={entry} onRemove={(opener) => open(entry, opener)} />
+        <RemoveTextMenu
+          entry={entry}
+          onRemove={(opener) => open(entry, opener)}
+          onFocusLost={onFocusLost}
+        />
       ) : null,
     dialog: opened !== null && canRemoveText && (
       <RemoveTextDialog

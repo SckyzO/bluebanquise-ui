@@ -263,6 +263,39 @@ describe('useRemoveText', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps the focus when the "…" leaves after a dialog closed while it sent', async () => {
+    const { answer, resolve } = heldAnswer<void>();
+    show({ write: () => answer });
+    await openOn(NOTE);
+    say('it held a password');
+    fireEvent.click(confirm());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(more(NOTE)).toHaveFocus();
+    // The next read has the removal.
+    fireEvent.click(screen.getByText('Next page'));
+    expect(screen.getByRole('heading', { name: 'The list' })).toHaveFocus();
+    await act(async () => resolve());
+    expect(screen.getByRole('heading', { name: 'The list' })).toHaveFocus();
+  });
+
+  it('keeps the focus when someone else removes the text under an open menu', async () => {
+    show();
+    act(() => more(NOTE).focus());
+    fireEvent.click(more(NOTE));
+    await screen.findByRole('menuitem', { name: 'Remove text…' });
+    fireEvent.click(screen.getByText('Next page'));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(screen.getByRole('heading', { name: 'The list' })).toHaveFocus();
+  });
+
+  it('leaves the focus where it is when a "…" that does not have it goes', () => {
+    show();
+    act(() => more(LOGBOOK).focus());
+    fireEvent.click(screen.getByText('Next page'));
+    expect(more(LOGBOOK)).toHaveFocus();
+  });
+
   it('keeps the entry it was opened on when the list turns a page', async () => {
     const { removeText } = show();
     const dialog = await openOn(NOTE);
