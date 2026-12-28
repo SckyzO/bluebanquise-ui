@@ -71,7 +71,7 @@ Or switch them off while it runs, and back on with `true`:
 curl -H 'Content-Type: application/json' -d '{"on": false}' http://127.0.0.1:18080/lab/api/proposed
 ```
 
-Check a change to a page both ways.
+Check a change to a page both ways: a site may not have them.
 
 ## Memory
 
