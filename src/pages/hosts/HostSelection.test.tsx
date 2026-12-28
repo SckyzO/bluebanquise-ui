@@ -91,6 +91,13 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const count = () => screen.queryByText(/^\d+ selected$/)?.textContent ?? null;
 const bar = () => within(document.querySelector<HTMLElement>('[data-selection-bar]')!);
 const hidden = () => screen.queryByText(/not in this list$/)?.textContent ?? null;
+/** Picks a value in the filter of a column, and closes it. */
+const filter = (column: string, value: string) => {
+  fireEvent.click(button(`Filter ${column}`));
+  fireEvent.click(screen.getByRole('checkbox', { name: value }));
+  // Its name now says how many values are picked.
+  fireEvent.click(button(new RegExp(`^Filter ${column}`)));
+};
 const pick = (item: RegExp) => {
   fireEvent.click(button(/^Actions/));
   fireEvent.click(screen.getByRole('menuitem', { name: item }));
@@ -178,12 +185,38 @@ describe('the bar of the selected hosts', () => {
     expect(screen.getByTitle('c[001-004,101-128]')).toBeInTheDocument();
   });
 
-  it('says how many hosts the filter of a column hides', async () => {
+  // The count is the app's and the rows are Cosmos's: the rules of the two must stay the same.
+  it.each([
+    ['a search', () => search(' C01 '), 2],
+    ['a search in a column', () => search('r11'), 1],
+    ['the filter of a column', () => filter('Slurm', 'Drained'), 5],
+    [
+      'the filters of two columns',
+      () => {
+        filter('Slurm', 'Drained');
+        filter('Supervision', 'Maintenance');
+      },
+      3,
+    ],
+    [
+      'a search and the filter of a column',
+      () => {
+        search('c0');
+        filter('Slurm', 'Drained');
+      },
+      2,
+    ],
+  ])('counts as hidden the selected hosts that %s leaves no row to', async (_, narrow, left) => {
     await open();
-    tick(...FOUR);
-    fireEvent.click(button('Filter Slurm'));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Drained' }));
-    expect(hidden()).toBe('2 not in this list');
+    const selected = [...FOUR, 'io07', 'c211', 'c212', 'g013', 'c001', 'c012'];
+    tick(...selected);
+    narrow();
+    const ticked = screen
+      .getAllByRole('checkbox', { name: /^Select row / })
+      .filter((el) => (el as HTMLInputElement).checked);
+    expect(ticked).toHaveLength(left);
+    expect(count()).toBe(`${selected.length} selected`);
+    expect(hidden()).toBe(`${selected.length - ticked.length} not in this list`);
   });
 
   it('says of no host that it is hidden while the group is read', async () => {
@@ -278,6 +311,22 @@ describe('an action on the selected hosts', () => {
     // For the next action on the same hosts; and nobody took them.
     expect(count()).toBe('32 selected');
     expect(claim).not.toHaveBeenCalled();
+  });
+
+  it('keeps the hosts it opened on when one of them leaves the inventory meanwhile', async () => {
+    const { packs, snapshot } = await open();
+    tick('c001', 'c002');
+    pick(/^Drain/);
+    const dialog = within(screen.getByRole('dialog', { name: 'Drain 2 nodes' }));
+    snapshot((s) => ({ ...s, hosts: s.hosts.filter((h) => h.name !== 'c002') }));
+    expect(count()).toBe('1 selected');
+    expect(screen.getByRole('dialog', { name: 'Drain 2 nodes' })).toBeInTheDocument();
+    expect(dialog.getByText('c002')).toBeInTheDocument();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^Reason/ }), {
+      target: { value: 'cooling' },
+    });
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Drain 2 nodes' })));
+    expect(packs.drain).toHaveBeenCalledExactlyOnceWith(['c001', 'c002'], 'cooling', 'jdoe');
   });
 
   it('Probe now probes them all', async () => {

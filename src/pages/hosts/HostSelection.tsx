@@ -5,10 +5,12 @@ import type { Host } from '../../data/model';
 import { fold } from '../../data/nodeset';
 
 // The bar breaks its line on the whole width of what it holds, not on what is left once the set is
-// cut. So on a bar with the room for one line, all this takes at most what the count, Clear and the
-// search leave, and the set gives way. The search is wider from 1360 px, as Cosmos draws it.
+// cut. So on a bar with the room for one line, all this takes at most what the rest leaves, and the
+// set gives way. The rest, as Cosmos 0.21.0 draws it, is 22.25rem: 2rem of padding, three gaps of
+// 0.75rem, 7rem for "488 selected" and Clear, and the search, of 11rem. From 1360 px the search has
+// 17.5rem, which makes 28.75rem.
 const ON_ONE_LINE =
-  '@min-[928px]:max-w-[calc(100cqw-22.5rem)] @min-[928px]:flex-nowrap @min-[1360px]:max-w-[calc(100cqw-29rem)]';
+  '@min-[928px]:max-w-[calc(100cqw-22.25rem)] @min-[928px]:flex-nowrap @min-[1360px]:max-w-[calc(100cqw-28.75rem)]';
 
 /**
  * What the table's bar says after "4 selected" and Clear: which hosts, how many of them the list
@@ -27,20 +29,28 @@ export function HostSelection({
 }) {
   const set = fold(hosts.map((h) => h.name));
   return (
+    // The margin takes back the padding that Cosmos puts before its bulk actions.
     <div
-      className={`flex max-w-full min-w-0 flex-wrap items-center gap-2 *:not-first:shrink-0 ${ON_ONE_LINE}`}
+      className={`-ms-1 flex max-w-full min-w-0 flex-wrap items-center gap-2 *:not-first:shrink-0 ${ON_ONE_LINE}`}
     >
-      <span
-        title={set}
-        className="min-w-0 truncate font-mono text-sm text-(--color-text-secondary)"
+      {/* On one line the texts stand off the buttons, but on a bar where the hidden count already
+          leaves the set little room. */}
+      <div
+        className={`flex min-w-0 items-center gap-3 @min-[1088px]:me-4 ${hidden > 0 ? '' : '@min-[928px]:me-2'}`}
       >
-        {set}
-      </span>
-      {hidden > 0 && (
-        <span className="text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
-          {hidden} not in this list
+        {/* In a light theme the secondary text is too pale on the bar's blue: the gray of Clear. */}
+        <span
+          title={set}
+          className="min-w-0 truncate font-mono text-sm text-gray-600 dark:text-(--color-text-secondary)"
+        >
+          {set}
         </span>
-      )}
+        {hidden > 0 && (
+          <span className="text-xs whitespace-nowrap text-amber-700 dark:text-amber-400">
+            {hidden} not in this list
+          </span>
+        )}
+      </div>
       <NodeMenus hosts={hosts} onOpen={onOpen} probeVariant="secondary" />
     </div>
   );

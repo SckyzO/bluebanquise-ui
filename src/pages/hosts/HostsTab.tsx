@@ -6,6 +6,7 @@ import { focusIsLost } from '../../app/focus';
 import { useRole } from '../../app/role';
 import { WORST_FIRST, statesParam } from '../../app/watchList';
 import { withParams } from '../../app/withParams';
+import { backToOpener } from '../../components/actions/backToOpener';
 import type { MenuItem } from '../../components/actions/menuItems';
 import {
   NodeActionDialogs,
@@ -188,16 +189,7 @@ export function HostsTab({
   const [request, setRequest] = useState<NodeActionRequest | null>(null);
   const closeRequest = useCallback(() => setRequest(null), []);
   const openRequest = useCallback((item: MenuItem, opener: RefObject<HTMLElement | null>) => {
-    setRequest({
-      item,
-      returnFocus: {
-        get current() {
-          const el = opener.current;
-          return el?.isConnected === true ? el : list.current;
-        },
-        set current(_) {},
-      },
-    });
+    setRequest({ item, returnFocus: backToOpener(opener, () => list.current) });
   }, []);
   const bulkActions = useCallback(
     () => <HostSelection hosts={selectedHosts} hidden={hidden} onOpen={openRequest} />,
