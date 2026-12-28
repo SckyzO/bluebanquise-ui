@@ -2259,16 +2259,48 @@ describe('the jobs of Slurm', () => {
 
   it("do not come from an answer in flight when the login becomes a viewer's", async () => {
     let come = () => {};
-    const { answers, snapshot, become } = openedBy('operator');
+    const { answers, asked, snapshot, become } = openedBy('operator');
     const given = answers[BATCH_JOBS]!;
     answers[BATCH_JOBS] = (query, signal) =>
       new Promise((resolve) => (come = () => resolve(given(query, signal))));
     await pass(5 * SECOND);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    expect(snapshot().reads.jobs).toEqual(NEVER_READ);
     become({ user: 'jdoe', role: 'viewer' });
     come();
     await pass(MINUTE);
     expect(idsOf(snapshot())).toEqual([]);
     expect(snapshot().reads.jobs).toEqual(NEVER_READ);
+  });
+
+  it('are never sent for a role that goes while they wait, and are asked for by the next', async () => {
+    const { source, answers, asked, snapshot, become } = openedBy('operator', {}, [
+      'loki',
+      'slurmrestd',
+    ]);
+    await pass(29 * SECOND);
+    answers[LOG_LINES] = hang;
+    const ended = expect(source.queryLogs(LOGS, never)).rejects.toThrow('cannot read Loki');
+    // They are due after 30 s, behind that question.
+    await pass(3 * SECOND);
+    expect(times(asked, LOG_LINES)).toBe(1);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    become({ user: 'jdoe', role: 'viewer' });
+    await ended;
+    await pass(5 * MINUTE);
+    expect(times(asked, BATCH_JOBS)).toBe(1);
+    become({ user: 'alice', role: 'operator' });
+    await pass(SECOND);
+    expect(times(asked, BATCH_JOBS)).toBe(2);
+    expect(idsOf(snapshot())).toEqual(IDS);
+  });
+
+  it("leave the banner at once with a login that becomes a viewer's", async () => {
+    const { snapshot, become } = openedBy('operator', { [BATCH_JOBS]: down });
+    await pass(35 * SECOND);
+    expect(outagesOf(snapshot())?.names).toEqual(['slurmrestd']);
+    become({ user: 'jdoe', role: 'viewer' });
+    expect(outagesOf(snapshot())).toBeNull();
   });
 
   it('that do not come twice in a row have the banner name slurmrestd, and the last ones stay', async () => {
