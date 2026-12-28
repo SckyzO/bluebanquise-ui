@@ -22,7 +22,7 @@ import { Moment, Person } from '../../components/table/cells';
 import { useRemoveText } from '../../components/useRemoveText';
 import { badgeOf, JOURNAL_CHIPS, type JournalChip } from '../../data/journalKinds';
 import type { JournalEntry, JournalQuery, Snapshot } from '../../data/model';
-import { NodesetError, expand, fold } from '../../data/nodeset';
+import { fold, readNodeset } from '../../data/nodeset';
 import { useSnapshot } from '../../data/source';
 import { DEFAULT_PERIOD, PERIODS, PERIOD_KEYS, journalParams } from './params';
 import { EntryWords } from './EntryWords';
@@ -66,17 +66,6 @@ export function JournalTab() {
   return <JournalBody />;
 }
 
-/** Names the node set of the field, or says why it does not read. */
-function nodesOf(text: string): { hosts: string[] } | { error: string } {
-  if (text.trim() === '') return { hosts: [] };
-  try {
-    return { hosts: expand(text) };
-  } catch (e) {
-    if (e instanceof NodesetError) return { error: e.message };
-    throw e;
-  }
-}
-
 // An option the URL asks for stays on the list, so the select does not show another one.
 function withCurrent(values: string[], current: string | null): string[] {
   return current === null || values.includes(current) ? values : [...values, current].sort();
@@ -107,7 +96,7 @@ function JournalBody() {
     ...parsed,
     group: parsed.group !== null && groups.includes(parsed.group) ? parsed.group : null,
   };
-  const node = useMemo(() => nodesOf(filters.node), [filters.node]);
+  const node = useMemo(() => readNodeset(filters.node), [filters.node]);
   // The hosts to ask for: none is no filter; null is a group and a node with no host in common,
   // which finds nothing and is not sent (the store reads an empty list as no filter).
   const queried = useMemo<string[] | null>(() => {

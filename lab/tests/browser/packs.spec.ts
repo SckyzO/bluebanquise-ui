@@ -51,7 +51,7 @@ test.describe('an operator', () => {
     await page.getByRole('button', { name: 'Filter Supervision' }).click();
     await page.getByRole('checkbox', { name: 'Error', exact: true }).check();
     await page.keyboard.press('Escape');
-    const listed = page.locator('tbody tr td:first-child');
+    const listed = page.locator('tbody tr td:nth-child(2)');
     // The pack is read at each try: a probe pass may change it, and the page follows within 30 s.
     await expect(async () => {
       const { hosts } = await read<SupervisionHosts>('supervision/api/hosts');

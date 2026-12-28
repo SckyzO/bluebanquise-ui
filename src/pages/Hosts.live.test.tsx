@@ -27,11 +27,13 @@ afterEach(() => {
 });
 
 const main = () => screen.getByRole('main');
-const columns = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+/** The names of the columns, without the one of the boxes, which has none. */
+const columns = () => headers().filter((name) => name !== '');
 const bodyRows = () =>
   screen.getAllByRole('row').filter((row) => within(row).queryAllByRole('cell').length > 0);
 const column = (name: string) => {
-  const i = columns().indexOf(name);
+  const i = headers().indexOf(name);
   return bodyRows().map((row) => within(row).getAllByRole('cell')[i]!.textContent);
 };
 /** The line under the title. */
@@ -271,7 +273,9 @@ describe.each(BOTH)('the hosts of a live site, as %s', (role) => {
     async (search) => {
       await openLive(`/hosts${search}`, { [HOSTS]: hang }, role);
       expect(main()).toHaveTextContent('No data yetNo answer yet from the host list.');
-      expect(main()).not.toHaveTextContent(/\d hosts|need a look|No host matches|\(\d+\)/);
+      expect(main()).not.toHaveTextContent(
+        /\d hosts|need a look|No host matches|Not in the inventory|\(\d+\)/
+      );
       expect(screen.queryByRole('table')).toBeNull();
       expect(screen.queryByRole('tab', { name: /^Hosts\d/ })).toBeNull();
     }

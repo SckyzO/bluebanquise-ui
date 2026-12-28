@@ -132,7 +132,7 @@ test("goes from a host's probes to the hosts of a group, back, then to the Group
   await card.getByRole('link', { name: '16 hosts of rack_g03' }).click();
   await expect(page).toHaveURL(/\/hosts\?group=rack_g03$/);
   await expect(page.getByText('16 of 488 hosts')).toBeVisible();
-  const names = page.getByRole('table').locator('tbody tr td:first-child');
+  const names = page.getByRole('table').locator('tbody tr td:nth-child(2)');
   await expect(names).toHaveText(Array.from({ length: 16 }, (_, i) => `g0${i + 33}`));
 
   await page.goBack();
