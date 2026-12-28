@@ -18,6 +18,8 @@ const MOUNT: ProbeEntry = {
   args: '/scratch 10.20.5.1@o2ib:/scratch',
 };
 const MOUNT_LINE = '      ssh_check_fs_mount: "/scratch 10.20.5.1@o2ib:/scratch"';
+const UNKNOWN_NOTE =
+  'If the group has this probe already, replace its line. If its block has no probes: line, add that line too. If it has no block, add the line with its name as well, after every other group. Never add a second bluebanquise_supervision_checks: line.';
 const HEAD = ['bluebanquise_supervision_checks:', '  fn_gpu:', '    probes:'];
 
 const block = (probes: ProbeGroup['probes']): ProbeGroup => ({
@@ -87,8 +89,10 @@ describe('probePiece', () => {
       code: [...HEAD, MOUNT_LINE].join('\n'),
       marked: [4, 4],
       copy: `${MOUNT_LINE}\n`,
-      note: 'If fn_gpu has this probe already, replace its line. If it has no block yet, add the lines above it too.',
+      note: UNKNOWN_NOTE,
     });
+    // It names no group: several groups give it once.
+    expect(probePiece(MOUNT, 'fn_login', null).note).toBe(UNKNOWN_NOTE);
   });
 
   it('writes a probe with no arguments as a key alone, read back as null', () => {
@@ -194,6 +198,62 @@ describe('the copied lines, pasted in a file that has other groups', () => {
     expect(paste(checks, (l) => l.includes('ssh_check_services'), copy)).toEqual({
       ...checks,
       fn_new: { probes: added },
+    });
+  });
+
+  it('keeps every group when an empty probes: line is replaced, as the note says', () => {
+    const data = { ...checks, fn_gpu: { probes: {}, drift_check: true } };
+    const lines = stringify({ bluebanquise_supervision_checks: data }).split('\n');
+    const at = lines.indexOf('    probes: {}');
+    expect(at).toBeGreaterThan(-1);
+    const { copy, note } = probePiece(MOUNT, 'fn_gpu', block([]));
+    expect(note).toBe('If fn_gpu has an empty probes: line, replace it.');
+    lines.splice(at, 1, ...copy.slice(0, -1).split('\n'));
+    expect(parse(lines.join('\n'), { uniqueKeys: true }).bluebanquise_supervision_checks).toEqual({
+      ...checks,
+      fn_gpu: { probes: added, drift_check: true },
+    });
+  });
+
+  // BBUI cannot see the block: the reader follows the note, a sentence for each case.
+  describe('by the note of a group whose block is not known', () => {
+    const { code, copy } = probePiece(MOUNT, 'fn_gpu', null);
+    // The line of the group and `probes:`, as the block shows them.
+    const [, nameLine, probesLine] = code.split('\n');
+
+    it('replaces the line of a probe that is there already', () => {
+      const had = { ssh: null, [MOUNT.key]: '/old source', ssh_check_gpu_nvidia: '8' };
+      const data = { ...checks, fn_gpu: { probes: had, actions: { on_fail: 'drain' } } };
+      const lines = stringify({ bluebanquise_supervision_checks: data }).split('\n');
+      const at = lines.findIndex((l) => l.includes(MOUNT.key));
+      expect(at).toBeGreaterThan(-1);
+      lines.splice(at, 1, copy.slice(0, -1));
+      expect(parse(lines.join('\n'), { uniqueKeys: true }).bluebanquise_supervision_checks).toEqual(
+        { ...checks, fn_gpu: { probes: { ...had, ...added }, actions: { on_fail: 'drain' } } }
+      );
+    });
+
+    it('adds the line alone to a block that has probes', () => {
+      expect(paste(checks, (l) => l.includes('ssh_check_gpu_nvidia'), copy)).toEqual({
+        ...checks,
+        fn_gpu: { ...checks.fn_gpu, probes: { ...checks.fn_gpu.probes, ...added } },
+      });
+    });
+
+    it('adds probes: too to a block that has none, and keeps its on_fail', () => {
+      const data = { ...checks, fn_gpu: { actions: { on_fail: 'drain' } } };
+      expect(paste(data, (l) => l === nameLine, `${probesLine}\n${copy}`)).toEqual({
+        ...checks,
+        fn_gpu: { actions: { on_fail: 'drain' }, probes: added },
+      });
+    });
+
+    it('adds the line with its name as well when it has no block, after every other group', () => {
+      const data = { fn_compute: checks.fn_compute, fn_storage: checks.fn_storage };
+      const lines = `${nameLine}\n${probesLine}\n${copy}`;
+      const read = paste(data, (l) => l.includes('ssh_check_services'), lines);
+      expect(read).toEqual({ ...data, fn_gpu: { probes: added } });
+      expect(Object.keys(read).at(-1)).toBe('fn_gpu');
     });
   });
 });

@@ -403,6 +403,11 @@ describe('a probe of the pack on some hosts', () => {
     await click(button('Copy the whole block'));
     expect(writeText).toHaveBeenLastCalledWith(`bluebanquise_supervision_checks:\n${probes}`);
     expect(panel()).toHaveTextContent('Remove the group from cluster/groups too.');
+    // The lines of the group go in another file.
+    expect(panel()).toHaveTextContent(
+      "Put the probe's lines in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone."
+    );
+    expect(panel()).not.toHaveTextContent('Put them in the file');
   });
 
   it('opens on the hosts of the draft', async () => {
@@ -468,9 +473,19 @@ describe('a site that does not give everything', () => {
     );
     type(count()!, '384');
     expect(marked(block('fn_compute'))).toEqual(['      check_bmc:']);
-    expect(panel()).toHaveTextContent(
-      'If fn_compute has this probe already, replace its line. If it has no block yet, add the lines above it too.'
-    );
+    const note =
+      'If the group has this probe already, replace its line. If its block has no probes: line, add that line too. If it has no block, add the line with its name as well, after every other group. Never add a second bluebanquise_supervision_checks: line.';
+    const notes = () => [...panel().querySelectorAll('p')].filter((p) => p.textContent === note);
+    expect(notes()).toHaveLength(1);
+    expect([...notes()[0].querySelectorAll('.font-mono')].map((el) => el.textContent)).toEqual([
+      'probes:',
+      'bluebanquise_supervision_checks:',
+    ]);
+    // Several groups give it once.
+    addGroup('fn_login');
+    type(count()!, '388');
+    expect(blocks()).toHaveLength(2);
+    expect(notes()).toHaveLength(1);
     expect(panel()).toHaveTextContent(
       'To take it back: remove these lines, or put back the line you replaced, and apply the role again.'
     );

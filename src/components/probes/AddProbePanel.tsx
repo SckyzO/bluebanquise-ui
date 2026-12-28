@@ -339,6 +339,7 @@ export function AddProbePanel({
                         : replaced.length < chosen.length,
                       newGroup: where === 'hosts',
                     })}
+                    newGroup={where === 'hosts'}
                     names={[...mono, ...replaced.map((r) => r.args)]}
                     onCopy={onCopy}
                   />

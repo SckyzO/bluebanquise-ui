@@ -159,7 +159,7 @@ Until then, and where Supervision cannot test: "This site's Supervision cannot r
 
 ### 4. Add it to the inventory
 
-The lines to add, marked among those that say where they go. The block is titled `group_vars/all/bluebanquise_supervision.yml`, the usual place, and under it: "Put them in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone."
+The lines to add, marked among those that say where they go. The block is titled `group_vars/all/bluebanquise_supervision.yml`, the usual place, and under it: "Put them in the file where your site already sets bluebanquise_supervision_checks. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone." For some hosts, whose group goes in another file, it starts "Put the probe's lines in the file".
 
 ```yaml
 bluebanquise_supervision_checks:
@@ -182,7 +182,7 @@ Both are disabled while there are no lines, or while they ask for a number. On a
 | A block without probes | `probes:` and the probe |
 | No block | The group, `probes:` and the probe, after "# … after every other group": the order decides which group wins |
 | This probe already | The probe, and "This replaces the line fn_gpu has: / 90." Two lines with one key would lose one of them |
-| Not known (a site that does not give its groups) | The probe, and "If fn_gpu has this probe already, replace its line. If it has no block yet, add the lines above it too." |
+| Not known (a site that does not give its groups) | The probe, and "If the group has this probe already, replace its line. If its block has no probes: line, add that line too. If it has no block, add the line with its name as well, after every other group. Never add a second bluebanquise_supervision_checks: line." Several groups give it once |
 
 - Several groups give one block for each, with a `Copy` button that gives its marked lines. `Copy the lines` is then not in the footer, and `Copy the whole block` gives one block with every group.
 - For some hosts, first the group, in `cluster/groups/<name>`: `[probes_scratch_servers]`, then one Ansible range for each run of numbers, `io[07:08]`, with its zeros. It has a `Copy` button of its own. Then the block of the group, after "# … after every other group", for the two buttons of the footer.

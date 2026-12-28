@@ -114,18 +114,22 @@ export type LinesBlock = { name: string; piece: InventoryPiece; copyable: boolea
 export function InventoryLines({
   blocks,
   takeBack,
+  newGroup,
   names,
   onCopy,
 }: {
   blocks: LinesBlock[];
   takeBack: string;
+  /** Whether the first block is a group made for some hosts, which goes in a file of its own. */
+  newGroup: boolean;
   /** What the notes write in the mono font. */
   names: string[];
   onCopy(done: boolean): void;
 }) {
   const notes = [
-    `Put them in the file where your site already sets ${VARIABLE}. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone.`,
-    ...blocks.flatMap(({ piece }) => piece.note ?? []),
+    `Put ${newGroup ? "the probe's lines" : 'them'} in the file where your site already sets ${VARIABLE}. Never set it in a second file: Ansible keeps only one, and the probes of the other are gone.`,
+    // Several groups may have the same note: it is given once.
+    ...new Set(blocks.flatMap(({ piece }) => piece.note ?? [])),
     `Then apply the ${ROLE} role on the management host. Its probe daemon restarts, and a pass of every host starts at once.`,
     takeBack,
   ];
@@ -156,7 +160,7 @@ export function InventoryLines({
       ))}
       {notes.map((note) => (
         <p key={note} className="text-sm text-(--color-text-secondary)">
-          <MonoNames text={note} names={[VARIABLE, ROLE, ...names]} />
+          <MonoNames text={note} names={[VARIABLE, `${VARIABLE}:`, 'probes:', ROLE, ...names]} />
         </p>
       ))}
     </>

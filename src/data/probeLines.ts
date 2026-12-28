@@ -60,7 +60,8 @@ export function probePiece(
     lines.splice(1, 0, '  # … after every other group');
     first = 3;
   } else if (block === null) {
-    note = `If ${group} has this probe already, replace its line. If it has no block yet, add the lines above it too.`;
+    // The same for every group. Of two variables, YAML keeps the last: the first one's probes go.
+    note = `If the group has this probe already, replace its line. If its block has no probes: line, add that line too. If it has no block, add the line with its name as well, after every other group. Never add a second ${VARIABLE} line.`;
   } else if (block.probes.length === 0) {
     first = lines.length - 1;
     // A site may have written `probes: {}`: of two such keys, one would be lost.
