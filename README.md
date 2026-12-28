@@ -1090,7 +1090,7 @@ The simulator already speaks the wire formats of these sources, so phase 2 is a 
 - Operations reads a host regex silence only as a list of names or a prefix followed by `.*`. Alerts still lists every silence.
 - The Slurm page's Drain or resume form and its Out of production list do not go through the action dialog: they ask no typed count above 16 nodes, and their Resume asks no reason.
 - The lists of log lines do not repeat the zone on every line: in UTC, the Logs status line, the host Logs section and the Logs card of the host Overview each say "Times in UTC." once. The detail of a line writes the zone after its time.
-- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.21.0 closed.
+- On the Slurm map, occupancy reads by fill: Idle is hollow, Mixed half filled and Allocated solid, and Not a Slurm node is a small dashed outline. The partition cards draw the same marks, shapes included, with the app's own `StateMark`. [docs/cosmos-ports.md](docs/cosmos-ports.md) lists the gaps the UI found in Cosmos, and what Cosmos 0.13.0 to 0.22.0 closed.
 
 ## Documentation
 
