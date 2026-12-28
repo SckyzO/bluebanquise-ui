@@ -1,0 +1,6 @@
+/* A picture links to its full size, once for each theme. The theme hides the picture of the other one:
+   its link goes too, or the keyboard would stop on nothing. */
+[data-md-color-scheme='default'] a:has(> img[src$='#only-dark']),
+[data-md-color-scheme='slate'] a:has(> img[src$='#only-light']) {
+  display: none;
+}

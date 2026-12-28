@@ -124,6 +124,7 @@ Six steps, on the management node, as root. They put BBUI beside Apache and the 
 
 ## Next
 
+- [Look at the screens](../use/index.md), and at [what the states mean](../use/states.md).
 - [Connect the packs](packs.md), so that people can write notes on the hosts.
 - [Connect slurmrestd](slurmrestd.md), to see the Slurm jobs.
 - [Match your site's names](../configure/names.md), if alerts or charts do not find their host, and set the time zone of Slurm's server.

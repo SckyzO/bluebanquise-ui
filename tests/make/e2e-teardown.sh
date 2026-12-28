@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# make test-e2e, test-e2e-image, test-screens and test-pg, stopped while their tests run, must take their
-# containers with them, and so must docker/db-image.sh, which make test-e2e-image runs last: the
-# machine lock is free again as soon as the target ends, and a container left behind would run beside
-# the next heavy run. Checked with a stand-in docker first in PATH, in which a container is a file
-# that outlives the client that started it, as a real one does.
+# make test-e2e, test-e2e-image, test-screens, docs-pictures and test-pg, stopped while their tests
+# run, must take their containers with them, and so must docker/db-image.sh, which make
+# test-e2e-image runs last: the machine lock is free again as soon as the target ends, and a container
+# left behind would run beside the next heavy run. Checked with a stand-in docker first in PATH, in
+# which a container is a file that outlives the client that started it, as a real one does.
 # A run killed outright (SIGKILL) cannot clean up: the next one that takes the lock does, and leaves
 # every other container alone. (tests/make/lab.sh checks the same of make lab-test.) No docker is
 # needed. Conditions are polled with a deadline, no fixed sleep.
@@ -18,6 +18,8 @@ export TMPDIR="$dir"
 pids=()
 cleanup() {
   for p in "${pids[@]}"; do kill "$p" 2> /dev/null || true; done
+  rm -f "$kept"
+  rmdir test-results/pictures 2> /dev/null || true
   # The stand-in's clients end with their container's file.
   rm -rf "$dir"
 }
@@ -110,7 +112,12 @@ EOF
 chmod +x "$dir/bin/docker"
 export PATH="$dir/bin:$PATH"
 export SCREENS_BASE=HEAD
+# Folders of this test's: the scripts empty theirs, which hold the report of the last real run.
 export SCREENS_RESULTS="test-results/screens-teardown-test-$$"
+export PICTURES_RESULTS="test-results/pictures-teardown-test-$$"
+kept="test-results/pictures/teardown-test-$$"
+mkdir -p test-results/pictures
+: > "$kept"
 # Run from make check, MAKEFLAGS and friends would hand its flags to these makes.
 unset MAKEFLAGS MFLAGS MAKELEVEL
 
@@ -149,7 +156,7 @@ make_ended() { ! kill -0 "$run" 2> /dev/null; }
 client_started() { [ -e "$FAKE/client" ]; }
 client_up() { [ -n "$(find "$FAKE/up" -name '*playwright*' -o -name '*-vitest' -o -name '*-hash' -o -name 'anonymous-*')" ]; }
 lock_free() { flock -n "$E2E_LOCK" true; }
-for target in test-e2e test-e2e-image test-screens test-pg docker/db-image.sh; do
+for target in test-e2e test-e2e-image test-screens docs-pictures test-pg docker/db-image.sh; do
   command_of "$target"
   for late in 0 1; do
     what="$target, TERM $([ "$late" = 1 ] && echo before || echo while) its tests run"
@@ -178,7 +185,7 @@ for target in test-e2e test-e2e-image test-screens test-pg docker/db-image.sh; d
     rm -rf "$FAKE/up"
   done
 done
-rm -rf "$SCREENS_RESULTS"
+rm -rf "$SCREENS_RESULTS" "$PICTURES_RESULTS"
 
 # 1b. A removal that fails once is tried again, and the exit status stays the signal's.
 fresh down-fails
@@ -213,7 +220,7 @@ rm -rf "$FAKE/up"
 # 2. A run killed outright, client and all, leaves its containers: the next run that takes the lock,
 #    whichever it is, removes them before it starts, and says so. Containers that are not an e2e
 #    run's, or are that of a run under another lock, stay.
-for target in test-e2e test-e2e-image test-screens test-pg docker/db-image.sh; do
+for target in test-e2e test-e2e-image test-screens docs-pictures test-pg docker/db-image.sh; do
   command_of "$target"
   fresh "${target##*/}-killed"
   FAKE_BLOCK=1 setsid "${command[@]}" > "$dir/out" 2>&1 &
@@ -261,5 +268,8 @@ for tests in 0 1; do
   [ -z "$(left)" ] || fail "make test-e2e, the tests exit $tests: still running: $(left)"
 done
 
-[ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image, test-screens and test-pg, and docker/db-image.sh, leave no container behind when they are stopped, and the next run removes what a killed one left"
+# 4. The report of the last real run of docs-pictures is still there: make check runs this test.
+[ -e "$kept" ] || fail "this test empties test-results/pictures"
+
+[ "$status" -eq 0 ] && echo "ok: make test-e2e, test-e2e-image, test-screens, docs-pictures and test-pg, and docker/db-image.sh, leave no container behind when they are stopped, and the next run removes what a killed one left"
 exit "$status"

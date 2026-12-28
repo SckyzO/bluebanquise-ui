@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { STILL } from '../still';
 import { WORKERS } from '../workers';
 import { RESULTS } from './results';
 
@@ -26,17 +27,7 @@ export default defineConfig({
   workers: WORKERS,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
-  // The charts draw their lines for 500 ms with requestAnimationFrame, which neither a frozen clock
-  // nor the screenshot's `animations: 'disabled'` stops: without this, the last pixels of each
-  // curve differ from one run to the next.
-  use: {
-    baseURL,
-    reducedMotion: 'reduce',
-    // Chromium otherwise rasters only the part of a tile that changed, and the edge of a rounded
-    // corner can come out a shade apart from one run to the next: 5 to 11 of the 60 pictures
-    // differed by 1 to 846 pixels between two runs of the same image without it, none with it.
-    launchOptions: { args: ['--disable-partial-raster'] },
-  },
+  use: { baseURL, ...STILL },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'phone', use: { viewport: { width: 390, height: 844 } } },
