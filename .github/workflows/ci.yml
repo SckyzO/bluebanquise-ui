@@ -66,6 +66,14 @@ jobs:
         with:
           persist-credentials: false
       # The pictures of the pages come from the demo: a view that no longer has what its picture must
-      # show fails here. The pictures in git are taken again, not compared. install: the Playwright
-      # runner comes from node_modules.
+      # show fails here. install: the Playwright runner comes from node_modules.
       - run: make build-image install docs-pictures docs
+      # docs-pictures has just taken those in git again: any difference is a page that changed since.
+      - name: The pictures in git show the pages as they are
+        run: |
+          changed=$(git status --porcelain -- wiki/images/readme)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::Old pictures in wiki/images/readme/: run make docs-pictures and commit what it changes there"
+            exit 1
+          fi
