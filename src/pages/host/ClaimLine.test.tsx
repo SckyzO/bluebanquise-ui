@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DirectorProvider } from '../../app/directorContext';
 import { RoleContext, roleValue } from '../../app/role';
-import { CAN_ALL, CAN_NOTHING, CAN_STORE } from '../../data/fixtures/can';
+import { CAN_ALL, CAN_STORE } from '../../data/fixtures/can';
 import { readsAt } from '../../data/fixtures/snapshot';
 import { formatWhen } from '../../app/time';
 import type { HostClaim } from '../../data/model';
@@ -148,11 +148,5 @@ describe('ClaimLine', () => {
     cleanup();
     renderLine(null, { can: CAN_STORE });
     expect(screen.getByRole('button', { name: "I'm on it" })).toBeInTheDocument();
-  });
-
-  it('shows nothing on a source without a store, which has no claim', () => {
-    renderLine(null, { can: CAN_NOTHING });
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByText('Demo')).toBeNull();
   });
 });

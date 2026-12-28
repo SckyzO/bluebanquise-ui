@@ -30,7 +30,6 @@ import { useContext, useMemo, useState } from 'react';
 import { Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { BatchRunner } from '../components/actions/BatchRunner';
 import { useConfig, type Config, type CustomLink } from '../config';
-import { useSource } from '../data/source';
 import { useReportFirstSeen } from '../pages/operations/useReportFirstSeen';
 import { useAvatar } from './avatar';
 import { DEFAULT_APPEARANCE } from './appearance';
@@ -124,7 +123,6 @@ export function Shell() {
   const matches = useMatches();
   const config = useConfig();
   const { user, role, setRole, canRead } = useRole();
-  const { can } = useSource();
   const access = usePageAccess();
   const logOut = useContext(LogOutContext);
   const avatar = useAvatar();
@@ -149,7 +147,7 @@ export function Shell() {
   const title =
     access(last?.pathname ?? '') === 'absent'
       ? 'Not found'
-      : (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {}, can);
+      : (last?.handle as RouteHandle | undefined)?.title(last?.params ?? {});
 
   // The batches of a power change wrap the pages and the palette: a page change stops none.
   return (
