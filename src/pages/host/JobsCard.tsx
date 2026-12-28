@@ -39,15 +39,18 @@ const cardColumns = (now: number): ColumnDef<SlurmJob>[] =>
 
 const idOf = (j: SlurmJob) => j.id;
 
+/** Slurm's word for a node it drains: "draining" until the last job ends, as the Slurm tile says. */
+const drainWord = (draining: boolean) => (draining ? 'draining' : 'drained');
+
 /**
  * Why no job runs on the host, past that none does; undefined when there is no more to say. With no
  * fresh Slurm data it gives no last state: it says so, as the Slurm tile does.
  */
 function whyNoJob(input: PackInput, when: (t: number) => string): string | undefined {
-  const { slurm } = input.detail.host;
+  const { slurm, draining } = input.detail.host;
   if (isStale(input, 'slurm')) return noFreshData('slurm', dataAt(input, 'slurm'), when);
   if (slurm === null) return 'Not a Slurm node: no job runs here.';
-  if (slurm === 'drain') return 'It is drained: no new job starts.';
+  if (slurm === 'drain') return `It is ${drainWord(draining)}: no new job starts.`;
   if (slurm === 'resuming') return `${SLURM_LOOKS.resuming.text}.`;
   return undefined;
 }
@@ -71,11 +74,11 @@ export function NoJobs({ input, now }: { input: PackInput; now: number }) {
  */
 function NoJobLine({ input, now }: { input: PackInput; now: number }) {
   const timeZone = useTimeZone();
-  const { name, slurm } = input.detail.host;
+  const { name, slurm, draining } = input.detail.host;
   const why = whyNoJob(input, (t) => formatWhen(t, now, timeZone));
   const text =
     !isStale(input, 'slurm') && slurm === 'drain'
-      ? `No job: ${name} is drained, Slurm sends it none.`
+      ? `No job: ${name} is ${drainWord(draining)}, Slurm sends it none.`
       : why === undefined
         ? `No job runs on ${name}.`
         : `No job runs on ${name}. ${why.endsWith('.') ? why : `${why}.`}`;

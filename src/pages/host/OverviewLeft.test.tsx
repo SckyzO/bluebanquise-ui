@@ -341,6 +341,14 @@ describe('JobsCard', () => {
     expect(screen.queryByText(/^running on/)).toBeNull();
   });
 
+  it('says draining, not drained, while Slurm still runs jobs on the node', () => {
+    const { detail, ...rest } = hostFixture('c017');
+    const host = { ...detail.host, draining: true };
+    render(<JobsCard input={{ ...rest, detail: { ...detail, host } }} jobs={[]} now={now} />);
+    expect(screen.getByText('No job: c017 is draining, Slurm sends it none.')).toBeInTheDocument();
+    expect(screen.queryByText(/drained/)).toBeNull();
+  });
+
   it("says io01's sentence: not a Slurm node", () => {
     render(<JobsCard input={hostFixture('io01')} jobs={[]} now={now} />);
     expect(

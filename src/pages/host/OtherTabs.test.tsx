@@ -101,6 +101,18 @@ describe('JobsTab', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('says "It is draining…", not drained, while Slurm still runs jobs on the node', () => {
+    const { detail, ...rest } = hostFixture('c017');
+    const host = { ...detail.host, draining: true };
+    render(
+      <WithSource>
+        <JobsTab input={{ ...rest, detail: { ...detail, host } }} jobs={[]} />
+      </WithSource>
+    );
+    expect(screen.getByText('It is draining: no new job starts.')).toBeInTheDocument();
+    expect(screen.queryByText(/drained/)).toBeNull();
+  });
+
   it("says io01's sentence, as the card does: not a Slurm node", () => {
     render(
       <WithSource>
