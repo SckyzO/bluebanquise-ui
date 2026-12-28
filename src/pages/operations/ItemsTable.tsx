@@ -33,7 +33,7 @@ const PAGE_SIZE = 25;
 // less the 15 to 17 px main's scrollbar takes on Windows and Linux, so 933. Stage, Nodes, Age
 // and Who take lengths; What and Last update, the only auto columns, share the rest, each at least
 // this (DataTable gives every auto column the largest minWidth).
-// 8 + 9 + 6.5 + 8 rem, 2 × 10 rem and the 96 px action column: 920 px. From 1600 px, Nodes has 12.
+// 8 + 9 + 6.5 + 8 rem, 2 × 10 rem and the 96 px action column: 920 px. From 1920 px, Nodes has 12.
 const SHARED_MIN = '10rem';
 
 const STAGE_LABELS: Record<Stage, string> = {
@@ -120,35 +120,41 @@ function NewBadge() {
   );
 }
 
-/** `facts` is null in a window with no room for them on the line of the title: the panel has them. */
-function What({ row, facts, canRead }: { row: Row; facts: string | null; canRead: boolean }) {
+/**
+ * The chip, the title, "New", then `facts`, empty where the window has no room for them: the panel
+ * has them. When `oneLine`, the title is cut on its line; otherwise it wraps, under the chip where
+ * it does not fit beside it, never squeezed there into a column of syllables.
+ */
+function What({
+  row,
+  facts,
+  oneLine,
+  canRead,
+}: {
+  row: Row;
+  facts: string;
+  oneLine: boolean;
+  canRead: boolean;
+}) {
   const { item } = row;
   const title = titleOf(row, canRead);
   // A return recedes: it is done.
   const look = `min-w-0 font-medium ${row.stage === 'back' ? MUTED : ''}`;
-  if (facts !== null) {
-    return (
-      <span className="flex min-w-0 items-center gap-2">
-        {item !== null && <ChipBadge chip={item.chip} />}
-        <Cut text={title} className={look} />
-        {row.isNew && <NewBadge />}
-        {facts !== '' && (
-          // Gives up its room before the title does.
-          <Cut
-            text={facts}
-            className="min-w-0 shrink-[9999] text-xs text-(--color-text-secondary)"
-          />
-        )}
-      </span>
-    );
-  }
-  // The chip and the title on one line where they fit; past that, the title goes under the chip
-  // whole, never squeezed beside it into a column of syllables.
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+    <span
+      className={`flex items-center ${oneLine ? 'min-w-0 gap-2' : 'flex-wrap gap-x-2 gap-y-0.5'}`}
+    >
       {item !== null && <ChipBadge chip={item.chip} />}
-      <span className={`${look} wrap-anywhere`}>{title}</span>
+      {oneLine ? (
+        <Cut text={title} className={look} />
+      ) : (
+        <span className={`${look} wrap-anywhere`}>{title}</span>
+      )}
       {row.isNew && <NewBadge />}
+      {facts !== '' && (
+        // Gives up its room before the title does.
+        <Cut text={facts} className="min-w-0 shrink-[9999] text-xs text-(--color-text-secondary)" />
+      )}
     </span>
   );
 }
@@ -406,7 +412,7 @@ export function ItemsTable({
   const now = useSnapshot(selectNow);
   const timeZone = useTimeZone();
   const { operations: config } = useConfig();
-  const { wide } = useWindow();
+  const { wide, widest } = useWindow();
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
       {
@@ -420,7 +426,7 @@ export function ItemsTable({
       {
         key: 'nodes',
         label: 'Nodes',
-        width: wide ? '12rem' : '9rem',
+        width: widest ? '12rem' : '9rem',
         render: (row) => <Nodes row={row} oneLine={wide} />,
         sortable: true,
         sortValue: (row) => row.hosts.length,
@@ -440,7 +446,12 @@ export function ItemsTable({
         minWidth: SHARED_MIN,
         render: (row) => (
           <>
-            <What row={row} facts={wide ? factsOf(row, now, timeZone) : null} canRead={canRead} />
+            <What
+              row={row}
+              facts={widest ? factsOf(row, now, timeZone) : ''}
+              oneLine={wide}
+              canRead={canRead}
+            />
             <RefreshError error={oldDetails(row.hosts, details)} />
           </>
         ),
@@ -465,7 +476,7 @@ export function ItemsTable({
         sortValue: updateAt,
       },
     ],
-    [details, canRead, now, timeZone, config, wide]
+    [details, canRead, now, timeZone, config, wide, widest]
   );
   const phone = useCallback(
     (row: Row) => {

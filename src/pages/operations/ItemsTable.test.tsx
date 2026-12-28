@@ -504,7 +504,7 @@ describe('ItemsTable', () => {
     expect(table.closest('[data-density]')).toBeNull();
   });
 
-  it('puts what else is wrong after the title from 1600 px, and leaves it to the panel below', () => {
+  it('puts what else is wrong after the title from 1920 px, and leaves it to the panel below', () => {
     const { rows, snapshot } = seeded(true);
     const isNew = rows.map((r) => (r.hosts[0] === 'c330' ? { ...r, isNew: true } : r));
     const { cellOf } = renderTable(isNew, { snapshot });
@@ -515,9 +515,31 @@ describe('ItemsTable', () => {
     expect(within(line).getByText(facts)).toHaveClass('truncate');
     expect(within(line).getByText(facts)).toHaveAttribute('title', facts);
     expect(cellOf('svc4', 'What')).toHaveTextContent(/NodeClockSkewSilenced until \d\d:\d\d UTC$/);
-    act(() => setWindowWidth(1440));
-    expect(cellOf('c330', 'What')).toHaveTextContent(/^ErrorBMC answers \(bmc\)New$/);
-    expect(cellOf('svc4', 'What')).toHaveTextContent(/^WarningNodeClockSkew$/);
+    // Under 1920 px the title has the line to itself; under 1600 it wraps.
+    for (const [px, oneLine] of [
+      [1919, true],
+      [1600, true],
+      [1440, false],
+    ] as const) {
+      act(() => setWindowWidth(px));
+      expect(cellOf('c330', 'What')).toHaveTextContent(/^ErrorBMC answers \(bmc\)New$/);
+      expect(cellOf('svc4', 'What')).toHaveTextContent(/^WarningNodeClockSkew$/);
+      const title = within(cellOf('c330', 'What')).getByText('BMC answers (bmc)');
+      expect(title.classList.contains('truncate'), `${px} px: cut`).toBe(oneLine);
+      expect(title.classList.contains('wrap-anywhere'), `${px} px: wraps`).toBe(!oneLine);
+    }
+  });
+
+  it.each([
+    [1920, '12rem'],
+    [1919, '9rem'],
+    [1600, '9rem'],
+    [1440, '9rem'],
+  ])('at %i px, gives Nodes %s', (px, width) => {
+    setWindowWidth(px);
+    const { rows, snapshot } = seeded(true);
+    const { table } = renderTable(rows, { snapshot });
+    expect(table.querySelectorAll('col')[1]!.style.width).toBe(width);
   });
 
   it('gives the count of a set, then the racks that name it', () => {
