@@ -415,7 +415,13 @@ describe('productionSteps', () => {
     expect(stepOf(bend(c017, { logbook: [entry] }), 'record')).toEqual({
       id: 'record',
       state: 'done',
-      record: { kind: 'logbook', text: 'Fan 3 replaced', by: 'mlefevre', at: errorAt },
+      record: {
+        kind: 'logbook',
+        text: 'Fan 3 replaced',
+        by: 'mlefevre',
+        at: errorAt,
+        removed: null,
+      },
     });
     // The newest of the notes and the entries is the record, whichever kind it is.
     const note = { text: 'watching it', by: 'jdoe', at: errorAt + 1 };
@@ -448,7 +454,23 @@ describe('productionSteps', () => {
         { text: 'second', by: 'b', at: t },
       ],
     });
-    expect(productionRecord(input)).toEqual({ kind: 'note', text: 'second', by: 'b', at: t });
+    expect(productionRecord(input)).toEqual({
+      kind: 'note',
+      text: 'second',
+      by: 'b',
+      at: t,
+      removed: null,
+    });
+  });
+
+  it('a record whose text was removed still does the step, and says so', () => {
+    const at = Date.now();
+    const removed = { by: 'alice', at: at + 1, reason: 'It held a password' };
+    const gone = { text: '', by: 'a', at, removed };
+    const logged = { ...gone, part: null, serial: null, ticket: null };
+    for (const input of [bend(c017, { notes: [gone] }), bend(c017, { logbook: [logged] })]) {
+      expect(stepOf(input, 'record')).toMatchObject({ state: 'done', record: gone });
+    }
   });
 
   it('c330 with its Error event out of the ring: the 33-day-old note no longer does step 1', () => {

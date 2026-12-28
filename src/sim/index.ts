@@ -310,6 +310,11 @@ export function createSimulatorSource(first: World = createWorld(Date.now())): S
       publish();
     },
     addLogbookEntry: async (host, entry, user) => done(as(user).addLogbookEntry(host, entry)),
+    // With the role the page shows, unlike the others: only an admin removes a text.
+    async removeText(id, reason, user) {
+      simStore(world, { user, role: identity.role }).removeText(id, reason);
+      publish();
+    },
     // The board shows no link: nothing to publish.
     linkSilence: async (silenceId, hosts) => as(identity.user).linkSilence(silenceId, hosts),
   };

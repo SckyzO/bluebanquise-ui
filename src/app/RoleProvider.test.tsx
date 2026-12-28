@@ -42,15 +42,22 @@ const wrapped = (session?: Session, can?: Can) => ({
   ),
 });
 
-const EVERYTHING = { canRead: true, canAct: true, canSilence: true, canWrite: true };
-const READING = { canRead: true, canAct: false, canSilence: false, canWrite: false };
-const NOTHING = { canRead: false, canAct: false, canSilence: false, canWrite: false };
+const NOTHING = {
+  canRead: false,
+  canAct: false,
+  canSilence: false,
+  canWrite: false,
+  canRemoveText: false,
+};
+const READING = { ...NOTHING, canRead: true };
+const EVERYTHING = { ...READING, canAct: true, canSilence: true, canWrite: true };
+const ADMIN = { ...EVERYTHING, canRemoveText: true };
 
 describe('roleValue', () => {
   it.each<[StoreRole, string, Can, typeof EVERYTHING]>([
     ['viewer', 'everything', CAN_ALL, NOTHING],
     ['operator', 'everything', CAN_ALL, EVERYTHING],
-    ['admin', 'everything', CAN_ALL, EVERYTHING],
+    ['admin', 'everything', CAN_ALL, ADMIN],
     ['viewer', 'nothing', CAN_NOTHING, NOTHING],
     ['operator', 'nothing', CAN_NOTHING, READING],
     ['admin', 'nothing', CAN_NOTHING, READING],
@@ -89,7 +96,7 @@ describe('RoleProvider', () => {
     const { result } = renderHook(useRole, wrapped(session));
     expect(result.current).toEqual({ user: 'akim', role: 'viewer', setRole: null, ...NOTHING });
     act(() => become({ user: 'akim', role: 'admin' }));
-    expect(result.current).toEqual({ user: 'akim', role: 'admin', setRole: null, ...EVERYTHING });
+    expect(result.current).toEqual({ user: 'akim', role: 'admin', setRole: null, ...ADMIN });
   });
 });
 

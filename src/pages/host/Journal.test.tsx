@@ -195,6 +195,7 @@ describe('JournalLines', () => {
       by: 'jdoe',
       at: NOW - HOUR,
       set: 'c[017-018]',
+      stored: { id: '1', hosts: ['c017', 'c018'], removed: null },
     },
     {
       id: 'logbook:1',
@@ -203,6 +204,7 @@ describe('JournalLines', () => {
       by: 'mlefevre',
       at: NOW - 2 * HOUR,
       set: null,
+      stored: { id: '1', hosts: ['c017'], removed: null },
       entry: { part: 'PSU', serial: null, ticket: 'RMA-1' },
     },
     {
@@ -212,6 +214,7 @@ describe('JournalLines', () => {
       by: null,
       at: NOW - 3 * HOUR,
       set: null,
+      stored: null,
     },
   ];
 

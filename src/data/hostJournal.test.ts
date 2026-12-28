@@ -83,6 +83,28 @@ describe('journalOf', () => {
     expect(tied.map((l) => l.id)).toEqual(['note:n', 'logbook:l', 'event:e']);
   });
 
+  it('gives what the store keeps of a line: its id, its whole set, who removed its text', () => {
+    const removed = { by: 'alice', at: T + 9, reason: 'It held a password' };
+    const lines = journalOf(
+      inputWith({
+        notes: [
+          note('n-1', T + 3, { hosts: ['c017', 'c018'], text: '', removed }),
+          note('n-2', T + 2),
+        ],
+        logbook: [entry('l-3', T + 1)],
+        events: [event('e', T)],
+      })
+    );
+    expect(lines.map((l) => l.stored)).toEqual([
+      { id: 'n-1', hosts: ['c017', 'c018'], removed },
+      { id: 'n-2', hosts: ['c017'], removed: null },
+      { id: 'l-3', hosts: ['c017'], removed: null },
+      null,
+    ]);
+    // Still a line, among the notes too.
+    expect(filterLines(lines, 'notes').map((l) => l.id)).toEqual(['note:n-1', 'note:n-2']);
+  });
+
   it("names each line's source", () => {
     expect(JOURNAL_LABELS.alertmanager).toBe('ALERTS');
     expect(JOURNAL_LABELS.note).toBe('NOTE');
@@ -168,7 +190,17 @@ describe('journalOf', () => {
 });
 
 function line(at: number, over: Partial<JournalLine> = {}): JournalLine {
-  return { id: `note:${at}`, source: 'note', text: 't', by: 'jdoe', at, set: null, ...over };
+  const stored = { id: `${at}`, hosts: ['c017'], removed: null };
+  return {
+    id: `note:${at}`,
+    source: 'note',
+    text: 't',
+    by: 'jdoe',
+    at,
+    set: null,
+    stored,
+    ...over,
+  };
 }
 
 describe('journalOf, without a store', () => {

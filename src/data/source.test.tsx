@@ -58,6 +58,7 @@ function fakeSource(first: Snapshot) {
       markRead: unused,
       reportFirstSeen: unused,
       addLogbookEntry: unused,
+      removeText: unused,
       plan: unused,
       cancelPlan: unused,
       endPlan: unused,
